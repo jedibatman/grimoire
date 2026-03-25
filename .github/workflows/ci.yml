@@ -34,6 +34,7 @@ jobs:
       DATABASE_URL: ecto://postgres:postgres@127.0.0.1:5432/grimoire_test
       SECRET_KEY_BASE: ci-secret-key-base-ci-secret-key-base-ci-secret-key-base
       PHX_HOST: localhost
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +45,6 @@ jobs:
           elixir-version: "1.19.5"
           install-hex: true
           install-rebar: true
-          cache-dependency-path: mix.lock
 
       - name: Install deps
         run: mix deps.get
