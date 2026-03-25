@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mix:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: grimoire_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d grimoire_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      MIX_ENV: test
+      DATABASE_URL: ecto://postgres:postgres@127.0.0.1:5432/grimoire_test
+      SECRET_KEY_BASE: ci-secret-key-base-ci-secret-key-base-ci-secret-key-base
+      PHX_HOST: localhost
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "28.4.1"
+          elixir-version: "1.19.5"
+          install-hex: true
+          install-rebar: true
+          cache-dependency-path: mix.lock
+
+      - name: Install deps
+        run: mix deps.get
+
+      - name: Compile dependencies
+        run: mix deps.compile
+
+      - name: Check formatting
+        run: mix format --check-formatted
+
+      - name: Compile with warnings as errors
+        run: mix compile --warnings-as-errors
+
+      - name: Run Credo
+        run: mix credo --strict
+
+      - name: Generate docs
+        env:
+          MIX_ENV: dev
+        run: mix docs
+
+      - name: Prepare database
+        run: |
+          mix ecto.create
+          mix ecto.migrate
+
+      - name: Run tests
+        run: mix test
+
+      - name: Build Docker image
+        run: docker build -t grimoire:${{ github.sha }} .
+
+      - name: Start OIDC interoperability profile
+        run: docker compose --profile oidc up -d oidc
+
+      - name: Wait for OIDC interoperability profile health
+        run: |
+          for attempt in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' grimoire-oidc-1 2>/dev/null || true)" = "healthy" ]; then
+              exit 0
+            fi
+
+            sleep 5
+          done
+
+          docker compose logs oidc
+          exit 1
+
+      - name: Smoke test OIDC discovery
+        run: curl -fsS http://127.0.0.1:8081/realms/master/.well-known/openid-configuration >/dev/null

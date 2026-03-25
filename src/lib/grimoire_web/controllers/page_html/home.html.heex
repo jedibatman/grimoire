@@ -1,0 +1,98 @@
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <div class="relative overflow-hidden bg-[radial-gradient(circle_at_top_left,_rgba(237,137,54,0.22),_transparent_30%),radial-gradient(circle_at_80%_20%,_rgba(191,54,12,0.18),_transparent_22%),linear-gradient(135deg,_#fdf7f2_0%,_#fff3e3_42%,_#fffaf5_100%)]">
+    <div class="absolute inset-y-0 right-[-8rem] hidden w-[28rem] rotate-12 rounded-[4rem] border border-amber-900/10 bg-white/35 blur-3xl lg:block">
+    </div>
+
+    <div class="mx-auto flex min-h-[calc(100vh-4rem)] max-w-6xl flex-col justify-center gap-12 px-6 py-16 lg:flex-row lg:cards-center lg:gap-20">
+      <div class="max-w-2xl space-y-8">
+        <div class="inline-flex cards-center gap-3 rounded-full border border-amber-950/10 bg-white/70 px-4 py-2 text-sm text-amber-950/80 shadow-sm backdrop-blur">
+          <span class="inline-flex h-2.5 w-2.5 rounded-full bg-amber-600"></span>
+          LiveView-first collection management with first-party OIDC.
+        </div>
+
+        <div class="space-y-5">
+          <h1 class="font-serif text-5xl font-semibold tracking-tight text-amber-950 sm:text-6xl">
+            Catalog your cardboard without surrendering identity control.
+          </h1>
+          <p class="max-w-xl text-lg leading-8 text-amber-950/75">
+            Grimoire is a personal Magic: The Gathering collection manager that keeps the UI in
+            Phoenix LiveView, the API under a versioned REST surface, and auth inside the same app
+            through magic links plus OpenID Connect.
+          </p>
+        </div>
+
+        <div class="flex flex-col gap-4 sm:flex-row">
+          <.link
+            navigate={
+              if @current_scope && @current_scope.user, do: ~p"/cards", else: ~p"/users/log-in"
+            }
+            class="btn btn-primary btn-lg"
+          >
+            {if @current_scope && @current_scope.user, do: "Open collection", else: "Sign in"}
+          </.link>
+          <.link href={~p"/api/docs"} class="btn btn-soft btn-lg">
+            Explore API docs
+          </.link>
+        </div>
+
+        <dl class="grid gap-4 sm:grid-cols-3">
+          <div class="rounded-2xl border border-amber-950/10 bg-white/70 p-4 shadow-sm backdrop-blur">
+            <dt class="text-sm uppercase tracking-[0.18em] text-amber-950/50">Identity</dt>
+            <dd class="mt-2 text-sm leading-6 text-amber-950/80">
+              Magic links locally, external OIDC for interoperability, and Boruta-backed tokens for
+              the API.
+            </dd>
+          </div>
+          <div class="rounded-2xl border border-amber-950/10 bg-white/70 p-4 shadow-sm backdrop-blur">
+            <dt class="text-sm uppercase tracking-[0.18em] text-amber-950/50">API</dt>
+            <dd class="mt-2 text-sm leading-6 text-amber-950/80">
+              REST endpoints live under <code>/api/v1</code> with an OpenAPI contract and OAuth2
+              authorization-code + PKCE.
+            </dd>
+          </div>
+          <div class="rounded-2xl border border-amber-950/10 bg-white/70 p-4 shadow-sm backdrop-blur">
+            <dt class="text-sm uppercase tracking-[0.18em] text-amber-950/50">Runtime</dt>
+            <dd class="mt-2 text-sm leading-6 text-amber-950/80">
+              Phoenix 1.8, Postgres, Docker Compose, and GitHub Actions from the start.
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="w-full max-w-xl">
+        <div class="overflow-hidden rounded-[2rem] border border-amber-950/10 bg-white/80 shadow-2xl backdrop-blur">
+          <div class="border-b border-amber-950/10 px-6 py-4">
+            <div class="flex cards-center justify-between">
+              <div>
+                <p class="text-sm uppercase tracking-[0.2em] text-amber-950/50">
+                  Foundation slice
+                </p>
+                <h2 class="mt-1 text-2xl font-semibold text-amber-950">What ships first</h2>
+              </div>
+              <Layouts.theme_toggle />
+            </div>
+          </div>
+
+          <div class="space-y-5 px-6 py-6 text-sm leading-7 text-amber-950/80">
+            <div class="rounded-2xl bg-amber-50/80 p-4">
+              <p class="font-semibold text-amber-950">Browser flow</p>
+              <p>
+                Sign in with a magic link, then link an external provider from account settings.
+              </p>
+            </div>
+            <div class="rounded-2xl bg-orange-50/80 p-4">
+              <p class="font-semibold text-amber-950">Provider flow</p>
+              <p>Use the same Phoenix app as an OIDC provider for PKCE clients and Swagger UI.</p>
+            </div>
+            <div class="rounded-2xl bg-stone-50/90 p-4">
+              <p class="font-semibold text-amber-950">Collection flow</p>
+              <p>
+                Track cards by game, printing, quantity, condition, and notes with strict ownership.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layouts.app>

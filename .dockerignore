@@ -1,0 +1,14 @@
+.git
+.gitignore
+_build
+deps
+doc
+coverage
+.elixir_ls
+.DS_Store
+.env
+.env.*
+src/assets/node_modules
+src/priv/static/assets
+tmp
+*.ez

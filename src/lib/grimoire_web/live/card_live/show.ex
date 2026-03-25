@@ -1,0 +1,83 @@
+defmodule GrimoireWeb.CardLive.Show do
+  use GrimoireWeb, :live_view
+
+  alias Grimoire.Collection
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope}>
+      <div class="mx-auto max-w-3xl space-y-8">
+        <.header>
+          {@card.name}
+          <:subtitle>
+            {format_enum(@card.game)} entry owned by your internal Grimoire account.
+          </:subtitle>
+          <:actions>
+            <.button navigate={~p"/cards"}>
+              <.icon name="hero-arrow-left" />
+            </.button>
+            <.button variant="primary" navigate={~p"/cards/#{@card}/edit?return_to=show"}>
+              <.icon name="hero-pencil-square" /> Edit card
+            </.button>
+          </:actions>
+        </.header>
+
+        <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
+          <.list>
+            <:card title="Game">{format_enum(@card.game)}</:card>
+            <:card title="Set code">{@card.set_code || "—"}</:card>
+            <:card title="Collector number">{@card.collector_number || "—"}</:card>
+            <:card title="Quantity">{@card.quantity}</:card>
+            <:card title="Condition">{format_enum(@card.condition)}</:card>
+            <:card title="Notes">{@card.notes || "—"}</:card>
+            <:card title="Record ID"><code>{@card.id}</code></:card>
+          </.list>
+        </section>
+      </div>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(%{"id" => id}, _session, socket) do
+    if connected?(socket) do
+      Collection.subscribe_cards(socket.assigns.current_scope)
+    end
+
+    {:ok,
+     socket
+     |> assign(:page_title, "Show Card")
+     |> assign(:card, Collection.get_card!(socket.assigns.current_scope, id))}
+  end
+
+  @impl true
+  def handle_info(
+        {:updated, %Grimoire.Collection.Card{id: id} = card},
+        %{assigns: %{card: %{id: id}}} = socket
+      ) do
+    {:noreply, assign(socket, :card, card)}
+  end
+
+  def handle_info(
+        {:deleted, %Grimoire.Collection.Card{id: id}},
+        %{assigns: %{card: %{id: id}}} = socket
+      ) do
+    {:noreply,
+     socket
+     |> put_flash(:error, "The current card was deleted.")
+     |> push_navigate(to: ~p"/cards")}
+  end
+
+  def handle_info({type, %Grimoire.Collection.Card{}}, socket)
+      when type in [:created, :updated, :deleted] do
+    {:noreply, socket}
+  end
+
+  defp format_enum(value) when is_atom(value) do
+    value
+    |> Atom.to_string()
+    |> String.replace("_", " ")
+    |> String.capitalize()
+  end
+end
