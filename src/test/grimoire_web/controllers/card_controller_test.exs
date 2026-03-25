@@ -1,0 +1,141 @@
+defmodule GrimoireWeb.CardControllerTest do
+  use GrimoireWeb.ConnCase
+
+  alias Grimoire.Accounts.Scope
+  import Grimoire.CollectionFixtures
+  import Grimoire.AccountsFixtures
+  import Grimoire.OauthFixtures
+  alias Grimoire.Collection.Card
+
+  @create_attrs %{
+    name: "some name",
+    game: "mtg",
+    set_code: "lea",
+    collector_number: "123",
+    quantity: 42,
+    condition: "near_mint",
+    notes: "some notes"
+  }
+  @update_attrs %{
+    name: "some updated name",
+    game: "pokemon",
+    set_code: "base1",
+    collector_number: "7",
+    quantity: 43,
+    condition: "light_played",
+    notes: "some updated notes"
+  }
+  @invalid_attrs %{name: nil, game: nil, quantity: nil, condition: nil}
+
+  setup %{conn: conn} do
+    user = user_fixture()
+    scope = Scope.for_user(user)
+    token = access_token_fixture(user)
+
+    conn =
+      conn
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer #{token.value}")
+
+    {:ok, conn: conn, scope: scope, user: user, oauth_token: token}
+  end
+
+  describe "index" do
+    test "lists all cards", %{conn: conn} do
+      conn = get(conn, ~p"/api/v1/cards")
+      assert json_response(conn, 200)["data"] == []
+    end
+
+    test "returns unauthorized without a bearer token", %{conn: conn} do
+      conn =
+        conn
+        |> delete_req_header("authorization")
+        |> get(~p"/api/v1/cards")
+
+      assert %{"errors" => %{"detail" => _detail}} = json_response(conn, 401)
+    end
+
+    test "returns forbidden without the read scope", %{conn: conn, user: user} do
+      token = access_token_fixture(user, ["cards:write"])
+
+      conn =
+        conn
+        |> put_req_header("authorization", "Bearer #{token.value}")
+        |> get(~p"/api/v1/cards")
+
+      assert %{"errors" => %{"detail" => _detail, "required_scopes" => ["cards:read"]}} =
+               json_response(conn, 403)
+    end
+  end
+
+  describe "create card" do
+    test "renders card when data is valid", %{conn: conn} do
+      conn = post(conn, ~p"/api/v1/cards", card: @create_attrs)
+      assert %{"id" => id} = json_response(conn, 201)["data"]
+
+      conn = get(conn, ~p"/api/v1/cards/#{id}")
+
+      assert %{
+               "id" => ^id,
+               "collector_number" => "123",
+               "condition" => "near_mint",
+               "game" => "mtg",
+               "name" => "some name",
+               "notes" => "some notes",
+               "quantity" => 42,
+               "set_code" => "LEA"
+             } = json_response(conn, 200)["data"]
+    end
+
+    test "renders errors when data is invalid", %{conn: conn} do
+      conn = post(conn, ~p"/api/v1/cards", card: @invalid_attrs)
+      assert json_response(conn, 422)["errors"] != %{}
+    end
+  end
+
+  describe "update card" do
+    setup [:create_card]
+
+    test "renders card when data is valid", %{conn: conn, card: %Card{id: id} = card} do
+      conn = patch(conn, ~p"/api/v1/cards/#{card}", card: @update_attrs)
+      assert %{"id" => ^id} = json_response(conn, 200)["data"]
+
+      conn = get(conn, ~p"/api/v1/cards/#{id}")
+
+      assert %{
+               "id" => ^id,
+               "collector_number" => "7",
+               "condition" => "light_played",
+               "game" => "pokemon",
+               "name" => "some updated name",
+               "notes" => "some updated notes",
+               "quantity" => 43,
+               "set_code" => "BASE1"
+             } = json_response(conn, 200)["data"]
+    end
+
+    test "renders errors when data is invalid", %{conn: conn, card: card} do
+      conn = patch(conn, ~p"/api/v1/cards/#{card}", card: @invalid_attrs)
+      assert json_response(conn, 422)["errors"] != %{}
+    end
+  end
+
+  describe "delete card" do
+    setup [:create_card]
+
+    test "deletes chosen card", %{conn: conn, card: card} do
+      conn = delete(conn, ~p"/api/v1/cards/#{card}")
+      assert response(conn, 204)
+
+      assert_error_sent 404, fn ->
+        get(conn, ~p"/api/v1/cards/#{card}")
+      end
+    end
+  end
+
+  defp create_card(%{scope: scope}) do
+    card = card_fixture(scope)
+
+    %{card: card}
+  end
+end

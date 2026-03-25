@@ -1,0 +1,216 @@
+defmodule GrimoireWeb.Openid.AuthorizeFlowTest do
+  use GrimoireWeb.ConnCase
+
+  import Ecto.Query
+
+  import Grimoire.AccountsFixtures
+  import Grimoire.OauthFixtures
+
+  alias Grimoire.Accounts.User
+  alias Grimoire.Repo
+
+  @redirect_uri "https://client.example.test/callback"
+
+  setup do
+    client = oauth_client_fixture(%{redirect_uris: [@redirect_uri]})
+    verifier = pkce_verifier_fixture()
+
+    {:ok, client: client, redirect_uri: @redirect_uri, verifier: verifier}
+  end
+
+  test "completes an authorization code plus PKCE round-trip", %{
+    conn: conn,
+    client: client,
+    redirect_uri: redirect_uri,
+    verifier: verifier
+  } do
+    user = user_fixture()
+
+    conn =
+      conn
+      |> log_in_user(user)
+      |> get(~p"/openid/authorize?#{authorize_params(client, redirect_uri, verifier)}")
+
+    assert redirected_to(conn, 302)
+           |> authorization_query()
+           |> Map.fetch("code")
+           |> elem(1)
+           |> exchange_code(client, redirect_uri, verifier)
+           |> then(fn payload ->
+             assert String.downcase(payload["token_type"]) == "bearer"
+             assert is_binary(payload["access_token"])
+             assert is_binary(payload["refresh_token"])
+             assert is_binary(payload["id_token"])
+           end)
+  end
+
+  test "issues a new token pair from a refresh token", %{
+    client: client,
+    redirect_uri: redirect_uri,
+    verifier: verifier
+  } do
+    user = user_fixture()
+
+    refresh_token =
+      build_conn()
+      |> log_in_user(user)
+      |> get(~p"/openid/authorize?#{authorize_params(client, redirect_uri, verifier)}")
+      |> redirected_to(302)
+      |> authorization_query()
+      |> Map.fetch!("code")
+      |> exchange_code(client, redirect_uri, verifier)
+      |> Map.fetch!("refresh_token")
+
+    conn =
+      build_conn()
+      |> post(~p"/oauth/token", %{
+        "grant_type" => "refresh_token",
+        "client_id" => client.id,
+        "refresh_token" => refresh_token
+      })
+
+    assert %{
+             "token_type" => token_type,
+             "access_token" => access_token,
+             "refresh_token" => rotated_refresh_token
+           } = json_response(conn, 200)
+
+    assert String.downcase(token_type) == "bearer"
+    assert is_binary(access_token)
+    assert is_binary(rotated_refresh_token)
+    assert rotated_refresh_token != refresh_token
+  end
+
+  test "revokes a refresh token and prevents it from being reused", %{
+    client: client,
+    redirect_uri: redirect_uri,
+    verifier: verifier
+  } do
+    user = user_fixture()
+
+    refresh_token =
+      build_conn()
+      |> log_in_user(user)
+      |> get(~p"/openid/authorize?#{authorize_params(client, redirect_uri, verifier)}")
+      |> redirected_to(302)
+      |> authorization_query()
+      |> Map.fetch!("code")
+      |> exchange_code(client, redirect_uri, verifier)
+      |> Map.fetch!("refresh_token")
+
+    conn =
+      build_conn()
+      |> post(~p"/oauth/revoke", %{
+        "client_id" => client.id,
+        "token" => refresh_token,
+        "token_type_hint" => "refresh_token"
+      })
+
+    assert response(conn, 200) == ""
+
+    conn =
+      build_conn()
+      |> post(~p"/oauth/token", %{
+        "grant_type" => "refresh_token",
+        "client_id" => client.id,
+        "refresh_token" => refresh_token
+      })
+
+    assert %{
+             "error" => "invalid_grant",
+             "error_description" => error_description
+           } = json_response(conn, 400)
+
+    assert error_description =~ "refresh token"
+  end
+
+  test "returns login_required to the client when prompt=none and the browser is anonymous", %{
+    conn: conn,
+    client: client,
+    redirect_uri: redirect_uri,
+    verifier: verifier
+  } do
+    conn =
+      get(
+        conn,
+        ~p"/openid/authorize?#{Map.put(authorize_params(client, redirect_uri, verifier), "prompt", "none")}"
+      )
+
+    assert %{"error" => "login_required", "state" => state} =
+             redirected_to(conn, 302) |> authorization_query()
+
+    assert state
+  end
+
+  test "forces a fresh browser login when prompt=login is requested", %{
+    conn: conn,
+    client: client,
+    redirect_uri: redirect_uri,
+    verifier: verifier
+  } do
+    user = user_fixture()
+
+    conn =
+      conn
+      |> log_in_user(user)
+      |> get(
+        ~p"/openid/authorize?#{Map.put(authorize_params(client, redirect_uri, verifier), "prompt", "login")}"
+      )
+
+    assert redirected_to(conn, 302) == ~p"/users/log-in"
+    refute get_session(conn, :user_token)
+  end
+
+  test "forces a fresh browser login when max_age has expired", %{
+    conn: conn,
+    client: client,
+    redirect_uri: redirect_uri,
+    verifier: verifier
+  } do
+    user = user_fixture()
+
+    stale_login_at =
+      DateTime.utc_now() |> DateTime.add(-3600, :second) |> DateTime.truncate(:second)
+
+    Repo.update_all(from(u in User, where: u.id == ^user.id),
+      set: [last_login_at: stale_login_at]
+    )
+
+    conn =
+      conn
+      |> log_in_user(%{user | last_login_at: stale_login_at})
+      |> get(
+        ~p"/openid/authorize?#{Map.put(authorize_params(client, redirect_uri, verifier), "max_age", "60")}"
+      )
+
+    assert redirected_to(conn, 302) == ~p"/users/log-in"
+    refute get_session(conn, :user_token)
+  end
+
+  defp authorize_params(client, redirect_uri, verifier) do
+    %{
+      "client_id" => client.id,
+      "redirect_uri" => redirect_uri,
+      "response_type" => "code",
+      "scope" => "openid profile email cards:read cards:write",
+      "state" => "state-#{System.unique_integer([:positive])}",
+      "nonce" => "nonce-#{System.unique_integer([:positive])}",
+      "code_challenge" => pkce_s256_challenge(verifier),
+      "code_challenge_method" => "S256"
+    }
+  end
+
+  defp authorization_query(url), do: redirect_query_params(url)
+
+  defp exchange_code(code, client, redirect_uri, verifier) do
+    build_conn()
+    |> post(~p"/oauth/token", %{
+      "grant_type" => "authorization_code",
+      "client_id" => client.id,
+      "code" => code,
+      "redirect_uri" => redirect_uri,
+      "code_verifier" => verifier
+    })
+    |> json_response(200)
+  end
+end
