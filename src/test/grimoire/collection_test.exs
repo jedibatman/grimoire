@@ -7,6 +7,7 @@ defmodule Grimoire.CollectionTest do
     alias Grimoire.Collection.Card
 
     import Grimoire.AccountsFixtures, only: [user_scope_fixture: 0]
+    import Grimoire.CatalogFixtures
     import Grimoire.CollectionFixtures
 
     @invalid_attrs %{name: nil, game: nil, quantity: nil, condition: nil}
@@ -28,12 +29,21 @@ defmodule Grimoire.CollectionTest do
       assert_raise Ecto.NoResultsError, fn -> Collection.get_card!(other_scope, card.id) end
     end
 
-    test "create_card/2 with valid data creates a card" do
+    test "create_card/2 with catalog-backed MTG data derives the printing identity" do
+      catalog_card =
+        catalog_card_fixture(%{
+          name: "Lightning Bolt",
+          set_code: "M11",
+          set_name: "Magic 2011",
+          collector_number: "146"
+        })
+
       valid_attrs = %{
-        name: "some name",
-        game: "mtg",
-        set_code: "lea",
-        collector_number: "123",
+        catalog_card_id: catalog_card.id,
+        game: "pokemon",
+        name: "ignored name",
+        set_code: "ignored",
+        collector_number: "ignored",
         quantity: 42,
         condition: "near_mint",
         notes: "some notes"
@@ -42,14 +52,50 @@ defmodule Grimoire.CollectionTest do
       scope = user_scope_fixture()
 
       assert {:ok, %Card{} = card} = Collection.create_card(scope, valid_attrs)
-      assert card.name == "some name"
+      assert card.catalog_card_id == catalog_card.id
+      assert card.name == "Lightning Bolt"
       assert card.game == :mtg
-      assert card.set_code == "LEA"
-      assert card.collector_number == "123"
+      assert card.set_code == "M11"
+      assert card.collector_number == "146"
       assert card.quantity == 42
       assert card.condition == :near_mint
       assert card.notes == "some notes"
       assert card.user_id == scope.user.id
+    end
+
+    test "create_card/2 with missing MTG catalog reference returns an error changeset" do
+      scope = user_scope_fixture()
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Collection.create_card(scope, %{
+                 game: "mtg",
+                 name: "Lightning Bolt",
+                 quantity: 1,
+                 condition: "near_mint"
+               })
+
+      assert "must reference a catalog card for Magic entries" in errors_on(changeset).catalog_card_id
+    end
+
+    test "create_card/2 with manual non-MTG data creates a card" do
+      scope = user_scope_fixture()
+
+      assert {:ok, %Card{} = card} =
+               Collection.create_card(scope, %{
+                 name: "Pikachu",
+                 game: "pokemon",
+                 set_code: "SVP",
+                 collector_number: "27",
+                 quantity: 3,
+                 condition: "light_played",
+                 notes: "binder"
+               })
+
+      assert is_nil(card.catalog_card_id)
+      assert card.game == :pokemon
+      assert card.name == "Pikachu"
+      assert card.set_code == "SVP"
+      assert card.collector_number == "27"
     end
 
     test "create_card/2 with invalid data returns error changeset" do
@@ -96,6 +142,34 @@ defmodule Grimoire.CollectionTest do
       card = card_fixture(scope)
       assert {:error, %Ecto.Changeset{}} = Collection.update_card(scope, card, @invalid_attrs)
       assert card == Collection.get_card!(scope, card.id)
+    end
+
+    test "update_card/3 rejects edits to an unlinked MTG card until it is catalog-backed" do
+      scope = user_scope_fixture()
+
+      card =
+        card_fixture(scope, %{
+          game: "pokemon",
+          name: "Legacy card"
+        })
+        |> then(fn card ->
+          card
+          |> Ecto.Changeset.change(
+            game: :mtg,
+            name: "Legacy card",
+            set_code: "LEA",
+            collector_number: "1"
+          )
+          |> Repo.update!()
+        end)
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Collection.update_card(scope, card, %{
+                 quantity: 9,
+                 condition: "mint"
+               })
+
+      assert "must reference a catalog card for Magic entries" in errors_on(changeset).catalog_card_id
     end
 
     test "delete_card/2 deletes the card" do

@@ -26,7 +26,10 @@ defmodule GrimoireWeb.Openid.DiscoveryControllerTest do
     assert jwks_uri == issuer <> "/openid/jwks"
     assert revocation_endpoint == issuer <> "/oauth/revoke"
     assert introspection_endpoint == issuer <> "/oauth/introspect"
-    assert scopes_supported == ~w(openid profile email cards:read cards:write)
+
+    assert scopes_supported ==
+             ~w(openid profile email cards:read cards:write catalog:read catalog:admin)
+
     assert grant_types_supported == ["authorization_code", "refresh_token"]
     assert code_challenge_methods_supported == ["S256", "plain"]
   end

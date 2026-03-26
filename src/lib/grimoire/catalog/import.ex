@@ -1,0 +1,58 @@
+defmodule Grimoire.Catalog.Import do
+  @moduledoc """
+  Tracks bulk catalog imports for a specific game/provider dataset.
+  """
+
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  @statuses ~w(started completed failed skipped)
+  @source_kinds ~w(seed snapshot)
+
+  @primary_key {:id, :binary_id, autogenerate: true}
+  @foreign_key_type :binary_id
+  schema "catalog_imports" do
+    field :game, :string
+    field :provider, :string
+    field :dataset_type, :string
+    field :source_kind, :string
+    field :download_uri, :string
+    field :source_updated_at, :utc_datetime
+    field :size, :integer
+    field :status, :string
+    field :card_count, :integer
+    field :skipped_count, :integer
+    field :warning_summary, :string
+    field :error_summary, :string
+    field :started_at, :utc_datetime
+    field :finished_at, :utc_datetime
+
+    timestamps(type: :utc_datetime)
+  end
+
+  @doc """
+  Builds a changeset for catalog import audit rows.
+  """
+  def changeset(import, attrs) do
+    import
+    |> cast(attrs, [
+      :game,
+      :provider,
+      :dataset_type,
+      :source_kind,
+      :download_uri,
+      :source_updated_at,
+      :size,
+      :status,
+      :card_count,
+      :skipped_count,
+      :warning_summary,
+      :error_summary,
+      :started_at,
+      :finished_at
+    ])
+    |> validate_required([:game, :provider, :dataset_type, :source_kind, :status, :started_at])
+    |> validate_inclusion(:status, @statuses)
+    |> validate_inclusion(:source_kind, @source_kinds)
+  end
+end

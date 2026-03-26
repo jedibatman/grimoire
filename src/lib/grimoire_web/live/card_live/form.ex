@@ -1,11 +1,11 @@
 defmodule GrimoireWeb.CardLive.Form do
   use GrimoireWeb, :live_view
 
+  alias Grimoire.Catalog
   alias Grimoire.Collection
   alias Grimoire.Collection.Card
 
-  @games [
-    {"Magic: The Gathering", :mtg},
+  @manual_games [
     {"Pokemon", :pokemon},
     {"Disney Lorcana", :lorcana},
     {"Yu-Gi-Oh!", :yugioh},
@@ -29,19 +29,76 @@ defmodule GrimoireWeb.CardLive.Form do
         <.header>
           {@page_title}
           <:subtitle>
-            Capture the exact printing, condition, and quantity you have on hand.
+            {subtitle(@card, @catalog_card)}
           </:subtitle>
         </.header>
 
         <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
           <.form for={@form} id="card-form" phx-change="validate" phx-submit="save">
+            <.input :if={@catalog_card} field={@form[:catalog_card_id]} type="hidden" />
+
+            <div
+              :if={@catalog_card}
+              class="mb-6 rounded-2xl border border-primary/20 bg-primary/5 p-5"
+            >
+              <h2 class="text-base font-semibold">Catalog printing</h2>
+              <p class="mt-1 text-sm text-base-content/70">
+                {catalog_summary(@catalog_card)}
+              </p>
+              <div class="mt-4 grid gap-4 md:grid-cols-3">
+                <div>
+                  <p class="text-xs uppercase tracking-wide text-base-content/50">Card</p>
+                  <p class="font-medium">{@catalog_card.name}</p>
+                </div>
+                <div>
+                  <p class="text-xs uppercase tracking-wide text-base-content/50">Set</p>
+                  <p class="font-medium">{@catalog_card.set_name}</p>
+                </div>
+                <div>
+                  <p class="text-xs uppercase tracking-wide text-base-content/50">Printing</p>
+                  <p class="font-medium">
+                    {@catalog_card.set_code} • #{@catalog_card.collector_number}
+                  </p>
+                </div>
+              </div>
+              <div class="mt-4">
+                <.button navigate={catalog_change_path(@card, @return_to)}>
+                  Change printing
+                </.button>
+              </div>
+            </div>
+
+            <div
+              :if={!@catalog_card}
+              class="mb-6 rounded-2xl border border-base-300 bg-base-200/40 px-5 py-4 text-sm text-base-content/70"
+            >
+              Magic entries now require selecting a catalog printing first. Use the MTG catalog search for MTG cards, and use this form for manual non-MTG or fallback entries.
+            </div>
+
             <div class="grid gap-6 md:grid-cols-2">
-              <.input field={@form[:game]} type="select" label="Game" options={@games} />
+              <.input
+                :if={!@catalog_card}
+                field={@form[:game]}
+                type="select"
+                label="Game"
+                options={@manual_games}
+              />
               <.input field={@form[:condition]} type="select" label="Condition" options={@conditions} />
-              <.input field={@form[:name]} type="text" label="Card name" />
+              <.input :if={!@catalog_card} field={@form[:name]} type="text" label="Card name" />
               <.input field={@form[:quantity]} type="number" min="1" label="Quantity" />
-              <.input field={@form[:set_code]} type="text" label="Set code" placeholder="LEA" />
-              <.input field={@form[:collector_number]} type="text" label="Collector number" />
+              <.input
+                :if={!@catalog_card}
+                field={@form[:set_code]}
+                type="text"
+                label="Set code"
+                placeholder="SVP"
+              />
+              <.input
+                :if={!@catalog_card}
+                field={@form[:collector_number]}
+                type="text"
+                label="Collector number"
+              />
             </div>
 
             <div class="mt-6">
@@ -75,26 +132,28 @@ defmodule GrimoireWeb.CardLive.Form do
   defp return_to("show"), do: "show"
   defp return_to(_), do: "index"
 
-  defp apply_action(socket, :edit, %{"id" => id}) do
+  defp apply_action(socket, :edit, %{"id" => id} = params) do
     card = Collection.get_card!(socket.assigns.current_scope, id)
 
-    socket
-    |> assign(:page_title, "Edit Card")
-    |> assign(:card, card)
-    |> assign(:games, @games)
-    |> assign(:conditions, @conditions)
-    |> assign(:form, to_form(Collection.change_card(socket.assigns.current_scope, card)))
+    if legacy_mtg_without_catalog?(card) and is_nil(selected_catalog_card_id(params)) do
+      socket
+      |> put_flash(:info, "Select the matching printing before editing that MTG entry.")
+      |> push_navigate(to: reidentify_path(card, params["return_to"]))
+    else
+      attrs =
+        params
+        |> Map.take(["catalog_card_id"])
+        |> Map.merge(default_manual_attrs(card, params))
+
+      assign_form(socket, "Edit Card", card, attrs)
+    end
   end
 
-  defp apply_action(socket, :new, _params) do
+  defp apply_action(socket, :new, params) do
     card = %Card{user_id: socket.assigns.current_scope.user.id}
+    attrs = default_manual_attrs(card, params)
 
-    socket
-    |> assign(:page_title, "New Card")
-    |> assign(:card, card)
-    |> assign(:games, @games)
-    |> assign(:conditions, @conditions)
-    |> assign(:form, to_form(Collection.change_card(socket.assigns.current_scope, card)))
+    assign_form(socket, "New Card", card, attrs)
   end
 
   @impl true
@@ -141,4 +200,117 @@ defmodule GrimoireWeb.CardLive.Form do
 
   defp return_path(_scope, "index", _card), do: ~p"/cards"
   defp return_path(_scope, "show", card), do: ~p"/cards/#{card}"
+
+  defp assign_form(socket, page_title, card, attrs) do
+    changeset = Collection.change_card(socket.assigns.current_scope, card, attrs)
+
+    socket
+    |> assign(:page_title, page_title)
+    |> assign(:card, card)
+    |> assign(:manual_games, @manual_games)
+    |> assign(:conditions, @conditions)
+    |> assign(:catalog_card, selected_catalog_card(card, attrs))
+    |> assign(:form, to_form(changeset))
+  end
+
+  defp default_manual_attrs(card, params) do
+    %{}
+    |> maybe_put_catalog_card_id(selected_catalog_card_id(params))
+    |> maybe_put_game(default_game(card, params))
+  end
+
+  defp selected_catalog_card(%Card{catalog_card: catalog_card}, attrs)
+       when not is_nil(catalog_card) do
+    selected_catalog_card_id =
+      Map.get(attrs, "catalog_card_id") || Map.get(attrs, :catalog_card_id)
+
+    if Ecto.assoc_loaded?(catalog_card) and
+         (is_nil(selected_catalog_card_id) or selected_catalog_card_id == catalog_card.id) do
+      catalog_card
+    else
+      fetch_catalog_card(selected_catalog_card_id)
+    end
+  end
+
+  defp selected_catalog_card(_card, attrs) do
+    attrs
+    |> Map.get("catalog_card_id", Map.get(attrs, :catalog_card_id))
+    |> fetch_catalog_card()
+  end
+
+  defp fetch_catalog_card(nil), do: nil
+
+  defp fetch_catalog_card(catalog_card_id) do
+    case Catalog.fetch_mtg_card(catalog_card_id) do
+      {:ok, catalog_card} -> catalog_card
+      {:error, :not_found} -> nil
+    end
+  end
+
+  defp default_game(%Card{game: game}, _params) when is_atom(game) and not is_nil(game),
+    do: Atom.to_string(game)
+
+  defp default_game(_card, %{"catalog_card_id" => _catalog_card_id}), do: "mtg"
+  defp default_game(_card, %{"game" => game}) when is_binary(game), do: game
+  defp default_game(_card, _params), do: "other"
+
+  defp maybe_put_catalog_card_id(attrs, nil), do: attrs
+  defp maybe_put_catalog_card_id(attrs, value), do: Map.put(attrs, "catalog_card_id", value)
+
+  defp maybe_put_game(attrs, nil), do: attrs
+  defp maybe_put_game(attrs, value), do: Map.put(attrs, "game", value)
+
+  defp selected_catalog_card_id(params), do: normalize_value(params["catalog_card_id"])
+
+  defp normalize_value(nil), do: nil
+
+  defp normalize_value(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      normalized -> normalized
+    end
+  end
+
+  defp normalize_value(value), do: value
+
+  defp legacy_mtg_without_catalog?(%Card{game: :mtg, catalog_card_id: nil}), do: true
+  defp legacy_mtg_without_catalog?(_card), do: false
+
+  defp reidentify_path(card, return_to) do
+    params =
+      %{
+        q: card.name,
+        set_code: card.set_code,
+        collector_number: card.collector_number,
+        return_to_card_id: card.id,
+        return_to: return_to
+      }
+      |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
+      |> Map.new()
+
+    ~p"/catalog/mtg/cards?#{params}"
+  end
+
+  defp subtitle(%Card{} = card, catalog_card) do
+    cond do
+      catalog_card ->
+        "The printing identity is derived from the local MTG catalog. Only collection-specific fields stay editable."
+
+      card.id ->
+        "Manual entries remain available for unsupported games and fallback records."
+
+      true ->
+        "Use the MTG catalog for Magic cards, or capture a manual fallback entry for other games."
+    end
+  end
+
+  defp catalog_summary(catalog_card) do
+    "#{catalog_card.set_name} • #{catalog_card.set_code} ##{catalog_card.collector_number}"
+  end
+
+  defp catalog_change_path(%Card{id: nil}, _return_to), do: ~p"/catalog/mtg/cards"
+
+  defp catalog_change_path(%Card{} = card, return_to) do
+    reidentify_path(card, return_to)
+  end
 end

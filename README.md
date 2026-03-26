@@ -48,14 +48,24 @@ Initial scopes:
 - `openid`
 - `profile`
 - `email`
+- `catalog:read`
+- `catalog:admin`
 - `cards:read`
 - `cards:write`
 
 ## Collection model
 
-The first domain slice is intentionally narrow:
+The collection layer now sits on top of a local MTG catalog:
 
+- `CatalogCard`
+  - canonical MTG printing row keyed by the Scryfall card UUID
+  - stores normalized search fields plus the full Scryfall card payload
+- `CatalogImport`
+  - tracks local Scryfall bulk-data imports and no-op syncs
+  - records whether the source was the committed development seed or a full snapshot import
+  - records skipped-row counts and warning summaries for partial imports
 - `Card`
+  - `catalog_card_id`
   - `game`
   - `name`
   - `set_code`
@@ -64,7 +74,43 @@ The first domain slice is intentionally narrow:
   - `condition`
   - `notes`
 
-All cards are owned by a single internal user. Authorization is based on card ownership and OAuth scopes.
+For MTG, new collection entries are expected to reference a local catalog printing through `catalog_card_id`. The catalog-backed flow derives `name`, `set_code`, and `collector_number` from that printing. Manual entries remain available for non-MTG and fallback records.
+
+## MTG catalog and Scryfall sync
+
+Grimoire uses Scryfall's bulk data as the canonical MTG metadata source.
+
+- End-user MTG search and detail views read from the local Postgres catalog, not from live per-request Scryfall search traffic.
+- The first implementation imports Scryfall's `default_cards` dataset only.
+- Local development starts from a committed MTG seed under `src/priv/catalog/mtg`.
+- That committed seed is the full set of printings from Scryfall `core` and `expansion` sets, so local MTG search/detail works immediately without a live sync.
+- Full snapshot refreshes use the same `default_cards` dataset, but keep the downloaded file outside git in a host cache shared by native and Docker workflows.
+- The full Scryfall card payload is stored as JSONB so the app keeps print-level detail without over-normalizing the first slice.
+- Bulk metadata and downloads use `Req` with an explicit `User-Agent` and `Accept` header.
+
+Planning size reference from Scryfall's bulk metadata on March 26, 2026:
+
+- `default_cards`: `528,734,484` bytes
+- `oracle_cards`: `169,899,038` bytes
+- `all_cards`: `2,479,692,213` bytes
+- `rulings`: `24,961,398` bytes
+
+The local MTG browser/API flow uses only `default_cards` in this phase. That gives print-level identity and detail without paying the `all_cards` storage and import cost.
+
+Catalog commands:
+
+```bash
+mix catalog.bootstrap mtg
+mix catalog.sync mtg
+mix catalog.sync mtg --force
+mix catalog.sync mtg --from-file /path/to/default-cards.json[.gz]
+mix catalog.seed.refresh mtg
+mix catalog.seed.refresh mtg --from-file /path/to/default-cards.json[.gz]
+```
+
+Use `mix catalog.bootstrap mtg` for the committed development seed and `mix catalog.sync mtg` for the full snapshot path. Downloaded full snapshot files are cached outside git under `~/.cache/grimoire/catalog` by default. Override that with `GRIMOIRE_CATALOG_CACHE_DIR` if needed.
+
+The app now auto-bootstraps the committed development seed in the default local workflows, so MTG lookup/search/detail work immediately after local setup unless you explicitly clear the database and skip bootstrap.
 
 ## REST API
 
@@ -74,6 +120,9 @@ Current endpoints:
 
 - `GET /api/health`
 - `GET /api/openapi`
+- `GET /api/v1/catalog/mtg/cards`
+- `GET /api/v1/catalog/mtg/cards/:id`
+- `POST /api/v1/admin/catalog/mtg/import`
 - `GET /api/v1/cards`
 - `POST /api/v1/cards`
 - `GET /api/v1/cards/:id`
@@ -92,6 +141,8 @@ Current OIDC/OAuth surface:
 
 Interactive API docs are served at `/api/docs`.
 
+The MTG catalog search uses local name/face-name matching with progressive browser updates and token-aware fuzzy matching for typo recovery.
+
 ## Running locally
 
 ### Docker-first workflow
@@ -106,11 +157,19 @@ docker compose up --build
 3. Visit [http://localhost:4000](http://localhost:4000).
 4. Open the API docs at [http://localhost:4000/api/docs](http://localhost:4000/api/docs).
 
+The default Docker workflow now seeds the local MTG catalog automatically from the committed development snapshot. If you want the full local snapshot instead, run:
+
+```bash
+docker compose exec web mix catalog.sync mtg
+```
+
 The `web` container runs database creation and migrations before starting Phoenix.
-It also installs asset tooling, builds the Tailwind/esbuild bundles, and uses
+It also seeds the OAuth/OIDC defaults, bootstraps the committed MTG catalog seed when the catalog is empty, installs asset tooling, builds the Tailwind/esbuild bundles, and uses
 `GRIMOIRE_DATABASE_URL` inside the container so the app talks to the `db`
 service rather than inheriting a host-level `DATABASE_URL` that points at
-`localhost`.
+`localhost`. The full snapshot cache is mounted from `~/.cache/grimoire/catalog`
+on the host into `/catalog-cache` inside the container so Docker and native
+commands can share the same Scryfall bulk download.
 The OIDC sidecar is part of the default compose project so `docker compose stop`
 shuts it down together with the app stack.
 
@@ -150,6 +209,8 @@ mix setup
 mix phx.server
 ```
 
+`mix setup` now bootstraps the committed MTG catalog seed after database setup. Run `mix catalog.sync mtg` separately if you want the full local snapshot.
+
 ## Database bootstrap
 
 Database setup is part of the standard aliases:
@@ -163,6 +224,14 @@ The seed script creates:
 
 - the initial OAuth scopes
 - the first-party Grimoire public PKCE client used by Swagger UI and future first-party OIDC clients
+
+It does not create admin users. Promote an existing user with:
+
+```bash
+mix users.promote_admin user@example.com
+```
+
+Admin users can then request the `catalog:admin` scope and call `POST /api/v1/admin/catalog/mtg/import` to bootstrap the committed seed or trigger a full snapshot import through the versioned API.
 
 ## Quality gates
 
@@ -242,6 +311,6 @@ Not part of the current foundation pass:
 - deckbuilding
 - marketplace integrations
 - organizations and team-level authorization
-- sync jobs and import pipelines
+- scheduled sync jobs and background imports
 - dynamic client registration
 - non-auth-code OAuth grants

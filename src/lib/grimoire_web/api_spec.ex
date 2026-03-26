@@ -145,6 +145,115 @@ defmodule GrimoireWeb.ApiSpec do
               "404" => error_response("The card could not be found")
             }
           }
+        },
+        "/api/v1/catalog/mtg/cards" => %{
+          "get" => %{
+            "summary" => "Search MTG catalog printings",
+            "operationId" => "searchCatalogCards",
+            "security" => [%{"oauth2" => ["catalog:read"]}],
+            "parameters" => [
+              %{
+                "name" => "q",
+                "in" => "query",
+                "required" => true,
+                "description" => "Card name or face name search text",
+                "schema" => %{"type" => "string"}
+              },
+              %{
+                "name" => "set_code",
+                "in" => "query",
+                "required" => false,
+                "schema" => %{"type" => "string"}
+              },
+              %{
+                "name" => "collector_number",
+                "in" => "query",
+                "required" => false,
+                "schema" => %{"type" => "string"}
+              },
+              %{
+                "name" => "page",
+                "in" => "query",
+                "required" => false,
+                "schema" => %{"type" => "integer", "minimum" => 1}
+              }
+            ],
+            "responses" => %{
+              "200" => %{
+                "description" => "Paginated MTG catalog results",
+                "content" => %{
+                  "application/json" => %{
+                    "schema" => %{"$ref" => "#/components/schemas/CatalogSearchResponse"}
+                  }
+                }
+              },
+              "401" => error_response("Authentication is required"),
+              "403" => error_response("The token is missing the required scopes"),
+              "422" => validation_error_response(),
+              "503" => error_response("The MTG catalog has not been synced yet")
+            }
+          }
+        },
+        "/api/v1/catalog/mtg/cards/{id}" => %{
+          "parameters" => [
+            %{
+              "name" => "id",
+              "in" => "path",
+              "required" => true,
+              "description" => "Scryfall printing UUID",
+              "schema" => %{"type" => "string", "format" => "uuid"}
+            }
+          ],
+          "get" => %{
+            "summary" => "Fetch a single MTG catalog printing",
+            "operationId" => "getCatalogCard",
+            "security" => [%{"oauth2" => ["catalog:read"]}],
+            "responses" => %{
+              "200" => %{
+                "description" => "Requested MTG printing",
+                "content" => %{
+                  "application/json" => %{
+                    "schema" => %{"$ref" => "#/components/schemas/CatalogCardDetailResponse"}
+                  }
+                }
+              },
+              "401" => error_response("Authentication is required"),
+              "403" => error_response("The token is missing the required scopes"),
+              "404" => error_response("The catalog card could not be found"),
+              "503" => error_response("The MTG catalog has not been synced yet")
+            }
+          }
+        },
+        "/api/v1/admin/catalog/mtg/import" => %{
+          "post" => %{
+            "summary" => "Run a privileged MTG catalog import",
+            "operationId" => "adminImportCatalog",
+            "security" => [%{"oauth2" => ["catalog:admin"]}],
+            "requestBody" => %{
+              "required" => true,
+              "content" => %{
+                "application/json" => %{
+                  "schema" => %{"$ref" => "#/components/schemas/CatalogImportRequest"}
+                }
+              }
+            },
+            "responses" => %{
+              "200" => %{
+                "description" => "Import completed or no-op",
+                "content" => %{
+                  "application/json" => %{
+                    "schema" => %{"$ref" => "#/components/schemas/CatalogImportResponse"}
+                  }
+                }
+              },
+              "401" => error_response("Authentication is required"),
+              "403" =>
+                error_response(
+                  "The token is missing the required scopes or the user is not an admin"
+                ),
+              "422" => validation_error_response()
+            }
+          }
         }
       },
       "components" => %{
@@ -160,6 +269,8 @@ defmodule GrimoireWeb.ApiSpec do
                   "openid" => "OpenID Connect identity scope",
                   "profile" => "Basic profile claims",
                   "email" => "Email address claims",
+                  "catalog:read" => "Read MTG catalog data",
+                  "catalog:admin" => "Run privileged MTG catalog imports",
                   "cards:read" => "Read collection cards",
                   "cards:write" => "Create, update, and delete collection cards"
                 }
@@ -177,18 +288,53 @@ defmodule GrimoireWeb.ApiSpec do
             }
           },
           "Card" => card_schema(),
+          "CatalogCardSummary" => catalog_card_summary_schema(),
+          "CatalogCardDetail" => catalog_card_detail_schema(),
+          "CatalogSearchMeta" => %{
+            "type" => "object",
+            "required" => ["page", "page_size", "total_entries", "total_pages"],
+            "properties" => %{
+              "page" => %{"type" => "integer"},
+              "page_size" => %{"type" => "integer"},
+              "total_entries" => %{"type" => "integer"},
+              "total_pages" => %{"type" => "integer"}
+            }
+          },
           "CardResponse" =>
             response_schema(%{"data" => %{"$ref" => "#/components/schemas/Card"}}),
           "CardListResponse" =>
             response_schema(%{
               "data" => %{"type" => "array", "items" => %{"$ref" => "#/components/schemas/Card"}}
             }),
+          "CatalogSearchResponse" =>
+            response_schema(%{
+              "data" => %{
+                "type" => "array",
+                "items" => %{"$ref" => "#/components/schemas/CatalogCardSummary"}
+              },
+              "meta" => %{"$ref" => "#/components/schemas/CatalogSearchMeta"}
+            }),
+          "CatalogCardDetailResponse" =>
+            response_schema(%{"data" => %{"$ref" => "#/components/schemas/CatalogCardDetail"}}),
+          "CatalogImportPayload" => catalog_import_payload_schema(),
+          "CatalogImportResponse" =>
+            response_schema(%{"data" => %{"$ref" => "#/components/schemas/CatalogImportPayload"}}),
+          "CatalogImportRequest" => %{
+            "type" => "object",
+            "required" => ["source"],
+            "properties" => %{
+              "source" => %{"type" => "string", "enum" => ["seed", "snapshot"]},
+              "force" => %{"type" => "boolean", "default" => false},
+              "from_file" => %{"type" => ["string", "null"]}
+            }
+          },
           "CardWritePayload" => %{
             "type" => "object",
-            "required" => ["game", "name", "quantity", "condition"],
+            "required" => ["quantity", "condition"],
             "properties" => %{
+              "catalog_card_id" => %{"type" => ["string", "null"], "format" => "uuid"},
               "game" => %{"type" => "string", "enum" => @games, "default" => "mtg"},
-              "name" => %{"type" => "string"},
+              "name" => %{"type" => ["string", "null"]},
               "set_code" => %{"type" => ["string", "null"]},
               "collector_number" => %{"type" => ["string", "null"]},
               "quantity" => %{"type" => "integer", "minimum" => 1, "default" => 1},
@@ -233,6 +379,7 @@ defmodule GrimoireWeb.ApiSpec do
       "required" => ["id", "game", "name", "quantity", "condition"],
       "properties" => %{
         "id" => %{"type" => "string", "format" => "uuid"},
+        "catalog_card_id" => %{"type" => ["string", "null"], "format" => "uuid"},
         "game" => %{"type" => "string", "enum" => @games},
         "name" => %{"type" => "string"},
         "set_code" => %{"type" => ["string", "null"]},
@@ -240,6 +387,71 @@ defmodule GrimoireWeb.ApiSpec do
         "quantity" => %{"type" => "integer"},
         "condition" => %{"type" => "string", "enum" => @conditions},
         "notes" => %{"type" => ["string", "null"]}
+      }
+    }
+  end
+
+  defp catalog_card_summary_schema do
+    %{
+      "type" => "object",
+      "required" => ["id", "oracle_id", "name", "set_code", "set_name", "collector_number"],
+      "properties" => %{
+        "id" => %{"type" => "string", "format" => "uuid"},
+        "oracle_id" => %{"type" => "string", "format" => "uuid"},
+        "name" => %{"type" => "string"},
+        "face_names" => %{"type" => "array", "items" => %{"type" => "string"}},
+        "set_code" => %{"type" => "string"},
+        "set_name" => %{"type" => "string"},
+        "collector_number" => %{"type" => "string"},
+        "released_at" => %{"type" => ["string", "null"], "format" => "date"},
+        "layout" => %{"type" => ["string", "null"]},
+        "rarity" => %{"type" => ["string", "null"]},
+        "image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
+        "scryfall_uri" => %{"type" => ["string", "null"], "format" => "uri"}
+      }
+    }
+  end
+
+  defp catalog_card_detail_schema do
+    %{
+      "allOf" => [
+        %{"$ref" => "#/components/schemas/CatalogCardSummary"},
+        %{
+          "type" => "object",
+          "required" => ["payload", "related_printings"],
+          "properties" => %{
+            "payload" => %{"type" => "object"},
+            "related_printings" => %{
+              "type" => "array",
+              "items" => %{"$ref" => "#/components/schemas/CatalogCardSummary"}
+            }
+          }
+        }
+      ]
+    }
+  end
+
+  defp catalog_import_payload_schema do
+    %{
+      "type" => "object",
+      "required" => ["status"],
+      "properties" => %{
+        "id" => %{"type" => ["string", "null"], "format" => "uuid"},
+        "dataset_type" => %{"type" => ["string", "null"]},
+        "source_kind" => %{"type" => ["string", "null"], "enum" => ["seed", "snapshot", nil]},
+        "status" => %{
+          "type" => "string",
+          "enum" => ["started", "completed", "failed", "skipped", "noop"]
+        },
+        "detail" => %{"type" => ["string", "null"]},
+        "download_uri" => %{"type" => ["string", "null"]},
+        "source_updated_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "card_count" => %{"type" => ["integer", "null"]},
+        "skipped_count" => %{"type" => ["integer", "null"]},
+        "warning_summary" => %{"type" => ["string", "null"]},
+        "error_summary" => %{"type" => ["string", "null"]},
+        "started_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "finished_at" => %{"type" => ["string", "null"], "format" => "date-time"}
       }
     }
   end

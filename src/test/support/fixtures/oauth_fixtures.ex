@@ -9,7 +9,7 @@ defmodule Grimoire.OauthFixtures do
   alias Grimoire.Accounts.User
   alias Grimoire.Repo
 
-  @default_scopes ~w(openid profile email cards:read cards:write)
+  @default_scopes ~w(openid profile email catalog:read catalog:admin cards:read cards:write)
 
   @doc """
   Ensures the initial OAuth scopes exist for tests.

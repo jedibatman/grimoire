@@ -28,6 +28,8 @@ defmodule Grimoire.AccountsFixtures do
   end
 
   def user_fixture(attrs \\ %{}) do
+    attrs_map = Map.new(attrs)
+    desired_admin? = Map.get(attrs_map, :is_admin) || Map.get(attrs_map, "is_admin", false)
     user = unconfirmed_user_fixture(attrs)
 
     token =
@@ -38,7 +40,12 @@ defmodule Grimoire.AccountsFixtures do
     {:ok, {user, _expired_tokens}} =
       Accounts.login_user_by_magic_link(token)
 
-    user
+    if desired_admin? do
+      {:ok, user} = Accounts.promote_user_to_admin(user.email)
+      user
+    else
+      user
+    end
   end
 
   def user_scope_fixture do

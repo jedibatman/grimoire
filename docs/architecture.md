@@ -74,19 +74,41 @@ Grimoire acts in two identity roles:
 ## Data Model
 
 - `users` stores the canonical account record.
+- `users.is_admin` provides the minimal internal admin capability for privileged catalog operations.
 - `external_identities` stores issuer/subject links and the claims needed for auditing and account recovery.
-- `cards` stores collection entries owned by a user.
+- `catalog_imports` stores Scryfall bulk import state for the local MTG catalog.
+- `catalog_cards` stores canonical MTG printings keyed by the Scryfall card UUID.
+- `cards` stores collection entries owned by a user and may reference `catalog_cards` through `catalog_card_id`.
 - OIDC provider tables store client registration, scopes, and tokens in Postgres.
+
+## Catalog Shape
+
+The MTG catalog is intentionally local-first.
+
+- Scryfall `default_cards` is the only imported dataset in this phase.
+- The committed development seed is the full set of printings from Scryfall `core` and `expansion` sets, derived from `default_cards` and kept under `src/priv/catalog/mtg`.
+- Full snapshot imports keep using `default_cards`, but the downloaded bulk file stays outside git in a shared host cache.
+- The app stores a normalized search surface for local query performance and the full Scryfall card payload for rich detail rendering.
+- Browser and API MTG lookup routes read from Postgres, not from live Scryfall search/name endpoints.
+- Catalog search is local-first and supports progressive query updates plus token-aware fuzzy matching for typo recovery.
+- Local development bootstraps the committed seed automatically when the catalog is empty.
+- Full snapshot refresh remains explicit through `mix catalog.sync mtg` or the admin API.
+- Downloaded bulk files are cached locally outside git so repeated development resets do not require repeated network downloads.
+- Imports skip malformed rows and record skipped counts and warning summaries instead of aborting the entire run.
+
+This keeps Grimoire aligned with Scryfall's usage guidance: explicit identification headers, low request volume, and a strong preference for bulk data over redundant search traffic.
 
 ## Authorization Model
 
 Authorization is intentionally small in the foundation phase:
 
+- catalog reads are scope-checked with `catalog:read`
+- privileged catalog imports are scope-checked with `catalog:admin` and require `users.is_admin`
 - card ownership is per-user
 - API access is checked by bearer token scope
 - browser access is checked by session auth and route/live-session boundaries
 
-There are no roles, organizations, or delegated admin concepts yet.
+There are still no organizations or broader role systems. `is_admin` is the only new authorization escape hatch in this phase.
 
 ## API Strategy
 
@@ -111,7 +133,7 @@ Current envelope conventions:
 
 The seed script establishes the first OAuth foundation:
 
-- initial scopes: `openid`, `profile`, `email`, `cards:read`, `cards:write`
+- initial scopes: `openid`, `profile`, `email`, `catalog:read`, `catalog:admin`, `cards:read`, `cards:write`
 - a first-party public PKCE client for the built-in docs and future first-party OIDC clients
 
 ## Delivery Gates

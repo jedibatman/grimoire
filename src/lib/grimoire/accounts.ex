@@ -52,6 +52,31 @@ defmodule Grimoire.Accounts do
   def get_user(id), do: Repo.get(User, id)
 
   @doc """
+  Promotes the user with the given email to an internal admin.
+  """
+  def promote_user_to_admin(email) when is_binary(email) do
+    case normalize_email(email) do
+      nil ->
+        {:error, :not_found}
+
+      normalized_email ->
+        promote_user_to_admin_by_email(normalized_email)
+    end
+  end
+
+  defp promote_user_to_admin_by_email(email) when is_binary(email) do
+    case get_user_by_email(email) do
+      %User{} = user ->
+        user
+        |> Ecto.Changeset.change(is_admin: true)
+        |> Repo.update()
+
+      nil ->
+        {:error, :not_found}
+    end
+  end
+
+  @doc """
   Gets a single user.
 
   Raises `Ecto.NoResultsError` if the User does not exist.

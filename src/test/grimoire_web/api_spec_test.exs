@@ -14,14 +14,19 @@ defmodule GrimoireWeb.ApiSpecTest do
              "/openid/authorize"
 
     assert security_scheme["flows"]["authorizationCode"]["tokenUrl"] == "/oauth/token"
+    assert Map.has_key?(security_scheme["flows"]["authorizationCode"]["scopes"], "catalog:read")
+    assert Map.has_key?(security_scheme["flows"]["authorizationCode"]["scopes"], "catalog:admin")
     assert Map.has_key?(security_scheme["flows"]["authorizationCode"]["scopes"], "cards:read")
     assert Map.has_key?(security_scheme["flows"]["authorizationCode"]["scopes"], "cards:write")
   end
 
-  test "documents the versioned card endpoints" do
+  test "documents the versioned card and catalog endpoints" do
     spec = ApiSpec.spec() |> OpenApi.to_map()
 
     assert Map.has_key?(spec["paths"], "/api/v1/cards")
     assert Map.has_key?(spec["paths"], "/api/v1/cards/{id}")
+    assert Map.has_key?(spec["paths"], "/api/v1/catalog/mtg/cards")
+    assert Map.has_key?(spec["paths"], "/api/v1/catalog/mtg/cards/{id}")
+    assert Map.has_key?(spec["paths"], "/api/v1/admin/catalog/mtg/import")
   end
 end

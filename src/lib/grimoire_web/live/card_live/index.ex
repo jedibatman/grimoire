@@ -14,9 +14,10 @@ defmodule GrimoireWeb.CardLive.Index do
             Manage your personal card inventory with internal ownership and API-backed automation.
           </:subtitle>
           <:actions>
-            <.button variant="primary" navigate={~p"/cards/new"}>
-              <.icon name="hero-plus" /> Add Card
+            <.button variant="primary" navigate={~p"/catalog/mtg/cards"}>
+              <.icon name="hero-magnifying-glass" /> Search MTG catalog
             </.button>
+            <.button navigate={~p"/cards/new?#{%{game: "other"}}"}>Manual add</.button>
           </:actions>
         </.header>
 
@@ -29,6 +30,7 @@ defmodule GrimoireWeb.CardLive.Index do
             <:col :let={{_id, card}} label="Game">{format_enum(card.game)}</:col>
             <:col :let={{_id, card}} label="Card">{card.name}</:col>
             <:col :let={{_id, card}} label="Printing">{printing_label(card)}</:col>
+            <:col :let={{_id, card}} label="Source">{source_label(card)}</:col>
             <:col :let={{_id, card}} label="Qty">{card.quantity}</:col>
             <:col :let={{_id, card}} label="Condition">{format_enum(card.condition)}</:col>
             <:col :let={{_id, card}} label="Notes">{card.notes || "—"}</:col>
@@ -98,6 +100,9 @@ defmodule GrimoireWeb.CardLive.Index do
       parts -> Enum.join(parts, " • ")
     end
   end
+
+  defp source_label(%{catalog_card_id: nil}), do: "Manual"
+  defp source_label(_card), do: "Catalog"
 
   defp blank_value?(value), do: is_nil(value) or value == ""
 end

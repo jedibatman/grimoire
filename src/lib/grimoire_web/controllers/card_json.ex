@@ -18,6 +18,7 @@ defmodule GrimoireWeb.CardJSON do
   defp data(%Card{} = card) do
     %{
       id: card.id,
+      catalog_card_id: card.catalog_card_id,
       game: card.game,
       name: card.name,
       set_code: card.set_code,

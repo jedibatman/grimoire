@@ -10,6 +10,7 @@ defmodule Grimoire.Collection.Card do
   import Ecto.Changeset
 
   alias Grimoire.Accounts.{Scope, User}
+  alias Grimoire.Catalog.Card, as: CatalogCard
 
   @games [:mtg, :pokemon, :lorcana, :yugioh, :other]
   @conditions [:mint, :near_mint, :light_played, :moderately_played, :heavily_played, :damaged]
@@ -29,24 +30,80 @@ defmodule Grimoire.Collection.Card do
     field :condition, Ecto.Enum, values: @conditions, default: :near_mint
     field :notes, :string
 
+    belongs_to :catalog_card, CatalogCard
     belongs_to :user, User
 
     timestamps(type: :utc_datetime)
   end
 
   @doc """
-  Builds an card changeset scoped to the given authenticated user.
+  Builds a card changeset scoped to the given authenticated user.
   """
-  def changeset(card, attrs, %Scope{user: %User{id: user_id}}) do
+  def changeset(card, attrs, %Scope{user: %User{id: user_id}}, opts \\ []) do
+    catalog_card_result = Keyword.get(opts, :catalog_card_result, :missing)
+
     card
-    |> cast(attrs, [:game, :name, :set_code, :collector_number, :quantity, :condition, :notes])
-    |> validate_required([:game, :name, :quantity, :condition])
-    |> validate_number(:quantity, greater_than: 0)
+    |> cast(attrs, [
+      :catalog_card_id,
+      :game,
+      :name,
+      :set_code,
+      :collector_number,
+      :quantity,
+      :condition,
+      :notes
+    ])
+    |> update_change(:catalog_card_id, &normalize_optional_string/1)
     |> update_change(:name, &normalize_string/1)
     |> update_change(:set_code, &normalize_set_code/1)
     |> update_change(:collector_number, &normalize_string/1)
     |> update_change(:notes, &normalize_optional_string/1)
     |> put_change(:user_id, user_id)
+    |> apply_catalog_identity(catalog_card_result)
+    |> validate_required([:game, :quantity, :condition])
+    |> validate_identity_requirements()
+    |> validate_number(:quantity, greater_than: 0)
+    |> foreign_key_constraint(:catalog_card_id)
+  end
+
+  defp apply_catalog_identity(changeset, {:ok, %CatalogCard{} = catalog_card}) do
+    changeset
+    |> put_change(:catalog_card_id, catalog_card.id)
+    |> put_change(:game, :mtg)
+    |> put_change(:name, catalog_card.name)
+    |> put_change(:set_code, catalog_card.set_code)
+    |> put_change(:collector_number, catalog_card.collector_number)
+  end
+
+  defp apply_catalog_identity(changeset, {:error, :not_found}) do
+    add_error(changeset, :catalog_card_id, "does not reference a known catalog card")
+  end
+
+  defp apply_catalog_identity(changeset, _result), do: changeset
+
+  defp validate_identity_requirements(changeset) do
+    case get_field(changeset, :game) do
+      :mtg ->
+        changeset
+        |> validate_required([:name, :set_code, :collector_number])
+        |> require_catalog_identity()
+
+      _other_game ->
+        validate_required(changeset, [:name])
+    end
+  end
+
+  defp require_catalog_identity(changeset) do
+    case get_field(changeset, :catalog_card_id) do
+      nil ->
+        add_error(changeset, :catalog_card_id, "must reference a catalog card for Magic entries")
+
+      "" ->
+        add_error(changeset, :catalog_card_id, "must reference a catalog card for Magic entries")
+
+      _value ->
+        changeset
+    end
   end
 
   defp normalize_string(value) when is_binary(value), do: String.trim(value)

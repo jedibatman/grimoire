@@ -38,5 +38,8 @@ pnpm-debug.log
 /playwright-report/
 /src/assets/node_modules/
 /test-results/
+/src/priv/catalog/mtg/*.tmp
+/src/priv/catalog/mtg/*.part
+/.catalog-cache/
 
 .env

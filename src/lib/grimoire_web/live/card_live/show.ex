@@ -17,6 +17,12 @@ defmodule GrimoireWeb.CardLive.Show do
             <.button navigate={~p"/cards"}>
               <.icon name="hero-arrow-left" />
             </.button>
+            <.button
+              :if={@card.catalog_card_id}
+              navigate={~p"/catalog/mtg/cards/#{@card.catalog_card_id}"}
+            >
+              <.icon name="hero-sparkles" /> Catalog details
+            </.button>
             <.button variant="primary" navigate={~p"/cards/#{@card}/edit?return_to=show"}>
               <.icon name="hero-pencil-square" /> Edit card
             </.button>
@@ -26,11 +32,15 @@ defmodule GrimoireWeb.CardLive.Show do
         <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
           <.list>
             <:card title="Game">{format_enum(@card.game)}</:card>
+            <:card title="Source">{source_label(@card)}</:card>
             <:card title="Set code">{@card.set_code || "—"}</:card>
             <:card title="Collector number">{@card.collector_number || "—"}</:card>
             <:card title="Quantity">{@card.quantity}</:card>
             <:card title="Condition">{format_enum(@card.condition)}</:card>
             <:card title="Notes">{@card.notes || "—"}</:card>
+            <:card :if={@card.catalog_card_id} title="Catalog ID">
+              <code>{@card.catalog_card_id}</code>
+            </:card>
             <:card title="Record ID"><code>{@card.id}</code></:card>
           </.list>
         </section>
@@ -80,4 +90,7 @@ defmodule GrimoireWeb.CardLive.Show do
     |> String.replace("_", " ")
     |> String.capitalize()
   end
+
+  defp source_label(%{catalog_card_id: nil}), do: "Manual"
+  defp source_label(_card), do: "Catalog-backed"
 end

@@ -24,11 +24,13 @@ services:
       DATABASE_URL: ${GRIMOIRE_DATABASE_URL:-ecto://postgres:postgres@db/grimoire_dev}
       PHX_HOST: ${PHX_HOST:-localhost}
       GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
+      GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
       PORT: ${PORT:-4000}
     ports:
       - "4000:4000"
     volumes:
       - .:/app
+      - ${HOME}/.cache/grimoire/catalog:/catalog-cache
       - deps:/app/deps
       - build:/app/_build
     depends_on:
@@ -43,7 +45,7 @@ services:
     command:
       - sh
       - -lc
-      - mix assets.setup && mix assets.build && mix ecto.create && mix ecto.migrate && mix phx.server
+      - mix deps.get && mix assets.setup && mix assets.build && mix ecto.create && mix ecto.migrate && mix run src/priv/repo/seeds.exs && mix catalog.bootstrap mtg && mix phx.server
 
   oidc:
     image: quay.io/keycloak/keycloak:26.0.7

@@ -108,6 +108,19 @@ config :grimoire,
        :oidc_providers,
        external_oidc_providers |> Map.merge(interop_provider)
 
+catalog_cache_dir =
+  System.get_env("GRIMOIRE_CATALOG_CACHE_DIR") ||
+    Path.join([System.user_home!(), ".cache", "grimoire", "catalog"])
+
+config :grimoire, Grimoire.Catalog.Scryfall,
+  api_base_url: System.get_env("SCRYFALL_API_BASE_URL", "https://api.scryfall.com"),
+  user_agent:
+    System.get_env(
+      "SCRYFALL_USER_AGENT",
+      "Grimoire/0.1 (+https://github.com/jedibatman/grimoire)"
+    ),
+  cache_dir: catalog_cache_dir
+
 database_url = System.get_env("DATABASE_URL")
 maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 pool_size = String.to_integer(System.get_env("POOL_SIZE") || "10")

@@ -2,20 +2,12 @@ defmodule GrimoireWeb.CardControllerTest do
   use GrimoireWeb.ConnCase
 
   alias Grimoire.Accounts.Scope
-  import Grimoire.CollectionFixtures
   import Grimoire.AccountsFixtures
+  import Grimoire.CatalogFixtures
+  import Grimoire.CollectionFixtures
   import Grimoire.OauthFixtures
   alias Grimoire.Collection.Card
 
-  @create_attrs %{
-    name: "some name",
-    game: "mtg",
-    set_code: "lea",
-    collector_number: "123",
-    quantity: 42,
-    condition: "near_mint",
-    notes: "some notes"
-  }
   @update_attrs %{
     name: "some updated name",
     game: "pokemon",
@@ -70,20 +62,40 @@ defmodule GrimoireWeb.CardControllerTest do
 
   describe "create card" do
     test "renders card when data is valid", %{conn: conn} do
-      conn = post(conn, ~p"/api/v1/cards", card: @create_attrs)
+      catalog_card =
+        catalog_card_fixture(%{
+          name: "Lightning Bolt",
+          set_code: "M11",
+          set_name: "Magic 2011",
+          collector_number: "146"
+        })
+
+      catalog_card_id = catalog_card.id
+
+      conn =
+        post(conn, ~p"/api/v1/cards",
+          card: %{
+            catalog_card_id: catalog_card_id,
+            quantity: 42,
+            condition: "near_mint",
+            notes: "some notes"
+          }
+        )
+
       assert %{"id" => id} = json_response(conn, 201)["data"]
 
       conn = get(conn, ~p"/api/v1/cards/#{id}")
 
       assert %{
+               "catalog_card_id" => ^catalog_card_id,
                "id" => ^id,
-               "collector_number" => "123",
+               "collector_number" => "146",
                "condition" => "near_mint",
                "game" => "mtg",
-               "name" => "some name",
+               "name" => "Lightning Bolt",
                "notes" => "some notes",
                "quantity" => 42,
-               "set_code" => "LEA"
+               "set_code" => "M11"
              } = json_response(conn, 200)["data"]
     end
 

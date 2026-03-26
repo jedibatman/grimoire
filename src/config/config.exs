@@ -28,8 +28,13 @@ config :grimoire,
   generators: [timestamp_type: :utc_datetime, binary_id: true]
 
 config :grimoire,
-  initial_oauth_scopes: ~w(openid profile email cards:read cards:write),
+  initial_oauth_scopes:
+    ~w(openid profile email cards:read cards:write catalog:read catalog:admin),
   oidc_self_client_id: "11111111-1111-1111-1111-111111111111"
+
+config :grimoire, Grimoire.Catalog.Scryfall,
+  api_base_url: "https://api.scryfall.com",
+  user_agent: "Grimoire/0.1 (+https://github.com/jedibatman/grimoire)"
 
 config :boruta, Boruta.Oauth,
   repo: Grimoire.Repo,

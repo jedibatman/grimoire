@@ -108,7 +108,17 @@ defmodule GrimoireWeb.Router do
   scope "/api/v1", GrimoireWeb do
     pipe_through [:api, :api_access_token]
 
+    get "/catalog/mtg/cards", CatalogController, :index
+    get "/catalog/mtg/cards/:id", CatalogController, :show
     resources "/cards", CardController, except: [:new, :edit]
+  end
+
+  # Admin catalog operations stay in the versioned API pipeline because they are
+  # bearer-token automation endpoints, not browser or LiveView routes.
+  scope "/api/v1/admin", GrimoireWeb.Admin do
+    pipe_through [:api, :api_access_token]
+
+    post "/catalog/mtg/import", CatalogImportController, :create
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
@@ -135,6 +145,9 @@ defmodule GrimoireWeb.Router do
 
     live_session :require_authenticated_user,
       on_mount: [{GrimoireWeb.UserAuth, :require_authenticated}] do
+      live "/catalog/mtg/cards", CatalogLive.Index, :index
+      live "/catalog/mtg/cards/:id", CatalogLive.Show, :show
+
       live "/cards", CardLive.Index, :index
       live "/cards/new", CardLive.Form, :new
       live "/cards/:id", CardLive.Show, :show

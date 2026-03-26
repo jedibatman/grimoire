@@ -11,6 +11,8 @@ scope_label = fn
   "openid" -> "OpenID Connect identity"
   "profile" -> "Basic profile"
   "email" -> "Email address"
+  "catalog:read" -> "Read MTG catalog"
+  "catalog:admin" -> "Administer MTG catalog imports"
   "cards:read" -> "Read collection cards"
   "cards:write" -> "Write collection cards"
   name -> name

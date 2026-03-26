@@ -6,8 +6,8 @@ defmodule GrimoireWeb.CardLiveTest do
 
   @create_attrs %{
     name: "some name",
-    game: "mtg",
-    set_code: "lea",
+    game: "pokemon",
+    set_code: "svp",
     collector_number: "123",
     quantity: 42,
     condition: "near_mint",
@@ -22,7 +22,7 @@ defmodule GrimoireWeb.CardLiveTest do
     condition: "light_played",
     notes: "some updated notes"
   }
-  @invalid_attrs %{name: nil, game: "mtg", quantity: nil, condition: "near_mint"}
+  @invalid_attrs %{name: nil, game: "pokemon", quantity: nil, condition: "near_mint"}
 
   setup :register_and_log_in_user
 
@@ -47,9 +47,9 @@ defmodule GrimoireWeb.CardLiveTest do
 
       assert {:ok, form_live, _} =
                index_live
-               |> element("a", "Add Card")
+               |> element("a", "Manual add")
                |> render_click()
-               |> follow_redirect(conn, ~p"/cards/new")
+               |> follow_redirect(conn, ~p"/cards/new?#{%{game: "other"}}")
 
       assert render(form_live) =~ "New Card"
 

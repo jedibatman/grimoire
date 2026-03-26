@@ -4,20 +4,46 @@ defmodule Grimoire.CollectionFixtures do
   entities via the `Grimoire.Collection` context.
   """
 
+  import Grimoire.CatalogFixtures
+
   @doc """
-  Generate a card.
+  Generate a manual card fixture for a non-MTG entry.
   """
   def card_fixture(scope, attrs \\ %{}) do
     attrs =
       Enum.into(attrs, %{
         collector_number: "some collector_number",
         condition: "near_mint",
-        game: "mtg",
+        game: "pokemon",
         name: "some name",
         notes: "some notes",
         quantity: 42,
-        set_code: "lea"
+        set_code: "SVP"
       })
+
+    {:ok, card} = Grimoire.Collection.create_card(scope, attrs)
+    card
+  end
+
+  @doc """
+  Generate a catalog-backed MTG card fixture.
+  """
+  def mtg_card_fixture(scope, attrs \\ %{}) do
+    catalog_card =
+      attrs[:catalog_card] ||
+        attrs["catalog_card"] ||
+        catalog_card_fixture()
+
+    attrs =
+      attrs
+      |> Enum.into(%{
+        catalog_card_id: catalog_card.id,
+        quantity: 2,
+        condition: "near_mint",
+        notes: "catalog-backed"
+      })
+      |> Map.delete(:catalog_card)
+      |> Map.delete("catalog_card")
 
     {:ok, card} = Grimoire.Collection.create_card(scope, attrs)
     card

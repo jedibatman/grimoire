@@ -5,6 +5,7 @@ defmodule Grimoire.Collection do
 
   import Ecto.Query, warn: false
   alias Grimoire.Accounts.Scope
+  alias Grimoire.Catalog
   alias Grimoire.Collection.Card
   alias Grimoire.Repo
 
@@ -40,7 +41,12 @@ defmodule Grimoire.Collection do
 
   """
   def list_cards(%Scope{} = scope) do
-    Repo.all_by(Card, user_id: scope.user.id)
+    from(card in Card,
+      where: card.user_id == ^scope.user.id,
+      order_by: [desc: card.updated_at, desc: card.inserted_at],
+      preload: [:catalog_card]
+    )
+    |> Repo.all()
   end
 
   @doc """
@@ -58,7 +64,11 @@ defmodule Grimoire.Collection do
 
   """
   def get_card!(%Scope{} = scope, id) do
-    Repo.get_by!(Card, id: id, user_id: scope.user.id)
+    from(card in Card,
+      where: card.id == ^id and card.user_id == ^scope.user.id,
+      preload: [:catalog_card]
+    )
+    |> Repo.one!()
   end
 
   @doc """
@@ -76,8 +86,9 @@ defmodule Grimoire.Collection do
   def create_card(%Scope{} = scope, attrs) do
     with {:ok, card = %Card{}} <-
            %Card{}
-           |> Card.changeset(attrs, scope)
+           |> card_changeset(attrs, scope)
            |> Repo.insert() do
+      card = Repo.preload(card, :catalog_card)
       broadcast_card(scope, {:created, card})
       {:ok, card}
     end
@@ -100,8 +111,9 @@ defmodule Grimoire.Collection do
 
     with {:ok, card = %Card{}} <-
            card
-           |> Card.changeset(attrs, scope)
+           |> card_changeset(attrs, scope)
            |> Repo.update() do
+      card = Repo.preload(card, :catalog_card)
       broadcast_card(scope, {:updated, card})
       {:ok, card}
     end
@@ -141,6 +153,60 @@ defmodule Grimoire.Collection do
   def change_card(%Scope{} = scope, %Card{} = card, attrs \\ %{}) do
     true = card.user_id == scope.user.id
 
-    Card.changeset(card, attrs, scope)
+    card_changeset(card, attrs, scope)
   end
+
+  defp card_changeset(%Card{} = card, attrs, %Scope{} = scope) do
+    Card.changeset(card, attrs, scope, catalog_card_result: resolve_catalog_card(card, attrs))
+  end
+
+  defp resolve_catalog_card(%Card{} = card, attrs) do
+    case requested_catalog_card_id(card, attrs) do
+      nil ->
+        :missing
+
+      catalog_card_id ->
+        case loaded_catalog_card(card, catalog_card_id) do
+          nil -> Catalog.fetch_mtg_card(catalog_card_id)
+          catalog_card -> {:ok, catalog_card}
+        end
+    end
+  end
+
+  defp requested_catalog_card_id(%Card{} = card, attrs) when is_map(attrs) do
+    attrs
+    |> Map.get("catalog_card_id", Map.get(attrs, :catalog_card_id, card.catalog_card_id))
+    |> normalize_optional_value()
+  end
+
+  defp requested_catalog_card_id(%Card{} = card, attrs) when is_list(attrs) do
+    attrs
+    |> Enum.into(%{})
+    |> requested_catalog_card_id(card)
+  end
+
+  defp requested_catalog_card_id(%Card{} = card, _attrs), do: card.catalog_card_id
+
+  defp requested_catalog_card_id(attrs, %Card{} = card),
+    do: requested_catalog_card_id(card, attrs)
+
+  defp loaded_catalog_card(%Card{catalog_card_id: id, catalog_card: catalog_card}, requested_id)
+       when id == requested_id and is_struct(catalog_card) do
+    catalog_card
+  end
+
+  defp loaded_catalog_card(_card, _requested_id), do: nil
+
+  defp normalize_optional_value(nil), do: nil
+
+  defp normalize_optional_value(value) when is_binary(value) do
+    value
+    |> String.trim()
+    |> case do
+      "" -> nil
+      normalized -> normalized
+    end
+  end
+
+  defp normalize_optional_value(value), do: value
 end

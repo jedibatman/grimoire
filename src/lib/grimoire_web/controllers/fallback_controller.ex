@@ -20,4 +20,15 @@ defmodule GrimoireWeb.FallbackController do
     |> put_view(html: GrimoireWeb.ErrorHTML, json: GrimoireWeb.ErrorJSON)
     |> render(:"404")
   end
+
+  def call(conn, {:error, :catalog_not_synced}) do
+    conn
+    |> put_status(:service_unavailable)
+    |> json(%{
+      errors: %{
+        detail:
+          "The MTG catalog has not been bootstrapped yet. Run `mix catalog.bootstrap mtg` or `mix catalog.sync mtg`."
+      }
+    })
+  end
 end
