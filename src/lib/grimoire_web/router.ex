@@ -17,6 +17,7 @@ defmodule GrimoireWeb.Router do
 
   pipeline :api do
     plug :accepts, ["json"]
+    plug OpenApiSpex.Plug.PutApiSpec, module: GrimoireWeb.ApiSpec
   end
 
   pipeline :api_access_token do
