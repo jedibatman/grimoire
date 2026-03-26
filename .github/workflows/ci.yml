@@ -74,11 +74,20 @@ jobs:
       - name: Run tests
         run: mix test
 
+      - name: Install Playwright dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright integration tests
+        run: npm run test:e2e
+
       - name: Build Docker image
         run: docker build -t grimoire:${{ github.sha }} .
 
       - name: Start OIDC interoperability profile
-        run: docker compose --profile oidc up -d oidc
+        run: docker compose up -d oidc
 
       - name: Wait for OIDC interoperability profile health
         run: |

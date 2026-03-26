@@ -108,13 +108,15 @@ docker compose up --build
 The `web` container runs database creation and migrations before starting Phoenix.
 It also uses `DATABASE_URL` inside the container, so the app talks to the `db`
 service rather than falling back to `localhost`.
+The OIDC sidecar is part of the default compose project so `docker compose stop`
+shuts it down together with the app stack.
 
-### Optional external OIDC interoperability profile
+### Local OIDC interoperability sidecar
 
-An optional Keycloak profile is included for discovery-level interoperability checks:
+A local Keycloak sidecar is included in the default compose stack for discovery-level interoperability checks:
 
 ```bash
-docker compose --profile oidc up --build
+docker compose up --build
 ```
 
 The sidecar defaults to `admin` / `admin` for local bootstrap access. Override those
@@ -173,6 +175,15 @@ Or run the combined checks:
 mix check
 ```
 
+Browser-level regression coverage is available through Playwright:
+
+```bash
+docker compose up -d db
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
 ## CI
 
 GitHub Actions verifies:
@@ -182,6 +193,7 @@ GitHub Actions verifies:
 - Credo
 - docs generation
 - migrations and tests against Postgres
+- Playwright integration coverage for local asset serving and OpenAPI docs loading
 - Docker image build
 - a local OIDC interoperability smoke check
 
