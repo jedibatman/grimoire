@@ -12,21 +12,53 @@
     </script>
     <script>
       (() => {
-        const setTheme = (theme) => {
-          if (theme === "system") {
-            localStorage.removeItem("phx:theme");
-            document.documentElement.removeAttribute("data-theme");
+        const storageKey = "phx:theme";
+        const root = document.documentElement;
+        const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+        const normalizePreference = (theme) => {
+          return ["system", "light", "dark"].includes(theme) ? theme : "system";
+        };
+
+        const effectiveTheme = (preference) => {
+          return preference === "system" ? (mediaQuery.matches ? "dark" : "light") : preference;
+        };
+
+        const applyTheme = (theme) => {
+          const preference = normalizePreference(theme);
+
+          if (preference === "system") {
+            localStorage.removeItem(storageKey);
           } else {
-            localStorage.setItem("phx:theme", theme);
-            document.documentElement.setAttribute("data-theme", theme);
+            localStorage.setItem(storageKey, preference);
+          }
+
+          root.setAttribute("data-theme-preference", preference);
+          root.setAttribute("data-theme", effectiveTheme(preference));
+        };
+
+        const syncStoredTheme = () => {
+          applyTheme(root.getAttribute("data-theme-preference") || localStorage.getItem(storageKey) || "system");
+        };
+
+        if (!root.hasAttribute("data-theme-preference")) {
+          syncStoredTheme();
+        }
+
+        const handleSystemThemeChange = () => {
+          if ((root.getAttribute("data-theme-preference") || "system") === "system") {
+            syncStoredTheme();
           }
         };
-        if (!document.documentElement.hasAttribute("data-theme")) {
-          setTheme(localStorage.getItem("phx:theme") || "system");
+
+        if (typeof mediaQuery.addEventListener === "function") {
+          mediaQuery.addEventListener("change", handleSystemThemeChange);
+        } else if (typeof mediaQuery.addListener === "function") {
+          mediaQuery.addListener(handleSystemThemeChange);
         }
-        window.addEventListener("storage", (e) => e.key === "phx:theme" && setTheme(e.newValue || "system"));
-        
-        window.addEventListener("phx:set-theme", (e) => setTheme(e.target.dataset.phxTheme));
+
+        window.addEventListener("storage", (e) => e.key === storageKey && syncStoredTheme());
+        window.addEventListener("phx:set-theme", (e) => applyTheme(e.target.dataset.phxTheme));
       })();
     </script>
   </head>

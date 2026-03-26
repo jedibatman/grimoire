@@ -76,11 +76,8 @@ defmodule GrimoireWeb.Layouts do
             </div>
 
             <div :if={!signed_in?(@current_scope)} class="flex flex-wrap items-center gap-2">
-              <.link navigate={~p"/users/register"} class="btn btn-ghost">
-                Register
-              </.link>
               <.link navigate={~p"/users/log-in"} class="btn btn-primary">
-                Log in
+                Access account
               </.link>
             </div>
           </div>
@@ -147,31 +144,44 @@ defmodule GrimoireWeb.Layouts do
   """
   def theme_toggle(assigns) do
     ~H"""
-    <div class="card relative flex flex-row items-center rounded-full border-2 border-base-300 bg-base-300">
-      <div class="absolute w-1/3 h-full rounded-full border-1 border-base-200 bg-base-100 brightness-200 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 transition-[left]" />
-
+    <div class="inline-flex items-center gap-1 rounded-full border border-base-300/80 bg-base-200/90 p-1 shadow-inner">
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        type="button"
+        aria-label="Use system theme"
+        class="rounded-full px-3 py-2 text-xs font-semibold text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=system]_&]:bg-base-100 [[data-theme-preference=system]_&]:text-base-content [[data-theme-preference=system]_&]:shadow-sm"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="system"
       >
-        <.icon name="hero-computer-desktop-micro" class="size-4 opacity-75 hover:opacity-100" />
+        <span class="flex items-center gap-2">
+          <.icon name="hero-computer-desktop-micro" class="size-4" />
+          <span>System</span>
+        </span>
       </button>
 
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        type="button"
+        aria-label="Use light theme"
+        class="rounded-full px-3 py-2 text-xs font-semibold text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=light]_&]:bg-base-100 [[data-theme-preference=light]_&]:text-base-content [[data-theme-preference=light]_&]:shadow-sm"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="light"
       >
-        <.icon name="hero-sun-micro" class="size-4 opacity-75 hover:opacity-100" />
+        <span class="flex items-center gap-2">
+          <.icon name="hero-sun-micro" class="size-4" />
+          <span>Light</span>
+        </span>
       </button>
 
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        type="button"
+        aria-label="Use dark theme"
+        class="rounded-full px-3 py-2 text-xs font-semibold text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=dark]_&]:bg-base-100 [[data-theme-preference=dark]_&]:text-base-content [[data-theme-preference=dark]_&]:shadow-sm"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="dark"
       >
-        <.icon name="hero-moon-micro" class="size-4 opacity-75 hover:opacity-100" />
+        <span class="flex items-center gap-2">
+          <.icon name="hero-moon-micro" class="size-4" />
+          <span>Dark</span>
+        </span>
       </button>
     </div>
     """
