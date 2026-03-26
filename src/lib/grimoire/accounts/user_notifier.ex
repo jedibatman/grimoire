@@ -52,14 +52,38 @@ defmodule Grimoire.Accounts.UserNotifier do
     end
   end
 
-  defp deliver_magic_link_instructions(user, url) do
-    deliver(user.email, "Log in instructions", """
+  @doc """
+  Deliver instructions to approve linking an external identity to an existing account.
+  """
+  def deliver_external_identity_link_instructions(user, provider_label, url) do
+    deliver(user.email, "Confirm external sign-in", """
 
     ==============================
 
     Hi #{user.email},
 
-    You can log into your account by visiting the URL below:
+    Someone tried to sign into Grimoire with #{provider_label} using your email address.
+
+    If that was you, confirm the link by visiting the URL below:
+
+    #{url}
+
+    This will attach #{provider_label} to your existing Grimoire account and sign you in.
+
+    If you did not request this, you can ignore this email.
+
+    ==============================
+    """)
+  end
+
+  defp deliver_magic_link_instructions(user, url) do
+    deliver(user.email, "Your Grimoire sign-in link", """
+
+    ==============================
+
+    Hi #{user.email},
+
+    You can access your Grimoire account by visiting the URL below:
 
     #{url}
 
@@ -70,13 +94,13 @@ defmodule Grimoire.Accounts.UserNotifier do
   end
 
   defp deliver_confirmation_instructions(user, url) do
-    deliver(user.email, "Confirmation instructions", """
+    deliver(user.email, "Confirm your Grimoire account", """
 
     ==============================
 
     Hi #{user.email},
 
-    You can confirm your account by visiting the URL below:
+    Your Grimoire account is ready. Confirm it by visiting the URL below:
 
     #{url}
 

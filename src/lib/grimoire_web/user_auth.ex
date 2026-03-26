@@ -29,20 +29,27 @@ defmodule GrimoireWeb.UserAuth do
   # token. This can be set to a value greater than `@max_cookie_age_in_days` to disable
   # the reissuing of tokens completely.
   @session_reissue_age_in_days 7
+  @authorize_return_to_session_key :authorize_return_to
+  @authorize_return_to_validity_in_seconds 15 * 60
+  @authorize_return_to_prefixes ["/openid/authorize", "/oauth/authorize"]
 
   @doc """
   Logs the user in.
 
-  Redirects to the session's `:user_return_to` path
-  or falls back to the `signed_in_path/1`.
+  Redirects to a stored first-party OAuth/OIDC continuation when present,
+  otherwise falls back to the session's `:user_return_to` path or `signed_in_path/1`.
   """
   def log_in_user(conn, user, params \\ %{}) do
+    {authorize_return_to, conn} = pop_authorize_return_to(conn)
     user_return_to = get_session(conn, :user_return_to)
     user = Accounts.mark_user_authenticated(user)
+    redirect_to = authorize_return_to || user_return_to || signed_in_path(conn)
 
     conn
     |> create_or_extend_session(user, params)
-    |> redirect(to: user_return_to || signed_in_path(conn))
+    |> delete_session(@authorize_return_to_session_key)
+    |> delete_session(:user_return_to)
+    |> redirect(to: redirect_to)
   end
 
   @doc """
@@ -50,7 +57,7 @@ defmodule GrimoireWeb.UserAuth do
 
   It clears all session data for safety. See renew_session.
   """
-  def log_out_user(conn) do
+  def log_out_user(conn, opts \\ []) do
     user_token = get_session(conn, :user_token)
     user_token && Accounts.delete_user_session_token(user_token)
 
@@ -58,11 +65,31 @@ defmodule GrimoireWeb.UserAuth do
       GrimoireWeb.Endpoint.broadcast(live_socket_id, "disconnect", %{})
     end
 
+    redirect_to = Keyword.get(opts, :redirect_to, ~p"/users/log-in")
+    preserve_session_keys = Keyword.get(opts, :preserve_session_keys, [])
+
     conn
-    |> renew_session(nil)
+    |> renew_session(nil, preserve_session_keys)
     |> delete_resp_cookie(@remember_me_cookie, @remember_me_options)
-    |> redirect(to: ~p"/users/log-in")
+    |> redirect(to: redirect_to)
   end
+
+  @doc """
+  Stores a validated first-party OAuth/OIDC continuation in the session.
+  """
+  def store_authorize_return_to(conn), do: store_authorize_return_to(conn, current_path(conn))
+
+  def store_authorize_return_to(conn, path) when is_binary(path) do
+    case authorize_return_to_payload(path) do
+      {:ok, payload} -> put_session(conn, @authorize_return_to_session_key, payload)
+      :error -> delete_session(conn, @authorize_return_to_session_key)
+    end
+  end
+
+  @doc """
+  Returns the login path used when a first-party OAuth/OIDC request needs browser auth.
+  """
+  def authorize_login_path, do: ~p"/users/log-in?continue=authorize"
 
   @doc """
   Authenticates the user by looking into the session and remember me token.
@@ -125,8 +152,20 @@ defmodule GrimoireWeb.UserAuth do
 
   # Do not renew session if the user is already logged in
   # to prevent CSRF errors or data being lost in tabs that are still open
-  defp renew_session(conn, user) when conn.assigns.current_scope.user.id == user.id do
-    conn
+  defp renew_session(conn, user) do
+    renew_session(conn, user, [])
+  end
+
+  defp renew_session(conn, user, []) do
+    if same_user?(conn, user) do
+      conn
+    else
+      delete_csrf_token()
+
+      conn
+      |> configure_session(renew: true)
+      |> clear_session()
+    end
   end
 
   # This function renews the session ID and erases the whole
@@ -145,12 +184,19 @@ defmodule GrimoireWeb.UserAuth do
   #       |> put_session(:preferred_locale, preferred_locale)
   #     end
   #
-  defp renew_session(conn, _user) do
+  defp renew_session(conn, _user, preserve_session_keys) do
     delete_csrf_token()
+
+    preserved_session_values =
+      preserve_session_keys
+      |> Enum.uniq()
+      |> Enum.map(fn key -> {key, get_session(conn, key)} end)
+      |> Enum.reject(fn {_key, value} -> is_nil(value) end)
 
     conn
     |> configure_session(renew: true)
     |> clear_session()
+    |> restore_session_values(preserved_session_values)
   end
 
   defp maybe_write_remember_me_cookie(conn, token, %{"remember_me" => "true"}, _),
@@ -289,4 +335,88 @@ defmodule GrimoireWeb.UserAuth do
   end
 
   defp maybe_store_return_to(conn), do: conn
+
+  defp pop_authorize_return_to(conn) do
+    case get_session(conn, @authorize_return_to_session_key) do
+      %{"path" => path, "inserted_at" => inserted_at} = _payload ->
+        conn = delete_session(conn, @authorize_return_to_session_key)
+
+        if valid_authorize_return_to?(path, inserted_at) do
+          {path, conn}
+        else
+          {nil, conn}
+        end
+
+      _ ->
+        {nil, delete_session(conn, @authorize_return_to_session_key)}
+    end
+  end
+
+  defp authorize_return_to_payload(path) do
+    sanitized_path = sanitize_authorize_path(path)
+
+    if valid_authorize_path?(sanitized_path) do
+      {:ok,
+       %{
+         "path" => sanitized_path,
+         "inserted_at" => DateTime.utc_now(:second) |> DateTime.to_unix()
+       }}
+    else
+      :error
+    end
+  end
+
+  defp valid_authorize_return_to?(path, inserted_at)
+       when is_binary(path) and is_integer(inserted_at) do
+    valid_authorize_path?(path) and
+      System.system_time(:second) - inserted_at <= @authorize_return_to_validity_in_seconds
+  end
+
+  defp valid_authorize_return_to?(_, _), do: false
+
+  defp valid_authorize_path?(path) when is_binary(path) do
+    Enum.any?(@authorize_return_to_prefixes, &String.starts_with?(path, &1))
+  end
+
+  defp valid_authorize_path?(_path), do: false
+
+  defp sanitize_authorize_path(path) when is_binary(path) do
+    uri = URI.parse(path)
+
+    query =
+      uri.query
+      |> decode_query()
+      |> Map.drop(["max_age"])
+      |> drop_prompt_param()
+      |> encode_query()
+
+    uri
+    |> Map.put(:query, query)
+    |> URI.to_string()
+  end
+
+  defp decode_query(nil), do: %{}
+  defp decode_query(query), do: URI.decode_query(query)
+
+  defp encode_query(query_params) when map_size(query_params) == 0, do: nil
+  defp encode_query(query_params), do: URI.encode_query(query_params)
+
+  defp drop_prompt_param(params) do
+    case Map.get(params, "prompt") do
+      value when value in ["login", "none"] -> Map.delete(params, "prompt")
+      _ -> params
+    end
+  end
+
+  defp restore_session_values(conn, preserved_session_values) do
+    Enum.reduce(preserved_session_values, conn, fn {key, value}, conn ->
+      put_session(conn, key, value)
+    end)
+  end
+
+  defp same_user?(conn, %Accounts.User{id: user_id}) do
+    get_in(conn.assigns, [:current_scope, Access.key(:user), Access.key(:id)]) == user_id
+  end
+
+  defp same_user?(_conn, _user), do: false
 end

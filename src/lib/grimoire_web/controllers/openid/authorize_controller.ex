@@ -11,8 +11,6 @@ defmodule GrimoireWeb.Openid.AuthorizeController do
   def oauth_module, do: Application.get_env(:grimoire, :oauth_module, Boruta.Oauth)
 
   def authorize(%Plug.Conn{} = conn, _params) do
-    conn = store_user_return_to(conn)
-
     resource_owner = get_resource_owner(conn)
 
     conn
@@ -60,31 +58,24 @@ defmodule GrimoireWeb.Openid.AuthorizeController do
 
   def authorize_error(
         conn,
-        %Error{status: status, error: error, error_description: error_description}
+        %Error{status: status, error: error, error_description: error_description} = oauth_error
       ) do
-    conn
-    |> put_status(status)
-    |> html("""
-    <main style="font-family: sans-serif; margin: 3rem auto; max-width: 42rem; line-height: 1.5;">
-      <h1>OpenID Connect error: #{error}</h1>
-      <p>#{error_description}</p>
-    </main>
-    """)
-  end
-
-  defp store_user_return_to(conn) do
-    # remove prompt and max_age params affecting redirections
-    conn
-    |> put_session(
-      :user_return_to,
-      current_path(conn)
-      |> String.replace(~r/prompt=(login|none)/, "")
-      |> String.replace(~r/max_age=(\d+)/, "")
-    )
+    if invalid_client_error?(oauth_error) do
+      redirect_invalid_client(conn, "OpenID Connect")
+    else
+      conn
+      |> put_status(status)
+      |> html("""
+      <main style="font-family: sans-serif; margin: 3rem auto; max-width: 42rem; line-height: 1.5;">
+        <h1>OpenID Connect error: #{error}</h1>
+        <p>#{error_description}</p>
+      </main>
+      """)
+    end
   end
 
   defp prompt_redirection(%Plug.Conn{query_params: %{"prompt" => "login"}} = conn) do
-    {:halt, log_out_user(conn)}
+    {:halt, redirect_to_fresh_login(conn)}
   end
 
   defp prompt_redirection(%Plug.Conn{} = conn), do: {:continue, conn}
@@ -95,7 +86,7 @@ defmodule GrimoireWeb.Openid.AuthorizeController do
        ) do
     case login_expired?(resource_owner, max_age) do
       true ->
-        {:halt, log_out_user(conn)}
+        {:halt, redirect_to_fresh_login(conn)}
 
       false ->
         {:continue, conn}
@@ -143,12 +134,42 @@ defmodule GrimoireWeb.Openid.AuthorizeController do
   end
 
   defp redirect_to_login(conn) do
-    redirect(conn, to: ~p"/users/log-in")
+    conn
+    |> UserAuth.store_authorize_return_to()
+    |> redirect(to: UserAuth.authorize_login_path())
   end
 
-  defp log_out_user(conn) do
-    UserAuth.log_out_user(conn)
+  defp redirect_to_fresh_login(conn) do
+    conn
+    |> UserAuth.store_authorize_return_to()
+    |> UserAuth.log_out_user(
+      redirect_to: UserAuth.authorize_login_path(),
+      preserve_session_keys: [:authorize_return_to]
+    )
   end
+
+  defp redirect_invalid_client(conn, protocol) do
+    conn
+    |> put_flash(:error, "#{protocol} client is invalid or its redirect URI is not allowed.")
+    |> redirect(to: fallback_path(conn))
+  end
+
+  defp fallback_path(conn) do
+    case conn.assigns[:current_user] do
+      nil -> ~p"/users/log-in"
+      _user -> UserAuth.signed_in_path(conn)
+    end
+  end
+
+  defp invalid_client_error?(%Error{format: nil, error_description: error_description})
+       when is_binary(error_description) do
+    Enum.any?(
+      ["Invalid client_id or redirect_uri", "#/client_id", "#/redirect_uri"],
+      &String.contains?(error_description, &1)
+    )
+  end
+
+  defp invalid_client_error?(_error), do: false
 
   defp continue_with({:halt, conn}, _step), do: {:halt, conn}
   defp continue_with({:continue, conn}, step), do: step.(conn)

@@ -9,6 +9,7 @@ defmodule Grimoire.Accounts.UserToken do
   # It is very important to keep the magic link token expiry short,
   # since someone with access to the email may take over the account.
   @magic_link_validity_in_minutes 15
+  @external_identity_link_validity_in_minutes 15
   @change_email_validity_in_days 7
   @session_validity_in_days 14
 
@@ -84,6 +85,29 @@ defmodule Grimoire.Accounts.UserToken do
     build_hashed_token(user, context, user.email)
   end
 
+  @doc """
+  Builds a signed token used to approve an external identity merge by email.
+  """
+  def build_external_identity_link_token(user, attrs) do
+    payload = %{
+      "provider" => attrs[:provider] || attrs["provider"],
+      "issuer" => attrs[:issuer] || attrs["issuer"],
+      "subject" => attrs[:subject] || attrs["subject"],
+      "email" => attrs[:email] || attrs["email"],
+      "email_verified" => attrs[:email_verified] || attrs["email_verified"]
+    }
+
+    token = Phoenix.Token.sign(GrimoireWeb.Endpoint, "external_identity_link", payload)
+
+    {token,
+     %UserToken{
+       token: hash_signed_token(token),
+       context: "external_identity_link",
+       sent_to: user.email,
+       user_id: user.id
+     }}
+  end
+
   defp build_hashed_token(user, context, sent_to) do
     token = :crypto.strong_rand_bytes(@rand_size)
     hashed_token = :crypto.hash(@hash_algorithm, token)
@@ -152,7 +176,38 @@ defmodule Grimoire.Accounts.UserToken do
     end
   end
 
+  @doc """
+  Checks if an external identity confirmation token is valid and returns its lookup query.
+  """
+  def verify_external_identity_link_token_query(token) when is_binary(token) do
+    case Phoenix.Token.verify(
+           GrimoireWeb.Endpoint,
+           "external_identity_link",
+           token,
+           max_age: @external_identity_link_validity_in_minutes * 60
+         ) do
+      {:ok, payload} ->
+        query =
+          from token in by_token_and_context_query(
+                 hash_signed_token(token),
+                 "external_identity_link"
+               ),
+               join: user in assoc(token, :user),
+               where:
+                 token.inserted_at > ago(^@external_identity_link_validity_in_minutes, "minute"),
+               where: token.sent_to == user.email,
+               select: {user, token}
+
+        {:ok, query, payload}
+
+      _ ->
+        :error
+    end
+  end
+
   defp by_token_and_context_query(token, context) do
     from UserToken, where: [token: ^token, context: ^context]
   end
+
+  defp hash_signed_token(token) when is_binary(token), do: :crypto.hash(@hash_algorithm, token)
 end

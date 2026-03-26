@@ -45,7 +45,9 @@ That shape is deliberate. It keeps authN and authZ congruent while the product i
 
 - `User` is the canonical principal inside Grimoire.
 - External identities are linked to a `User` through OIDC claims.
-- Browser sign-in is passwordless first, with OIDC account linking layered on top.
+- Browser sign-in is passwordless first, through a unified email magic-link entry page.
+- The same anonymous entry page can also start sign-in with configured third-party OIDC providers.
+- When an external provider returns a verified email that already belongs to a Grimoire account, Grimoire sends a confirmation email to approve the link and finish sign-in.
 - API access is bearer-token based and scoped by Grimoire-owned permissions, not upstream provider roles.
 - Unknown external identities may create a new internal user only when the provider returns a verified email address.
 - Existing internal users are never auto-linked by email alone.
@@ -58,7 +60,8 @@ Grimoire acts in two identity roles:
 
 - Uses Assent to redirect to external OIDC providers.
 - Stores `issuer` + `subject` pairs in `external_identities`.
-- Uses an authenticated link flow for connecting a provider to an existing account.
+- Supports anonymous third-party sign-in on the unified browser access page.
+- Uses confirmation-by-email or authenticated settings flows when a provider must be attached to an existing internal account.
 
 2. Provider
 
@@ -66,6 +69,7 @@ Grimoire acts in two identity roles:
 - Supports authorization code + PKCE as the initial grant.
 - Publishes discovery, JWKS, token, revocation, introspection, authorize, and userinfo endpoints.
 - Issues bearer access tokens that the `/api/v1` surface trusts directly.
+- Uses Grimoire's native browser session as the authentication ceremony for `/openid/authorize` and `/oauth/authorize`.
 
 ## Data Model
 
@@ -108,7 +112,7 @@ Current envelope conventions:
 The seed script establishes the first OAuth foundation:
 
 - initial scopes: `openid`, `profile`, `email`, `cards:read`, `cards:write`
-- a first-party public PKCE client for the built-in docs and self-loopback provider flow
+- a first-party public PKCE client for the built-in docs and future first-party OIDC clients
 
 ## Delivery Gates
 

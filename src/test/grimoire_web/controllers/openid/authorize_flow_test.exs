@@ -5,6 +5,7 @@ defmodule GrimoireWeb.Openid.AuthorizeFlowTest do
 
   import Grimoire.AccountsFixtures
   import Grimoire.OauthFixtures
+  import Grimoire.OidcFixtures
 
   alias Grimoire.Accounts.User
   alias Grimoire.Repo
@@ -41,6 +42,114 @@ defmodule GrimoireWeb.Openid.AuthorizeFlowTest do
              assert is_binary(payload["access_token"])
              assert is_binary(payload["refresh_token"])
              assert is_binary(payload["id_token"])
+           end)
+  end
+
+  test "anonymous authorize redirects to unified login and resumes after native magic-link login",
+       %{
+         conn: conn,
+         client: client,
+         redirect_uri: redirect_uri,
+         verifier: verifier
+       } do
+    user = user_fixture()
+
+    authorize_conn =
+      get(conn, ~p"/openid/authorize?#{authorize_params(client, redirect_uri, verifier)}")
+
+    assert redirected_to(authorize_conn, 302) == ~p"/users/log-in?continue=authorize"
+    assert %{"path" => stored_path} = get_session(authorize_conn, :authorize_return_to)
+    assert String.starts_with?(stored_path, "/openid/authorize?")
+
+    {token, _hashed_token} = generate_user_magic_link_token(user)
+
+    login_conn =
+      build_conn()
+      |> init_test_session(%{
+        authorize_return_to: get_session(authorize_conn, :authorize_return_to)
+      })
+      |> post(~p"/users/log-in", %{"user" => %{"token" => token}})
+
+    resume_path = redirected_to(login_conn, 302)
+    assert String.starts_with?(resume_path, "/openid/authorize?")
+
+    resumed_conn = get(login_conn |> recycle(), resume_path)
+
+    assert redirected_to(resumed_conn, 302)
+           |> authorization_query()
+           |> Map.fetch!("code")
+           |> exchange_code(client, redirect_uri, verifier)
+           |> then(fn payload ->
+             assert String.downcase(payload["token_type"]) == "bearer"
+             assert is_binary(payload["access_token"])
+           end)
+  end
+
+  test "anonymous authorize resumes after third-party sign-in", %{
+    conn: conn,
+    client: client,
+    redirect_uri: redirect_uri,
+    verifier: verifier
+  } do
+    provider = oidc_provider_fixture()
+    previous_providers = Application.get_env(:grimoire, :oidc_providers, %{})
+
+    Application.put_env(:grimoire, :oidc_providers, %{
+      provider.slug => provider_config(provider)
+    })
+
+    on_exit(fn ->
+      Application.put_env(:grimoire, :oidc_providers, previous_providers)
+    end)
+
+    authorize_conn =
+      get(conn, ~p"/openid/authorize?#{authorize_params(client, redirect_uri, verifier)}")
+
+    assert redirected_to(authorize_conn, 302) == ~p"/users/log-in?continue=authorize"
+
+    provider_conn =
+      authorize_conn
+      |> recycle()
+      |> get(~p"/auth/#{provider.slug}")
+
+    payload = session_payload(provider_conn, provider.slug)
+    code = "code-#{System.unique_integer([:positive])}"
+    nonce = "nonce-#{System.unique_integer([:positive])}"
+    email = unique_user_email()
+    subject = "subject-#{System.unique_integer([:positive])}"
+
+    queue_token_response(provider, code, %{
+      "sub" => subject,
+      "nonce" => nonce,
+      "email" => email,
+      "email_verified" => true
+    })
+
+    callback_conn =
+      build_conn()
+      |> init_test_session(%{
+        authorize_return_to: get_session(authorize_conn, :authorize_return_to)
+      })
+      |> put_session("oidc:#{provider.slug}", put_nonce(payload, nonce))
+
+    callback_conn =
+      callback_conn
+      |> get(
+        ~p"/auth/#{provider.slug}/callback?#{%{"code" => code, "state" => session_param(payload, "state")}}"
+      )
+
+    resume_path = redirected_to(callback_conn, 302)
+    assert String.starts_with?(resume_path, "/openid/authorize?")
+
+    resumed_conn = get(callback_conn |> recycle(), resume_path)
+
+    assert redirected_to(resumed_conn, 302)
+           |> authorization_query()
+           |> Map.fetch!("code")
+           |> exchange_code(client, redirect_uri, verifier)
+           |> then(fn payload ->
+             assert String.downcase(payload["token_type"]) == "bearer"
+             assert is_binary(payload["access_token"])
            end)
   end
 
@@ -140,6 +249,7 @@ defmodule GrimoireWeb.Openid.AuthorizeFlowTest do
              redirected_to(conn, 302) |> authorization_query()
 
     assert state
+    refute get_session(conn, :authorize_return_to)
   end
 
   test "forces a fresh browser login when prompt=login is requested", %{
@@ -157,8 +267,10 @@ defmodule GrimoireWeb.Openid.AuthorizeFlowTest do
         ~p"/openid/authorize?#{Map.put(authorize_params(client, redirect_uri, verifier), "prompt", "login")}"
       )
 
-    assert redirected_to(conn, 302) == ~p"/users/log-in"
+    assert redirected_to(conn, 302) == ~p"/users/log-in?continue=authorize"
     refute get_session(conn, :user_token)
+    assert %{"path" => stored_path} = get_session(conn, :authorize_return_to)
+    refute stored_path =~ "prompt=login"
   end
 
   test "forces a fresh browser login when max_age has expired", %{
@@ -183,8 +295,10 @@ defmodule GrimoireWeb.Openid.AuthorizeFlowTest do
         ~p"/openid/authorize?#{Map.put(authorize_params(client, redirect_uri, verifier), "max_age", "60")}"
       )
 
-    assert redirected_to(conn, 302) == ~p"/users/log-in"
+    assert redirected_to(conn, 302) == ~p"/users/log-in?continue=authorize"
     refute get_session(conn, :user_token)
+    assert %{"path" => stored_path} = get_session(conn, :authorize_return_to)
+    refute stored_path =~ "max_age=60"
   end
 
   defp authorize_params(client, redirect_uri, verifier) do
@@ -212,5 +326,29 @@ defmodule GrimoireWeb.Openid.AuthorizeFlowTest do
       "code_verifier" => verifier
     })
     |> json_response(200)
+  end
+
+  defp session_payload(conn, slug), do: get_session(conn, "oidc:#{slug}")
+
+  defp session_param(payload, key) do
+    session_params = payload["session_params"] || payload[:session_params] || %{}
+    atom_key = maybe_existing_atom(key)
+
+    Map.get(session_params, key) || (atom_key && Map.get(session_params, atom_key))
+  end
+
+  defp put_nonce(payload, nonce) do
+    session_params = payload["session_params"] || payload[:session_params] || %{}
+    updated_session_params = Map.put(Map.put(session_params, "nonce", nonce), :nonce, nonce)
+
+    payload
+    |> Map.put("session_params", updated_session_params)
+    |> Map.put(:session_params, updated_session_params)
+  end
+
+  defp maybe_existing_atom(key) do
+    String.to_existing_atom(key)
+  rescue
+    ArgumentError -> nil
   end
 end

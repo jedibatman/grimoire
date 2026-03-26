@@ -6,12 +6,12 @@ defmodule GrimoireWeb.Oauth.AuthorizeController do
   alias Boruta.Oauth.AuthorizeResponse
   alias Boruta.Oauth.Error
   alias Boruta.Oauth.ResourceOwner
+  alias GrimoireWeb.UserAuth
 
   def oauth_module, do: Application.get_env(:grimoire, :oauth_module, Boruta.Oauth)
 
   def authorize(%Plug.Conn{} = conn, _params) do
     current_user = conn.assigns[:current_user]
-    conn = store_user_return_to(conn)
 
     authorize_response(
       conn,
@@ -58,16 +58,20 @@ defmodule GrimoireWeb.Oauth.AuthorizeController do
 
   def authorize_error(
         conn,
-        %Error{status: status, error: error, error_description: error_description}
+        %Error{status: status, error: error, error_description: error_description} = oauth_error
       ) do
-    conn
-    |> put_status(status)
-    |> html("""
-    <main style="font-family: sans-serif; margin: 3rem auto; max-width: 42rem; line-height: 1.5;">
-      <h1>OAuth error: #{error}</h1>
-      <p>#{error_description}</p>
-    </main>
-    """)
+    if invalid_client_error?(oauth_error) do
+      redirect_invalid_client(conn, "OAuth")
+    else
+      conn
+      |> put_status(status)
+      |> html("""
+      <main style="font-family: sans-serif; margin: 3rem auto; max-width: 42rem; line-height: 1.5;">
+        <h1>OAuth error: #{error}</h1>
+        <p>#{error_description}</p>
+      </main>
+      """)
+    end
   end
 
   @impl Boruta.Oauth.AuthorizeApplication
@@ -76,17 +80,32 @@ defmodule GrimoireWeb.Oauth.AuthorizeController do
   @impl Boruta.Oauth.AuthorizeApplication
   def preauthorize_error(_conn, _response), do: :ok
 
-  defp store_user_return_to(conn) do
-    conn
-    |> put_session(
-      :user_return_to,
-      current_path(conn)
-    )
-  end
-
   defp redirect_to_login(conn) do
     conn
     |> put_flash(:error, "You must log in to continue the OAuth authorization flow.")
-    |> redirect(to: ~p"/users/log-in")
+    |> UserAuth.store_authorize_return_to()
+    |> redirect(to: UserAuth.authorize_login_path())
   end
+
+  defp redirect_invalid_client(conn, protocol) do
+    destination =
+      case conn.assigns[:current_user] do
+        nil -> ~p"/users/log-in"
+        _user -> UserAuth.signed_in_path(conn)
+      end
+
+    conn
+    |> put_flash(:error, "#{protocol} client is invalid or its redirect URI is not allowed.")
+    |> redirect(to: destination)
+  end
+
+  defp invalid_client_error?(%Error{format: nil, error_description: error_description})
+       when is_binary(error_description) do
+    Enum.any?(
+      ["Invalid client_id or redirect_uri", "#/client_id", "#/redirect_uri"],
+      &String.contains?(error_description, &1)
+    )
+  end
+
+  defp invalid_client_error?(_error), do: false
 end

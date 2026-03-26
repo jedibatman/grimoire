@@ -64,6 +64,35 @@ defmodule GrimoireWeb.UserAuthTest do
       assert redirected_to(conn) == "/hello"
     end
 
+    test "prefers a stored authorize continuation over a generic return path", %{
+      conn: conn,
+      user: user
+    } do
+      conn =
+        conn
+        |> put_session(:user_return_to, "/hello")
+        |> UserAuth.store_authorize_return_to("/openid/authorize?client_id=client&prompt=login")
+        |> UserAuth.log_in_user(user)
+
+      assert redirected_to(conn) == "/openid/authorize?client_id=client"
+      refute get_session(conn, :authorize_return_to)
+      refute get_session(conn, :user_return_to)
+    end
+
+    test "ignores an expired authorize continuation", %{conn: conn, user: user} do
+      conn =
+        conn
+        |> put_session(:authorize_return_to, %{
+          "path" => "/openid/authorize?client_id=client",
+          "inserted_at" => System.system_time(:second) - 10_000
+        })
+        |> put_session(:user_return_to, "/hello")
+        |> UserAuth.log_in_user(user)
+
+      assert redirected_to(conn) == "/hello"
+      refute get_session(conn, :authorize_return_to)
+    end
+
     test "writes a cookie if remember_me is configured", %{conn: conn, user: user} do
       conn = conn |> fetch_cookies() |> UserAuth.log_in_user(user, %{"remember_me" => "true"})
       assert get_session(conn, :user_token) == conn.cookies[@remember_me_cookie]
@@ -140,6 +169,22 @@ defmodule GrimoireWeb.UserAuthTest do
       refute get_session(conn, :user_token)
       assert %{max_age: 0} = conn.resp_cookies[@remember_me_cookie]
       assert redirected_to(conn) == ~p"/users/log-in"
+    end
+
+    test "preserves explicit session keys when requested", %{conn: conn, user: user} do
+      user_token = Accounts.generate_user_session_token(user)
+
+      conn =
+        conn
+        |> put_session(:user_token, user_token)
+        |> put_session(:authorize_return_to, %{
+          "path" => "/openid/authorize?client_id=client",
+          "inserted_at" => System.system_time(:second)
+        })
+        |> UserAuth.log_out_user(preserve_session_keys: [:authorize_return_to])
+
+      assert %{"path" => "/openid/authorize?client_id=client"} =
+               get_session(conn, :authorize_return_to)
     end
   end
 

@@ -18,7 +18,6 @@ end
 
 redirect_uris =
   [
-    "#{issuer}/auth/grimoire/callback",
     "#{issuer}/api/docs/oauth2-redirect"
   ]
   |> Enum.uniq()
@@ -55,7 +54,7 @@ client_attrs = %{
   metadata: %{
     "kind" => "first_party",
     "notes" =>
-      "Seeded public PKCE client used by the built-in OpenAPI docs and self-OIDC loopback flow."
+      "Seeded public PKCE client used by the built-in OpenAPI docs and future first-party OIDC clients."
   }
 }
 

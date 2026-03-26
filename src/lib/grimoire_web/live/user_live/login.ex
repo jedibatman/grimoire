@@ -1,4 +1,8 @@
 defmodule GrimoireWeb.UserLive.Login do
+  @moduledoc """
+  Unified browser entrypoint for native magic-link access and anonymous external OIDC sign-in.
+  """
+
   use GrimoireWeb, :live_view
 
   alias Grimoire.Accounts
@@ -15,31 +19,31 @@ defmodule GrimoireWeb.UserLive.Login do
               Access
             </p>
             <h1 class="font-serif text-4xl leading-tight text-amber-950 dark:text-base-content sm:text-5xl">
-              Sign in without splitting identity across multiple systems.
+              Use one account whether you start with email or an external identity provider.
             </h1>
             <p class="max-w-xl text-lg leading-8 text-base-content/70">
-              Start with Grimoire’s email-based login, then attach external OpenID Connect
-              providers to the same internal account when you need interoperability.
+              Grimoire keeps one canonical internal user. You can access it with a native magic
+              link or seed it from a supported OpenID Connect provider without treating Grimoire as
+              an external provider to itself.
             </p>
           </div>
 
           <dl class="grid gap-4 sm:grid-cols-2">
             <div class="rounded-3xl border border-base-300/70 bg-base-100/80 p-5 shadow-sm">
               <dt class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                Local first
+                One entry flow
               </dt>
               <dd class="mt-3 text-sm leading-7 text-base-content/70">
-                Magic links are the default sign-in path, so Grimoire can stand on its own as an
-                identity provider.
+                The same email entry point handles both first-time access and returning sign-in.
               </dd>
             </div>
             <div class="rounded-3xl border border-base-300/70 bg-base-100/80 p-5 shadow-sm">
               <dt class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                Interop ready
+                External ready
               </dt>
               <dd class="mt-3 text-sm leading-7 text-base-content/70">
-                External OIDC providers can be linked later without changing the canonical user and
-                authorization model.
+                Third-party providers can create or attach to the same internal account without
+                changing the authorization model.
               </dd>
             </div>
           </dl>
@@ -49,19 +53,27 @@ defmodule GrimoireWeb.UserLive.Login do
           <div class="space-y-5">
             <div class="text-center">
               <.header>
-                <p>Log in</p>
+                <p>{@heading}</p>
                 <:subtitle>
-                  <%= if @current_scope do %>
-                    You need to reauthenticate to perform sensitive actions on your account.
+                  <%= if @authorize_continue? do %>
+                    Sign in to continue the OpenID Connect authorization flow.
                   <% else %>
-                    Don't have an account? <.link
-                      navigate={~p"/users/register"}
-                      class="font-semibold text-primary hover:underline"
-                      phx-no-format
-                    >Sign up</.link> for an account now.
+                    Enter your email to receive a magic link, or choose one of the configured
+                    external providers below.
                   <% end %>
                 </:subtitle>
               </.header>
+            </div>
+
+            <div
+              :if={@reauthentication? and not @authorize_continue?}
+              class="alert alert-info shadow-sm"
+            >
+              <.icon name="hero-shield-check" class="size-6 shrink-0" />
+              <div>
+                <p>You are already signed in.</p>
+                <p>Use a fresh magic link if you need to reauthenticate for a sensitive action.</p>
+              </div>
             </div>
 
             <div :if={local_mail_adapter?()} class="alert alert-info shadow-sm">
@@ -82,7 +94,7 @@ defmodule GrimoireWeb.UserLive.Login do
               phx-submit="submit_magic"
             >
               <.input
-                readonly={!!@current_scope}
+                readonly={@reauthentication?}
                 field={f[:email]}
                 type="email"
                 label="Email"
@@ -92,16 +104,16 @@ defmodule GrimoireWeb.UserLive.Login do
                 phx-mounted={JS.focus()}
               />
               <.button class="btn btn-primary mt-4 w-full">
-                Log in with email <span aria-hidden="true">→</span>
+                Email me a magic link <span aria-hidden="true">→</span>
               </.button>
             </.form>
 
-            <div :if={@providers != []} class="space-y-3">
+            <div :if={@show_external_providers?} class="space-y-3">
               <div class="divider">or</div>
 
               <div class="space-y-2">
                 <p class="text-sm font-medium text-base-content/70">
-                  Use an external identity provider
+                  Sign in with an external identity provider
                 </p>
 
                 <.link
@@ -114,6 +126,11 @@ defmodule GrimoireWeb.UserLive.Login do
                 </.link>
               </div>
             </div>
+
+            <p :if={@show_external_providers?} class="text-sm leading-6 text-base-content/60">
+              If a provider returns a verified email that already belongs to a Grimoire account,
+              you will receive an email to approve linking and finish sign-in.
+            </p>
           </div>
         </section>
       </div>
@@ -122,32 +139,51 @@ defmodule GrimoireWeb.UserLive.Login do
   end
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
     email =
       Phoenix.Flash.get(socket.assigns.flash, :email) ||
         get_in(socket.assigns, [:current_scope, Access.key(:user), Access.key(:email)])
 
-    form = to_form(%{"email" => email}, as: "user")
+    providers = OIDC.providers()
+    reauthentication? = not is_nil(get_in(socket.assigns, [:current_scope, Access.key(:user)]))
+    authorize_continue? = params["continue"] == "authorize"
 
-    {:ok, assign(socket, form: form, providers: OIDC.providers())}
+    heading =
+      cond do
+        authorize_continue? -> "Continue authorization"
+        reauthentication? -> "Reauthenticate"
+        true -> "Sign in or create your account"
+      end
+
+    {:ok,
+     assign(socket,
+       authorize_continue?: authorize_continue?,
+       form: to_form(%{"email" => email}, as: "user"),
+       heading: heading,
+       providers: providers,
+       reauthentication?: reauthentication?,
+       show_external_providers?: not reauthentication? and providers != []
+     )}
   end
 
   @impl true
   def handle_event("submit_magic", %{"user" => %{"email" => email}}, socket) do
-    if user = Accounts.get_user_by_email(email) do
-      Accounts.deliver_login_instructions(
-        user,
-        &url(~p"/users/log-in/#{&1}")
-      )
+    case Accounts.request_magic_link_access(email, &url(~p"/users/log-in/#{&1}")) do
+      {:ok, _user} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :info,
+           "Check your email for a Grimoire sign-in link. The same flow works for both new and existing accounts."
+         )
+         |> push_navigate(to: ~p"/users/log-in")}
+
+      {:error, _reason} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "Enter a valid email address to continue.")
+         |> assign(form: to_form(%{"email" => email}, as: "user"))}
     end
-
-    info =
-      "If your email is in our system, you will receive instructions for logging in shortly."
-
-    {:noreply,
-     socket
-     |> put_flash(:info, info)
-     |> push_navigate(to: ~p"/users/log-in")}
   end
 
   defp local_mail_adapter? do

@@ -57,12 +57,9 @@ issuer =
   System.get_env("GRIMOIRE_ISSUER") ||
     "#{default_scheme}://#{default_host}#{if port in [80, 443], do: "", else: ":#{port}"}"
 
-self_provider_enabled? =
-  System.get_env(
-    "GRIMOIRE_ENABLE_SELF_OIDC_PROVIDER",
-    if(config_env() == :prod, do: "false", else: "true")
-  ) in ~w(true 1 TRUE)
-
+# OIDC_PROVIDERS_JSON is for true third-party providers only.
+# Grimoire's own Boruta-backed provider stays internal to the app and is not
+# configured here as a loopback "external" provider.
 external_oidc_providers =
   case System.get_env("OIDC_PROVIDERS_JSON") do
     nil ->
@@ -78,6 +75,9 @@ blank_to_nil = fn
   value -> value
 end
 
+# The optional interop provider is a local external IdP used for development
+# and CI smoke coverage. It is treated the same as any other third-party
+# provider and may appear on the unified anonymous sign-in page.
 interop_provider =
   case {
     System.get_env("OIDC_INTEROP_ISSUER"),
@@ -100,28 +100,13 @@ interop_provider =
       %{}
   end
 
-self_provider =
-  if self_provider_enabled? do
-    %{
-      "grimoire" => %{
-        "label" => "Grimoire",
-        "base_url" => issuer,
-        "client_id" => Application.fetch_env!(:grimoire, :oidc_self_client_id),
-        "client_authentication_method" => "none",
-        "scope" => "openid profile email"
-      }
-    }
-  else
-    %{}
-  end
-
 config :grimoire, GrimoireWeb.Endpoint, http: [ip: http_ip, port: port]
 
 config :boruta, Boruta.Oauth, issuer: issuer
 
 config :grimoire,
        :oidc_providers,
-       external_oidc_providers |> Map.merge(interop_provider) |> Map.merge(self_provider)
+       external_oidc_providers |> Map.merge(interop_provider)
 
 database_url = System.get_env("DATABASE_URL")
 maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []

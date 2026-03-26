@@ -92,6 +92,28 @@ defmodule GrimoireWeb.UserSessionControllerTest do
       assert response =~ ~p"/users/log-out"
     end
 
+    test "resumes a stored authorize continuation after magic-link login", %{
+      conn: conn,
+      user: user
+    } do
+      {token, _hashed_token} = generate_user_magic_link_token(user)
+
+      conn =
+        conn
+        |> init_test_session(%{
+          authorize_return_to: %{
+            "path" => "/openid/authorize?client_id=client",
+            "inserted_at" => System.system_time(:second)
+          }
+        })
+        |> post(~p"/users/log-in", %{
+          "user" => %{"token" => token}
+        })
+
+      assert redirected_to(conn) == "/openid/authorize?client_id=client"
+      refute get_session(conn, :authorize_return_to)
+    end
+
     test "confirms unconfirmed user", %{conn: conn, unconfirmed_user: user} do
       {token, _hashed_token} = generate_user_magic_link_token(user)
       refute user.confirmed_at

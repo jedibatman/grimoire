@@ -8,7 +8,7 @@ The core bet is simple: keep the app as one Phoenix system for browser UI, REST 
 
 - Manage a personal card collection through a server-rendered, LiveView-first UI.
 - Keep `User` as the canonical internal principal for authN and authZ decisions.
-- Support local magic-link sign-in and external OIDC account linking from the start.
+- Support a unified native magic-link access flow and external OIDC sign-in from the start.
 - Expose Grimoire itself as an OIDC-compatible provider for API clients and future integrations.
 - Publish a versioned REST API with a formal OpenAPI definition.
 - Keep Docker, CI, docs, and code moving together instead of drifting apart.
@@ -30,9 +30,10 @@ The core bet is simple: keep the app as one Phoenix system for browser UI, REST 
 
 Grimoire is intentionally OIDC-first.
 
-- Local browser auth uses Phoenix magic links.
-- External OIDC providers can be linked to an existing internal account.
-- The same Phoenix app exposes its own OAuth2/OIDC endpoints.
+- Native browser auth uses Phoenix magic links through one unified sign-in/sign-up page.
+- Real external OIDC providers are available on that same anonymous page and can seed new internal accounts.
+- If an external provider returns a verified email that already belongs to a Grimoire account, Grimoire sends a confirmation email to approve the link and complete sign-in.
+- The same Phoenix app exposes its own OAuth2/OIDC endpoints for Swagger UI and future PKCE clients.
 - External identities authenticate users, but authorization remains internal.
 - Email alone is never enough to auto-link an external identity to an existing account.
 
@@ -137,6 +138,7 @@ If you want Grimoire to offer an external-provider sign-in button against that p
 - `OIDC_INTEROP_SCOPE` (optional)
 
 You can also bypass those individual variables and provide `OIDC_PROVIDERS_JSON` directly.
+That variable is only for third-party providers. Grimoire's own internal Boruta provider is not configured there.
 
 ### Native Elixir workflow
 
@@ -160,7 +162,7 @@ mix run src/priv/repo/seeds.exs
 The seed script creates:
 
 - the initial OAuth scopes
-- the first-party Grimoire public PKCE client used by Swagger UI and the self-OIDC loopback flow
+- the first-party Grimoire public PKCE client used by Swagger UI and future first-party OIDC clients
 
 ## Quality gates
 
@@ -219,6 +221,8 @@ The foundation is intentionally opinionated:
 - no separate SPA
 - Postgres only
 - LiveView as the primary UI
+- `/users/log-in` as the canonical browser access page
+- `/users/register` kept only as a compatibility redirect to `/users/log-in`
 - versioned REST from day one
 - large early-stage refactors are acceptable when the shape improves
 

@@ -94,6 +94,23 @@ defmodule GrimoireWeb.UserLive.SettingsTest do
   describe "linked identities" do
     setup %{conn: conn} do
       user = user_fixture()
+
+      previous_providers = Application.get_env(:grimoire, :oidc_providers, %{})
+
+      Application.put_env(:grimoire, :oidc_providers, %{
+        "keycloak" => %{
+          "label" => "Keycloak",
+          "base_url" => "https://issuer.example.test",
+          "client_id" => "client-id",
+          "client_secret" => "client-secret",
+          "scope" => "openid profile email"
+        }
+      })
+
+      on_exit(fn ->
+        Application.put_env(:grimoire, :oidc_providers, previous_providers)
+      end)
+
       %{conn: log_in_user(conn, user), user: user}
     end
 
@@ -103,6 +120,7 @@ defmodule GrimoireWeb.UserLive.SettingsTest do
       html = render(lv)
       assert html =~ "No external identities are linked yet."
       assert html =~ "Available providers"
+      assert html =~ "Keycloak"
       assert html =~ "Link provider"
     end
 

@@ -100,6 +100,22 @@ defmodule Grimoire.Accounts do
     |> Repo.insert()
   end
 
+  @doc """
+  Sends email access instructions, creating a user first when the email is new.
+  """
+  def request_magic_link_access(email, magic_link_url_fun)
+      when is_binary(email) and is_function(magic_link_url_fun, 1) do
+    with normalized_email when is_binary(normalized_email) <- normalize_email(email),
+         %User{} = user <- get_or_register_user_by_email(normalized_email),
+         {:ok, _email} <- deliver_login_instructions(user, magic_link_url_fun) do
+      {:ok, user}
+    else
+      nil -> {:error, :invalid_email}
+      {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   ## Settings
 
   @doc """
@@ -303,6 +319,46 @@ defmodule Grimoire.Accounts do
   end
 
   @doc """
+  Delivers instructions to approve linking an external identity to an existing account.
+  """
+  def deliver_external_identity_link_instructions(
+        %User{} = user,
+        provider_label,
+        attrs,
+        confirm_link_url_fun
+      )
+      when is_binary(provider_label) and is_function(confirm_link_url_fun, 1) do
+    {encoded_token, user_token} = UserToken.build_external_identity_link_token(user, attrs)
+    Repo.insert!(user_token)
+
+    UserNotifier.deliver_external_identity_link_instructions(
+      user,
+      provider_label,
+      confirm_link_url_fun.(encoded_token)
+    )
+  end
+
+  @doc """
+  Confirms a pending external identity merge and links it to the target account.
+  """
+  def confirm_external_identity_link(token) when is_binary(token) do
+    with {:ok, query, payload} <- UserToken.verify_external_identity_link_token_query(token),
+         {user, user_token} <- Repo.one(query) do
+      Repo.transact(fn ->
+        user = confirm_user_if_needed(user)
+        identity = reconcile_external_identity_link(user, external_identity_link_attrs(payload))
+
+        Repo.delete!(user_token)
+        {:ok, {user, identity}}
+      end)
+    else
+      nil -> {:error, :not_found}
+      :error -> {:error, :not_found}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
   Deletes the signed token with the given context.
   """
   def delete_user_session_token(token) do
@@ -479,6 +535,65 @@ defmodule Grimoire.Accounts do
 
   defp truthy?(value) when value in [true, "true", "TRUE", 1, "1"], do: true
   defp truthy?(_value), do: false
+
+  defp get_or_register_user_by_email(email) do
+    case get_user_by_email(email) do
+      %User{} = user ->
+        user
+
+      nil ->
+        case register_user(%{email: email}) do
+          {:ok, %User{} = user} -> user
+          {:error, %Ecto.Changeset{}} -> get_user_by_email(email)
+        end
+    end
+  end
+
+  defp confirm_user_if_needed(%User{confirmed_at: nil} = user) do
+    user
+    |> User.confirm_changeset()
+    |> Repo.update!()
+  end
+
+  defp confirm_user_if_needed(%User{} = user), do: user
+
+  defp reconcile_external_identity_link(%User{} = user, attrs) do
+    case get_external_identity_by_issuer_and_subject(attrs[:issuer], attrs[:subject]) do
+      nil ->
+        persist_external_identity_link(user, attrs)
+
+      %ExternalIdentity{user_id: user_id} = identity when user_id == user.id ->
+        persist_external_identity_touch(identity, attrs)
+
+      %ExternalIdentity{} ->
+        Repo.rollback(:identity_already_linked)
+    end
+  end
+
+  defp persist_external_identity_link(%User{} = user, attrs) do
+    case link_external_identity(user, attrs) do
+      {:ok, %ExternalIdentity{} = identity} -> identity
+      {:error, %Ecto.Changeset{} = changeset} -> Repo.rollback(changeset)
+    end
+  end
+
+  defp persist_external_identity_touch(%ExternalIdentity{} = identity, attrs) do
+    case touch_external_identity(identity, attrs) do
+      {:ok, %ExternalIdentity{} = identity} -> identity
+      {:error, %Ecto.Changeset{} = changeset} -> Repo.rollback(changeset)
+    end
+  end
+
+  defp external_identity_link_attrs(payload) do
+    %{
+      provider: payload["provider"],
+      issuer: payload["issuer"],
+      subject: payload["subject"],
+      email: normalize_email(payload["email"]),
+      email_verified: truthy?(payload["email_verified"]),
+      last_used_at: DateTime.utc_now(:second)
+    }
+  end
 
   defp normalize_email(email) when is_binary(email) do
     email

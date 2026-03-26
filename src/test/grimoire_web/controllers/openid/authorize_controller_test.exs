@@ -47,8 +47,10 @@ defmodule GrimoireWeb.Openid.AuthorizeControllerTest do
 
     result_conn = AuthorizeController.authorize(conn, conn.params)
 
-    assert redirected_to(result_conn) == ~p"/users/log-in"
+    assert redirected_to(result_conn) == ~p"/users/log-in?continue=authorize"
     refute get_session(result_conn, :user_token)
+    assert %{"path" => stored_path} = get_session(result_conn, :authorize_return_to)
+    refute stored_path =~ "prompt=login"
   end
 
   test "max_age forces reauthentication when the login is too old", %{
@@ -66,8 +68,33 @@ defmodule GrimoireWeb.Openid.AuthorizeControllerTest do
 
     result_conn = AuthorizeController.authorize(conn, conn.params)
 
-    assert redirected_to(result_conn) == ~p"/users/log-in"
+    assert redirected_to(result_conn) == ~p"/users/log-in?continue=authorize"
     refute get_session(result_conn, :user_token)
+    assert %{"path" => stored_path} = get_session(result_conn, :authorize_return_to)
+    refute stored_path =~ "max_age=1"
+  end
+
+  test "invalid clients fall back to the signed-in path with a flash error", %{
+    conn: conn,
+    user: user,
+    pkce: pkce
+  } do
+    conn =
+      signed_in_authorize_conn(conn, user, %{
+        "client_id" => Ecto.UUID.generate(),
+        "redirect_uri" => "http://localhost:4000/auth/grimoire/callback",
+        "response_type" => "code",
+        "scope" => "openid profile email",
+        "code_challenge" => pkce.code_challenge,
+        "code_challenge_method" => pkce.code_challenge_method
+      })
+
+    result_conn = AuthorizeController.authorize(conn, conn.params)
+
+    assert redirected_to(result_conn) == ~p"/cards"
+
+    assert Phoenix.Flash.get(result_conn.assigns.flash, :error) =~
+             "OpenID Connect client is invalid"
   end
 
   test "authorization code + PKCE round-trips through /oauth/token", %{
@@ -255,6 +282,7 @@ defmodule GrimoireWeb.Openid.AuthorizeControllerTest do
   defp signed_in_authorize_conn(conn, user, query_params) do
     conn
     |> log_in_user(user)
+    |> Phoenix.Controller.fetch_flash([])
     |> UserAuth.fetch_current_scope_for_user([])
     |> AssignBorutaUser.call([])
     |> Map.put(:request_path, "/openid/authorize")

@@ -42,6 +42,11 @@ defmodule GrimoireWeb.OIDCController do
           |> put_flash(:info, flash)
           |> redirect(to: payload["return_to"] || ~p"/users/settings")
 
+        {:merge_pending, flash} ->
+          conn
+          |> put_flash(:info, flash)
+          |> redirect(to: ~p"/users/log-in")
+
         {:error, flash} ->
           conn
           |> put_flash(:error, flash)
@@ -69,6 +74,30 @@ defmodule GrimoireWeb.OIDCController do
       {:error, _reason} ->
         conn
         |> put_flash(:error, "The identity provider did not complete sign-in successfully.")
+        |> redirect(to: ~p"/users/log-in")
+    end
+  end
+
+  def confirm_link(conn, %{"token" => token}) do
+    case Accounts.confirm_external_identity_link(token) do
+      {:ok, {user, _identity}} ->
+        conn
+        |> put_flash(:info, "The external identity was linked and you are now signed in.")
+        |> UserAuth.log_in_user(user)
+
+      {:error, :identity_already_linked} ->
+        conn
+        |> put_flash(:error, "That external identity is already linked to another account.")
+        |> redirect(to: ~p"/users/log-in")
+
+      {:error, :not_found} ->
+        conn
+        |> put_flash(:error, "The external identity confirmation link is invalid or expired.")
+        |> redirect(to: ~p"/users/log-in")
+
+      {:error, _reason} ->
+        conn
+        |> put_flash(:error, "The external identity could not be linked.")
         |> redirect(to: ~p"/users/log-in")
     end
   end
@@ -108,7 +137,6 @@ defmodule GrimoireWeb.OIDCController do
 
         conn
         |> put_session(session_key(provider), payload)
-        |> put_session(:user_return_to, return_to)
         |> redirect(external: provider_url)
 
       :error ->
@@ -180,13 +208,33 @@ defmodule GrimoireWeb.OIDCController do
          "The provider did not return a verified email address, so the account was not created."}
 
       {:error, :existing_user_requires_link} ->
-        {:error,
-         "A local account already uses that email address. Sign in locally first, then link #{provider_label(provider)} from settings."}
+        deliver_merge_confirmation(attrs, provider)
 
       {:error, :email_missing} ->
         {:error, "The provider did not return an email address, so the account was not created."}
 
       {:error, _reason} ->
+        {:error, "The external identity could not be used to sign in."}
+    end
+  end
+
+  defp deliver_merge_confirmation(attrs, provider) do
+    email = attrs[:email] || attrs["email"]
+    provider_label = provider_label(provider)
+
+    with email when is_binary(email) <- email,
+         %User{} = user <- Accounts.get_user_by_email(email),
+         {:ok, _email} <-
+           Accounts.deliver_external_identity_link_instructions(
+             user,
+             provider_label,
+             attrs,
+             &url(~p"/users/external-identities/confirm/#{&1}")
+           ) do
+      {:merge_pending,
+       "A Grimoire account already uses that email address. Check your email to finish linking #{provider_label} and sign in."}
+    else
+      _ ->
         {:error, "The external identity could not be used to sign in."}
     end
   end

@@ -389,6 +389,105 @@ defmodule Grimoire.AccountsTest do
     end
   end
 
+  describe "request_magic_link_access/2" do
+    test "creates a new user and sends login instructions" do
+      email = unique_user_email()
+
+      assert {:ok, %User{} = user} =
+               Accounts.request_magic_link_access(email, &"https://example.test/log-in/#{&1}")
+
+      assert user.email == email
+      assert Repo.get_by!(UserToken, user_id: user.id, context: "login")
+    end
+
+    test "reuses an existing user and sends login instructions" do
+      user = user_fixture()
+
+      assert {:ok, %User{id: user_id}} =
+               Accounts.request_magic_link_access(
+                 String.upcase(user.email),
+                 &"https://example.test/log-in/#{&1}"
+               )
+
+      assert user_id == user.id
+
+      assert Repo.aggregate(
+               from(t in UserToken, where: t.user_id == ^user.id and t.context == "login"),
+               :count,
+               :id
+             ) == 1
+    end
+
+    test "rejects invalid email input" do
+      assert {:error, :invalid_email} =
+               Accounts.request_magic_link_access(
+                 "not valid",
+                 &"https://example.test/log-in/#{&1}"
+               )
+    end
+  end
+
+  describe "confirm_external_identity_link/1" do
+    test "links the identity, confirms the user, and expires the token" do
+      user = unconfirmed_user_fixture()
+
+      token =
+        extract_user_token(fn url ->
+          Accounts.deliver_external_identity_link_instructions(
+            user,
+            "Example OIDC",
+            %{
+              provider: "example",
+              issuer: "https://issuer.example.test",
+              subject: "subject-123",
+              email: user.email,
+              email_verified: true
+            },
+            url
+          )
+        end)
+
+      assert {:ok, {confirmed_user, identity}} = Accounts.confirm_external_identity_link(token)
+      assert confirmed_user.id == user.id
+      assert confirmed_user.confirmed_at
+      assert identity.user_id == user.id
+      assert identity.provider == "example"
+      assert identity.subject == "subject-123"
+      assert identity.email == user.email
+      assert {:error, :not_found} = Accounts.confirm_external_identity_link(token)
+    end
+
+    test "rejects a confirmation when the identity is already linked elsewhere" do
+      user = user_fixture()
+      other_user = user_fixture()
+
+      external_identity_fixture(user_scope_fixture(other_user), %{
+        provider: "example",
+        issuer: "https://issuer.example.test",
+        subject: "subject-456",
+        email: other_user.email
+      })
+
+      token =
+        extract_user_token(fn url ->
+          Accounts.deliver_external_identity_link_instructions(
+            user,
+            "Example OIDC",
+            %{
+              provider: "example",
+              issuer: "https://issuer.example.test",
+              subject: "subject-456",
+              email: user.email,
+              email_verified: true
+            },
+            url
+          )
+        end)
+
+      assert {:error, :identity_already_linked} = Accounts.confirm_external_identity_link(token)
+    end
+  end
+
   describe "inspect/2 for the User module" do
     test "does not include password" do
       refute inspect(%User{password: "123456"}) =~ "password: \"123456\""

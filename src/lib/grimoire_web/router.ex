@@ -34,6 +34,7 @@ defmodule GrimoireWeb.Router do
     get "/", PageController, :home
     get "/auth/:provider", OIDCController, :request
     get "/auth/:provider/callback", OIDCController, :callback
+    get "/users/external-identities/confirm/:token", OIDCController, :confirm_link
   end
 
   scope "/" do
