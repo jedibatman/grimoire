@@ -33,7 +33,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: sh -lc "mix ecto.create && mix ecto.migrate && mix phx.server"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:${PORT:-4000}/ >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 45s
+    command:
+      - sh
+      - -lc
+      - mix assets.setup && mix assets.build && mix ecto.create && mix ecto.migrate && mix phx.server
 
   oidc:
     image: quay.io/keycloak/keycloak:26.0.7
@@ -55,7 +64,31 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+
+  e2e:
+    profiles: ["e2e"]
+    image: mcr.microsoft.com/playwright:v1.58.2-noble
+    working_dir: /workspace
+    environment:
+      PLAYWRIGHT_BASE_URL: http://web:4000
+      PNPM_HOME: /pnpm
+      PATH: /pnpm:$PATH
+    volumes:
+      - .:/workspace
+      - e2e-node-modules:/workspace/node_modules
+      - pnpm-store:/pnpm/store
+    depends_on:
+      web:
+        condition: service_healthy
+      oidc:
+        condition: service_healthy
+    command:
+      - sh
+      - -lc
+      - corepack enable && pnpm config set store-dir /pnpm/store && pnpm install --frozen-lockfile && pnpm exec playwright test
 volumes:
   postgres-data:
   deps:
   build:
+  e2e-node-modules:
+  pnpm-store:

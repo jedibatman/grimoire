@@ -106,8 +106,9 @@ docker compose up --build
 4. Open the API docs at [http://localhost:4000/api/docs](http://localhost:4000/api/docs).
 
 The `web` container runs database creation and migrations before starting Phoenix.
-It also uses `DATABASE_URL` inside the container, so the app talks to the `db`
-service rather than falling back to `localhost`.
+It also installs asset tooling, builds the Tailwind/esbuild bundles, and uses
+`DATABASE_URL` inside the container so the app talks to the `db` service rather
+than falling back to `localhost`.
 The OIDC sidecar is part of the default compose project so `docker compose stop`
 shuts it down together with the app stack.
 
@@ -175,14 +176,16 @@ Or run the combined checks:
 mix check
 ```
 
-Browser-level regression coverage is available through Playwright:
+Browser-level regression coverage is available through a dedicated Playwright container:
 
 ```bash
-docker compose up -d db
-npm ci
-npx playwright install chromium
-npm run test:e2e
+corepack enable pnpm
+pnpm test:e2e
 ```
+
+That command starts the app dependencies through Docker Compose and runs the
+browser checks from the Playwright container against `http://web:4000` on the
+compose network.
 
 ## CI
 

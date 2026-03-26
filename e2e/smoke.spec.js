@@ -1,5 +1,22 @@
 const { test, expect } = require("@playwright/test");
 
+test("home page uses the Grimoire shell instead of the Phoenix scaffold", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/");
+
+  await expect(page.getByRole("link", { name: /Grimoire/i })).toBeVisible();
+  await expect(page.getByText("Get Started")).toHaveCount(0);
+  await expect(page.getByText("Phoenix Framework")).toHaveCount(0);
+
+  const shellWidth = await page.locator("main > div").evaluate((element) => {
+    return Math.round(element.getBoundingClientRect().width);
+  });
+
+  expect(shellWidth).toBeGreaterThan(1100);
+
+  await page.screenshot({ path: "test-results/home-page.png", fullPage: true });
+});
+
 test("home page serves the compiled stylesheet", async ({ page }) => {
   const stylesheetResponse = page.waitForResponse((response) => {
     return response.url().endsWith("/assets/css/app.css");

@@ -1,11 +1,13 @@
 {
   "name": "grimoire",
   "private": true,
+  "packageManager": "pnpm@10.17.1",
   "scripts": {
-    "test:e2e": "playwright test",
-    "test:e2e:headed": "playwright test --headed"
+    "test:e2e": "docker compose --profile e2e run --build --rm e2e",
+    "test:e2e:local": "pnpm exec playwright test",
+    "test:e2e:headed": "PLAYWRIGHT_BASE_URL=http://127.0.0.1:4000 pnpm exec playwright test --headed"
   },
   "devDependencies": {
-    "@playwright/test": "^1.54.2"
+    "@playwright/test": "1.58.2"
   }
 }
