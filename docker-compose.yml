@@ -16,6 +16,7 @@ services:
       retries: 10
 
   web:
+    image: ${GRIMOIRE_WEB_IMAGE:-grimoire-web}
     build:
       context: .
       dockerfile: Dockerfile
