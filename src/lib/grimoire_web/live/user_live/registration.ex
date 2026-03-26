@@ -8,35 +8,74 @@ defmodule GrimoireWeb.UserLive.Registration do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-sm">
-        <div class="text-center">
-          <.header>
-            Register for an account
-            <:subtitle>
-              Already registered?
-              <.link navigate={~p"/users/log-in"} class="font-semibold text-brand hover:underline">
-                Log in
-              </.link>
-              to your account now.
-            </:subtitle>
-          </.header>
-        </div>
+      <div class="grid gap-10 lg:min-h-[calc(100vh-10rem)] lg:grid-cols-[minmax(0,1fr)_30rem] lg:items-center">
+        <section class="space-y-6 lg:max-w-2xl">
+          <div class="space-y-3">
+            <p class="text-sm font-semibold uppercase tracking-[0.28em] text-amber-800/65 dark:text-amber-200/65">
+              New account
+            </p>
+            <h1 class="font-serif text-4xl leading-tight text-amber-950 dark:text-base-content sm:text-5xl">
+              Create a collection account that can grow into your identity hub.
+            </h1>
+            <p class="max-w-xl text-lg leading-8 text-base-content/70">
+              Registration starts with a confirmed email address. After that you can manage cards,
+              issue OAuth credentials, and link external providers without changing who owns the
+              collection.
+            </p>
+          </div>
 
-        <.form for={@form} id="registration_form" phx-submit="save" phx-change="validate">
-          <.input
-            field={@form[:email]}
-            type="email"
-            label="Email"
-            autocomplete="username"
-            spellcheck="false"
-            required
-            phx-mounted={JS.focus()}
-          />
+          <dl class="grid gap-4 sm:grid-cols-2">
+            <div class="rounded-3xl border border-base-300/70 bg-base-100/80 p-5 shadow-sm">
+              <dt class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                Ownership
+              </dt>
+              <dd class="mt-3 text-sm leading-7 text-base-content/70">
+                Every card record stays tied to the internal Grimoire user, not to an upstream
+                provider claim.
+              </dd>
+            </div>
+            <div class="rounded-3xl border border-base-300/70 bg-base-100/80 p-5 shadow-sm">
+              <dt class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                API access
+              </dt>
+              <dd class="mt-3 text-sm leading-7 text-base-content/70">
+                The same account can later authorize Swagger UI and other PKCE clients through
+                Grimoire’s built-in OIDC provider.
+              </dd>
+            </div>
+          </dl>
+        </section>
 
-          <.button phx-disable-with="Creating account..." class="btn btn-primary w-full">
-            Create an account
-          </.button>
-        </.form>
+        <section class="rounded-[2rem] border border-base-300/70 bg-base-100/90 p-8 shadow-2xl shadow-amber-950/10 backdrop-blur">
+          <div class="text-center">
+            <.header>
+              Register for an account
+              <:subtitle>
+                Already registered?
+                <.link navigate={~p"/users/log-in"} class="font-semibold text-primary hover:underline">
+                  Log in
+                </.link>
+                to your account now.
+              </:subtitle>
+            </.header>
+          </div>
+
+          <.form for={@form} id="registration_form" phx-submit="save" phx-change="validate">
+            <.input
+              field={@form[:email]}
+              type="email"
+              label="Email"
+              autocomplete="username"
+              spellcheck="false"
+              required
+              phx-mounted={JS.focus()}
+            />
+
+            <.button phx-disable-with="Creating account..." class="btn btn-primary mt-4 w-full">
+              Create an account
+            </.button>
+          </.form>
+        </section>
       </div>
     </Layouts.app>
     """

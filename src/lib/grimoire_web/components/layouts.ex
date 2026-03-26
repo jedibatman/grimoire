@@ -35,40 +35,65 @@ defmodule GrimoireWeb.Layouts do
 
   def app(assigns) do
     ~H"""
-    <header class="navbar px-4 sm:px-6 lg:px-8">
-      <div class="flex-1">
-        <a href="/" class="flex-1 flex w-fit cards-center gap-2">
-          <img src={~p"/images/logo.svg"} width="36" />
-          <span class="text-sm font-semibold">v{Application.spec(:phoenix, :vsn)}</span>
-        </a>
-      </div>
-      <div class="flex-none">
-        <ul class="flex flex-column px-1 space-x-4 cards-center">
-          <li>
-            <a href="https://phoenixframework.org/" class="btn btn-ghost">Website</a>
-          </li>
-          <li>
-            <a href="https://github.com/phoenixframework/phoenix" class="btn btn-ghost">GitHub</a>
-          </li>
-          <li>
+    <div class="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(251,191,36,0.1),_transparent_28%),linear-gradient(180deg,_rgba(255,247,237,0.88)_0%,_rgba(255,255,255,1)_24%,_rgba(245,245,244,0.92)_100%)] dark:bg-[radial-gradient(circle_at_top,_rgba(245,158,11,0.12),_transparent_22%),linear-gradient(180deg,_rgba(23,23,23,1)_0%,_rgba(28,25,23,1)_40%,_rgba(12,10,9,1)_100%)]">
+      <header class="border-b border-base-300/70 bg-base-100/75 backdrop-blur">
+        <div class="mx-auto flex max-w-7xl flex-col gap-4 px-6 py-4 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+          <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <.link navigate={~p"/"} class="group flex items-center gap-3">
+              <div class="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 via-orange-600 to-rose-700 text-white shadow-lg shadow-amber-900/20 transition-transform group-hover:-translate-y-0.5">
+                <span class="font-serif text-xl font-semibold">G</span>
+              </div>
+              <div>
+                <p class="font-serif text-2xl leading-none text-amber-950 dark:text-base-content">
+                  Grimoire
+                </p>
+                <p class="text-xs uppercase tracking-[0.28em] text-base-content/55">
+                  Card collection control
+                </p>
+              </div>
+            </.link>
+
+            <nav class="flex flex-wrap items-center gap-2">
+              <.nav_link navigate={~p"/"}>Home</.nav_link>
+              <.nav_link :if={signed_in?(@current_scope)} navigate={~p"/cards"}>Collection</.nav_link>
+              <.nav_link href={~p"/api/docs"}>API Docs</.nav_link>
+              <.nav_link :if={signed_in?(@current_scope)} navigate={~p"/users/settings"}>
+                Settings
+              </.nav_link>
+            </nav>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
             <.theme_toggle />
-          </li>
-          <li>
-            <a href="https://hexdocs.pm/phoenix/overview.html" class="btn btn-primary">
-              Get Started <span aria-hidden="true">&rarr;</span>
-            </a>
-          </li>
-        </ul>
-      </div>
-    </header>
 
-    <main class="px-4 py-20 sm:px-6 lg:px-8">
-      <div class="mx-auto max-w-2xl space-y-4">
-        {render_slot(@inner_block)}
-      </div>
-    </main>
+            <div :if={signed_in?(@current_scope)} class="flex flex-wrap items-center gap-3">
+              <div class="rounded-full border border-base-300 bg-base-100 px-4 py-2 text-sm text-base-content/75 shadow-sm">
+                {@current_scope.user.email}
+              </div>
+              <.link href={~p"/users/log-out"} method="delete" class="btn btn-ghost">
+                Log out
+              </.link>
+            </div>
 
-    <.flash_group flash={@flash} />
+            <div :if={!signed_in?(@current_scope)} class="flex flex-wrap items-center gap-2">
+              <.link navigate={~p"/users/register"} class="btn btn-ghost">
+                Register
+              </.link>
+              <.link navigate={~p"/users/log-in"} class="btn btn-primary">
+                Log in
+              </.link>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="px-6 py-8 lg:px-8">
+        <div class="mx-auto max-w-7xl space-y-4">
+          {render_slot(@inner_block)}
+        </div>
+      </main>
+      <.flash_group flash={@flash} />
+    </div>
     """
   end
 
@@ -122,7 +147,7 @@ defmodule GrimoireWeb.Layouts do
   """
   def theme_toggle(assigns) do
     ~H"""
-    <div class="card relative flex flex-row cards-center border-2 border-base-300 bg-base-300 rounded-full">
+    <div class="card relative flex flex-row items-center rounded-full border-2 border-base-300 bg-base-300">
       <div class="absolute w-1/3 h-full rounded-full border-1 border-base-200 bg-base-100 brightness-200 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 transition-[left]" />
 
       <button
@@ -151,4 +176,23 @@ defmodule GrimoireWeb.Layouts do
     </div>
     """
   end
+
+  attr :navigate, :string, default: nil
+  attr :href, :string, default: nil
+  slot :inner_block, required: true
+
+  defp nav_link(assigns) do
+    ~H"""
+    <.link
+      navigate={@navigate}
+      href={@href}
+      class="rounded-full px-3 py-2 text-sm font-medium text-base-content/70 transition hover:bg-base-100 hover:text-base-content"
+    >
+      {render_slot(@inner_block)}
+    </.link>
+    """
+  end
+
+  defp signed_in?(%{user: user}) when not is_nil(user), do: true
+  defp signed_in?(_scope), do: false
 end

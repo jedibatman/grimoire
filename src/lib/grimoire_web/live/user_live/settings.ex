@@ -61,7 +61,7 @@ defmodule GrimoireWeb.UserLive.Settings do
 
           <div
             :for={identity <- @linked_identities}
-            class="flex flex-col gap-3 rounded-xl border border-base-300 p-4 md:flex-row md:cards-center md:justify-between"
+            class="flex flex-col gap-3 rounded-xl border border-base-300 p-4 md:flex-row md:items-center md:justify-between"
           >
             <div>
               <p class="font-medium">{provider_label(@providers, identity.provider)}</p>
@@ -87,7 +87,7 @@ defmodule GrimoireWeb.UserLive.Settings do
 
             <div
               :for={provider <- unlinked_providers(@providers, @linked_identities)}
-              class="flex flex-col gap-3 rounded-xl border border-base-300 p-4 md:flex-row md:cards-center md:justify-between"
+              class="flex flex-col gap-3 rounded-xl border border-base-300 p-4 md:flex-row md:items-center md:justify-between"
             >
               <div>
                 <p class="font-medium">{provider.label}</p>
