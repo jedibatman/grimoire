@@ -106,6 +106,8 @@ docker compose up --build
 4. Open the API docs at [http://localhost:4000/api/docs](http://localhost:4000/api/docs).
 
 The `web` container runs database creation and migrations before starting Phoenix.
+It also uses `DATABASE_URL` inside the container, so the app talks to the `db`
+service rather than falling back to `localhost`.
 
 ### Optional external OIDC interoperability profile
 

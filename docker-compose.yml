@@ -22,6 +22,7 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-ecto://postgres:postgres@db/grimoire_dev}
       PHX_HOST: ${PHX_HOST:-localhost}
+      GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
       PORT: ${PORT:-4000}
     ports:
       - "4000:4000"

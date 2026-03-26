@@ -8,6 +8,7 @@ WORKDIR /app
 
 ENV MIX_ENV=dev \
     PHX_HOST=localhost \
+    GRIMOIRE_HTTP_IP=0.0.0.0 \
     PORT=4000 \
     HOME=/root \
     LANG=C.UTF-8 \

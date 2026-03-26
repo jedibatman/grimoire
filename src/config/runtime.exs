@@ -20,7 +20,31 @@ if System.get_env("PHX_SERVER") do
   config :grimoire, GrimoireWeb.Endpoint, server: true
 end
 
-port = String.to_integer(System.get_env("PORT", "4000"))
+default_port = if(config_env() == :test, do: "4002", else: "4000")
+port = String.to_integer(System.get_env("PORT", default_port))
+
+parse_ip = fn
+  nil ->
+    if config_env() == :prod do
+      {0, 0, 0, 0, 0, 0, 0, 0}
+    else
+      {127, 0, 0, 1}
+    end
+
+  value ->
+    case :inet.parse_address(String.to_charlist(value)) do
+      {:ok, tuple} ->
+        tuple
+
+      {:error, :einval} ->
+        raise """
+        invalid GRIMOIRE_HTTP_IP value: #{inspect(value)}
+        Expected an IPv4 or IPv6 address such as 0.0.0.0 or 127.0.0.1
+        """
+    end
+end
+
+http_ip = parse_ip.(System.get_env("GRIMOIRE_HTTP_IP"))
 
 default_scheme =
   System.get_env("GRIMOIRE_SCHEME") || if(config_env() == :prod, do: "https", else: "http")
@@ -91,7 +115,7 @@ self_provider =
     %{}
   end
 
-config :grimoire, GrimoireWeb.Endpoint, http: [port: port]
+config :grimoire, GrimoireWeb.Endpoint, http: [ip: http_ip, port: port]
 
 config :boruta, Boruta.Oauth, issuer: issuer
 
@@ -99,24 +123,25 @@ config :grimoire,
        :oidc_providers,
        external_oidc_providers |> Map.merge(interop_provider) |> Map.merge(self_provider)
 
-if config_env() == :prod do
-  database_url =
-    System.get_env("DATABASE_URL") ||
-      raise """
-      environment variable DATABASE_URL is missing.
-      For example: ecto://USER:PASS@HOST/DATABASE
-      """
+database_url = System.get_env("DATABASE_URL")
+maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
+pool_size = String.to_integer(System.get_env("POOL_SIZE") || "10")
 
-  maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
-
+if database_url do
   config :grimoire, Grimoire.Repo,
-    # ssl: true,
     url: database_url,
-    pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
-    # For machines with several cores, consider starting multiple pools of `pool_size`
-    # pool_count: 4,
+    pool_size: pool_size,
     socket_options: maybe_ipv6
+end
 
+if config_env() == :prod and is_nil(database_url) do
+  raise """
+  environment variable DATABASE_URL is missing.
+  For example: ecto://USER:PASS@HOST/DATABASE
+  """
+end
+
+if config_env() == :prod do
   # The secret key base is used to sign/encrypt cookies and other secrets.
   # A default value is used in config/dev.exs and config/test.exs but you
   # want to use a different value for prod and you most likely don't want
@@ -136,11 +161,8 @@ if config_env() == :prod do
   config :grimoire, GrimoireWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
     http: [
-      # Enable IPv6 and bind on all interfaces.
-      # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
-      # See the documentation on https://hexdocs.pm/bandit/Bandit.html#t:options/0
-      # for details about using IPv6 vs IPv4 and loopback vs public addresses.
-      ip: {0, 0, 0, 0, 0, 0, 0, 0}
+      ip: http_ip,
+      port: port
     ],
     secret_key_base: secret_key_base
 
