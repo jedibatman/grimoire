@@ -50,7 +50,7 @@ jobs:
         uses: actions/cache@v5.0.4
         with:
           path: _build
-          key: mix-build-${{ github.job }}-${{ runner.os }}-otp-${{ env.OTP_VERSION }}-elixir-${{ env.ELIXIR_VERSION }}-${{ hashFiles('mix.lock') }}
+          key: mix-build-${{ runner.os }}-otp-${{ env.OTP_VERSION }}-elixir-${{ env.ELIXIR_VERSION }}-${{ hashFiles('mix.lock') }}
 
       - name: Install Mix dependencies
         run: mix deps.get
@@ -118,7 +118,7 @@ jobs:
         uses: actions/cache@v5.0.4
         with:
           path: _build
-          key: mix-build-${{ github.job }}-${{ runner.os }}-otp-${{ env.OTP_VERSION }}-elixir-${{ env.ELIXIR_VERSION }}-${{ hashFiles('mix.lock') }}
+          key: mix-build-${{ runner.os }}-otp-${{ env.OTP_VERSION }}-elixir-${{ env.ELIXIR_VERSION }}-${{ hashFiles('mix.lock') }}
 
       - name: Install Mix dependencies
         run: mix deps.get
@@ -151,27 +151,16 @@ jobs:
           file: ./Dockerfile
           tags: ${{ env.GRIMOIRE_WEB_IMAGE }}
           load: true
+          provenance: false
+          sbom: false
           cache-from: type=gha,scope=grimoire-web
           cache-to: type=gha,mode=max,scope=grimoire-web
 
       - name: Start Docker stack
-        run: docker compose up -d --no-build web oidc
+        run: docker compose up -d --no-build --wait --wait-timeout 180 web oidc
 
       - name: Run Playwright integration tests
         run: docker compose --profile e2e run --rm e2e
-
-      - name: Wait for OIDC interoperability profile health
-        run: |
-          for attempt in $(seq 1 60); do
-            if [ "$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' grimoire-oidc-1 2>/dev/null || true)" = "healthy" ]; then
-              exit 0
-            fi
-
-            sleep 5
-          done
-
-          docker compose logs oidc
-          exit 1
 
       - name: Smoke test OIDC discovery
         run: curl -fsS http://127.0.0.1:8081/realms/master/.well-known/openid-configuration >/dev/null
