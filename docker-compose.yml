@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-grimoire_dev}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -20,7 +20,7 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
-      DATABASE_URL: ${DATABASE_URL:-ecto://postgres:postgres@db/grimoire_dev}
+      DATABASE_URL: ${GRIMOIRE_DATABASE_URL:-ecto://postgres:postgres@db/grimoire_dev}
       PHX_HOST: ${PHX_HOST:-localhost}
       GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
       PORT: ${PORT:-4000}

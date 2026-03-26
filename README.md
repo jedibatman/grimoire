@@ -107,10 +107,14 @@ docker compose up --build
 
 The `web` container runs database creation and migrations before starting Phoenix.
 It also installs asset tooling, builds the Tailwind/esbuild bundles, and uses
-`DATABASE_URL` inside the container so the app talks to the `db` service rather
-than falling back to `localhost`.
+`GRIMOIRE_DATABASE_URL` inside the container so the app talks to the `db`
+service rather than inheriting a host-level `DATABASE_URL` that points at
+`localhost`.
 The OIDC sidecar is part of the default compose project so `docker compose stop`
 shuts it down together with the app stack.
+
+If you already have something bound to Postgres on your host, override
+`POSTGRES_PORT` in `.env` before starting the stack.
 
 ### Local OIDC interoperability sidecar
 
@@ -139,6 +143,7 @@ You can also bypass those individual variables and provide `OIDC_PROVIDERS_JSON`
 If you already have a local Postgres instance available:
 
 ```bash
+export DATABASE_URL=ecto://postgres:postgres@127.0.0.1:5432/grimoire_dev
 mix setup
 mix phx.server
 ```
