@@ -1,6 +1,6 @@
 defmodule GrimoireWeb.CatalogLive.Show do
   @moduledoc """
-  Detail UI for a single MTG catalog printing.
+  Detail UI for a single MTG Oracle card and its available local prints.
   """
 
   use GrimoireWeb, :live_view
@@ -13,31 +13,31 @@ defmodule GrimoireWeb.CatalogLive.Show do
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <div class="mx-auto max-w-6xl space-y-8">
         <.header>
-          {@catalog_card.name}
+          {@oracle_card.name}
           <:subtitle>
-            {@catalog_card.set_name} • {@catalog_card.set_code} #{@catalog_card.collector_number}
+            {@oracle_card.print_count} local printings for this Oracle card.
           </:subtitle>
           <:actions>
             <.button navigate={back_path(@query_state)}>
               <.icon name="hero-arrow-left" /> Back to search
-            </.button>
-            <.button variant="primary" navigate={collection_path(@catalog_card.id, @query_state)}>
-              <.icon name="hero-plus" /> {collection_action_label(@query_state)}
             </.button>
           </:actions>
         </.header>
 
         <div class="grid gap-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
           <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
+            <p class="mb-3 text-xs font-semibold uppercase tracking-[0.25em] text-base-content/50">
+              Featured print
+            </p>
             <img
-              :if={@catalog_card.image_uri}
-              src={@catalog_card.image_uri}
-              alt={"#{@catalog_card.name} card image"}
+              :if={featured_image_uri(@oracle_card)}
+              src={featured_image_uri(@oracle_card)}
+              alt={"#{@oracle_card.name} featured print image"}
               class="mx-auto w-full rounded-xl border border-base-300 object-cover"
               loading="lazy"
             />
             <div
-              :if={!@catalog_card.image_uri}
+              :if={!featured_image_uri(@oracle_card)}
               class="flex aspect-[5/7] items-center justify-center rounded-xl border border-dashed border-base-300 text-sm text-base-content/60"
             >
               No image available
@@ -47,55 +47,152 @@ defmodule GrimoireWeb.CatalogLive.Show do
           <section class="space-y-6">
             <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
               <.list>
-                <:card title="Card name">{@catalog_card.name}</:card>
-                <:card :if={@catalog_card.face_names != []} title="Face names">
-                  {Enum.join(@catalog_card.face_names, " • ")}
+                <:card title="Card name">{@oracle_card.name}</:card>
+                <:card :if={@oracle_card.face_names != []} title="Face names">
+                  {Enum.join(@oracle_card.face_names, " • ")}
                 </:card>
-                <:card title="Set">{@catalog_card.set_name}</:card>
-                <:card title="Set code">{@catalog_card.set_code}</:card>
-                <:card title="Collector number">{@catalog_card.collector_number}</:card>
-                <:card title="Released">{format_release_date(@catalog_card.released_at)}</:card>
-                <:card title="Layout">{format_label(@catalog_card.layout)}</:card>
-                <:card title="Rarity">{format_label(@catalog_card.rarity)}</:card>
+                <:card title="Standard-family printings">
+                  {@oracle_card.standard_family_print_count}
+                </:card>
+                <:card title="Total printings">{@oracle_card.print_count}</:card>
+                <:card title="Featured print">
+                  <code>{@oracle_card.featured_print_id || "—"}</code>
+                </:card>
                 <:card title="Scryfall">
-                  <.link href={@catalog_card.scryfall_uri} target="_blank" class="link link-primary">
-                    Open printing on Scryfall
+                  <.link
+                    :if={featured_scryfall_uri(@oracle_card)}
+                    href={featured_scryfall_uri(@oracle_card)}
+                    target="_blank"
+                    class="link link-primary"
+                  >
+                    Open featured print on Scryfall
                   </.link>
+                  <span :if={!featured_scryfall_uri(@oracle_card)}>—</span>
                 </:card>
-                <:card title="Catalog ID"><code>{@catalog_card.id}</code></:card>
+                <:card title="Oracle ID"><code>{@oracle_card.id}</code></:card>
               </.list>
             </section>
 
             <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
               <div class="flex items-center justify-between">
                 <div>
-                  <h2 class="text-lg font-semibold">Related printings</h2>
+                  <h2 class="text-lg font-semibold">Standard-family printings</h2>
                   <p class="text-sm text-base-content/70">
-                    Other local printings for the same Oracle card.
+                    These printings belong to a mainline Standard release or one of its linked child sets.
                   </p>
                 </div>
               </div>
 
-              <div :if={Enum.empty?(@related_printings)} class="mt-4 text-sm text-base-content/70">
-                No related printings were found in the local catalog yet.
+              <div
+                :if={Enum.empty?(@grouped_prints.standard_family_prints)}
+                class="mt-4 text-sm text-base-content/70"
+              >
+                No Standard-family printings are currently available in the local catalog.
               </div>
 
-              <div :if={!Enum.empty?(@related_printings)} class="mt-4 space-y-3">
-                <.link
-                  :for={printing <- @related_printings}
-                  navigate={related_path(printing.id, @query_state)}
-                  class="flex items-center justify-between rounded-xl border border-base-300 px-4 py-3 transition hover:border-primary/40 hover:bg-base-200/60"
+              <div
+                :if={!Enum.empty?(@grouped_prints.standard_family_prints)}
+                class="mt-4 space-y-3"
+              >
+                <div
+                  :for={print <- @grouped_prints.standard_family_prints}
+                  class="flex flex-col gap-4 rounded-xl border border-base-300 px-4 py-3 md:flex-row md:items-center md:justify-between"
                 >
                   <div>
-                    <p class="font-medium">{printing.set_name}</p>
+                    <p class="font-medium flex items-center gap-2">
+                      <img
+                        :if={print.icon_svg_uri}
+                        src={print.icon_svg_uri}
+                        alt=""
+                        class="h-4 w-4 shrink-0"
+                      />
+                      <span>{print.set_name}</span>
+                    </p>
                     <p class="text-sm text-base-content/70">
-                      {printing.set_code} • #{printing.collector_number}
+                      {print.set_code} • #{print.collector_number} • {format_release_date(
+                        print.released_at
+                      )}
+                    </p>
+                    <p class="text-xs text-base-content/60">
+                      {format_label(print.set_type)} • {format_label(print.rarity)} • {format_label(
+                        print.layout
+                      )}
                     </p>
                   </div>
-                  <span class="text-sm text-base-content/60">
-                    {format_release_date(printing.released_at)}
-                  </span>
-                </.link>
+                  <div class="flex flex-wrap gap-2">
+                    <.link
+                      :if={print.scryfall_uri}
+                      href={print.scryfall_uri}
+                      target="_blank"
+                      class="btn btn-outline btn-sm"
+                    >
+                      Scryfall
+                    </.link>
+                    <.button variant="primary" navigate={collection_path(print.id, @query_state)}>
+                      {collection_action_label(@query_state)}
+                    </.button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-lg font-semibold">Other printings</h2>
+                  <p class="text-sm text-base-content/70">
+                    Additional promos, supplemental products, and reprints for the same Oracle card.
+                  </p>
+                </div>
+              </div>
+
+              <div
+                :if={Enum.empty?(@grouped_prints.other_prints)}
+                class="mt-4 text-sm text-base-content/70"
+              >
+                No additional printings were found in the local catalog.
+              </div>
+
+              <div :if={!Enum.empty?(@grouped_prints.other_prints)} class="mt-4 space-y-3">
+                <div
+                  :for={print <- @grouped_prints.other_prints}
+                  class="flex flex-col gap-4 rounded-xl border border-base-300 px-4 py-3 md:flex-row md:items-center md:justify-between"
+                >
+                  <div>
+                    <p class="font-medium flex items-center gap-2">
+                      <img
+                        :if={print.icon_svg_uri}
+                        src={print.icon_svg_uri}
+                        alt=""
+                        class="h-4 w-4 shrink-0"
+                      />
+                      <span>{print.set_name}</span>
+                    </p>
+                    <p class="text-sm text-base-content/70">
+                      {print.set_code} • #{print.collector_number} • {format_release_date(
+                        print.released_at
+                      )}
+                    </p>
+                    <p class="text-xs text-base-content/60">
+                      {format_label(print.set_type)} • {format_label(print.rarity)} • {format_label(
+                        print.layout
+                      )}
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <.link
+                      :if={print.scryfall_uri}
+                      href={print.scryfall_uri}
+                      target="_blank"
+                      class="btn btn-outline btn-sm"
+                    >
+                      Scryfall
+                    </.link>
+                    <.button variant="primary" navigate={collection_path(print.id, @query_state)}>
+                      {collection_action_label(@query_state)}
+                    </.button>
+                  </div>
+                </div>
               </div>
             </section>
           </section>
@@ -108,13 +205,13 @@ defmodule GrimoireWeb.CatalogLive.Show do
   @impl true
   def mount(%{"id" => id} = params, _session, socket) do
     if Catalog.catalog_ready?() do
-      catalog_card = Catalog.get_mtg_card!(id)
+      oracle_card = Catalog.get_mtg_oracle_card!(id)
 
       {:ok,
        socket
-       |> assign(:page_title, catalog_card.name)
-       |> assign(:catalog_card, catalog_card)
-       |> assign(:related_printings, Catalog.list_related_mtg_printings(catalog_card))
+       |> assign(:page_title, oracle_card.name)
+       |> assign(:oracle_card, oracle_card)
+       |> assign(:grouped_prints, Catalog.list_grouped_mtg_prints(oracle_card))
        |> assign(:query_state, build_query_state(params))}
     else
       {:ok,
@@ -135,16 +232,16 @@ defmodule GrimoireWeb.CatalogLive.Show do
     }
   end
 
-  defp collection_action_label(%{return_to_card_id: nil}), do: "Add to collection"
-  defp collection_action_label(_query_state), do: "Continue editing"
+  defp collection_action_label(%{return_to_card_id: nil}), do: "Add this print"
+  defp collection_action_label(_query_state), do: "Use this print"
 
-  defp collection_path(catalog_card_id, %{return_to_card_id: nil}) do
-    ~p"/cards/new?#{%{catalog_card_id: catalog_card_id}}"
+  defp collection_path(catalog_print_id, %{return_to_card_id: nil}) do
+    ~p"/cards/new?#{%{catalog_print_id: catalog_print_id}}"
   end
 
-  defp collection_path(catalog_card_id, %{return_to_card_id: card_id, return_to: return_to}) do
+  defp collection_path(catalog_print_id, %{return_to_card_id: card_id, return_to: return_to}) do
     params =
-      %{catalog_card_id: catalog_card_id, return_to: return_to}
+      %{catalog_print_id: catalog_print_id, return_to: return_to}
       |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
       |> Map.new()
 
@@ -160,14 +257,24 @@ defmodule GrimoireWeb.CatalogLive.Show do
     ~p"/catalog/mtg/cards?#{params}"
   end
 
-  defp related_path(catalog_card_id, query_state) do
-    params =
-      query_state
-      |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
-      |> Map.new()
-
-    ~p"/catalog/mtg/cards/#{catalog_card_id}?#{params}"
+  defp featured_image_uri(oracle_card) do
+    case Map.get(oracle_card.payload, "image_uris") do
+      %{"normal" => uri} -> uri
+      _ -> first_face_image_uri(oracle_card.payload)
+    end
   end
+
+  defp featured_scryfall_uri(oracle_card) do
+    Map.get(oracle_card.payload, "scryfall_uri")
+  end
+
+  defp first_face_image_uri(%{"card_faces" => faces}) when is_list(faces) do
+    Enum.find_value(faces, fn face ->
+      get_in(face, ["image_uris", "normal"])
+    end)
+  end
+
+  defp first_face_image_uri(_payload), do: nil
 
   defp normalize_value(nil), do: nil
 

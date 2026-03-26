@@ -27,6 +27,8 @@ defmodule GrimoireWeb.ApiSpecTest do
     assert Map.has_key?(spec["paths"], "/api/v1/cards/{id}")
     assert Map.has_key?(spec["paths"], "/api/v1/catalog/mtg/cards")
     assert Map.has_key?(spec["paths"], "/api/v1/catalog/mtg/cards/{id}")
+    assert Map.has_key?(spec["paths"], "/api/v1/catalog/mtg/cards/{id}/prints")
+    assert Map.has_key?(spec["paths"], "/api/v1/catalog/mtg/prints/{id}")
     assert Map.has_key?(spec["paths"], "/api/v1/admin/catalog/mtg/import")
   end
 end

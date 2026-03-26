@@ -77,8 +77,10 @@ Grimoire acts in two identity roles:
 - `users.is_admin` provides the minimal internal admin capability for privileged catalog operations.
 - `external_identities` stores issuer/subject links and the claims needed for auditing and account recovery.
 - `catalog_imports` stores Scryfall bulk import state for the local MTG catalog.
-- `catalog_cards` stores canonical MTG printings keyed by the Scryfall card UUID.
-- `cards` stores collection entries owned by a user and may reference `catalog_cards` through `catalog_card_id`.
+- `catalog_sets` stores Scryfall set metadata, parent relationships, and icon URIs for local Standard-family resolution.
+- `catalog_oracle_cards` stores canonical MTG Oracle-card concepts keyed by the Scryfall `oracle_id`.
+- `catalog_prints` stores canonical MTG printings keyed by the Scryfall print UUID.
+- `cards` stores collection entries owned by a user and may reference `catalog_prints` through `catalog_print_id`.
 - OIDC provider tables store client registration, scopes, and tokens in Postgres.
 
 ## Catalog Shape
@@ -86,11 +88,16 @@ Grimoire acts in two identity roles:
 The MTG catalog is intentionally local-first.
 
 - Scryfall `default_cards` is the only imported dataset in this phase.
-- The committed development seed is the full set of printings from Scryfall `core` and `expansion` sets, derived from `default_cards` and kept under `src/priv/catalog/mtg`.
+- Scryfall `/sets` is imported in full and used to resolve parent-aware Standard release families plus future set icon usage.
+- The committed development seed selects Oracle cards that have at least one print in a Standard release family, then includes all printings for those Oracle cards from `default_cards`.
+- Standard release families are rooted in `core` and `expansion` sets, then extended through `parent_set_code` links so bonus-sheet and child products like `EOS` can stay attached to their parent Standard release.
+- The current committed baseline from the pinned March 26, 2026 snapshot is `30,592` Oracle cards, `99,901` prints, and `1,029` imported sets.
 - Full snapshot imports keep using `default_cards`, but the downloaded bulk file stays outside git in a shared host cache.
-- The app stores a normalized search surface for local query performance and the full Scryfall card payload for rich detail rendering.
+- The downloaded `/sets` payload is also cached outside git for full refreshes, while a committed `sets_seed.json` keeps local bootstrap offline.
+- The app stores a normalized Oracle-card search surface for local query performance and the full Scryfall print payload for rich detail rendering.
+- Oracle cards use a featured print chosen from the newest Standard-family member when available; the detail page still lists Standard-family prints first and all other prints second.
 - Browser and API MTG lookup routes read from Postgres, not from live Scryfall search/name endpoints.
-- Catalog search is local-first and supports progressive query updates plus token-aware fuzzy matching for typo recovery.
+- Catalog search is local-first, concept-first, and supports progressive query updates plus token-aware fuzzy matching for typo recovery.
 - Local development bootstraps the committed seed automatically when the catalog is empty.
 - Full snapshot refresh remains explicit through `mix catalog.sync mtg` or the admin API.
 - Downloaded bulk files are cached locally outside git so repeated development resets do not require repeated network downloads.

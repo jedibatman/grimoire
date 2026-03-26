@@ -10,7 +10,7 @@ defmodule Grimoire.Collection.Card do
   import Ecto.Changeset
 
   alias Grimoire.Accounts.{Scope, User}
-  alias Grimoire.Catalog.Card, as: CatalogCard
+  alias Grimoire.Catalog.Print, as: CatalogPrint
 
   @games [:mtg, :pokemon, :lorcana, :yugioh, :other]
   @conditions [:mint, :near_mint, :light_played, :moderately_played, :heavily_played, :damaged]
@@ -30,7 +30,7 @@ defmodule Grimoire.Collection.Card do
     field :condition, Ecto.Enum, values: @conditions, default: :near_mint
     field :notes, :string
 
-    belongs_to :catalog_card, CatalogCard
+    belongs_to :catalog_print, CatalogPrint
     belongs_to :user, User
 
     timestamps(type: :utc_datetime)
@@ -40,11 +40,11 @@ defmodule Grimoire.Collection.Card do
   Builds a card changeset scoped to the given authenticated user.
   """
   def changeset(card, attrs, %Scope{user: %User{id: user_id}}, opts \\ []) do
-    catalog_card_result = Keyword.get(opts, :catalog_card_result, :missing)
+    catalog_print_result = Keyword.get(opts, :catalog_print_result, :missing)
 
     card
     |> cast(attrs, [
-      :catalog_card_id,
+      :catalog_print_id,
       :game,
       :name,
       :set_code,
@@ -53,30 +53,30 @@ defmodule Grimoire.Collection.Card do
       :condition,
       :notes
     ])
-    |> update_change(:catalog_card_id, &normalize_optional_string/1)
+    |> update_change(:catalog_print_id, &normalize_optional_string/1)
     |> update_change(:name, &normalize_string/1)
     |> update_change(:set_code, &normalize_set_code/1)
     |> update_change(:collector_number, &normalize_string/1)
     |> update_change(:notes, &normalize_optional_string/1)
     |> put_change(:user_id, user_id)
-    |> apply_catalog_identity(catalog_card_result)
+    |> apply_catalog_identity(catalog_print_result)
     |> validate_required([:game, :quantity, :condition])
     |> validate_identity_requirements()
     |> validate_number(:quantity, greater_than: 0)
-    |> foreign_key_constraint(:catalog_card_id)
+    |> foreign_key_constraint(:catalog_print_id)
   end
 
-  defp apply_catalog_identity(changeset, {:ok, %CatalogCard{} = catalog_card}) do
+  defp apply_catalog_identity(changeset, {:ok, %CatalogPrint{} = catalog_print}) do
     changeset
-    |> put_change(:catalog_card_id, catalog_card.id)
+    |> put_change(:catalog_print_id, catalog_print.id)
     |> put_change(:game, :mtg)
-    |> put_change(:name, catalog_card.name)
-    |> put_change(:set_code, catalog_card.set_code)
-    |> put_change(:collector_number, catalog_card.collector_number)
+    |> put_change(:name, catalog_print.name)
+    |> put_change(:set_code, catalog_print.set_code)
+    |> put_change(:collector_number, catalog_print.collector_number)
   end
 
   defp apply_catalog_identity(changeset, {:error, :not_found}) do
-    add_error(changeset, :catalog_card_id, "does not reference a known catalog card")
+    add_error(changeset, :catalog_print_id, "does not reference a known catalog print")
   end
 
   defp apply_catalog_identity(changeset, _result), do: changeset
@@ -94,12 +94,20 @@ defmodule Grimoire.Collection.Card do
   end
 
   defp require_catalog_identity(changeset) do
-    case get_field(changeset, :catalog_card_id) do
+    case get_field(changeset, :catalog_print_id) do
       nil ->
-        add_error(changeset, :catalog_card_id, "must reference a catalog card for Magic entries")
+        add_error(
+          changeset,
+          :catalog_print_id,
+          "must reference a catalog print for Magic entries"
+        )
 
       "" ->
-        add_error(changeset, :catalog_card_id, "must reference a catalog card for Magic entries")
+        add_error(
+          changeset,
+          :catalog_print_id,
+          "must reference a catalog print for Magic entries"
+        )
 
       _value ->
         changeset

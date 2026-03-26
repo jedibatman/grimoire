@@ -23,6 +23,30 @@ defmodule Grimoire.Catalog.Scryfall do
   end
 
   @doc """
+  Fetches the full Scryfall `/sets` payload together with cache metadata.
+  """
+  def fetch_sets! do
+    response = Req.get!(sets_url(), req_options())
+    body = response.body
+
+    rows =
+      case body do
+        %{"data" => data} when is_list(data) -> data
+        data when is_list(data) -> data
+      end
+
+    encoded = Jason.encode_to_iodata!(rows)
+
+    %{
+      "download_uri" => sets_url(),
+      "updated_at" => response_date(response) || DateTime.utc_now() |> DateTime.to_iso8601(),
+      "size" => IO.iodata_length(encoded),
+      "digest" => :crypto.hash(:sha256, encoded) |> Base.encode16(case: :lower),
+      "rows" => rows
+    }
+  end
+
+  @doc """
   Ensures the given Scryfall bulk file exists in the local cache and returns its path.
   """
   def ensure_bulk_file!(%{"download_uri" => download_uri}) when is_binary(download_uri) do
@@ -52,6 +76,22 @@ defmodule Grimoire.Catalog.Scryfall do
   end
 
   @doc """
+  Ensures the given Scryfall `/sets` payload exists in the local cache and returns its path.
+  """
+  def ensure_sets_file!(%{"rows" => rows}) when is_list(rows) do
+    cache_path = Path.join(cache_dir(), "sets.json")
+
+    File.mkdir_p!(Path.dirname(cache_path))
+
+    temp_path = cache_path <> ".part"
+    File.rm_rf(temp_path)
+    File.write!(temp_path, Jason.encode_to_iodata!(rows))
+    File.rename!(temp_path, cache_path)
+
+    cache_path
+  end
+
+  @doc """
   Returns the configured local bulk-cache directory.
   """
   def cache_dir do
@@ -62,6 +102,12 @@ defmodule Grimoire.Catalog.Scryfall do
   defp bulk_data_url do
     base_url()
     |> URI.merge("/bulk-data")
+    |> to_string()
+  end
+
+  defp sets_url do
+    base_url()
+    |> URI.merge("/sets")
     |> to_string()
   end
 
@@ -89,6 +135,41 @@ defmodule Grimoire.Catalog.Scryfall do
     case URI.parse(url) do
       %URI{scheme: "https"} -> :ok
       _ -> raise "Scryfall URLs must use HTTPS: #{inspect(url)}"
+    end
+  end
+
+  defp response_date(response) do
+    response.headers
+    |> Enum.find_value(fn
+      {"date", value} -> value
+      {"Date", value} -> value
+      _other -> nil
+    end)
+    |> case do
+      nil ->
+        nil
+
+      value ->
+        value =
+          case value do
+            [first | _rest] -> first
+            first -> first
+          end
+
+        case :httpd_util.convert_request_date(String.to_charlist(value)) do
+          {{year, month, day}, {hour, minute, second}} ->
+            {:ok, datetime} =
+              DateTime.new(
+                Date.new!(year, month, day),
+                Time.new!(hour, minute, second),
+                "Etc/UTC"
+              )
+
+            DateTime.to_iso8601(DateTime.truncate(datetime, :second))
+
+          _ ->
+            nil
+        end
     end
   end
 end

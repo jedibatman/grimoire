@@ -2,9 +2,15 @@
   "game": "mtg",
   "provider": "scryfall",
   "dataset_type": "default_cards",
-  "selection": "standard_set_printings_full",
-  "card_count": 4,
+  "selection": "all_prints_for_standard_family_oracle_cards",
+  "oracle_count": 3,
+  "print_count": 4,
+  "standard_family_print_count": 3,
+  "set_count": 9,
   "generated_at": "2026-03-26T17:10:48Z",
   "source_download_uri": "https://data.scryfall.io/default-cards/default-cards-20260326090745.json",
-  "source_updated_at": "2026-03-26T09:07:45.763+00:00"
+  "source_updated_at": "2026-03-26T09:07:45.763+00:00",
+  "sets_source_uri": "https://api.scryfall.com/sets",
+  "sets_updated_at": "2026-03-26T20:39:12Z",
+  "sets_digest": "fixture-digest"
 }

@@ -40,7 +40,7 @@ defmodule Mix.Tasks.Catalog.Sync do
 
       {:ok, %Grimoire.Catalog.Import{} = import} ->
         Mix.shell().info(
-          "MTG catalog sync completed with #{import.card_count || 0} cards from #{import.download_uri}."
+          "MTG catalog sync completed with #{import.oracle_count || 0} Oracle cards, #{import.print_count || import.card_count || 0} prints, and #{import.set_count || 0} sets from #{import.download_uri}."
         )
 
       {:error, error} ->

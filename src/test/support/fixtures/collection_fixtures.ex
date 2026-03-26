@@ -29,21 +29,21 @@ defmodule Grimoire.CollectionFixtures do
   Generate a catalog-backed MTG card fixture.
   """
   def mtg_card_fixture(scope, attrs \\ %{}) do
-    catalog_card =
-      attrs[:catalog_card] ||
-        attrs["catalog_card"] ||
-        catalog_card_fixture()
+    catalog_print =
+      attrs[:catalog_print] ||
+        attrs["catalog_print"] ||
+        catalog_print_fixture()
 
     attrs =
       attrs
       |> Enum.into(%{
-        catalog_card_id: catalog_card.id,
+        catalog_print_id: catalog_print.id,
         quantity: 2,
         condition: "near_mint",
         notes: "catalog-backed"
       })
-      |> Map.delete(:catalog_card)
-      |> Map.delete("catalog_card")
+      |> Map.delete(:catalog_print)
+      |> Map.delete("catalog_print")
 
     {:ok, card} = Grimoire.Collection.create_card(scope, attrs)
     card

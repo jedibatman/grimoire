@@ -148,7 +148,7 @@ defmodule GrimoireWeb.ApiSpec do
         },
         "/api/v1/catalog/mtg/cards" => %{
           "get" => %{
-            "summary" => "Search MTG catalog printings",
+            "summary" => "Search MTG Oracle cards",
             "operationId" => "searchCatalogCards",
             "security" => [%{"oauth2" => ["catalog:read"]}],
             "parameters" => [
@@ -200,26 +200,88 @@ defmodule GrimoireWeb.ApiSpec do
               "name" => "id",
               "in" => "path",
               "required" => true,
-              "description" => "Scryfall printing UUID",
+              "description" => "Scryfall Oracle card UUID",
               "schema" => %{"type" => "string", "format" => "uuid"}
             }
           ],
           "get" => %{
-            "summary" => "Fetch a single MTG catalog printing",
+            "summary" => "Fetch a single MTG Oracle card",
             "operationId" => "getCatalogCard",
             "security" => [%{"oauth2" => ["catalog:read"]}],
             "responses" => %{
               "200" => %{
-                "description" => "Requested MTG printing",
+                "description" => "Requested MTG Oracle card",
                 "content" => %{
                   "application/json" => %{
-                    "schema" => %{"$ref" => "#/components/schemas/CatalogCardDetailResponse"}
+                    "schema" => %{
+                      "$ref" => "#/components/schemas/CatalogOracleCardDetailResponse"
+                    }
                   }
                 }
               },
               "401" => error_response("Authentication is required"),
               "403" => error_response("The token is missing the required scopes"),
-              "404" => error_response("The catalog card could not be found"),
+              "404" => error_response("The Oracle card could not be found"),
+              "503" => error_response("The MTG catalog has not been synced yet")
+            }
+          }
+        },
+        "/api/v1/catalog/mtg/cards/{id}/prints" => %{
+          "parameters" => [
+            %{
+              "name" => "id",
+              "in" => "path",
+              "required" => true,
+              "description" => "Scryfall Oracle card UUID",
+              "schema" => %{"type" => "string", "format" => "uuid"}
+            }
+          ],
+          "get" => %{
+            "summary" => "List printings for a single MTG Oracle card",
+            "operationId" => "listCatalogCardPrints",
+            "security" => [%{"oauth2" => ["catalog:read"]}],
+            "responses" => %{
+              "200" => %{
+                "description" => "Grouped prints for the requested MTG Oracle card",
+                "content" => %{
+                  "application/json" => %{
+                    "schema" => %{"$ref" => "#/components/schemas/CatalogPrintListResponse"}
+                  }
+                }
+              },
+              "401" => error_response("Authentication is required"),
+              "403" => error_response("The token is missing the required scopes"),
+              "404" => error_response("The Oracle card could not be found"),
+              "503" => error_response("The MTG catalog has not been synced yet")
+            }
+          }
+        },
+        "/api/v1/catalog/mtg/prints/{id}" => %{
+          "parameters" => [
+            %{
+              "name" => "id",
+              "in" => "path",
+              "required" => true,
+              "description" => "Scryfall print UUID",
+              "schema" => %{"type" => "string", "format" => "uuid"}
+            }
+          ],
+          "get" => %{
+            "summary" => "Fetch a single MTG print",
+            "operationId" => "getCatalogPrint",
+            "security" => [%{"oauth2" => ["catalog:read"]}],
+            "responses" => %{
+              "200" => %{
+                "description" => "Requested MTG print",
+                "content" => %{
+                  "application/json" => %{
+                    "schema" => %{"$ref" => "#/components/schemas/CatalogPrintDetailResponse"}
+                  }
+                }
+              },
+              "401" => error_response("Authentication is required"),
+              "403" => error_response("The token is missing the required scopes"),
+              "404" => error_response("The print could not be found"),
               "503" => error_response("The MTG catalog has not been synced yet")
             }
           }
@@ -288,8 +350,11 @@ defmodule GrimoireWeb.ApiSpec do
             }
           },
           "Card" => card_schema(),
-          "CatalogCardSummary" => catalog_card_summary_schema(),
-          "CatalogCardDetail" => catalog_card_detail_schema(),
+          "CatalogOracleCardSummary" => catalog_oracle_card_summary_schema(),
+          "CatalogOracleCardDetail" => catalog_oracle_card_detail_schema(),
+          "CatalogPrintSummary" => catalog_print_summary_schema(),
+          "CatalogPrintDetail" => catalog_print_detail_schema(),
+          "CatalogPrintList" => catalog_print_list_schema(),
           "CatalogSearchMeta" => %{
             "type" => "object",
             "required" => ["page", "page_size", "total_entries", "total_pages"],
@@ -310,12 +375,18 @@ defmodule GrimoireWeb.ApiSpec do
             response_schema(%{
               "data" => %{
                 "type" => "array",
-                "items" => %{"$ref" => "#/components/schemas/CatalogCardSummary"}
+                "items" => %{"$ref" => "#/components/schemas/CatalogOracleCardSummary"}
               },
               "meta" => %{"$ref" => "#/components/schemas/CatalogSearchMeta"}
             }),
-          "CatalogCardDetailResponse" =>
-            response_schema(%{"data" => %{"$ref" => "#/components/schemas/CatalogCardDetail"}}),
+          "CatalogOracleCardDetailResponse" =>
+            response_schema(%{
+              "data" => %{"$ref" => "#/components/schemas/CatalogOracleCardDetail"}
+            }),
+          "CatalogPrintListResponse" =>
+            response_schema(%{"data" => %{"$ref" => "#/components/schemas/CatalogPrintList"}}),
+          "CatalogPrintDetailResponse" =>
+            response_schema(%{"data" => %{"$ref" => "#/components/schemas/CatalogPrintDetail"}}),
           "CatalogImportPayload" => catalog_import_payload_schema(),
           "CatalogImportResponse" =>
             response_schema(%{"data" => %{"$ref" => "#/components/schemas/CatalogImportPayload"}}),
@@ -332,7 +403,7 @@ defmodule GrimoireWeb.ApiSpec do
             "type" => "object",
             "required" => ["quantity", "condition"],
             "properties" => %{
-              "catalog_card_id" => %{"type" => ["string", "null"], "format" => "uuid"},
+              "catalog_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
               "game" => %{"type" => "string", "enum" => @games, "default" => "mtg"},
               "name" => %{"type" => ["string", "null"]},
               "set_code" => %{"type" => ["string", "null"]},
@@ -379,7 +450,7 @@ defmodule GrimoireWeb.ApiSpec do
       "required" => ["id", "game", "name", "quantity", "condition"],
       "properties" => %{
         "id" => %{"type" => "string", "format" => "uuid"},
-        "catalog_card_id" => %{"type" => ["string", "null"], "format" => "uuid"},
+        "catalog_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
         "game" => %{"type" => "string", "enum" => @games},
         "name" => %{"type" => "string"},
         "set_code" => %{"type" => ["string", "null"]},
@@ -391,43 +462,102 @@ defmodule GrimoireWeb.ApiSpec do
     }
   end
 
-  defp catalog_card_summary_schema do
+  defp catalog_oracle_card_summary_schema do
     %{
       "type" => "object",
-      "required" => ["id", "oracle_id", "name", "set_code", "set_name", "collector_number"],
+      "required" => ["id", "name", "print_count", "standard_family_print_count"],
       "properties" => %{
         "id" => %{"type" => "string", "format" => "uuid"},
-        "oracle_id" => %{"type" => "string", "format" => "uuid"},
         "name" => %{"type" => "string"},
         "face_names" => %{"type" => "array", "items" => %{"type" => "string"}},
-        "set_code" => %{"type" => "string"},
-        "set_name" => %{"type" => "string"},
-        "collector_number" => %{"type" => "string"},
-        "released_at" => %{"type" => ["string", "null"], "format" => "date"},
-        "layout" => %{"type" => ["string", "null"]},
-        "rarity" => %{"type" => ["string", "null"]},
+        "print_count" => %{"type" => "integer"},
+        "standard_family_print_count" => %{"type" => "integer"},
+        "featured_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
         "image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "scryfall_uri" => %{"type" => ["string", "null"], "format" => "uri"}
       }
     }
   end
 
-  defp catalog_card_detail_schema do
+  defp catalog_oracle_card_detail_schema do
     %{
       "allOf" => [
-        %{"$ref" => "#/components/schemas/CatalogCardSummary"},
+        %{"$ref" => "#/components/schemas/CatalogOracleCardSummary"},
         %{
           "type" => "object",
-          "required" => ["payload", "related_printings"],
+          "required" => ["payload"],
           "properties" => %{
-            "payload" => %{"type" => "object"},
-            "related_printings" => %{
-              "type" => "array",
-              "items" => %{"$ref" => "#/components/schemas/CatalogCardSummary"}
-            }
+            "payload" => %{"type" => "object"}
           }
         }
       ]
+    }
+  end
+
+  defp catalog_print_summary_schema do
+    %{
+      "type" => "object",
+      "required" => [
+        "id",
+        "oracle_card_id",
+        "name",
+        "set_code",
+        "set_name",
+        "collector_number",
+        "is_standard_family_print"
+      ],
+      "properties" => %{
+        "id" => %{"type" => "string", "format" => "uuid"},
+        "oracle_card_id" => %{"type" => "string", "format" => "uuid"},
+        "name" => %{"type" => "string"},
+        "face_names" => %{"type" => "array", "items" => %{"type" => "string"}},
+        "set_code" => %{"type" => "string"},
+        "set_name" => %{"type" => "string"},
+        "collector_number" => %{"type" => "string"},
+        "released_at" => %{"type" => ["string", "null"], "format" => "date"},
+        "set_type" => %{"type" => ["string", "null"]},
+        "parent_set_code" => %{"type" => ["string", "null"]},
+        "standard_release_root_code" => %{"type" => ["string", "null"]},
+        "layout" => %{"type" => ["string", "null"]},
+        "rarity" => %{"type" => ["string", "null"]},
+        "image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
+        "icon_svg_uri" => %{"type" => ["string", "null"], "format" => "uri"},
+        "scryfall_uri" => %{"type" => ["string", "null"], "format" => "uri"},
+        "is_standard_family_print" => %{"type" => "boolean"}
+      }
+    }
+  end
+
+  defp catalog_print_detail_schema do
+    %{
+      "allOf" => [
+        %{"$ref" => "#/components/schemas/CatalogPrintSummary"},
+        %{
+          "type" => "object",
+          "required" => ["payload"],
+          "properties" => %{
+            "payload" => %{"type" => "object"}
+          }
+        }
+      ]
+    }
+  end
+
+  defp catalog_print_list_schema do
+    %{
+      "type" => "object",
+      "required" => ["oracle_card_id", "standard_family_prints", "other_prints"],
+      "properties" => %{
+        "oracle_card_id" => %{"type" => "string", "format" => "uuid"},
+        "standard_family_prints" => %{
+          "type" => "array",
+          "items" => %{"$ref" => "#/components/schemas/CatalogPrintSummary"}
+        },
+        "other_prints" => %{
+          "type" => "array",
+          "items" => %{"$ref" => "#/components/schemas/CatalogPrintSummary"}
+        }
+      }
     }
   end
 
@@ -447,6 +577,12 @@ defmodule GrimoireWeb.ApiSpec do
         "download_uri" => %{"type" => ["string", "null"]},
         "source_updated_at" => %{"type" => ["string", "null"], "format" => "date-time"},
         "card_count" => %{"type" => ["integer", "null"]},
+        "oracle_count" => %{"type" => ["integer", "null"]},
+        "print_count" => %{"type" => ["integer", "null"]},
+        "standard_family_print_count" => %{"type" => ["integer", "null"]},
+        "set_count" => %{"type" => ["integer", "null"]},
+        "sets_source_uri" => %{"type" => ["string", "null"]},
+        "sets_updated_at" => %{"type" => ["string", "null"], "format" => "date-time"},
         "skipped_count" => %{"type" => ["integer", "null"]},
         "warning_summary" => %{"type" => ["string", "null"]},
         "error_summary" => %{"type" => ["string", "null"]},

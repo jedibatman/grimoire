@@ -15,7 +15,9 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert html =~ "mix catalog.sync mtg"
   end
 
-  test "searches the catalog and adds a catalog-backed MTG card", %{conn: conn} do
+  test "searches Oracle cards and adds a catalog-backed MTG card from a selected print", %{
+    conn: conn
+  } do
     synced_catalog_fixture()
 
     {:ok, search_live, _html} = live(conn, ~p"/catalog/mtg/cards")
@@ -28,6 +30,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     html = render(search_live)
     assert html =~ "Lightning Bolt"
+    assert html =~ "2 total printings"
 
     assert {:ok, detail_live, detail_html} =
              search_live
@@ -35,27 +38,29 @@ defmodule GrimoireWeb.CatalogLiveTest do
              |> render_click()
              |> follow_redirect(
                conn,
-               ~p"/catalog/mtg/cards/00000000-0000-0000-0000-000000000152?#{%{page: "1", q: "lightning bolt"}}"
+               ~p"/catalog/mtg/cards/10000000-0000-0000-0000-000000000001?#{%{page: "1", q: "lightning bolt"}}"
              )
 
+    assert detail_html =~ "Standard-family printings"
+    assert detail_html =~ "Other printings"
     assert detail_html =~ "Jumpstart"
 
     assert {:ok, form_live, form_html} =
              detail_live
-             |> element("a", "Add to collection")
+             |> element("a[href*='00000000-0000-0000-0000-000000000146']", "Add this print")
              |> render_click()
              |> follow_redirect(
                conn,
-               ~p"/cards/new?#{%{catalog_card_id: "00000000-0000-0000-0000-000000000152"}}"
+               ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146"}}"
              )
 
-    assert form_html =~ "Catalog printing"
+    assert form_html =~ "Catalog print"
 
     assert {:ok, collection_live, collection_html} =
              form_live
              |> form("#card-form",
                card: %{
-                 catalog_card_id: "00000000-0000-0000-0000-000000000152",
+                 catalog_print_id: "00000000-0000-0000-0000-000000000146",
                  quantity: 3,
                  condition: "near_mint",
                  notes: "binder row 2"
@@ -82,13 +87,14 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert render(search_live) =~ "Lightning Bolt"
   end
 
-  test "renders a catalog detail page with related printings", %{conn: conn} do
+  test "renders an Oracle-card detail page with grouped printings", %{conn: conn} do
     synced_catalog_fixture()
 
-    {:ok, _live, html} = live(conn, ~p"/catalog/mtg/cards/00000000-0000-0000-0000-000000000146")
+    {:ok, _live, html} = live(conn, ~p"/catalog/mtg/cards/10000000-0000-0000-0000-000000000001")
 
-    assert html =~ "Magic 2011"
-    assert html =~ "Related printings"
+    assert html =~ "Lightning Bolt"
+    assert html =~ "Standard-family printings"
+    assert html =~ "Other printings"
     assert html =~ "Jumpstart"
   end
 end

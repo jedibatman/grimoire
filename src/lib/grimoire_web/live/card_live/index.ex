@@ -101,7 +101,7 @@ defmodule GrimoireWeb.CardLive.Index do
     end
   end
 
-  defp source_label(%{catalog_card_id: nil}), do: "Manual"
+  defp source_label(%{catalog_print_id: nil}), do: "Manual"
   defp source_label(_card), do: "Catalog"
 
   defp blank_value?(value), do: is_nil(value) or value == ""

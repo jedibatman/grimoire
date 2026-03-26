@@ -21,7 +21,14 @@ defmodule Grimoire.Catalog.Import do
     field :size, :integer
     field :status, :string
     field :card_count, :integer
+    field :oracle_count, :integer
+    field :print_count, :integer
+    field :standard_family_print_count, :integer
+    field :set_count, :integer
     field :skipped_count, :integer
+    field :sets_source_uri, :string
+    field :sets_updated_at, :utc_datetime
+    field :sets_digest, :string
     field :warning_summary, :string
     field :error_summary, :string
     field :started_at, :utc_datetime
@@ -45,7 +52,14 @@ defmodule Grimoire.Catalog.Import do
       :size,
       :status,
       :card_count,
+      :oracle_count,
+      :print_count,
+      :standard_family_print_count,
+      :set_count,
       :skipped_count,
+      :sets_source_uri,
+      :sets_updated_at,
+      :sets_digest,
       :warning_summary,
       :error_summary,
       :started_at,

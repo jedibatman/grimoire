@@ -62,20 +62,20 @@ defmodule GrimoireWeb.CardControllerTest do
 
   describe "create card" do
     test "renders card when data is valid", %{conn: conn} do
-      catalog_card =
-        catalog_card_fixture(%{
+      catalog_print =
+        catalog_print_fixture(%{
           name: "Lightning Bolt",
           set_code: "M11",
           set_name: "Magic 2011",
           collector_number: "146"
         })
 
-      catalog_card_id = catalog_card.id
+      catalog_print_id = catalog_print.id
 
       conn =
         post(conn, ~p"/api/v1/cards",
           card: %{
-            catalog_card_id: catalog_card_id,
+            catalog_print_id: catalog_print_id,
             quantity: 42,
             condition: "near_mint",
             notes: "some notes"
@@ -87,7 +87,7 @@ defmodule GrimoireWeb.CardControllerTest do
       conn = get(conn, ~p"/api/v1/cards/#{id}")
 
       assert %{
-               "catalog_card_id" => ^catalog_card_id,
+               "catalog_print_id" => ^catalog_print_id,
                "id" => ^id,
                "collector_number" => "146",
                "condition" => "near_mint",

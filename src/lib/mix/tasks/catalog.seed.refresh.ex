@@ -26,7 +26,7 @@ defmodule Mix.Tasks.Catalog.Seed.Refresh do
         case Catalog.refresh_mtg_seed(opts) do
           {:ok, result} ->
             Mix.shell().info(
-              "Refreshed committed MTG seed with #{result.card_count} cards from #{result.source_download_uri}."
+              "Refreshed committed MTG seed with #{result.oracle_count} Oracle cards, #{result.print_count} prints, and #{result.set_count} sets from #{result.source_download_uri}."
             )
 
           {:error, error} ->

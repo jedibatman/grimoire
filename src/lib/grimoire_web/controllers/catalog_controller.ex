@@ -19,7 +19,7 @@ defmodule GrimoireWeb.CatalogController do
       |> put_status(:unprocessable_entity)
       |> json(%{errors: %{q: ["can't be blank"]}})
     else
-      with {:ok, result} <- Catalog.search_mtg_cards(Map.put(params, "q", query)) do
+      with {:ok, result} <- Catalog.search_mtg_oracle_cards(Map.put(params, "q", query)) do
         render(conn, :index, result: result)
       end
     end
@@ -27,9 +27,23 @@ defmodule GrimoireWeb.CatalogController do
 
   def show(conn, %{"id" => id}) do
     with true <- Catalog.catalog_ready?() || {:error, :catalog_not_synced},
-         {:ok, card} <- Catalog.fetch_mtg_card(id) do
-      related_printings = Catalog.list_related_mtg_printings(card)
-      render(conn, :show, card: card, related_printings: related_printings)
+         {:ok, oracle_card} <- Catalog.fetch_mtg_oracle_card(id) do
+      render(conn, :show, oracle_card: oracle_card)
+    end
+  end
+
+  def prints(conn, %{"id" => id}) do
+    with true <- Catalog.catalog_ready?() || {:error, :catalog_not_synced},
+         {:ok, oracle_card} <- Catalog.fetch_mtg_oracle_card(id) do
+      grouped_prints = Catalog.list_grouped_mtg_prints(oracle_card)
+      render(conn, :prints, oracle_card: oracle_card, grouped_prints: grouped_prints)
+    end
+  end
+
+  def print_show(conn, %{"id" => id}) do
+    with true <- Catalog.catalog_ready?() || {:error, :catalog_not_synced},
+         {:ok, print} <- Catalog.fetch_mtg_print(id) do
+      render(conn, :print_show, print: print)
     end
   end
 

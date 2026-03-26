@@ -1,6 +1,6 @@
 defmodule Mix.Tasks.Catalog.Bootstrap do
   @moduledoc """
-  Imports the committed MTG development seed into an empty local catalog.
+  Imports or refreshes the committed MTG development seed in the local catalog.
   """
 
   use Mix.Task
@@ -34,7 +34,7 @@ defmodule Mix.Tasks.Catalog.Bootstrap do
 
       {:ok, %Grimoire.Catalog.Import{} = import} ->
         Mix.shell().info(
-          "MTG catalog bootstrap completed with #{import.card_count || 0} cards from the committed development seed."
+          "MTG catalog bootstrap completed with #{import.oracle_count || 0} Oracle cards and #{import.print_count || import.card_count || 0} prints from the committed development seed."
         )
 
       {:error, error} ->

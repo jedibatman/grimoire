@@ -44,7 +44,7 @@ defmodule Grimoire.Collection do
     from(card in Card,
       where: card.user_id == ^scope.user.id,
       order_by: [desc: card.updated_at, desc: card.inserted_at],
-      preload: [:catalog_card]
+      preload: [:catalog_print]
     )
     |> Repo.all()
   end
@@ -66,7 +66,7 @@ defmodule Grimoire.Collection do
   def get_card!(%Scope{} = scope, id) do
     from(card in Card,
       where: card.id == ^id and card.user_id == ^scope.user.id,
-      preload: [:catalog_card]
+      preload: [:catalog_print]
     )
     |> Repo.one!()
   end
@@ -88,7 +88,7 @@ defmodule Grimoire.Collection do
            %Card{}
            |> card_changeset(attrs, scope)
            |> Repo.insert() do
-      card = Repo.preload(card, :catalog_card)
+      card = Repo.preload(card, :catalog_print)
       broadcast_card(scope, {:created, card})
       {:ok, card}
     end
@@ -113,7 +113,7 @@ defmodule Grimoire.Collection do
            card
            |> card_changeset(attrs, scope)
            |> Repo.update() do
-      card = Repo.preload(card, :catalog_card)
+      card = Repo.preload(card, :catalog_print)
       broadcast_card(scope, {:updated, card})
       {:ok, card}
     end
@@ -157,45 +157,48 @@ defmodule Grimoire.Collection do
   end
 
   defp card_changeset(%Card{} = card, attrs, %Scope{} = scope) do
-    Card.changeset(card, attrs, scope, catalog_card_result: resolve_catalog_card(card, attrs))
+    Card.changeset(card, attrs, scope, catalog_print_result: resolve_catalog_print(card, attrs))
   end
 
-  defp resolve_catalog_card(%Card{} = card, attrs) do
-    case requested_catalog_card_id(card, attrs) do
+  defp resolve_catalog_print(%Card{} = card, attrs) do
+    case requested_catalog_print_id(card, attrs) do
       nil ->
         :missing
 
-      catalog_card_id ->
-        case loaded_catalog_card(card, catalog_card_id) do
-          nil -> Catalog.fetch_mtg_card(catalog_card_id)
-          catalog_card -> {:ok, catalog_card}
+      catalog_print_id ->
+        case loaded_catalog_print(card, catalog_print_id) do
+          nil -> Catalog.fetch_mtg_print(catalog_print_id)
+          catalog_print -> {:ok, catalog_print}
         end
     end
   end
 
-  defp requested_catalog_card_id(%Card{} = card, attrs) when is_map(attrs) do
+  defp requested_catalog_print_id(%Card{} = card, attrs) when is_map(attrs) do
     attrs
-    |> Map.get("catalog_card_id", Map.get(attrs, :catalog_card_id, card.catalog_card_id))
+    |> Map.get("catalog_print_id", Map.get(attrs, :catalog_print_id, card.catalog_print_id))
     |> normalize_optional_value()
   end
 
-  defp requested_catalog_card_id(%Card{} = card, attrs) when is_list(attrs) do
+  defp requested_catalog_print_id(%Card{} = card, attrs) when is_list(attrs) do
     attrs
     |> Enum.into(%{})
-    |> requested_catalog_card_id(card)
+    |> requested_catalog_print_id(card)
   end
 
-  defp requested_catalog_card_id(%Card{} = card, _attrs), do: card.catalog_card_id
+  defp requested_catalog_print_id(%Card{} = card, _attrs), do: card.catalog_print_id
 
-  defp requested_catalog_card_id(attrs, %Card{} = card),
-    do: requested_catalog_card_id(card, attrs)
+  defp requested_catalog_print_id(attrs, %Card{} = card),
+    do: requested_catalog_print_id(card, attrs)
 
-  defp loaded_catalog_card(%Card{catalog_card_id: id, catalog_card: catalog_card}, requested_id)
-       when id == requested_id and is_struct(catalog_card) do
-    catalog_card
+  defp loaded_catalog_print(
+         %Card{catalog_print_id: id, catalog_print: catalog_print},
+         requested_id
+       )
+       when id == requested_id and is_struct(catalog_print) do
+    catalog_print
   end
 
-  defp loaded_catalog_card(_card, _requested_id), do: nil
+  defp loaded_catalog_print(_card, _requested_id), do: nil
 
   defp normalize_optional_value(nil), do: nil
 

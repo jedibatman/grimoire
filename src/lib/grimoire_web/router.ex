@@ -109,7 +109,9 @@ defmodule GrimoireWeb.Router do
     pipe_through [:api, :api_access_token]
 
     get "/catalog/mtg/cards", CatalogController, :index
+    get "/catalog/mtg/cards/:id/prints", CatalogController, :prints
     get "/catalog/mtg/cards/:id", CatalogController, :show
+    get "/catalog/mtg/prints/:id", CatalogController, :print_show
     resources "/cards", CardController, except: [:new, :edit]
   end
 

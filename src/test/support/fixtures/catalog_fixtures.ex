@@ -3,8 +3,10 @@ defmodule Grimoire.CatalogFixtures do
   Test helpers for the local MTG catalog and catalog imports.
   """
 
+  import Ecto.Query, only: [from: 2]
+
   alias Grimoire.Catalog
-  alias Grimoire.Catalog.{Card, Import}
+  alias Grimoire.Catalog.{CatalogSet, Import, OracleCard, Print}
   alias Grimoire.Repo
 
   @doc """
@@ -20,11 +22,16 @@ defmodule Grimoire.CatalogFixtures do
   def default_cards_fixture_gzip_path do
     path = Path.join(System.tmp_dir!(), "grimoire-default-cards-fixture.json.gz")
 
-    unless File.exists?(path) do
-      File.write!(path, :zlib.gzip(File.read!(default_cards_fixture_path())))
-    end
+    File.write!(path, :zlib.gzip(File.read!(default_cards_fixture_path())))
 
     path
+  end
+
+  @doc """
+  Returns the path to a small Scryfall-style sets fixture file.
+  """
+  def sets_fixture_path do
+    Path.expand("files/sets_fixture.json", __DIR__)
   end
 
   @doc """
@@ -38,7 +45,8 @@ defmodule Grimoire.CatalogFixtures do
       Catalog,
       Keyword.merge(previous_config,
         seed_file_path: default_cards_fixture_gzip_path(),
-        seed_manifest_path: Path.expand("files/default_cards_seed_manifest.json", __DIR__)
+        seed_manifest_path: Path.expand("files/default_cards_seed_manifest.json", __DIR__),
+        sets_seed_path: sets_fixture_path()
       )
     )
 
@@ -47,6 +55,38 @@ defmodule Grimoire.CatalogFixtures do
     after
       Application.put_env(:grimoire, Catalog, previous_config)
     end
+  end
+
+  @doc """
+  Creates a catalog set fixture row.
+  """
+  def catalog_set_fixture(attrs \\ %{}) do
+    import =
+      attrs[:catalog_import] ||
+        attrs["catalog_import"] ||
+        catalog_import_fixture()
+
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+    set_attrs = catalog_set_attrs(attrs)
+
+    Repo.insert!(%CatalogSet{
+      code: set_attrs.code,
+      scryfall_id: set_attrs.scryfall_id,
+      name: set_attrs.name,
+      set_type: set_attrs.set_type,
+      released_at: set_attrs.released_at,
+      parent_set_code: set_attrs.parent_set_code,
+      icon_svg_uri: set_attrs.icon_svg_uri,
+      search_uri: set_attrs.search_uri,
+      card_count: set_attrs.card_count,
+      digital: set_attrs.digital,
+      standard_release_root_code: set_attrs.standard_release_root_code,
+      is_mainline_standard_release: set_attrs.is_mainline_standard_release,
+      is_standard_release_member: set_attrs.is_standard_release_member,
+      catalog_import_id: import.id,
+      inserted_at: now,
+      updated_at: now
+    })
   end
 
   @doc """
@@ -66,7 +106,14 @@ defmodule Grimoire.CatalogFixtures do
         size: 2_048,
         status: "completed",
         card_count: 0,
+        oracle_count: 0,
+        print_count: 0,
+        standard_family_print_count: 0,
+        set_count: 0,
         skipped_count: 0,
+        sets_source_uri: "https://api.scryfall.com/sets",
+        sets_updated_at: now,
+        sets_digest: "fixture-digest",
         started_at: now,
         finished_at: now
       })
@@ -77,34 +124,28 @@ defmodule Grimoire.CatalogFixtures do
   end
 
   @doc """
-  Creates a catalog card fixture row.
+  Creates a catalog Oracle-card fixture row.
   """
-  def catalog_card_fixture(attrs \\ %{}) do
+  def catalog_oracle_card_fixture(attrs \\ %{}) do
     import =
       attrs[:catalog_import] ||
         attrs["catalog_import"] ||
         catalog_import_fixture()
 
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    card_attrs = catalog_card_attrs(attrs, import)
+    oracle_attrs = catalog_oracle_card_attrs(attrs, import)
 
-    Repo.insert!(%Card{
-      id: card_attrs.id,
+    Repo.insert!(%OracleCard{
+      id: oracle_attrs.id,
       game: "mtg",
       provider: "scryfall",
-      oracle_id: card_attrs.oracle_id,
-      name: card_attrs.name,
-      face_names: card_attrs.face_names,
-      set_code: card_attrs.set_code,
-      set_name: card_attrs.set_name,
-      collector_number: card_attrs.collector_number,
-      released_at: card_attrs.released_at,
-      layout: card_attrs.layout,
-      rarity: card_attrs.rarity,
-      scryfall_uri: card_attrs.scryfall_uri,
-      image_uri: card_attrs.image_uri,
-      search_text: String.downcase(Enum.join([card_attrs.name | card_attrs.face_names], " ")),
-      payload: card_attrs.payload,
+      name: oracle_attrs.name,
+      face_names: oracle_attrs.face_names,
+      search_text: String.downcase(Enum.join([oracle_attrs.name | oracle_attrs.face_names], " ")),
+      featured_print_id: oracle_attrs.featured_print_id,
+      print_count: oracle_attrs.print_count,
+      standard_family_print_count: oracle_attrs.standard_family_print_count,
+      payload: oracle_attrs.payload,
       catalog_import_id: import.id,
       inserted_at: now,
       updated_at: now
@@ -112,24 +153,74 @@ defmodule Grimoire.CatalogFixtures do
   end
 
   @doc """
+  Creates a catalog print fixture row.
+  """
+  def catalog_print_fixture(attrs \\ %{}) do
+    import = fixture_import(attrs)
+    oracle_card = fixture_oracle_card(attrs, import)
+    ensure_fixture_set(attrs, import)
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+    print_attrs = catalog_print_attrs(attrs, import, oracle_card)
+    print = insert_catalog_print(print_attrs, oracle_card, import, now)
+
+    maybe_refresh_oracle_card!(oracle_card, print, attrs)
+    print
+  end
+
+  @doc """
   Imports the default bulk fixture through the real sync flow.
   """
   def synced_catalog_fixture do
-    {:ok, import} = Catalog.sync_mtg(from_file: default_cards_fixture_path(), force: true)
+    {:ok, import} =
+      Catalog.sync_mtg(
+        from_file: default_cards_fixture_path(),
+        sets_from_file: sets_fixture_path(),
+        force: true
+      )
+
     import
   end
 
-  defp catalog_card_attrs(attrs, import) do
+  defp catalog_oracle_card_attrs(attrs, _import) do
     id = attr_value(attrs, :id, Ecto.UUID.generate())
-    oracle_id = attr_value(attrs, :oracle_id, Ecto.UUID.generate())
     name = attr_value(attrs, :name, "Lightning Bolt")
+    face_names = attr_value(attrs, :face_names, [])
+    featured_print_id = attr_value(attrs, :featured_print_id, nil)
+    print_count = attr_value(attrs, :print_count, 1)
+    standard_family_print_count = attr_value(attrs, :standard_family_print_count, 1)
+    payload = attr_value(attrs, :payload, %{"name" => name})
+
+    %{
+      id: id,
+      name: name,
+      face_names: face_names,
+      featured_print_id: featured_print_id,
+      print_count: print_count,
+      standard_family_print_count: standard_family_print_count,
+      payload: payload
+    }
+  end
+
+  defp catalog_print_attrs(attrs, _import, oracle_card) do
+    id = attr_value(attrs, :id, Ecto.UUID.generate())
+    name = attr_value(attrs, :name, oracle_card.name)
     face_names = attr_value(attrs, :face_names, [])
     set_code = attr_value(attrs, :set_code, "M11")
     set_name = attr_value(attrs, :set_name, "Magic 2011")
     collector_number = attr_value(attrs, :collector_number, "146")
     released_at = attr_value(attrs, :released_at, ~D[2010-07-16])
+    set_type = attr_value(attrs, :set_type, "core")
+    parent_set_code = attr_value(attrs, :parent_set_code, nil)
+    standard_release_root_code = attr_value(attrs, :standard_release_root_code, set_code)
     layout = attr_value(attrs, :layout, "normal")
     rarity = attr_value(attrs, :rarity, "common")
+
+    is_standard_family_print =
+      attr_value(
+        attrs,
+        :is_standard_family_print,
+        set_type in ["core", "expansion"] or not is_nil(parent_set_code)
+      )
 
     scryfall_uri =
       attr_value(attrs, :scryfall_uri, "https://scryfall.com/card/m11/146/lightning-bolt")
@@ -141,18 +232,27 @@ defmodule Grimoire.CatalogFixtures do
         "https://cards.scryfall.io/normal/front/0/0/00000000-0000-0000-0000-000000000146.jpg"
       )
 
+    icon_svg_uri =
+      attr_value(
+        attrs,
+        :icon_svg_uri,
+        "https://svgs.scryfall.io/sets/#{String.downcase(set_code)}.svg"
+      )
+
     payload =
       attr_value(
         attrs,
         :payload,
         default_payload(%{
           id: id,
-          oracle_id: oracle_id,
+          oracle_id: oracle_card.id,
           name: name,
           set_code: set_code,
           set_name: set_name,
           collector_number: collector_number,
           released_at: released_at,
+          set_type: set_type,
+          parent_set_code: parent_set_code,
           layout: layout,
           rarity: rarity,
           scryfall_uri: scryfall_uri,
@@ -162,20 +262,158 @@ defmodule Grimoire.CatalogFixtures do
 
     %{
       id: id,
-      oracle_id: oracle_id,
       name: name,
       face_names: face_names,
       set_code: set_code,
       set_name: set_name,
       collector_number: collector_number,
       released_at: released_at,
+      set_type: set_type,
+      parent_set_code: parent_set_code,
+      icon_svg_uri: icon_svg_uri,
+      standard_release_root_code: standard_release_root_code,
       layout: layout,
       rarity: rarity,
       scryfall_uri: scryfall_uri,
       image_uri: image_uri,
-      payload: payload,
-      catalog_import_id: import.id
+      is_standard_family_print: is_standard_family_print,
+      payload: payload
     }
+  end
+
+  defp catalog_set_attrs(attrs) do
+    code = attr_value(attrs, :code, "M11")
+    set_type = attr_value(attrs, :set_type, "core")
+    parent_set_code = attr_value(attrs, :parent_set_code, nil)
+    is_mainline_standard_release = set_type in ["core", "expansion"]
+
+    standard_release_root_code =
+      attr_value(
+        attrs,
+        :standard_release_root_code,
+        if(is_mainline_standard_release, do: code, else: parent_set_code)
+      )
+
+    %{
+      code: code,
+      scryfall_id: attr_value(attrs, :scryfall_id, Ecto.UUID.generate()),
+      name: attr_value(attrs, :name, "Magic 2011"),
+      set_type: set_type,
+      released_at: attr_value(attrs, :released_at, ~D[2010-07-16]),
+      parent_set_code: parent_set_code,
+      icon_svg_uri:
+        attr_value(
+          attrs,
+          :icon_svg_uri,
+          "https://svgs.scryfall.io/sets/#{String.downcase(code)}.svg"
+        ),
+      search_uri:
+        attr_value(
+          attrs,
+          :search_uri,
+          "https://api.scryfall.com/cards/search?q=e:#{String.downcase(code)}"
+        ),
+      card_count: attr_value(attrs, :card_count, 249),
+      digital: attr_value(attrs, :digital, false),
+      standard_release_root_code: standard_release_root_code,
+      is_mainline_standard_release:
+        attr_value(attrs, :is_mainline_standard_release, is_mainline_standard_release),
+      is_standard_release_member:
+        attr_value(
+          attrs,
+          :is_standard_release_member,
+          is_mainline_standard_release or not is_nil(standard_release_root_code)
+        )
+    }
+  end
+
+  defp fixture_import(attrs) do
+    attrs[:catalog_import] ||
+      attrs["catalog_import"] ||
+      catalog_import_fixture()
+  end
+
+  defp fixture_oracle_card(attrs, import) do
+    attrs[:oracle_card] ||
+      attrs["oracle_card"] ||
+      catalog_oracle_card_fixture(%{
+        catalog_import: import,
+        id:
+          Map.get(attrs, :oracle_card_id) || Map.get(attrs, "oracle_card_id") ||
+            Ecto.UUID.generate(),
+        name: Map.get(attrs, :name) || Map.get(attrs, "name") || "Lightning Bolt"
+      })
+  end
+
+  defp ensure_fixture_set(attrs, import) do
+    attrs[:catalog_set] ||
+      attrs["catalog_set"] ||
+      catalog_set_fixture(%{
+        catalog_import: import,
+        code: Map.get(attrs, :set_code) || Map.get(attrs, "set_code") || "M11",
+        name: Map.get(attrs, :set_name) || Map.get(attrs, "set_name") || "Magic 2011",
+        set_type: Map.get(attrs, :set_type) || Map.get(attrs, "set_type") || "core"
+      })
+  end
+
+  defp insert_catalog_print(print_attrs, oracle_card, import, now) do
+    Repo.insert!(%Print{
+      id: print_attrs.id,
+      oracle_card_id: oracle_card.id,
+      game: "mtg",
+      provider: "scryfall",
+      name: print_attrs.name,
+      face_names: print_attrs.face_names,
+      set_code: print_attrs.set_code,
+      set_name: print_attrs.set_name,
+      collector_number: print_attrs.collector_number,
+      released_at: print_attrs.released_at,
+      set_type: print_attrs.set_type,
+      layout: print_attrs.layout,
+      rarity: print_attrs.rarity,
+      scryfall_uri: print_attrs.scryfall_uri,
+      image_uri: print_attrs.image_uri,
+      search_text: String.downcase(Enum.join([print_attrs.name | print_attrs.face_names], " ")),
+      parent_set_code: print_attrs.parent_set_code,
+      icon_svg_uri: print_attrs.icon_svg_uri,
+      standard_release_root_code: print_attrs.standard_release_root_code,
+      is_standard_family_print: print_attrs.is_standard_family_print,
+      payload: print_attrs.payload,
+      catalog_import_id: import.id,
+      inserted_at: now,
+      updated_at: now
+    })
+  end
+
+  defp maybe_refresh_oracle_card!(oracle_card, print, attrs) do
+    unless attr_value(attrs, :update_oracle, true) == false do
+      print_count =
+        Repo.one!(
+          from p in Print,
+            where: p.oracle_card_id == ^oracle_card.id,
+            select: count(p.id)
+        )
+
+      standard_print_count =
+        Repo.one!(
+          from p in Print,
+            where: p.oracle_card_id == ^oracle_card.id and p.is_standard_family_print == true,
+            select: count(p.id)
+        )
+
+      oracle_card
+      |> Ecto.Changeset.change(%{
+        featured_print_id: oracle_card.featured_print_id || print.id,
+        print_count: print_count,
+        standard_family_print_count: standard_print_count,
+        payload:
+          if(oracle_card.payload == %{"name" => oracle_card.name},
+            do: print.payload,
+            else: oracle_card.payload
+          )
+      })
+      |> Repo.update!()
+    end
   end
 
   defp attr_value(attrs, key, default) do
@@ -191,6 +429,7 @@ defmodule Grimoire.CatalogFixtures do
       "set_name" => card_attrs.set_name,
       "collector_number" => card_attrs.collector_number,
       "released_at" => Date.to_iso8601(card_attrs.released_at),
+      "set_type" => card_attrs.set_type,
       "layout" => card_attrs.layout,
       "rarity" => card_attrs.rarity,
       "scryfall_uri" => card_attrs.scryfall_uri,

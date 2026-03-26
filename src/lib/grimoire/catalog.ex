@@ -2,12 +2,23 @@ defmodule Grimoire.Catalog do
   @moduledoc """
   Canonical trading-card catalog access, search, and import helpers.
 
-  The first implementation supports MTG printings imported from Scryfall bulk data.
+  The first implementation supports MTG Oracle cards and printings imported from
+  Scryfall bulk data.
   """
 
   import Ecto.Query, warn: false
 
-  alias Grimoire.Catalog.{Card, Import, Scryfall, SeedBuilder}
+  alias Grimoire.Catalog.{
+    CatalogSet,
+    Dataset,
+    Import,
+    OracleCard,
+    Print,
+    Scryfall,
+    SeedBuilder,
+    SetFamily
+  }
+
   alias Grimoire.Repo
 
   @mtg "mtg"
@@ -15,12 +26,16 @@ defmodule Grimoire.Catalog do
   @dataset_type "default_cards"
   @page_size 20
   @token_similarity_threshold 0.55
+  @import_batch_size 250
 
   @doc """
   Returns true when the local catalog has a successful import for the given game.
   """
   def catalog_ready?(game \\ @mtg) do
-    not is_nil(latest_successful_import(game))
+    case latest_successful_import(game) do
+      %Import{set_count: set_count} when is_integer(set_count) and set_count > 0 -> true
+      _ -> false
+    end
   end
 
   @doc """
@@ -42,39 +57,63 @@ defmodule Grimoire.Catalog do
   end
 
   @doc """
-  Fetches a single MTG catalog printing by Scryfall UUID.
+  Fetches a single MTG Oracle card by Scryfall `oracle_id`.
   """
-  def get_mtg_card!(id) do
-    Repo.get_by!(Card, id: id, game: @mtg, provider: @provider)
+  def get_mtg_oracle_card!(id) do
+    Repo.get_by!(OracleCard, id: id, game: @mtg, provider: @provider)
   end
 
   @doc """
-  Fetches a single MTG catalog printing by Scryfall UUID.
+  Fetches a single MTG Oracle card by Scryfall `oracle_id`.
   """
-  def fetch_mtg_card(id) do
-    case Repo.get_by(Card, id: id, game: @mtg, provider: @provider) do
+  def fetch_mtg_oracle_card(id) do
+    case Repo.get_by(OracleCard, id: id, game: @mtg, provider: @provider) do
       nil -> {:error, :not_found}
-      card -> {:ok, card}
+      oracle_card -> {:ok, oracle_card}
     end
   end
 
   @doc """
-  Returns related MTG printings for the same Oracle card.
+  Fetches a single MTG print by Scryfall print UUID.
   """
-  def list_related_mtg_printings(%Card{} = card) do
-    from(c in Card,
-      where:
-        c.game == ^@mtg and c.provider == ^@provider and c.oracle_id == ^card.oracle_id and
-          c.id != ^card.id,
-      order_by: [desc_nulls_last: c.released_at, asc: c.set_code, asc: c.collector_number]
-    )
-    |> Repo.all()
+  def get_mtg_print!(id) do
+    Repo.get_by!(Print, id: id, game: @mtg, provider: @provider)
   end
 
   @doc """
-  Searches the local MTG catalog.
+  Fetches a single MTG print by Scryfall print UUID.
   """
-  def search_mtg_cards(params) when is_map(params) or is_list(params) do
+  def fetch_mtg_print(id) do
+    case Repo.get_by(Print, id: id, game: @mtg, provider: @provider) do
+      nil -> {:error, :not_found}
+      print -> {:ok, print}
+    end
+  end
+
+  @doc """
+  Lists all local prints for an MTG Oracle card, with Standard-family prints first.
+  """
+  def list_mtg_oracle_card_prints(%OracleCard{} = oracle_card) do
+    from(p in Print,
+      where: p.game == ^@mtg and p.provider == ^@provider and p.oracle_card_id == ^oracle_card.id
+    )
+    |> Repo.all()
+    |> Enum.sort_by(&print_display_sort_key/1)
+  end
+
+  @doc """
+  Lists all local prints for the given MTG Oracle card id, grouped by Standard-family membership.
+  """
+  def list_grouped_mtg_prints(%OracleCard{} = oracle_card) do
+    oracle_card
+    |> list_mtg_oracle_card_prints()
+    |> group_prints()
+  end
+
+  @doc """
+  Searches the local MTG catalog and returns Oracle-card results.
+  """
+  def search_mtg_oracle_cards(params) when is_map(params) or is_list(params) do
     params = Enum.into(params, %{})
 
     with true <- catalog_ready?(),
@@ -87,12 +126,11 @@ defmodule Grimoire.Catalog do
         normalize_optional_value(params["collector_number"] || params[:collector_number])
 
       queryable =
-        Card
+        OracleCard
         |> where([c], c.game == ^@mtg and c.provider == ^@provider)
         |> where([c], c.search_text != "")
         |> where(^search_predicate(query))
-        |> maybe_filter_set_code(set_code)
-        |> maybe_filter_collector_number(collector_number)
+        |> maybe_filter_prints(set_code, collector_number)
 
       total_entries = Repo.aggregate(queryable, :count, :id)
 
@@ -126,47 +164,23 @@ defmodule Grimoire.Catalog do
   def sync_mtg(opts \\ []) do
     force? = Keyword.get(opts, :force, false)
     from_file = Keyword.get(opts, :from_file)
-
-    dataset =
-      case from_file do
-        nil -> Scryfall.fetch_bulk_dataset!(@dataset_type)
-        path -> local_file_dataset!(path)
-      end
-
-    latest_import = latest_successful_import(@mtg, source_kind: "snapshot")
+    sets_from_file = Keyword.get(opts, :sets_from_file)
     started_at = DateTime.utc_now() |> DateTime.truncate(:second)
 
-    if from_file == nil and not force? and import_current?(latest_import, dataset) do
-      {:ok,
-       Repo.insert!(
-         Import.changeset(%Import{}, skipped_import_attrs(dataset, started_at, "snapshot"))
-       )}
-    else
-      import =
-        Repo.insert!(
-          Import.changeset(%Import{}, started_import_attrs(dataset, started_at, "snapshot"))
-        )
+    cards_dataset = sync_cards_dataset(from_file)
+    sets_dataset = sync_sets_dataset(from_file, sets_from_file)
 
-      source_path = from_file || Scryfall.ensure_bulk_file!(dataset)
+    latest_import = latest_successful_import(@mtg, source_kind: "snapshot")
 
-      case import_dataset(import, source_path) do
-        {:ok, completed_import} ->
-          {:ok, completed_import}
-
-        {:error, reason} ->
-          finished_at = DateTime.utc_now() |> DateTime.truncate(:second)
-
-          Repo.update!(
-            Import.changeset(import, %{
-              status: "failed",
-              finished_at: finished_at,
-              error_summary: Exception.message(reason)
-            })
-          )
-
-          {:error, reason}
-      end
-    end
+    maybe_sync_snapshot(
+      latest_import,
+      cards_dataset,
+      sets_dataset,
+      from_file,
+      sets_from_file,
+      force?,
+      started_at
+    )
   end
 
   @doc """
@@ -174,19 +188,23 @@ defmodule Grimoire.Catalog do
   """
   def bootstrap_mtg(opts \\ []) do
     force? = Keyword.get(opts, :force, false)
+    {cards_dataset, sets_dataset} = seed_datasets!()
+    latest_import = latest_successful_import(@mtg)
 
-    if catalog_ready?() and not force? do
+    if not force? and bootstrap_current?(latest_import, cards_dataset, sets_dataset) do
       {:ok, :noop}
     else
       started_at = DateTime.utc_now() |> DateTime.truncate(:second)
-      dataset = seed_dataset!()
 
       import =
         Repo.insert!(
-          Import.changeset(%Import{}, started_import_attrs(dataset, started_at, "seed"))
+          Import.changeset(
+            %Import{},
+            started_import_attrs(cards_dataset, sets_dataset, started_at, "seed")
+          )
         )
 
-      case import_dataset(import, seed_file_path()) do
+      case import_dataset(import, seed_file_path(), sets_seed_path()) do
         {:ok, completed_import} ->
           {:ok, completed_import}
 
@@ -246,6 +264,16 @@ defmodule Grimoire.Catalog do
     config_seed_path(
       :seed_manifest_path,
       Path.expand("../../priv/catalog/mtg/default_cards_seed_manifest.json", __DIR__)
+    )
+  end
+
+  @doc """
+  Returns the committed MTG sets seed path.
+  """
+  def sets_seed_path do
+    config_seed_path(
+      :sets_seed_path,
+      Path.expand("../../priv/catalog/mtg/sets_seed.json", __DIR__)
     )
   end
 
@@ -326,23 +354,87 @@ defmodule Grimoire.Catalog do
             c.face_names
           )
         ),
-      desc_nulls_last: dynamic([c], c.released_at),
-      asc: dynamic([c], c.name),
-      asc: dynamic([c], c.set_code),
-      asc: dynamic([c], c.collector_number)
+      desc: dynamic([c], c.standard_family_print_count),
+      desc: dynamic([c], c.print_count),
+      asc: dynamic([c], c.name)
     ]
   end
 
-  defp maybe_filter_set_code(query, nil), do: query
+  defp maybe_filter_prints(query, nil, nil), do: query
 
-  defp maybe_filter_set_code(query, set_code) do
-    where(query, [c], c.set_code == ^String.upcase(set_code))
+  defp maybe_filter_prints(query, set_code, nil) do
+    normalized_set_code = String.upcase(set_code)
+
+    where(
+      query,
+      [c],
+      fragment(
+        """
+        EXISTS (
+          SELECT 1
+          FROM catalog_prints AS prints
+          WHERE prints.oracle_card_id = ?
+            AND prints.game = ?
+            AND prints.provider = ?
+            AND prints.set_code = ?
+        )
+        """,
+        c.id,
+        ^@mtg,
+        ^@provider,
+        ^normalized_set_code
+      )
+    )
   end
 
-  defp maybe_filter_collector_number(query, nil), do: query
+  defp maybe_filter_prints(query, nil, collector_number) do
+    where(
+      query,
+      [c],
+      fragment(
+        """
+        EXISTS (
+          SELECT 1
+          FROM catalog_prints AS prints
+          WHERE prints.oracle_card_id = ?
+            AND prints.game = ?
+            AND prints.provider = ?
+            AND prints.collector_number = ?
+        )
+        """,
+        c.id,
+        ^@mtg,
+        ^@provider,
+        ^collector_number
+      )
+    )
+  end
 
-  defp maybe_filter_collector_number(query, collector_number) do
-    where(query, [c], c.collector_number == ^collector_number)
+  defp maybe_filter_prints(query, set_code, collector_number) do
+    normalized_set_code = String.upcase(set_code)
+
+    where(
+      query,
+      [c],
+      fragment(
+        """
+        EXISTS (
+          SELECT 1
+          FROM catalog_prints AS prints
+          WHERE prints.oracle_card_id = ?
+            AND prints.game = ?
+            AND prints.provider = ?
+            AND prints.set_code = ?
+            AND prints.collector_number = ?
+        )
+        """,
+        c.id,
+        ^@mtg,
+        ^@provider,
+        ^normalized_set_code,
+        ^collector_number
+      )
+    )
   end
 
   defp query_tokens(query) do
@@ -416,39 +508,49 @@ defmodule Grimoire.Catalog do
     end
   end
 
-  defp import_dataset(%Import{} = import, path) do
+  defp import_dataset(%Import{} = import, path, sets_path) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
     Repo.transaction(
       fn ->
-        {card_count, skipped_count, skipped_reasons} =
-          path
-          |> payload_stream()
-          |> Jaxon.Stream.query([:root, :all])
-          |> Enum.reduce({[], 0, 0, %{}}, &reduce_import_payload(&1, &2, import, now))
-          |> flush_remaining_rows()
+        {resolved_sets, set_count} = import_set_rows(import, sets_path, now)
+        oracle_builders = seed_oracle_builders(path, import.source_kind, resolved_sets)
+        selected_oracle_ids = Map.keys(oracle_builders) |> MapSet.new()
 
-        from(c in Card,
-          where:
-            c.game == ^@mtg and c.provider == ^@provider and
-              (is_nil(c.catalog_import_id) or c.catalog_import_id != ^import.id)
-        )
-        |> Repo.delete_all()
+        upsert_oracle_rows(Enum.map(Map.values(oracle_builders), &oracle_row(&1, import, now)))
+
+        state =
+          path
+          |> Dataset.payload_stream()
+          |> Enum.reduce(
+            %{import_state() | oracle_builders: oracle_builders},
+            &reduce_import_payload(&1, &2, selected_oracle_ids, resolved_sets, import, now)
+          )
+          |> flush_remaining_print_rows()
+
+        oracle_rows =
+          state.oracle_builders
+          |> Map.values()
+          |> Enum.map(&oracle_row(&1, import, now))
+
+        upsert_oracle_rows(oracle_rows)
+        delete_stale_catalog_rows(import)
 
         finished_at = DateTime.utc_now() |> DateTime.truncate(:second)
 
-        completed_import =
-          import
-          |> Import.changeset(%{
-            status: "completed",
-            card_count: card_count,
-            skipped_count: skipped_count,
-            warning_summary: skipped_reason_summary(skipped_reasons),
-            finished_at: finished_at
-          })
-          |> Repo.update!()
-
-        completed_import
+        import
+        |> Import.changeset(%{
+          status: "completed",
+          card_count: state.print_count,
+          oracle_count: map_size(state.oracle_builders),
+          print_count: state.print_count,
+          standard_family_print_count: state.standard_family_print_count,
+          set_count: set_count,
+          skipped_count: state.skipped_count,
+          warning_summary: skipped_reason_summary(state.skipped_reasons),
+          finished_at: finished_at
+        })
+        |> Repo.update!()
       end,
       timeout: :infinity
     )
@@ -460,27 +562,212 @@ defmodule Grimoire.Catalog do
     error -> {:error, error}
   end
 
-  defp upsert_catalog_rows(rows) do
-    Repo.insert_all(
-      Card,
-      rows,
+  defp seed_oracle_builders(path, source_kind, set_rows_by_code) do
+    path
+    |> Dataset.payload_stream()
+    |> Enum.reduce(%{}, fn payload, builders ->
+      if Dataset.selection_candidate?(payload, source_kind, set_rows_by_code) do
+        row = print_row(payload, set_rows_by_code, %Import{id: nil}, nil)
+        Map.put_new(builders, row.oracle_card_id, new_oracle_builder(row, payload))
+      else
+        builders
+      end
+    end)
+  end
+
+  defp import_state do
+    %{
+      print_rows: [],
+      print_count: 0,
+      standard_family_print_count: 0,
+      skipped_count: 0,
+      skipped_reasons: %{},
+      oracle_builders: %{}
+    }
+  end
+
+  defp reduce_import_payload(payload, state, selected_oracle_ids, set_rows_by_code, import, now) do
+    case Dataset.missing_required_fields(payload) do
+      [] ->
+        maybe_include_payload(payload, state, selected_oracle_ids, set_rows_by_code, import, now)
+
+      missing_fields ->
+        skip_import_payload(state, "missing " <> Enum.join(missing_fields, ", "))
+    end
+  end
+
+  defp maybe_include_payload(payload, state, selected_oracle_ids, set_rows_by_code, import, now) do
+    if MapSet.member?(selected_oracle_ids, payload["oracle_id"]) do
+      row = print_row(payload, set_rows_by_code, import, now)
+
+      state
+      |> update_oracle_builder(row, payload)
+      |> append_print_row(row)
+    else
+      state
+    end
+  end
+
+  defp update_oracle_builder(state, row, payload) do
+    oracle_id = row.oracle_card_id
+
+    builder =
+      state.oracle_builders
+      |> Map.get(oracle_id, new_oracle_builder(row, payload))
+      |> maybe_replace_featured_print(row, payload)
+      |> increment_print_counts(row.is_standard_family_print)
+
+    %{state | oracle_builders: Map.put(state.oracle_builders, oracle_id, builder)}
+  end
+
+  defp new_oracle_builder(row, payload) do
+    %{
+      id: row.oracle_card_id,
+      name: row.name,
+      face_names: row.face_names,
+      search_text: row.search_text,
+      featured_print_id: row.id,
+      featured_payload: payload,
+      featured_released_at: row.released_at,
+      featured_standard_release_root_code: row.standard_release_root_code,
+      featured_set_code: row.set_code,
+      featured_collector_number: row.collector_number,
+      featured_is_standard_family_print: row.is_standard_family_print,
+      print_count: 0,
+      standard_family_print_count: 0
+    }
+  end
+
+  defp maybe_replace_featured_print(builder, row, payload) do
+    if featured_print_preferred?(row, builder) do
+      %{
+        builder
+        | name: row.name,
+          face_names: row.face_names,
+          search_text: row.search_text,
+          featured_print_id: row.id,
+          featured_payload: payload,
+          featured_released_at: row.released_at,
+          featured_standard_release_root_code: row.standard_release_root_code,
+          featured_set_code: row.set_code,
+          featured_collector_number: row.collector_number,
+          featured_is_standard_family_print: row.is_standard_family_print
+      }
+    else
+      builder
+    end
+  end
+
+  defp featured_print_preferred?(row, builder) do
+    candidate =
+      featured_sort_key(%{
+        is_standard_family_print: row.is_standard_family_print,
+        released_at: row.released_at,
+        standard_release_root_code: row.standard_release_root_code,
+        set_code: row.set_code,
+        collector_number: row.collector_number,
+        id: row.id
+      })
+
+    current =
+      featured_sort_key(%{
+        is_standard_family_print: builder.featured_is_standard_family_print,
+        released_at: builder.featured_released_at,
+        standard_release_root_code: builder.featured_standard_release_root_code,
+        set_code: builder.featured_set_code,
+        collector_number: builder.featured_collector_number,
+        id: builder.featured_print_id
+      })
+
+    candidate < current
+  end
+
+  defp featured_sort_key(row) do
+    {
+      if(row.is_standard_family_print, do: 0, else: 1),
+      -date_sort_value(row.released_at),
+      normalize_sort_key(row.standard_release_root_code),
+      normalize_sort_key(row.set_code),
+      natural_sort_key(row.collector_number),
+      normalize_sort_key(row.id)
+    }
+  end
+
+  defp increment_print_counts(builder, is_standard_family_print) do
+    %{
+      builder
+      | print_count: builder.print_count + 1,
+        standard_family_print_count:
+          builder.standard_family_print_count + if(is_standard_family_print, do: 1, else: 0)
+    }
+  end
+
+  defp append_print_row(state, row) do
+    state = %{state | print_rows: [row | state.print_rows]}
+
+    if length(state.print_rows) >= @import_batch_size do
+      flush_print_rows(state)
+    else
+      state
+    end
+  end
+
+  defp flush_remaining_print_rows(state) do
+    if state.print_rows == [] do
+      state
+    else
+      flush_print_rows(state)
+    end
+  end
+
+  defp flush_print_rows(state) do
+    rows = Enum.reverse(state.print_rows)
+    upsert_print_rows(rows)
+
+    %{
+      state
+      | print_rows: [],
+        print_count: state.print_count + length(rows),
+        standard_family_print_count:
+          state.standard_family_print_count +
+            Enum.count(rows, & &1.is_standard_family_print)
+    }
+  end
+
+  defp skip_import_payload(state, reason) do
+    %{
+      state
+      | skipped_count: state.skipped_count + 1,
+        skipped_reasons: Map.update(state.skipped_reasons, reason, 1, &(&1 + 1))
+    }
+  end
+
+  defp upsert_print_rows([]), do: :ok
+
+  defp upsert_print_rows(rows) do
+    insert_rows_in_batches(Print, rows,
       on_conflict:
         {:replace,
          [
+           :oracle_card_id,
            :game,
            :provider,
-           :oracle_id,
            :name,
            :face_names,
            :set_code,
            :set_name,
            :collector_number,
            :released_at,
+           :set_type,
            :layout,
            :rarity,
            :scryfall_uri,
            :image_uri,
            :search_text,
+           :parent_set_code,
+           :icon_svg_uri,
+           :standard_release_root_code,
+           :is_standard_family_print,
            :payload,
            :catalog_import_id,
            :updated_at
@@ -489,79 +776,113 @@ defmodule Grimoire.Catalog do
     )
   end
 
-  defp catalog_row(payload, import, now) do
-    case missing_required_fields(payload) do
-      [] ->
-        face_names = face_names(payload)
-        name = payload["name"]
-        set_code = payload["set"]
-        collector_number = payload["collector_number"]
+  defp upsert_oracle_rows([]), do: :ok
 
-        {:ok,
-         %{
-           id: payload["id"],
-           game: @mtg,
-           provider: @provider,
-           oracle_id: payload["oracle_id"],
-           name: name,
-           face_names: face_names,
-           set_code: String.upcase(set_code),
-           set_name: payload["set_name"] || set_code,
-           collector_number: collector_number,
-           released_at: parse_date(payload["released_at"]),
-           layout: payload["layout"],
-           rarity: payload["rarity"],
-           scryfall_uri: payload["scryfall_uri"],
-           image_uri: image_uri(payload),
-           search_text: search_text(name, face_names),
-           payload: payload,
-           catalog_import_id: import.id,
-           inserted_at: now,
-           updated_at: now
-         }}
-
-      missing_fields ->
-        {:skip, "missing " <> Enum.join(missing_fields, ", ")}
-    end
+  defp upsert_oracle_rows(rows) do
+    insert_rows_in_batches(OracleCard, rows,
+      on_conflict:
+        {:replace,
+         [
+           :game,
+           :provider,
+           :name,
+           :face_names,
+           :search_text,
+           :featured_print_id,
+           :print_count,
+           :standard_family_print_count,
+           :payload,
+           :catalog_import_id,
+           :updated_at
+         ]},
+      conflict_target: [:id]
+    )
   end
 
-  defp face_names(%{"card_faces" => faces}) when is_list(faces) do
-    faces
-    |> Enum.map(&Map.get(&1, "name"))
-    |> Enum.reject(&is_nil/1)
-    |> Enum.uniq()
+  defp oracle_row(builder, import, now) do
+    %{
+      id: builder.id,
+      game: @mtg,
+      provider: @provider,
+      name: builder.name,
+      face_names: builder.face_names,
+      search_text: builder.search_text,
+      featured_print_id: builder.featured_print_id,
+      print_count: builder.print_count,
+      standard_family_print_count: builder.standard_family_print_count,
+      payload: builder.featured_payload,
+      catalog_import_id: import.id,
+      inserted_at: now,
+      updated_at: now
+    }
   end
 
-  defp face_names(_payload), do: []
+  defp print_row(payload, set_rows_by_code, import, now) do
+    face_names = Dataset.face_names(payload)
+    name = payload["name"]
+    set_code = payload["set"] |> SetFamily.normalize_code()
+    set_row = Map.get(set_rows_by_code, set_code, %{})
 
-  defp image_uri(%{"image_uris" => %{"normal" => uri}}), do: uri
-
-  defp image_uri(%{"card_faces" => faces}) when is_list(faces) do
-    faces
-    |> Enum.find_value(fn face ->
-      get_in(face, ["image_uris", "normal"])
-    end)
+    %{
+      id: payload["id"],
+      oracle_card_id: payload["oracle_id"],
+      game: @mtg,
+      provider: @provider,
+      name: name,
+      face_names: face_names,
+      set_code: set_code,
+      set_name: set_row[:name] || payload["set_name"] || set_code,
+      collector_number: payload["collector_number"],
+      released_at: Dataset.parse_date(payload["released_at"]),
+      set_type: set_row[:set_type] || payload["set_type"],
+      layout: payload["layout"],
+      rarity: payload["rarity"],
+      scryfall_uri: payload["scryfall_uri"],
+      image_uri: Dataset.image_uri(payload),
+      search_text: Dataset.search_text(name, face_names),
+      parent_set_code: set_row[:parent_set_code],
+      icon_svg_uri: set_row[:icon_svg_uri],
+      standard_release_root_code: set_row[:standard_release_root_code],
+      is_standard_family_print: set_row[:is_standard_release_member] || false,
+      payload: payload,
+      catalog_import_id: import.id,
+      inserted_at: now,
+      updated_at: now
+    }
   end
 
-  defp image_uri(_payload), do: nil
+  defp delete_stale_catalog_rows(%Import{} = import) do
+    from(p in Print,
+      where:
+        p.game == ^@mtg and p.provider == ^@provider and
+          (is_nil(p.catalog_import_id) or p.catalog_import_id != ^import.id)
+    )
+    |> Repo.delete_all()
 
-  defp search_text(name, face_names) do
-    [name | face_names]
-    |> Enum.join(" ")
-    |> String.downcase()
-    |> String.trim()
+    from(c in OracleCard,
+      where:
+        c.game == ^@mtg and c.provider == ^@provider and
+          (is_nil(c.catalog_import_id) or c.catalog_import_id != ^import.id)
+    )
+    |> Repo.delete_all()
+
+    from(s in CatalogSet,
+      where: is_nil(s.catalog_import_id) or s.catalog_import_id != ^import.id
+    )
+    |> Repo.delete_all()
   end
 
-  defp parse_date(nil), do: nil
+  defp group_prints(prints) do
+    {standard_family_prints, other_prints} =
+      Enum.split_with(prints, & &1.is_standard_family_print)
 
-  defp parse_date(value) when is_binary(value) do
-    case Date.from_iso8601(value) do
-      {:ok, date} -> date
-      _ -> nil
-    end
+    %{
+      standard_family_prints: standard_family_prints,
+      other_prints: other_prints
+    }
   end
 
-  defp started_import_attrs(dataset, started_at, source_kind) do
+  defp started_import_attrs(dataset, sets_dataset, started_at, source_kind) do
     %{
       game: @mtg,
       provider: @provider,
@@ -570,23 +891,44 @@ defmodule Grimoire.Catalog do
       download_uri: dataset["download_uri"],
       source_updated_at: parse_datetime(dataset["updated_at"]),
       size: dataset["size"],
+      sets_source_uri: sets_dataset["download_uri"],
+      sets_updated_at: parse_datetime(sets_dataset["updated_at"]),
+      sets_digest: sets_dataset["digest"],
       status: "started",
       started_at: started_at
     }
   end
 
-  defp skipped_import_attrs(dataset, started_at, source_kind) do
-    started_import_attrs(dataset, started_at, source_kind)
-    |> Map.merge(%{status: "skipped", finished_at: started_at})
+  defp skipped_import_attrs(dataset, sets_dataset, started_at, source_kind) do
+    started_import_attrs(dataset, sets_dataset, started_at, source_kind)
+    |> Map.merge(%{
+      status: "skipped",
+      finished_at: started_at,
+      set_count: 0,
+      oracle_count: 0,
+      print_count: 0,
+      standard_family_print_count: 0,
+      card_count: 0
+    })
   end
 
-  defp import_current?(nil, _dataset), do: false
+  defp import_current?(nil, _dataset, _sets_dataset), do: false
 
-  defp import_current?(%Import{} = import, dataset) do
+  defp import_current?(%Import{} = import, dataset, sets_dataset) do
     import.download_uri == dataset["download_uri"] and
       DateTime.compare(import.source_updated_at, parse_datetime(dataset["updated_at"])) == :eq and
-      import.size == dataset["size"]
+      import.size == dataset["size"] and import.sets_source_uri == sets_dataset["download_uri"] and
+      import.sets_digest == sets_dataset["digest"]
   end
+
+  defp bootstrap_current?(%Import{source_kind: "snapshot"}, _cards_dataset, _sets_dataset),
+    do: true
+
+  defp bootstrap_current?(%Import{source_kind: "seed"} = import, cards_dataset, sets_dataset) do
+    import_current?(import, cards_dataset, sets_dataset)
+  end
+
+  defp bootstrap_current?(_, _cards_dataset, _sets_dataset), do: false
 
   defp parse_datetime(nil), do: nil
 
@@ -609,113 +951,31 @@ defmodule Grimoire.Catalog do
     end
   end
 
-  defp seed_dataset! do
+  defp seed_datasets! do
     manifest =
       seed_manifest_path()
       |> File.read!()
       |> Jason.decode!()
 
-    %{
+    cards_dataset = %{
       "download_uri" => manifest["source_download_uri"] || manifest["download_uri"],
       "updated_at" => manifest["source_updated_at"],
       "size" => File.stat!(seed_file_path()).size
     }
+
+    sets_dataset = %{
+      "download_uri" => manifest["sets_source_uri"] || "local://sets_seed.json",
+      "updated_at" => manifest["sets_updated_at"] || manifest["generated_at"],
+      "size" => File.stat!(sets_seed_path()).size,
+      "digest" => manifest["sets_digest"] || file_digest!(sets_seed_path())
+    }
+
+    {cards_dataset, sets_dataset}
   end
 
   defp config_seed_path(key, default) do
     Application.get_env(:grimoire, __MODULE__, [])
     |> Keyword.get(key, default)
-  end
-
-  defp payload_stream(path) do
-    if String.ends_with?(path, ".gz") do
-      gzip_file_stream(path)
-    else
-      File.stream!(path, [], 64_000)
-    end
-    |> Jaxon.Stream.from_enumerable()
-  end
-
-  defp gzip_file_stream(path) do
-    gzip_executable =
-      System.find_executable("gzip") ||
-        raise "A `gzip` executable is required to import compressed catalog files."
-
-    Stream.resource(
-      fn ->
-        Port.open(
-          {:spawn_executable, gzip_executable},
-          [:binary, :exit_status, args: ["-dc", path]]
-        )
-      end,
-      fn port ->
-        receive do
-          {^port, {:data, data}} ->
-            {[data], port}
-
-          {^port, {:exit_status, 0}} ->
-            {:halt, port}
-
-          {^port, {:exit_status, status}} ->
-            raise "gzip exited with status #{status} while reading #{path}"
-        after
-          30_000 ->
-            raise "Timed out while reading gzip data from #{path}"
-        end
-      end,
-      fn port ->
-        if Port.info(port) != nil do
-          Port.close(port)
-        end
-      end
-    )
-  end
-
-  defp missing_required_fields(payload) do
-    [
-      required_field(payload, "id"),
-      required_field(payload, "oracle_id"),
-      required_field(payload, "name"),
-      required_field(payload, "set"),
-      required_field(payload, "collector_number")
-    ]
-    |> Enum.reject(&is_nil/1)
-  end
-
-  defp required_field(payload, field) do
-    case Map.get(payload, field) do
-      value when is_binary(value) and value != "" -> nil
-      _ -> field
-    end
-  end
-
-  defp flush_remaining_rows({rows, imported, skipped, reasons}) do
-    rows = Enum.reverse(rows)
-
-    if rows != [] do
-      upsert_catalog_rows(rows)
-    end
-
-    {imported + length(rows), skipped, reasons}
-  end
-
-  defp reduce_import_payload(payload, {rows, imported, skipped, reasons}, import, now) do
-    case catalog_row(payload, import, now) do
-      {:ok, row} ->
-        maybe_flush_import_rows([row | rows], imported, skipped, reasons)
-
-      {:skip, reason} ->
-        {rows, imported, skipped + 1, Map.update(reasons, reason, 1, &(&1 + 1))}
-    end
-  end
-
-  defp maybe_flush_import_rows(rows, imported, skipped, reasons) when length(rows) >= 250 do
-    upsert_catalog_rows(Enum.reverse(rows))
-    {[], imported + 250, skipped, reasons}
-  end
-
-  defp maybe_flush_import_rows(rows, imported, skipped, reasons) do
-    {rows, imported, skipped, reasons}
   end
 
   defp skipped_reason_summary(skipped_reasons) when map_size(skipped_reasons) == 0, do: nil
@@ -739,6 +999,234 @@ defmodule Grimoire.Catalog do
     |> NaiveDateTime.from_erl!()
     |> DateTime.from_naive!("Etc/UTC")
     |> DateTime.to_iso8601()
+  end
+
+  defp local_sets_dataset!(path) when is_binary(path) do
+    expanded_path = Path.expand(path)
+
+    if File.exists?(expanded_path) do
+      %{
+        "download_uri" => "file://" <> expanded_path,
+        "updated_at" => file_mtime!(expanded_path),
+        "size" => File.stat!(expanded_path).size,
+        "digest" => file_digest!(expanded_path)
+      }
+    else
+      raise "Catalog sets file was not found: #{expanded_path}"
+    end
+  end
+
+  defp seed_sets_dataset! do
+    seed_manifest_path()
+    |> File.read!()
+    |> Jason.decode!()
+    |> then(fn manifest ->
+      %{
+        "download_uri" => manifest["sets_source_uri"] || "local://sets_seed.json",
+        "updated_at" => manifest["sets_updated_at"] || manifest["generated_at"],
+        "size" => File.stat!(sets_seed_path()).size,
+        "digest" => manifest["sets_digest"] || file_digest!(sets_seed_path())
+      }
+    end)
+  end
+
+  defp import_set_rows(%Import{} = import, sets_path, now) do
+    resolved_sets =
+      sets_path
+      |> SetFamily.load_set_rows!()
+      |> SetFamily.resolve()
+
+    rows =
+      resolved_sets
+      |> Map.values()
+      |> Enum.map(&catalog_set_row(&1, import, now))
+
+    upsert_set_rows(rows)
+    {resolved_sets, map_size(resolved_sets)}
+  end
+
+  defp upsert_set_rows([]), do: :ok
+
+  defp upsert_set_rows(rows) do
+    insert_rows_in_batches(CatalogSet, rows,
+      on_conflict:
+        {:replace,
+         [
+           :scryfall_id,
+           :name,
+           :set_type,
+           :released_at,
+           :parent_set_code,
+           :icon_svg_uri,
+           :search_uri,
+           :card_count,
+           :digital,
+           :standard_release_root_code,
+           :is_mainline_standard_release,
+           :is_standard_release_member,
+           :catalog_import_id,
+           :updated_at
+         ]},
+      conflict_target: [:code]
+    )
+  end
+
+  defp catalog_set_row(row, import, now) do
+    %{
+      code: row.code,
+      scryfall_id: row.scryfall_id,
+      name: row.name,
+      set_type: row.set_type,
+      released_at: row.released_at,
+      parent_set_code: row.parent_set_code,
+      icon_svg_uri: row.icon_svg_uri,
+      search_uri: row.search_uri,
+      card_count: row.card_count,
+      digital: row.digital,
+      standard_release_root_code: row.standard_release_root_code,
+      is_mainline_standard_release: row.is_mainline_standard_release,
+      is_standard_release_member: row.is_standard_release_member,
+      catalog_import_id: import.id,
+      inserted_at: now,
+      updated_at: now
+    }
+  end
+
+  defp print_display_sort_key(print) do
+    {
+      if(print.is_standard_family_print, do: 0, else: 1),
+      -date_sort_value(print.released_at),
+      normalize_sort_key(print.standard_release_root_code),
+      normalize_sort_key(print.set_code),
+      natural_sort_key(print.collector_number),
+      normalize_sort_key(print.id)
+    }
+  end
+
+  defp natural_sort_key(nil), do: [{1, ""}]
+
+  defp natural_sort_key(value) when is_binary(value) do
+    Regex.scan(~r/\d+|\D+/, value)
+    |> List.flatten()
+    |> Enum.map(fn token ->
+      case Integer.parse(token) do
+        {number, ""} -> {0, number}
+        _ -> {1, token}
+      end
+    end)
+  end
+
+  defp date_sort_value(nil), do: 0
+  defp date_sort_value(%Date{} = date), do: Date.to_gregorian_days(date)
+
+  defp normalize_sort_key(nil), do: ""
+  defp normalize_sort_key(value), do: value
+
+  defp sync_cards_dataset(nil), do: Scryfall.fetch_bulk_dataset!(@dataset_type)
+  defp sync_cards_dataset(path), do: local_file_dataset!(path)
+
+  defp sync_sets_dataset(_from_file, path) when is_binary(path), do: local_sets_dataset!(path)
+  defp sync_sets_dataset(nil, nil), do: Scryfall.fetch_sets!()
+  defp sync_sets_dataset(_from_file, nil), do: seed_sets_dataset!()
+
+  defp maybe_sync_snapshot(
+         latest_import,
+         cards_dataset,
+         sets_dataset,
+         from_file,
+         sets_from_file,
+         force?,
+         started_at
+       ) do
+    if import_should_skip?(
+         latest_import,
+         cards_dataset,
+         sets_dataset,
+         from_file,
+         sets_from_file,
+         force?
+       ) do
+      {:ok,
+       Repo.insert!(
+         Import.changeset(
+           %Import{},
+           skipped_import_attrs(cards_dataset, sets_dataset, started_at, "snapshot")
+         )
+       )}
+    else
+      run_snapshot_import(cards_dataset, sets_dataset, from_file, sets_from_file, started_at)
+    end
+  end
+
+  defp import_should_skip?(
+         latest_import,
+         cards_dataset,
+         sets_dataset,
+         from_file,
+         sets_from_file,
+         force?
+       ) do
+    from_file == nil and sets_from_file == nil and not force? and
+      import_current?(latest_import, cards_dataset, sets_dataset)
+  end
+
+  defp run_snapshot_import(cards_dataset, sets_dataset, from_file, sets_from_file, started_at) do
+    import =
+      Repo.insert!(
+        Import.changeset(
+          %Import{},
+          started_import_attrs(cards_dataset, sets_dataset, started_at, "snapshot")
+        )
+      )
+
+    {source_path, sets_source_path} =
+      snapshot_source_paths(cards_dataset, sets_dataset, from_file, sets_from_file)
+
+    case import_dataset(import, source_path, sets_source_path) do
+      {:ok, completed_import} ->
+        {:ok, completed_import}
+
+      {:error, reason} ->
+        finished_at = DateTime.utc_now() |> DateTime.truncate(:second)
+
+        Repo.update!(
+          Import.changeset(import, %{
+            status: "failed",
+            finished_at: finished_at,
+            error_summary: Exception.message(reason)
+          })
+        )
+
+        {:error, reason}
+    end
+  end
+
+  defp snapshot_source_paths(cards_dataset, sets_dataset, from_file, sets_from_file) do
+    source_path = from_file || Scryfall.ensure_bulk_file!(cards_dataset)
+
+    sets_source_path =
+      cond do
+        is_binary(sets_from_file) -> Path.expand(sets_from_file)
+        from_file == nil -> Scryfall.ensure_sets_file!(sets_dataset)
+        true -> sets_seed_path()
+      end
+
+    {source_path, sets_source_path}
+  end
+
+  defp insert_rows_in_batches(_schema, [], _opts), do: :ok
+
+  defp insert_rows_in_batches(schema, rows, opts) do
+    rows
+    |> Enum.chunk_every(@import_batch_size)
+    |> Enum.each(&Repo.insert_all(schema, &1, opts))
+  end
+
+  defp file_digest!(path) do
+    path
+    |> File.read!()
+    |> then(&:crypto.hash(:sha256, &1))
+    |> Base.encode16(case: :lower)
   end
 
   defp normalize_search(nil), do: nil

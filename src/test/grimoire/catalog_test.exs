@@ -8,21 +8,27 @@ defmodule Grimoire.CatalogTest do
   alias Grimoire.Catalog.Scryfall
   alias Grimoire.Repo
 
-  test "sync_mtg/1 imports default_cards from fixture data" do
-    assert {:ok, import} = Catalog.sync_mtg(from_file: default_cards_fixture_path(), force: true)
+  test "sync_mtg/1 imports default_cards from fixture data into Oracle cards and prints" do
+    assert {:ok, import} =
+             Catalog.sync_mtg(
+               from_file: default_cards_fixture_path(),
+               sets_from_file: sets_fixture_path(),
+               force: true
+             )
 
     assert import.status == "completed"
     assert import.source_kind == "snapshot"
+    assert import.oracle_count == 3
+    assert import.print_count == 4
     assert import.card_count == 4
+    assert import.set_count == 9
     assert import.skipped_count == 0
     assert Catalog.catalog_ready?()
 
-    assert {:ok, result} = Catalog.search_mtg_cards(%{"q" => "lightning bolt"})
+    assert {:ok, result} = Catalog.search_mtg_oracle_cards(%{"q" => "lightning bolt"})
 
-    assert Enum.take(Enum.map(result.entries, & &1.id), 2) == [
-             "00000000-0000-0000-0000-000000000152",
-             "00000000-0000-0000-0000-000000000146"
-           ]
+    assert [%{id: "10000000-0000-0000-0000-000000000001", name: "Lightning Bolt"}] =
+             result.entries
   end
 
   test "sync_mtg/1 skips when the bulk metadata matches the latest successful import" do
@@ -44,7 +50,10 @@ defmodule Grimoire.CatalogTest do
     catalog_import_fixture(%{
       download_uri: "https://data.scryfall.io/default-cards/default-cards.json",
       source_updated_at: source_updated_at,
-      size: 528_734_484
+      size: 528_734_484,
+      sets_source_uri: "http://127.0.0.1:#{bypass.port}/sets",
+      sets_updated_at: source_updated_at,
+      sets_digest: sets_digest!()
     })
 
     Bypass.expect_once(bypass, "GET", "/bulk-data", fn conn ->
@@ -70,6 +79,10 @@ defmodule Grimoire.CatalogTest do
       })
     end)
 
+    Bypass.expect_once(bypass, "GET", "/sets", fn conn ->
+      json(conn, 200, Jason.decode!(File.read!(sets_fixture_path())) |> then(&%{"data" => &1}))
+    end)
+
     assert {:ok, import} = Catalog.sync_mtg()
     assert import.status == "skipped"
   end
@@ -77,7 +90,12 @@ defmodule Grimoire.CatalogTest do
   test "sync_mtg/1 records a failed import when the source file is invalid" do
     invalid_path = temp_fixture_path!("not-json")
 
-    assert {:error, _reason} = Catalog.sync_mtg(from_file: invalid_path, force: true)
+    assert {:error, _reason} =
+             Catalog.sync_mtg(
+               from_file: invalid_path,
+               sets_from_file: sets_fixture_path(),
+               force: true
+             )
 
     failed_import =
       Repo.one!(
@@ -90,37 +108,44 @@ defmodule Grimoire.CatalogTest do
     assert failed_import.error_summary
   end
 
-  test "search_mtg_cards/1 matches face names and filters to a single printing" do
+  test "search_mtg_oracle_cards/1 matches face names and optional print filters" do
     synced_catalog_fixture()
 
     assert {:ok, result} =
-             Catalog.search_mtg_cards(%{
+             Catalog.search_mtg_oracle_cards(%{
                "q" => "insectile",
                "set_code" => "isd",
                "collector_number" => "51"
              })
 
-    assert [%{name: "Delver of Secrets // Insectile Aberration", set_code: "ISD"}] =
+    assert [
+             %{
+               id: "10000000-0000-0000-0000-000000000003",
+               name: "Delver of Secrets // Insectile Aberration"
+             }
+           ] =
              result.entries
   end
 
-  test "search_mtg_cards/1 returns fuzzy matches for near-miss spellings" do
+  test "search_mtg_oracle_cards/1 returns fuzzy matches for near-miss spellings" do
     synced_catalog_fixture()
 
-    assert {:ok, result} = Catalog.search_mtg_cards(%{"q" => "lighning bolt"})
+    assert {:ok, result} = Catalog.search_mtg_oracle_cards(%{"q" => "lighning bolt"})
 
     assert [%{name: "Lightning Bolt"} | _rest] = result.entries
   end
 
-  test "list_related_mtg_printings/1 returns sibling printings for the same oracle id" do
+  test "list_grouped_mtg_prints/1 returns standard-family and supplemental prints" do
     synced_catalog_fixture()
-    card = Catalog.get_mtg_card!("00000000-0000-0000-0000-000000000146")
+    oracle_card = Catalog.get_mtg_oracle_card!("10000000-0000-0000-0000-000000000001")
 
-    assert [%{id: "00000000-0000-0000-0000-000000000152"}] =
-             Catalog.list_related_mtg_printings(card)
+    assert %{
+             standard_family_prints: [%{id: "00000000-0000-0000-0000-000000000146"}],
+             other_prints: [%{id: "00000000-0000-0000-0000-000000000152"}]
+           } = Catalog.list_grouped_mtg_prints(oracle_card)
   end
 
-  test "sync_mtg/1 skips rows missing required fields instead of aborting" do
+  test "sync_mtg/1 skips malformed rows instead of aborting the import" do
     path =
       temp_fixture_path!(
         Jason.encode!([
@@ -129,6 +154,7 @@ defmodule Grimoire.CatalogTest do
             "oracle_id" => "10000000-0000-0000-0000-000000000001",
             "name" => "Lightning Bolt",
             "set" => "m11",
+            "set_type" => "core",
             "set_name" => "Magic 2011",
             "collector_number" => "146"
           },
@@ -136,15 +162,19 @@ defmodule Grimoire.CatalogTest do
             "id" => "00000000-0000-0000-0000-000000000147",
             "name" => "Broken Card",
             "set" => "m11",
+            "set_type" => "core",
             "set_name" => "Magic 2011",
             "collector_number" => "147"
           }
         ])
       )
 
-    assert {:ok, import} = Catalog.sync_mtg(from_file: path, force: true)
+    assert {:ok, import} =
+             Catalog.sync_mtg(from_file: path, sets_from_file: sets_fixture_path(), force: true)
 
     assert import.status == "completed"
+    assert import.oracle_count == 1
+    assert import.print_count == 1
     assert import.card_count == 1
     assert import.skipped_count == 1
     assert import.warning_summary =~ "missing oracle_id"
@@ -152,10 +182,15 @@ defmodule Grimoire.CatalogTest do
 
   test "sync_mtg/1 imports gzip-compressed snapshot files" do
     assert {:ok, import} =
-             Catalog.sync_mtg(from_file: default_cards_fixture_gzip_path(), force: true)
+             Catalog.sync_mtg(
+               from_file: default_cards_fixture_gzip_path(),
+               sets_from_file: sets_fixture_path(),
+               force: true
+             )
 
     assert import.status == "completed"
-    assert import.card_count == 4
+    assert import.oracle_count == 3
+    assert import.print_count == 4
   end
 
   test "bootstrap_mtg/1 imports the committed development seed and no-ops when already ready" do
@@ -164,14 +199,270 @@ defmodule Grimoire.CatalogTest do
 
       assert import.status == "completed"
       assert import.source_kind == "seed"
-      assert import.card_count == 4
+      assert import.oracle_count == 3
+      assert import.print_count == 4
       assert {:ok, :noop} = Catalog.bootstrap_mtg()
     end)
+  end
+
+  test "bootstrap_mtg/1 refreshes stale committed seed imports when the seed metadata changes" do
+    with_seed_fixture(fn ->
+      stale_time = parse_datetime!("2026-03-25T00:00:00Z")
+
+      stale_import =
+        catalog_import_fixture(%{
+          source_kind: "seed",
+          download_uri: "file:///stale-seed.json.gz",
+          source_updated_at: stale_time,
+          size: 123,
+          oracle_count: 1,
+          print_count: 1,
+          card_count: 1,
+          set_count: 1,
+          sets_source_uri: "file:///stale-sets.json",
+          sets_updated_at: stale_time,
+          sets_digest: "stale-digest"
+        })
+
+      assert {:ok, import} = Catalog.bootstrap_mtg()
+
+      assert import.id != stale_import.id
+      assert import.status == "completed"
+      assert import.source_kind == "seed"
+      assert import.oracle_count == 3
+      assert import.print_count == 4
+    end)
+  end
+
+  test "snapshot selection includes all prints for Oracle cards that appear in a Standard-family set" do
+    oracle_id = "d98b4250-3492-4864-9c4c-42db09b3ccd4"
+
+    cards =
+      [
+        build_print(
+          "10000000-0000-0000-0000-000000000001",
+          oracle_id,
+          "Cascading Cataracts",
+          "akh",
+          "expansion"
+        )
+        |> Map.put("released_at", "2017-04-28"),
+        build_print(
+          "10000000-0000-0000-0000-000000000002",
+          oracle_id,
+          "Cascading Cataracts",
+          "plist",
+          "promo"
+        ),
+        build_print(
+          "10000000-0000-0000-0000-000000000003",
+          oracle_id,
+          "Cascading Cataracts",
+          "2xm",
+          "masters"
+        ),
+        build_print(
+          "10000000-0000-0000-0000-000000000004",
+          oracle_id,
+          "Cascading Cataracts",
+          "sld",
+          "box"
+        ),
+        build_print(
+          "10000000-0000-0000-0000-000000000005",
+          oracle_id,
+          "Cascading Cataracts",
+          "plst",
+          "memorabilia"
+        ),
+        build_print(
+          "10000000-0000-0000-0000-000000000006",
+          oracle_id,
+          "Cascading Cataracts",
+          "mb2",
+          "masters"
+        ),
+        build_print(
+          "10000000-0000-0000-0000-000000000007",
+          oracle_id,
+          "Cascading Cataracts",
+          "brr",
+          "bonus"
+        ),
+        build_print(
+          "10000000-0000-0000-0000-000000000008",
+          oracle_id,
+          "Cascading Cataracts",
+          "who",
+          "commander"
+        ),
+        build_print(
+          "10000000-0000-0000-0000-000000000009",
+          oracle_id,
+          "Cascading Cataracts",
+          "pakh",
+          "promo"
+        )
+        |> Map.put("released_at", "2017-04-28"),
+        build_print(
+          "10000000-0000-0000-0000-000000000010",
+          oracle_id,
+          "Cascading Cataracts",
+          "eos",
+          "masterpiece"
+        )
+        |> Map.put("released_at", "2025-08-01"),
+        build_print(
+          "20000000-0000-0000-0000-000000000001",
+          "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "Supplement Only",
+          "cmm",
+          "commander"
+        )
+      ]
+
+    path = temp_fixture_path!(Jason.encode!(cards))
+
+    sets_path =
+      temp_fixture_path!(
+        Jason.encode!([
+          %{
+            "id" => "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
+            "code" => "akh",
+            "name" => "Amonkhet",
+            "set_type" => "expansion",
+            "released_at" => "2017-04-28",
+            "parent_set_code" => nil,
+            "icon_svg_uri" => "https://svgs.scryfall.io/sets/akh.svg",
+            "search_uri" => "https://api.scryfall.com/cards/search?q=e%3Aakh",
+            "card_count" => 287,
+            "digital" => false
+          },
+          %{
+            "id" => "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2",
+            "code" => "pakh",
+            "name" => "Amonkhet Promos",
+            "set_type" => "promo",
+            "released_at" => "2017-04-28",
+            "parent_set_code" => "akh",
+            "icon_svg_uri" => "https://svgs.scryfall.io/sets/pakh.svg",
+            "search_uri" => "https://api.scryfall.com/cards/search?q=e%3Apakh",
+            "card_count" => 53,
+            "digital" => false
+          },
+          %{
+            "id" => "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3",
+            "code" => "eoe",
+            "name" => "Edge of Eternities",
+            "set_type" => "expansion",
+            "released_at" => "2025-08-01",
+            "parent_set_code" => nil,
+            "icon_svg_uri" => "https://svgs.scryfall.io/sets/eoe.svg",
+            "search_uri" => "https://api.scryfall.com/cards/search?q=e%3Aeoe",
+            "card_count" => 271,
+            "digital" => false
+          },
+          %{
+            "id" => "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4",
+            "code" => "eos",
+            "name" => "Edge of Eternities: Stellar Sights",
+            "set_type" => "masterpiece",
+            "released_at" => "2025-08-01",
+            "parent_set_code" => "eoe",
+            "icon_svg_uri" => "https://svgs.scryfall.io/sets/eos.svg",
+            "search_uri" => "https://api.scryfall.com/cards/search?q=e%3Aeos",
+            "card_count" => 180,
+            "digital" => false
+          }
+        ])
+      )
+
+    assert {:ok, import} =
+             Catalog.sync_mtg(from_file: path, sets_from_file: sets_path, force: true)
+
+    assert import.oracle_count == 1
+    assert import.print_count == 10
+    assert import.standard_family_print_count == 3
+
+    assert {:ok, oracle_card} = Catalog.fetch_mtg_oracle_card(oracle_id)
+    assert oracle_card.featured_print_id == "10000000-0000-0000-0000-000000000010"
+
+    assert 10 ==
+             oracle_card
+             |> Catalog.list_mtg_oracle_card_prints()
+             |> length()
+  end
+
+  test "concept search returns one Oracle card concept for multiple exact-name prints" do
+    castle_oracle = "f3179c3c-7e53-44d2-b579-b9e677efe9d9"
+
+    cards =
+      [
+        build_print(
+          "30000000-0000-0000-0000-000000000001",
+          castle_oracle,
+          "Castle",
+          "m11",
+          "core"
+        ),
+        build_print(
+          "30000000-0000-0000-0000-000000000002",
+          castle_oracle,
+          "Castle",
+          "sld",
+          "promo"
+        ),
+        build_print(
+          "30000000-0000-0000-0000-000000000003",
+          "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+          "Castle Vantress",
+          "dmu",
+          "expansion"
+        )
+      ]
+
+    path = temp_fixture_path!(Jason.encode!(cards))
+
+    assert {:ok, _import} =
+             Catalog.sync_mtg(from_file: path, sets_from_file: sets_fixture_path(), force: true)
+
+    assert {:ok, result} = Catalog.search_mtg_oracle_cards(%{"q" => "castle"})
+
+    castle_results = Enum.filter(result.entries, &(&1.name == "Castle"))
+
+    assert length(castle_results) == 1
+    assert hd(castle_results).print_count == 2
+  end
+
+  defp build_print(id, oracle_id, name, set_code, set_type) do
+    %{
+      "id" => id,
+      "oracle_id" => oracle_id,
+      "name" => name,
+      "set" => set_code,
+      "set_type" => set_type,
+      "set_name" => String.upcase(set_code),
+      "collector_number" => "1",
+      "released_at" => "2020-01-01",
+      "layout" => "normal",
+      "rarity" => "rare",
+      "scryfall_uri" => "https://scryfall.com/card/#{set_code}/1/#{URI.encode(name)}",
+      "image_uris" => %{"normal" => "https://cards.scryfall.io/normal/front/#{id}.jpg"}
+    }
   end
 
   defp parse_datetime!(value) do
     {:ok, datetime, _offset} = DateTime.from_iso8601(value)
     DateTime.truncate(datetime, :second)
+  end
+
+  defp sets_digest! do
+    sets_fixture_path()
+    |> File.read!()
+    |> Jason.decode!()
+    |> Jason.encode_to_iodata!()
+    |> then(&:crypto.hash(:sha256, &1))
+    |> Base.encode16(case: :lower)
   end
 
   defp temp_fixture_path!(contents) do

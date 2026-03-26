@@ -1,5 +1,5 @@
 defmodule GrimoireWeb.UserLive.SettingsTest do
-  use GrimoireWeb.ConnCase, async: true
+  use GrimoireWeb.ConnCase, async: false
 
   alias Grimoire.Accounts
   alias Grimoire.Accounts.Scope

@@ -36,7 +36,7 @@ defmodule GrimoireWeb.CatalogControllerTest do
       assert %{"errors" => %{"required_scopes" => ["catalog:read"]}} = json_response(conn, 403)
     end
 
-    test "renders paginated local search results", %{conn: conn} do
+    test "renders paginated Oracle-card search results", %{conn: conn} do
       synced_catalog_fixture()
 
       conn = get(conn, ~p"/api/v1/catalog/mtg/cards?q=lightning bolt")
@@ -47,18 +47,19 @@ defmodule GrimoireWeb.CatalogControllerTest do
                "meta" => %{"page" => 1, "total_entries" => total_entries}
              } = body
 
-      assert total_entries >= 2
+      assert total_entries >= 1
       assert first["name"] == "Lightning Bolt"
-      assert first["set_code"] == "JMP"
+      assert first["print_count"] == 2
+      assert first["standard_family_print_count"] == 1
     end
 
-    test "filters by set code and collector number", %{conn: conn} do
+    test "filters by set code and collector number at the print level", %{conn: conn} do
       synced_catalog_fixture()
 
       conn =
         get(conn, ~p"/api/v1/catalog/mtg/cards?q=lightning&set_code=m11&collector_number=146")
 
-      assert %{"data" => [%{"set_code" => "M11", "collector_number" => "146"}]} =
+      assert %{"data" => [%{"name" => "Lightning Bolt", "print_count" => 2}]} =
                json_response(conn, 200)
     end
 
@@ -79,18 +80,55 @@ defmodule GrimoireWeb.CatalogControllerTest do
   end
 
   describe "show" do
-    test "renders a single catalog printing and related printings", %{conn: conn} do
+    test "renders a single Oracle card", %{conn: conn} do
       synced_catalog_fixture()
 
-      conn = get(conn, ~p"/api/v1/catalog/mtg/cards/00000000-0000-0000-0000-000000000146")
+      conn = get(conn, ~p"/api/v1/catalog/mtg/cards/10000000-0000-0000-0000-000000000001")
+
+      assert %{
+               "data" => %{
+                 "id" => "10000000-0000-0000-0000-000000000001",
+                 "name" => "Lightning Bolt",
+                 "print_count" => 2
+               }
+             } = json_response(conn, 200)
+    end
+  end
+
+  describe "prints" do
+    test "renders grouped printings for an Oracle card", %{conn: conn} do
+      synced_catalog_fixture()
+
+      conn =
+        get(conn, ~p"/api/v1/catalog/mtg/cards/10000000-0000-0000-0000-000000000001/prints")
+
+      assert %{
+               "data" => %{
+                 "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
+                 "standard_family_prints" => [
+                   %{
+                     "id" => "00000000-0000-0000-0000-000000000146",
+                     "icon_svg_uri" => "https://svgs.scryfall.io/sets/m11.svg",
+                     "is_standard_family_print" => true
+                   }
+                 ],
+                 "other_prints" => [%{"id" => "00000000-0000-0000-0000-000000000152"}]
+               }
+             } = json_response(conn, 200)
+    end
+  end
+
+  describe "print_show" do
+    test "renders a single print", %{conn: conn} do
+      synced_catalog_fixture()
+
+      conn = get(conn, ~p"/api/v1/catalog/mtg/prints/00000000-0000-0000-0000-000000000146")
 
       assert %{
                "data" => %{
                  "id" => "00000000-0000-0000-0000-000000000146",
-                 "name" => "Lightning Bolt",
-                 "related_printings" => [
-                   %{"id" => "00000000-0000-0000-0000-000000000152", "set_code" => "JMP"}
-                 ]
+                 "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
+                 "set_code" => "M11"
                }
              } = json_response(conn, 200)
     end

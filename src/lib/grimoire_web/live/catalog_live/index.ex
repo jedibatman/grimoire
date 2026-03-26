@@ -17,7 +17,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
         <.header>
           MTG Catalog
           <:subtitle>
-            Search the local Scryfall-backed print catalog before adding Magic cards to your collection.
+            Search the local Scryfall-backed Oracle-card catalog before choosing a print for your collection.
           </:subtitle>
           <:actions>
             <.button navigate={~p"/cards"}>
@@ -97,7 +97,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
           <div class="space-y-2">
             <h2 class="text-lg font-semibold">Search by card name or face name</h2>
             <p class="text-sm text-base-content/70">
-              Results update as you type and are ranked with exact, prefix, and fuzzy matches first.
+              Results update as you type and return one Oracle-card concept at a time, with fuzzy matching and print counts.
             </p>
           </div>
         </section>
@@ -110,13 +110,13 @@ defmodule GrimoireWeb.CatalogLive.Index do
             <div>
               <h2 class="text-lg font-semibold">Search results</h2>
               <p class="text-sm text-base-content/70">
-                {@result.total_entries} matching printings
+                {@result.total_entries} matching Oracle cards
               </p>
             </div>
           </div>
 
           <div :if={Enum.empty?(@result.entries)} class="px-6 py-8 text-sm text-base-content/70">
-            No printings matched that search. Adjust the name or print filters, or fall back to manual entry.
+            No Oracle cards matched that search. Adjust the name or print filters, or fall back to manual entry.
           </div>
 
           <.table
@@ -134,16 +134,17 @@ defmodule GrimoireWeb.CatalogLive.Index do
                 </p>
               </div>
             </:col>
-            <:col :let={{_row_id, card}} label="Printing">
+            <:col :let={{_row_id, card}} label="Prints">
               <div>
-                <p>{card.set_name}</p>
-                <p class="text-xs text-base-content/60">{card.set_code} • #{card.collector_number}</p>
+                <p>{card.print_count} total printings</p>
+                <p class="text-xs text-base-content/60">
+                  {card.standard_family_print_count} Standard-family printings
+                </p>
               </div>
             </:col>
-            <:col :let={{_row_id, card}} label="Released">
-              {format_release_date(card.released_at)}
+            <:col :let={{_row_id, card}} label="Featured print">
+              <code class="text-xs">{card.featured_print_id || "—"}</code>
             </:col>
-            <:col :let={{_row_id, card}} label="Rarity">{format_label(card.rarity)}</:col>
             <:action :let={{_row_id, card}}>
               <.link navigate={detail_path(card, @query_state)}>View</.link>
             </:action>
@@ -201,7 +202,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
           @empty_result
 
         true ->
-          case Catalog.search_mtg_cards(query_state) do
+          case Catalog.search_mtg_oracle_cards(query_state) do
             {:ok, result} -> result
             {:error, :catalog_not_synced} -> @empty_result
           end
@@ -314,15 +315,4 @@ defmodule GrimoireWeb.CatalogLive.Index do
   end
 
   defp normalize_page(_value), do: 1
-
-  defp format_release_date(nil), do: "—"
-  defp format_release_date(%Date{} = released_at), do: Calendar.strftime(released_at, "%Y-%m-%d")
-
-  defp format_label(nil), do: "—"
-
-  defp format_label(value) when is_binary(value) do
-    value
-    |> String.replace("_", " ")
-    |> String.capitalize()
-  end
 end

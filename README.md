@@ -57,15 +57,18 @@ Initial scopes:
 
 The collection layer now sits on top of a local MTG catalog:
 
-- `CatalogCard`
-  - canonical MTG printing row keyed by the Scryfall card UUID
-  - stores normalized search fields plus the full Scryfall card payload
+- `OracleCard`
+  - canonical MTG card concept keyed by the Scryfall `oracle_id`
+  - stores concept-level search fields, counts, and a featured print payload chosen from the newest Standard-family member
+- `Print`
+  - canonical MTG printing row keyed by the Scryfall print UUID
+  - stores printing-specific identity, set metadata, and the full Scryfall print payload
 - `CatalogImport`
   - tracks local Scryfall bulk-data imports and no-op syncs
   - records whether the source was the committed development seed or a full snapshot import
-  - records skipped-row counts and warning summaries for partial imports
+  - records Oracle-card counts, print counts, skipped-row counts, and warning summaries for partial imports
 - `Card`
-  - `catalog_card_id`
+  - `catalog_print_id`
   - `game`
   - `name`
   - `set_code`
@@ -74,7 +77,7 @@ The collection layer now sits on top of a local MTG catalog:
   - `condition`
   - `notes`
 
-For MTG, new collection entries are expected to reference a local catalog printing through `catalog_card_id`. The catalog-backed flow derives `name`, `set_code`, and `collector_number` from that printing. Manual entries remain available for non-MTG and fallback records.
+For MTG, new collection entries are expected to reference a local catalog print through `catalog_print_id`. The catalog-backed flow derives `name`, `set_code`, and `collector_number` from that print. Manual entries remain available for non-MTG and fallback records.
 
 ## MTG catalog and Scryfall sync
 
@@ -82,10 +85,13 @@ Grimoire uses Scryfall's bulk data as the canonical MTG metadata source.
 
 - End-user MTG search and detail views read from the local Postgres catalog, not from live per-request Scryfall search traffic.
 - The first implementation imports Scryfall's `default_cards` dataset only.
-- Local development starts from a committed MTG seed under `src/priv/catalog/mtg`.
-- That committed seed is the full set of printings from Scryfall `core` and `expansion` sets, so local MTG search/detail works immediately without a live sync.
+- Local development starts from committed MTG seeds under `src/priv/catalog/mtg`, including both card-print data and the full Scryfall `/sets` payload.
+- The committed card seed now includes all Oracle cards that appear in a parent-aware Standard release family, plus all local printings for those Oracle cards across every set type in `default_cards`.
+- Standard release families are rooted in `core` and `expansion` sets, then extended through `parent_set_code` links so child products like `EOS` stay attached to their parent release family for grouping and featured-print selection.
+- The current committed baseline is `30,592` Oracle cards, `99,901` prints, and `1,029` imported sets derived from the pinned March 26, 2026 snapshot.
 - Full snapshot refreshes use the same `default_cards` dataset, but keep the downloaded file outside git in a host cache shared by native and Docker workflows.
-- The full Scryfall card payload is stored as JSONB so the app keeps print-level detail without over-normalizing the first slice.
+- The full `/sets` payload is cached alongside `default_cards`, and the committed `sets_seed.json` keeps bootstrap offline.
+- The full Scryfall print payload is stored as JSONB so the app keeps print-level detail without over-normalizing the first slice.
 - Bulk metadata and downloads use `Req` with an explicit `User-Agent` and `Accept` header.
 
 Planning size reference from Scryfall's bulk metadata on March 26, 2026:
@@ -108,7 +114,7 @@ mix catalog.seed.refresh mtg
 mix catalog.seed.refresh mtg --from-file /path/to/default-cards.json[.gz]
 ```
 
-Use `mix catalog.bootstrap mtg` for the committed development seed and `mix catalog.sync mtg` for the full snapshot path. Downloaded full snapshot files are cached outside git under `~/.cache/grimoire/catalog` by default. Override that with `GRIMOIRE_CATALOG_CACHE_DIR` if needed.
+Use `mix catalog.bootstrap mtg` for the committed development seed and `mix catalog.sync mtg` for the full snapshot path. Bootstrap reimports the committed seed automatically when the checked-in card or set seed metadata changes. Downloaded full snapshot files are cached outside git under `~/.cache/grimoire/catalog` by default. Override that with `GRIMOIRE_CATALOG_CACHE_DIR` if needed.
 
 The app now auto-bootstraps the committed development seed in the default local workflows, so MTG lookup/search/detail work immediately after local setup unless you explicitly clear the database and skip bootstrap.
 
@@ -122,6 +128,8 @@ Current endpoints:
 - `GET /api/openapi`
 - `GET /api/v1/catalog/mtg/cards`
 - `GET /api/v1/catalog/mtg/cards/:id`
+- `GET /api/v1/catalog/mtg/cards/:id/prints`
+- `GET /api/v1/catalog/mtg/prints/:id`
 - `POST /api/v1/admin/catalog/mtg/import`
 - `GET /api/v1/cards`
 - `POST /api/v1/cards`
@@ -141,7 +149,7 @@ Current OIDC/OAuth surface:
 
 Interactive API docs are served at `/api/docs`.
 
-The MTG catalog search uses local name/face-name matching with progressive browser updates and token-aware fuzzy matching for typo recovery.
+The MTG catalog search uses local Oracle-card name/face-name matching with progressive browser updates and token-aware fuzzy matching for typo recovery. Print selection happens on the Oracle-card detail page.
 
 ## Running locally
 

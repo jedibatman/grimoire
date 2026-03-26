@@ -18,8 +18,8 @@ defmodule GrimoireWeb.CardLive.Show do
               <.icon name="hero-arrow-left" />
             </.button>
             <.button
-              :if={@card.catalog_card_id}
-              navigate={~p"/catalog/mtg/cards/#{@card.catalog_card_id}"}
+              :if={catalog_detail_id(@card)}
+              navigate={~p"/catalog/mtg/cards/#{catalog_detail_id(@card)}"}
             >
               <.icon name="hero-sparkles" /> Catalog details
             </.button>
@@ -38,8 +38,8 @@ defmodule GrimoireWeb.CardLive.Show do
             <:card title="Quantity">{@card.quantity}</:card>
             <:card title="Condition">{format_enum(@card.condition)}</:card>
             <:card title="Notes">{@card.notes || "—"}</:card>
-            <:card :if={@card.catalog_card_id} title="Catalog ID">
-              <code>{@card.catalog_card_id}</code>
+            <:card :if={@card.catalog_print_id} title="Catalog print ID">
+              <code>{@card.catalog_print_id}</code>
             </:card>
             <:card title="Record ID"><code>{@card.id}</code></:card>
           </.list>
@@ -91,6 +91,9 @@ defmodule GrimoireWeb.CardLive.Show do
     |> String.capitalize()
   end
 
-  defp source_label(%{catalog_card_id: nil}), do: "Manual"
+  defp source_label(%{catalog_print_id: nil}), do: "Manual"
   defp source_label(_card), do: "Catalog-backed"
+
+  defp catalog_detail_id(%{catalog_print: %{oracle_card_id: oracle_card_id}}), do: oracle_card_id
+  defp catalog_detail_id(_card), do: nil
 end

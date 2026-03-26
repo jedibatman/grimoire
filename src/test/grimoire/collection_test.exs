@@ -29,9 +29,9 @@ defmodule Grimoire.CollectionTest do
       assert_raise Ecto.NoResultsError, fn -> Collection.get_card!(other_scope, card.id) end
     end
 
-    test "create_card/2 with catalog-backed MTG data derives the printing identity" do
-      catalog_card =
-        catalog_card_fixture(%{
+    test "create_card/2 with catalog-backed MTG data derives the print identity" do
+      catalog_print =
+        catalog_print_fixture(%{
           name: "Lightning Bolt",
           set_code: "M11",
           set_name: "Magic 2011",
@@ -39,7 +39,7 @@ defmodule Grimoire.CollectionTest do
         })
 
       valid_attrs = %{
-        catalog_card_id: catalog_card.id,
+        catalog_print_id: catalog_print.id,
         game: "pokemon",
         name: "ignored name",
         set_code: "ignored",
@@ -52,7 +52,7 @@ defmodule Grimoire.CollectionTest do
       scope = user_scope_fixture()
 
       assert {:ok, %Card{} = card} = Collection.create_card(scope, valid_attrs)
-      assert card.catalog_card_id == catalog_card.id
+      assert card.catalog_print_id == catalog_print.id
       assert card.name == "Lightning Bolt"
       assert card.game == :mtg
       assert card.set_code == "M11"
@@ -74,7 +74,7 @@ defmodule Grimoire.CollectionTest do
                  condition: "near_mint"
                })
 
-      assert "must reference a catalog card for Magic entries" in errors_on(changeset).catalog_card_id
+      assert "must reference a catalog print for Magic entries" in errors_on(changeset).catalog_print_id
     end
 
     test "create_card/2 with manual non-MTG data creates a card" do
@@ -91,7 +91,7 @@ defmodule Grimoire.CollectionTest do
                  notes: "binder"
                })
 
-      assert is_nil(card.catalog_card_id)
+      assert is_nil(card.catalog_print_id)
       assert card.game == :pokemon
       assert card.name == "Pikachu"
       assert card.set_code == "SVP"
@@ -169,7 +169,7 @@ defmodule Grimoire.CollectionTest do
                  condition: "mint"
                })
 
-      assert "must reference a catalog card for Magic entries" in errors_on(changeset).catalog_card_id
+      assert "must reference a catalog print for Magic entries" in errors_on(changeset).catalog_print_id
     end
 
     test "delete_card/2 deletes the card" do
