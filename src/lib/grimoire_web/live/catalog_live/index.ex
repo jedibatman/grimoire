@@ -6,6 +6,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
   use GrimoireWeb, :live_view
 
   alias Grimoire.Catalog
+  alias Grimoire.Catalog.CardPresentation
 
   @empty_result %{
     entries: [],
@@ -31,17 +32,17 @@ defmodule GrimoireWeb.CatalogLive.Index do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-6xl space-y-6">
+      <div class="mx-auto max-w-6xl space-y-5">
         <section class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div class="max-w-3xl space-y-2">
             <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
               MTG catalog
             </p>
-            <h1 class="font-serif text-4xl font-semibold tracking-tight text-base-content sm:text-5xl">
+            <h1 class="font-serif text-4xl font-semibold tracking-tight text-base-content sm:text-[3.35rem]">
               Find the card, then choose the print.
             </h1>
-            <p class="text-sm leading-7 text-base-content/70 sm:text-base">
-              Search or browse the local Oracle-card catalog, then pick the exact printing you want to add.
+            <p class="max-w-2xl text-sm leading-7 text-base-content/68 sm:text-base">
+              Browse first, search when needed, then choose the exact printing you want to add.
             </p>
           </div>
 
@@ -52,344 +53,353 @@ defmodule GrimoireWeb.CatalogLive.Index do
           </div>
         </section>
 
-        <section class="rounded-[1.75rem] border border-base-300 bg-base-100/95 p-4 shadow-sm">
-          <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <.form
-              for={@search_form}
-              id="catalog-search-form"
-              class="flex-1"
-              phx-change="change_query"
-              phx-submit="submit_query"
-            >
-              <div class="relative">
-                <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-base-content/45">
-                  <.icon name="hero-magnifying-glass-mini" class="size-5" />
-                </span>
-                <.input
-                  field={@search_form[:q]}
-                  type="text"
-                  placeholder="Search cards or press Enter to browse everything"
-                  autocomplete="off"
-                  phx-debounce="250"
-                  class="w-full rounded-full border-base-300 bg-base-200 pl-12 pr-4"
-                />
-              </div>
-            </.form>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                phx-click="toggle_filters"
-                class="btn btn-outline rounded-full"
-                aria-expanded={to_string(@filters_open?)}
-                aria-controls="catalog-filter-panel"
+        <section class="rounded-2xl border border-base-300 bg-base-100/92 p-4 shadow-sm">
+          <div class="relative">
+            <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center">
+              <.form
+                for={@search_form}
+                id="catalog-search-form"
+                class="min-w-0"
+                phx-change="change_query"
+                phx-submit="submit_query"
               >
-                <.icon name="hero-funnel-mini" class="size-4" /> Filters
-                <span :if={active_filter_count(@query_state) > 0} class="badge badge-primary badge-sm">
-                  {active_filter_count(@query_state)}
-                </span>
-              </button>
+                <div class="relative">
+                  <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-base-content/45">
+                    <.icon name="hero-magnifying-glass-mini" class="size-5" />
+                  </span>
+                  <.input
+                    field={@search_form[:q]}
+                    type="text"
+                    placeholder="Search cards, leave blank to browse, or use * for everything"
+                    autocomplete="off"
+                    phx-debounce="250"
+                    class="h-13 w-full rounded-xl border-base-300 bg-base-200 pl-12 pr-4 text-base"
+                  />
+                </div>
+              </.form>
 
-              <.button navigate={manual_add_path()} class="rounded-full">
+              <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+                <button
+                  type="button"
+                  phx-click="toggle_filters"
+                  class="btn btn-outline rounded-xl"
+                  aria-expanded={to_string(@filters_open?)}
+                  aria-controls="catalog-filter-panel"
+                >
+                  <.icon name="hero-funnel-mini" class="size-4" /> Filters
+                  <span
+                    :if={active_filter_count(@query_state) > 0}
+                    class="badge badge-primary badge-sm rounded-lg"
+                  >
+                    {active_filter_count(@query_state)}
+                  </span>
+                </button>
+              </div>
+
+              <.button navigate={manual_add_path()} class="rounded-xl lg:justify-self-end">
                 Manual add
               </.button>
             </div>
-          </div>
 
-          <div :if={active_filter_count(@query_state) > 0} class="mt-4 flex flex-wrap gap-2">
-            <.filter_chip
-              :for={chip <- active_filter_chips(@query_state, @filter_options)}
-              label={chip.label}
-              type={chip.type}
-              value={chip.value}
-            />
-          </div>
-
-          <section
-            :if={@filters_open?}
-            id="catalog-filter-panel"
-            class="mt-4 grid gap-4 rounded-[1.5rem] border border-base-300 bg-base-200/60 p-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
-          >
-            <div class="grid gap-4 lg:grid-cols-2">
-              <div class="space-y-3 rounded-[1.25rem] border border-base-300 bg-base-100 p-4">
-                <div class="space-y-1">
-                  <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
-                    Sets
-                  </h2>
-                  <p class="text-xs text-base-content/60">
-                    Match Oracle cards that have at least one local print from these sets.
-                  </p>
-                </div>
-
-                <.form
-                  for={%{}}
-                  id="catalog-set-option-search"
-                  phx-change="filter_option_search"
-                >
-                  <.input
-                    name="options[set_filter_search]"
-                    value={@set_filter_search}
-                    type="text"
-                    placeholder="Search sets"
-                    autocomplete="off"
-                    phx-debounce="150"
-                  />
-                </.form>
-
-                <.form
-                  for={%{}}
-                  id="catalog-set-filters"
-                  phx-change="update_filters"
-                  class="space-y-2"
-                >
-                  <input
-                    :for={rarity <- @query_state.rarities}
-                    type="hidden"
-                    name="filters[rarities][]"
-                    value={rarity}
-                  />
-                  <input
-                    :for={color <- @query_state.colors}
-                    type="hidden"
-                    name="filters[colors][]"
-                    value={color}
-                  />
-                  <input
-                    :for={type <- @query_state.types}
-                    type="hidden"
-                    name="filters[types][]"
-                    value={type}
-                  />
-
-                  <div class="max-h-72 space-y-2 overflow-y-auto pr-1">
-                    <label
-                      :for={set <- filtered_set_options(@filter_options.sets, @set_filter_search)}
-                      class="flex cursor-pointer items-center gap-3 rounded-2xl border border-transparent px-3 py-2 transition hover:border-base-300 hover:bg-base-200/70"
-                    >
-                      <input
-                        type="checkbox"
-                        class="checkbox checkbox-sm"
-                        name="filters[sets][]"
-                        value={set.code}
-                        checked={set.code in @query_state.sets}
-                      />
-                      <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-white shadow-sm ring-1 ring-black/5">
-                        <img :if={set.icon_svg_uri} src={set.icon_svg_uri} alt="" class="h-5 w-5" />
-                        <span
-                          :if={!set.icon_svg_uri}
-                          class="text-[0.65rem] font-semibold text-slate-500"
-                        >
-                          {set.code}
-                        </span>
-                      </span>
-                      <span class="min-w-0 flex-1">
-                        <span class="block truncate text-sm font-medium">{set.name}</span>
-                        <span class="block text-xs uppercase tracking-[0.2em] text-base-content/50">
-                          {set.code}
-                        </span>
-                      </span>
-                    </label>
-                  </div>
-                </.form>
-              </div>
-
-              <div class="space-y-3 rounded-[1.25rem] border border-base-300 bg-base-100 p-4">
-                <div class="space-y-1">
-                  <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
-                    Card type
-                  </h2>
-                  <p class="text-xs text-base-content/60">
-                    Match the Oracle card concept by its top-level type.
-                  </p>
-                </div>
-
-                <.form
-                  for={%{}}
-                  id="catalog-type-option-search"
-                  phx-change="filter_option_search"
-                >
-                  <.input
-                    name="options[type_filter_search]"
-                    value={@type_filter_search}
-                    type="text"
-                    placeholder="Search card types"
-                    autocomplete="off"
-                    phx-debounce="150"
-                  />
-                </.form>
-
-                <.form
-                  for={%{}}
-                  id="catalog-type-filters"
-                  phx-change="update_filters"
-                  class="space-y-2"
-                >
-                  <input
-                    :for={set <- @query_state.sets}
-                    type="hidden"
-                    name="filters[sets][]"
-                    value={set}
-                  />
-                  <input
-                    :for={rarity <- @query_state.rarities}
-                    type="hidden"
-                    name="filters[rarities][]"
-                    value={rarity}
-                  />
-                  <input
-                    :for={color <- @query_state.colors}
-                    type="hidden"
-                    name="filters[colors][]"
-                    value={color}
-                  />
-
-                  <div class="max-h-72 space-y-2 overflow-y-auto pr-1">
-                    <label
-                      :for={type <- filtered_type_options(@filter_options.types, @type_filter_search)}
-                      class="flex cursor-pointer items-center gap-3 rounded-2xl border border-transparent px-3 py-2 transition hover:border-base-300 hover:bg-base-200/70"
-                    >
-                      <input
-                        type="checkbox"
-                        class="checkbox checkbox-sm"
-                        name="filters[types][]"
-                        value={type}
-                        checked={String.downcase(type) in @query_state.types}
-                      />
-                      <span class="rounded-full border border-base-300 bg-base-200 px-3 py-1 text-sm font-medium">
-                        {type}
-                      </span>
-                    </label>
-                  </div>
-                </.form>
-              </div>
+            <div :if={active_filter_count(@query_state) > 0} class="mt-3 flex flex-wrap gap-2">
+              <.filter_chip
+                :for={chip <- active_filter_chips(@query_state, @filter_options)}
+                label={chip.label}
+                type={chip.type}
+                value={chip.value}
+              />
             </div>
 
-            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
-              <div class="space-y-3 rounded-[1.25rem] border border-base-300 bg-base-100 p-4">
-                <div class="space-y-1">
-                  <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
-                    Rarity
-                  </h2>
-                  <p class="text-xs text-base-content/60">
-                    Match Oracle cards when one of their prints uses these rarities.
-                  </p>
+            <section
+              :if={@filters_open?}
+              id="catalog-filter-panel"
+              phx-window-keydown="close_filters"
+              phx-key="escape"
+              class="catalog-filter-popover absolute inset-x-0 top-full z-30 mt-3 grid gap-4 rounded-2xl border border-base-300 bg-base-100/96 p-4 shadow-2xl backdrop-blur-xl xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
+            >
+              <div class="grid gap-4 lg:grid-cols-2">
+                <div class="space-y-3 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                  <div class="space-y-1">
+                    <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                      Sets
+                    </h2>
+                    <p class="text-xs text-base-content/60">
+                      Match Oracle cards that have at least one local print from these sets.
+                    </p>
+                  </div>
+
+                  <.form
+                    for={%{}}
+                    id="catalog-set-option-search"
+                    phx-change="filter_option_search"
+                  >
+                    <.input
+                      name="options[set_filter_search]"
+                      value={@set_filter_search}
+                      type="text"
+                      placeholder="Search sets"
+                      autocomplete="off"
+                      phx-debounce="150"
+                    />
+                  </.form>
+
+                  <.form
+                    for={%{}}
+                    id="catalog-set-filters"
+                    phx-change="update_filters"
+                    class="space-y-2"
+                  >
+                    <input
+                      :for={rarity <- @query_state.rarities}
+                      type="hidden"
+                      name="filters[rarities][]"
+                      value={rarity}
+                    />
+                    <input
+                      :for={color <- @query_state.colors}
+                      type="hidden"
+                      name="filters[colors][]"
+                      value={color}
+                    />
+                    <input
+                      :for={type <- @query_state.types}
+                      type="hidden"
+                      name="filters[types][]"
+                      value={type}
+                    />
+
+                    <div class="max-h-60 space-y-2 overflow-y-auto pr-1">
+                      <label
+                        :for={set <- filtered_set_options(@filter_options.sets, @set_filter_search)}
+                        class="flex cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-2 transition hover:border-base-300 hover:bg-base-200/70"
+                      >
+                        <input
+                          type="checkbox"
+                          class="checkbox checkbox-sm"
+                          name="filters[sets][]"
+                          value={set.code}
+                          checked={set.code in @query_state.sets}
+                          aria-label={"#{set.name} #{String.upcase(set.code)}"}
+                        />
+                        <GrimoireWeb.CatalogComponents.set_badge
+                          icon_svg_uri={set.icon_svg_uri}
+                          set_code={set.code}
+                          size="sm"
+                        />
+                        <span class="min-w-0 flex-1">
+                          <span class="block truncate text-sm font-medium">{set.name}</span>
+                          <span class="block text-xs uppercase tracking-[0.2em] text-base-content/50">
+                            {set.code}
+                          </span>
+                        </span>
+                      </label>
+                    </div>
+                  </.form>
                 </div>
 
-                <.form for={%{}} id="catalog-rarity-filters" phx-change="update_filters">
-                  <input
-                    :for={set <- @query_state.sets}
-                    type="hidden"
-                    name="filters[sets][]"
-                    value={set}
-                  />
-                  <input
-                    :for={color <- @query_state.colors}
-                    type="hidden"
-                    name="filters[colors][]"
-                    value={color}
-                  />
-                  <input
-                    :for={type <- @query_state.types}
-                    type="hidden"
-                    name="filters[types][]"
-                    value={type}
-                  />
-
-                  <div class="flex flex-wrap gap-2">
-                    <label
-                      :for={rarity <- @filter_options.rarities}
-                      class={[
-                        "cursor-pointer rounded-full border px-3 py-2 text-sm font-medium transition",
-                        if(
-                          rarity in @query_state.rarities,
-                          do: "border-primary bg-primary/15 text-primary",
-                          else:
-                            "border-base-300 bg-base-200 text-base-content/75 hover:border-base-content/30"
-                        )
-                      ]}
-                    >
-                      <input
-                        type="checkbox"
-                        class="sr-only"
-                        name="filters[rarities][]"
-                        value={rarity}
-                        checked={rarity in @query_state.rarities}
-                      />
-                      {format_label(rarity)}
-                    </label>
+                <div class="space-y-3 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                  <div class="space-y-1">
+                    <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                      Card type
+                    </h2>
+                    <p class="text-xs text-base-content/60">
+                      Match the Oracle card concept by its top-level type.
+                    </p>
                   </div>
-                </.form>
+
+                  <.form
+                    for={%{}}
+                    id="catalog-type-option-search"
+                    phx-change="filter_option_search"
+                  >
+                    <.input
+                      name="options[type_filter_search]"
+                      value={@type_filter_search}
+                      type="text"
+                      placeholder="Search card types"
+                      autocomplete="off"
+                      phx-debounce="150"
+                    />
+                  </.form>
+
+                  <.form
+                    for={%{}}
+                    id="catalog-type-filters"
+                    phx-change="update_filters"
+                    class="space-y-2"
+                  >
+                    <input
+                      :for={set <- @query_state.sets}
+                      type="hidden"
+                      name="filters[sets][]"
+                      value={set}
+                    />
+                    <input
+                      :for={rarity <- @query_state.rarities}
+                      type="hidden"
+                      name="filters[rarities][]"
+                      value={rarity}
+                    />
+                    <input
+                      :for={color <- @query_state.colors}
+                      type="hidden"
+                      name="filters[colors][]"
+                      value={color}
+                    />
+
+                    <div class="max-h-60 space-y-2 overflow-y-auto pr-1">
+                      <label
+                        :for={
+                          type <- filtered_type_options(@filter_options.types, @type_filter_search)
+                        }
+                        class="flex cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-2 transition hover:border-base-300 hover:bg-base-200/70"
+                      >
+                        <input
+                          type="checkbox"
+                          class="checkbox checkbox-sm"
+                          name="filters[types][]"
+                          value={type}
+                          checked={String.downcase(type) in @query_state.types}
+                          aria-label={type}
+                        />
+                        <span class="rounded-full border border-base-300 bg-base-200 px-3 py-1 text-sm font-medium">
+                          {type}
+                        </span>
+                      </label>
+                    </div>
+                  </.form>
+                </div>
               </div>
 
-              <div class="space-y-3 rounded-[1.25rem] border border-base-300 bg-base-100 p-4">
-                <div class="space-y-1">
-                  <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
-                    Color identity
-                  </h2>
-                  <p class="text-xs text-base-content/60">
-                    Match Oracle cards by color identity.
-                  </p>
+              <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
+                <div class="space-y-3 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                  <div class="space-y-1">
+                    <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                      Rarity
+                    </h2>
+                    <p class="text-xs text-base-content/60">
+                      Match Oracle cards when one of their prints uses these rarities.
+                    </p>
+                  </div>
+
+                  <.form for={%{}} id="catalog-rarity-filters" phx-change="update_filters">
+                    <input
+                      :for={set <- @query_state.sets}
+                      type="hidden"
+                      name="filters[sets][]"
+                      value={set}
+                    />
+                    <input
+                      :for={color <- @query_state.colors}
+                      type="hidden"
+                      name="filters[colors][]"
+                      value={color}
+                    />
+                    <input
+                      :for={type <- @query_state.types}
+                      type="hidden"
+                      name="filters[types][]"
+                      value={type}
+                    />
+
+                    <div class="flex flex-wrap gap-2">
+                      <label
+                        :for={rarity <- @filter_options.rarities}
+                        class={[
+                          "cursor-pointer rounded-lg border px-3 py-1.5 text-sm font-medium transition",
+                          if(
+                            rarity in @query_state.rarities,
+                            do: "border-primary bg-primary/15 text-primary",
+                            else:
+                              "border-base-300 bg-base-200 text-base-content/75 hover:border-base-content/30"
+                          )
+                        ]}
+                      >
+                        <input
+                          type="checkbox"
+                          class="sr-only"
+                          name="filters[rarities][]"
+                          value={rarity}
+                          checked={rarity in @query_state.rarities}
+                          aria-label={format_label(rarity)}
+                        />
+                        {format_label(rarity)}
+                      </label>
+                    </div>
+                  </.form>
                 </div>
 
-                <.form for={%{}} id="catalog-color-filters" phx-change="update_filters">
-                  <input
-                    :for={set <- @query_state.sets}
-                    type="hidden"
-                    name="filters[sets][]"
-                    value={set}
-                  />
-                  <input
-                    :for={rarity <- @query_state.rarities}
-                    type="hidden"
-                    name="filters[rarities][]"
-                    value={rarity}
-                  />
-                  <input
-                    :for={type <- @query_state.types}
-                    type="hidden"
-                    name="filters[types][]"
-                    value={type}
-                  />
-
-                  <div class="flex flex-wrap gap-2">
-                    <label
-                      :for={color <- @filter_options.colors}
-                      class={[
-                        "cursor-pointer rounded-full border px-3 py-2 text-sm font-semibold transition",
-                        if(
-                          color.code in @query_state.colors,
-                          do: "border-primary bg-primary/15 text-primary",
-                          else:
-                            "border-base-300 bg-base-200 text-base-content/75 hover:border-base-content/30"
-                        )
-                      ]}
-                    >
-                      <input
-                        type="checkbox"
-                        class="sr-only"
-                        name="filters[colors][]"
-                        value={color.code}
-                        checked={color.code in @query_state.colors}
-                      />
-                      {color.code}
-                    </label>
+                <div class="space-y-3 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                  <div class="space-y-1">
+                    <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                      Color identity
+                    </h2>
+                    <p class="text-xs text-base-content/60">
+                      Match Oracle cards by color identity.
+                    </p>
                   </div>
-                </.form>
+
+                  <.form for={%{}} id="catalog-color-filters" phx-change="update_filters">
+                    <input
+                      :for={set <- @query_state.sets}
+                      type="hidden"
+                      name="filters[sets][]"
+                      value={set}
+                    />
+                    <input
+                      :for={rarity <- @query_state.rarities}
+                      type="hidden"
+                      name="filters[rarities][]"
+                      value={rarity}
+                    />
+                    <input
+                      :for={type <- @query_state.types}
+                      type="hidden"
+                      name="filters[types][]"
+                      value={type}
+                    />
+
+                    <div class="flex flex-wrap gap-2">
+                      <label
+                        :for={color <- @filter_options.colors}
+                        class={[
+                          "cursor-pointer rounded-lg border px-3 py-1.5 text-sm font-semibold transition",
+                          if(
+                            color.code in @query_state.colors,
+                            do: "border-primary bg-primary/15 text-primary",
+                            else:
+                              "border-base-300 bg-base-200 text-base-content/75 hover:border-base-content/30"
+                          )
+                        ]}
+                      >
+                        <input
+                          type="checkbox"
+                          class="sr-only"
+                          name="filters[colors][]"
+                          value={color.code}
+                          checked={color.code in @query_state.colors}
+                          aria-label={color.label}
+                        />
+                        {color.code}
+                      </label>
+                    </div>
+                  </.form>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </div>
         </section>
 
         <section
           :if={@return_to_card_id}
-          class="rounded-2xl border border-warning/30 bg-warning/10 px-5 py-4 text-sm text-base-content"
+          class="rounded-xl border border-warning/30 bg-warning/10 px-5 py-4 text-sm text-base-content"
         >
           Select the matching printing to continue editing that MTG collection entry.
         </section>
 
         <section
           :if={!@catalog_ready}
-          class="rounded-[1.75rem] border border-base-300 bg-base-100 p-6 shadow-sm"
+          class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm"
         >
           <div class="space-y-3">
             <h2 class="text-lg font-semibold">Catalog not ready yet</h2>
@@ -404,10 +414,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
           </div>
         </section>
 
-        <section
-          :if={@catalog_ready}
-          class="space-y-4"
-        >
+        <section :if={@catalog_ready} class="space-y-3">
           <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 class="text-xl font-semibold">
@@ -421,7 +428,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
           <div
             :if={Enum.empty?(@entries)}
-            class="rounded-[1.75rem] border border-dashed border-base-300 bg-base-100 p-8 text-sm text-base-content/65 shadow-sm"
+            class="rounded-2xl border border-dashed border-base-300 bg-base-100 p-8 text-sm text-base-content/65 shadow-sm"
           >
             {empty_state_copy(@result.mode)}
           </div>
@@ -429,82 +436,85 @@ defmodule GrimoireWeb.CatalogLive.Index do
           <div
             :if={!Enum.empty?(@entries)}
             id="catalog-results"
-            class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+            class="catalog-results-grid"
           >
-            <article
+            <.link
               :for={{card, index} <- Enum.with_index(@entries)}
               id={"catalog-#{index}"}
-              class="group overflow-hidden rounded-[1.75rem] border border-base-300 bg-base-100 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"
+              navigate={detail_path(card, @query_state)}
+              aria-label={"View #{card.name}"}
+              class="group block h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/45 focus-visible:ring-offset-2 focus-visible:ring-offset-base-100"
             >
-              <div class="grid h-full gap-4 p-4">
-                <div class="flex gap-4">
-                  <div class="w-24 shrink-0 overflow-hidden rounded-2xl border border-base-300 bg-base-200">
-                    <img
-                      :if={oracle_preview_image(card)}
-                      src={oracle_preview_image(card)}
-                      alt={"#{card.name} preview"}
-                      class="h-full w-full object-cover"
-                      loading="lazy"
-                    />
-                    <div
-                      :if={!oracle_preview_image(card)}
-                      class="flex aspect-[5/7] items-center justify-center text-xs text-base-content/55"
-                    >
-                      No image
+              <article class="flex h-full flex-col overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm transition hover:-translate-y-0.5 hover:border-base-content/15 hover:shadow-lg">
+                <div class="grid h-full gap-4 p-5">
+                  <div class="flex gap-4">
+                    <div class="w-28 shrink-0 overflow-hidden rounded-xl border border-base-300 bg-base-200">
+                      <img
+                        :if={oracle_preview_image(card)}
+                        src={oracle_preview_image(card)}
+                        alt={"#{card.name} preview"}
+                        class="aspect-[5/7] h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                      <div
+                        :if={!oracle_preview_image(card)}
+                        class="flex aspect-[5/7] items-center justify-center text-xs text-base-content/55"
+                      >
+                        No image
+                      </div>
                     </div>
-                  </div>
 
-                  <div class="min-w-0 flex-1 space-y-2">
-                    <div class="flex items-start justify-between gap-3">
-                      <div class="min-w-0">
-                        <p class="truncate text-lg font-semibold">{card.name}</p>
-                        <p :if={card.face_names != []} class="truncate text-xs text-base-content/55">
-                          {Enum.join(card.face_names, " • ")}
-                        </p>
+                    <div class="min-w-0 flex-1 space-y-3">
+                      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+                        <div class="min-w-0 space-y-2">
+                          <div class="flex flex-wrap items-start gap-2">
+                            <p class="catalog-card-title text-lg font-semibold text-base-content">
+                              {card.name}
+                            </p>
+                            <span
+                              :if={multiple_faces?(card)}
+                              class="rounded-lg border border-primary/20 bg-primary/10 px-2 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-primary"
+                            >
+                              2 faces
+                            </span>
+                          </div>
+                          <p class="text-sm leading-6 text-base-content/72">
+                            {type_line(card) || "Type line unavailable"}
+                          </p>
+                        </div>
+
+                        <span :if={mana_symbols(card) != []} class="catalog-card-mana shrink-0 pt-0.5">
+                          <GrimoireWeb.CatalogComponents.mana_symbols
+                            tokens={mana_symbols(card)}
+                            size="sm"
+                          />
+                        </span>
                       </div>
 
-                      <span :if={mana_cost(card)} class="shrink-0">
-                        <.mana_cost_tokens value={mana_cost(card)} />
-                      </span>
-                    </div>
+                      <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/60">
+                        <span class="rounded-lg border border-base-300 bg-base-200 px-2.5 py-1 font-medium">
+                          {card.print_count} printings
+                        </span>
+                        <span class="rounded-lg border border-base-300 bg-base-200 px-2.5 py-1 font-medium">
+                          {card.standard_family_print_count} Standard-family
+                        </span>
+                      </div>
 
-                    <p class="text-sm text-base-content/75">
-                      {type_line(card) || "Type line unavailable"}
-                    </p>
-
-                    <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/60">
-                      <span class="rounded-full bg-base-200 px-2.5 py-1">
-                        {card.print_count} printings
-                      </span>
-                      <span
-                        :for={color <- color_identity(card)}
-                        class="rounded-full border border-base-300 px-2.5 py-1 font-semibold"
-                      >
-                        {color}
-                      </span>
-                      <span
-                        :if={color_identity(card) == []}
-                        class="rounded-full border border-base-300 px-2.5 py-1 font-semibold"
-                      >
-                        Colorless
-                      </span>
+                      <GrimoireWeb.CatalogComponents.color_identity
+                        colors={color_identity(card)}
+                        class="catalog-card-colors"
+                      />
                     </div>
                   </div>
-                </div>
 
-                <div class="mt-auto flex items-center justify-between gap-3 border-t border-base-300 pt-3">
-                  <p class="text-xs text-base-content/55">
-                    {card.standard_family_print_count} Standard-family prints
-                  </p>
-                  <.link
-                    navigate={detail_path(card, @query_state)}
-                    class="btn btn-primary btn-sm rounded-full"
-                  >
-                    View card
-                  </.link>
+                  <div class="mt-auto border-t border-base-300 pt-4">
+                    <p class="min-w-0 text-xs font-medium text-base-content/50">
+                      {browse_card_context(card)}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </article>
+              </article>
+            </.link>
           </div>
 
           <div
@@ -514,19 +524,19 @@ defmodule GrimoireWeb.CatalogLive.Index do
             data-has-more={to_string(@has_more)}
             data-loading={to_string(@loading_more)}
             data-next-page={@next_page}
-            class="space-y-3 py-2"
+            class="space-y-3 pt-1"
           >
-            <div :if={@loading_more} class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div :if={@loading_more} class="catalog-results-grid">
               <div
                 :for={_ <- 1..3}
-                class="h-40 animate-pulse rounded-[1.75rem] border border-base-300 bg-base-100 shadow-sm"
+                class="h-52 animate-pulse rounded-2xl border border-base-300 bg-base-100 shadow-sm"
               >
               </div>
             </div>
 
             <p
               :if={!@has_more && !@loading_more}
-              class="text-center text-sm text-base-content/55"
+              class="pt-1 text-center text-sm text-base-content/55"
             >
               No more cards to load.
             </p>
@@ -604,6 +614,11 @@ defmodule GrimoireWeb.CatalogLive.Index do
   @impl true
   def handle_event("toggle_filters", _params, socket) do
     {:noreply, assign(socket, :filters_open?, !socket.assigns.filters_open?)}
+  end
+
+  @impl true
+  def handle_event("close_filters", _params, socket) do
+    {:noreply, assign(socket, :filters_open?, false)}
   end
 
   @impl true
@@ -830,7 +845,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
       phx-click="remove_filter"
       phx-value-type={@type}
       phx-value-value={@value}
-      class="inline-flex items-center gap-2 rounded-full border border-base-300 bg-base-100 px-3 py-1.5 text-sm text-base-content/75 transition hover:border-base-content/35 hover:text-base-content"
+      class="inline-flex items-center gap-2 rounded-lg border border-base-300 bg-base-100 px-3 py-1.5 text-sm text-base-content/75 transition hover:border-base-content/35 hover:text-base-content"
     >
       <span>{@label}</span>
       <.icon name="hero-x-mark-mini" class="size-4" />
@@ -880,49 +895,18 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
   defp manual_add_path, do: ~p"/cards/new"
 
-  defp oracle_preview_image(card) do
-    case Map.get(card.payload, "image_uris") do
-      %{"small" => uri} -> uri
-      %{"normal" => uri} -> uri
-      _ -> first_face_image_uri(card.payload)
+  defp oracle_preview_image(card), do: CardPresentation.thumbnail_uri(card)
+  defp type_line(card), do: CardPresentation.type_line(card)
+  defp mana_symbols(card), do: CardPresentation.mana_symbols(card)
+  defp color_identity(card), do: CardPresentation.color_identity(card)
+  defp multiple_faces?(card), do: CardPresentation.multiple_faces?(card)
+
+  defp browse_card_context(card) do
+    if card.standard_family_print_count > 0 do
+      "Latest print in the Standard release family"
+    else
+      "Only supplemental local printings found"
     end
-  end
-
-  defp first_face_image_uri(%{"card_faces" => faces}) when is_list(faces) do
-    Enum.find_value(faces, fn face ->
-      get_in(face, ["image_uris", "small"]) || get_in(face, ["image_uris", "normal"])
-    end)
-  end
-
-  defp first_face_image_uri(_payload), do: nil
-
-  defp type_line(card), do: Map.get(card.payload, "type_line")
-  defp mana_cost(card), do: Map.get(card.payload, "mana_cost")
-
-  defp color_identity(card) do
-    Map.get(card.payload, "color_identity", [])
-  end
-
-  attr :value, :string, required: true
-
-  defp mana_cost_tokens(assigns) do
-    ~H"""
-    <span class="inline-flex flex-wrap justify-end gap-1">
-      <span
-        :for={symbol <- mana_symbols(@value)}
-        class="inline-flex min-w-7 items-center justify-center rounded-full border border-base-300 bg-base-200 px-2 py-1 text-[0.7rem] font-semibold"
-      >
-        {symbol}
-      </span>
-    </span>
-    """
-  end
-
-  defp mana_symbols(nil), do: []
-
-  defp mana_symbols(value) when is_binary(value) do
-    Regex.scan(~r/\{([^}]+)\}/, value, capture: :all_but_first)
-    |> Enum.map(&List.first/1)
   end
 
   defp color_label("W"), do: "White"

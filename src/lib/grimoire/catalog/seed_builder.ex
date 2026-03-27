@@ -4,6 +4,7 @@ defmodule Grimoire.Catalog.SeedBuilder do
   """
 
   alias Grimoire.Catalog.{Dataset, Scryfall, SetFamily}
+  alias Grimoire.Catalog.Symbology
 
   @mtg "mtg"
   @dataset_type "default_cards"
@@ -21,6 +22,7 @@ defmodule Grimoire.Catalog.SeedBuilder do
       end
 
     sets_dataset = Scryfall.fetch_sets!()
+    symbology = Scryfall.fetch_symbology!()
     source_path = from_file || Scryfall.ensure_bulk_file!(cards_dataset)
     resolved_sets = sets_dataset["rows"] |> Enum.map(& &1) |> SetFamily.resolve()
 
@@ -35,6 +37,7 @@ defmodule Grimoire.Catalog.SeedBuilder do
     write_seed_files!(
       seed_body,
       sets_dataset["rows"],
+      symbology,
       cards_dataset,
       sets_dataset,
       oracle_count,
@@ -48,6 +51,7 @@ defmodule Grimoire.Catalog.SeedBuilder do
        print_count: length(cards),
        standard_family_print_count: standard_family_print_count,
        set_count: length(sets_dataset["rows"]),
+       symbol_count: length(symbology),
        dataset_type: @dataset_type,
        source_download_uri: cards_dataset["download_uri"],
        source_updated_at: cards_dataset["updated_at"],
@@ -108,6 +112,7 @@ defmodule Grimoire.Catalog.SeedBuilder do
   defp write_seed_files!(
          seed_body,
          set_rows,
+         symbology,
          cards_dataset,
          sets_dataset,
          oracle_count,
@@ -117,6 +122,7 @@ defmodule Grimoire.Catalog.SeedBuilder do
     seed_path = Grimoire.Catalog.seed_file_path()
     manifest_path = Grimoire.Catalog.seed_manifest_path()
     sets_seed_path = Grimoire.Catalog.sets_seed_path()
+    symbology_seed_path = Symbology.seed_path()
     seed_dir = Path.dirname(seed_path)
 
     File.mkdir_p!(seed_dir)
@@ -124,9 +130,11 @@ defmodule Grimoire.Catalog.SeedBuilder do
     temp_seed_path = seed_path <> ".tmp"
     temp_manifest_path = manifest_path <> ".tmp"
     temp_sets_path = sets_seed_path <> ".tmp"
+    temp_symbology_path = symbology_seed_path <> ".tmp"
 
     File.write!(temp_seed_path, :zlib.gzip(seed_body))
     File.write!(temp_sets_path, Jason.encode_to_iodata!(set_rows, pretty: true))
+    File.write!(temp_symbology_path, Jason.encode_to_iodata!(symbology, pretty: true))
 
     manifest =
       %{
@@ -138,20 +146,25 @@ defmodule Grimoire.Catalog.SeedBuilder do
         "print_count" => print_count,
         "standard_family_print_count" => standard_family_print_count,
         "set_count" => length(set_rows),
+        "symbol_count" => length(symbology),
         "generated_at" =>
           DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601(),
         "source_download_uri" => cards_dataset["download_uri"],
         "source_updated_at" => cards_dataset["updated_at"],
         "sets_source_uri" => sets_dataset["download_uri"],
         "sets_updated_at" => sets_dataset["updated_at"],
-        "sets_digest" => sets_dataset["digest"]
+        "sets_digest" => sets_dataset["digest"],
+        "symbology_source_uri" => "https://api.scryfall.com/symbology"
       }
       |> Jason.encode_to_iodata!(pretty: true)
 
     File.write!(temp_manifest_path, manifest)
     File.rename!(temp_seed_path, seed_path)
     File.rename!(temp_sets_path, sets_seed_path)
+    File.rename!(temp_symbology_path, symbology_seed_path)
     File.rename!(temp_manifest_path, manifest_path)
+
+    Symbology.reload!()
   end
 
   defp local_file_dataset!(path) when is_binary(path) do

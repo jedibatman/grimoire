@@ -63,41 +63,6 @@ const hooks = {
       this.observer?.disconnect()
     },
   },
-
-  Dialog: {
-    mounted() {
-      this.closeEvent = this.el.dataset.closeEvent
-      this.handleCancel = (event) => {
-        event.preventDefault()
-        this.pushEvent(this.closeEvent)
-      }
-      this.handleClick = (event) => {
-        if (event.target === this.el) {
-          this.pushEvent(this.closeEvent)
-        }
-      }
-
-      this.el.addEventListener("cancel", this.handleCancel)
-      this.el.addEventListener("click", this.handleClick)
-      this.syncOpenState()
-    },
-    updated() {
-      this.syncOpenState()
-    },
-    destroyed() {
-      this.el.removeEventListener("cancel", this.handleCancel)
-      this.el.removeEventListener("click", this.handleClick)
-    },
-    syncOpenState() {
-      const shouldOpen = this.el.dataset.open === "true"
-
-      if (shouldOpen && !this.el.open) {
-        this.el.showModal()
-      } else if (!shouldOpen && this.el.open) {
-        this.el.close()
-      }
-    },
-  },
 }
 
 const liveSocket = new LiveSocket("/live", Socket, {

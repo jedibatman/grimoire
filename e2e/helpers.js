@@ -4,18 +4,24 @@ const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:4000";
 
 async function waitForLiveView(page) {
   await expect
-    .poll(async () =>
-      page.evaluate(() => {
-        const liveSocketConnected = Boolean(window.liveSocket && window.liveSocket.isConnected());
-        const mainView = document.querySelector("[data-phx-main]");
+    .poll(async () => {
+      try {
+        return await page.evaluate(() => {
+          const liveSocketConnected = Boolean(window.liveSocket && window.liveSocket.isConnected());
+          const mainView = document.querySelector("[data-phx-main]");
 
-        return (
-          liveSocketConnected &&
-          Boolean(mainView) &&
-          mainView.classList.contains("phx-connected") &&
-          Boolean(mainView.getAttribute("data-phx-root-id"))
-        );
-      }),
+          return (
+            liveSocketConnected &&
+            Boolean(mainView) &&
+            mainView.classList.contains("phx-connected") &&
+            Boolean(mainView.getAttribute("data-phx-root-id"))
+          );
+        });
+      } catch (_error) {
+        return false;
+      }
+    },
+      { timeout: 30_000, intervals: [250, 500, 1_000, 1_500, 2_000] },
     )
     .toBe(true);
 }

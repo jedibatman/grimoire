@@ -40,10 +40,10 @@ defmodule GrimoireWeb.Layouts do
         id="site-header"
         class="sticky top-0 z-40 border-b border-base-300/70 bg-base-100/80 backdrop-blur-xl supports-[backdrop-filter]:bg-base-100/70"
       >
-        <div class="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-4 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-          <div class="flex flex-col gap-4 lg:flex-row lg:items-center">
+        <div class="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-4 lg:flex-row lg:flex-nowrap lg:items-center lg:justify-between lg:px-8">
+          <div class="flex flex-col gap-4 lg:flex-row lg:flex-nowrap lg:items-center">
             <.link navigate={~p"/"} class="group flex items-center gap-3">
-              <div class="overflow-hidden rounded-2xl bg-neutral shadow-lg shadow-amber-900/20 transition-transform group-hover:-translate-y-0.5">
+              <div class="overflow-hidden rounded-xl bg-neutral shadow-lg shadow-amber-900/20 transition-transform group-hover:-translate-y-0.5">
                 <img
                   src={~p"/images/grimoire-emblem-192.png"}
                   alt="Grimoire emblem"
@@ -51,16 +51,16 @@ defmodule GrimoireWeb.Layouts do
                 />
               </div>
               <div>
-                <p class="font-serif text-2xl leading-none text-amber-950 dark:text-base-content">
+                <p class="font-serif text-[1.7rem] leading-none tracking-tight text-amber-950 dark:text-base-content">
                   Grimoire
                 </p>
-                <p class="text-xs uppercase tracking-[0.28em] text-base-content/55">
+                <p class="text-[0.68rem] uppercase tracking-[0.32em] text-base-content/55">
                   Card collection control
                 </p>
               </div>
             </.link>
 
-            <nav id="site-nav" class="flex flex-wrap items-center gap-2">
+            <nav id="site-nav" class="flex flex-wrap items-center gap-2 lg:flex-nowrap">
               <.nav_link navigate={~p"/"}>Home</.nav_link>
               <.nav_link :if={signed_in?(@current_scope)} navigate={~p"/cards"}>Collection</.nav_link>
               <.nav_link href={~p"/api/docs"}>API Docs</.nav_link>
@@ -70,11 +70,14 @@ defmodule GrimoireWeb.Layouts do
             </nav>
           </div>
 
-          <div id="site-header-actions" class="flex flex-wrap items-center gap-3 lg:justify-end">
+          <div
+            id="site-header-actions"
+            class="flex flex-wrap items-center gap-3 lg:flex-nowrap lg:justify-end"
+          >
             <.theme_toggle />
 
             <div :if={signed_in?(@current_scope)} class="flex flex-wrap items-center gap-3">
-              <div class="rounded-full border border-base-300 bg-base-100 px-4 py-2 text-sm text-base-content/75 shadow-sm">
+              <div class="rounded-xl border border-base-300 bg-base-100 px-4 py-2 text-sm text-base-content/75 shadow-sm">
                 {@current_scope.user.email}
               </div>
               <.link href={~p"/users/log-out"} method="delete" class="btn btn-ghost">
@@ -153,12 +156,12 @@ defmodule GrimoireWeb.Layouts do
     ~H"""
     <div
       id="theme-toggle"
-      class="inline-flex items-center gap-1 rounded-full border border-base-300/80 bg-base-200/90 p-1 shadow-inner"
+      class="inline-flex items-center gap-1 rounded-xl border border-base-300/80 bg-base-200/90 p-1 shadow-inner"
     >
       <button
         type="button"
         aria-label="Use system theme"
-        class="rounded-full p-2 text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=system]_&]:bg-base-100 [[data-theme-preference=system]_&]:text-base-content [[data-theme-preference=system]_&]:shadow-sm"
+        class="rounded-lg p-2 text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=system]_&]:bg-base-100 [[data-theme-preference=system]_&]:text-base-content [[data-theme-preference=system]_&]:shadow-sm"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="system"
       >
@@ -168,7 +171,7 @@ defmodule GrimoireWeb.Layouts do
       <button
         type="button"
         aria-label="Use light theme"
-        class="rounded-full p-2 text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=light]_&]:bg-base-100 [[data-theme-preference=light]_&]:text-base-content [[data-theme-preference=light]_&]:shadow-sm"
+        class="rounded-lg p-2 text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=light]_&]:bg-base-100 [[data-theme-preference=light]_&]:text-base-content [[data-theme-preference=light]_&]:shadow-sm"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="light"
       >
@@ -178,7 +181,7 @@ defmodule GrimoireWeb.Layouts do
       <button
         type="button"
         aria-label="Use dark theme"
-        class="rounded-full p-2 text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=dark]_&]:bg-base-100 [[data-theme-preference=dark]_&]:text-base-content [[data-theme-preference=dark]_&]:shadow-sm"
+        class="rounded-lg p-2 text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=dark]_&]:bg-base-100 [[data-theme-preference=dark]_&]:text-base-content [[data-theme-preference=dark]_&]:shadow-sm"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="dark"
       >
@@ -197,7 +200,7 @@ defmodule GrimoireWeb.Layouts do
     <.link
       navigate={@navigate}
       href={@href}
-      class="rounded-full px-3 py-2 text-sm font-medium text-base-content/70 transition hover:bg-base-100 hover:text-base-content"
+      class="rounded-lg px-3 py-2 text-sm font-medium text-base-content/70 transition hover:bg-base-100 hover:text-base-content"
     >
       {render_slot(@inner_block)}
     </.link>

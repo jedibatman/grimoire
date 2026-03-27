@@ -94,6 +94,7 @@ The MTG catalog is intentionally local-first.
 - The current committed baseline from the pinned March 26, 2026 snapshot is `30,592` Oracle cards, `99,901` prints, and `1,029` imported sets.
 - Full snapshot imports keep using `default_cards`, but the downloaded bulk file stays outside git in a shared host cache.
 - The downloaded `/sets` payload is also cached outside git for full refreshes, while a committed `sets_seed.json` keeps local bootstrap offline.
+- A committed `symbology_seed.json` keeps MTG mana-symbol rendering local and reproducible during normal browsing.
 - The app stores a normalized Oracle-card search surface for local query performance and the full Scryfall print payload for rich detail rendering.
 - Oracle cards use a featured print chosen from the newest Standard-family member when available; the detail page still lists Standard-family prints first and all other prints second.
 - Browser and API MTG lookup routes read from Postgres, not from live Scryfall search/name endpoints.
@@ -102,6 +103,7 @@ The MTG catalog is intentionally local-first.
   - sets and rarity filter by matching imported printings
   - color identity and top-level card type filter at the Oracle-card concept layer
 - Oracle-card detail stays concept-first and card-centric: it surfaces mana cost, type line, Oracle text, keyword mechanics, color identity, and grouped print choices rather than internal UUID-heavy metadata.
+- Multi-face Oracle cards expose face-aware metadata and imagery in both the detail view and the enlarged-image modal.
 - Local development bootstraps the committed seed automatically when the catalog is empty.
 - Full snapshot refresh remains explicit through `mix catalog.sync mtg` or the admin API.
 - Downloaded bulk files are cached locally outside git so repeated development resets do not require repeated network downloads.

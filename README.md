@@ -166,12 +166,14 @@ The MTG catalog search is now browse-first and concept-first:
 - results are Oracle-card concepts, not duplicate print rows
 - filters can narrow by sets, rarity, color identity, and card type
 - infinite scroll loads additional pages without numbered pagination
+- mana costs render from a committed local Scryfall symbology seed instead of text pills
 - print selection still happens on the Oracle-card detail page
 
 The Oracle-card detail page stays card-centric instead of surfacing internal identifiers:
 
 - concept metadata focuses on mana cost, mana value, type line, Oracle text, keyword mechanics, and color identity
 - a featured print is shown as a visual preview, not the identity of the card itself
+- multi-face cards let the viewer switch faces without leaving the detail page or image modal
 - Standard-family gameplay printings appear first, followed by other gameplay printings
 - art and memorabilia-style special prints stay collapsed by default
 

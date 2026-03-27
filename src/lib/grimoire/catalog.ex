@@ -25,8 +25,10 @@ defmodule Grimoire.Catalog do
   @provider "scryfall"
   @dataset_type "default_cards"
   @page_size 20
-  @token_similarity_threshold 0.55
+  @strong_query_similarity_threshold 0.72
+  @weak_query_similarity_threshold 0.6
   @import_batch_size 250
+  @search_stop_words ~w(a an and for from in of on or the to with)
 
   @doc """
   Returns true when the local catalog has a successful import for the given game.
@@ -298,6 +300,7 @@ defmodule Grimoire.Catalog do
   defp search_predicate(query) do
     query_pattern = "%#{query}%"
     query_tokens = query_tokens(query)
+    required_matches = required_query_token_matches(query_tokens)
 
     dynamic(
       [c],
@@ -306,72 +309,21 @@ defmodule Grimoire.Catalog do
           "EXISTS (SELECT 1 FROM unnest(?) AS face_name WHERE lower(face_name) LIKE ?)",
           c.face_names,
           ^query_pattern
-        ) or ^query_tokens_predicate(query_tokens)
+        ) or ^query_token_coverage_predicate(query_tokens, required_matches)
     )
   end
 
   defp search_order(query) do
-    prefix_pattern = query <> "%"
-    substring_pattern = "%#{query}%"
+    query_tokens = query_tokens(query)
+    required_matches = required_query_token_matches(query_tokens)
 
     [
-      asc:
-        dynamic(
-          [c],
-          fragment(
-            """
-            CASE
-              WHEN lower(?) = ? OR EXISTS (SELECT 1 FROM unnest(?) AS face_name WHERE lower(face_name) = ?) THEN 0
-              WHEN lower(?) LIKE ? OR EXISTS (SELECT 1 FROM unnest(?) AS face_name WHERE lower(face_name) LIKE ?) THEN 1
-              WHEN lower(?) LIKE ? OR EXISTS (SELECT 1 FROM unnest(?) AS face_name WHERE lower(face_name) LIKE ?) THEN 2
-              ELSE 3
-            END
-            """,
-            c.name,
-            ^query,
-            c.face_names,
-            ^query,
-            c.name,
-            ^prefix_pattern,
-            c.face_names,
-            ^prefix_pattern,
-            c.name,
-            ^substring_pattern,
-            c.face_names,
-            ^substring_pattern
-          )
-        ),
-      desc:
-        dynamic(
-          [c],
-          fragment(
-            """
-            GREATEST(
-              similarity(lower(?), ?),
-              word_similarity(lower(?), ?),
-              COALESCE(
-                (
-                  SELECT MAX(
-                    GREATEST(
-                      similarity(lower(face_name), ?),
-                      word_similarity(lower(face_name), ?)
-                    )
-                  )
-                  FROM unnest(?) AS face_name
-                ),
-                0
-              )
-            )
-            """,
-            c.name,
-            ^query,
-            c.name,
-            ^query,
-            ^query,
-            ^query,
-            c.face_names
-          )
-        ),
+      asc: search_rank_expr(query, query_tokens, required_matches),
+      desc: name_token_prefix_score_expr(query_tokens),
+      desc: face_token_prefix_score_expr(query_tokens),
+      desc: query_token_coverage_count_expr(query_tokens),
+      desc: strong_fuzzy_score_expr(query),
+      desc: weak_fuzzy_score_expr(query),
       desc: dynamic([c], c.standard_family_print_count),
       desc: dynamic([c], c.print_count),
       asc: dynamic([c], c.name)
@@ -494,73 +446,414 @@ defmodule Grimoire.Catalog do
 
   defp query_tokens(query) do
     query
-    |> String.split(~r/\s+/, trim: true)
-    |> Enum.map(&String.trim/1)
-    |> Enum.reject(&(&1 == ""))
+    |> then(&Regex.scan(~r/[[:alnum:]]+/u, &1))
+    |> List.flatten()
+    |> Enum.map(&String.downcase/1)
+    |> Enum.reject(&(&1 == "" or &1 in @search_stop_words))
     |> Enum.uniq()
   end
 
-  defp query_tokens_predicate([]), do: dynamic(false)
+  defp required_query_token_matches([]), do: 0
+  defp required_query_token_matches(tokens) when length(tokens) <= 2, do: length(tokens)
+  defp required_query_token_matches(tokens), do: max(length(tokens) - 1, 2)
 
-  defp query_tokens_predicate(tokens) do
-    Enum.reduce(tokens, dynamic(true), fn token, dynamic_predicate ->
-      token_pattern = "%#{token}%"
-      levenshtein_threshold = token_levenshtein_threshold(token)
+  defp query_token_coverage_predicate([], _required_matches), do: dynamic(false)
 
-      token_match =
-        dynamic(
-          [c],
-          fragment("lower(?) LIKE ?", c.name, ^token_pattern) or
-            fragment(
-              "word_similarity(lower(?), ?) >= ?",
-              c.name,
-              ^token,
-              ^@token_similarity_threshold
-            ) or
-            fragment(
-              "word_similarity(?, ?) >= ?",
-              c.search_text,
-              ^token,
-              ^@token_similarity_threshold
-            ) or
-            fragment(
-              """
-              EXISTS (
-                SELECT 1
-                FROM regexp_split_to_table(?, ' +') AS search_token
-                WHERE levenshtein_less_equal(search_token, ?, ?) <= ?
-              )
-              """,
-              c.search_text,
-              ^token,
-              ^levenshtein_threshold,
-              ^levenshtein_threshold
-            ) or
-            fragment(
-              """
-              EXISTS (
-                SELECT 1
-                FROM unnest(?) AS face_name
-                WHERE lower(face_name) LIKE ?
-                   OR word_similarity(lower(face_name), ?) >= ?
-              )
-              """,
-              c.face_names,
-              ^token_pattern,
-              ^token,
-              ^@token_similarity_threshold
+  defp query_token_coverage_predicate(tokens, required_matches) do
+    dynamic(
+      [c],
+      fragment(
+        """
+        (
+          SELECT count(*)::int
+          FROM unnest(?) AS query_token
+          WHERE
+            EXISTS (
+              SELECT 1
+              FROM regexp_split_to_table(lower(?), '[^a-z0-9]+') AS search_token
+              WHERE search_token <> ''
+                AND (
+                  search_token = query_token
+                  OR search_token LIKE query_token || '%'
+                  OR (
+                    left(search_token, 1) = left(query_token, 1)
+                    AND levenshtein_less_equal(
+                      search_token,
+                      query_token,
+                      CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                    ) <= CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                  )
+                )
             )
-        )
-
-      dynamic([c], ^dynamic_predicate and ^token_match)
-    end)
+            OR EXISTS (
+              SELECT 1
+              FROM unnest(?) AS face_name,
+                   regexp_split_to_table(lower(face_name), '[^a-z0-9]+') AS face_token
+              WHERE face_token <> ''
+                AND (
+                  face_token = query_token
+                  OR face_token LIKE query_token || '%'
+                  OR (
+                    left(face_token, 1) = left(query_token, 1)
+                    AND levenshtein_less_equal(
+                      face_token,
+                      query_token,
+                      CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                    ) <= CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                  )
+                )
+            )
+        ) >= ?
+        """,
+        type(^tokens, {:array, :string}),
+        c.search_text,
+        c.face_names,
+        ^required_matches
+      )
+    )
   end
 
-  defp token_levenshtein_threshold(token) do
-    case String.length(token) do
-      length when length <= 4 -> 1
-      _ -> 2
-    end
+  defp search_rank_expr(query, query_tokens, required_matches) do
+    dynamic(
+      [c],
+      fragment(
+        """
+        CASE
+          WHEN lower(?) = ? THEN 0
+          WHEN EXISTS (SELECT 1 FROM unnest(?) AS face_name WHERE lower(face_name) = ?) THEN 1
+          WHEN ? > 0 AND (
+            SELECT count(*)::int
+            FROM unnest(?) AS query_token
+            WHERE EXISTS (
+              SELECT 1
+              FROM regexp_split_to_table(lower(?), '[^a-z0-9]+') AS name_token
+              WHERE name_token <> ''
+                AND (
+                  name_token = query_token
+                  OR name_token LIKE query_token || '%'
+                  OR (
+                    left(name_token, 1) = left(query_token, 1)
+                    AND levenshtein_less_equal(
+                      name_token,
+                      query_token,
+                      CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                    ) <= CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                  )
+                )
+            )
+          ) >= ? THEN 2
+          WHEN ? > 0 AND (
+            SELECT count(*)::int
+            FROM unnest(?) AS query_token
+            WHERE EXISTS (
+              SELECT 1
+              FROM unnest(?) AS face_name,
+                   regexp_split_to_table(lower(face_name), '[^a-z0-9]+') AS face_token
+              WHERE face_token <> ''
+                AND (
+                  face_token = query_token
+                  OR face_token LIKE query_token || '%'
+                  OR (
+                    left(face_token, 1) = left(query_token, 1)
+                    AND levenshtein_less_equal(
+                      face_token,
+                      query_token,
+                      CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                    ) <= CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                  )
+                )
+            )
+          ) >= ? THEN 3
+          WHEN ? > 0 AND (
+            SELECT count(*)::int
+            FROM unnest(?) AS query_token
+            WHERE
+              EXISTS (
+                SELECT 1
+                FROM regexp_split_to_table(lower(?), '[^a-z0-9]+') AS search_token
+                WHERE search_token <> ''
+                  AND (
+                    search_token = query_token
+                    OR search_token LIKE query_token || '%'
+                    OR (
+                      left(search_token, 1) = left(query_token, 1)
+                      AND levenshtein_less_equal(
+                        search_token,
+                        query_token,
+                        CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                      ) <= CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                    )
+                  )
+              )
+              OR EXISTS (
+                SELECT 1
+                FROM unnest(?) AS face_name,
+                     regexp_split_to_table(lower(face_name), '[^a-z0-9]+') AS face_token
+                WHERE face_token <> ''
+                  AND (
+                    face_token = query_token
+                    OR face_token LIKE query_token || '%'
+                    OR (
+                      left(face_token, 1) = left(query_token, 1)
+                      AND levenshtein_less_equal(
+                        face_token,
+                        query_token,
+                        CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                      ) <= CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                    )
+                  )
+              )
+          ) >= ? THEN 4
+          WHEN GREATEST(
+            similarity(lower(?), ?),
+            word_similarity(lower(?), ?),
+            COALESCE(
+              (
+                SELECT MAX(
+                  GREATEST(
+                    similarity(lower(face_name), ?),
+                    word_similarity(lower(face_name), ?)
+                  )
+                )
+                FROM unnest(?) AS face_name
+              ),
+              0
+            )
+          ) >= ? THEN 5
+          WHEN GREATEST(
+            similarity(lower(?), ?),
+            word_similarity(?, ?),
+            COALESCE(
+              (
+                SELECT MAX(word_similarity(lower(face_name), ?))
+                FROM unnest(?) AS face_name
+              ),
+              0
+            )
+          ) >= ? THEN 6
+          ELSE 7
+        END
+        """,
+        c.name,
+        ^query,
+        c.face_names,
+        ^query,
+        ^length(query_tokens),
+        type(^query_tokens, {:array, :string}),
+        c.name,
+        ^required_matches,
+        ^length(query_tokens),
+        type(^query_tokens, {:array, :string}),
+        c.face_names,
+        ^required_matches,
+        ^length(query_tokens),
+        type(^query_tokens, {:array, :string}),
+        c.search_text,
+        c.face_names,
+        ^required_matches,
+        c.name,
+        ^query,
+        c.name,
+        ^query,
+        ^query,
+        ^query,
+        c.face_names,
+        ^@strong_query_similarity_threshold,
+        c.name,
+        ^query,
+        c.search_text,
+        ^query,
+        ^query,
+        c.face_names,
+        ^@weak_query_similarity_threshold
+      )
+    )
+  end
+
+  defp strong_fuzzy_score_expr(query) do
+    dynamic(
+      [c],
+      fragment(
+        """
+        GREATEST(
+          similarity(lower(?), ?),
+          word_similarity(lower(?), ?),
+          COALESCE(
+            (
+              SELECT MAX(
+                GREATEST(
+                  similarity(lower(face_name), ?),
+                  word_similarity(lower(face_name), ?)
+                )
+              )
+              FROM unnest(?) AS face_name
+            ),
+            0
+          )
+        )
+        """,
+        c.name,
+        ^query,
+        c.name,
+        ^query,
+        ^query,
+        ^query,
+        c.face_names
+      )
+    )
+  end
+
+  defp weak_fuzzy_score_expr(query) do
+    dynamic(
+      [c],
+      fragment(
+        """
+        GREATEST(
+          similarity(lower(?), ?),
+          word_similarity(?, ?),
+          COALESCE(
+            (
+              SELECT MAX(word_similarity(lower(face_name), ?))
+              FROM unnest(?) AS face_name
+            ),
+            0
+          )
+        )
+        """,
+        c.name,
+        ^query,
+        c.search_text,
+        ^query,
+        ^query,
+        c.face_names
+      )
+    )
+  end
+
+  defp name_token_prefix_score_expr([]), do: dynamic([c], 0)
+
+  defp name_token_prefix_score_expr(tokens) do
+    dynamic(
+      [c],
+      fragment(
+        """
+        (
+          SELECT count(*)::int
+          FROM unnest(?) AS query_token
+          WHERE EXISTS (
+            SELECT 1
+            FROM regexp_split_to_table(lower(?), '[^a-z0-9]+') AS name_token
+            WHERE name_token <> ''
+              AND (
+                name_token = query_token
+                OR name_token LIKE query_token || '%'
+                OR (
+                  left(name_token, 1) = left(query_token, 1)
+                  AND levenshtein_less_equal(
+                    name_token,
+                    query_token,
+                    CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                  ) <= CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                )
+              )
+          )
+        )
+        """,
+        type(^tokens, {:array, :string}),
+        c.name
+      )
+    )
+  end
+
+  defp face_token_prefix_score_expr([]), do: dynamic([c], 0)
+
+  defp face_token_prefix_score_expr(tokens) do
+    dynamic(
+      [c],
+      fragment(
+        """
+        (
+          SELECT count(*)::int
+          FROM unnest(?) AS query_token
+          WHERE EXISTS (
+            SELECT 1
+            FROM unnest(?) AS face_name,
+                 regexp_split_to_table(lower(face_name), '[^a-z0-9]+') AS face_token
+            WHERE face_token <> ''
+              AND (
+                face_token = query_token
+                OR face_token LIKE query_token || '%'
+                OR (
+                  left(face_token, 1) = left(query_token, 1)
+                  AND levenshtein_less_equal(
+                    face_token,
+                    query_token,
+                    CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                  ) <= CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                )
+              )
+          )
+        )
+        """,
+        type(^tokens, {:array, :string}),
+        c.face_names
+      )
+    )
+  end
+
+  defp query_token_coverage_count_expr([]), do: dynamic([c], 0)
+
+  defp query_token_coverage_count_expr(tokens) do
+    dynamic(
+      [c],
+      fragment(
+        """
+        (
+          SELECT count(*)::int
+          FROM unnest(?) AS query_token
+          WHERE
+            EXISTS (
+              SELECT 1
+              FROM regexp_split_to_table(lower(?), '[^a-z0-9]+') AS search_token
+              WHERE search_token <> ''
+                AND (
+                  search_token = query_token
+                  OR search_token LIKE query_token || '%'
+                  OR (
+                    left(search_token, 1) = left(query_token, 1)
+                    AND levenshtein_less_equal(
+                      search_token,
+                      query_token,
+                      CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                    ) <= CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                  )
+                )
+            )
+            OR EXISTS (
+              SELECT 1
+              FROM unnest(?) AS face_name,
+                   regexp_split_to_table(lower(face_name), '[^a-z0-9]+') AS face_token
+              WHERE face_token <> ''
+                AND (
+                  face_token = query_token
+                  OR face_token LIKE query_token || '%'
+                  OR (
+                    left(face_token, 1) = left(query_token, 1)
+                    AND levenshtein_less_equal(
+                      face_token,
+                      query_token,
+                      CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                    ) <= CASE WHEN char_length(query_token) <= 4 THEN 1 ELSE 2 END
+                  )
+                )
+            )
+        )
+        """,
+        type(^tokens, {:array, :string}),
+        c.search_text,
+        c.face_names
+      )
+    )
   end
 
   defp import_dataset(%Import{} = import, path, sets_path) do

@@ -47,6 +47,19 @@ defmodule Grimoire.Catalog.Scryfall do
   end
 
   @doc """
+  Fetches the full Scryfall `/symbology` payload.
+  """
+  def fetch_symbology! do
+    response = Req.get!(symbology_url(), req_options())
+
+    case response.body do
+      %{"data" => data} when is_list(data) -> data
+      data when is_list(data) -> data
+      _body -> raise "Unexpected Scryfall /symbology response shape"
+    end
+  end
+
+  @doc """
   Ensures the given Scryfall bulk file exists in the local cache and returns its path.
   """
   def ensure_bulk_file!(%{"download_uri" => download_uri}) when is_binary(download_uri) do
@@ -108,6 +121,12 @@ defmodule Grimoire.Catalog.Scryfall do
   defp sets_url do
     base_url()
     |> URI.merge("/sets")
+    |> to_string()
+  end
+
+  defp symbology_url do
+    base_url()
+    |> URI.merge("/symbology")
     |> to_string()
   end
 

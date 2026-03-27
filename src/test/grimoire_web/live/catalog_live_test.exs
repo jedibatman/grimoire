@@ -45,7 +45,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert {:ok, detail_live, detail_html} =
              search_live
-             |> element("#catalog-0 a", "View card")
+             |> element("#catalog-0")
              |> render_click()
              |> follow_redirect(
                conn,
@@ -54,7 +54,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert detail_html =~ "Oracle text"
     assert detail_html =~ "Lightning Bolt deals 3 damage to any target."
-    assert detail_html =~ "Featured print"
+    assert detail_html =~ "Featured gameplay print"
     assert detail_html =~ "Other printings"
     assert detail_html =~ "Jumpstart"
 
@@ -143,5 +143,23 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert html =~ "Standard-family printings"
     assert html =~ "Other printings"
     assert html =~ "Jumpstart"
+  end
+
+  test "multi-face Oracle-card detail supports switching faces", %{conn: conn} do
+    synced_catalog_fixture()
+
+    {:ok, live_view, html} =
+      live(conn, ~p"/catalog/mtg/cards/10000000-0000-0000-0000-000000000003")
+
+    assert html =~ "Delver of Secrets"
+    assert html =~ "Insectile Aberration"
+
+    html =
+      live_view
+      |> element("#oracle-face-selector button", "Insectile Aberration")
+      |> render_click()
+
+    assert html =~ "Flying"
+    assert html =~ "Creature — Human Insect"
   end
 end

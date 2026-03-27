@@ -6,6 +6,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
   use GrimoireWeb, :live_view
 
   alias Grimoire.Catalog
+  alias Grimoire.Catalog.CardPresentation
   alias Grimoire.Catalog.Print
 
   @impl true
@@ -21,8 +22,8 @@ defmodule GrimoireWeb.CatalogLive.Show do
             <h1 class="font-serif text-4xl font-semibold tracking-tight text-base-content sm:text-5xl">
               {@oracle_card.name}
             </h1>
-            <p :if={@oracle_card.face_names != []} class="text-sm text-base-content/60">
-              {Enum.join(@oracle_card.face_names, " • ")}
+            <p class="text-sm text-base-content/62">
+              {printing_summary(@oracle_card)}
             </p>
           </div>
 
@@ -33,17 +34,17 @@ defmodule GrimoireWeb.CatalogLive.Show do
           </div>
         </section>
 
-        <div class="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start">
-          <section class="self-start rounded-[1.75rem] border border-base-300 bg-base-100 p-4 shadow-sm">
+        <div class="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start">
+          <section class="self-start rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
             <div class="space-y-3">
               <div class="flex items-center justify-between gap-3">
                 <p class="text-xs font-semibold uppercase tracking-[0.25em] text-base-content/45">
-                  Featured print
+                  Featured gameplay print
                 </p>
                 <span
                   :if={@featured_print}
                   class={[
-                    "rounded-full border px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em]",
+                    "rounded-lg border px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em]",
                     rarity_badge_classes(@featured_print.rarity)
                   ]}
                 >
@@ -53,108 +54,134 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
               <button
                 type="button"
-                class="block w-full overflow-hidden rounded-[1.35rem] border border-base-300 bg-base-200 text-left transition hover:border-base-content/25 hover:shadow-md"
+                class="catalog-featured-image block w-full overflow-hidden rounded-xl border border-base-300 bg-base-200 text-left transition hover:border-base-content/25 hover:shadow-md"
                 phx-click="open_featured_modal"
               >
                 <img
-                  :if={featured_image_uri(@featured_print, @oracle_card)}
-                  src={featured_image_uri(@featured_print, @oracle_card)}
-                  alt={"#{@oracle_card.name} featured print image"}
+                  :if={featured_image_uri(@featured_print, @oracle_card, @selected_face_index)}
+                  src={featured_image_uri(@featured_print, @oracle_card, @selected_face_index)}
+                  alt={"#{selected_face_name(@oracle_card, @selected_face_index)} featured print image"}
                   class="w-full object-cover"
                   loading="lazy"
                 />
                 <div
-                  :if={!featured_image_uri(@featured_print, @oracle_card)}
+                  :if={!featured_image_uri(@featured_print, @oracle_card, @selected_face_index)}
                   class="flex aspect-[5/7] items-center justify-center text-sm text-base-content/55"
                 >
                   No image available
                 </div>
               </button>
 
-              <div :if={@featured_print} class="space-y-1 text-sm text-base-content/65">
-                <p class="font-medium text-base-content">{@featured_print.set_name}</p>
-                <p>
-                  {String.upcase(@featured_print.set_code)} • #{@featured_print.collector_number}
-                </p>
+              <div :if={@featured_print} class="space-y-2 text-sm text-base-content/65">
+                <div class="flex items-center gap-3">
+                  <GrimoireWeb.CatalogComponents.set_badge
+                    icon_svg_uri={@featured_print.icon_svg_uri}
+                    set_code={@featured_print.set_code}
+                    rarity={@featured_print.rarity}
+                    size="lg"
+                  />
+                  <div class="min-w-0">
+                    <p class="truncate font-medium text-base-content">{@featured_print.set_name}</p>
+                    <p class="text-xs uppercase tracking-[0.2em] text-base-content/50">
+                      {String.upcase(@featured_print.set_code)} • {@featured_print.collector_number}
+                    </p>
+                  </div>
+                </div>
                 <p>{format_release_date(@featured_print.released_at)}</p>
               </div>
             </div>
           </section>
 
           <section class="space-y-6">
-            <section class="rounded-[1.75rem] border border-base-300 bg-base-100 p-6 shadow-sm">
-              <div class="space-y-6">
+            <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
+              <div class="space-y-5">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div class="space-y-2">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <h2 class="text-2xl font-semibold">{@oracle_card.name}</h2>
-                      <span :if={mana_cost(@oracle_card)}>
-                        <.mana_cost_tokens value={mana_cost(@oracle_card)} />
+                  <div class="space-y-3">
+                    <div class="flex flex-wrap items-center gap-3">
+                      <h2 class="text-2xl font-semibold">
+                        {selected_face_name(@oracle_card, @selected_face_index)}
+                      </h2>
+                      <span :if={mana_symbols(@oracle_card, @selected_face_index) != []}>
+                        <GrimoireWeb.CatalogComponents.mana_symbols
+                          tokens={mana_symbols(@oracle_card, @selected_face_index)}
+                          size="lg"
+                        />
                       </span>
                     </div>
+                    <p
+                      :if={multiple_faces?(@oracle_card)}
+                      class="text-sm font-medium text-base-content/55"
+                    >
+                      Oracle card: {@oracle_card.name}
+                    </p>
                     <p class="text-base text-base-content/75">
-                      {type_line(@oracle_card) || "Type line unavailable"}
+                      {type_line(@oracle_card, @selected_face_index) || "Type line unavailable"}
                     </p>
                   </div>
 
                   <div class="flex flex-wrap items-center gap-2">
-                    <span
-                      :for={color <- color_identity(@oracle_card)}
-                      class="rounded-full border border-base-300 bg-base-200 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em]"
-                    >
-                      {color}
-                    </span>
-                    <span
-                      :if={color_identity(@oracle_card) == []}
-                      class="rounded-full border border-base-300 bg-base-200 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em]"
-                    >
-                      Colorless
-                    </span>
+                    <GrimoireWeb.CatalogComponents.color_identity colors={
+                      color_identity(@oracle_card)
+                    } />
                   </div>
                 </div>
 
-                <div class="grid gap-4 sm:grid-cols-3">
-                  <div class="rounded-2xl border border-base-300 bg-base-200/60 p-4">
-                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                      Mana value
-                    </p>
-                    <p class="mt-2 text-lg font-semibold">{mana_value(@oracle_card) || "—"}</p>
-                  </div>
-                  <div class="rounded-2xl border border-base-300 bg-base-200/60 p-4">
-                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                      Featured set
-                    </p>
-                    <p class="mt-2 text-lg font-semibold">
-                      {if @featured_print, do: String.upcase(@featured_print.set_code), else: "—"}
-                    </p>
-                  </div>
-                  <div class="rounded-2xl border border-base-300 bg-base-200/60 p-4">
-                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                      Rarity
-                    </p>
-                    <p class="mt-2 text-lg font-semibold">
-                      {if @featured_print, do: format_label(@featured_print.rarity), else: "—"}
-                    </p>
-                  </div>
+                <div
+                  :if={multiple_faces?(@oracle_card)}
+                  id="oracle-face-selector"
+                  class="inline-flex flex-wrap items-center gap-2 rounded-xl border border-base-300 bg-base-200/70 p-1"
+                >
+                  <button
+                    :for={face <- @faces}
+                    type="button"
+                    phx-click="select_face"
+                    phx-value-index={face.index}
+                    class={[
+                      "rounded-lg px-3 py-1.5 text-sm font-medium transition",
+                      if(
+                        face.index == @selected_face_index,
+                        do: "bg-base-100 text-base-content shadow-sm",
+                        else: "text-base-content/65 hover:bg-base-100/70 hover:text-base-content"
+                      )
+                    ]}
+                  >
+                    {face.name}
+                  </button>
                 </div>
 
-                <div :if={oracle_text(@oracle_card) != []} class="space-y-3">
+                <div class="flex flex-wrap items-center gap-2 text-sm text-base-content/62">
+                  <span
+                    :if={@featured_print}
+                    class="rounded-lg border border-base-300 bg-base-200 px-3 py-1 font-medium"
+                  >
+                    {String.upcase(@featured_print.set_code)} • {format_label(@featured_print.rarity)}
+                  </span>
+                  <span class="rounded-lg border border-base-300 bg-base-200 px-3 py-1 font-medium">
+                    {secondary_printing_summary(@oracle_card)}
+                  </span>
+                </div>
+
+                <div
+                  :if={oracle_text(@oracle_card, @selected_face_index) != []}
+                  id="oracle-rules-panel"
+                  class="space-y-3"
+                >
                   <h3 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/45">
                     Oracle text
                   </h3>
-                  <div class="space-y-3 text-sm leading-7 text-base-content/78">
-                    <p :for={paragraph <- oracle_text(@oracle_card)}>{paragraph}</p>
-                  </div>
+                  <GrimoireWeb.CatalogComponents.symbolized_paragraphs paragraphs={
+                    oracle_text_segments(@oracle_card, @selected_face_index)
+                  } />
                 </div>
 
-                <div :if={keywords(@oracle_card) != []} class="space-y-3">
+                <div :if={keywords(@oracle_card) != []} id="oracle-keywords-panel" class="space-y-3">
                   <h3 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/45">
                     Mechanics
                   </h3>
                   <div class="flex flex-wrap gap-2">
                     <span
                       :for={keyword <- keywords(@oracle_card)}
-                      class="rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-sm font-medium text-primary"
+                      class="rounded-lg border border-primary/20 bg-primary/10 px-3 py-1 text-sm font-medium text-primary"
                     >
                       {keyword}
                     </span>
@@ -163,7 +190,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
               </div>
             </section>
 
-            <section class="rounded-[1.75rem] border border-base-300 bg-base-100 p-6 shadow-sm">
+            <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
               <div class="space-y-1">
                 <h2 class="text-lg font-semibold">Standard-family printings</h2>
                 <p class="text-sm text-base-content/70">
@@ -191,7 +218,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
               </div>
             </section>
 
-            <section class="rounded-[1.75rem] border border-base-300 bg-base-100 p-6 shadow-sm">
+            <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
               <div class="space-y-1">
                 <h2 class="text-lg font-semibold">Other printings</h2>
                 <p class="text-sm text-base-content/70">
@@ -218,7 +245,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
             <details
               :if={!Enum.empty?(@grouped_prints.special_prints)}
-              class="rounded-[1.75rem] border border-base-300 bg-base-100 p-6 shadow-sm"
+              class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm"
             >
               <summary class="cursor-pointer list-none">
                 <div class="flex items-center justify-between gap-3">
@@ -228,7 +255,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
                       Art series and non-gameplay special prints are tucked away here by default.
                     </p>
                   </div>
-                  <span class="rounded-full border border-base-300 bg-base-200 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-base-content/60">
+                  <span class="rounded-lg border border-base-300 bg-base-200 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-base-content/60">
                     {Enum.count(@grouped_prints.special_prints)}
                   </span>
                 </div>
@@ -247,43 +274,84 @@ defmodule GrimoireWeb.CatalogLive.Show do
         </div>
       </div>
 
-      <dialog
+      <div
+        :if={@featured_modal_open?}
         id="featured-print-modal"
-        phx-hook="Dialog"
-        data-open={to_string(@featured_modal_open?)}
-        data-close-event="close_featured_modal"
-        class="w-[min(92vw,58rem)] rounded-[2rem] border border-base-300 bg-base-100 p-0 text-base-content shadow-2xl backdrop:bg-black/75"
+        class="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6"
+        phx-window-keydown="close_featured_modal"
+        phx-key="escape"
       >
-        <div class="space-y-4 p-4 sm:p-6">
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <p class="text-xs font-semibold uppercase tracking-[0.25em] text-base-content/45">
-                Featured print
-              </p>
-              <h2 class="mt-2 text-xl font-semibold">{@oracle_card.name}</h2>
-              <p :if={@featured_print} class="text-sm text-base-content/60">
-                {@featured_print.set_name} • {String.upcase(@featured_print.set_code)} • #{@featured_print.collector_number}
-              </p>
+        <button
+          type="button"
+          class="absolute inset-0 bg-slate-950/78 backdrop-blur-[2px]"
+          phx-click="close_featured_modal"
+          aria-label="Close enlarged image"
+        />
+
+        <div
+          id="featured-print-modal-panel"
+          class="relative z-10 w-full max-w-4xl rounded-2xl border border-base-300 bg-base-100 p-4 text-base-content shadow-2xl sm:p-6"
+          tabindex="0"
+        >
+          <div class="space-y-4">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-[0.25em] text-base-content/45">
+                  Featured print
+                </p>
+                <h2 class="mt-2 text-xl font-semibold">
+                  {selected_face_name(@oracle_card, @selected_face_index)}
+                </h2>
+                <p :if={@featured_print} class="text-sm text-base-content/60">
+                  {@featured_print.set_name} • {String.upcase(@featured_print.set_code)} • #{@featured_print.collector_number}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                phx-click="close_featured_modal"
+                class="btn btn-ghost btn-sm rounded-xl"
+                aria-label="Close enlarged image"
+              >
+                <.icon name="hero-x-mark-mini" class="size-5" />
+              </button>
             </div>
 
-            <button
-              type="button"
-              phx-click="close_featured_modal"
-              class="btn btn-ghost btn-sm rounded-full"
-              aria-label="Close enlarged image"
+            <div
+              :if={multiple_faces?(@oracle_card)}
+              id="featured-face-selector"
+              class="inline-flex flex-wrap items-center gap-2 rounded-xl border border-base-300 bg-base-200/70 p-1"
             >
-              <.icon name="hero-x-mark-mini" class="size-5" />
-            </button>
-          </div>
+              <button
+                :for={face <- @faces}
+                type="button"
+                phx-click="select_face"
+                phx-value-index={face.index}
+                class={[
+                  "rounded-lg px-3 py-1.5 text-sm font-medium transition",
+                  if(
+                    face.index == @selected_face_index,
+                    do: "bg-base-100 text-base-content shadow-sm",
+                    else: "text-base-content/65 hover:bg-base-100/70 hover:text-base-content"
+                  )
+                ]}
+              >
+                {face.name}
+              </button>
+            </div>
 
-          <img
-            :if={featured_modal_image_uri(@featured_print, @oracle_card)}
-            src={featured_modal_image_uri(@featured_print, @oracle_card)}
-            alt={"#{@oracle_card.name} enlarged print image"}
-            class="max-h-[78vh] w-full rounded-[1.5rem] object-contain"
-          />
+            <div class="flex justify-center">
+              <img
+                :if={featured_modal_image_uri(@featured_print, @oracle_card, @selected_face_index)}
+                id="featured-print-modal-image"
+                src={featured_modal_image_uri(@featured_print, @oracle_card, @selected_face_index)}
+                alt={"#{selected_face_name(@oracle_card, @selected_face_index)} enlarged print image"}
+                class="catalog-modal-image max-h-[78vh] w-auto max-w-full rounded-xl object-contain"
+              />
+            </div>
+          </div>
         </div>
-      </dialog>
+      </div>
     </Layouts.app>
     """
   end
@@ -294,37 +362,56 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
   defp print_card(assigns) do
     ~H"""
-    <div class="grid gap-4 rounded-[1.5rem] border border-base-300 bg-base-100 px-4 py-4 md:grid-cols-[4.5rem_minmax(0,1fr)_auto] md:items-center">
-      <div class="w-[4.5rem] overflow-hidden rounded-2xl border border-base-300 bg-base-200">
-        <img
-          :if={print_thumbnail_uri(@print)}
-          src={print_thumbnail_uri(@print)}
-          alt={"#{@print.name} #{String.upcase(@print.set_code)} preview"}
-          class="h-full w-full object-cover"
-          loading="lazy"
-        />
+    <div class="catalog-print-row group relative grid gap-4 rounded-2xl border border-base-300 bg-base-100 px-4 py-4 md:grid-cols-[4.25rem_minmax(0,1fr)_auto] md:items-center">
+      <div class="relative">
+        <div class="w-[4.25rem] overflow-hidden rounded-lg border border-base-300 bg-base-200 shadow-sm">
+          <img
+            :if={print_thumbnail_uri(@print)}
+            src={print_thumbnail_uri(@print)}
+            alt={"#{@print.name} #{String.upcase(@print.set_code)} preview"}
+            class="aspect-[5/7] h-full w-full object-cover"
+            loading="lazy"
+          />
+          <div
+            :if={!print_thumbnail_uri(@print)}
+            class="flex aspect-[5/7] items-center justify-center text-[0.7rem] text-base-content/50"
+          >
+            No image
+          </div>
+        </div>
+
         <div
-          :if={!print_thumbnail_uri(@print)}
-          class="flex aspect-[5/7] items-center justify-center text-[0.7rem] text-base-content/50"
+          :if={print_hover_preview_uri(@print)}
+          class="catalog-print-preview absolute left-[5.5rem] top-1/2 z-20 w-52 -translate-y-1/2 overflow-hidden rounded-xl border border-base-300 bg-base-100 p-2 shadow-2xl"
         >
-          No image
+          <img
+            src={print_hover_preview_uri(@print)}
+            alt={"#{@print.name} #{String.upcase(@print.set_code)} enlarged preview"}
+            class="aspect-[5/7] w-full rounded-lg object-cover"
+            loading="lazy"
+          />
         </div>
       </div>
 
-      <div class="min-w-0 space-y-2">
-        <div class="flex flex-wrap items-center gap-3">
-          <span class={[
-            "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm ring-1 ring-black/5",
-            rarity_badge_classes(@print.rarity)
-          ]}>
-            <img :if={@print.icon_svg_uri} src={@print.icon_svg_uri} alt="" class="h-6 w-6" />
-            <span :if={!@print.icon_svg_uri} class="text-[0.65rem] font-semibold text-slate-600">
-              {String.upcase(@print.set_code)}
-            </span>
-          </span>
+      <div class="min-w-0 space-y-3">
+        <div class="flex flex-wrap items-start gap-3">
+          <GrimoireWeb.CatalogComponents.set_badge
+            icon_svg_uri={@print.icon_svg_uri}
+            set_code={@print.set_code}
+            rarity={@print.rarity}
+            size="sm"
+          />
 
-          <div class="min-w-0 flex-1">
-            <p class="truncate font-medium">{@print.set_name}</p>
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="truncate font-medium">{@print.set_name}</p>
+              <span class={[
+                "rounded-lg border px-2.5 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.18em]",
+                rarity_badge_classes(@print.rarity)
+              ]}>
+                {format_label(@print.rarity)}
+              </span>
+            </div>
             <p class="text-sm text-base-content/65">
               {String.upcase(@print.set_code)} • #{@print.collector_number} • {format_release_date(
                 @print.released_at
@@ -332,40 +419,41 @@ defmodule GrimoireWeb.CatalogLive.Show do
             </p>
           </div>
 
-          <span class={[
-            "rounded-full border px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.18em]",
-            rarity_badge_classes(@print.rarity)
-          ]}>
-            {format_label(@print.rarity)}
+          <span
+            :if={mana_symbols(@print) != []}
+            class="rounded-lg border border-base-300 bg-base-100 px-2 py-1"
+          >
+            <GrimoireWeb.CatalogComponents.mana_symbols tokens={mana_symbols(@print)} size="xs" />
           </span>
         </div>
 
-        <div class="space-y-1">
+        <div class="space-y-2">
           <p class="text-sm font-medium text-base-content/90">
             {type_line(@print) || "Type line unavailable"}
           </p>
-          <p :if={layout_label(@print) || @print.parent_set_code} class="text-xs text-base-content/55">
-            {layout_label(@print)}
-            <span :if={layout_label(@print) && @print.parent_set_code}> • </span>
-            <span :if={@print.parent_set_code}>
-              Child set of {String.upcase(@print.parent_set_code)}
+          <div class="flex flex-wrap gap-2">
+            <span
+              :for={label <- print_context_labels(@print)}
+              class="rounded-lg border border-base-300 bg-base-200 px-2.5 py-1 text-[0.65rem] font-medium text-base-content/70"
+            >
+              {label}
             </span>
-          </p>
+          </div>
         </div>
       </div>
 
-      <div class="flex flex-wrap gap-2 md:justify-end">
+      <div class="flex flex-wrap items-center gap-2 md:flex-col md:items-end">
         <.link
           :if={@print.scryfall_uri}
           href={@print.scryfall_uri}
           target="_blank"
-          class="btn btn-outline btn-sm rounded-full"
+          class="btn btn-outline btn-sm rounded-xl"
         >
           Scryfall
         </.link>
-        <.button variant="primary" navigate={@navigate_to} class="rounded-full">
+        <.link navigate={@navigate_to} class="btn btn-primary btn-sm rounded-xl shadow-sm">
           {@action_label}
-        </.button>
+        </.link>
       </div>
     </div>
     """
@@ -377,12 +465,15 @@ defmodule GrimoireWeb.CatalogLive.Show do
       oracle_card = Catalog.get_mtg_oracle_card!(id)
       grouped_prints = Catalog.list_grouped_mtg_prints(oracle_card)
       featured_print = find_featured_print(oracle_card, grouped_prints)
+      faces = CardPresentation.card_faces(oracle_card)
 
       {:ok,
        socket
        |> assign(:page_title, oracle_card.name)
        |> assign(:oracle_card, oracle_card)
        |> assign(:featured_print, featured_print)
+       |> assign(:faces, faces)
+       |> assign(:selected_face_index, 0)
        |> assign(:featured_modal_open?, false)
        |> assign(:grouped_prints, grouped_prints)
        |> assign(:query_state, build_query_state(params))}
@@ -402,6 +493,17 @@ defmodule GrimoireWeb.CatalogLive.Show do
   @impl true
   def handle_event("close_featured_modal", _params, socket) do
     {:noreply, assign(socket, :featured_modal_open?, false)}
+  end
+
+  @impl true
+  def handle_event("select_face", %{"index" => index}, socket) do
+    selected_face_index =
+      case Integer.parse(to_string(index)) do
+        {value, _rest} when value >= 0 -> value
+        _ -> 0
+      end
+
+    {:noreply, assign(socket, :selected_face_index, selected_face_index)}
   end
 
   defp build_query_state(params) do
@@ -440,74 +542,39 @@ defmodule GrimoireWeb.CatalogLive.Show do
     |> Map.new()
   end
 
-  defp featured_image_uri(nil, oracle_card), do: featured_modal_image_uri(nil, oracle_card)
+  defp featured_image_uri(nil, oracle_card, face_index),
+    do: featured_modal_image_uri(nil, oracle_card, face_index)
 
-  defp featured_image_uri(%Print{} = print, _oracle_card) do
-    get_in(print.payload, ["image_uris", "normal"]) ||
-      get_in(print.payload, ["image_uris", "large"]) ||
-      first_face_image_uri(print.payload)
+  defp featured_image_uri(%Print{} = print, _oracle_card, face_index) do
+    CardPresentation.image_uri(print, face_index)
   end
 
-  defp featured_modal_image_uri(nil, oracle_card) do
-    get_in(oracle_card.payload, ["image_uris", "large"]) ||
-      get_in(oracle_card.payload, ["image_uris", "normal"]) ||
-      first_face_image_uri(oracle_card.payload)
+  defp featured_modal_image_uri(nil, oracle_card, face_index) do
+    CardPresentation.modal_image_uri(oracle_card, face_index)
   end
 
-  defp featured_modal_image_uri(%Print{} = print, _oracle_card) do
-    get_in(print.payload, ["image_uris", "large"]) ||
-      get_in(print.payload, ["image_uris", "normal"]) ||
-      first_face_image_uri(print.payload)
+  defp featured_modal_image_uri(%Print{} = print, _oracle_card, face_index) do
+    CardPresentation.modal_image_uri(print, face_index)
   end
 
-  defp print_thumbnail_uri(%Print{} = print) do
-    get_in(print.payload, ["image_uris", "small"]) ||
-      get_in(print.payload, ["image_uris", "normal"]) ||
-      first_face_image_uri(print.payload)
-  end
+  defp print_thumbnail_uri(%Print{} = print), do: CardPresentation.thumbnail_uri(print)
+  defp print_hover_preview_uri(%Print{} = print), do: CardPresentation.image_uri(print)
 
-  defp first_face_image_uri(%{"card_faces" => faces}) when is_list(faces) do
-    Enum.find_value(faces, fn face ->
-      get_in(face, ["image_uris", "normal"]) || get_in(face, ["image_uris", "large"])
-    end)
-  end
+  defp mana_symbols(record, face_index \\ 0),
+    do: CardPresentation.mana_symbols(record, face_index)
 
-  defp first_face_image_uri(_payload), do: nil
+  defp type_line(record, face_index \\ 0), do: CardPresentation.type_line(record, face_index)
+  defp keywords(record), do: CardPresentation.keywords(record)
 
-  defp mana_cost(record), do: Map.get(record.payload, "mana_cost")
-  defp mana_value(record), do: Map.get(record.payload, "cmc")
-  defp type_line(record), do: Map.get(record.payload, "type_line")
-  defp keywords(record), do: Map.get(record.payload, "keywords", [])
+  defp oracle_text(record, face_index),
+    do: CardPresentation.oracle_text_paragraphs(record, face_index)
 
-  defp oracle_text(record) do
-    record.payload
-    |> Map.get("oracle_text", "")
-    |> String.split("\n", trim: true)
-  end
+  defp oracle_text_segments(record, face_index),
+    do: CardPresentation.oracle_text_segments(record, face_index)
 
-  defp color_identity(record), do: Map.get(record.payload, "color_identity", [])
-
-  attr :value, :string, required: true
-
-  defp mana_cost_tokens(assigns) do
-    ~H"""
-    <span class="inline-flex flex-wrap gap-1">
-      <span
-        :for={symbol <- mana_symbols(@value)}
-        class="inline-flex min-w-7 items-center justify-center rounded-full border border-base-300 bg-base-200 px-2 py-1 text-[0.7rem] font-semibold"
-      >
-        {symbol}
-      </span>
-    </span>
-    """
-  end
-
-  defp mana_symbols(nil), do: []
-
-  defp mana_symbols(value) when is_binary(value) do
-    Regex.scan(~r/\{([^}]+)\}/, value, capture: :all_but_first)
-    |> Enum.map(&List.first/1)
-  end
+  defp color_identity(record), do: CardPresentation.color_identity(record)
+  defp multiple_faces?(record), do: CardPresentation.multiple_faces?(record)
+  defp selected_face_name(record, face_index), do: CardPresentation.face_name(record, face_index)
 
   defp find_featured_print(oracle_card, grouped_prints) do
     (grouped_prints.standard_family_prints ++
@@ -553,15 +620,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
     |> String.capitalize()
   end
 
-  defp layout_label(%Print{} = print), do: layout_label(print.layout)
-  defp layout_label(nil), do: nil
-
-  defp layout_label(value) when is_binary(value) do
-    value
-    |> String.replace("_", " ")
-    |> String.capitalize()
-  end
-
   defp rarity_badge_classes("common"),
     do: "border-stone-300 bg-stone-100 text-stone-700 shadow-stone-200/60"
 
@@ -579,4 +637,29 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
   defp rarity_badge_classes(_rarity),
     do: "border-base-300 bg-base-200 text-base-content/70 shadow-base-200/60"
+
+  defp printing_summary(oracle_card) do
+    count = oracle_card.print_count || 0
+    standard_family_count = oracle_card.standard_family_print_count || 0
+
+    "#{count} local #{if(count == 1, do: "printing", else: "printings")} • #{standard_family_count} in the Standard release family"
+  end
+
+  defp secondary_printing_summary(oracle_card) do
+    count = oracle_card.print_count || 0
+
+    "#{count} total #{if(count == 1, do: "printing", else: "printings")}"
+  end
+
+  defp print_context_labels(print) do
+    labels =
+      [
+        if(print.parent_set_code, do: "Child of #{String.upcase(print.parent_set_code)}"),
+        CardPresentation.treatment_labels(print)
+      ]
+      |> List.flatten()
+      |> Enum.reject(&is_nil/1)
+
+    if labels == [], do: ["Gameplay print"], else: labels
+  end
 end

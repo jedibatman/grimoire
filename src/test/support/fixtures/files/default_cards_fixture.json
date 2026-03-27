@@ -89,6 +89,9 @@
     "card_faces": [
       {
         "name": "Delver of Secrets",
+        "mana_cost": "{U}",
+        "type_line": "Creature — Human Wizard",
+        "oracle_text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform Delver of Secrets.",
         "image_uris": {
           "small": "https://cards.scryfall.io/small/front/0/0/00000000-0000-0000-0000-000000000051.jpg",
           "normal": "https://cards.scryfall.io/normal/front/0/0/00000000-0000-0000-0000-000000000051.jpg"
@@ -96,6 +99,8 @@
       },
       {
         "name": "Insectile Aberration",
+        "type_line": "Creature — Human Insect",
+        "oracle_text": "Flying",
         "image_uris": {
           "small": "https://cards.scryfall.io/small/back/0/0/00000000-0000-0000-0000-000000000051.jpg",
           "normal": "https://cards.scryfall.io/normal/back/0/0/00000000-0000-0000-0000-000000000051.jpg"

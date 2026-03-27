@@ -151,6 +151,33 @@ defmodule Grimoire.CatalogTest do
     assert [%{name: "Lightning Bolt"} | _rest] = result.entries
   end
 
+  test "search_mtg_oracle_cards/1 suppresses weak token-overlap matches" do
+    import = synced_catalog_fixture()
+
+    catalog_oracle_card_fixture(%{
+      catalog_import: import,
+      id: "10000000-0000-0000-0000-000000000111",
+      name: "Tivit, Seller of Secrets",
+      face_names: ["Tivit, Seller of Secrets"],
+      featured_print_id: "00000000-0000-0000-0000-000000000211",
+      print_count: 1,
+      standard_family_print_count: 0,
+      payload: %{
+        "name" => "Tivit, Seller of Secrets",
+        "type_line" => "Legendary Creature — Sphinx Rogue",
+        "oracle_text" =>
+          "Council's dilemma — Starting with you, each player votes for evidence or bribery.",
+        "keywords" => ["Flying"],
+        "color_identity" => ["W", "U", "B"]
+      }
+    })
+
+    assert {:ok, result} = Catalog.search_mtg_oracle_cards(%{"q" => "delver of secrets"})
+
+    assert [%{name: "Delver of Secrets // Insectile Aberration"} | _rest] = result.entries
+    refute Enum.any?(result.entries, &(&1.name == "Tivit, Seller of Secrets"))
+  end
+
   test "search_mtg_oracle_cards/1 excludes art-series Oracle concepts from main results" do
     import = synced_catalog_fixture()
 

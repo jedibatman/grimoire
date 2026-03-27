@@ -70,7 +70,10 @@ services:
 
   e2e:
     profiles: ["e2e"]
-    image: mcr.microsoft.com/playwright:v1.58.2-noble
+    image: grimoire-e2e
+    build:
+      context: .
+      dockerfile: Dockerfile.e2e
     working_dir: /workspace
     environment:
       PLAYWRIGHT_BASE_URL: http://web:4000
@@ -88,7 +91,7 @@ services:
     command:
       - sh
       - -lc
-      - corepack enable && pnpm config set store-dir /pnpm/store && pnpm install --frozen-lockfile && pnpm exec playwright test
+      - pnpm install --frozen-lockfile && pnpm exec playwright test
 volumes:
   postgres-data:
   deps:

@@ -134,7 +134,26 @@ defmodule GrimoireWeb.CatalogControllerTest do
                  "name" => "Lightning Bolt",
                  "print_count" => 2,
                  "type_line" => "Instant",
-                 "mana_cost" => "{R}"
+                 "mana_cost" => "{R}",
+                 "mana_symbols" => [%{"symbol" => "{R}"}],
+                 "face_count" => 1
+               }
+             } = json_response(conn, 200)
+    end
+
+    test "renders face metadata for multi-face Oracle cards", %{conn: conn} do
+      synced_catalog_fixture()
+
+      conn = get(conn, ~p"/api/v1/catalog/mtg/cards/10000000-0000-0000-0000-000000000003")
+
+      assert %{
+               "data" => %{
+                 "name" => "Delver of Secrets // Insectile Aberration",
+                 "face_count" => 2,
+                 "card_faces" => [
+                   %{"name" => "Delver of Secrets"},
+                   %{"name" => "Insectile Aberration", "oracle_text" => "Flying"}
+                 ]
                }
              } = json_response(conn, 200)
     end

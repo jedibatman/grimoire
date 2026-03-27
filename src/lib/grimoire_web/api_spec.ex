@@ -372,6 +372,8 @@ defmodule GrimoireWeb.ApiSpec do
           "Card" => card_schema(),
           "CatalogOracleCardSummary" => catalog_oracle_card_summary_schema(),
           "CatalogOracleCardDetail" => catalog_oracle_card_detail_schema(),
+          "CatalogCardFace" => catalog_card_face_schema(),
+          "CatalogManaSymbol" => catalog_mana_symbol_schema(),
           "CatalogPrintSummary" => catalog_print_summary_schema(),
           "CatalogPrintDetail" => catalog_print_detail_schema(),
           "CatalogPrintList" => catalog_print_list_schema(),
@@ -507,11 +509,20 @@ defmodule GrimoireWeb.ApiSpec do
         "thumbnail_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "scryfall_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "mana_cost" => %{"type" => ["string", "null"]},
+        "mana_symbols" => %{
+          "type" => "array",
+          "items" => %{"$ref" => "#/components/schemas/CatalogManaSymbol"}
+        },
         "mana_value" => %{"type" => ["number", "null"]},
         "type_line" => %{"type" => ["string", "null"]},
         "oracle_text" => %{"type" => ["string", "null"]},
         "keywords" => %{"type" => "array", "items" => %{"type" => "string"}},
-        "color_identity" => %{"type" => "array", "items" => %{"type" => "string"}}
+        "color_identity" => %{"type" => "array", "items" => %{"type" => "string"}},
+        "face_count" => %{"type" => "integer"},
+        "card_faces" => %{
+          "type" => "array",
+          "items" => %{"$ref" => "#/components/schemas/CatalogCardFace"}
+        }
       }
     }
   end
@@ -556,6 +567,11 @@ defmodule GrimoireWeb.ApiSpec do
         "parent_set_code" => %{"type" => ["string", "null"]},
         "standard_release_root_code" => %{"type" => ["string", "null"]},
         "type_line" => %{"type" => ["string", "null"]},
+        "mana_cost" => %{"type" => ["string", "null"]},
+        "mana_symbols" => %{
+          "type" => "array",
+          "items" => %{"$ref" => "#/components/schemas/CatalogManaSymbol"}
+        },
         "thumbnail_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "layout" => %{"type" => ["string", "null"]},
         "rarity" => %{"type" => ["string", "null"]},
@@ -563,7 +579,48 @@ defmodule GrimoireWeb.ApiSpec do
         "icon_svg_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "scryfall_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "is_standard_family_print" => %{"type" => "boolean"},
-        "is_special_print" => %{"type" => "boolean"}
+        "is_special_print" => %{"type" => "boolean"},
+        "treatment_labels" => %{"type" => "array", "items" => %{"type" => "string"}},
+        "face_count" => %{"type" => "integer"},
+        "card_faces" => %{
+          "type" => "array",
+          "items" => %{"$ref" => "#/components/schemas/CatalogCardFace"}
+        }
+      }
+    }
+  end
+
+  defp catalog_mana_symbol_schema do
+    %{
+      "type" => "object",
+      "required" => ["symbol"],
+      "properties" => %{
+        "symbol" => %{"type" => "string"},
+        "svg_uri" => %{"type" => ["string", "null"], "format" => "uri"},
+        "english" => %{"type" => ["string", "null"]},
+        "represents_mana" => %{"type" => "boolean"},
+        "cmc" => %{"type" => ["number", "null"]}
+      }
+    }
+  end
+
+  defp catalog_card_face_schema do
+    %{
+      "type" => "object",
+      "required" => ["index", "name"],
+      "properties" => %{
+        "index" => %{"type" => "integer"},
+        "name" => %{"type" => "string"},
+        "mana_cost" => %{"type" => ["string", "null"]},
+        "mana_symbols" => %{
+          "type" => "array",
+          "items" => %{"$ref" => "#/components/schemas/CatalogManaSymbol"}
+        },
+        "type_line" => %{"type" => ["string", "null"]},
+        "oracle_text" => %{"type" => ["string", "null"]},
+        "image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
+        "modal_image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
+        "thumbnail_uri" => %{"type" => ["string", "null"], "format" => "uri"}
       }
     }
   end
