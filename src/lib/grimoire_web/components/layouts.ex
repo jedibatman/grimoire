@@ -36,12 +36,19 @@ defmodule GrimoireWeb.Layouts do
   def app(assigns) do
     ~H"""
     <div class="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(251,191,36,0.1),_transparent_28%),linear-gradient(180deg,_rgba(255,247,237,0.88)_0%,_rgba(255,255,255,1)_24%,_rgba(245,245,244,0.92)_100%)] dark:bg-[radial-gradient(circle_at_top,_rgba(245,158,11,0.12),_transparent_22%),linear-gradient(180deg,_rgba(23,23,23,1)_0%,_rgba(28,25,23,1)_40%,_rgba(12,10,9,1)_100%)]">
-      <header class="border-b border-base-300/70 bg-base-100/75 backdrop-blur">
-        <div class="mx-auto flex max-w-7xl flex-col gap-4 px-6 py-4 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-          <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+      <header
+        id="site-header"
+        class="sticky top-0 z-40 border-b border-base-300/70 bg-base-100/80 backdrop-blur-xl supports-[backdrop-filter]:bg-base-100/70"
+      >
+        <div class="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-4 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+          <div class="flex flex-col gap-4 lg:flex-row lg:items-center">
             <.link navigate={~p"/"} class="group flex items-center gap-3">
-              <div class="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 via-orange-600 to-rose-700 text-white shadow-lg shadow-amber-900/20 transition-transform group-hover:-translate-y-0.5">
-                <span class="font-serif text-xl font-semibold">G</span>
+              <div class="overflow-hidden rounded-2xl bg-neutral shadow-lg shadow-amber-900/20 transition-transform group-hover:-translate-y-0.5">
+                <img
+                  src={~p"/images/grimoire-emblem-192.png"}
+                  alt="Grimoire emblem"
+                  class="size-11 object-cover"
+                />
               </div>
               <div>
                 <p class="font-serif text-2xl leading-none text-amber-950 dark:text-base-content">
@@ -53,7 +60,7 @@ defmodule GrimoireWeb.Layouts do
               </div>
             </.link>
 
-            <nav class="flex flex-wrap items-center gap-2">
+            <nav id="site-nav" class="flex flex-wrap items-center gap-2">
               <.nav_link navigate={~p"/"}>Home</.nav_link>
               <.nav_link :if={signed_in?(@current_scope)} navigate={~p"/cards"}>Collection</.nav_link>
               <.nav_link href={~p"/api/docs"}>API Docs</.nav_link>
@@ -63,7 +70,7 @@ defmodule GrimoireWeb.Layouts do
             </nav>
           </div>
 
-          <div class="flex flex-wrap items-center gap-3">
+          <div id="site-header-actions" class="flex flex-wrap items-center gap-3 lg:justify-end">
             <.theme_toggle />
 
             <div :if={signed_in?(@current_scope)} class="flex flex-wrap items-center gap-3">
@@ -85,7 +92,7 @@ defmodule GrimoireWeb.Layouts do
       </header>
 
       <main class="px-6 py-8 lg:px-8">
-        <div class="mx-auto max-w-7xl space-y-4">
+        <div class="mx-auto max-w-6xl space-y-4">
           {render_slot(@inner_block)}
         </div>
       </main>
@@ -144,44 +151,38 @@ defmodule GrimoireWeb.Layouts do
   """
   def theme_toggle(assigns) do
     ~H"""
-    <div class="inline-flex items-center gap-1 rounded-full border border-base-300/80 bg-base-200/90 p-1 shadow-inner">
+    <div
+      id="theme-toggle"
+      class="inline-flex items-center gap-1 rounded-full border border-base-300/80 bg-base-200/90 p-1 shadow-inner"
+    >
       <button
         type="button"
         aria-label="Use system theme"
-        class="rounded-full px-3 py-2 text-xs font-semibold text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=system]_&]:bg-base-100 [[data-theme-preference=system]_&]:text-base-content [[data-theme-preference=system]_&]:shadow-sm"
+        class="rounded-full p-2 text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=system]_&]:bg-base-100 [[data-theme-preference=system]_&]:text-base-content [[data-theme-preference=system]_&]:shadow-sm"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="system"
       >
-        <span class="flex items-center gap-2">
-          <.icon name="hero-computer-desktop-micro" class="size-4" />
-          <span>System</span>
-        </span>
+        <.icon name="hero-computer-desktop-micro" class="size-4" />
       </button>
 
       <button
         type="button"
         aria-label="Use light theme"
-        class="rounded-full px-3 py-2 text-xs font-semibold text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=light]_&]:bg-base-100 [[data-theme-preference=light]_&]:text-base-content [[data-theme-preference=light]_&]:shadow-sm"
+        class="rounded-full p-2 text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=light]_&]:bg-base-100 [[data-theme-preference=light]_&]:text-base-content [[data-theme-preference=light]_&]:shadow-sm"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="light"
       >
-        <span class="flex items-center gap-2">
-          <.icon name="hero-sun-micro" class="size-4" />
-          <span>Light</span>
-        </span>
+        <.icon name="hero-sun-micro" class="size-4" />
       </button>
 
       <button
         type="button"
         aria-label="Use dark theme"
-        class="rounded-full px-3 py-2 text-xs font-semibold text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=dark]_&]:bg-base-100 [[data-theme-preference=dark]_&]:text-base-content [[data-theme-preference=dark]_&]:shadow-sm"
+        class="rounded-full p-2 text-base-content/80 transition hover:bg-base-100/80 hover:text-base-content [[data-theme-preference=dark]_&]:bg-base-100 [[data-theme-preference=dark]_&]:text-base-content [[data-theme-preference=dark]_&]:shadow-sm"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="dark"
       >
-        <span class="flex items-center gap-2">
-          <.icon name="hero-moon-micro" class="size-4" />
-          <span>Dark</span>
-        </span>
+        <.icon name="hero-moon-micro" class="size-4" />
       </button>
     </div>
     """

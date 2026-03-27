@@ -15,6 +15,16 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert html =~ "mix catalog.sync mtg"
   end
 
+  test "browses Oracle cards immediately when the catalog is ready", %{conn: conn} do
+    synced_catalog_fixture()
+
+    {:ok, _live, html} = live(conn, ~p"/catalog/mtg/cards")
+
+    assert html =~ "Browse cards"
+    assert html =~ "Lightning Strike"
+    assert html =~ "Lightning Bolt"
+  end
+
   test "searches Oracle cards and adds a catalog-backed MTG card from a selected print", %{
     conn: conn
   } do
@@ -26,22 +36,25 @@ defmodule GrimoireWeb.CatalogLiveTest do
     |> form("#catalog-search-form", search: %{q: "lightning bolt"})
     |> render_submit()
 
-    assert_patch(search_live, ~p"/catalog/mtg/cards?#{%{page: "1", q: "lightning bolt"}}")
+    assert_patch(search_live, ~p"/catalog/mtg/cards?#{%{q: "lightning bolt"}}")
 
     html = render(search_live)
     assert html =~ "Lightning Bolt"
-    assert html =~ "2 total printings"
+    assert html =~ "2 printings"
+    assert html =~ "Instant"
 
     assert {:ok, detail_live, detail_html} =
              search_live
-             |> element("#catalog-0 a", "View")
+             |> element("#catalog-0 a", "View card")
              |> render_click()
              |> follow_redirect(
                conn,
-               ~p"/catalog/mtg/cards/10000000-0000-0000-0000-000000000001?#{%{page: "1", q: "lightning bolt"}}"
+               ~p"/catalog/mtg/cards/10000000-0000-0000-0000-000000000001?#{%{q: "lightning bolt"}}"
              )
 
-    assert detail_html =~ "Standard-family printings"
+    assert detail_html =~ "Oracle text"
+    assert detail_html =~ "Lightning Bolt deals 3 damage to any target."
+    assert detail_html =~ "Featured print"
     assert detail_html =~ "Other printings"
     assert detail_html =~ "Jumpstart"
 
@@ -83,8 +96,40 @@ defmodule GrimoireWeb.CatalogLiveTest do
     |> form("#catalog-search-form", search: %{q: "lighning bolt"})
     |> render_change()
 
-    assert_patch(search_live, ~p"/catalog/mtg/cards?#{%{page: "1", q: "lighning bolt"}}")
+    assert_patch(search_live, ~p"/catalog/mtg/cards?#{%{q: "lighning bolt"}}")
     assert render(search_live) =~ "Lightning Bolt"
+  end
+
+  test "search results hide art-series Oracle concepts and keep the gameplay card", %{conn: conn} do
+    import = synced_catalog_fixture()
+
+    catalog_oracle_card_fixture(%{
+      catalog_import: import,
+      id: "10000000-0000-0000-0000-000000000099",
+      name: "Lightning Bolt",
+      face_names: ["Lightning Bolt"],
+      featured_print_id: "00000000-0000-0000-0000-000000000199",
+      print_count: 1,
+      standard_family_print_count: 1,
+      payload: %{
+        "name" => "Lightning Bolt",
+        "layout" => "art_series",
+        "set_type" => "art_series",
+        "type_line" => "Card // Card"
+      }
+    })
+
+    {:ok, search_live, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    search_live
+    |> form("#catalog-search-form", search: %{q: "lightning bolt"})
+    |> render_change()
+
+    assert_patch(search_live, ~p"/catalog/mtg/cards?#{%{q: "lightning bolt"}}")
+
+    html = render(search_live)
+    assert html =~ "Lightning Bolt"
+    refute html =~ "Card // Card"
   end
 
   test "renders an Oracle-card detail page with grouped printings", %{conn: conn} do
@@ -93,6 +138,8 @@ defmodule GrimoireWeb.CatalogLiveTest do
     {:ok, _live, html} = live(conn, ~p"/catalog/mtg/cards/10000000-0000-0000-0000-000000000001")
 
     assert html =~ "Lightning Bolt"
+    assert html =~ "Oracle text"
+    assert html =~ "Instant"
     assert html =~ "Standard-family printings"
     assert html =~ "Other printings"
     assert html =~ "Jumpstart"

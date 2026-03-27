@@ -7,6 +7,7 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 module.exports = defineConfig({
   testDir: "./e2e",
   timeout: 30_000,
+  workers: 1,
   expect: {
     timeout: 10_000,
   },

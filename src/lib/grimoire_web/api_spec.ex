@@ -155,21 +155,42 @@ defmodule GrimoireWeb.ApiSpec do
               %{
                 "name" => "q",
                 "in" => "query",
-                "required" => true,
-                "description" => "Card name or face name search text",
+                "required" => false,
+                "description" =>
+                  "Card name or face name search text. Omit or set to * to browse.",
                 "schema" => %{"type" => "string"}
               },
               %{
-                "name" => "set_code",
+                "name" => "sets",
                 "in" => "query",
                 "required" => false,
-                "schema" => %{"type" => "string"}
+                "style" => "form",
+                "explode" => true,
+                "schema" => %{"type" => "array", "items" => %{"type" => "string"}}
               },
               %{
-                "name" => "collector_number",
+                "name" => "rarities",
                 "in" => "query",
                 "required" => false,
-                "schema" => %{"type" => "string"}
+                "style" => "form",
+                "explode" => true,
+                "schema" => %{"type" => "array", "items" => %{"type" => "string"}}
+              },
+              %{
+                "name" => "colors",
+                "in" => "query",
+                "required" => false,
+                "style" => "form",
+                "explode" => true,
+                "schema" => %{"type" => "array", "items" => %{"type" => "string"}}
+              },
+              %{
+                "name" => "types",
+                "in" => "query",
+                "required" => false,
+                "style" => "form",
+                "explode" => true,
+                "schema" => %{"type" => "array", "items" => %{"type" => "string"}}
               },
               %{
                 "name" => "page",
@@ -189,7 +210,6 @@ defmodule GrimoireWeb.ApiSpec do
               },
               "401" => error_response("Authentication is required"),
               "403" => error_response("The token is missing the required scopes"),
-              "422" => validation_error_response(),
               "503" => error_response("The MTG catalog has not been synced yet")
             }
           }
@@ -357,12 +377,22 @@ defmodule GrimoireWeb.ApiSpec do
           "CatalogPrintList" => catalog_print_list_schema(),
           "CatalogSearchMeta" => %{
             "type" => "object",
-            "required" => ["page", "page_size", "total_entries", "total_pages"],
+            "required" => [
+              "page",
+              "page_size",
+              "total_entries",
+              "total_pages",
+              "has_more",
+              "mode"
+            ],
             "properties" => %{
               "page" => %{"type" => "integer"},
               "page_size" => %{"type" => "integer"},
               "total_entries" => %{"type" => "integer"},
-              "total_pages" => %{"type" => "integer"}
+              "total_pages" => %{"type" => "integer"},
+              "has_more" => %{"type" => "boolean"},
+              "next_page" => %{"type" => ["integer", "null"]},
+              "mode" => %{"type" => "string", "enum" => ["browse", "search"]}
             }
           },
           "CardResponse" =>
@@ -474,7 +504,14 @@ defmodule GrimoireWeb.ApiSpec do
         "standard_family_print_count" => %{"type" => "integer"},
         "featured_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
         "image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
-        "scryfall_uri" => %{"type" => ["string", "null"], "format" => "uri"}
+        "thumbnail_uri" => %{"type" => ["string", "null"], "format" => "uri"},
+        "scryfall_uri" => %{"type" => ["string", "null"], "format" => "uri"},
+        "mana_cost" => %{"type" => ["string", "null"]},
+        "mana_value" => %{"type" => ["number", "null"]},
+        "type_line" => %{"type" => ["string", "null"]},
+        "oracle_text" => %{"type" => ["string", "null"]},
+        "keywords" => %{"type" => "array", "items" => %{"type" => "string"}},
+        "color_identity" => %{"type" => "array", "items" => %{"type" => "string"}}
       }
     }
   end
@@ -518,12 +555,15 @@ defmodule GrimoireWeb.ApiSpec do
         "set_type" => %{"type" => ["string", "null"]},
         "parent_set_code" => %{"type" => ["string", "null"]},
         "standard_release_root_code" => %{"type" => ["string", "null"]},
+        "type_line" => %{"type" => ["string", "null"]},
+        "thumbnail_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "layout" => %{"type" => ["string", "null"]},
         "rarity" => %{"type" => ["string", "null"]},
         "image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "icon_svg_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "scryfall_uri" => %{"type" => ["string", "null"], "format" => "uri"},
-        "is_standard_family_print" => %{"type" => "boolean"}
+        "is_standard_family_print" => %{"type" => "boolean"},
+        "is_special_print" => %{"type" => "boolean"}
       }
     }
   end
@@ -546,14 +586,25 @@ defmodule GrimoireWeb.ApiSpec do
   defp catalog_print_list_schema do
     %{
       "type" => "object",
-      "required" => ["oracle_card_id", "standard_family_prints", "other_prints"],
+      "required" => [
+        "oracle_card_id",
+        "featured_print_id",
+        "standard_family_prints",
+        "other_prints",
+        "special_prints"
+      ],
       "properties" => %{
         "oracle_card_id" => %{"type" => "string", "format" => "uuid"},
+        "featured_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
         "standard_family_prints" => %{
           "type" => "array",
           "items" => %{"$ref" => "#/components/schemas/CatalogPrintSummary"}
         },
         "other_prints" => %{
+          "type" => "array",
+          "items" => %{"$ref" => "#/components/schemas/CatalogPrintSummary"}
+        },
+        "special_prints" => %{
           "type" => "array",
           "items" => %{"$ref" => "#/components/schemas/CatalogPrintSummary"}
         }

@@ -432,8 +432,14 @@ defmodule Grimoire.CatalogFixtures do
       "set_type" => card_attrs.set_type,
       "layout" => card_attrs.layout,
       "rarity" => card_attrs.rarity,
+      "mana_cost" => Map.get(card_attrs, :mana_cost),
+      "cmc" => Map.get(card_attrs, :cmc),
+      "type_line" => Map.get(card_attrs, :type_line),
+      "oracle_text" => Map.get(card_attrs, :oracle_text),
+      "keywords" => Map.get(card_attrs, :keywords, []),
+      "color_identity" => Map.get(card_attrs, :color_identity, []),
       "scryfall_uri" => card_attrs.scryfall_uri,
-      "image_uris" => %{"normal" => card_attrs.image_uri}
+      "image_uris" => %{"small" => card_attrs.image_uri, "normal" => card_attrs.image_uri}
     }
   end
 end

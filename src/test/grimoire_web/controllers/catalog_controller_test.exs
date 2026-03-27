@@ -19,7 +19,7 @@ defmodule GrimoireWeb.CatalogControllerTest do
 
   describe "index" do
     test "returns service unavailable before the catalog is synced", %{conn: conn} do
-      conn = get(conn, ~p"/api/v1/catalog/mtg/cards?q=lightning")
+      conn = get(conn, ~p"/api/v1/catalog/mtg/cards")
 
       assert %{"errors" => %{"detail" => detail}} = json_response(conn, 503)
       assert detail =~ "catalog has not been bootstrapped"
@@ -36,7 +36,7 @@ defmodule GrimoireWeb.CatalogControllerTest do
       assert %{"errors" => %{"required_scopes" => ["catalog:read"]}} = json_response(conn, 403)
     end
 
-    test "renders paginated Oracle-card search results", %{conn: conn} do
+    test "renders Oracle-card search results with infinite-scroll metadata", %{conn: conn} do
       synced_catalog_fixture()
 
       conn = get(conn, ~p"/api/v1/catalog/mtg/cards?q=lightning bolt")
@@ -44,20 +44,44 @@ defmodule GrimoireWeb.CatalogControllerTest do
 
       assert %{
                "data" => [first | _rest],
-               "meta" => %{"page" => 1, "total_entries" => total_entries}
+               "meta" => %{
+                 "page" => 1,
+                 "total_entries" => total_entries,
+                 "has_more" => false,
+                 "next_page" => nil,
+                 "mode" => "search"
+               }
              } = body
 
       assert total_entries >= 1
       assert first["name"] == "Lightning Bolt"
       assert first["print_count"] == 2
       assert first["standard_family_print_count"] == 1
+      assert first["mana_cost"] == "{R}"
+      assert first["type_line"] == "Instant"
     end
 
-    test "filters by set code and collector number at the print level", %{conn: conn} do
+    test "supports browse mode for an empty query", %{conn: conn} do
+      synced_catalog_fixture()
+
+      conn = get(conn, ~p"/api/v1/catalog/mtg/cards")
+
+      assert %{
+               "data" => [%{"name" => "Lightning Strike"} | _rest],
+               "meta" => %{"mode" => "browse"}
+             } = json_response(conn, 200)
+    end
+
+    test "filters by sets, colors, and card types", %{conn: conn} do
       synced_catalog_fixture()
 
       conn =
-        get(conn, ~p"/api/v1/catalog/mtg/cards?q=lightning&set_code=m11&collector_number=146")
+        get(conn, "/api/v1/catalog/mtg/cards",
+          q: "lightning",
+          sets: ["M11"],
+          colors: ["R"],
+          types: ["instant"]
+        )
 
       assert %{"data" => [%{"name" => "Lightning Bolt", "print_count" => 2}]} =
                json_response(conn, 200)
@@ -72,10 +96,29 @@ defmodule GrimoireWeb.CatalogControllerTest do
       assert %{"data" => [%{"name" => "Lightning Bolt"} | _rest]} = body
     end
 
-    test "rejects a blank query", %{conn: conn} do
-      synced_catalog_fixture()
-      conn = get(conn, ~p"/api/v1/catalog/mtg/cards?q=   ")
-      assert %{"errors" => %{"q" => [_message]}} = json_response(conn, 422)
+    test "hides art-series Oracle concepts from normal search results", %{conn: conn} do
+      import = synced_catalog_fixture()
+
+      catalog_oracle_card_fixture(%{
+        catalog_import: import,
+        id: "10000000-0000-0000-0000-000000000099",
+        name: "Lightning Bolt",
+        face_names: ["Lightning Bolt"],
+        featured_print_id: "00000000-0000-0000-0000-000000000199",
+        print_count: 1,
+        standard_family_print_count: 1,
+        payload: %{
+          "name" => "Lightning Bolt",
+          "layout" => "art_series",
+          "set_type" => "art_series",
+          "type_line" => "Card // Card"
+        }
+      })
+
+      conn = get(conn, ~p"/api/v1/catalog/mtg/cards?q=lightning bolt")
+      body = json_response(conn, 200)
+
+      assert %{"data" => [%{"id" => "10000000-0000-0000-0000-000000000001"}]} = body
     end
   end
 
@@ -89,7 +132,9 @@ defmodule GrimoireWeb.CatalogControllerTest do
                "data" => %{
                  "id" => "10000000-0000-0000-0000-000000000001",
                  "name" => "Lightning Bolt",
-                 "print_count" => 2
+                 "print_count" => 2,
+                 "type_line" => "Instant",
+                 "mana_cost" => "{R}"
                }
              } = json_response(conn, 200)
     end
@@ -105,6 +150,7 @@ defmodule GrimoireWeb.CatalogControllerTest do
       assert %{
                "data" => %{
                  "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
+                 "featured_print_id" => "00000000-0000-0000-0000-000000000146",
                  "standard_family_prints" => [
                    %{
                      "id" => "00000000-0000-0000-0000-000000000146",
@@ -112,7 +158,8 @@ defmodule GrimoireWeb.CatalogControllerTest do
                      "is_standard_family_print" => true
                    }
                  ],
-                 "other_prints" => [%{"id" => "00000000-0000-0000-0000-000000000152"}]
+                 "other_prints" => [%{"id" => "00000000-0000-0000-0000-000000000152"}],
+                 "special_prints" => []
                }
              } = json_response(conn, 200)
     end

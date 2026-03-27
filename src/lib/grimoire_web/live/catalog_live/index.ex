@@ -1,69 +1,383 @@
 defmodule GrimoireWeb.CatalogLive.Index do
   @moduledoc """
-  Search UI for the local MTG catalog imported from Scryfall bulk data.
+  Browse-first UI for the local MTG Oracle-card catalog imported from Scryfall bulk data.
   """
 
   use GrimoireWeb, :live_view
 
   alias Grimoire.Catalog
 
-  @empty_result %{entries: [], page: 1, page_size: 20, total_entries: 0, total_pages: 1}
+  @empty_result %{
+    entries: [],
+    page: 1,
+    page_size: 20,
+    total_entries: 0,
+    total_pages: 1,
+    has_more: false,
+    next_page: nil,
+    mode: :browse
+  }
+
+  @color_options [
+    %{code: "W", label: "White"},
+    %{code: "U", label: "Blue"},
+    %{code: "B", label: "Black"},
+    %{code: "R", label: "Red"},
+    %{code: "G", label: "Green"},
+    %{code: "C", label: "Colorless"}
+  ]
 
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-6xl space-y-8">
-        <.header>
-          MTG Catalog
-          <:subtitle>
-            Search the local Scryfall-backed Oracle-card catalog before choosing a print for your collection.
-          </:subtitle>
-          <:actions>
+      <div class="mx-auto max-w-6xl space-y-6">
+        <section class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div class="max-w-3xl space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
+              MTG catalog
+            </p>
+            <h1 class="font-serif text-4xl font-semibold tracking-tight text-base-content sm:text-5xl">
+              Find the card, then choose the print.
+            </h1>
+            <p class="text-sm leading-7 text-base-content/70 sm:text-base">
+              Search or browse the local Oracle-card catalog, then pick the exact printing you want to add.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
             <.button navigate={~p"/cards"}>
               <.icon name="hero-arrow-left" /> Collection
             </.button>
-            <.button navigate={manual_add_path()}>
-              Manual add
-            </.button>
-          </:actions>
-        </.header>
+          </div>
+        </section>
 
-        <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
-          <.form
-            for={@form}
-            id="catalog-search-form"
-            phx-change="validate_search"
-            phx-submit="search"
+        <section class="rounded-[1.75rem] border border-base-300 bg-base-100/95 p-4 shadow-sm">
+          <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <.form
+              for={@search_form}
+              id="catalog-search-form"
+              class="flex-1"
+              phx-change="change_query"
+              phx-submit="submit_query"
+            >
+              <div class="relative">
+                <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-base-content/45">
+                  <.icon name="hero-magnifying-glass-mini" class="size-5" />
+                </span>
+                <.input
+                  field={@search_form[:q]}
+                  type="text"
+                  placeholder="Search cards or press Enter to browse everything"
+                  autocomplete="off"
+                  phx-debounce="250"
+                  class="w-full rounded-full border-base-300 bg-base-200 pl-12 pr-4"
+                />
+              </div>
+            </.form>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                phx-click="toggle_filters"
+                class="btn btn-outline rounded-full"
+                aria-expanded={to_string(@filters_open?)}
+                aria-controls="catalog-filter-panel"
+              >
+                <.icon name="hero-funnel-mini" class="size-4" /> Filters
+                <span :if={active_filter_count(@query_state) > 0} class="badge badge-primary badge-sm">
+                  {active_filter_count(@query_state)}
+                </span>
+              </button>
+
+              <.button navigate={manual_add_path()} class="rounded-full">
+                Manual add
+              </.button>
+            </div>
+          </div>
+
+          <div :if={active_filter_count(@query_state) > 0} class="mt-4 flex flex-wrap gap-2">
+            <.filter_chip
+              :for={chip <- active_filter_chips(@query_state, @filter_options)}
+              label={chip.label}
+              type={chip.type}
+              value={chip.value}
+            />
+          </div>
+
+          <section
+            :if={@filters_open?}
+            id="catalog-filter-panel"
+            class="mt-4 grid gap-4 rounded-[1.5rem] border border-base-300 bg-base-200/60 p-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
           >
-            <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_12rem_12rem_auto]">
-              <.input
-                field={@form[:q]}
-                type="text"
-                label="Card name"
-                placeholder="Lightning Bolt"
-                phx-debounce="250"
-                required
-              />
-              <.input
-                field={@form[:set_code]}
-                type="text"
-                label="Set code"
-                placeholder="M11"
-                phx-debounce="250"
-              />
-              <.input
-                field={@form[:collector_number]}
-                type="text"
-                label="Collector number"
-                placeholder="146"
-                phx-debounce="250"
-              />
-              <div class="flex items-end">
-                <.button variant="primary" class="w-full lg:w-auto">Search</.button>
+            <div class="grid gap-4 lg:grid-cols-2">
+              <div class="space-y-3 rounded-[1.25rem] border border-base-300 bg-base-100 p-4">
+                <div class="space-y-1">
+                  <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                    Sets
+                  </h2>
+                  <p class="text-xs text-base-content/60">
+                    Match Oracle cards that have at least one local print from these sets.
+                  </p>
+                </div>
+
+                <.form
+                  for={%{}}
+                  id="catalog-set-option-search"
+                  phx-change="filter_option_search"
+                >
+                  <.input
+                    name="options[set_filter_search]"
+                    value={@set_filter_search}
+                    type="text"
+                    placeholder="Search sets"
+                    autocomplete="off"
+                    phx-debounce="150"
+                  />
+                </.form>
+
+                <.form
+                  for={%{}}
+                  id="catalog-set-filters"
+                  phx-change="update_filters"
+                  class="space-y-2"
+                >
+                  <input
+                    :for={rarity <- @query_state.rarities}
+                    type="hidden"
+                    name="filters[rarities][]"
+                    value={rarity}
+                  />
+                  <input
+                    :for={color <- @query_state.colors}
+                    type="hidden"
+                    name="filters[colors][]"
+                    value={color}
+                  />
+                  <input
+                    :for={type <- @query_state.types}
+                    type="hidden"
+                    name="filters[types][]"
+                    value={type}
+                  />
+
+                  <div class="max-h-72 space-y-2 overflow-y-auto pr-1">
+                    <label
+                      :for={set <- filtered_set_options(@filter_options.sets, @set_filter_search)}
+                      class="flex cursor-pointer items-center gap-3 rounded-2xl border border-transparent px-3 py-2 transition hover:border-base-300 hover:bg-base-200/70"
+                    >
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-sm"
+                        name="filters[sets][]"
+                        value={set.code}
+                        checked={set.code in @query_state.sets}
+                      />
+                      <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-white shadow-sm ring-1 ring-black/5">
+                        <img :if={set.icon_svg_uri} src={set.icon_svg_uri} alt="" class="h-5 w-5" />
+                        <span
+                          :if={!set.icon_svg_uri}
+                          class="text-[0.65rem] font-semibold text-slate-500"
+                        >
+                          {set.code}
+                        </span>
+                      </span>
+                      <span class="min-w-0 flex-1">
+                        <span class="block truncate text-sm font-medium">{set.name}</span>
+                        <span class="block text-xs uppercase tracking-[0.2em] text-base-content/50">
+                          {set.code}
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                </.form>
+              </div>
+
+              <div class="space-y-3 rounded-[1.25rem] border border-base-300 bg-base-100 p-4">
+                <div class="space-y-1">
+                  <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                    Card type
+                  </h2>
+                  <p class="text-xs text-base-content/60">
+                    Match the Oracle card concept by its top-level type.
+                  </p>
+                </div>
+
+                <.form
+                  for={%{}}
+                  id="catalog-type-option-search"
+                  phx-change="filter_option_search"
+                >
+                  <.input
+                    name="options[type_filter_search]"
+                    value={@type_filter_search}
+                    type="text"
+                    placeholder="Search card types"
+                    autocomplete="off"
+                    phx-debounce="150"
+                  />
+                </.form>
+
+                <.form
+                  for={%{}}
+                  id="catalog-type-filters"
+                  phx-change="update_filters"
+                  class="space-y-2"
+                >
+                  <input
+                    :for={set <- @query_state.sets}
+                    type="hidden"
+                    name="filters[sets][]"
+                    value={set}
+                  />
+                  <input
+                    :for={rarity <- @query_state.rarities}
+                    type="hidden"
+                    name="filters[rarities][]"
+                    value={rarity}
+                  />
+                  <input
+                    :for={color <- @query_state.colors}
+                    type="hidden"
+                    name="filters[colors][]"
+                    value={color}
+                  />
+
+                  <div class="max-h-72 space-y-2 overflow-y-auto pr-1">
+                    <label
+                      :for={type <- filtered_type_options(@filter_options.types, @type_filter_search)}
+                      class="flex cursor-pointer items-center gap-3 rounded-2xl border border-transparent px-3 py-2 transition hover:border-base-300 hover:bg-base-200/70"
+                    >
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-sm"
+                        name="filters[types][]"
+                        value={type}
+                        checked={String.downcase(type) in @query_state.types}
+                      />
+                      <span class="rounded-full border border-base-300 bg-base-200 px-3 py-1 text-sm font-medium">
+                        {type}
+                      </span>
+                    </label>
+                  </div>
+                </.form>
               </div>
             </div>
-          </.form>
+
+            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
+              <div class="space-y-3 rounded-[1.25rem] border border-base-300 bg-base-100 p-4">
+                <div class="space-y-1">
+                  <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                    Rarity
+                  </h2>
+                  <p class="text-xs text-base-content/60">
+                    Match Oracle cards when one of their prints uses these rarities.
+                  </p>
+                </div>
+
+                <.form for={%{}} id="catalog-rarity-filters" phx-change="update_filters">
+                  <input
+                    :for={set <- @query_state.sets}
+                    type="hidden"
+                    name="filters[sets][]"
+                    value={set}
+                  />
+                  <input
+                    :for={color <- @query_state.colors}
+                    type="hidden"
+                    name="filters[colors][]"
+                    value={color}
+                  />
+                  <input
+                    :for={type <- @query_state.types}
+                    type="hidden"
+                    name="filters[types][]"
+                    value={type}
+                  />
+
+                  <div class="flex flex-wrap gap-2">
+                    <label
+                      :for={rarity <- @filter_options.rarities}
+                      class={[
+                        "cursor-pointer rounded-full border px-3 py-2 text-sm font-medium transition",
+                        if(
+                          rarity in @query_state.rarities,
+                          do: "border-primary bg-primary/15 text-primary",
+                          else:
+                            "border-base-300 bg-base-200 text-base-content/75 hover:border-base-content/30"
+                        )
+                      ]}
+                    >
+                      <input
+                        type="checkbox"
+                        class="sr-only"
+                        name="filters[rarities][]"
+                        value={rarity}
+                        checked={rarity in @query_state.rarities}
+                      />
+                      {format_label(rarity)}
+                    </label>
+                  </div>
+                </.form>
+              </div>
+
+              <div class="space-y-3 rounded-[1.25rem] border border-base-300 bg-base-100 p-4">
+                <div class="space-y-1">
+                  <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                    Color identity
+                  </h2>
+                  <p class="text-xs text-base-content/60">
+                    Match Oracle cards by color identity.
+                  </p>
+                </div>
+
+                <.form for={%{}} id="catalog-color-filters" phx-change="update_filters">
+                  <input
+                    :for={set <- @query_state.sets}
+                    type="hidden"
+                    name="filters[sets][]"
+                    value={set}
+                  />
+                  <input
+                    :for={rarity <- @query_state.rarities}
+                    type="hidden"
+                    name="filters[rarities][]"
+                    value={rarity}
+                  />
+                  <input
+                    :for={type <- @query_state.types}
+                    type="hidden"
+                    name="filters[types][]"
+                    value={type}
+                  />
+
+                  <div class="flex flex-wrap gap-2">
+                    <label
+                      :for={color <- @filter_options.colors}
+                      class={[
+                        "cursor-pointer rounded-full border px-3 py-2 text-sm font-semibold transition",
+                        if(
+                          color.code in @query_state.colors,
+                          do: "border-primary bg-primary/15 text-primary",
+                          else:
+                            "border-base-300 bg-base-200 text-base-content/75 hover:border-base-content/30"
+                        )
+                      ]}
+                    >
+                      <input
+                        type="checkbox"
+                        class="sr-only"
+                        name="filters[colors][]"
+                        value={color.code}
+                        checked={color.code in @query_state.colors}
+                      />
+                      {color.code}
+                    </label>
+                  </div>
+                </.form>
+              </div>
+            </div>
+          </section>
         </section>
 
         <section
@@ -75,14 +389,14 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
         <section
           :if={!@catalog_ready}
-          class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm"
+          class="rounded-[1.75rem] border border-base-300 bg-base-100 p-6 shadow-sm"
         >
           <div class="space-y-3">
             <h2 class="text-lg font-semibold">Catalog not ready yet</h2>
             <p class="text-sm text-base-content/70">
               Run <code>mix catalog.bootstrap mtg</code>
               for the committed development seed or <code>mix catalog.sync mtg</code>
-              for the full local snapshot before searching.
+              for the full local snapshot before browsing.
             </p>
             <div class="flex flex-wrap gap-3">
               <.button navigate={manual_add_path()}>Continue with manual entry</.button>
@@ -91,83 +405,131 @@ defmodule GrimoireWeb.CatalogLive.Index do
         </section>
 
         <section
-          :if={@catalog_ready && blank_search?(@query_state.q)}
-          class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm"
+          :if={@catalog_ready}
+          class="space-y-4"
         >
-          <div class="space-y-2">
-            <h2 class="text-lg font-semibold">Search by card name or face name</h2>
-            <p class="text-sm text-base-content/70">
-              Results update as you type and return one Oracle-card concept at a time, with fuzzy matching and print counts.
-            </p>
-          </div>
-        </section>
-
-        <section
-          :if={@catalog_ready && !blank_search?(@query_state.q)}
-          class="rounded-2xl border border-base-300 bg-base-100 shadow-sm"
-        >
-          <div class="flex items-center justify-between border-b border-base-300 px-6 py-4">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 class="text-lg font-semibold">Search results</h2>
-              <p class="text-sm text-base-content/70">
-                {@result.total_entries} matching Oracle cards
+              <h2 class="text-xl font-semibold">
+                {results_heading(@result.mode, @query_state.q)}
+              </h2>
+              <p class="text-sm text-base-content/65">
+                {results_subheading(@result)}
               </p>
             </div>
           </div>
 
-          <div :if={Enum.empty?(@result.entries)} class="px-6 py-8 text-sm text-base-content/70">
-            No Oracle cards matched that search. Adjust the name or print filters, or fall back to manual entry.
+          <div
+            :if={Enum.empty?(@entries)}
+            class="rounded-[1.75rem] border border-dashed border-base-300 bg-base-100 p-8 text-sm text-base-content/65 shadow-sm"
+          >
+            {empty_state_copy(@result.mode)}
           </div>
 
-          <.table
-            :if={!Enum.empty?(@result.entries)}
+          <div
+            :if={!Enum.empty?(@entries)}
             id="catalog-results"
-            rows={Enum.with_index(@result.entries, &{"catalog-#{&2}", &1})}
-            row_id={fn {row_id, _card} -> row_id end}
-            row_click={fn {_row_id, card} -> JS.navigate(detail_path(card, @query_state)) end}
+            class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
           >
-            <:col :let={{_row_id, card}} label="Card">
-              <div>
-                <p class="font-medium">{card.name}</p>
-                <p :if={card.face_names != []} class="text-xs text-base-content/60">
-                  {Enum.join(card.face_names, " • ")}
-                </p>
+            <article
+              :for={{card, index} <- Enum.with_index(@entries)}
+              id={"catalog-#{index}"}
+              class="group overflow-hidden rounded-[1.75rem] border border-base-300 bg-base-100 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"
+            >
+              <div class="grid h-full gap-4 p-4">
+                <div class="flex gap-4">
+                  <div class="w-24 shrink-0 overflow-hidden rounded-2xl border border-base-300 bg-base-200">
+                    <img
+                      :if={oracle_preview_image(card)}
+                      src={oracle_preview_image(card)}
+                      alt={"#{card.name} preview"}
+                      class="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                    <div
+                      :if={!oracle_preview_image(card)}
+                      class="flex aspect-[5/7] items-center justify-center text-xs text-base-content/55"
+                    >
+                      No image
+                    </div>
+                  </div>
+
+                  <div class="min-w-0 flex-1 space-y-2">
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="min-w-0">
+                        <p class="truncate text-lg font-semibold">{card.name}</p>
+                        <p :if={card.face_names != []} class="truncate text-xs text-base-content/55">
+                          {Enum.join(card.face_names, " • ")}
+                        </p>
+                      </div>
+
+                      <span :if={mana_cost(card)} class="shrink-0">
+                        <.mana_cost_tokens value={mana_cost(card)} />
+                      </span>
+                    </div>
+
+                    <p class="text-sm text-base-content/75">
+                      {type_line(card) || "Type line unavailable"}
+                    </p>
+
+                    <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/60">
+                      <span class="rounded-full bg-base-200 px-2.5 py-1">
+                        {card.print_count} printings
+                      </span>
+                      <span
+                        :for={color <- color_identity(card)}
+                        class="rounded-full border border-base-300 px-2.5 py-1 font-semibold"
+                      >
+                        {color}
+                      </span>
+                      <span
+                        :if={color_identity(card) == []}
+                        class="rounded-full border border-base-300 px-2.5 py-1 font-semibold"
+                      >
+                        Colorless
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="mt-auto flex items-center justify-between gap-3 border-t border-base-300 pt-3">
+                  <p class="text-xs text-base-content/55">
+                    {card.standard_family_print_count} Standard-family prints
+                  </p>
+                  <.link
+                    navigate={detail_path(card, @query_state)}
+                    class="btn btn-primary btn-sm rounded-full"
+                  >
+                    View card
+                  </.link>
+                </div>
               </div>
-            </:col>
-            <:col :let={{_row_id, card}} label="Prints">
-              <div>
-                <p>{card.print_count} total printings</p>
-                <p class="text-xs text-base-content/60">
-                  {card.standard_family_print_count} Standard-family printings
-                </p>
-              </div>
-            </:col>
-            <:col :let={{_row_id, card}} label="Featured print">
-              <code class="text-xs">{card.featured_print_id || "—"}</code>
-            </:col>
-            <:action :let={{_row_id, card}}>
-              <.link navigate={detail_path(card, @query_state)}>View</.link>
-            </:action>
-          </.table>
+            </article>
+          </div>
 
           <div
-            :if={@result.total_pages > 1}
-            class="flex items-center justify-between border-t border-base-300 px-6 py-4 text-sm"
+            :if={@catalog_ready && !Enum.empty?(@entries)}
+            id="catalog-load-more"
+            phx-hook="InfiniteScroll"
+            data-has-more={to_string(@has_more)}
+            data-loading={to_string(@loading_more)}
+            data-next-page={@next_page}
+            class="space-y-3 py-2"
           >
-            <span>
-              Page {@result.page} of {@result.total_pages}
-            </span>
-            <div class="flex gap-2">
-              <.button :if={@result.page > 1} patch={page_path(@query_state, @result.page - 1)}>
-                Previous
-              </.button>
-              <.button
-                :if={@result.page < @result.total_pages}
-                patch={page_path(@query_state, @result.page + 1)}
+            <div :if={@loading_more} class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <div
+                :for={_ <- 1..3}
+                class="h-40 animate-pulse rounded-[1.75rem] border border-base-300 bg-base-100 shadow-sm"
               >
-                Next
-              </.button>
+              </div>
             </div>
+
+            <p
+              :if={!@has_more && !@loading_more}
+              class="text-center text-sm text-base-content/55"
+            >
+              No more cards to load.
+            </p>
           </div>
         </section>
       </div>
@@ -181,11 +543,19 @@ defmodule GrimoireWeb.CatalogLive.Index do
      socket
      |> assign(:page_title, "MTG Catalog")
      |> assign(:catalog_ready, false)
+     |> assign(:entries, [])
      |> assign(:return_to, nil)
      |> assign(:return_to_card_id, nil)
+     |> assign(:filters_open?, false)
+     |> assign(:loading_more, false)
+     |> assign(:set_filter_search, nil)
+     |> assign(:type_filter_search, nil)
+     |> assign(:filter_options, %{sets: [], rarities: [], types: [], colors: @color_options})
      |> assign(:query_state, default_query_state())
      |> assign(:result, @empty_result)
-     |> assign(:form, to_form(form_params(default_query_state()), as: :search))}
+     |> assign(:has_more, false)
+     |> assign(:next_page, nil)
+     |> assign(:search_form, to_form(form_params(default_query_state()), as: :search))}
   end
 
   @impl true
@@ -193,19 +563,17 @@ defmodule GrimoireWeb.CatalogLive.Index do
     query_state = build_query_state(params)
     catalog_ready = Catalog.catalog_ready?()
 
-    result =
-      cond do
-        not catalog_ready ->
-          @empty_result
-
-        blank_search?(query_state.q) ->
-          @empty_result
-
-        true ->
-          case Catalog.search_mtg_oracle_cards(query_state) do
-            {:ok, result} -> result
+    {result, entries, filter_options} =
+      if catalog_ready do
+        result =
+          case Catalog.search_mtg_oracle_cards(Map.put(query_state, :page, 1)) do
+            {:ok, loaded_result} -> loaded_result
             {:error, :catalog_not_synced} -> @empty_result
           end
+
+        {result, result.entries, load_filter_options(socket.assigns.filter_options)}
+      else
+        {@empty_result, [], %{socket.assigns.filter_options | sets: [], rarities: [], types: []}}
       end
 
     {:noreply,
@@ -214,105 +582,362 @@ defmodule GrimoireWeb.CatalogLive.Index do
      |> assign(:query_state, query_state)
      |> assign(:return_to, query_state.return_to)
      |> assign(:return_to_card_id, query_state.return_to_card_id)
+     |> assign(:entries, entries)
      |> assign(:result, result)
-     |> assign(:form, to_form(form_params(query_state), as: :search))}
+     |> assign(:has_more, result.has_more)
+     |> assign(:next_page, result.next_page)
+     |> assign(:loading_more, false)
+     |> assign(:filter_options, filter_options)
+     |> assign(:search_form, to_form(form_params(query_state), as: :search))}
   end
 
   @impl true
-  def handle_event("validate_search", %{"search" => search_params}, socket) do
+  def handle_event("change_query", %{"search" => search_params}, socket) do
     {:noreply, push_patch(socket, to: search_path(search_params, socket), replace: true)}
   end
 
   @impl true
-  def handle_event("search", %{"search" => search_params}, socket) do
+  def handle_event("submit_query", %{"search" => search_params}, socket) do
     {:noreply, push_patch(socket, to: search_path(search_params, socket))}
   end
 
-  defp detail_path(card, query_state) do
-    params =
-      query_state
-      |> Map.put(:page, query_state.page)
-      |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
-      |> Map.new()
-
-    ~p"/catalog/mtg/cards/#{card.id}?#{params}"
+  @impl true
+  def handle_event("toggle_filters", _params, socket) do
+    {:noreply, assign(socket, :filters_open?, !socket.assigns.filters_open?)}
   end
 
-  defp page_path(query_state, page) do
-    params =
-      query_state
-      |> Map.put(:page, page)
-      |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
-      |> Map.new()
+  @impl true
+  def handle_event("filter_option_search", %{"options" => params}, socket) do
+    {:noreply,
+     socket
+     |> assign(
+       :set_filter_search,
+       if(Map.has_key?(params, "set_filter_search"),
+         do: normalize_optional_value(params["set_filter_search"]),
+         else: socket.assigns.set_filter_search
+       )
+     )
+     |> assign(
+       :type_filter_search,
+       if(Map.has_key?(params, "type_filter_search"),
+         do: normalize_optional_value(params["type_filter_search"]),
+         else: socket.assigns.type_filter_search
+       )
+     )}
+  end
 
-    ~p"/catalog/mtg/cards?#{params}"
+  @impl true
+  def handle_event("update_filters", %{"filters" => filter_params}, socket) do
+    {:noreply, push_patch(socket, to: filter_path(filter_params, socket), replace: true)}
+  end
+
+  @impl true
+  def handle_event("remove_filter", %{"type" => type, "value" => value}, socket) do
+    query_state =
+      case type do
+        "sets" ->
+          %{
+            socket.assigns.query_state
+            | sets: List.delete(socket.assigns.query_state.sets, value)
+          }
+
+        "rarities" ->
+          %{
+            socket.assigns.query_state
+            | rarities: List.delete(socket.assigns.query_state.rarities, value)
+          }
+
+        "colors" ->
+          %{
+            socket.assigns.query_state
+            | colors: List.delete(socket.assigns.query_state.colors, value)
+          }
+
+        "types" ->
+          %{
+            socket.assigns.query_state
+            | types: List.delete(socket.assigns.query_state.types, value)
+          }
+
+        _ ->
+          socket.assigns.query_state
+      end
+
+    {:noreply, push_patch(socket, to: query_state_path(query_state))}
+  end
+
+  @impl true
+  def handle_event("load_more", _params, %{assigns: %{catalog_ready: false}} = socket),
+    do: {:noreply, socket}
+
+  def handle_event("load_more", _params, %{assigns: %{loading_more: true}} = socket),
+    do: {:noreply, socket}
+
+  def handle_event("load_more", _params, %{assigns: %{has_more: false}} = socket),
+    do: {:noreply, socket}
+
+  @impl true
+  def handle_event("load_more", _params, socket) do
+    next_page = socket.assigns.next_page || 1
+
+    case Catalog.search_mtg_oracle_cards(Map.put(socket.assigns.query_state, :page, next_page)) do
+      {:ok, result} ->
+        {:noreply,
+         socket
+         |> assign(:entries, socket.assigns.entries ++ result.entries)
+         |> assign(:result, result)
+         |> assign(:has_more, result.has_more)
+         |> assign(:next_page, result.next_page)
+         |> assign(:loading_more, false)}
+
+      {:error, _reason} ->
+        {:noreply, assign(socket, :loading_more, false)}
+    end
+  end
+
+  defp detail_path(card, query_state) do
+    ~p"/catalog/mtg/cards/#{card.id}?#{query_state_params(query_state)}"
   end
 
   defp search_path(search_params, socket) do
-    params =
-      search_params
-      |> Map.put("page", "1")
-      |> Map.put("return_to_card_id", socket.assigns.return_to_card_id)
-      |> Map.put("return_to", socket.assigns.return_to)
-      |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
-      |> Map.new()
+    query_state =
+      socket.assigns.query_state
+      |> Map.put(:q, normalize_optional_value(search_params["q"]))
 
-    ~p"/catalog/mtg/cards?#{params}"
+    query_state_path(query_state)
   end
 
-  defp manual_add_path do
-    ~p"/cards/new?#{%{game: "other"}}"
+  defp filter_path(filter_params, socket) do
+    query_state =
+      socket.assigns.query_state
+      |> Map.put(:sets, normalize_query_list(filter_params["sets"], &String.upcase/1))
+      |> Map.put(:rarities, normalize_query_list(filter_params["rarities"], &String.downcase/1))
+      |> Map.put(:colors, normalize_query_list(filter_params["colors"], &String.upcase/1))
+      |> Map.put(:types, normalize_query_list(filter_params["types"], &String.downcase/1))
+
+    query_state_path(query_state)
   end
 
-  defp build_query_state(params) do
-    %{
-      q: normalize_value(params["q"]),
-      set_code: normalize_value(params["set_code"]),
-      collector_number: normalize_value(params["collector_number"]),
-      page: normalize_page(params["page"]),
-      return_to_card_id: normalize_value(params["return_to_card_id"]),
-      return_to: normalize_value(params["return_to"])
-    }
+  defp query_state_path(query_state) do
+    ~p"/catalog/mtg/cards?#{query_state_params(query_state)}"
+  end
+
+  defp query_state_params(query_state) do
+    query_state
+    |> Enum.reject(fn {_key, value} -> value in [nil, "", []] end)
+    |> Map.new()
   end
 
   defp default_query_state do
     %{
       q: nil,
-      set_code: nil,
-      collector_number: nil,
-      page: 1,
+      sets: [],
+      rarities: [],
+      colors: [],
+      types: [],
       return_to_card_id: nil,
       return_to: nil
     }
   end
 
-  defp form_params(query_state) do
-    Map.new(query_state, fn {key, value} -> {Atom.to_string(key), value} end)
+  defp form_params(query_state), do: %{"q" => query_state.q || ""}
+
+  defp build_query_state(params) do
+    %{
+      q: normalize_optional_value(params["q"]),
+      sets: normalize_query_list(params["sets"], &String.upcase/1),
+      rarities: normalize_query_list(params["rarities"], &String.downcase/1),
+      colors: normalize_query_list(params["colors"], &String.upcase/1),
+      types: normalize_query_list(params["types"], &String.downcase/1),
+      return_to_card_id: normalize_optional_value(params["return_to_card_id"]),
+      return_to: normalize_optional_value(params["return_to"])
+    }
   end
 
-  defp blank_search?(value), do: is_nil(value) or value == ""
+  defp normalize_query_list(nil, _transform), do: []
 
-  defp normalize_value(nil), do: nil
+  defp normalize_query_list(value, transform) when is_list(value) do
+    value
+    |> Enum.map(&normalize_optional_value/1)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.map(transform)
+    |> Enum.uniq()
+  end
 
-  defp normalize_value(value) when is_binary(value) do
+  defp normalize_query_list(value, transform) when is_binary(value) do
+    normalize_query_list([value], transform)
+  end
+
+  defp normalize_query_list(_value, _transform), do: []
+
+  defp normalize_optional_value(nil), do: nil
+
+  defp normalize_optional_value(value) when is_binary(value) do
     case String.trim(value) do
       "" -> nil
       normalized -> normalized
     end
   end
 
-  defp normalize_value(value), do: value
+  defp normalize_optional_value(value), do: value
 
-  defp normalize_page(nil), do: 1
+  defp load_filter_options(%{sets: [_ | _], rarities: [_ | _], types: [_ | _]} = options),
+    do: options
 
-  defp normalize_page(value) when is_integer(value) and value > 0, do: value
+  defp load_filter_options(options) do
+    %{
+      options
+      | sets: Catalog.list_mtg_set_filter_options(),
+        rarities: Catalog.list_mtg_rarity_filter_options(),
+        types: Catalog.list_mtg_card_type_filter_options()
+    }
+  end
 
-  defp normalize_page(value) when is_binary(value) do
-    case Integer.parse(value) do
-      {page, _rest} when page > 0 -> page
-      _ -> 1
+  defp filtered_set_options(options, nil), do: Enum.take(options, 18)
+
+  defp filtered_set_options(options, query) do
+    downcased = String.downcase(query)
+
+    options
+    |> Enum.filter(fn set ->
+      String.contains?(String.downcase(set.name), downcased) or
+        String.contains?(String.downcase(set.code), downcased)
+    end)
+    |> Enum.take(24)
+  end
+
+  defp filtered_type_options(options, nil), do: options
+
+  defp filtered_type_options(options, query) do
+    downcased = String.downcase(query)
+    Enum.filter(options, &String.contains?(String.downcase(&1), downcased))
+  end
+
+  defp active_filter_count(query_state) do
+    Enum.count(query_state.sets) + Enum.count(query_state.rarities) +
+      Enum.count(query_state.colors) +
+      Enum.count(query_state.types)
+  end
+
+  attr :label, :string, required: true
+  attr :type, :string, required: true
+  attr :value, :string, required: true
+
+  defp filter_chip(assigns) do
+    ~H"""
+    <button
+      type="button"
+      phx-click="remove_filter"
+      phx-value-type={@type}
+      phx-value-value={@value}
+      class="inline-flex items-center gap-2 rounded-full border border-base-300 bg-base-100 px-3 py-1.5 text-sm text-base-content/75 transition hover:border-base-content/35 hover:text-base-content"
+    >
+      <span>{@label}</span>
+      <.icon name="hero-x-mark-mini" class="size-4" />
+    </button>
+    """
+  end
+
+  defp active_filter_chips(query_state, filter_options) do
+    set_lookup = Map.new(filter_options.sets, &{&1.code, &1})
+
+    set_chips =
+      Enum.map(query_state.sets, fn code ->
+        %{type: "sets", value: code, label: Map.get(set_lookup, code, %{name: code}).name}
+      end)
+
+    rarity_chips =
+      Enum.map(query_state.rarities, fn rarity ->
+        %{type: "rarities", value: rarity, label: format_label(rarity)}
+      end)
+
+    color_chips =
+      Enum.map(query_state.colors, fn color ->
+        %{type: "colors", value: color, label: color_label(color)}
+      end)
+
+    type_chips =
+      Enum.map(query_state.types, fn type ->
+        %{type: "types", value: type, label: String.capitalize(type)}
+      end)
+
+    set_chips ++ rarity_chips ++ color_chips ++ type_chips
+  end
+
+  defp results_heading(:browse, _query), do: "Browse cards"
+  defp results_heading(:search, nil), do: "Browse cards"
+  defp results_heading(:search, query), do: "Results for “#{query}”"
+
+  defp results_subheading(result) do
+    "#{result.total_entries} Oracle-card #{if(result.total_entries == 1, do: "match", else: "matches")}"
+  end
+
+  defp empty_state_copy(:browse), do: "No cards are available in the local catalog yet."
+
+  defp empty_state_copy(:search),
+    do:
+      "No Oracle cards matched that search. Adjust the text or filters, or fall back to manual entry."
+
+  defp manual_add_path, do: ~p"/cards/new"
+
+  defp oracle_preview_image(card) do
+    case Map.get(card.payload, "image_uris") do
+      %{"small" => uri} -> uri
+      %{"normal" => uri} -> uri
+      _ -> first_face_image_uri(card.payload)
     end
   end
 
-  defp normalize_page(_value), do: 1
+  defp first_face_image_uri(%{"card_faces" => faces}) when is_list(faces) do
+    Enum.find_value(faces, fn face ->
+      get_in(face, ["image_uris", "small"]) || get_in(face, ["image_uris", "normal"])
+    end)
+  end
+
+  defp first_face_image_uri(_payload), do: nil
+
+  defp type_line(card), do: Map.get(card.payload, "type_line")
+  defp mana_cost(card), do: Map.get(card.payload, "mana_cost")
+
+  defp color_identity(card) do
+    Map.get(card.payload, "color_identity", [])
+  end
+
+  attr :value, :string, required: true
+
+  defp mana_cost_tokens(assigns) do
+    ~H"""
+    <span class="inline-flex flex-wrap justify-end gap-1">
+      <span
+        :for={symbol <- mana_symbols(@value)}
+        class="inline-flex min-w-7 items-center justify-center rounded-full border border-base-300 bg-base-200 px-2 py-1 text-[0.7rem] font-semibold"
+      >
+        {symbol}
+      </span>
+    </span>
+    """
+  end
+
+  defp mana_symbols(nil), do: []
+
+  defp mana_symbols(value) when is_binary(value) do
+    Regex.scan(~r/\{([^}]+)\}/, value, capture: :all_but_first)
+    |> Enum.map(&List.first/1)
+  end
+
+  defp color_label("W"), do: "White"
+  defp color_label("U"), do: "Blue"
+  defp color_label("B"), do: "Black"
+  defp color_label("R"), do: "Red"
+  defp color_label("G"), do: "Green"
+  defp color_label("C"), do: "Colorless"
+  defp color_label(value), do: value
+
+  defp format_label(nil), do: "—"
+
+  defp format_label(value) when is_binary(value) do
+    value
+    |> String.replace("_", " ")
+    |> String.capitalize()
+  end
 end

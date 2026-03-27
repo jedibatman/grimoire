@@ -15,7 +15,10 @@ defmodule GrimoireWeb.CatalogJSON do
         page: result.page,
         page_size: result.page_size,
         total_entries: result.total_entries,
-        total_pages: result.total_pages
+        total_pages: result.total_pages,
+        has_more: result.has_more,
+        next_page: result.next_page,
+        mode: Atom.to_string(result.mode)
       }
     }
   end
@@ -34,8 +37,10 @@ defmodule GrimoireWeb.CatalogJSON do
     %{
       data: %{
         oracle_card_id: oracle_card.id,
+        featured_print_id: oracle_card.featured_print_id,
         standard_family_prints: Enum.map(grouped_prints.standard_family_prints, &print_summary/1),
-        other_prints: Enum.map(grouped_prints.other_prints, &print_summary/1)
+        other_prints: Enum.map(grouped_prints.other_prints, &print_summary/1),
+        special_prints: Enum.map(grouped_prints.special_prints, &print_summary/1)
       }
     }
   end
@@ -56,7 +61,14 @@ defmodule GrimoireWeb.CatalogJSON do
       standard_family_print_count: oracle_card.standard_family_print_count,
       featured_print_id: oracle_card.featured_print_id,
       image_uri: featured_image_uri(oracle_card),
-      scryfall_uri: featured_scryfall_uri(oracle_card)
+      thumbnail_uri: featured_thumbnail_uri(oracle_card),
+      scryfall_uri: featured_scryfall_uri(oracle_card),
+      mana_cost: Map.get(oracle_card.payload, "mana_cost"),
+      mana_value: Map.get(oracle_card.payload, "cmc"),
+      type_line: Map.get(oracle_card.payload, "type_line"),
+      oracle_text: Map.get(oracle_card.payload, "oracle_text"),
+      keywords: Map.get(oracle_card.payload, "keywords", []),
+      color_identity: Map.get(oracle_card.payload, "color_identity", [])
     }
   end
 
@@ -69,7 +81,14 @@ defmodule GrimoireWeb.CatalogJSON do
       standard_family_print_count: oracle_card.standard_family_print_count,
       featured_print_id: oracle_card.featured_print_id,
       image_uri: featured_image_uri(oracle_card),
+      thumbnail_uri: featured_thumbnail_uri(oracle_card),
       scryfall_uri: featured_scryfall_uri(oracle_card),
+      mana_cost: Map.get(oracle_card.payload, "mana_cost"),
+      mana_value: Map.get(oracle_card.payload, "cmc"),
+      type_line: Map.get(oracle_card.payload, "type_line"),
+      oracle_text: Map.get(oracle_card.payload, "oracle_text"),
+      keywords: Map.get(oracle_card.payload, "keywords", []),
+      color_identity: Map.get(oracle_card.payload, "color_identity", []),
       payload: oracle_card.payload
     }
   end
@@ -87,12 +106,15 @@ defmodule GrimoireWeb.CatalogJSON do
       set_type: print.set_type,
       parent_set_code: print.parent_set_code,
       standard_release_root_code: print.standard_release_root_code,
+      type_line: Map.get(print.payload, "type_line"),
+      thumbnail_uri: print_thumbnail_uri(print),
       layout: print.layout,
       rarity: print.rarity,
       image_uri: print.image_uri,
       icon_svg_uri: print.icon_svg_uri,
       scryfall_uri: print.scryfall_uri,
-      is_standard_family_print: print.is_standard_family_print
+      is_standard_family_print: print.is_standard_family_print,
+      is_special_print: special_print?(print)
     }
   end
 
@@ -105,7 +127,16 @@ defmodule GrimoireWeb.CatalogJSON do
   defp featured_image_uri(%OracleCard{} = oracle_card) do
     case Map.get(oracle_card.payload, "image_uris") do
       %{"normal" => uri} -> uri
+      %{"large" => uri} -> uri
       _ -> first_face_image_uri(oracle_card.payload)
+    end
+  end
+
+  defp featured_thumbnail_uri(%OracleCard{} = oracle_card) do
+    case Map.get(oracle_card.payload, "image_uris") do
+      %{"small" => uri} -> uri
+      %{"normal" => uri} -> uri
+      _ -> first_face_thumbnail_uri(oracle_card.payload)
     end
   end
 
@@ -115,9 +146,32 @@ defmodule GrimoireWeb.CatalogJSON do
 
   defp first_face_image_uri(%{"card_faces" => faces}) when is_list(faces) do
     Enum.find_value(faces, fn face ->
-      get_in(face, ["image_uris", "normal"])
+      get_in(face, ["image_uris", "normal"]) || get_in(face, ["image_uris", "large"])
     end)
   end
 
   defp first_face_image_uri(_payload), do: nil
+
+  defp first_face_thumbnail_uri(%{"card_faces" => faces}) when is_list(faces) do
+    Enum.find_value(faces, fn face ->
+      get_in(face, ["image_uris", "small"]) || get_in(face, ["image_uris", "normal"])
+    end)
+  end
+
+  defp first_face_thumbnail_uri(_payload), do: nil
+
+  defp print_thumbnail_uri(%Print{} = print) do
+    case Map.get(print.payload, "image_uris") do
+      %{"small" => uri} -> uri
+      %{"normal" => uri} -> uri
+      _ -> first_face_thumbnail_uri(print.payload)
+    end
+  end
+
+  defp special_print?(%Print{} = print) do
+    set_name = print.set_name || ""
+
+    print.set_type in ["memorabilia", "art_series"] or
+      print.layout in ["art_series"] or String.contains?(String.downcase(set_name), "art series")
+  end
 end

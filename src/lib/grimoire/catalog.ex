@@ -111,51 +111,69 @@ defmodule Grimoire.Catalog do
   end
 
   @doc """
-  Searches the local MTG catalog and returns Oracle-card results.
+  Searches or browses the local MTG catalog and returns Oracle-card results.
+
+  Empty queries and `*` both enter browse mode.
   """
   def search_mtg_oracle_cards(params) when is_map(params) or is_list(params) do
-    params = Enum.into(params, %{})
-
-    with true <- catalog_ready?(),
-         query when is_binary(query) and query != "" <-
-           normalize_search(params["q"] || params[:q]) do
-      page = parse_page(params["page"] || params[:page])
-      set_code = normalize_optional_value(params["set_code"] || params[:set_code])
-
-      collector_number =
-        normalize_optional_value(params["collector_number"] || params[:collector_number])
-
-      queryable =
-        OracleCard
-        |> where([c], c.game == ^@mtg and c.provider == ^@provider)
-        |> where([c], c.search_text != "")
-        |> where(^search_predicate(query))
-        |> maybe_filter_prints(set_code, collector_number)
-
-      total_entries = Repo.aggregate(queryable, :count, :id)
-
-      entries =
-        queryable
-        |> order_by(^search_order(query))
-        |> limit(^@page_size)
-        |> offset(^(max(page - 1, 0) * @page_size))
-        |> Repo.all()
-
-      {:ok,
-       %{
-         entries: entries,
-         page: page,
-         page_size: @page_size,
-         total_entries: total_entries,
-         total_pages: max(div(total_entries + @page_size - 1, @page_size), 1)
-       }}
+    if catalog_ready?() do
+      params
+      |> Enum.into(%{})
+      |> parse_catalog_search_params()
+      |> run_oracle_card_search()
     else
-      false ->
-        {:error, :catalog_not_synced}
-
-      _blank ->
-        {:ok, %{entries: [], page: 1, page_size: @page_size, total_entries: 0, total_pages: 1}}
+      {:error, :catalog_not_synced}
     end
+  end
+
+  @doc """
+  Lists available MTG set filters scoped to sets with imported local prints.
+  """
+  def list_mtg_set_filter_options do
+    from(p in Print,
+      join: s in CatalogSet,
+      on: s.code == p.set_code,
+      where: p.game == ^@mtg and p.provider == ^@provider,
+      distinct: [s.code],
+      order_by: [desc: s.released_at, asc: s.name],
+      select: %{
+        code: s.code,
+        name: s.name,
+        icon_svg_uri: s.icon_svg_uri,
+        released_at: s.released_at
+      }
+    )
+    |> Repo.all()
+  end
+
+  @doc """
+  Lists available MTG rarity filters scoped to imported local prints.
+  """
+  def list_mtg_rarity_filter_options do
+    from(p in Print,
+      where: p.game == ^@mtg and p.provider == ^@provider and not is_nil(p.rarity),
+      distinct: [p.rarity],
+      select: p.rarity
+    )
+    |> Repo.all()
+    |> Enum.sort_by(&rarity_sort_key/1)
+  end
+
+  @doc """
+  Lists available MTG top-level card-type filters derived from imported Oracle cards.
+  """
+  def list_mtg_card_type_filter_options do
+    from(c in OracleCard,
+      where: c.game == ^@mtg and c.provider == ^@provider,
+      where:
+        fragment("coalesce(?->>'layout', '') <> 'art_series'", c.payload) and
+          fragment("coalesce(?->>'set_type', '') NOT IN ('art_series', 'memorabilia')", c.payload),
+      select: fragment("?->>'type_line'", c.payload)
+    )
+    |> Repo.all()
+    |> Enum.flat_map(&top_level_types_from_type_line/1)
+    |> Enum.uniq()
+    |> Enum.sort()
   end
 
   @doc """
@@ -360,11 +378,15 @@ defmodule Grimoire.Catalog do
     ]
   end
 
-  defp maybe_filter_prints(query, nil, nil), do: query
+  defp maybe_apply_search(query, nil), do: query
 
-  defp maybe_filter_prints(query, set_code, nil) do
-    normalized_set_code = String.upcase(set_code)
+  defp maybe_apply_search(query, search_query) do
+    where(query, ^search_predicate(search_query))
+  end
 
+  defp maybe_filter_print_sets(query, []), do: query
+
+  defp maybe_filter_print_sets(query, set_codes) do
     where(
       query,
       [c],
@@ -376,18 +398,20 @@ defmodule Grimoire.Catalog do
           WHERE prints.oracle_card_id = ?
             AND prints.game = ?
             AND prints.provider = ?
-            AND prints.set_code = ?
+            AND prints.set_code = ANY(?)
         )
         """,
         c.id,
         ^@mtg,
         ^@provider,
-        ^normalized_set_code
+        type(^set_codes, {:array, :string})
       )
     )
   end
 
-  defp maybe_filter_prints(query, nil, collector_number) do
+  defp maybe_filter_print_rarities(query, []), do: query
+
+  defp maybe_filter_print_rarities(query, rarities) do
     where(
       query,
       [c],
@@ -399,42 +423,73 @@ defmodule Grimoire.Catalog do
           WHERE prints.oracle_card_id = ?
             AND prints.game = ?
             AND prints.provider = ?
-            AND prints.collector_number = ?
+            AND prints.rarity = ANY(?)
         )
         """,
         c.id,
         ^@mtg,
         ^@provider,
-        ^collector_number
+        type(^rarities, {:array, :string})
       )
     )
   end
 
-  defp maybe_filter_prints(query, set_code, collector_number) do
-    normalized_set_code = String.upcase(set_code)
+  defp maybe_filter_oracle_colors(query, []), do: query
 
+  defp maybe_filter_oracle_colors(query, ["C"]) do
     where(
       query,
       [c],
       fragment(
-        """
-        EXISTS (
-          SELECT 1
-          FROM catalog_prints AS prints
-          WHERE prints.oracle_card_id = ?
-            AND prints.game = ?
-            AND prints.provider = ?
-            AND prints.set_code = ?
-            AND prints.collector_number = ?
-        )
-        """,
-        c.id,
-        ^@mtg,
-        ^@provider,
-        ^normalized_set_code,
-        ^collector_number
+        "jsonb_array_length(COALESCE(?->'color_identity', '[]'::jsonb)) = 0",
+        c.payload
       )
     )
+  end
+
+  defp maybe_filter_oracle_colors(query, colors) do
+    if Enum.member?(colors, "C") do
+      where(query, false)
+    else
+      where(
+        query,
+        [c],
+        fragment(
+          "jsonb_exists_all(COALESCE((?->'color_identity'), '[]'::jsonb), ?)",
+          c.payload,
+          type(^colors, {:array, :string})
+        )
+      )
+    end
+  end
+
+  defp maybe_filter_oracle_types(query, []), do: query
+
+  defp maybe_filter_oracle_types(query, types) do
+    predicate =
+      Enum.reduce(types, dynamic(false), fn type, dynamic_predicate ->
+        dynamic(
+          [c],
+          ^dynamic_predicate or
+            fragment("lower(COALESCE(?->>'type_line', '')) LIKE ?", c.payload, ^"%#{type}%")
+        )
+      end)
+
+    where(query, ^predicate)
+  end
+
+  defp catalog_order(nil), do: browse_order()
+  defp catalog_order(query), do: search_order(query) ++ browse_order()
+
+  defp browse_order do
+    [
+      desc:
+        dynamic(
+          [c],
+          fragment("COALESCE(NULLIF(?->>'released_at', ''), '0001-01-01')", c.payload)
+        ),
+      asc: dynamic([c], c.name)
+    ]
   end
 
   defp query_tokens(query) do
@@ -633,6 +688,7 @@ defmodule Grimoire.Catalog do
       featured_set_code: row.set_code,
       featured_collector_number: row.collector_number,
       featured_is_standard_family_print: row.is_standard_family_print,
+      featured_is_special_print: special_print_payload?(payload, row),
       print_count: 0,
       standard_family_print_count: 0
     }
@@ -651,7 +707,8 @@ defmodule Grimoire.Catalog do
           featured_standard_release_root_code: row.standard_release_root_code,
           featured_set_code: row.set_code,
           featured_collector_number: row.collector_number,
-          featured_is_standard_family_print: row.is_standard_family_print
+          featured_is_standard_family_print: row.is_standard_family_print,
+          featured_is_special_print: special_print_payload?(payload, row)
       }
     else
       builder
@@ -661,6 +718,7 @@ defmodule Grimoire.Catalog do
   defp featured_print_preferred?(row, builder) do
     candidate =
       featured_sort_key(%{
+        is_special_print: special_print_payload?(row.payload, row),
         is_standard_family_print: row.is_standard_family_print,
         released_at: row.released_at,
         standard_release_root_code: row.standard_release_root_code,
@@ -671,6 +729,7 @@ defmodule Grimoire.Catalog do
 
     current =
       featured_sort_key(%{
+        is_special_print: builder.featured_is_special_print,
         is_standard_family_print: builder.featured_is_standard_family_print,
         released_at: builder.featured_released_at,
         standard_release_root_code: builder.featured_standard_release_root_code,
@@ -684,6 +743,7 @@ defmodule Grimoire.Catalog do
 
   defp featured_sort_key(row) do
     {
+      if(row.is_special_print, do: 1, else: 0),
       if(row.is_standard_family_print, do: 0, else: 1),
       -date_sort_value(row.released_at),
       normalize_sort_key(row.standard_release_root_code),
@@ -873,12 +933,16 @@ defmodule Grimoire.Catalog do
   end
 
   defp group_prints(prints) do
+    {special_prints, normal_prints} =
+      Enum.split_with(prints, &special_print?/1)
+
     {standard_family_prints, other_prints} =
-      Enum.split_with(prints, & &1.is_standard_family_print)
+      Enum.split_with(normal_prints, & &1.is_standard_family_print)
 
     %{
       standard_family_prints: standard_family_prints,
-      other_prints: other_prints
+      other_prints: other_prints,
+      special_prints: special_prints
     }
   end
 
@@ -1094,6 +1158,7 @@ defmodule Grimoire.Catalog do
 
   defp print_display_sort_key(print) do
     {
+      if(special_print?(print), do: 1, else: 0),
       if(print.is_standard_family_print, do: 0, else: 1),
       -date_sort_value(print.released_at),
       normalize_sort_key(print.standard_release_root_code),
@@ -1102,6 +1167,157 @@ defmodule Grimoire.Catalog do
       normalize_sort_key(print.id)
     }
   end
+
+  defp special_print?(%Print{} = print), do: special_print_payload?(print.payload, print)
+
+  defp special_print_payload?(payload, row) do
+    payload = payload || %{}
+    layout = Map.get(payload, "layout") || Map.get(row, :layout)
+    set_type = Map.get(row, :set_type) || Map.get(payload, "set_type")
+    set_name = Map.get(row, :set_name) || Map.get(payload, "set_name") || ""
+
+    special_set_type?(set_type) or
+      art_series_layout?(layout) or
+      art_series_set_name?(set_name) or
+      gameplay_metadata_missing_for_special_layout?(payload, layout)
+  end
+
+  defp special_set_type?(set_type), do: set_type in ["memorabilia", "art_series"]
+
+  defp art_series_layout?(layout), do: layout in ["art_series"]
+
+  defp art_series_set_name?(set_name),
+    do: String.contains?(String.downcase(set_name), "art series")
+
+  defp gameplay_metadata_missing_for_special_layout?(payload, layout) do
+    gameplay_metadata_missing?(payload) and layout in ["art_series", "token"]
+  end
+
+  defp gameplay_metadata_missing?(payload) do
+    blank_string?(Map.get(payload, "type_line")) and
+      blank_string?(Map.get(payload, "oracle_text")) and
+      blank_string?(Map.get(payload, "mana_cost"))
+  end
+
+  defp normalize_catalog_query(value) do
+    case normalize_search(value) do
+      nil -> nil
+      "*" -> nil
+      "" -> nil
+      normalized -> normalized
+    end
+  end
+
+  defp normalize_string_list(nil, _transform), do: []
+
+  defp normalize_string_list(values, transform) when is_list(values) do
+    values
+    |> Enum.map(&normalize_optional_value/1)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.map(transform)
+    |> Enum.uniq()
+  end
+
+  defp normalize_string_list(value, transform) when is_binary(value) do
+    normalize_string_list([value], transform)
+  end
+
+  defp normalize_string_list(_value, _transform), do: []
+
+  defp exclude_special_oracle_cards(query) do
+    where(
+      query,
+      [c],
+      fragment("coalesce(?->>'layout', '') <> 'art_series'", c.payload) and
+        fragment("coalesce(?->>'set_type', '') NOT IN ('art_series', 'memorabilia')", c.payload)
+    )
+  end
+
+  defp parse_catalog_search_params(params) do
+    %{
+      page: parse_page(params["page"] || params[:page]),
+      query: normalize_catalog_query(params["q"] || params[:q]),
+      set_codes: normalize_string_list(params["sets"] || params[:sets], &String.upcase/1),
+      rarities:
+        normalize_string_list(params["rarities"] || params[:rarities], &String.downcase/1),
+      colors: normalize_string_list(params["colors"] || params[:colors], &String.upcase/1),
+      types: normalize_string_list(params["types"] || params[:types], &String.downcase/1)
+    }
+  end
+
+  defp run_oracle_card_search(%{
+         page: page,
+         query: query,
+         set_codes: set_codes,
+         rarities: rarities,
+         colors: colors,
+         types: types
+       }) do
+    queryable =
+      OracleCard
+      |> where([c], c.game == ^@mtg and c.provider == ^@provider)
+      |> where([c], c.search_text != "")
+      |> exclude_special_oracle_cards()
+      |> maybe_apply_search(query)
+      |> maybe_filter_print_sets(set_codes)
+      |> maybe_filter_print_rarities(rarities)
+      |> maybe_filter_oracle_colors(colors)
+      |> maybe_filter_oracle_types(types)
+
+    total_entries = Repo.aggregate(queryable, :count, :id)
+    total_pages = max(div(total_entries + @page_size - 1, @page_size), 1)
+    has_more = page < total_pages and total_entries > 0
+
+    {:ok,
+     %{
+       entries: paged_oracle_entries(queryable, query, page),
+       page: page,
+       page_size: @page_size,
+       total_entries: total_entries,
+       total_pages: total_pages,
+       has_more: has_more,
+       next_page: if(has_more, do: page + 1, else: nil),
+       mode: if(is_nil(query), do: :browse, else: :search)
+     }}
+  end
+
+  defp paged_oracle_entries(queryable, query, page) do
+    queryable
+    |> order_by(^catalog_order(query))
+    |> limit(^@page_size)
+    |> offset(^(max(page - 1, 0) * @page_size))
+    |> Repo.all()
+  end
+
+  defp rarity_sort_key(rarity) do
+    {
+      case rarity do
+        "common" -> 0
+        "uncommon" -> 1
+        "rare" -> 2
+        "mythic" -> 3
+        "special" -> 4
+        _ -> 5
+      end,
+      rarity
+    }
+  end
+
+  defp top_level_types_from_type_line(nil), do: []
+
+  defp top_level_types_from_type_line(type_line) when is_binary(type_line) do
+    type_line
+    |> String.split(~r/\s+—\s+/, parts: 2)
+    |> hd()
+    |> String.split(~r/\s+/, trim: true)
+    |> Enum.filter(&Regex.match?(~r/^[A-Z][a-z]+$/, &1))
+  end
+
+  defp top_level_types_from_type_line(_type_line), do: []
+
+  defp blank_string?(nil), do: true
+  defp blank_string?(value) when is_binary(value), do: String.trim(value) == ""
+  defp blank_string?(_value), do: false
 
   defp natural_sort_key(nil), do: [{1, ""}]
 

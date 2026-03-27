@@ -4,7 +4,9 @@ defmodule GrimoireWeb.PageControllerTest do
   test "GET /", %{conn: conn} do
     conn = get(conn, ~p"/")
 
-    assert html_response(conn, 200) =~
-             "Catalog your cardboard without surrendering identity control."
+    html = html_response(conn, 200)
+
+    assert html =~ "Keep your card catalog calm."
+    assert html =~ "A personal Magic collection manager"
   end
 end

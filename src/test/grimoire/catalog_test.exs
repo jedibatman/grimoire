@@ -108,14 +108,30 @@ defmodule Grimoire.CatalogTest do
     assert failed_import.error_summary
   end
 
-  test "search_mtg_oracle_cards/1 matches face names and optional print filters" do
+  test "search_mtg_oracle_cards/1 supports browse mode when no query is present" do
+    synced_catalog_fixture()
+
+    assert {:ok, result} = Catalog.search_mtg_oracle_cards(%{})
+
+    assert result.mode == :browse
+    assert result.total_entries == 3
+
+    assert Enum.map(result.entries, & &1.name) == [
+             "Lightning Strike",
+             "Delver of Secrets // Insectile Aberration",
+             "Lightning Bolt"
+           ]
+  end
+
+  test "search_mtg_oracle_cards/1 matches face names and supports the new filter model" do
     synced_catalog_fixture()
 
     assert {:ok, result} =
              Catalog.search_mtg_oracle_cards(%{
                "q" => "insectile",
-               "set_code" => "isd",
-               "collector_number" => "51"
+               "sets" => ["ISD"],
+               "colors" => ["U"],
+               "types" => ["creature"]
              })
 
     assert [
@@ -135,13 +151,38 @@ defmodule Grimoire.CatalogTest do
     assert [%{name: "Lightning Bolt"} | _rest] = result.entries
   end
 
+  test "search_mtg_oracle_cards/1 excludes art-series Oracle concepts from main results" do
+    import = synced_catalog_fixture()
+
+    catalog_oracle_card_fixture(%{
+      catalog_import: import,
+      id: "10000000-0000-0000-0000-000000000099",
+      name: "Lightning Bolt",
+      face_names: ["Lightning Bolt"],
+      featured_print_id: "00000000-0000-0000-0000-000000000199",
+      print_count: 1,
+      standard_family_print_count: 1,
+      payload: %{
+        "name" => "Lightning Bolt",
+        "layout" => "art_series",
+        "set_type" => "art_series",
+        "type_line" => "Card // Card"
+      }
+    })
+
+    assert {:ok, result} = Catalog.search_mtg_oracle_cards(%{"q" => "lightning bolt"})
+
+    assert Enum.map(result.entries, & &1.id) == ["10000000-0000-0000-0000-000000000001"]
+  end
+
   test "list_grouped_mtg_prints/1 returns standard-family and supplemental prints" do
     synced_catalog_fixture()
     oracle_card = Catalog.get_mtg_oracle_card!("10000000-0000-0000-0000-000000000001")
 
     assert %{
              standard_family_prints: [%{id: "00000000-0000-0000-0000-000000000146"}],
-             other_prints: [%{id: "00000000-0000-0000-0000-000000000152"}]
+             other_prints: [%{id: "00000000-0000-0000-0000-000000000152"}],
+             special_prints: []
            } = Catalog.list_grouped_mtg_prints(oracle_card)
   end
 

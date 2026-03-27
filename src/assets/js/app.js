@@ -26,10 +26,84 @@ import {hooks as colocatedHooks} from "phoenix-colocated/grimoire"
 import topbar from "../vendor/topbar"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
+const hooks = {
+  InfiniteScroll: {
+    mounted() {
+      this.inFlight = false
+      this.pendingPage = null
+      this.observer = new IntersectionObserver((entries) => {
+        const [entry] = entries
+        const nextPage = this.el.dataset.nextPage
+
+        if (!entry?.isIntersecting || this.inFlight) return
+        if (this.el.dataset.hasMore !== "true" || this.el.dataset.loading === "true") return
+        if (!nextPage || this.pendingPage === nextPage) return
+
+        this.inFlight = true
+        this.pendingPage = nextPage
+        this.pushEvent("load_more", {}, () => {
+          if (this.el.dataset.nextPage !== this.pendingPage || this.el.dataset.hasMore !== "true") {
+            this.inFlight = false
+          }
+        })
+      }, {rootMargin: "240px 0px"})
+
+      this.observer.observe(this.el)
+    },
+    updated() {
+      if (this.el.dataset.loading !== "true" && this.el.dataset.nextPage !== this.pendingPage) {
+        this.inFlight = false
+      }
+
+      if (this.el.dataset.hasMore !== "true") {
+        this.inFlight = false
+      }
+    },
+    destroyed() {
+      this.observer?.disconnect()
+    },
+  },
+
+  Dialog: {
+    mounted() {
+      this.closeEvent = this.el.dataset.closeEvent
+      this.handleCancel = (event) => {
+        event.preventDefault()
+        this.pushEvent(this.closeEvent)
+      }
+      this.handleClick = (event) => {
+        if (event.target === this.el) {
+          this.pushEvent(this.closeEvent)
+        }
+      }
+
+      this.el.addEventListener("cancel", this.handleCancel)
+      this.el.addEventListener("click", this.handleClick)
+      this.syncOpenState()
+    },
+    updated() {
+      this.syncOpenState()
+    },
+    destroyed() {
+      this.el.removeEventListener("cancel", this.handleCancel)
+      this.el.removeEventListener("click", this.handleClick)
+    },
+    syncOpenState() {
+      const shouldOpen = this.el.dataset.open === "true"
+
+      if (shouldOpen && !this.el.open) {
+        this.el.showModal()
+      } else if (!shouldOpen && this.el.open) {
+        this.el.close()
+      }
+    },
+  },
+}
+
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks},
+  hooks: {...hooks, ...colocatedHooks},
 })
 
 // Show progress bar on live navigation and form submits
@@ -80,4 +154,3 @@ if (process.env.NODE_ENV === "development") {
     window.liveReloader = reloader
   })
 }
-

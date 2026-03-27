@@ -12,16 +12,8 @@ defmodule GrimoireWeb.CatalogController do
   plug GrimoireWeb.Plugs.RequireOauthScopes, ["catalog:read"]
 
   def index(conn, params) do
-    query = params["q"] |> normalize_query()
-
-    if is_nil(query) do
-      conn
-      |> put_status(:unprocessable_entity)
-      |> json(%{errors: %{q: ["can't be blank"]}})
-    else
-      with {:ok, result} <- Catalog.search_mtg_oracle_cards(Map.put(params, "q", query)) do
-        render(conn, :index, result: result)
-      end
+    with {:ok, result} <- Catalog.search_mtg_oracle_cards(params) do
+      render(conn, :index, result: result)
     end
   end
 
@@ -44,15 +36,6 @@ defmodule GrimoireWeb.CatalogController do
     with true <- Catalog.catalog_ready?() || {:error, :catalog_not_synced},
          {:ok, print} <- Catalog.fetch_mtg_print(id) do
       render(conn, :print_show, print: print)
-    end
-  end
-
-  defp normalize_query(nil), do: nil
-
-  defp normalize_query(query) when is_binary(query) do
-    case String.trim(query) do
-      "" -> nil
-      normalized -> normalized
     end
   end
 end

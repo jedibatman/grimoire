@@ -137,6 +137,16 @@ Current endpoints:
 - `PATCH /api/v1/cards/:id`
 - `DELETE /api/v1/cards/:id`
 
+`GET /api/v1/catalog/mtg/cards` supports:
+
+- optional `q`
+- browse mode when `q` is empty or `*`
+- `sets[]`
+- `rarities[]`
+- `colors[]`
+- `types[]`
+- pagination metadata through `page`, `has_more`, and `next_page`
+
 Current OIDC/OAuth surface:
 
 - `GET /.well-known/openid-configuration`
@@ -149,7 +159,21 @@ Current OIDC/OAuth surface:
 
 Interactive API docs are served at `/api/docs`.
 
-The MTG catalog search uses local Oracle-card name/face-name matching with progressive browser updates and token-aware fuzzy matching for typo recovery. Print selection happens on the Oracle-card detail page.
+The MTG catalog search is now browse-first and concept-first:
+
+- empty query or `*` enters browse mode immediately
+- typing updates results progressively
+- results are Oracle-card concepts, not duplicate print rows
+- filters can narrow by sets, rarity, color identity, and card type
+- infinite scroll loads additional pages without numbered pagination
+- print selection still happens on the Oracle-card detail page
+
+The Oracle-card detail page stays card-centric instead of surfacing internal identifiers:
+
+- concept metadata focuses on mana cost, mana value, type line, Oracle text, keyword mechanics, and color identity
+- a featured print is shown as a visual preview, not the identity of the card itself
+- Standard-family gameplay printings appear first, followed by other gameplay printings
+- art and memorabilia-style special prints stay collapsed by default
 
 ## Running locally
 

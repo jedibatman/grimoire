@@ -31,4 +31,41 @@ defmodule GrimoireWeb.ApiSpecTest do
     assert Map.has_key?(spec["paths"], "/api/v1/catalog/mtg/prints/{id}")
     assert Map.has_key?(spec["paths"], "/api/v1/admin/catalog/mtg/import")
   end
+
+  test "documents browse-first catalog search parameters and metadata" do
+    spec = ApiSpec.spec() |> OpenApi.to_map()
+    get_operation = spec["paths"]["/api/v1/catalog/mtg/cards"]["get"]
+    params = Map.new(get_operation["parameters"], &{&1["name"], &1})
+
+    refute params["q"]["required"]
+    assert params["sets"]["schema"]["type"] == "array"
+    assert params["rarities"]["schema"]["type"] == "array"
+    assert params["colors"]["schema"]["type"] == "array"
+    assert params["types"]["schema"]["type"] == "array"
+
+    meta = spec["components"]["schemas"]["CatalogSearchMeta"]["properties"]
+    assert meta["has_more"]["type"] == "boolean"
+    assert meta["next_page"]["type"] == ["integer", "null"]
+    assert meta["mode"]["enum"] == ["browse", "search"]
+  end
+
+  test "documents UI-ready oracle and print fields" do
+    spec = ApiSpec.spec() |> OpenApi.to_map()
+
+    oracle_summary = spec["components"]["schemas"]["CatalogOracleCardSummary"]["properties"]
+    assert Map.has_key?(oracle_summary, "mana_cost")
+    assert Map.has_key?(oracle_summary, "type_line")
+    assert Map.has_key?(oracle_summary, "oracle_text")
+    assert Map.has_key?(oracle_summary, "keywords")
+    assert Map.has_key?(oracle_summary, "thumbnail_uri")
+
+    print_summary = spec["components"]["schemas"]["CatalogPrintSummary"]["properties"]
+    assert Map.has_key?(print_summary, "thumbnail_uri")
+    assert Map.has_key?(print_summary, "type_line")
+    assert Map.has_key?(print_summary, "is_special_print")
+
+    print_list = spec["components"]["schemas"]["CatalogPrintList"]["properties"]
+    assert Map.has_key?(print_list, "featured_print_id")
+    assert Map.has_key?(print_list, "special_prints")
+  end
 end

@@ -97,7 +97,11 @@ The MTG catalog is intentionally local-first.
 - The app stores a normalized Oracle-card search surface for local query performance and the full Scryfall print payload for rich detail rendering.
 - Oracle cards use a featured print chosen from the newest Standard-family member when available; the detail page still lists Standard-family prints first and all other prints second.
 - Browser and API MTG lookup routes read from Postgres, not from live Scryfall search/name endpoints.
-- Catalog search is local-first, concept-first, and supports progressive query updates plus token-aware fuzzy matching for typo recovery.
+- Catalog search is local-first, concept-first, and browse-first: empty queries immediately load Oracle-card results, progressive query updates narrow them, and infinite scroll continues pagination without numbered controls.
+- Catalog filters combine Oracle-card and print-scoped dimensions:
+  - sets and rarity filter by matching imported printings
+  - color identity and top-level card type filter at the Oracle-card concept layer
+- Oracle-card detail stays concept-first and card-centric: it surfaces mana cost, type line, Oracle text, keyword mechanics, color identity, and grouped print choices rather than internal UUID-heavy metadata.
 - Local development bootstraps the committed seed automatically when the catalog is empty.
 - Full snapshot refresh remains explicit through `mix catalog.sync mtg` or the admin API.
 - Downloaded bulk files are cached locally outside git so repeated development resets do not require repeated network downloads.
