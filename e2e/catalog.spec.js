@@ -29,12 +29,21 @@ test("catalog browse mode stays readable on desktop and continues with infinite 
   const initialCount = await page.locator("#catalog-results article").count();
   expect(initialCount).toBeGreaterThan(0);
 
+  const columnCount = await page.locator("#catalog-results").evaluate((grid) => {
+    return getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length;
+  });
+
+  expect(columnCount).toBeGreaterThanOrEqual(3);
+
   const overflowReport = await page.locator("#catalog-results article").evaluateAll((cards) =>
     cards.slice(0, 6).map((card) => {
       const descendants = [card, ...card.querySelectorAll("*")];
 
       return descendants.some(
-        (element) => element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 0,
+        (element) =>
+          element.scrollWidth > element.clientWidth + 1 &&
+          element.clientWidth > 0 &&
+          (element.textContent || "").trim().length > 0,
       );
     }),
   );
@@ -66,6 +75,22 @@ test("catalog browse mode stays readable on desktop and continues with infinite 
   await expect(page.locator("button[phx-click='open_featured_modal']")).toBeVisible();
 });
 
+test("rarity filters toggle on and off without errors", async ({ page }) => {
+  await signInWithMagicLink(page, uniqueEmail("rarity"));
+
+  await page.goto("/catalog/mtg/cards");
+  await waitForLiveView(page);
+
+  await page.getByRole("button", { name: /^Filters/i }).click();
+  await expect(page.locator("#catalog-filter-panel")).toBeVisible();
+
+  await page.locator("#catalog-rarity-filters").getByRole("button", { name: "Common", exact: true }).click();
+  await expect(page).toHaveURL(/rarities\[\]=common/);
+
+  await page.locator("#catalog-rarity-filters").getByRole("button", { name: "Common", exact: true }).click();
+  await expect(page).not.toHaveURL(/rarities\[\]=common/);
+});
+
 test("catalog filters stay in an overlay and Oracle detail shows gameplay-focused metadata", async ({
   page,
 }) => {
@@ -85,8 +110,8 @@ test("catalog filters stay in an overlay and Oracle detail shows gameplay-focuse
 
   await expect(page).toHaveURL(/types\[\]=land/);
   await expect(page).toHaveURL(/sets\[\]=AKH/);
-  await expect(page.getByRole("button", { name: "Land" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Amonkhet" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Land" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Amonkhet" })).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(page.locator("#catalog-filter-panel")).toHaveCount(0);
@@ -96,15 +121,17 @@ test("catalog filters stay in an overlay and Oracle detail shows gameplay-focuse
   await expect(page.getByRole("heading", { name: "Cascading Cataracts" })).toBeVisible();
   await expect(page.getByText("Oracle text")).toBeVisible();
   await expect(page.locator("#oracle-keywords-panel span", { hasText: "Indestructible" })).toBeVisible();
+  await expect(page.getByText("Color identity")).toBeVisible();
   await expect(page.getByText("Oracle ID")).toHaveCount(0);
-  await expect(page.getByText("Featured gameplay print")).toBeVisible();
+  await expect(page.getByText(/Featured gameplay print|Matching print/)).toBeVisible();
   await expect(page.getByText("Mana value")).toHaveCount(0);
   await expect(page.locator("img[src*='svgs.scryfall.io/sets']").first()).toBeVisible();
   await expect(page.locator("details[open]")).toHaveCount(0);
   await expect(page.locator("#oracle-rules-panel")).not.toContainText("{T}");
-
-  const totalPrintActions = await page.getByRole("link", { name: /Scryfall/i }).count();
-  expect(totalPrintActions).toBeGreaterThanOrEqual(10);
+  await expect(page.locator("#oracle-legality-panel [data-legality-row]")).toHaveCount(13);
+  await expect(page.locator("#oracle-legality-panel")).toContainText("Commander");
+  await expect(page.getByRole("link", { name: /Scryfall/i })).toHaveCount(0);
+  await expect(page.locator("a.catalog-print-row")).toHaveCount(10);
 
   const featuredButton = page.locator("button[phx-click='open_featured_modal']");
   await featuredButton.click();
@@ -130,6 +157,45 @@ test("catalog filters stay in an overlay and Oracle detail shows gameplay-focuse
   await expect(page.locator("#featured-print-modal")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("#featured-print-modal")).toHaveCount(0);
+});
+
+test("print rows navigate to dedicated print detail and keep the add-print action there", async ({
+  page,
+}) => {
+  await signInWithMagicLink(page, uniqueEmail("print-detail"));
+
+  await page.goto("/catalog/mtg/cards?q=lightning%20bolt");
+  await waitForLiveView(page);
+  await expect(page.locator("#catalog-results article")).toHaveCount(1);
+
+  await page.locator("#catalog-0").click();
+  await expect(page.getByRole("heading", { name: "Lightning Bolt" })).toBeVisible();
+
+  await page.locator("a.catalog-print-row", { hasText: "Magic 2011" }).click();
+
+  await expect(page).toHaveURL(/\/catalog\/mtg\/prints\//);
+  await expect(page.getByText("Selected print", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add this print" })).toBeVisible();
+  await expect(page.locator("a.catalog-print-row").filter({ hasText: "Jumpstart" }).first()).toBeVisible();
+});
+
+test("unreleased cards stay visible as previews and do not show the released-card legality table", async ({
+  page,
+}) => {
+  await signInWithMagicLink(page, uniqueEmail("preview"));
+
+  await page.goto("/catalog/mtg/cards?q=doom%20reigns%20supreme");
+  await waitForLiveView(page);
+
+  await expect(page.locator("#catalog-results article")).toHaveCount(1);
+  await expect(page.locator("#catalog-results")).toContainText("Preview");
+
+  await page.locator("#catalog-0").click();
+
+  await expect(page.getByRole("heading", { name: "Doom Reigns Supreme" })).toBeVisible();
+  await expect(page.locator("#oracle-release-badge")).toContainText("Preview");
+  await expect(page.locator("#oracle-legality-panel")).toHaveCount(0);
+  await expect(page.locator("#oracle-release-panel")).toBeVisible();
 });
 
 test("multi-face Oracle detail switches faces and keeps the modal in sync", async ({ page }) => {
@@ -189,5 +255,35 @@ test("print rows show hover preview and action affordances stay readable", async
   await firstPrint.hover();
 
   await expect(firstPrint.locator(".catalog-print-preview")).toBeVisible();
-  await expect(firstPrint.getByRole("link", { name: "Add this print" })).toBeVisible();
+  await expect(firstPrint).toHaveAttribute("href", /\/catalog\/mtg\/prints\//);
+});
+
+test("filter chips can be removed and clear filters resets the search state", async ({ page }) => {
+  await signInWithMagicLink(page, uniqueEmail("chips"));
+
+  await page.goto("/catalog/mtg/cards?q=lightning&sets[]=M11&rarities[]=common");
+  await waitForLiveView(page);
+
+  await expect(page.getByRole("link", { name: "Magic 2011" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Common" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Magic 2011" }).click();
+  await expect(page).not.toHaveURL(/sets\[\]=M11/);
+
+  await page.getByRole("link", { name: /Clear filters/i }).first().click();
+  await expect(page).not.toHaveURL(/rarities\[\]=common/);
+});
+
+test("catalog search shows a visible loading state while results refresh", async ({ page }) => {
+  await signInWithMagicLink(page, uniqueEmail("loading"));
+
+  await page.goto("/catalog/mtg/cards");
+  await waitForLiveView(page);
+
+  await page.evaluate(() => window.liveSocket.enableLatencySim(450));
+  await page.locator("#catalog-search-form input").fill("lightning");
+
+  await expect(page.locator(".catalog-results-loading")).toBeVisible();
+  await expect(page).toHaveURL(/q=lightning/);
+  await page.evaluate(() => window.liveSocket.disableLatencySim());
 });

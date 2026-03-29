@@ -166,6 +166,8 @@ defmodule GrimoireWeb.ApiSpec do
                 "required" => false,
                 "style" => "form",
                 "explode" => true,
+                "description" =>
+                  "Set codes. When combined with rarities, one matching local print must satisfy the print-scoped filters together.",
                 "schema" => %{"type" => "array", "items" => %{"type" => "string"}}
               },
               %{
@@ -174,6 +176,8 @@ defmodule GrimoireWeb.ApiSpec do
                 "required" => false,
                 "style" => "form",
                 "explode" => true,
+                "description" =>
+                  "Print rarities. Combined with sets using same-print matching, not independent print matches.",
                 "schema" => %{"type" => "array", "items" => %{"type" => "string"}}
               },
               %{
@@ -374,6 +378,7 @@ defmodule GrimoireWeb.ApiSpec do
           "CatalogOracleCardDetail" => catalog_oracle_card_detail_schema(),
           "CatalogCardFace" => catalog_card_face_schema(),
           "CatalogManaSymbol" => catalog_mana_symbol_schema(),
+          "CatalogLegalityRow" => catalog_legality_row_schema(),
           "CatalogPrintSummary" => catalog_print_summary_schema(),
           "CatalogPrintDetail" => catalog_print_detail_schema(),
           "CatalogPrintList" => catalog_print_list_schema(),
@@ -505,6 +510,13 @@ defmodule GrimoireWeb.ApiSpec do
         "print_count" => %{"type" => "integer"},
         "standard_family_print_count" => %{"type" => "integer"},
         "featured_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
+        "display_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
+        "display_print" => %{
+          "anyOf" => [
+            %{"$ref" => "#/components/schemas/CatalogPrintSummary"},
+            %{"type" => "null"}
+          ]
+        },
         "image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "thumbnail_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "scryfall_uri" => %{"type" => ["string", "null"], "format" => "uri"},
@@ -513,11 +525,31 @@ defmodule GrimoireWeb.ApiSpec do
           "type" => "array",
           "items" => %{"$ref" => "#/components/schemas/CatalogManaSymbol"}
         },
-        "mana_value" => %{"type" => ["number", "null"]},
         "type_line" => %{"type" => ["string", "null"]},
         "oracle_text" => %{"type" => ["string", "null"]},
+        "oracle_text_lines" => %{
+          "type" => "array",
+          "items" => %{
+            "type" => "object",
+            "properties" => %{
+              "blank?" => %{"type" => "boolean"},
+              "text" => %{"type" => "string"},
+              "segments" => %{
+                "type" => "array",
+                "items" => %{"type" => "object"}
+              }
+            }
+          }
+        },
         "keywords" => %{"type" => "array", "items" => %{"type" => "string"}},
         "color_identity" => %{"type" => "array", "items" => %{"type" => "string"}},
+        "color_identity_symbols" => %{
+          "type" => "array",
+          "items" => %{"$ref" => "#/components/schemas/CatalogManaSymbol"}
+        },
+        "released_at" => %{"type" => ["string", "null"], "format" => "date"},
+        "is_released" => %{"type" => "boolean"},
+        "release_status" => %{"type" => "string", "enum" => ["released", "preview"]},
         "face_count" => %{"type" => "integer"},
         "card_faces" => %{
           "type" => "array",
@@ -535,6 +567,10 @@ defmodule GrimoireWeb.ApiSpec do
           "type" => "object",
           "required" => ["payload"],
           "properties" => %{
+            "legalities" => %{
+              "type" => "array",
+              "items" => %{"$ref" => "#/components/schemas/CatalogLegalityRow"}
+            },
             "payload" => %{"type" => "object"}
           }
         }
@@ -572,12 +608,18 @@ defmodule GrimoireWeb.ApiSpec do
           "type" => "array",
           "items" => %{"$ref" => "#/components/schemas/CatalogManaSymbol"}
         },
+        "color_identity_symbols" => %{
+          "type" => "array",
+          "items" => %{"$ref" => "#/components/schemas/CatalogManaSymbol"}
+        },
         "thumbnail_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "layout" => %{"type" => ["string", "null"]},
         "rarity" => %{"type" => ["string", "null"]},
         "image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "icon_svg_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "scryfall_uri" => %{"type" => ["string", "null"], "format" => "uri"},
+        "is_released" => %{"type" => "boolean"},
+        "release_status" => %{"type" => "string", "enum" => ["released", "preview"]},
         "is_standard_family_print" => %{"type" => "boolean"},
         "is_special_print" => %{"type" => "boolean"},
         "treatment_labels" => %{"type" => "array", "items" => %{"type" => "string"}},
@@ -618,9 +660,36 @@ defmodule GrimoireWeb.ApiSpec do
         },
         "type_line" => %{"type" => ["string", "null"]},
         "oracle_text" => %{"type" => ["string", "null"]},
+        "oracle_text_lines" => %{
+          "type" => "array",
+          "items" => %{
+            "type" => "object",
+            "properties" => %{
+              "blank?" => %{"type" => "boolean"},
+              "text" => %{"type" => "string"},
+              "segments" => %{
+                "type" => "array",
+                "items" => %{"type" => "object"}
+              }
+            }
+          }
+        },
         "image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "modal_image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "thumbnail_uri" => %{"type" => ["string", "null"], "format" => "uri"}
+      }
+    }
+  end
+
+  defp catalog_legality_row_schema do
+    %{
+      "type" => "object",
+      "required" => ["key", "label", "status", "display_status"],
+      "properties" => %{
+        "key" => %{"type" => "string"},
+        "label" => %{"type" => "string"},
+        "status" => %{"type" => "string"},
+        "display_status" => %{"type" => "string"}
       }
     }
   end

@@ -19,6 +19,7 @@ defmodule Grimoire.Catalog.OracleCard do
     field :print_count, :integer, default: 0
     field :standard_family_print_count, :integer, default: 0
     field :payload, :map
+    field :display_print, :map, virtual: true
 
     belongs_to :catalog_import, Import
     has_many :prints, Print, foreign_key: :oracle_card_id, references: :id

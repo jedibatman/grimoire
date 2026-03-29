@@ -149,6 +149,7 @@ defmodule GrimoireWeb.Router do
       on_mount: [{GrimoireWeb.UserAuth, :require_authenticated}] do
       live "/catalog/mtg/cards", CatalogLive.Index, :index
       live "/catalog/mtg/cards/:id", CatalogLive.Show, :show
+      live "/catalog/mtg/prints/:id", CatalogLive.Show, :print_show
 
       live "/cards", CardLive.Index, :index
       live "/cards/new", CardLive.Form, :new

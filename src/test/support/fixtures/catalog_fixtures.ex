@@ -438,6 +438,7 @@ defmodule Grimoire.CatalogFixtures do
       "oracle_text" => Map.get(card_attrs, :oracle_text),
       "keywords" => Map.get(card_attrs, :keywords, []),
       "color_identity" => Map.get(card_attrs, :color_identity, []),
+      "legalities" => Map.get(card_attrs, :legalities, %{}),
       "scryfall_uri" => card_attrs.scryfall_uri,
       "image_uris" => %{"small" => card_attrs.image_uri, "normal" => card_attrs.image_uri}
     }

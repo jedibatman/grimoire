@@ -44,6 +44,22 @@ defmodule Grimoire.Catalog.Symbology do
   end
 
   @doc """
+  Returns normalized metadata for a single Scryfall symbol token.
+  """
+  def token(symbol) when is_binary(symbol) do
+    Map.merge(
+      %{
+        "symbol" => symbol,
+        "svg_uri" => nil,
+        "english" => symbol,
+        "represents_mana" => true,
+        "cmc" => nil
+      },
+      lookup(symbol) || %{}
+    )
+  end
+
+  @doc """
   Converts a mana-cost string such as `{2}{U}{R}` into ordered symbol metadata.
   """
   def mana_symbols(nil), do: []
@@ -51,7 +67,7 @@ defmodule Grimoire.Catalog.Symbology do
   def mana_symbols(value) when is_binary(value) do
     Regex.scan(~r/\{[^}]+\}/, value)
     |> List.flatten()
-    |> Enum.map(&symbol_token/1)
+    |> Enum.map(&token/1)
   end
 
   @doc """
@@ -73,21 +89,8 @@ defmodule Grimoire.Catalog.Symbology do
     symbol_map()
   end
 
-  defp symbol_token(symbol) do
-    Map.merge(
-      %{
-        "symbol" => symbol,
-        "svg_uri" => nil,
-        "english" => symbol,
-        "represents_mana" => true,
-        "cmc" => nil
-      },
-      lookup(symbol) || %{}
-    )
-  end
-
   defp inline_segment("{" <> _rest = symbol) do
-    %{kind: :symbol, token: symbol_token(symbol)}
+    %{kind: :symbol, token: token(symbol)}
   end
 
   defp inline_segment(text) do

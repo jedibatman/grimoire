@@ -102,7 +102,14 @@ The MTG catalog is intentionally local-first.
 - Catalog filters combine Oracle-card and print-scoped dimensions:
   - sets and rarity filter by matching imported printings
   - color identity and top-level card type filter at the Oracle-card concept layer
-- Oracle-card detail stays concept-first and card-centric: it surfaces mana cost, type line, Oracle text, keyword mechanics, color identity, and grouped print choices rather than internal UUID-heavy metadata.
+- When multiple print-scoped filters are active, one local print must satisfy them together. The search result surface then exposes a matching display print so the browser and API do not show a different print than the one that caused the card to match.
+- Oracle-card detail stays concept-first and card-centric: it surfaces mana cost, type line, Oracle text, keyword mechanics, color identity, release state, legality, and grouped print choices rather than internal UUID-heavy metadata.
+- Browser MTG pages are now intentionally split between concept and print views:
+  - `/catalog/mtg/cards` for Oracle-card browse/search
+  - `/catalog/mtg/cards/:id` for concept-first Oracle detail
+  - `/catalog/mtg/prints/:id` for print-specific confirmation and collection actions
+- Symbol rendering is local-first as well: committed symbology seed data powers mana costs, color identity, and inline Oracle-text symbols without live Scryfall requests during normal browsing.
+- Unreleased preview cards remain discoverable, but browse ordering prefers released cards and the detail page only renders the 13-format legality table once a released gameplay print exists.
 - Multi-face Oracle cards expose face-aware metadata and imagery in both the detail view and the enlarged-image modal.
 - Local development bootstraps the committed seed automatically when the catalog is empty.
 - Full snapshot refresh remains explicit through `mix catalog.sync mtg` or the admin API.

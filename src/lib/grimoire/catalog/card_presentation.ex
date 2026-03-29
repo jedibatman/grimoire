@@ -9,6 +9,22 @@ defmodule Grimoire.Catalog.CardPresentation do
 
   alias Grimoire.Catalog.Symbology
 
+  @legality_formats [
+    {"standard", "Standard"},
+    {"alchemy", "Alchemy"},
+    {"pioneer", "Pioneer"},
+    {"historic", "Historic"},
+    {"modern", "Modern"},
+    {"brawl", "Brawl"},
+    {"legacy", "Legacy"},
+    {"timeless", "Timeless"},
+    {"vintage", "Vintage"},
+    {"pauper", "Pauper"},
+    {"commander", "Commander"},
+    {"penny", "Penny"},
+    {"oathbreaker", "Oathbreaker"}
+  ]
+
   @doc """
   Returns normalized card-face maps for an Oracle-card or print payload.
   """
@@ -109,12 +125,31 @@ defmodule Grimoire.Catalog.CardPresentation do
   end
 
   @doc """
-  Returns Oracle text paragraphs split into inline text and symbol segments.
+  Returns Oracle text lines split into inline text and symbol segments.
   """
   def oracle_text_segments(record_or_payload, face_index \\ 0) do
     record_or_payload
-    |> oracle_text_paragraphs(face_index)
-    |> Enum.map(&Symbology.inline_segments/1)
+    |> oracle_text_lines(face_index)
+    |> Enum.map(&Map.get(&1, :segments, []))
+  end
+
+  @doc """
+  Returns Oracle text as ordered display lines with inline symbol segments.
+  """
+  def oracle_text_lines(record_or_payload, face_index \\ 0) do
+    record_or_payload
+    |> face(face_index)
+    |> Map.get(:oracle_text, "")
+    |> to_string()
+    |> String.split("\n", trim: false)
+    |> trim_empty_edges()
+    |> Enum.map(fn line ->
+      %{
+        blank?: String.trim(line) == "",
+        text: line,
+        segments: if(String.trim(line) == "", do: [], else: Symbology.inline_segments(line))
+      }
+    end)
   end
 
   @doc """
@@ -127,12 +162,63 @@ defmodule Grimoire.Catalog.CardPresentation do
   end
 
   @doc """
+  Returns UI-ready symbol metadata for the card's color identity.
+  """
+  def color_identity_symbols(record_or_payload) do
+    case color_identity(record_or_payload) do
+      [] -> [Symbology.token("{C}")]
+      colors -> Enum.map(colors, &Symbology.token("{#{&1}}"))
+    end
+  end
+
+  @doc """
   Returns the mana value from the payload.
   """
   def mana_value(record_or_payload) do
     record_or_payload
     |> payload()
     |> Map.get("cmc")
+  end
+
+  @doc """
+  Returns the release date for the record or payload.
+  """
+  def release_date(record_or_payload) do
+    case record_or_payload do
+      %{released_at: %Date{} = released_at} -> released_at
+      _ -> payload(record_or_payload)["released_at"] |> parse_date()
+    end
+  end
+
+  @doc """
+  Returns true when the record or payload is released as of today.
+  """
+  def released?(record_or_payload, today \\ Date.utc_today()) do
+    case release_date(record_or_payload) do
+      %Date{} = released_at -> Date.compare(released_at, today) != :gt
+      _ -> false
+    end
+  end
+
+  @doc """
+  Returns an ordered legality row list for the record payload.
+  """
+  def legality_rows(record_or_payload) do
+    legalities =
+      record_or_payload
+      |> payload()
+      |> Map.get("legalities", %{})
+
+    Enum.map(@legality_formats, fn {key, label} ->
+      value = Map.get(legalities, key, "not_legal")
+
+      %{
+        key: key,
+        label: label,
+        status: value,
+        display_status: legality_display_status(value)
+      }
+    end)
   end
 
   @doc """
@@ -162,6 +248,14 @@ defmodule Grimoire.Catalog.CardPresentation do
 
   defp payload(%{payload: payload}) when is_map(payload), do: payload
   defp payload(payload) when is_map(payload), do: payload
+
+  defp trim_empty_edges(lines) do
+    lines
+    |> Enum.drop_while(&(String.trim(&1) == ""))
+    |> Enum.reverse()
+    |> Enum.drop_while(&(String.trim(&1) == ""))
+    |> Enum.reverse()
+  end
 
   defp normalize_face_index(index, faces) when is_integer(index) and index >= 0 do
     min(index, max(length(faces) - 1, 0))
@@ -247,4 +341,24 @@ defmodule Grimoire.Catalog.CardPresentation do
     |> String.split(~r/\s+/, trim: true)
     |> Enum.map_join(" ", &String.capitalize/1)
   end
+
+  defp parse_date(nil), do: nil
+
+  defp parse_date(%Date{} = value), do: value
+
+  defp parse_date(value) when is_binary(value) do
+    case Date.from_iso8601(value) do
+      {:ok, date} -> date
+      _ -> nil
+    end
+  end
+
+  defp parse_date(_value), do: nil
+
+  defp legality_display_status("legal"), do: "Legal"
+  defp legality_display_status("not_legal"), do: "Not legal"
+  defp legality_display_status("restricted"), do: "Restricted"
+  defp legality_display_status("banned"), do: "Banned"
+  defp legality_display_status(value) when is_binary(value), do: humanize(value)
+  defp legality_display_status(_value), do: "Not legal"
 end

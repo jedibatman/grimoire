@@ -59,6 +59,12 @@ defmodule GrimoireWeb.CatalogControllerTest do
       assert first["standard_family_print_count"] == 1
       assert first["mana_cost"] == "{R}"
       assert first["type_line"] == "Instant"
+
+      assert [%{"symbol" => "{R}"}] =
+               Enum.map(first["color_identity_symbols"], &Map.take(&1, ["symbol"]))
+
+      assert first["is_released"] == true
+      assert first["release_status"] == "released"
     end
 
     test "supports browse mode for an empty query", %{conn: conn} do
@@ -85,6 +91,78 @@ defmodule GrimoireWeb.CatalogControllerTest do
 
       assert %{"data" => [%{"name" => "Lightning Bolt", "print_count" => 2}]} =
                json_response(conn, 200)
+    end
+
+    test "requires one matching print to satisfy combined set and rarity filters", %{conn: conn} do
+      import = synced_catalog_fixture()
+
+      non_matching_oracle =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          id: "20000000-0000-0000-0000-000000000001",
+          name: "Filter Drake"
+        })
+
+      amonkhet_set =
+        catalog_set_fixture(%{
+          catalog_import: import,
+          code: "TST",
+          name: "Test Set",
+          set_type: "expansion"
+        })
+
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: amonkhet_set,
+        oracle_card: non_matching_oracle,
+        id: "20000000-0000-0000-0000-000000000101",
+        set_code: "TST",
+        set_name: "Test Set",
+        set_type: "expansion",
+        collector_number: "12",
+        rarity: "common"
+      })
+
+      catalog_print_fixture(%{
+        catalog_import: import,
+        oracle_card: non_matching_oracle,
+        id: "20000000-0000-0000-0000-000000000102",
+        set_code: "MOM",
+        set_name: "March of the Machine",
+        set_type: "expansion",
+        collector_number: "214",
+        rarity: "mythic"
+      })
+
+      matching_oracle =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          id: "20000000-0000-0000-0000-000000000002",
+          name: "Filter Angel"
+        })
+
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: amonkhet_set,
+        oracle_card: matching_oracle,
+        id: "20000000-0000-0000-0000-000000000201",
+        set_code: "TST",
+        set_name: "Test Set",
+        set_type: "expansion",
+        collector_number: "99",
+        rarity: "mythic"
+      })
+
+      conn = get(conn, "/api/v1/catalog/mtg/cards", sets: ["TST"], rarities: ["mythic"])
+
+      assert %{
+               "data" => [
+                 %{
+                   "id" => "20000000-0000-0000-0000-000000000002",
+                   "display_print" => %{"id" => "20000000-0000-0000-0000-000000000201"}
+                 }
+               ]
+             } = json_response(conn, 200)
     end
 
     test "returns fuzzy matches for near-miss spellings", %{conn: conn} do
@@ -127,6 +205,7 @@ defmodule GrimoireWeb.CatalogControllerTest do
       synced_catalog_fixture()
 
       conn = get(conn, ~p"/api/v1/catalog/mtg/cards/10000000-0000-0000-0000-000000000001")
+      body = json_response(conn, 200)
 
       assert %{
                "data" => %{
@@ -136,9 +215,14 @@ defmodule GrimoireWeb.CatalogControllerTest do
                  "type_line" => "Instant",
                  "mana_cost" => "{R}",
                  "mana_symbols" => [%{"symbol" => "{R}"}],
+                 "release_status" => "released",
+                 "legalities" => [%{"key" => "standard"} | _rest],
                  "face_count" => 1
                }
-             } = json_response(conn, 200)
+             } = body
+
+      assert [%{"symbol" => "{R}"}] =
+               Enum.map(body["data"]["color_identity_symbols"], &Map.take(&1, ["symbol"]))
     end
 
     test "renders face metadata for multi-face Oracle cards", %{conn: conn} do
@@ -174,7 +258,8 @@ defmodule GrimoireWeb.CatalogControllerTest do
                    %{
                      "id" => "00000000-0000-0000-0000-000000000146",
                      "icon_svg_uri" => "https://svgs.scryfall.io/sets/m11.svg",
-                     "is_standard_family_print" => true
+                     "is_standard_family_print" => true,
+                     "release_status" => "released"
                    }
                  ],
                  "other_prints" => [%{"id" => "00000000-0000-0000-0000-000000000152"}],
@@ -194,7 +279,8 @@ defmodule GrimoireWeb.CatalogControllerTest do
                "data" => %{
                  "id" => "00000000-0000-0000-0000-000000000146",
                  "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
-                 "set_code" => "M11"
+                 "set_code" => "M11",
+                 "release_status" => "released"
                }
              } = json_response(conn, 200)
     end

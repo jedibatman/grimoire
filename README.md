@@ -147,6 +147,8 @@ Current endpoints:
 - `types[]`
 - pagination metadata through `page`, `has_more`, and `next_page`
 
+Set and rarity filters now use same-print semantics: a card is returned only when one imported local print satisfies the active print-scoped filters together. Search responses also expose a `display_print` so filtered results can present the matching print instead of an unrelated featured print.
+
 Current OIDC/OAuth surface:
 
 - `GET /.well-known/openid-configuration`
@@ -167,15 +169,25 @@ The MTG catalog search is now browse-first and concept-first:
 - filters can narrow by sets, rarity, color identity, and card type
 - infinite scroll loads additional pages without numbered pagination
 - mana costs render from a committed local Scryfall symbology seed instead of text pills
-- print selection still happens on the Oracle-card detail page
+- color identity and Oracle text both render with local Scryfall symbol metadata instead of letter chips or raw `{...}` tokens
+- unreleased preview cards remain discoverable, but released cards win tie-breaks in browse ordering
+- Oracle-card detail remains concept-first, but print selection now flows into a dedicated print page at `/catalog/mtg/prints/:id`
+- print rows are navigation targets, not action menus, so the browser can show print-specific imagery and metadata before a collection add/edit action
 
 The Oracle-card detail page stays card-centric instead of surfacing internal identifiers:
 
-- concept metadata focuses on mana cost, mana value, type line, Oracle text, keyword mechanics, and color identity
+- concept metadata focuses on mana cost, type line, Oracle text, keyword mechanics, and color identity
 - a featured print is shown as a visual preview, not the identity of the card itself
 - multi-face cards let the viewer switch faces without leaving the detail page or image modal
 - Standard-family gameplay printings appear first, followed by other gameplay printings
 - art and memorabilia-style special prints stay collapsed by default
+- released cards show a 13-format legality table, while preview-only cards show release-state messaging instead of a misleading legality matrix
+
+Authenticated MTG browser routes now live under the signed-in LiveView session:
+
+- `/catalog/mtg/cards`
+- `/catalog/mtg/cards/:id`
+- `/catalog/mtg/prints/:id`
 
 ## Running locally
 

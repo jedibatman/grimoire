@@ -129,6 +129,19 @@ defmodule Grimoire.Catalog do
   end
 
   @doc """
+  Returns the best local display print for an MTG Oracle card, optionally
+  constrained by print-scoped filters such as set code and rarity.
+  """
+  def display_print_for_mtg_oracle_card(%OracleCard{} = oracle_card, opts \\ []) do
+    set_codes = Keyword.get(opts, :set_codes, [])
+    rarities = Keyword.get(opts, :rarities, [])
+
+    oracle_card
+    |> fetch_display_print_candidates(set_codes, rarities)
+    |> choose_display_print(oracle_card, print_scope_filters_active?(set_codes, rarities))
+  end
+
+  @doc """
   Lists available MTG set filters scoped to sets with imported local prints.
   """
   def list_mtg_set_filter_options do
@@ -336,54 +349,81 @@ defmodule Grimoire.Catalog do
     where(query, ^search_predicate(search_query))
   end
 
-  defp maybe_filter_print_sets(query, []), do: query
+  defp maybe_filter_print_scope(query, [], []), do: query
 
-  defp maybe_filter_print_sets(query, set_codes) do
-    where(
-      query,
-      [c],
-      fragment(
-        """
-        EXISTS (
-          SELECT 1
-          FROM catalog_prints AS prints
-          WHERE prints.oracle_card_id = ?
-            AND prints.game = ?
-            AND prints.provider = ?
-            AND prints.set_code = ANY(?)
-        )
-        """,
-        c.id,
-        ^@mtg,
-        ^@provider,
-        type(^set_codes, {:array, :string})
-      )
-    )
+  defp maybe_filter_print_scope(query, set_codes, rarities) do
+    matching_oracle_ids =
+      Print
+      |> where([p], p.game == ^@mtg and p.provider == ^@provider)
+      |> maybe_filter_print_query_sets(set_codes)
+      |> maybe_filter_print_query_rarities(rarities)
+      |> distinct(true)
+      |> select([p], p.oracle_card_id)
+
+    where(query, [c], c.id in subquery(matching_oracle_ids))
   end
 
-  defp maybe_filter_print_rarities(query, []), do: query
+  defp maybe_filter_print_query_sets(query, []), do: query
 
-  defp maybe_filter_print_rarities(query, rarities) do
-    where(
-      query,
-      [c],
-      fragment(
-        """
-        EXISTS (
-          SELECT 1
-          FROM catalog_prints AS prints
-          WHERE prints.oracle_card_id = ?
-            AND prints.game = ?
-            AND prints.provider = ?
-            AND prints.rarity = ANY(?)
-        )
-        """,
-        c.id,
-        ^@mtg,
-        ^@provider,
-        type(^rarities, {:array, :string})
-      )
+  defp maybe_filter_print_query_sets(query, set_codes) do
+    where(query, [p], p.set_code in ^set_codes)
+  end
+
+  defp maybe_filter_print_query_rarities(query, []), do: query
+
+  defp maybe_filter_print_query_rarities(query, rarities) do
+    where(query, [p], p.rarity in ^rarities)
+  end
+
+  defp print_scope_filters_active?(set_codes, rarities) do
+    set_codes != [] or rarities != []
+  end
+
+  defp fetch_display_print_candidates(%OracleCard{} = oracle_card, set_codes, rarities) do
+    [oracle_card.id]
+    |> fetch_display_print_candidates(set_codes, rarities)
+    |> Map.get(oracle_card.id, [])
+  end
+
+  defp fetch_display_print_candidates([], _set_codes, _rarities), do: %{}
+
+  defp fetch_display_print_candidates(oracle_card_ids, set_codes, rarities) do
+    Print
+    |> where(
+      [p],
+      p.game == ^@mtg and p.provider == ^@provider and p.oracle_card_id in ^oracle_card_ids
     )
+    |> maybe_filter_print_query_sets(set_codes)
+    |> maybe_filter_print_query_rarities(rarities)
+    |> Repo.all()
+    |> Enum.sort_by(&print_display_sort_key/1)
+    |> Enum.group_by(& &1.oracle_card_id)
+  end
+
+  defp attach_display_prints(entries, set_codes, rarities) do
+    display_prints_by_oracle_id =
+      fetch_display_print_candidates(Enum.map(entries, & &1.id), set_codes, rarities)
+
+    filters_active? = print_scope_filters_active?(set_codes, rarities)
+
+    Enum.map(entries, fn entry ->
+      display_print =
+        display_prints_by_oracle_id
+        |> Map.get(entry.id, [])
+        |> choose_display_print(entry, filters_active?)
+
+      %{entry | display_print: display_print}
+    end)
+  end
+
+  defp choose_display_print([], _oracle_card, _filters_active?), do: nil
+
+  defp choose_display_print(prints, %OracleCard{} = oracle_card, false) do
+    Enum.find(prints, &(&1.id == oracle_card.featured_print_id)) || List.first(prints)
+  end
+
+  defp choose_display_print(prints, _oracle_card, true) do
+    List.first(prints)
   end
 
   defp maybe_filter_oracle_colors(query, []), do: query
@@ -434,7 +474,18 @@ defmodule Grimoire.Catalog do
   defp catalog_order(query), do: search_order(query) ++ browse_order()
 
   defp browse_order do
+    today = Date.to_iso8601(Date.utc_today())
+
     [
+      asc:
+        dynamic(
+          [c],
+          fragment(
+            "CASE WHEN COALESCE(NULLIF(?->>'released_at', ''), '9999-12-31') <= ? THEN 0 ELSE 1 END",
+            c.payload,
+            ^today
+          )
+        ),
       desc:
         dynamic(
           [c],
@@ -1038,6 +1089,7 @@ defmodule Grimoire.Catalog do
     {
       if(row.is_special_print, do: 1, else: 0),
       if(row.is_standard_family_print, do: 0, else: 1),
+      release_sort_bucket(row.released_at),
       -date_sort_value(row.released_at),
       normalize_sort_key(row.standard_release_root_code),
       normalize_sort_key(row.set_code),
@@ -1453,6 +1505,7 @@ defmodule Grimoire.Catalog do
     {
       if(special_print?(print), do: 1, else: 0),
       if(print.is_standard_family_print, do: 0, else: 1),
+      release_sort_bucket(print.released_at),
       -date_sort_value(print.released_at),
       normalize_sort_key(print.standard_release_root_code),
       normalize_sort_key(print.set_code),
@@ -1474,6 +1527,12 @@ defmodule Grimoire.Catalog do
       art_series_set_name?(set_name) or
       gameplay_metadata_missing_for_special_layout?(payload, layout)
   end
+
+  defp release_sort_bucket(%Date{} = released_at) do
+    if Date.compare(released_at, Date.utc_today()) == :gt, do: 1, else: 0
+  end
+
+  defp release_sort_bucket(_released_at), do: 1
 
   defp special_set_type?(set_type), do: set_type in ["memorabilia", "art_series"]
 
@@ -1547,13 +1606,12 @@ defmodule Grimoire.Catalog do
          types: types
        }) do
     queryable =
-      OracleCard
+      from(c in OracleCard, as: :oracle_card)
       |> where([c], c.game == ^@mtg and c.provider == ^@provider)
       |> where([c], c.search_text != "")
       |> exclude_special_oracle_cards()
       |> maybe_apply_search(query)
-      |> maybe_filter_print_sets(set_codes)
-      |> maybe_filter_print_rarities(rarities)
+      |> maybe_filter_print_scope(set_codes, rarities)
       |> maybe_filter_oracle_colors(colors)
       |> maybe_filter_oracle_types(types)
 
@@ -1561,9 +1619,14 @@ defmodule Grimoire.Catalog do
     total_pages = max(div(total_entries + @page_size - 1, @page_size), 1)
     has_more = page < total_pages and total_entries > 0
 
+    entries =
+      queryable
+      |> paged_oracle_entries(query, page)
+      |> attach_display_prints(set_codes, rarities)
+
     {:ok,
      %{
-       entries: paged_oracle_entries(queryable, query, page),
+       entries: entries,
        page: page,
        page_size: @page_size,
        total_entries: total_entries,

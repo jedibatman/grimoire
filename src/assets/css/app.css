@@ -106,37 +106,59 @@
 
 .catalog-results-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-  gap: 1.25rem;
-  align-items: stretch;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
+  gap: 0.85rem;
+  align-items: start;
 }
 
 .catalog-card-title {
   display: -webkit-box;
   overflow: hidden;
-  line-height: 1.3;
-  min-height: calc(1.3em * 2);
+  line-height: 1.35;
+  min-height: calc(1.35em * 2);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
+.catalog-card-type {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.35;
+  min-height: 1.35em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
 .catalog-card-mana {
-  max-width: 9rem;
+  max-width: 4.35rem;
 }
 
 .catalog-card-colors {
-  max-width: 100%;
+  max-width: 5.75rem;
+}
+
+.catalog-card-body {
+  grid-template-rows: minmax(0, auto) auto;
+}
+
+.catalog-card-footer {
+  min-height: 3.15rem;
 }
 
 .catalog-filter-popover {
   max-height: min(72vh, 44rem);
 }
 
+.catalog-results-loading {
+  display: grid;
+  align-items: start;
+}
+
 .catalog-featured-image img {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 23rem;
+  max-height: 20rem;
 }
 
 .catalog-modal-image {

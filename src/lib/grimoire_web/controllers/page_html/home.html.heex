@@ -1,7 +1,7 @@
 <Layouts.app flash={@flash} current_scope={@current_scope}>
-  <section class="rounded-[2rem] border border-base-300 bg-base-100/85 px-6 py-16 shadow-sm backdrop-blur sm:px-10 lg:px-14">
+  <section class="rounded-xl border border-base-300 bg-base-100/85 px-6 py-16 shadow-sm backdrop-blur sm:px-10 lg:px-14">
     <div class="mx-auto max-w-3xl space-y-8 text-center">
-      <div class="mx-auto w-fit overflow-hidden rounded-[2rem] border border-base-300 bg-neutral shadow-xl shadow-amber-900/15">
+      <div class="mx-auto w-fit overflow-hidden rounded-xl border border-base-300 bg-neutral shadow-xl shadow-amber-900/15">
         <img
           src={~p"/images/grimoire-emblem.png"}
           alt="Grimoire emblem"
@@ -28,13 +28,13 @@
               do: ~p"/catalog/mtg/cards",
               else: ~p"/users/log-in"
           }
-          class="btn btn-primary btn-lg rounded-full"
+          class="btn btn-primary btn-lg rounded-md"
         >
           {if @current_scope && @current_scope.user, do: "Browse catalog", else: "Access account"}
         </.link>
         <.link
           navigate={if @current_scope && @current_scope.user, do: ~p"/cards", else: ~p"/api/docs"}
-          class="btn btn-soft btn-lg rounded-full"
+          class="btn btn-soft btn-lg rounded-md"
         >
           {if @current_scope && @current_scope.user,
             do: "Open collection",

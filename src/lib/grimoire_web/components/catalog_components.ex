@@ -47,7 +47,7 @@ defmodule GrimoireWeb.CatalogComponents do
     """
   end
 
-  attr :paragraphs, :list, required: true
+  attr :lines, :list, required: true
   attr :class, :string, default: nil
 
   @doc """
@@ -55,9 +55,12 @@ defmodule GrimoireWeb.CatalogComponents do
   """
   def symbolized_paragraphs(assigns) do
     ~H"""
-    <div class={["space-y-3 text-sm leading-7 text-base-content/78", @class]}>
-      <p :for={paragraph <- @paragraphs} class="flex flex-wrap items-center gap-x-0.5 gap-y-1">
-        <span :for={segment <- paragraph}>
+    <div class={["space-y-1.5 text-sm leading-6 text-base-content/80", @class]}>
+      <div
+        :for={line <- @lines}
+        class={["flex flex-wrap items-center gap-x-0.5 gap-y-1", line.blank? && "min-h-3"]}
+      >
+        <span :for={segment <- line.segments}>
           <span :if={segment.kind == :text}>{segment.text}</span>
           <.mana_symbols
             :if={segment.kind == :symbol}
@@ -66,7 +69,7 @@ defmodule GrimoireWeb.CatalogComponents do
             class="align-middle"
           />
         </span>
-      </p>
+      </div>
     </div>
     """
   end
@@ -88,7 +91,7 @@ defmodule GrimoireWeb.CatalogComponents do
 
     ~H"""
     <span class={[
-      "inline-flex shrink-0 items-center justify-center rounded-lg bg-white shadow-sm ring-1 ring-black/6",
+      "inline-flex shrink-0 items-center justify-center overflow-hidden shadow-sm",
       @size_classes.container,
       @rarity_classes,
       @class
@@ -110,24 +113,24 @@ defmodule GrimoireWeb.CatalogComponents do
     """
   end
 
-  attr :colors, :list, default: []
+  attr :tokens, :list, default: []
+  attr :label, :string, default: nil
+  attr :size, :string, default: "sm"
   attr :class, :string, default: nil
 
   @doc """
-  Renders compact color-identity chips.
+  Renders compact color-identity symbol strips.
   """
   def color_identity(assigns) do
     ~H"""
-    <span class={["inline-flex flex-wrap gap-1.5", @class]}>
+    <span class={["inline-flex items-center gap-2", @class]}>
       <span
-        :for={color <- normalize_colors(@colors)}
-        class={[
-          "inline-flex min-w-7 items-center justify-center rounded-lg border px-2 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.18em]",
-          color_chip_classes(color)
-        ]}
+        :if={@label}
+        class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/50"
       >
-        {color}
+        {@label}
       </span>
+      <.mana_symbols tokens={@tokens} size={@size} />
     </span>
     """
   end
@@ -153,27 +156,38 @@ defmodule GrimoireWeb.CatalogComponents do
   end
 
   defp set_badge_size_classes("lg") do
-    %{container: "h-9 w-9", image: "h-4.5 w-4.5", fallback: "text-[0.5rem]"}
+    %{container: "rounded-[0.65rem] px-1 py-1", image: "h-7 w-7", fallback: "text-[0.65rem]"}
   end
 
   defp set_badge_size_classes(_) do
-    %{container: "h-7 w-7", image: "h-4 w-4", fallback: "text-[0.45rem]"}
+    %{
+      container: "rounded-[0.55rem] px-[0.38rem] py-[0.38rem]",
+      image: "h-[1.35rem] w-[1.35rem]",
+      fallback: "text-[0.58rem]"
+    }
   end
 
-  defp rarity_ring_classes("common"), do: "ring-stone-300 shadow-stone-200/60"
-  defp rarity_ring_classes("uncommon"), do: "ring-emerald-300 shadow-emerald-200/60"
-  defp rarity_ring_classes("rare"), do: "ring-amber-300 shadow-amber-200/60"
-  defp rarity_ring_classes("mythic"), do: "ring-rose-300 shadow-rose-200/60"
-  defp rarity_ring_classes("special"), do: "ring-violet-300 shadow-violet-200/60"
-  defp rarity_ring_classes(_), do: "ring-base-300 shadow-base-200/60"
+  defp rarity_ring_classes("common"),
+    do:
+      "bg-[linear-gradient(180deg,rgba(248,244,236,0.98),rgba(224,215,199,0.98))] text-stone-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_4px_10px_rgba(15,23,42,0.12)]"
 
-  defp normalize_colors([]), do: ["C"]
-  defp normalize_colors(colors), do: colors
+  defp rarity_ring_classes("uncommon"),
+    do:
+      "bg-[linear-gradient(180deg,rgba(245,247,250,0.98),rgba(191,199,210,0.98))] text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_4px_10px_rgba(100,116,139,0.18)]"
 
-  defp color_chip_classes("W"), do: "border-amber-300/60 bg-amber-100/80 text-amber-900"
-  defp color_chip_classes("U"), do: "border-sky-300/60 bg-sky-100/80 text-sky-900"
-  defp color_chip_classes("B"), do: "border-slate-400/60 bg-slate-200/85 text-slate-900"
-  defp color_chip_classes("R"), do: "border-rose-300/60 bg-rose-100/80 text-rose-900"
-  defp color_chip_classes("G"), do: "border-emerald-300/60 bg-emerald-100/80 text-emerald-900"
-  defp color_chip_classes(_), do: "border-base-300 bg-base-200 text-base-content/80"
+  defp rarity_ring_classes("rare"),
+    do:
+      "bg-[linear-gradient(180deg,rgba(255,244,184,0.98),rgba(210,154,45,0.98))] text-amber-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.78),0_4px_10px_rgba(180,83,9,0.18)]"
+
+  defp rarity_ring_classes("mythic"),
+    do:
+      "bg-[linear-gradient(180deg,rgba(255,211,152,0.98),rgba(191,94,32,0.98))] text-orange-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.72),0_4px_10px_rgba(154,52,18,0.2)]"
+
+  defp rarity_ring_classes("special"),
+    do:
+      "bg-[linear-gradient(180deg,rgba(224,206,255,0.98),rgba(119,88,171,0.98))] text-violet-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_4px_10px_rgba(88,28,135,0.2)]"
+
+  defp rarity_ring_classes(_),
+    do:
+      "bg-[linear-gradient(180deg,rgba(236,240,246,0.98),rgba(199,207,219,0.98))] text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_rgba(148,163,184,0.16)]"
 end

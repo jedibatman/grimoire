@@ -53,6 +53,9 @@ defmodule GrimoireWeb.CatalogJSON do
   end
 
   defp oracle_summary(%OracleCard{} = oracle_card) do
+    display_print = oracle_card.display_print
+    display_record = display_print || oracle_card
+
     %{
       id: oracle_card.id,
       name: oracle_card.name,
@@ -60,17 +63,23 @@ defmodule GrimoireWeb.CatalogJSON do
       print_count: oracle_card.print_count,
       standard_family_print_count: oracle_card.standard_family_print_count,
       featured_print_id: oracle_card.featured_print_id,
-      image_uri: featured_image_uri(oracle_card),
-      thumbnail_uri: featured_thumbnail_uri(oracle_card),
-      scryfall_uri: featured_scryfall_uri(oracle_card),
+      display_print_id: display_print && display_print.id,
+      display_print: display_print && print_summary(display_print),
+      image_uri: CardPresentation.image_uri(display_record),
+      thumbnail_uri: CardPresentation.thumbnail_uri(display_record),
+      scryfall_uri: featured_scryfall_uri(display_record),
       mana_cost: CardPresentation.mana_cost(oracle_card),
       mana_symbols: CardPresentation.mana_symbols(oracle_card),
-      mana_value: CardPresentation.mana_value(oracle_card),
       type_line: CardPresentation.type_line(oracle_card),
       oracle_text: oracle_text_value(oracle_card),
       oracle_text_segments: CardPresentation.oracle_text_segments(oracle_card),
+      oracle_text_lines: CardPresentation.oracle_text_lines(oracle_card),
       keywords: CardPresentation.keywords(oracle_card),
       color_identity: CardPresentation.color_identity(oracle_card),
+      color_identity_symbols: CardPresentation.color_identity_symbols(oracle_card),
+      released_at: CardPresentation.release_date(display_record),
+      is_released: CardPresentation.released?(display_record),
+      release_status: release_status(display_record),
       face_count: CardPresentation.face_count(oracle_card),
       card_faces: card_faces_json(oracle_card)
     }
@@ -89,12 +98,17 @@ defmodule GrimoireWeb.CatalogJSON do
       scryfall_uri: featured_scryfall_uri(oracle_card),
       mana_cost: CardPresentation.mana_cost(oracle_card),
       mana_symbols: CardPresentation.mana_symbols(oracle_card),
-      mana_value: CardPresentation.mana_value(oracle_card),
       type_line: CardPresentation.type_line(oracle_card),
       oracle_text: oracle_text_value(oracle_card),
       oracle_text_segments: CardPresentation.oracle_text_segments(oracle_card),
+      oracle_text_lines: CardPresentation.oracle_text_lines(oracle_card),
       keywords: CardPresentation.keywords(oracle_card),
       color_identity: CardPresentation.color_identity(oracle_card),
+      color_identity_symbols: CardPresentation.color_identity_symbols(oracle_card),
+      released_at: CardPresentation.release_date(oracle_card),
+      is_released: CardPresentation.released?(oracle_card),
+      release_status: release_status(oracle_card),
+      legalities: CardPresentation.legality_rows(oracle_card),
       face_count: CardPresentation.face_count(oracle_card),
       card_faces: card_faces_json(oracle_card),
       payload: oracle_card.payload
@@ -117,12 +131,15 @@ defmodule GrimoireWeb.CatalogJSON do
       type_line: CardPresentation.type_line(print),
       mana_cost: CardPresentation.mana_cost(print),
       mana_symbols: CardPresentation.mana_symbols(print),
+      color_identity_symbols: CardPresentation.color_identity_symbols(print),
       thumbnail_uri: print_thumbnail_uri(print),
       layout: print.layout,
       rarity: print.rarity,
       image_uri: print.image_uri,
       icon_svg_uri: print.icon_svg_uri,
       scryfall_uri: print.scryfall_uri,
+      is_released: CardPresentation.released?(print),
+      release_status: release_status(print),
       is_standard_family_print: print.is_standard_family_print,
       is_special_print: special_print?(print),
       treatment_labels: CardPresentation.treatment_labels(print),
@@ -137,16 +154,16 @@ defmodule GrimoireWeb.CatalogJSON do
     |> Map.put(:payload, print.payload)
   end
 
-  defp featured_image_uri(%OracleCard{} = oracle_card) do
-    CardPresentation.image_uri(oracle_card)
+  defp featured_image_uri(record) do
+    CardPresentation.image_uri(record)
   end
 
-  defp featured_thumbnail_uri(%OracleCard{} = oracle_card) do
-    CardPresentation.thumbnail_uri(oracle_card)
+  defp featured_thumbnail_uri(record) do
+    CardPresentation.thumbnail_uri(record)
   end
 
-  defp featured_scryfall_uri(%OracleCard{} = oracle_card) do
-    Map.get(oracle_card.payload, "scryfall_uri")
+  defp featured_scryfall_uri(%{payload: payload}) when is_map(payload) do
+    Map.get(payload, "scryfall_uri")
   end
 
   defp print_thumbnail_uri(%Print{} = print) do
@@ -162,6 +179,7 @@ defmodule GrimoireWeb.CatalogJSON do
         mana_symbols: face.mana_symbols,
         type_line: face.type_line,
         oracle_text: face.oracle_text,
+        oracle_text_lines: CardPresentation.oracle_text_lines(record, face.index),
         oracle_text_segments: CardPresentation.oracle_text_segments(record, face.index),
         image_uri: face.image_uri,
         modal_image_uri: face.modal_image_uri,
@@ -181,5 +199,9 @@ defmodule GrimoireWeb.CatalogJSON do
 
     print.set_type in ["memorabilia", "art_series"] or
       print.layout in ["art_series"] or String.contains?(String.downcase(set_name), "art series")
+  end
+
+  defp release_status(record) do
+    if CardPresentation.released?(record), do: "released", else: "preview"
   end
 end

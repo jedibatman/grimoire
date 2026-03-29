@@ -7,6 +7,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
   alias Grimoire.Catalog
   alias Grimoire.Catalog.CardPresentation
+  alias Grimoire.Catalog.Symbology
 
   @empty_result %{
     entries: [],
@@ -53,13 +54,13 @@ defmodule GrimoireWeb.CatalogLive.Index do
           </div>
         </section>
 
-        <section class="rounded-2xl border border-base-300 bg-base-100/92 p-4 shadow-sm">
+        <section class="rounded-xl border border-base-300 bg-base-100/92 p-4 shadow-sm">
           <div class="relative">
-            <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center">
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
               <.form
                 for={@search_form}
                 id="catalog-search-form"
-                class="min-w-0"
+                class="min-w-0 flex-1"
                 phx-change="change_query"
                 phx-submit="submit_query"
               >
@@ -73,16 +74,16 @@ defmodule GrimoireWeb.CatalogLive.Index do
                     placeholder="Search cards, leave blank to browse, or use * for everything"
                     autocomplete="off"
                     phx-debounce="250"
-                    class="h-13 w-full rounded-xl border-base-300 bg-base-200 pl-12 pr-4 text-base"
+                    class="h-13 w-full rounded-lg border-base-300 bg-base-200 pl-12 pr-4 text-base"
                   />
                 </div>
               </.form>
 
-              <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+              <div class="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
                 <button
                   type="button"
                   phx-click="toggle_filters"
-                  class="btn btn-outline rounded-xl"
+                  class="btn btn-outline rounded-lg"
                   aria-expanded={to_string(@filters_open?)}
                   aria-controls="catalog-filter-panel"
                 >
@@ -96,7 +97,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
                 </button>
               </div>
 
-              <.button navigate={manual_add_path()} class="rounded-xl lg:justify-self-end">
+              <.button navigate={manual_add_path()} class="rounded-lg lg:justify-self-end">
                 Manual add
               </.button>
             </div>
@@ -105,9 +106,14 @@ defmodule GrimoireWeb.CatalogLive.Index do
               <.filter_chip
                 :for={chip <- active_filter_chips(@query_state, @filter_options)}
                 label={chip.label}
-                type={chip.type}
-                value={chip.value}
+                to={chip.to}
               />
+              <.link
+                patch={clear_filters_path(@query_state)}
+                class="inline-flex items-center gap-2 rounded-lg border border-base-300 bg-base-100 px-3 py-1.5 text-sm font-medium text-base-content/72 transition hover:border-base-content/35 hover:text-base-content"
+              >
+                <.icon name="hero-x-mark-mini" class="size-4" /> Clear filters
+              </.link>
             </div>
 
             <section
@@ -115,10 +121,23 @@ defmodule GrimoireWeb.CatalogLive.Index do
               id="catalog-filter-panel"
               phx-window-keydown="close_filters"
               phx-key="escape"
-              class="catalog-filter-popover absolute inset-x-0 top-full z-30 mt-3 grid gap-4 rounded-2xl border border-base-300 bg-base-100/96 p-4 shadow-2xl backdrop-blur-xl xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
+              class="catalog-filter-popover absolute inset-x-0 top-full z-30 mt-3 grid gap-4 rounded-xl border border-base-300 bg-base-100/96 p-4 shadow-2xl backdrop-blur-xl xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
             >
+              <div class="xl:col-span-2 flex items-center justify-between gap-3">
+                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                  Narrow results by local print and Oracle metadata.
+                </p>
+                <.link
+                  :if={active_filter_count(@query_state) > 0}
+                  patch={clear_filters_path(@query_state)}
+                  class="btn btn-ghost btn-sm rounded-md"
+                >
+                  Clear filters
+                </.link>
+              </div>
+
               <div class="grid gap-4 lg:grid-cols-2">
-                <div class="space-y-3 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                <div class="space-y-3 rounded-lg border border-base-300 bg-base-100 p-4 shadow-sm">
                   <div class="space-y-1">
                     <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
                       Sets
@@ -171,7 +190,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
                     <div class="max-h-60 space-y-2 overflow-y-auto pr-1">
                       <label
                         :for={set <- filtered_set_options(@filter_options.sets, @set_filter_search)}
-                        class="flex cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-2 transition hover:border-base-300 hover:bg-base-200/70"
+                        class="flex cursor-pointer items-center gap-3 rounded-lg border border-transparent px-3 py-2 transition hover:border-base-300 hover:bg-base-200/70"
                       >
                         <input
                           type="checkbox"
@@ -197,7 +216,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
                   </.form>
                 </div>
 
-                <div class="space-y-3 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                <div class="space-y-3 rounded-lg border border-base-300 bg-base-100 p-4 shadow-sm">
                   <div class="space-y-1">
                     <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
                       Card type
@@ -252,7 +271,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
                         :for={
                           type <- filtered_type_options(@filter_options.types, @type_filter_search)
                         }
-                        class="flex cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-2 transition hover:border-base-300 hover:bg-base-200/70"
+                        class="flex cursor-pointer items-center gap-3 rounded-lg border border-transparent px-3 py-2 transition hover:border-base-300 hover:bg-base-200/70"
                       >
                         <input
                           type="checkbox"
@@ -262,7 +281,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
                           checked={String.downcase(type) in @query_state.types}
                           aria-label={type}
                         />
-                        <span class="rounded-full border border-base-300 bg-base-200 px-3 py-1 text-sm font-medium">
+                        <span class="rounded-md border border-base-300 bg-base-200 px-3 py-1 text-sm font-medium">
                           {type}
                         </span>
                       </label>
@@ -272,7 +291,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
               </div>
 
               <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
-                <div class="space-y-3 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                <div class="space-y-3 rounded-lg border border-base-300 bg-base-100 p-4 shadow-sm">
                   <div class="space-y-1">
                     <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
                       Rarity
@@ -282,31 +301,17 @@ defmodule GrimoireWeb.CatalogLive.Index do
                     </p>
                   </div>
 
-                  <.form for={%{}} id="catalog-rarity-filters" phx-change="update_filters">
-                    <input
-                      :for={set <- @query_state.sets}
-                      type="hidden"
-                      name="filters[sets][]"
-                      value={set}
-                    />
-                    <input
-                      :for={color <- @query_state.colors}
-                      type="hidden"
-                      name="filters[colors][]"
-                      value={color}
-                    />
-                    <input
-                      :for={type <- @query_state.types}
-                      type="hidden"
-                      name="filters[types][]"
-                      value={type}
-                    />
-
+                  <div id="catalog-rarity-filters">
                     <div class="flex flex-wrap gap-2">
-                      <label
+                      <button
                         :for={rarity <- @filter_options.rarities}
+                        type="button"
+                        phx-click="toggle_rarity"
+                        phx-value-rarity={rarity}
+                        aria-pressed={to_string(rarity in @query_state.rarities)}
+                        data-rarity={rarity}
                         class={[
-                          "cursor-pointer rounded-lg border px-3 py-1.5 text-sm font-medium transition",
+                          "rounded-md border px-3 py-1.5 text-sm font-medium transition",
                           if(
                             rarity in @query_state.rarities,
                             do: "border-primary bg-primary/15 text-primary",
@@ -315,21 +320,13 @@ defmodule GrimoireWeb.CatalogLive.Index do
                           )
                         ]}
                       >
-                        <input
-                          type="checkbox"
-                          class="sr-only"
-                          name="filters[rarities][]"
-                          value={rarity}
-                          checked={rarity in @query_state.rarities}
-                          aria-label={format_label(rarity)}
-                        />
                         {format_label(rarity)}
-                      </label>
+                      </button>
                     </div>
-                  </.form>
+                  </div>
                 </div>
 
-                <div class="space-y-3 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                <div class="space-y-3 rounded-lg border border-base-300 bg-base-100 p-4 shadow-sm">
                   <div class="space-y-1">
                     <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/55">
                       Color identity
@@ -339,31 +336,17 @@ defmodule GrimoireWeb.CatalogLive.Index do
                     </p>
                   </div>
 
-                  <.form for={%{}} id="catalog-color-filters" phx-change="update_filters">
-                    <input
-                      :for={set <- @query_state.sets}
-                      type="hidden"
-                      name="filters[sets][]"
-                      value={set}
-                    />
-                    <input
-                      :for={rarity <- @query_state.rarities}
-                      type="hidden"
-                      name="filters[rarities][]"
-                      value={rarity}
-                    />
-                    <input
-                      :for={type <- @query_state.types}
-                      type="hidden"
-                      name="filters[types][]"
-                      value={type}
-                    />
-
+                  <div id="catalog-color-filters">
                     <div class="flex flex-wrap gap-2">
-                      <label
+                      <button
                         :for={color <- @filter_options.colors}
+                        type="button"
+                        phx-click="toggle_color"
+                        phx-value-color={color.code}
+                        aria-pressed={to_string(color.code in @query_state.colors)}
+                        data-color={color.code}
                         class={[
-                          "cursor-pointer rounded-lg border px-3 py-1.5 text-sm font-semibold transition",
+                          "rounded-md border px-3 py-1.5 text-sm font-semibold transition",
                           if(
                             color.code in @query_state.colors,
                             do: "border-primary bg-primary/15 text-primary",
@@ -371,19 +354,15 @@ defmodule GrimoireWeb.CatalogLive.Index do
                               "border-base-300 bg-base-200 text-base-content/75 hover:border-base-content/30"
                           )
                         ]}
+                        aria-label={color.label}
                       >
-                        <input
-                          type="checkbox"
-                          class="sr-only"
-                          name="filters[colors][]"
-                          value={color.code}
-                          checked={color.code in @query_state.colors}
-                          aria-label={color.label}
+                        <GrimoireWeb.CatalogComponents.mana_symbols
+                          tokens={color_filter_tokens(color.code)}
+                          size="xs"
                         />
-                        {color.code}
-                      </label>
+                      </button>
                     </div>
-                  </.form>
+                  </div>
                 </div>
               </div>
             </section>
@@ -392,14 +371,14 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
         <section
           :if={@return_to_card_id}
-          class="rounded-xl border border-warning/30 bg-warning/10 px-5 py-4 text-sm text-base-content"
+          class="rounded-lg border border-warning/30 bg-warning/10 px-5 py-4 text-sm text-base-content"
         >
           Select the matching printing to continue editing that MTG collection entry.
         </section>
 
         <section
           :if={!@catalog_ready}
-          class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm"
+          class="rounded-xl border border-base-300 bg-base-100 p-6 shadow-sm"
         >
           <div class="space-y-3">
             <h2 class="text-lg font-semibold">Catalog not ready yet</h2>
@@ -428,93 +407,123 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
           <div
             :if={Enum.empty?(@entries)}
-            class="rounded-2xl border border-dashed border-base-300 bg-base-100 p-8 text-sm text-base-content/65 shadow-sm"
+            class="rounded-xl border border-dashed border-base-300 bg-base-100 p-8 text-sm text-base-content/65 shadow-sm"
           >
             {empty_state_copy(@result.mode)}
           </div>
 
-          <div
-            :if={!Enum.empty?(@entries)}
-            id="catalog-results"
-            class="catalog-results-grid"
-          >
-            <.link
-              :for={{card, index} <- Enum.with_index(@entries)}
-              id={"catalog-#{index}"}
-              navigate={detail_path(card, @query_state)}
-              aria-label={"View #{card.name}"}
-              class="group block h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/45 focus-visible:ring-offset-2 focus-visible:ring-offset-base-100"
+          <div class={["relative", @loading_results && "pointer-events-none"]}>
+            <div
+              :if={!Enum.empty?(@entries)}
+              id="catalog-results"
+              class={[
+                "catalog-results-grid transition-opacity duration-150",
+                @loading_results && "opacity-45"
+              ]}
             >
-              <article class="flex h-full flex-col overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm transition hover:-translate-y-0.5 hover:border-base-content/15 hover:shadow-lg">
-                <div class="grid h-full gap-4 p-5">
-                  <div class="flex gap-4">
-                    <div class="w-28 shrink-0 overflow-hidden rounded-xl border border-base-300 bg-base-200">
+              <.link
+                :for={{card, index} <- Enum.with_index(@entries)}
+                id={"catalog-#{index}"}
+                navigate={detail_path(card, @query_state)}
+                aria-label={"View #{card.name}"}
+                class="group block self-start focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/45 focus-visible:ring-offset-2 focus-visible:ring-offset-base-100"
+              >
+                <article class="flex h-full flex-col overflow-hidden rounded-lg border border-base-300 bg-base-100 shadow-sm transition hover:-translate-y-0.5 hover:border-base-content/15 hover:shadow-lg">
+                  <div class="relative overflow-hidden border-b border-base-300 bg-base-200">
+                    <div class="aspect-[5/7] w-full overflow-hidden leading-none">
                       <img
                         :if={oracle_preview_image(card)}
                         src={oracle_preview_image(card)}
                         alt={"#{card.name} preview"}
-                        class="aspect-[5/7] h-full w-full object-cover"
+                        class="block h-full w-full max-w-full object-cover transition duration-200 group-hover:scale-[1.02]"
                         loading="lazy"
                       />
                       <div
                         :if={!oracle_preview_image(card)}
-                        class="flex aspect-[5/7] items-center justify-center text-xs text-base-content/55"
+                        class="flex h-full items-center justify-center text-xs text-base-content/55"
                       >
                         No image
                       </div>
                     </div>
 
-                    <div class="min-w-0 flex-1 space-y-3">
-                      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-                        <div class="min-w-0 space-y-2">
-                          <div class="flex flex-wrap items-start gap-2">
-                            <p class="catalog-card-title text-lg font-semibold text-base-content">
-                              {card.name}
-                            </p>
-                            <span
-                              :if={multiple_faces?(card)}
-                              class="rounded-lg border border-primary/20 bg-primary/10 px-2 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-primary"
-                            >
-                              2 faces
-                            </span>
-                          </div>
-                          <p class="text-sm leading-6 text-base-content/72">
-                            {type_line(card) || "Type line unavailable"}
-                          </p>
-                        </div>
+                    <div class="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-2">
+                      <span
+                        :if={!display_record_released?(card)}
+                        class={[
+                          "rounded-md border px-2 py-1 text-[0.6rem] font-semibold uppercase tracking-[0.16em] shadow-sm backdrop-blur-sm",
+                          release_badge_classes(card)
+                        ]}
+                      >
+                        {release_badge_label(card)}
+                      </span>
 
-                        <span :if={mana_symbols(card) != []} class="catalog-card-mana shrink-0 pt-0.5">
-                          <GrimoireWeb.CatalogComponents.mana_symbols
-                            tokens={mana_symbols(card)}
-                            size="sm"
-                          />
-                        </span>
-                      </div>
-
-                      <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/60">
-                        <span class="rounded-lg border border-base-300 bg-base-200 px-2.5 py-1 font-medium">
-                          {card.print_count} printings
-                        </span>
-                        <span class="rounded-lg border border-base-300 bg-base-200 px-2.5 py-1 font-medium">
-                          {card.standard_family_print_count} Standard-family
-                        </span>
-                      </div>
-
-                      <GrimoireWeb.CatalogComponents.color_identity
-                        colors={color_identity(card)}
-                        class="catalog-card-colors"
-                      />
+                      <span
+                        :if={multiple_faces?(card)}
+                        class="ml-auto rounded-md border border-primary/25 bg-base-100/88 px-2 py-1 text-[0.6rem] font-semibold uppercase tracking-[0.16em] text-primary shadow-sm backdrop-blur-sm"
+                      >
+                        2 faces
+                      </span>
                     </div>
                   </div>
 
-                  <div class="mt-auto border-t border-base-300 pt-4">
-                    <p class="min-w-0 text-xs font-medium text-base-content/50">
-                      {browse_card_context(card)}
-                    </p>
+                  <div class="catalog-card-body grid flex-1 gap-2 p-2.5">
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="min-w-0 space-y-1.5">
+                        <p class="catalog-card-title text-[0.98rem] font-semibold leading-5 text-base-content">
+                          {card.name}
+                        </p>
+                        <p class="catalog-card-type text-[0.8rem] leading-5 text-base-content/68">
+                          {type_line(card) || "Type line unavailable"}
+                        </p>
+                      </div>
+
+                      <span :if={mana_symbols(card) != []} class="catalog-card-mana shrink-0 pt-0.5">
+                        <GrimoireWeb.CatalogComponents.mana_symbols
+                          tokens={mana_symbols(card)}
+                          size="xs"
+                        />
+                      </span>
+                    </div>
+
+                    <div class="catalog-card-footer grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-base-300 pt-2">
+                      <div class="min-w-0 space-y-1">
+                        <p class="text-[0.58rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
+                          Colors
+                        </p>
+                        <GrimoireWeb.CatalogComponents.color_identity
+                          tokens={color_identity_symbols(card)}
+                          size="xs"
+                          class="catalog-card-colors"
+                        />
+                      </div>
+
+                      <div class="justify-self-end space-y-1 text-right">
+                        <p class="text-[0.58rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
+                          Prints
+                        </p>
+                        <p class="text-[0.68rem] font-medium uppercase tracking-[0.08em] text-base-content/60">
+                          {browse_card_stats(card)}
+                        </p>
+                      </div>
+                    </div>
                   </div>
+                </article>
+              </.link>
+            </div>
+
+            <div
+              :if={@loading_results}
+              aria-hidden="true"
+              class="catalog-results-loading pointer-events-none absolute inset-0 rounded-lg"
+            >
+              <div class="catalog-results-grid">
+                <div
+                  :for={_ <- 1..4}
+                  class="h-[21rem] animate-pulse rounded-lg border border-base-300 bg-base-100/90 shadow-sm"
+                >
                 </div>
-              </article>
-            </.link>
+              </div>
+            </div>
           </div>
 
           <div
@@ -529,7 +538,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
             <div :if={@loading_more} class="catalog-results-grid">
               <div
                 :for={_ <- 1..3}
-                class="h-52 animate-pulse rounded-2xl border border-base-300 bg-base-100 shadow-sm"
+                class="h-52 animate-pulse rounded-xl border border-base-300 bg-base-100 shadow-sm"
               >
               </div>
             </div>
@@ -558,6 +567,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
      |> assign(:return_to_card_id, nil)
      |> assign(:filters_open?, false)
      |> assign(:loading_more, false)
+     |> assign(:loading_results, false)
      |> assign(:set_filter_search, nil)
      |> assign(:type_filter_search, nil)
      |> assign(:filter_options, %{sets: [], rarities: [], types: [], colors: @color_options})
@@ -597,18 +607,19 @@ defmodule GrimoireWeb.CatalogLive.Index do
      |> assign(:has_more, result.has_more)
      |> assign(:next_page, result.next_page)
      |> assign(:loading_more, false)
+     |> assign(:loading_results, false)
      |> assign(:filter_options, filter_options)
      |> assign(:search_form, to_form(form_params(query_state), as: :search))}
   end
 
   @impl true
   def handle_event("change_query", %{"search" => search_params}, socket) do
-    {:noreply, push_patch(socket, to: search_path(search_params, socket), replace: true)}
+    schedule_results_patch(search_path(search_params, socket), socket, replace: true)
   end
 
   @impl true
   def handle_event("submit_query", %{"search" => search_params}, socket) do
-    {:noreply, push_patch(socket, to: search_path(search_params, socket))}
+    schedule_results_patch(search_path(search_params, socket), socket, replace: false)
   end
 
   @impl true
@@ -643,7 +654,25 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
   @impl true
   def handle_event("update_filters", %{"filters" => filter_params}, socket) do
-    {:noreply, push_patch(socket, to: filter_path(filter_params, socket), replace: true)}
+    schedule_results_patch(filter_path(filter_params, socket), socket, replace: true)
+  end
+
+  @impl true
+  def handle_event("toggle_rarity", %{"rarity" => rarity}, socket) do
+    query_state =
+      socket.assigns.query_state
+      |> Map.update!(:rarities, &toggle_filter_value(&1, String.downcase(rarity)))
+
+    schedule_results_patch(query_state_path(query_state), socket, replace: true)
+  end
+
+  @impl true
+  def handle_event("toggle_color", %{"color" => color}, socket) do
+    query_state =
+      socket.assigns.query_state
+      |> Map.update!(:colors, &toggle_filter_value(&1, String.upcase(color)))
+
+    schedule_results_patch(query_state_path(query_state), socket, replace: true)
   end
 
   @impl true
@@ -678,7 +707,19 @@ defmodule GrimoireWeb.CatalogLive.Index do
           socket.assigns.query_state
       end
 
-    {:noreply, push_patch(socket, to: query_state_path(query_state))}
+    schedule_results_patch(query_state_path(query_state), socket, replace: true)
+  end
+
+  @impl true
+  def handle_event("clear_filters", _params, socket) do
+    query_state =
+      socket.assigns.query_state
+      |> Map.put(:sets, [])
+      |> Map.put(:rarities, [])
+      |> Map.put(:colors, [])
+      |> Map.put(:types, [])
+
+    schedule_results_patch(query_state_path(query_state), socket, replace: true)
   end
 
   @impl true
@@ -694,7 +735,13 @@ defmodule GrimoireWeb.CatalogLive.Index do
   @impl true
   def handle_event("load_more", _params, socket) do
     next_page = socket.assigns.next_page || 1
+    send(self(), {:load_more_catalog_results, next_page})
 
+    {:noreply, assign(socket, :loading_more, true)}
+  end
+
+  @impl true
+  def handle_info({:load_more_catalog_results, next_page}, socket) do
     case Catalog.search_mtg_oracle_cards(Map.put(socket.assigns.query_state, :page, next_page)) do
       {:ok, result} ->
         {:noreply,
@@ -708,6 +755,11 @@ defmodule GrimoireWeb.CatalogLive.Index do
       {:error, _reason} ->
         {:noreply, assign(socket, :loading_more, false)}
     end
+  end
+
+  @impl true
+  def handle_info({:catalog_results_patch, path, replace?}, socket) do
+    {:noreply, push_patch(socket, to: path, replace: replace?)}
   end
 
   defp detail_path(card, query_state) do
@@ -835,21 +887,17 @@ defmodule GrimoireWeb.CatalogLive.Index do
   end
 
   attr :label, :string, required: true
-  attr :type, :string, required: true
-  attr :value, :string, required: true
+  attr :to, :string, required: true
 
   defp filter_chip(assigns) do
     ~H"""
-    <button
-      type="button"
-      phx-click="remove_filter"
-      phx-value-type={@type}
-      phx-value-value={@value}
+    <.link
+      patch={@to}
       class="inline-flex items-center gap-2 rounded-lg border border-base-300 bg-base-100 px-3 py-1.5 text-sm text-base-content/75 transition hover:border-base-content/35 hover:text-base-content"
     >
       <span>{@label}</span>
       <.icon name="hero-x-mark-mini" class="size-4" />
-    </button>
+    </.link>
     """
   end
 
@@ -858,22 +906,25 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
     set_chips =
       Enum.map(query_state.sets, fn code ->
-        %{type: "sets", value: code, label: Map.get(set_lookup, code, %{name: code}).name}
+        %{
+          label: Map.get(set_lookup, code, %{name: code}).name,
+          to: remove_filter_path(query_state, "sets", code)
+        }
       end)
 
     rarity_chips =
       Enum.map(query_state.rarities, fn rarity ->
-        %{type: "rarities", value: rarity, label: format_label(rarity)}
+        %{label: format_label(rarity), to: remove_filter_path(query_state, "rarities", rarity)}
       end)
 
     color_chips =
       Enum.map(query_state.colors, fn color ->
-        %{type: "colors", value: color, label: color_label(color)}
+        %{label: color_label(color), to: remove_filter_path(query_state, "colors", color)}
       end)
 
     type_chips =
       Enum.map(query_state.types, fn type ->
-        %{type: "types", value: type, label: String.capitalize(type)}
+        %{label: String.capitalize(type), to: remove_filter_path(query_state, "types", type)}
       end)
 
     set_chips ++ rarity_chips ++ color_chips ++ type_chips
@@ -895,17 +946,28 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
   defp manual_add_path, do: ~p"/cards/new"
 
-  defp oracle_preview_image(card), do: CardPresentation.thumbnail_uri(card)
+  defp oracle_preview_image(card), do: CardPresentation.thumbnail_uri(display_record(card))
   defp type_line(card), do: CardPresentation.type_line(card)
   defp mana_symbols(card), do: CardPresentation.mana_symbols(card)
-  defp color_identity(card), do: CardPresentation.color_identity(card)
+  defp color_identity_symbols(card), do: CardPresentation.color_identity_symbols(card)
   defp multiple_faces?(card), do: CardPresentation.multiple_faces?(card)
 
-  defp browse_card_context(card) do
-    if card.standard_family_print_count > 0 do
-      "Latest print in the Standard release family"
+  defp browse_card_stats(card),
+    do: "#{card.print_count} total · #{card.standard_family_print_count} std"
+
+  defp release_badge_label(card) do
+    cond do
+      display_record_released?(card) -> "Released"
+      match?(%Date{}, CardPresentation.release_date(display_record(card))) -> "Preview"
+      true -> "Pending"
+    end
+  end
+
+  defp release_badge_classes(card) do
+    if display_record_released?(card) do
+      "border-success/30 bg-success/10 text-success"
     else
-      "Only supplemental local printings found"
+      "border-warning/35 bg-warning/10 text-warning"
     end
   end
 
@@ -924,4 +986,57 @@ defmodule GrimoireWeb.CatalogLive.Index do
     |> String.replace("_", " ")
     |> String.capitalize()
   end
+
+  defp toggle_filter_value(values, value) do
+    if value in values do
+      List.delete(values, value)
+    else
+      values ++ [value]
+    end
+  end
+
+  defp color_filter_tokens(color), do: [Symbology.token("{#{color}}")]
+
+  defp display_record(%{display_print: display_print}) when is_struct(display_print),
+    do: display_print
+
+  defp display_record(card), do: card
+
+  defp display_record_released?(card) do
+    CardPresentation.released?(display_record(card))
+  end
+
+  defp schedule_results_patch(path, socket, opts) do
+    send(self(), {:catalog_results_patch, path, Keyword.get(opts, :replace, true)})
+    {:noreply, assign(socket, :loading_results, true)}
+  end
+
+  defp remove_filter_path(query_state, type, value) do
+    query_state
+    |> remove_filter_query_state(type, value)
+    |> query_state_path()
+  end
+
+  defp clear_filters_path(query_state) do
+    query_state
+    |> Map.put(:sets, [])
+    |> Map.put(:rarities, [])
+    |> Map.put(:colors, [])
+    |> Map.put(:types, [])
+    |> query_state_path()
+  end
+
+  defp remove_filter_query_state(query_state, "sets", value),
+    do: %{query_state | sets: List.delete(query_state.sets, value)}
+
+  defp remove_filter_query_state(query_state, "rarities", value),
+    do: %{query_state | rarities: List.delete(query_state.rarities, value)}
+
+  defp remove_filter_query_state(query_state, "colors", value),
+    do: %{query_state | colors: List.delete(query_state.colors, value)}
+
+  defp remove_filter_query_state(query_state, "types", value),
+    do: %{query_state | types: List.delete(query_state.types, value)}
+
+  defp remove_filter_query_state(query_state, _type, _value), do: query_state
 end

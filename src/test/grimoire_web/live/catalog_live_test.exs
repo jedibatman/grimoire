@@ -40,7 +40,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     html = render(search_live)
     assert html =~ "Lightning Bolt"
-    assert html =~ "2 printings"
+    assert html =~ "2 total"
     assert html =~ "Instant"
 
     assert {:ok, detail_live, detail_html} =
@@ -54,13 +54,31 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert detail_html =~ "Oracle text"
     assert detail_html =~ "Lightning Bolt deals 3 damage to any target."
-    assert detail_html =~ "Featured gameplay print"
+    assert detail_html =~ "Featured print"
+    assert detail_html =~ "Legality"
+    assert detail_html =~ "Pioneer"
     assert detail_html =~ "Other printings"
     assert detail_html =~ "Jumpstart"
 
-    assert {:ok, form_live, form_html} =
+    assert {:ok, print_live, print_html} =
              detail_live
-             |> element("a[href*='00000000-0000-0000-0000-000000000146']", "Add this print")
+             |> element("a.catalog-print-row", "Magic 2011")
+             |> render_click()
+             |> follow_redirect(
+               conn,
+               ~p"/catalog/mtg/prints/00000000-0000-0000-0000-000000000146?#{%{q: "lightning bolt"}}"
+             )
+
+    assert print_html =~ "Selected print"
+    assert print_html =~ "Magic 2011"
+    assert print_html =~ "Add this print"
+
+    assert {:ok, form_live, form_html} =
+             print_live
+             |> element(
+               "a[href*='catalog_print_id=00000000-0000-0000-0000-000000000146']",
+               "Add this print"
+             )
              |> render_click()
              |> follow_redirect(
                conn,
@@ -161,5 +179,72 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert html =~ "Flying"
     assert html =~ "Creature — Human Insect"
+  end
+
+  test "rarity filters toggle cleanly when clicked twice", %{conn: conn} do
+    synced_catalog_fixture()
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    live_view
+    |> element("button[phx-click='toggle_filters']")
+    |> render_click()
+
+    assert has_element?(live_view, "#catalog-filter-panel")
+
+    live_view
+    |> element("button[phx-click='toggle_rarity']", "Common")
+    |> render_click()
+
+    assert_patch(live_view, ~p"/catalog/mtg/cards?#{%{rarities: ["common"]}}")
+
+    live_view
+    |> element("button[phx-click='toggle_rarity']", "Common")
+    |> render_click()
+
+    assert_patch(live_view, ~p"/catalog/mtg/cards")
+  end
+
+  test "filter chips can be removed and clear filters resets the active filter state", %{
+    conn: conn
+  } do
+    synced_catalog_fixture()
+
+    {:ok, live_view, _html} =
+      live(conn, ~p"/catalog/mtg/cards?#{%{sets: ["M11"], rarities: ["common"]}}")
+
+    assert has_element?(live_view, "a", "Magic 2011")
+    assert has_element?(live_view, "a", "Common")
+
+    live_view
+    |> element("a[data-phx-link='patch']", "Magic 2011")
+    |> render_click()
+
+    assert_patch(live_view, ~p"/catalog/mtg/cards?#{%{rarities: ["common"]}}")
+
+    live_view
+    |> element("a[data-phx-link='patch']", "Clear filters")
+    |> render_click()
+
+    assert_patch(live_view, ~p"/catalog/mtg/cards")
+  end
+
+  test "print rows navigate to the dedicated print detail page", %{conn: conn} do
+    synced_catalog_fixture()
+
+    {:ok, detail_live, _html} =
+      live(conn, ~p"/catalog/mtg/cards/10000000-0000-0000-0000-000000000001")
+
+    assert {:ok, _print_live, print_html} =
+             detail_live
+             |> element("a.catalog-print-row", "Magic 2011")
+             |> render_click()
+             |> follow_redirect(
+               conn,
+               ~p"/catalog/mtg/prints/00000000-0000-0000-0000-000000000146"
+             )
+
+    assert print_html =~ "Selected print"
+    assert print_html =~ "Magic 2011"
   end
 end
