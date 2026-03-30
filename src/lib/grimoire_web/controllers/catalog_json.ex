@@ -31,15 +31,14 @@ defmodule GrimoireWeb.CatalogJSON do
   end
 
   @doc """
-  Renders grouped MTG prints for a single Oracle card.
+  Renders local MTG print families for a single Oracle card.
   """
   def prints(%{oracle_card: oracle_card, grouped_prints: grouped_prints}) do
     %{
       data: %{
         oracle_card_id: oracle_card.id,
         featured_print_id: oracle_card.featured_print_id,
-        standard_family_prints: Enum.map(grouped_prints.standard_family_prints, &print_summary/1),
-        other_prints: Enum.map(grouped_prints.other_prints, &print_summary/1),
+        print_families: Enum.map(grouped_prints.print_families, &print_family/1),
         special_prints: Enum.map(grouped_prints.special_prints, &print_summary/1)
       }
     }
@@ -141,8 +140,13 @@ defmodule GrimoireWeb.CatalogJSON do
       is_released: CardPresentation.released?(print),
       release_status: release_status(print),
       is_standard_family_print: print.is_standard_family_print,
+      is_variation: print.is_variation,
+      variation_of_print_id: print.variation_of_print_id,
+      variation_root_print_id: print.variation_root_print_id,
       is_special_print: special_print?(print),
       treatment_labels: CardPresentation.treatment_labels(print),
+      printed_text: CardPresentation.printed_text(print),
+      flavor_text: CardPresentation.flavor_text(print),
       face_count: CardPresentation.face_count(print),
       card_faces: card_faces_json(print)
     }
@@ -164,6 +168,18 @@ defmodule GrimoireWeb.CatalogJSON do
 
   defp featured_scryfall_uri(%{payload: payload}) when is_map(payload) do
     Map.get(payload, "scryfall_uri")
+  end
+
+  defp print_family(%{
+         root_print_id: root_print_id,
+         base_print: base_print,
+         variations: variations
+       }) do
+    %{
+      root_print_id: root_print_id,
+      base_print: print_summary(base_print),
+      variations: Enum.map(variations, &print_summary/1)
+    }
   end
 
   defp print_thumbnail_uri(%Print{} = print) do

@@ -202,15 +202,186 @@ defmodule Grimoire.CatalogTest do
     assert Enum.map(result.entries, & &1.id) == ["10000000-0000-0000-0000-000000000001"]
   end
 
-  test "list_grouped_mtg_prints/1 returns standard-family and supplemental prints" do
+  test "list_grouped_mtg_prints/1 returns print families and special prints" do
     synced_catalog_fixture()
     oracle_card = Catalog.get_mtg_oracle_card!("10000000-0000-0000-0000-000000000001")
 
     assert %{
-             standard_family_prints: [%{id: "00000000-0000-0000-0000-000000000146"}],
-             other_prints: [%{id: "00000000-0000-0000-0000-000000000152"}],
+             print_families: [
+               %{
+                 base_print: %{id: "00000000-0000-0000-0000-000000000146"},
+                 variations: []
+               },
+               %{
+                 base_print: %{id: "00000000-0000-0000-0000-000000000152"},
+                 variations: []
+               }
+             ],
              special_prints: []
            } = Catalog.list_grouped_mtg_prints(oracle_card)
+  end
+
+  test "list_grouped_mtg_prints/1 groups local print variations under a base print" do
+    import = catalog_import_fixture()
+
+    oracle_card =
+      catalog_oracle_card_fixture(%{
+        catalog_import: import,
+        id: "30000000-0000-0000-0000-000000000001",
+        name: "Diplomatic Relations"
+      })
+
+    catalog_set =
+      catalog_set_fixture(%{
+        catalog_import: import,
+        code: "EOE",
+        name: "Edge of Eternities",
+        set_type: "expansion",
+        released_at: ~D[2025-08-01]
+      })
+
+    base_print =
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: catalog_set,
+        oracle_card: oracle_card,
+        id: "30000000-0000-0000-0000-000000000101",
+        set_code: "EOE",
+        set_name: "Edge of Eternities",
+        collector_number: "177",
+        rarity: "common",
+        released_at: ~D[2025-08-01]
+      })
+
+    variation_print =
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: catalog_set,
+        oracle_card: oracle_card,
+        id: "30000000-0000-0000-0000-000000000102",
+        set_code: "EOE",
+        set_name: "Edge of Eternities",
+        collector_number: "177†",
+        rarity: "common",
+        released_at: ~D[2026-03-21],
+        is_variation: true,
+        variation_of_print_id: base_print.id,
+        variation_root_print_id: base_print.id
+      })
+
+    grouped_prints = Catalog.list_grouped_mtg_prints(oracle_card)
+
+    assert [
+             %{
+               root_print_id: "30000000-0000-0000-0000-000000000101",
+               base_print: %{id: "30000000-0000-0000-0000-000000000101"},
+               variations: [%{id: "30000000-0000-0000-0000-000000000102"}]
+             }
+           ] = grouped_prints.print_families
+
+    assert variation_print.variation_of_print_id == base_print.id
+  end
+
+  test "display_print_for_mtg_oracle_card/2 prefers a base print over a sibling variation" do
+    import = catalog_import_fixture()
+
+    oracle_card =
+      catalog_oracle_card_fixture(%{
+        catalog_import: import,
+        id: "30000000-0000-0000-0000-000000000011",
+        name: "Diplomatic Relations",
+        featured_print_id: "30000000-0000-0000-0000-000000000201"
+      })
+
+    catalog_set =
+      catalog_set_fixture(%{
+        catalog_import: import,
+        code: "EOE",
+        name: "Edge of Eternities",
+        set_type: "expansion",
+        released_at: ~D[2025-08-01]
+      })
+
+    base_print =
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: catalog_set,
+        oracle_card: oracle_card,
+        id: "30000000-0000-0000-0000-000000000201",
+        set_code: "EOE",
+        set_name: "Edge of Eternities",
+        collector_number: "177",
+        rarity: "common",
+        released_at: ~D[2025-08-01]
+      })
+
+    catalog_print_fixture(%{
+      catalog_import: import,
+      catalog_set: catalog_set,
+      oracle_card: oracle_card,
+      id: "30000000-0000-0000-0000-000000000202",
+      set_code: "EOE",
+      set_name: "Edge of Eternities",
+      collector_number: "177†",
+      rarity: "common",
+      released_at: ~D[2026-03-21],
+      is_variation: true,
+      variation_of_print_id: base_print.id,
+      variation_root_print_id: base_print.id
+    })
+
+    assert %{id: "30000000-0000-0000-0000-000000000201"} =
+             Catalog.display_print_for_mtg_oracle_card(oracle_card)
+  end
+
+  test "sync_mtg/1 resolves chained variation roots without a full-import SQL pass" do
+    oracle_id = "30000000-0000-0000-0000-000000000031"
+
+    base_print_id = "30000000-0000-0000-0000-000000000311"
+    first_variation_id = "30000000-0000-0000-0000-000000000312"
+    second_variation_id = "30000000-0000-0000-0000-000000000313"
+
+    cards =
+      [
+        build_print(base_print_id, oracle_id, "Diplomatic Relations", "eoe", "expansion")
+        |> Map.put("collector_number", "177")
+        |> Map.put("released_at", "2025-08-01"),
+        build_print(first_variation_id, oracle_id, "Diplomatic Relations", "eoe", "expansion")
+        |> Map.merge(%{
+          "collector_number" => "177†",
+          "released_at" => "2026-03-21",
+          "variation" => true,
+          "variation_of" => base_print_id
+        }),
+        build_print(second_variation_id, oracle_id, "Diplomatic Relations", "eoe", "expansion")
+        |> Map.merge(%{
+          "collector_number" => "177‡",
+          "released_at" => "2026-03-22",
+          "variation" => true,
+          "variation_of" => first_variation_id
+        })
+      ]
+
+    path = temp_fixture_path!(Jason.encode!(cards))
+
+    assert {:ok, import} =
+             Catalog.sync_mtg(from_file: path, sets_from_file: sets_fixture_path(), force: true)
+
+    prints =
+      import.id
+      |> then(fn import_id ->
+        Repo.all(
+          from print in Catalog.Print,
+            where: print.catalog_import_id == ^import_id,
+            order_by: [asc: print.collector_number]
+        )
+      end)
+
+    assert [
+             %{id: ^base_print_id, variation_root_print_id: ^base_print_id},
+             %{id: ^first_variation_id, variation_root_print_id: ^base_print_id},
+             %{id: ^second_variation_id, variation_root_print_id: ^base_print_id}
+           ] = prints
   end
 
   test "sync_mtg/1 skips malformed rows instead of aborting the import" do

@@ -172,6 +172,24 @@ defmodule Grimoire.Catalog.CardPresentation do
   end
 
   @doc """
+  Returns printed rules text when the payload provides it.
+  """
+  def printed_text(record_or_payload) do
+    record_or_payload
+    |> payload()
+    |> Map.get("printed_text")
+  end
+
+  @doc """
+  Returns flavor text when the payload provides it.
+  """
+  def flavor_text(record_or_payload) do
+    record_or_payload
+    |> payload()
+    |> Map.get("flavor_text")
+  end
+
+  @doc """
   Returns the mana value from the payload.
   """
   def mana_value(record_or_payload) do

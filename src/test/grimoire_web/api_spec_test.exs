@@ -63,9 +63,20 @@ defmodule GrimoireWeb.ApiSpecTest do
     assert Map.has_key?(print_summary, "thumbnail_uri")
     assert Map.has_key?(print_summary, "type_line")
     assert Map.has_key?(print_summary, "is_special_print")
+    assert Map.has_key?(print_summary, "is_variation")
+    assert Map.has_key?(print_summary, "variation_of_print_id")
+    assert Map.has_key?(print_summary, "variation_root_print_id")
+    assert Map.has_key?(print_summary, "printed_text")
+    assert Map.has_key?(print_summary, "flavor_text")
 
     print_list = spec["components"]["schemas"]["CatalogPrintList"]["properties"]
     assert Map.has_key?(print_list, "featured_print_id")
+    assert Map.has_key?(print_list, "print_families")
     assert Map.has_key?(print_list, "special_prints")
+
+    print_family = spec["components"]["schemas"]["CatalogPrintFamily"]["properties"]
+    assert Map.has_key?(print_family, "root_print_id")
+    assert Map.has_key?(print_family, "base_print")
+    assert Map.has_key?(print_family, "variations")
   end
 end

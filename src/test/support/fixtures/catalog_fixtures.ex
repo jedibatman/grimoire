@@ -222,6 +222,16 @@ defmodule Grimoire.CatalogFixtures do
         set_type in ["core", "expansion"] or not is_nil(parent_set_code)
       )
 
+    is_variation = attr_value(attrs, :is_variation, false)
+    variation_of_print_id = attr_value(attrs, :variation_of_print_id, nil)
+
+    variation_root_print_id =
+      attr_value(
+        attrs,
+        :variation_root_print_id,
+        variation_of_print_id || id
+      )
+
     scryfall_uri =
       attr_value(attrs, :scryfall_uri, "https://scryfall.com/card/m11/146/lightning-bolt")
 
@@ -256,7 +266,11 @@ defmodule Grimoire.CatalogFixtures do
           layout: layout,
           rarity: rarity,
           scryfall_uri: scryfall_uri,
-          image_uri: image_uri
+          image_uri: image_uri,
+          is_variation: is_variation,
+          variation_of_print_id: variation_of_print_id,
+          printed_text: attr_value(attrs, :printed_text, nil),
+          flavor_text: attr_value(attrs, :flavor_text, nil)
         })
       )
 
@@ -277,6 +291,9 @@ defmodule Grimoire.CatalogFixtures do
       scryfall_uri: scryfall_uri,
       image_uri: image_uri,
       is_standard_family_print: is_standard_family_print,
+      is_variation: is_variation,
+      variation_of_print_id: variation_of_print_id,
+      variation_root_print_id: variation_root_print_id,
       payload: payload
     }
   end
@@ -378,6 +395,9 @@ defmodule Grimoire.CatalogFixtures do
       icon_svg_uri: print_attrs.icon_svg_uri,
       standard_release_root_code: print_attrs.standard_release_root_code,
       is_standard_family_print: print_attrs.is_standard_family_print,
+      is_variation: print_attrs.is_variation,
+      variation_of_print_id: print_attrs.variation_of_print_id,
+      variation_root_print_id: print_attrs.variation_root_print_id,
       payload: print_attrs.payload,
       catalog_import_id: import.id,
       inserted_at: now,
@@ -439,6 +459,10 @@ defmodule Grimoire.CatalogFixtures do
       "keywords" => Map.get(card_attrs, :keywords, []),
       "color_identity" => Map.get(card_attrs, :color_identity, []),
       "legalities" => Map.get(card_attrs, :legalities, %{}),
+      "variation" => Map.get(card_attrs, :is_variation, false),
+      "variation_of" => Map.get(card_attrs, :variation_of_print_id),
+      "printed_text" => Map.get(card_attrs, :printed_text),
+      "flavor_text" => Map.get(card_attrs, :flavor_text),
       "scryfall_uri" => card_attrs.scryfall_uri,
       "image_uris" => %{"small" => card_attrs.image_uri, "normal" => card_attrs.image_uri}
     }

@@ -93,7 +93,7 @@ defmodule Grimoire.Catalog do
   end
 
   @doc """
-  Lists all local prints for an MTG Oracle card, with Standard-family prints first.
+  Lists all local MTG prints for an Oracle card in display order.
   """
   def list_mtg_oracle_card_prints(%OracleCard{} = oracle_card) do
     from(p in Print,
@@ -104,7 +104,7 @@ defmodule Grimoire.Catalog do
   end
 
   @doc """
-  Lists all local prints for the given MTG Oracle card id, grouped by Standard-family membership.
+  Lists all local MTG prints for the given Oracle card, grouped into local print families.
   """
   def list_grouped_mtg_prints(%OracleCard{} = oracle_card) do
     oracle_card
@@ -419,11 +419,17 @@ defmodule Grimoire.Catalog do
   defp choose_display_print([], _oracle_card, _filters_active?), do: nil
 
   defp choose_display_print(prints, %OracleCard{} = oracle_card, false) do
-    Enum.find(prints, &(&1.id == oracle_card.featured_print_id)) || List.first(prints)
+    display_candidates = variation_family_representatives(prints)
+
+    Enum.find(display_candidates, &(&1.id == oracle_card.featured_print_id)) ||
+      List.first(display_candidates) ||
+      List.first(prints)
   end
 
   defp choose_display_print(prints, _oracle_card, true) do
-    List.first(prints)
+    prints
+    |> variation_family_representatives()
+    |> List.first()
   end
 
   defp maybe_filter_oracle_colors(query, []), do: query
@@ -927,8 +933,11 @@ defmodule Grimoire.Catalog do
           )
           |> flush_remaining_print_rows()
 
+        normalize_import_variation_roots(import.id)
+
         oracle_rows =
           state.oracle_builders
+          |> finalize_oracle_builders(import.id)
           |> Map.values()
           |> Enum.map(&oracle_row(&1, import, now))
 
@@ -1147,6 +1156,188 @@ defmodule Grimoire.Catalog do
     }
   end
 
+  defp finalize_oracle_builders(builders, import_id) do
+    prints_by_oracle_id =
+      from(p in Print,
+        where: p.catalog_import_id == ^import_id,
+        select:
+          struct(p, [
+            :id,
+            :oracle_card_id,
+            :name,
+            :face_names,
+            :search_text,
+            :set_name,
+            :set_code,
+            :collector_number,
+            :released_at,
+            :set_type,
+            :layout,
+            :standard_release_root_code,
+            :is_standard_family_print,
+            :is_variation,
+            :variation_of_print_id,
+            :variation_root_print_id
+          ])
+      )
+      |> Repo.all()
+      |> Enum.group_by(& &1.oracle_card_id)
+
+    featured_print_ids_to_load =
+      Enum.reduce(builders, MapSet.new(), fn {oracle_id, builder}, ids ->
+        case featured_family_print(Map.get(prints_by_oracle_id, oracle_id, [])) do
+          %Print{id: featured_id} when featured_id != builder.featured_print_id ->
+            MapSet.put(ids, featured_id)
+
+          _ ->
+            ids
+        end
+      end)
+
+    featured_prints_by_id =
+      featured_print_ids_to_load
+      |> MapSet.to_list()
+      |> load_prints_by_id()
+
+    Enum.into(builders, %{}, fn {oracle_id, builder} ->
+      featured_print =
+        featured_print_for_oracle(
+          builder,
+          Map.get(prints_by_oracle_id, oracle_id, []),
+          featured_prints_by_id
+        )
+
+      {oracle_id, replace_builder_featured_print(builder, featured_print)}
+    end)
+  end
+
+  defp replace_builder_featured_print(builder, nil), do: builder
+
+  defp replace_builder_featured_print(builder, %Print{} = print) do
+    %{
+      builder
+      | name: print.name,
+        face_names: print.face_names,
+        search_text: print.search_text,
+        featured_print_id: print.id,
+        featured_payload: print.payload,
+        featured_released_at: print.released_at,
+        featured_standard_release_root_code: print.standard_release_root_code,
+        featured_set_code: print.set_code,
+        featured_collector_number: print.collector_number,
+        featured_is_standard_family_print: print.is_standard_family_print,
+        featured_is_special_print: special_print?(print)
+    }
+  end
+
+  defp normalize_import_variation_roots(import_id) do
+    variation_rows =
+      from(p in Print,
+        where: p.catalog_import_id == ^import_id,
+        where: p.is_variation == true or not is_nil(p.variation_of_print_id),
+        select: %{
+          id: p.id,
+          variation_of_print_id: p.variation_of_print_id,
+          variation_root_print_id: p.variation_root_print_id
+        }
+      )
+      |> Repo.all()
+
+    updates =
+      variation_rows
+      |> normalize_variation_rows()
+      |> Enum.filter(fn %{variation_root_print_id: root_id, resolved_root_id: resolved_root_id} ->
+        root_id != resolved_root_id
+      end)
+      |> Enum.map(fn %{id: id, resolved_root_id: resolved_root_id} ->
+        %{id: id, variation_root_print_id: resolved_root_id}
+      end)
+
+    upsert_variation_root_updates(updates)
+    :ok
+  end
+
+  defp normalize_variation_rows([]), do: []
+
+  defp normalize_variation_rows(rows) do
+    parents_by_id = Map.new(rows, &{&1.id, &1.variation_of_print_id})
+
+    {normalized_rows, _memo} =
+      Enum.map_reduce(rows, %{}, fn row, memo ->
+        {resolved_root_id, memo} =
+          resolve_variation_root_id(row.id, parents_by_id, memo, MapSet.new())
+
+        {Map.put(row, :resolved_root_id, resolved_root_id), memo}
+      end)
+
+    normalized_rows
+  end
+
+  defp resolve_variation_root_id(print_id, parents_by_id, memo, visited) do
+    case memo do
+      %{^print_id => root_id} ->
+        {root_id, memo}
+
+      _ ->
+        parent_id = Map.get(parents_by_id, print_id)
+
+        cond do
+          is_nil(parent_id) ->
+            {print_id, Map.put(memo, print_id, print_id)}
+
+          MapSet.member?(visited, print_id) ->
+            root_id = parent_id || print_id
+            {root_id, Map.put(memo, print_id, root_id)}
+
+          Map.has_key?(parents_by_id, parent_id) ->
+            {root_id, memo} =
+              resolve_variation_root_id(
+                parent_id,
+                parents_by_id,
+                memo,
+                MapSet.put(visited, print_id)
+              )
+
+            {root_id, Map.put(memo, print_id, root_id)}
+
+          true ->
+            {parent_id, Map.put(memo, print_id, parent_id)}
+        end
+    end
+  end
+
+  defp load_prints_by_id([]), do: %{}
+
+  defp load_prints_by_id(ids) do
+    from(p in Print, where: p.id in ^ids)
+    |> Repo.all()
+    |> Map.new(&{&1.id, &1})
+  end
+
+  defp featured_print_for_oracle(builder, prints, featured_prints_by_id) do
+    case featured_family_print(prints) do
+      nil ->
+        nil
+
+      %Print{id: featured_id} when featured_id == builder.featured_print_id ->
+        nil
+
+      %Print{id: featured_id} ->
+        Map.get(featured_prints_by_id, featured_id)
+    end
+  end
+
+  defp upsert_variation_root_updates([]), do: :ok
+
+  defp upsert_variation_root_updates(updates) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    Enum.each(updates, fn %{id: id, variation_root_print_id: variation_root_print_id} ->
+      from(print in Print, where: print.id == ^id)
+      |> Repo.update_all(set: [variation_root_print_id: variation_root_print_id, updated_at: now])
+    end)
+  end
+
   defp upsert_print_rows([]), do: :ok
 
   defp upsert_print_rows(rows) do
@@ -1173,6 +1364,9 @@ defmodule Grimoire.Catalog do
            :icon_svg_uri,
            :standard_release_root_code,
            :is_standard_family_print,
+           :is_variation,
+           :variation_of_print_id,
+           :variation_root_print_id,
            :payload,
            :catalog_import_id,
            :updated_at
@@ -1249,6 +1443,9 @@ defmodule Grimoire.Catalog do
       icon_svg_uri: set_row[:icon_svg_uri],
       standard_release_root_code: set_row[:standard_release_root_code],
       is_standard_family_print: set_row[:is_standard_release_member] || false,
+      is_variation: variation?(payload),
+      variation_of_print_id: variation_of_print_id(payload),
+      variation_root_print_id: variation_root_print_id(payload),
       payload: payload,
       catalog_import_id: import.id,
       inserted_at: now,
@@ -1281,12 +1478,8 @@ defmodule Grimoire.Catalog do
     {special_prints, normal_prints} =
       Enum.split_with(prints, &special_print?/1)
 
-    {standard_family_prints, other_prints} =
-      Enum.split_with(normal_prints, & &1.is_standard_family_print)
-
     %{
-      standard_family_prints: standard_family_prints,
-      other_prints: other_prints,
+      print_families: build_print_families(normal_prints),
       special_prints: special_prints
     }
   end
@@ -1501,6 +1694,32 @@ defmodule Grimoire.Catalog do
     }
   end
 
+  defp variation?(payload) do
+    Map.get(payload, "variation", false) == true
+  end
+
+  defp variation_of_print_id(payload) do
+    payload
+    |> Map.get("variation_of")
+    |> normalize_optional_uuid()
+  end
+
+  defp variation_root_print_id(%Print{} = print) do
+    print.variation_root_print_id || print.variation_of_print_id || print.id
+  end
+
+  defp variation_root_print_id(payload) when is_map(payload) and not is_struct(payload) do
+    if variation?(payload) do
+      variation_of_print_id(payload) || normalize_optional_uuid(payload["id"])
+    else
+      normalize_optional_uuid(payload["id"])
+    end
+  end
+
+  defp normalize_optional_uuid(nil), do: nil
+  defp normalize_optional_uuid(""), do: nil
+  defp normalize_optional_uuid(value), do: value
+
   defp print_display_sort_key(print) do
     {
       if(special_print?(print), do: 1, else: 0),
@@ -1512,6 +1731,57 @@ defmodule Grimoire.Catalog do
       natural_sort_key(print.collector_number),
       normalize_sort_key(print.id)
     }
+  end
+
+  defp build_print_families([]), do: []
+
+  defp build_print_families(prints) do
+    sorted_prints = Enum.sort_by(prints, &print_display_sort_key/1)
+
+    prints_by_root =
+      Enum.group_by(sorted_prints, &variation_root_print_id/1)
+
+    sorted_prints
+    |> Enum.map(&variation_root_print_id/1)
+    |> Enum.uniq()
+    |> Enum.map(fn root_print_id ->
+      family_prints =
+        prints_by_root
+        |> Map.get(root_print_id, [])
+        |> Enum.sort_by(&print_display_sort_key/1)
+
+      base_print = family_base_print(family_prints)
+
+      %{
+        root_print_id: root_print_id,
+        base_print: base_print,
+        variations: Enum.reject(family_prints, &(&1.id == base_print.id)),
+        prints: family_prints
+      }
+    end)
+  end
+
+  defp variation_family_representatives([]), do: []
+
+  defp variation_family_representatives(prints) do
+    prints
+    |> build_print_families()
+    |> Enum.map(& &1.base_print)
+    |> Enum.sort_by(&print_display_sort_key/1)
+  end
+
+  defp family_base_print([print | _rest] = family_prints) do
+    Enum.find(family_prints, &(not &1.is_variation)) || print
+  end
+
+  defp family_base_print([]), do: nil
+
+  defp featured_family_print([]), do: nil
+
+  defp featured_family_print(prints) do
+    prints
+    |> variation_family_representatives()
+    |> List.first()
   end
 
   defp special_print?(%Print{} = print), do: special_print_payload?(print.payload, print)

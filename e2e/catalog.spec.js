@@ -289,6 +289,30 @@ test("print rows show hover preview and action affordances stay readable", async
   await expect(firstPrint).toHaveAttribute("href", /\/catalog\/mtg\/prints\//);
 });
 
+test("variation families render nested rows and variation detail shows the generic note", async ({
+  page,
+}) => {
+  await signInWithMagicLink(page, uniqueEmail("variations"));
+
+  await page.goto("/catalog/mtg/cards?q=diplomatic%20relations");
+  await waitForLiveView(page);
+
+  await expect(page.locator("#catalog-results article")).toHaveCount(1);
+  await page.locator("#catalog-0").click();
+
+  await expect(page.getByRole("heading", { name: "Diplomatic Relations" })).toBeVisible();
+  await expect(page.locator("#oracle-prints-panel")).toContainText("Prints");
+  await expect(page.locator("#oracle-prints-panel")).toContainText("Variant");
+  await expect(page.locator("a.catalog-print-row", { hasText: "177†" })).toBeVisible();
+
+  await page.locator("a.catalog-print-row", { hasText: "177†" }).click();
+
+  await expect(page).toHaveURL(/\/catalog\/mtg\/prints\/143e5853-9a31-4c8d-b21d-5ef120eb6952/);
+  await expect(page.locator("a.catalog-print-row[data-selected='true']", { hasText: "177†" })).toBeVisible();
+  await expect(page.locator("a.catalog-print-row[data-related='true']", { hasText: "177" })).toBeVisible();
+  await expect(page.getByText("This print is a variant of another local print.")).toBeVisible();
+});
+
 test("filter chips can be removed and clear filters resets the search state", async ({ page }) => {
   await signInWithMagicLink(page, uniqueEmail("chips"));
 

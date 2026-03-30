@@ -380,6 +380,7 @@ defmodule GrimoireWeb.ApiSpec do
           "CatalogManaSymbol" => catalog_mana_symbol_schema(),
           "CatalogLegalityRow" => catalog_legality_row_schema(),
           "CatalogPrintSummary" => catalog_print_summary_schema(),
+          "CatalogPrintFamily" => catalog_print_family_schema(),
           "CatalogPrintDetail" => catalog_print_detail_schema(),
           "CatalogPrintList" => catalog_print_list_schema(),
           "CatalogSearchMeta" => %{
@@ -621,12 +622,32 @@ defmodule GrimoireWeb.ApiSpec do
         "is_released" => %{"type" => "boolean"},
         "release_status" => %{"type" => "string", "enum" => ["released", "preview"]},
         "is_standard_family_print" => %{"type" => "boolean"},
+        "is_variation" => %{"type" => "boolean"},
+        "variation_of_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
+        "variation_root_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
         "is_special_print" => %{"type" => "boolean"},
         "treatment_labels" => %{"type" => "array", "items" => %{"type" => "string"}},
+        "printed_text" => %{"type" => ["string", "null"]},
+        "flavor_text" => %{"type" => ["string", "null"]},
         "face_count" => %{"type" => "integer"},
         "card_faces" => %{
           "type" => "array",
           "items" => %{"$ref" => "#/components/schemas/CatalogCardFace"}
+        }
+      }
+    }
+  end
+
+  defp catalog_print_family_schema do
+    %{
+      "type" => "object",
+      "required" => ["root_print_id", "base_print", "variations"],
+      "properties" => %{
+        "root_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
+        "base_print" => %{"$ref" => "#/components/schemas/CatalogPrintSummary"},
+        "variations" => %{
+          "type" => "array",
+          "items" => %{"$ref" => "#/components/schemas/CatalogPrintSummary"}
         }
       }
     }
@@ -715,20 +736,15 @@ defmodule GrimoireWeb.ApiSpec do
       "required" => [
         "oracle_card_id",
         "featured_print_id",
-        "standard_family_prints",
-        "other_prints",
+        "print_families",
         "special_prints"
       ],
       "properties" => %{
         "oracle_card_id" => %{"type" => "string", "format" => "uuid"},
         "featured_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
-        "standard_family_prints" => %{
+        "print_families" => %{
           "type" => "array",
-          "items" => %{"$ref" => "#/components/schemas/CatalogPrintSummary"}
-        },
-        "other_prints" => %{
-          "type" => "array",
-          "items" => %{"$ref" => "#/components/schemas/CatalogPrintSummary"}
+          "items" => %{"$ref" => "#/components/schemas/CatalogPrintFamily"}
         },
         "special_prints" => %{
           "type" => "array",

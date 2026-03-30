@@ -18,13 +18,13 @@ defmodule GrimoireWeb.CatalogLive.Show do
       assigns
       |> assign(:detail_record, detail_record)
       |> assign(
-        :normal_prints,
-        assigns.grouped_prints.standard_family_prints ++ assigns.grouped_prints.other_prints
-      )
-      |> assign(
         :selected_print_id,
         (assigns.selected_print || assigns.featured_print) &&
           (assigns.selected_print || assigns.featured_print).id
+      )
+      |> assign(
+        :selected_variation_root_id,
+        variation_root_print_id(assigns.selected_print || assigns.featured_print)
       )
       |> assign(:action_print, assigns.selected_print || assigns.featured_print)
 
@@ -239,6 +239,13 @@ defmodule GrimoireWeb.CatalogLive.Show do
                     )}
                   </span>
                 </div>
+
+                <p
+                  :if={(@detail_mode == :print and @selected_print) && @selected_print.is_variation}
+                  class="rounded-md border border-info/20 bg-info/8 px-3 py-2 text-sm text-base-content/72"
+                >
+                  This print is a variant of another local print. Image and Oracle text may differ.
+                </p>
               </div>
             </div>
           </section>
@@ -276,19 +283,43 @@ defmodule GrimoireWeb.CatalogLive.Show do
             <h2 class="text-lg font-semibold">Prints</h2>
 
             <div
-              :if={Enum.empty?(@normal_prints)}
+              :if={Enum.empty?(@grouped_prints.print_families)}
               class="mt-4 text-sm text-base-content/70"
             >
               No local prints are currently available in the catalog.
             </div>
 
-            <div :if={!Enum.empty?(@normal_prints)} class="mt-4 space-y-3">
-              <.print_card
-                :for={print <- @normal_prints}
-                print={print}
-                query_state={@query_state}
-                selected_print_id={@selected_print_id}
-              />
+            <div :if={!Enum.empty?(@grouped_prints.print_families)} class="mt-4 space-y-2">
+              <%= for family <- @grouped_prints.print_families do %>
+                <%= if family.variations == [] do %>
+                  <.print_card
+                    print={family.base_print}
+                    query_state={@query_state}
+                    selected_print_id={@selected_print_id}
+                    selected_variation_root_id={@selected_variation_root_id}
+                  />
+                <% else %>
+                  <div class="space-y-2">
+                    <.print_card
+                      print={family.base_print}
+                      query_state={@query_state}
+                      selected_print_id={@selected_print_id}
+                      selected_variation_root_id={@selected_variation_root_id}
+                    />
+
+                    <div class="ml-5 space-y-2 border-l border-base-300/80 pl-4">
+                      <.print_card
+                        :for={print <- family.variations}
+                        print={print}
+                        query_state={@query_state}
+                        selected_print_id={@selected_print_id}
+                        selected_variation_root_id={@selected_variation_root_id}
+                        variant={true}
+                      />
+                    </div>
+                  </div>
+                <% end %>
+              <% end %>
             </div>
 
             <details
@@ -412,6 +443,8 @@ defmodule GrimoireWeb.CatalogLive.Show do
   attr :print, Print, required: true
   attr :query_state, :map, required: true
   attr :selected_print_id, :string, default: nil
+  attr :selected_variation_root_id, :string, default: nil
+  attr :variant, :boolean, default: false
 
   defp print_card(assigns) do
     ~H"""
@@ -419,10 +452,20 @@ defmodule GrimoireWeb.CatalogLive.Show do
       navigate={print_path(@print.id, @query_state)}
       aria-label={"View #{@print.set_name} #{String.upcase(@print.set_code)} print"}
       data-selected={to_string(@selected_print_id == @print.id)}
+      data-related={
+        to_string(
+          @selected_variation_root_id == variation_root_print_id(@print) and
+            @selected_print_id != @print.id
+        )
+      }
       class={[
         "catalog-print-row group relative grid gap-3 rounded-lg border border-base-300 bg-base-100 px-3.5 py-3 transition hover:border-base-content/20 hover:bg-base-200/35 hover:shadow-sm md:grid-cols-[3.75rem_minmax(0,1fr)_1.5rem] md:items-center",
         @selected_print_id == @print.id &&
-          "border-primary/55 bg-primary/7 ring-1 ring-primary/18 shadow-sm"
+          "border-primary/55 bg-primary/7 ring-1 ring-primary/18 shadow-sm",
+        (@selected_variation_root_id == variation_root_print_id(@print) and
+           @selected_print_id != @print.id) &&
+          "border-primary/25 bg-primary/4",
+        @variant && "bg-base-200/45"
       ]}
     >
       <div class="relative">
@@ -468,6 +511,12 @@ defmodule GrimoireWeb.CatalogLive.Show do
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <p class="truncate text-sm font-semibold text-base-content">{@print.set_name}</p>
               <span
+                :if={@variant}
+                class="rounded-md border border-base-300 bg-base-100 px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-base-content/58"
+              >
+                Variant
+              </span>
+              <span
                 :if={!CardPresentation.released?(@print)}
                 class={[
                   "rounded-md border px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.16em]",
@@ -512,8 +561,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
      |> assign(:selected_face_index, 0)
      |> assign(:featured_modal_open?, false)
      |> assign(:grouped_prints, %{
-       standard_family_prints: [],
-       other_prints: [],
+       print_families: [],
        special_prints: []
      })
      |> assign(:query_state, build_query_state(%{}))}
@@ -703,9 +751,22 @@ defmodule GrimoireWeb.CatalogLive.Show do
   defp selected_face_name(record, face_index), do: CardPresentation.face_name(record, face_index)
 
   defp find_featured_print(oracle_card, grouped_prints) do
-    (grouped_prints.standard_family_prints ++
-       grouped_prints.other_prints ++ grouped_prints.special_prints)
+    grouped_prints.print_families
+    |> Enum.map(& &1.base_print)
+    |> Kernel.++(grouped_prints.special_prints)
     |> Enum.find(&(&1.id == oracle_card.featured_print_id))
+    |> case do
+      nil ->
+        grouped_prints.print_families
+        |> List.first()
+        |> case do
+          nil -> List.first(grouped_prints.special_prints)
+          family -> family.base_print
+        end
+
+      print ->
+        print
+    end
   end
 
   defp normalize_value(nil), do: nil
@@ -775,9 +836,15 @@ defmodule GrimoireWeb.CatalogLive.Show do
   end
 
   defp released_gameplay_card?(_oracle_card, grouped_prints) do
-    grouped_prints.standard_family_prints
-    |> Kernel.++(grouped_prints.other_prints)
+    grouped_prints.print_families
+    |> Enum.flat_map(& &1.prints)
     |> Enum.any?(&CardPresentation.released?/1)
+  end
+
+  defp variation_root_print_id(nil), do: nil
+
+  defp variation_root_print_id(%Print{} = print) do
+    print.variation_root_print_id || print.variation_of_print_id || print.id
   end
 
   defp detail_release_badge_label(

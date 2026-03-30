@@ -28,6 +28,9 @@ defmodule Grimoire.Catalog.Print do
     field :icon_svg_uri, :string
     field :standard_release_root_code, :string
     field :is_standard_family_print, :boolean, default: false
+    field :is_variation, :boolean, default: false
+    field :variation_of_print_id, :binary_id
+    field :variation_root_print_id, :binary_id
     field :payload, :map
 
     belongs_to :oracle_card, OracleCard
