@@ -129,7 +129,8 @@ test("catalog filters stay in an overlay and Oracle detail shows gameplay-focuse
   await expect(page.getByRole("heading", { name: "Cascading Cataracts" })).toBeVisible();
   await expect(page.getByText("Oracle text")).toBeVisible();
   await expect(page.locator("#oracle-keywords-panel span", { hasText: "Indestructible" })).toBeVisible();
-  await expect(page.getByText("Color identity")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Colors" })).toBeVisible();
+  await expect(page.getByText("Oracle card", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Oracle ID")).toHaveCount(0);
   await expect(page.getByText(/Featured gameplay print|Matching print/)).toBeVisible();
   await expect(page.getByText("Mana value")).toHaveCount(0);
@@ -138,8 +139,25 @@ test("catalog filters stay in an overlay and Oracle detail shows gameplay-focuse
   await expect(page.locator("#oracle-rules-panel")).not.toContainText("{T}");
   await expect(page.locator("#oracle-legality-panel [data-legality-row]")).toHaveCount(13);
   await expect(page.locator("#oracle-legality-panel")).toContainText("Commander");
+  await expect(page.locator("#oracle-legality-panel")).toContainText("Oathbreaker");
+  const oathbreakerOverflow = await page
+    .locator("#oracle-legality-panel [data-legality-row]", { hasText: "Oathbreaker" })
+    .locator("div")
+    .first()
+    .evaluate((cell) => cell.scrollWidth > cell.clientWidth + 1);
+  expect(oathbreakerOverflow).toBeFalsy();
   await expect(page.getByRole("link", { name: /Scryfall/i })).toHaveCount(0);
   await expect(page.locator("a.catalog-print-row")).toHaveCount(10);
+  await expect(page.getByText("Standard-family")).toHaveCount(0);
+
+  const panelHeights = await page.evaluate(() => {
+    const ids = ["oracle-featured-panel", "oracle-details-panel", "oracle-legality-panel"];
+    return ids.map((id) => {
+      const el = document.getElementById(id);
+      return el ? Math.round(el.getBoundingClientRect().height) : 0;
+    });
+  });
+  expect(Math.max(...panelHeights) - Math.min(...panelHeights)).toBeLessThanOrEqual(2);
 
   const featuredButton = page.locator("button[phx-click='open_featured_modal']");
   await featuredButton.click();

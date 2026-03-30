@@ -18,6 +18,10 @@ defmodule GrimoireWeb.CatalogLive.Show do
       assigns
       |> assign(:detail_record, detail_record)
       |> assign(
+        :normal_prints,
+        assigns.grouped_prints.standard_family_prints ++ assigns.grouped_prints.other_prints
+      )
+      |> assign(
         :selected_print_id,
         (assigns.selected_print || assigns.featured_print) &&
           (assigns.selected_print || assigns.featured_print).id
@@ -34,28 +38,22 @@ defmodule GrimoireWeb.CatalogLive.Show do
             </.button>
           </div>
 
-          <div class="space-y-2">
-            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
-              {page_label(@detail_mode)}
-            </p>
+          <div>
             <h1 class="font-serif text-4xl font-semibold tracking-tight text-base-content sm:text-5xl">
               {@oracle_card.name}
             </h1>
-            <p class="text-sm text-base-content/62">
-              {page_summary(
-                @detail_mode,
-                @oracle_card,
-                @selected_print,
-                @grouped_prints,
-                @featured_print
-              )}
-            </p>
           </div>
         </section>
 
-        <div class="grid max-w-[44rem] gap-5 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start">
-          <section class="self-start rounded-lg border border-base-300 bg-base-100 p-4 shadow-sm">
-            <div class="space-y-3">
+        <section
+          id="oracle-top-layout"
+          class="max-w-[55.5rem] space-y-4 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)_13.5rem] lg:items-stretch lg:gap-4 lg:space-y-0"
+        >
+          <section
+            id="oracle-featured-panel"
+            class="rounded-lg border border-base-300 bg-base-100 p-4 shadow-sm lg:h-full"
+          >
+            <div class="flex h-full min-h-full flex-col">
               <div class="flex items-center justify-between gap-3">
                 <p class="text-xs font-semibold uppercase tracking-[0.25em] text-base-content/45">
                   {featured_panel_label(@detail_mode, @query_state)}
@@ -73,7 +71,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
               <button
                 type="button"
-                class="catalog-featured-image block w-full overflow-hidden rounded-lg border border-base-300 bg-base-200 text-left transition hover:border-base-content/25 hover:shadow-md"
+                class="catalog-featured-image mt-3 block w-full overflow-hidden rounded-lg border border-base-300 bg-base-200 text-left transition hover:border-base-content/25 hover:shadow-md"
                 phx-click="open_featured_modal"
               >
                 <img
@@ -91,7 +89,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
                 </div>
               </button>
 
-              <div :if={@featured_print} class="space-y-2 text-sm text-base-content/65">
+              <div :if={@featured_print} class="mt-auto space-y-2 pt-4 text-sm text-base-content/65">
                 <div class="flex items-center gap-3">
                   <GrimoireWeb.CatalogComponents.set_badge
                     icon_svg_uri={@featured_print.icon_svg_uri}
@@ -111,206 +109,186 @@ defmodule GrimoireWeb.CatalogLive.Show do
             </div>
           </section>
 
-          <section class="space-y-6">
-            <section class="rounded-lg border border-base-300 bg-base-100 p-5 shadow-sm">
-              <div class="divide-y divide-base-300">
-                <div class="space-y-4 pb-5">
-                  <div class="space-y-3">
-                    <div class="flex items-start justify-between gap-4">
-                      <h2 class="min-w-0 text-2xl font-semibold">
-                        {selected_face_name(@detail_record, @selected_face_index)}
-                      </h2>
-                      <span
-                        :if={mana_symbols(@detail_record, @selected_face_index) != []}
-                        class="shrink-0 pt-1"
-                      >
-                        <GrimoireWeb.CatalogComponents.mana_symbols
-                          tokens={mana_symbols(@detail_record, @selected_face_index)}
-                          size="lg"
-                          wrap={false}
-                        />
-                      </span>
-                    </div>
-
-                    <div :if={@action_print} class="flex items-center justify-start">
-                      <.button
-                        navigate={collection_path(@action_print.id, @query_state)}
-                        class="btn btn-primary"
-                      >
-                        {collection_action_label(@query_state)}
-                      </.button>
-                    </div>
-                  </div>
-
-                  <div
-                    :if={multiple_faces?(@detail_record)}
-                    id="oracle-face-selector"
-                    class="inline-flex flex-wrap items-center gap-2 rounded-lg border border-base-300 bg-base-200/70 p-1"
-                  >
-                    <button
-                      :for={face <- @faces}
-                      type="button"
-                      phx-click="select_face"
-                      phx-value-index={face.index}
-                      class={[
-                        "rounded-md px-3 py-1.5 text-sm font-medium transition",
-                        if(
-                          face.index == @selected_face_index,
-                          do: "bg-base-100 text-base-content shadow-sm",
-                          else: "text-base-content/65 hover:bg-base-100/70 hover:text-base-content"
-                        )
-                      ]}
+          <section
+            id="oracle-details-panel"
+            class="rounded-lg border border-base-300 bg-base-100 p-5 shadow-sm lg:h-full"
+          >
+            <div class="flex h-full flex-col divide-y divide-base-300">
+              <div class="space-y-4 pb-5">
+                <div class="space-y-3">
+                  <div class="flex items-start justify-between gap-4">
+                    <h2 class="min-w-0 text-2xl font-semibold">
+                      {selected_face_name(@detail_record, @selected_face_index)}
+                    </h2>
+                    <span
+                      :if={mana_symbols(@detail_record, @selected_face_index) != []}
+                      class="shrink-0 pt-1"
                     >
-                      {face.name}
-                    </button>
+                      <GrimoireWeb.CatalogComponents.mana_symbols
+                        tokens={mana_symbols(@detail_record, @selected_face_index)}
+                        size="lg"
+                        wrap={false}
+                      />
+                    </span>
                   </div>
-                </div>
 
-                <div class="py-4">
-                  <p class="text-base text-base-content/78">
-                    {type_line(@detail_record, @selected_face_index) || "Type line unavailable"}
-                  </p>
+                  <div :if={@action_print} class="flex items-center justify-start">
+                    <.button
+                      navigate={collection_path(@action_print.id, @query_state)}
+                      class="btn btn-primary"
+                    >
+                      {collection_action_label(@query_state)}
+                    </.button>
+                  </div>
                 </div>
 
                 <div
-                  :if={oracle_text_lines(@detail_record, @selected_face_index) != []}
-                  id="oracle-rules-panel"
-                  class="space-y-3 py-4"
+                  :if={multiple_faces?(@detail_record)}
+                  id="oracle-face-selector"
+                  class="inline-flex flex-wrap items-center gap-2 rounded-lg border border-base-300 bg-base-200/70 p-1"
+                >
+                  <button
+                    :for={face <- @faces}
+                    type="button"
+                    phx-click="select_face"
+                    phx-value-index={face.index}
+                    class={[
+                      "rounded-md px-3 py-1.5 text-sm font-medium transition",
+                      if(
+                        face.index == @selected_face_index,
+                        do: "bg-base-100 text-base-content shadow-sm",
+                        else: "text-base-content/65 hover:bg-base-100/70 hover:text-base-content"
+                      )
+                    ]}
+                  >
+                    {face.name}
+                  </button>
+                </div>
+              </div>
+
+              <div class="py-4">
+                <p class="text-base text-base-content/78">
+                  {type_line(@detail_record, @selected_face_index) || "Type line unavailable"}
+                </p>
+              </div>
+
+              <div
+                :if={oracle_text_lines(@detail_record, @selected_face_index) != []}
+                id="oracle-rules-panel"
+                class="flex-1 space-y-3 py-4"
+              >
+                <h3 class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                  Oracle text
+                </h3>
+                <GrimoireWeb.CatalogComponents.symbolized_paragraphs lines={
+                  oracle_text_lines(@detail_record, @selected_face_index)
+                } />
+              </div>
+
+              <div class="space-y-4 py-4">
+                <div
+                  :if={keywords(@detail_record, @oracle_card) != []}
+                  id="oracle-keywords-panel"
+                  class="space-y-3"
                 >
                   <h3 class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                    Oracle text
+                    Mechanics
                   </h3>
-                  <GrimoireWeb.CatalogComponents.symbolized_paragraphs lines={
-                    oracle_text_lines(@detail_record, @selected_face_index)
-                  } />
-                </div>
-
-                <div class="space-y-4 py-4">
-                  <div
-                    :if={keywords(@detail_record, @oracle_card) != []}
-                    id="oracle-keywords-panel"
-                    class="space-y-3"
-                  >
-                    <h3 class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                      Mechanics
-                    </h3>
-                    <div class="flex flex-wrap gap-2">
-                      <span
-                        :for={keyword <- keywords(@detail_record, @oracle_card)}
-                        class="rounded-md border border-primary/20 bg-primary/10 px-3 py-1 text-sm font-medium text-primary"
-                      >
-                        {keyword}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div class="space-y-2">
-                    <h3 class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                      Color identity
-                    </h3>
-                    <GrimoireWeb.CatalogComponents.color_identity
-                      tokens={color_identity_symbols(@detail_record)}
-                      size="sm"
-                    />
-                  </div>
-                </div>
-
-                <div class="space-y-4 pt-4">
-                  <div class="flex flex-wrap items-center gap-3">
+                  <div class="flex flex-wrap gap-2">
                     <span
-                      id="oracle-release-badge"
-                      class={[
-                        "rounded-md border px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em]",
-                        detail_release_badge_classes(
-                          @detail_mode,
-                          @oracle_card,
-                          @selected_print,
-                          @featured_print,
-                          @grouped_prints
-                        )
-                      ]}
+                      :for={keyword <- keywords(@detail_record, @oracle_card)}
+                      class="rounded-md border border-primary/20 bg-primary/10 px-3 py-1 text-sm font-medium text-primary"
                     >
-                      {detail_release_badge_label(
+                      {keyword}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="space-y-2">
+                  <h3 class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                    Colors
+                  </h3>
+                  <GrimoireWeb.CatalogComponents.color_identity
+                    tokens={color_identity_symbols(@detail_record)}
+                    size="sm"
+                  />
+                </div>
+              </div>
+
+              <div class="space-y-4 pt-4">
+                <div class="flex flex-wrap items-center gap-3">
+                  <span
+                    id="oracle-release-badge"
+                    class={[
+                      "rounded-md border px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em]",
+                      detail_release_badge_classes(
                         @detail_mode,
                         @oracle_card,
                         @selected_print,
                         @featured_print,
                         @grouped_prints
-                      )}
-                    </span>
+                      )
+                    ]}
+                  >
+                    {detail_release_badge_label(
+                      @detail_mode,
+                      @oracle_card,
+                      @selected_print,
+                      @featured_print,
+                      @grouped_prints
+                    )}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section
+            :if={released_gameplay_card?(@oracle_card, @grouped_prints)}
+            id="oracle-legality-panel"
+            class="rounded-lg border border-base-300 bg-base-100 p-3.5 shadow-sm lg:h-full lg:w-[13.5rem] lg:shrink-0"
+          >
+            <div class="flex h-full flex-col space-y-3">
+              <h2 class="text-base font-semibold">Legality</h2>
+              <div class="flex-1 overflow-hidden rounded-lg border border-base-300 bg-base-100">
+                <div
+                  :for={row <- legality_rows(@detail_record)}
+                  data-legality-row
+                  class="grid min-h-8 grid-cols-[7.15rem_minmax(0,1fr)] divide-x divide-base-300 border-b border-base-300 last:border-b-0"
+                >
+                  <div class="bg-base-100 px-2.5 py-2 text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-base-content/55">
+                    {row.label}
+                  </div>
+                  <div class={[
+                    "flex min-h-8 items-center justify-center px-2 py-2 text-[0.64rem] font-semibold uppercase tracking-[0.1em]",
+                    legality_status_classes(row.status)
+                  ]}>
+                    {row.display_status}
                   </div>
                 </div>
               </div>
-            </section>
+            </div>
           </section>
-        </div>
+        </section>
 
-        <section class="max-w-[52rem] space-y-5">
+        <section id="oracle-prints-panel" class="max-w-[35rem] space-y-5">
           <section class="rounded-lg border border-base-300 bg-base-100 p-5 shadow-sm">
-            <div class="space-y-1">
-              <h2 class="text-lg font-semibold">Prints</h2>
-              <p class="text-sm text-base-content/70">
-                Select the exact local printing you want to review or add.
-              </p>
+            <h2 class="text-lg font-semibold">Prints</h2>
+
+            <div
+              :if={Enum.empty?(@normal_prints)}
+              class="mt-4 text-sm text-base-content/70"
+            >
+              No local prints are currently available in the catalog.
             </div>
 
-            <div class="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <section class="space-y-3">
-                <div class="space-y-1">
-                  <h3 class="text-sm font-semibold uppercase tracking-[0.16em] text-base-content/55">
-                    Standard-family
-                  </h3>
-                  <p class="text-sm text-base-content/68">
-                    Mainline Standard release printings and their linked child sets.
-                  </p>
-                </div>
-
-                <div
-                  :if={Enum.empty?(@grouped_prints.standard_family_prints)}
-                  class="text-sm text-base-content/70"
-                >
-                  No Standard-family printings are currently available in the local catalog.
-                </div>
-
-                <div
-                  :if={!Enum.empty?(@grouped_prints.standard_family_prints)}
-                  class="space-y-3"
-                >
-                  <.print_card
-                    :for={print <- @grouped_prints.standard_family_prints}
-                    print={print}
-                    query_state={@query_state}
-                    selected_print_id={@selected_print_id}
-                  />
-                </div>
-              </section>
-
-              <section class="space-y-3">
-                <div class="space-y-1">
-                  <h3 class="text-sm font-semibold uppercase tracking-[0.16em] text-base-content/55">
-                    Other printings
-                  </h3>
-                  <p class="text-sm text-base-content/68">
-                    Additional gameplay printings, promos, and supplemental reprints.
-                  </p>
-                </div>
-
-                <div
-                  :if={Enum.empty?(@grouped_prints.other_prints)}
-                  class="text-sm text-base-content/70"
-                >
-                  No additional gameplay printings were found in the local catalog.
-                </div>
-
-                <div :if={!Enum.empty?(@grouped_prints.other_prints)} class="space-y-3">
-                  <.print_card
-                    :for={print <- @grouped_prints.other_prints}
-                    print={print}
-                    query_state={@query_state}
-                    selected_print_id={@selected_print_id}
-                  />
-                </div>
-              </section>
+            <div :if={!Enum.empty?(@normal_prints)} class="mt-4 space-y-3">
+              <.print_card
+                :for={print <- @normal_prints}
+                print={print}
+                query_state={@query_state}
+                selected_print_id={@selected_print_id}
+              />
             </div>
 
             <details
@@ -319,14 +297,9 @@ defmodule GrimoireWeb.CatalogLive.Show do
             >
               <summary class="cursor-pointer list-none">
                 <div class="flex items-center justify-between gap-3">
-                  <div>
-                    <h3 class="text-sm font-semibold uppercase tracking-[0.16em] text-base-content/55">
-                      Art and memorabilia
-                    </h3>
-                    <p class="text-sm text-base-content/68">
-                      Non-gameplay special prints are tucked away here by default.
-                    </p>
-                  </div>
+                  <h3 class="text-sm font-semibold uppercase tracking-[0.16em] text-base-content/55">
+                    Art and memorabilia
+                  </h3>
                   <span class="rounded-lg border border-base-300 bg-base-200 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-base-content/60">
                     {Enum.count(@grouped_prints.special_prints)}
                   </span>
@@ -342,33 +315,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
                 />
               </div>
             </details>
-          </section>
-
-          <section
-            :if={released_gameplay_card?(@oracle_card, @grouped_prints)}
-            id="oracle-legality-panel"
-            class="w-fit rounded-lg border border-base-300 bg-base-100 p-4 shadow-sm"
-          >
-            <div class="space-y-3">
-              <h2 class="text-lg font-semibold">Legality</h2>
-              <div class="overflow-hidden rounded-lg border border-base-300 bg-base-100">
-                <div
-                  :for={row <- legality_rows(@detail_record)}
-                  data-legality-row
-                  class="grid grid-cols-[6.75rem_5rem] divide-x divide-base-300 border-b border-base-300 last:border-b-0"
-                >
-                  <div class="bg-base-100 px-3 py-2 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/55">
-                    {row.label}
-                  </div>
-                  <div class={[
-                    "flex min-h-8 items-center justify-center px-2 py-2 text-[0.68rem] font-semibold uppercase tracking-[0.14em]",
-                    legality_status_classes(row.status)
-                  ]}>
-                    {row.display_status}
-                  </div>
-                </div>
-              </div>
-            </div>
           </section>
 
           <section
@@ -670,23 +616,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
     }
   end
 
-  defp page_label(:oracle), do: "Oracle card"
-  defp page_label(:print), do: "Print"
-
-  defp page_summary(:oracle, oracle_card, _selected_print, grouped_prints, featured_print) do
-    printing_summary(oracle_card, grouped_prints, featured_print)
-  end
-
-  defp page_summary(
-         :print,
-         _oracle_card,
-         %Print{} = _selected_print,
-         _grouped_prints,
-         _featured_print
-       ) do
-    "Review this printing and add it to your collection."
-  end
-
   defp featured_panel_label(:print, _query_state), do: "Print image"
 
   defp featured_panel_label(:oracle, query_state) do
@@ -834,12 +763,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
   defp rarity_badge_classes(_rarity),
     do: "border-base-300 bg-base-200 text-base-content/70 shadow-base-200/60"
-
-  defp printing_summary(oracle_card, grouped_prints, featured_print) do
-    count = oracle_card.print_count || 0
-
-    "#{detail_release_badge_label(:oracle, oracle_card, nil, featured_print, grouped_prints)} • #{count} local #{if(count == 1, do: "printing", else: "printings")} available."
-  end
 
   defp print_context_labels(print) do
     [

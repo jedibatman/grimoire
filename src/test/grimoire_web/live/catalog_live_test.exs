@@ -59,7 +59,10 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert detail_html =~ "Legality"
     assert detail_html =~ "Pioneer"
     assert detail_html =~ "Prints"
+    assert detail_html =~ "Colors"
     assert detail_html =~ "Jumpstart"
+    refute detail_html =~ "Oracle card"
+    refute detail_html =~ "Review this printing and add it to your collection."
 
     assert {:ok, print_live, print_html} =
              detail_live
@@ -160,9 +163,10 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert html =~ "Oracle text"
     assert html =~ "Instant"
     assert html =~ "Prints"
-    assert html =~ "Standard-family"
-    assert html =~ "Other printings"
     assert html =~ "Jumpstart"
+    assert html =~ "Colors"
+    refute html =~ "Standard-family"
+    refute html =~ "Other printings"
   end
 
   test "multi-face Oracle-card detail supports switching faces", %{conn: conn} do
