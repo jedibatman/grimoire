@@ -8,6 +8,7 @@ defmodule GrimoireWeb.CatalogComponents do
   attr :tokens, :list, default: []
   attr :size, :string, default: "sm"
   attr :class, :string, default: nil
+  attr :wrap, :boolean, default: true
 
   @doc """
   Renders MTG mana symbols from Scryfall symbology metadata.
@@ -17,7 +18,12 @@ defmodule GrimoireWeb.CatalogComponents do
       assign(assigns, :size_classes, mana_size_classes(assigns.size))
 
     ~H"""
-    <span class={["inline-flex flex-wrap items-center gap-1", @class]}>
+    <span class={[
+      "inline-flex items-center gap-1",
+      @wrap && "flex-wrap",
+      !@wrap && "flex-nowrap whitespace-nowrap",
+      @class
+    ]}>
       <span
         :for={token <- @tokens}
         class={[
@@ -117,6 +123,7 @@ defmodule GrimoireWeb.CatalogComponents do
   attr :label, :string, default: nil
   attr :size, :string, default: "sm"
   attr :class, :string, default: nil
+  attr :wrap, :boolean, default: false
 
   @doc """
   Renders compact color-identity symbol strips.
@@ -130,7 +137,7 @@ defmodule GrimoireWeb.CatalogComponents do
       >
         {@label}
       </span>
-      <.mana_symbols tokens={@tokens} size={@size} />
+      <.mana_symbols tokens={@tokens} size={@size} wrap={@wrap} />
     </span>
     """
   end
