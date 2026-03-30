@@ -11,8 +11,9 @@ defmodule GrimoireWeb.CatalogLiveTest do
     {:ok, _live, html} = live(conn, ~p"/catalog/mtg/cards")
 
     assert html =~ "Catalog not ready yet"
+    assert html =~ "docker compose --profile catalog run --rm catalog-bootstrap"
+    assert html =~ "docker compose --profile catalog run --rm catalog-sync"
     assert html =~ "mix catalog.bootstrap mtg"
-    assert html =~ "mix catalog.sync mtg"
   end
 
   test "browses Oracle cards immediately when the catalog is ready", %{conn: conn} do
@@ -252,5 +253,73 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert print_html =~ "Print image"
     assert print_html =~ "Magic 2011"
+  end
+
+  test "detail pages group local print variations under a base print and note the variant detail",
+       %{
+         conn: conn
+       } do
+    import = catalog_import_fixture(%{set_count: 1})
+
+    oracle_card =
+      catalog_oracle_card_fixture(%{
+        catalog_import: import,
+        id: "30000000-0000-0000-0000-000000000401",
+        name: "Diplomatic Relations",
+        featured_print_id: "30000000-0000-0000-0000-000000000411"
+      })
+
+    catalog_set =
+      catalog_set_fixture(%{
+        catalog_import: import,
+        code: "EOE",
+        name: "Edge of Eternities",
+        set_type: "expansion",
+        released_at: ~D[2025-08-01]
+      })
+
+    base_print =
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: catalog_set,
+        oracle_card: oracle_card,
+        id: "30000000-0000-0000-0000-000000000411",
+        set_code: "EOE",
+        set_name: "Edge of Eternities",
+        collector_number: "177",
+        rarity: "common",
+        released_at: ~D[2025-08-01]
+      })
+
+    catalog_print_fixture(%{
+      catalog_import: import,
+      catalog_set: catalog_set,
+      oracle_card: oracle_card,
+      id: "30000000-0000-0000-0000-000000000412",
+      set_code: "EOE",
+      set_name: "Edge of Eternities",
+      collector_number: "177†",
+      rarity: "common",
+      released_at: ~D[2026-03-21],
+      is_variation: true,
+      variation_of_print_id: base_print.id,
+      variation_root_print_id: base_print.id
+    })
+
+    {:ok, _oracle_live, oracle_html} =
+      live(conn, ~p"/catalog/mtg/cards/30000000-0000-0000-0000-000000000401")
+
+    assert oracle_html =~ "Prints"
+    assert oracle_html =~ "Variant"
+    assert oracle_html =~ "177†"
+
+    {:ok, _print_live, print_html} =
+      live(conn, ~p"/catalog/mtg/prints/30000000-0000-0000-0000-000000000412")
+
+    assert print_html =~ "This print is a variant of another local print."
+    assert print_html =~ "177†"
+    assert print_html =~ "Variant"
+    assert print_html =~ "data-related=\"true\""
+    assert print_html =~ "data-selected=\"true\""
   end
 end

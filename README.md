@@ -116,7 +116,7 @@ mix catalog.seed.refresh mtg --from-file /path/to/default-cards.json[.gz]
 
 Use `mix catalog.bootstrap mtg` for the committed development seed and `mix catalog.sync mtg` for the full snapshot path. Bootstrap reimports the committed seed automatically when the checked-in card or set seed metadata changes. Downloaded full snapshot files are cached outside git under `~/.cache/grimoire/catalog` by default. Override that with `GRIMOIRE_CATALOG_CACHE_DIR` if needed.
 
-The app now auto-bootstraps the committed development seed in the default local workflows, so MTG lookup/search/detail work immediately after local setup unless you explicitly clear the database and skip bootstrap.
+Native `mix setup` still bootstraps the committed MTG development seed by default. The Docker-first workflow keeps MTG catalog bootstrap explicit so the web app can start without waiting for a large import.
 
 ## REST API
 
@@ -179,7 +179,7 @@ The Oracle-card detail page stays card-centric instead of surfacing internal ide
 - concept metadata focuses on mana cost, type line, Oracle text, keyword mechanics, and color identity
 - a featured print is shown as a visual preview, not the identity of the card itself
 - multi-face cards let the viewer switch faces without leaving the detail page or image modal
-- Standard-family gameplay printings appear first, followed by other gameplay printings
+- local gameplay prints are grouped into print families, with base prints shown before nested local variants
 - art and memorabilia-style special prints stay collapsed by default
 - released cards show a 13-format legality table, while preview-only cards show release-state messaging instead of a misleading legality matrix
 
@@ -203,19 +203,26 @@ docker compose up --build
 3. Visit [http://localhost:4000](http://localhost:4000).
 4. Open the API docs at [http://localhost:4000/api/docs](http://localhost:4000/api/docs).
 
-The default Docker workflow now seeds the local MTG catalog automatically from the committed development snapshot. If you want the full local snapshot instead, run:
+The default Docker workflow now runs local app initialization first, then starts Phoenix without auto-importing the MTG catalog. When you want the committed development seed, run:
 
 ```bash
-docker compose exec web mix catalog.sync mtg
+docker compose --profile catalog run --rm catalog-bootstrap
 ```
 
-The `web` container runs database creation and migrations before starting Phoenix.
-It also seeds the OAuth/OIDC defaults, bootstraps the committed MTG catalog seed when the catalog is empty, installs asset tooling, builds the Tailwind/esbuild bundles, and uses
-`GRIMOIRE_DATABASE_URL` inside the container so the app talks to the `db`
-service rather than inheriting a host-level `DATABASE_URL` that points at
-`localhost`. The full snapshot cache is mounted from `~/.cache/grimoire/catalog`
-on the host into `/catalog-cache` inside the container so Docker and native
-commands can share the same Scryfall bulk download.
+For the full local snapshot from Docker, run:
+
+```bash
+docker compose --profile catalog run --rm catalog-sync
+```
+
+The default compose stack now starts:
+
+- `app-init`, a one-shot local setup service that runs `mix dev.init`
+- `web`, which only runs Phoenix
+- `db`
+- `oidc`
+
+`app-init` still handles database creation, migrations, OAuth/OIDC foundation seeding, asset setup, and asset builds. The MTG catalog bootstrap is now explicit so the web app can come up immediately without being blocked by a large import. `GRIMOIRE_DATABASE_URL` inside the container still points at the `db` service rather than a host-level `DATABASE_URL` that points at `localhost`. The full snapshot cache is mounted from `~/.cache/grimoire/catalog` on the host into `/catalog-cache` inside the container so Docker and native commands can share the same Scryfall bulk download.
 The OIDC sidecar is part of the default compose project so `docker compose stop`
 shuts it down together with the app stack.
 

@@ -23,6 +23,8 @@ defmodule GrimoireWeb.CatalogControllerTest do
 
       assert %{"errors" => %{"detail" => detail}} = json_response(conn, 503)
       assert detail =~ "catalog has not been bootstrapped"
+      assert detail =~ "docker compose --profile catalog run --rm catalog-bootstrap"
+      assert detail =~ "docker compose --profile catalog run --rm catalog-sync"
     end
 
     test "requires the catalog:read scope", %{conn: conn, user: user} do
@@ -254,16 +256,108 @@ defmodule GrimoireWeb.CatalogControllerTest do
                "data" => %{
                  "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
                  "featured_print_id" => "00000000-0000-0000-0000-000000000146",
-                 "standard_family_prints" => [
-                   %{
-                     "id" => "00000000-0000-0000-0000-000000000146",
-                     "icon_svg_uri" => "https://svgs.scryfall.io/sets/m11.svg",
-                     "is_standard_family_print" => true,
-                     "release_status" => "released"
-                   }
-                 ],
-                 "other_prints" => [%{"id" => "00000000-0000-0000-0000-000000000152"}],
+                 "print_families" => print_families,
                  "special_prints" => []
+               }
+             } = json_response(conn, 200)
+
+      assert Enum.any?(print_families, fn family ->
+               family["root_print_id"] == "00000000-0000-0000-0000-000000000146" and
+                 family["base_print"]["id"] == "00000000-0000-0000-0000-000000000146" and
+                 family["base_print"]["icon_svg_uri"] == "https://svgs.scryfall.io/sets/m11.svg" and
+                 family["base_print"]["is_standard_family_print"] == true and
+                 family["base_print"]["release_status"] == "released" and
+                 family["base_print"]["is_variation"] == false and
+                 family["base_print"]["variation_of_print_id"] == nil and
+                 family["base_print"]["variation_root_print_id"] ==
+                   "00000000-0000-0000-0000-000000000146" and
+                 family["base_print"]["printed_text"] == nil and
+                 family["base_print"]["flavor_text"] == nil and
+                 family["variations"] == []
+             end)
+    end
+
+    test "renders local print variations as nested print families", %{conn: conn} do
+      import = catalog_import_fixture(%{set_count: 1})
+
+      oracle_card =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          id: "30000000-0000-0000-0000-000000000301",
+          name: "Diplomatic Relations",
+          featured_print_id: "30000000-0000-0000-0000-000000000311"
+        })
+
+      catalog_set =
+        catalog_set_fixture(%{
+          catalog_import: import,
+          code: "EOE",
+          name: "Edge of Eternities",
+          set_type: "expansion",
+          released_at: ~D[2025-08-01]
+        })
+
+      base_print =
+        catalog_print_fixture(%{
+          catalog_import: import,
+          catalog_set: catalog_set,
+          oracle_card: oracle_card,
+          id: "30000000-0000-0000-0000-000000000311",
+          set_code: "EOE",
+          set_name: "Edge of Eternities",
+          collector_number: "177",
+          released_at: ~D[2025-08-01],
+          rarity: "common",
+          printed_text: "Target creature gets +4/+0 and gains vigilance until end of turn."
+        })
+
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: catalog_set,
+        oracle_card: oracle_card,
+        id: "30000000-0000-0000-0000-000000000312",
+        set_code: "EOE",
+        set_name: "Edge of Eternities",
+        collector_number: "177†",
+        released_at: ~D[2026-03-21],
+        rarity: "common",
+        is_variation: true,
+        variation_of_print_id: base_print.id,
+        variation_root_print_id: base_print.id,
+        printed_text:
+          "Target creature you control gets +4/+0 and gains vigilance until end of turn.",
+        flavor_text: "Trust is the first treaty."
+      })
+
+      conn = get(conn, ~p"/api/v1/catalog/mtg/cards/30000000-0000-0000-0000-000000000301/prints")
+
+      assert %{
+               "data" => %{
+                 "print_families" => [
+                   %{
+                     "root_print_id" => "30000000-0000-0000-0000-000000000311",
+                     "base_print" => %{
+                       "id" => "30000000-0000-0000-0000-000000000311",
+                       "is_variation" => false,
+                       "variation_of_print_id" => nil,
+                       "variation_root_print_id" => "30000000-0000-0000-0000-000000000311",
+                       "printed_text" =>
+                         "Target creature gets +4/+0 and gains vigilance until end of turn.",
+                       "flavor_text" => nil
+                     },
+                     "variations" => [
+                       %{
+                         "id" => "30000000-0000-0000-0000-000000000312",
+                         "is_variation" => true,
+                         "variation_of_print_id" => "30000000-0000-0000-0000-000000000311",
+                         "variation_root_print_id" => "30000000-0000-0000-0000-000000000311",
+                         "printed_text" =>
+                           "Target creature you control gets +4/+0 and gains vigilance until end of turn.",
+                         "flavor_text" => "Trust is the first treaty."
+                       }
+                     ]
+                   }
+                 ]
                }
              } = json_response(conn, 200)
     end
@@ -280,7 +374,9 @@ defmodule GrimoireWeb.CatalogControllerTest do
                  "id" => "00000000-0000-0000-0000-000000000146",
                  "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
                  "set_code" => "M11",
-                 "release_status" => "released"
+                 "release_status" => "released",
+                 "is_variation" => false,
+                 "variation_of_print_id" => nil
                }
              } = json_response(conn, 200)
     end

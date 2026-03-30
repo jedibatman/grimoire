@@ -15,6 +15,29 @@ services:
       timeout: 5s
       retries: 10
 
+  app-init:
+    image: ${GRIMOIRE_WEB_IMAGE:-grimoire-web}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: ${GRIMOIRE_DATABASE_URL:-ecto://postgres:postgres@db/grimoire_dev}
+      PHX_HOST: ${PHX_HOST:-localhost}
+      GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
+      GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
+      PORT: ${PORT:-4000}
+    volumes:
+      - .:/app
+      - ${HOME}/.cache/grimoire/catalog:/catalog-cache
+      - deps:/app/deps
+      - build:/app/_build
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - mix
+      - dev.init
+
   web:
     image: ${GRIMOIRE_WEB_IMAGE:-grimoire-web}
     build:
@@ -34,18 +57,70 @@ services:
       - deps:/app/deps
       - build:/app/_build
     depends_on:
-      db:
-        condition: service_healthy
+      app-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:${PORT:-4000}/ >/dev/null || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 20
       start_period: 45s
+
+  catalog-bootstrap:
+    profiles: ["catalog", "e2e"]
+    image: ${GRIMOIRE_WEB_IMAGE:-grimoire-web}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: ${GRIMOIRE_DATABASE_URL:-ecto://postgres:postgres@db/grimoire_dev}
+      PHX_HOST: ${PHX_HOST:-localhost}
+      GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
+      GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
+      PORT: ${PORT:-4000}
+      MIX_BUILD_PATH: /app/_catalog_build
+    volumes:
+      - .:/app
+      - ${HOME}/.cache/grimoire/catalog:/catalog-cache
+      - deps:/app/deps
+      - catalog-build:/app/_catalog_build
+    depends_on:
+      db:
+        condition: service_healthy
+      app-init:
+        condition: service_completed_successfully
     command:
-      - sh
-      - -lc
-      - mix deps.get && mix assets.setup && mix assets.build && mix ecto.create && mix ecto.migrate && mix run src/priv/repo/seeds.exs && mix catalog.bootstrap mtg && mix phx.server
+      - mix
+      - catalog.bootstrap
+      - mtg
+
+  catalog-sync:
+    profiles: ["catalog"]
+    image: ${GRIMOIRE_WEB_IMAGE:-grimoire-web}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: ${GRIMOIRE_DATABASE_URL:-ecto://postgres:postgres@db/grimoire_dev}
+      PHX_HOST: ${PHX_HOST:-localhost}
+      GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
+      GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
+      PORT: ${PORT:-4000}
+      MIX_BUILD_PATH: /app/_catalog_sync_build
+    volumes:
+      - .:/app
+      - ${HOME}/.cache/grimoire/catalog:/catalog-cache
+      - deps:/app/deps
+      - catalog-sync-build:/app/_catalog_sync_build
+    depends_on:
+      db:
+        condition: service_healthy
+      app-init:
+        condition: service_completed_successfully
+    command:
+      - mix
+      - catalog.sync
+      - mtg
 
   oidc:
     image: quay.io/keycloak/keycloak:26.0.7
@@ -86,6 +161,8 @@ services:
     depends_on:
       web:
         condition: service_healthy
+      catalog-bootstrap:
+        condition: service_completed_successfully
       oidc:
         condition: service_healthy
     command:
@@ -96,5 +173,7 @@ volumes:
   postgres-data:
   deps:
   build:
+  catalog-build:
+  catalog-sync-build:
   e2e-node-modules:
   pnpm-store:

@@ -382,11 +382,18 @@ defmodule GrimoireWeb.CatalogLive.Index do
         >
           <div class="space-y-3">
             <h2 class="text-lg font-semibold">Catalog not ready yet</h2>
-            <p class="text-sm text-base-content/70">
-              Run <code>mix catalog.bootstrap mtg</code>
-              for the committed development seed or <code>mix catalog.sync mtg</code>
-              for the full local snapshot before browsing.
-            </p>
+            <div class="space-y-2 text-sm text-base-content/70">
+              <p>
+                In Docker, run
+                <code>docker compose --profile catalog run --rm catalog-bootstrap</code>
+                for the committed development seed before browsing.
+              </p>
+              <p>
+                For the full local snapshot, use <code>docker compose --profile catalog run --rm catalog-sync</code>.
+                In native Elixir, run <code>mix catalog.bootstrap mtg</code>
+                or <code>mix catalog.sync mtg</code>.
+              </p>
+            </div>
             <div class="flex flex-wrap gap-3">
               <.button navigate={manual_add_path()}>Continue with manual entry</.button>
             </div>

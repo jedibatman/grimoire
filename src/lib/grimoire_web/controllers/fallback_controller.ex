@@ -27,7 +27,7 @@ defmodule GrimoireWeb.FallbackController do
     |> json(%{
       errors: %{
         detail:
-          "The MTG catalog has not been bootstrapped yet. Run `mix catalog.bootstrap mtg` or `mix catalog.sync mtg`."
+          "The MTG catalog has not been bootstrapped yet. In Docker, run `docker compose --profile catalog run --rm catalog-bootstrap` for the committed seed or `docker compose --profile catalog run --rm catalog-sync` for the full snapshot. In native Elixir, run `mix catalog.bootstrap mtg` or `mix catalog.sync mtg`."
       }
     })
   end

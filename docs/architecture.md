@@ -96,7 +96,7 @@ The MTG catalog is intentionally local-first.
 - The downloaded `/sets` payload is also cached outside git for full refreshes, while a committed `sets_seed.json` keeps local bootstrap offline.
 - A committed `symbology_seed.json` keeps MTG mana-symbol rendering local and reproducible during normal browsing.
 - The app stores a normalized Oracle-card search surface for local query performance and the full Scryfall print payload for rich detail rendering.
-- Oracle cards use a featured print chosen from the newest Standard-family member when available; the detail page still lists Standard-family prints first and all other prints second.
+- Oracle cards use a featured print chosen from the newest Standard-family member when available, but the visible gameplay print list is grouped by local variation families rather than Standard-family buckets.
 - Browser and API MTG lookup routes read from Postgres, not from live Scryfall search/name endpoints.
 - Catalog search is local-first, concept-first, and browse-first: empty queries immediately load Oracle-card results, progressive query updates narrow them, and infinite scroll continues pagination without numbered controls.
 - Catalog filters combine Oracle-card and print-scoped dimensions:
@@ -111,7 +111,8 @@ The MTG catalog is intentionally local-first.
 - Symbol rendering is local-first as well: committed symbology seed data powers mana costs, color identity, and inline Oracle-text symbols without live Scryfall requests during normal browsing.
 - Unreleased preview cards remain discoverable, but browse ordering prefers released cards and the detail page only renders the 13-format legality table once a released gameplay print exists.
 - Multi-face Oracle cards expose face-aware metadata and imagery in both the detail view and the enlarged-image modal.
-- Local development bootstraps the committed seed automatically when the catalog is empty.
+- Local development still seeds the auth/OIDC foundation automatically, but Docker-first MTG catalog import is now split into explicit one-shot steps instead of part of web startup:
+  `catalog-bootstrap` for the committed development seed and `catalog-sync` for the full snapshot path.
 - Full snapshot refresh remains explicit through `mix catalog.sync mtg` or the admin API.
 - Downloaded bulk files are cached locally outside git so repeated development resets do not require repeated network downloads.
 - Imports skip malformed rows and record skipped counts and warning summaries instead of aborting the entire run.
