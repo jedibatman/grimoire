@@ -88,6 +88,7 @@ defmodule Grimoire.MixProject do
   # See the documentation for `Mix` for more info on aliases.
   defp aliases do
     [
+      "dev.init": ["deps.get", "assets.setup", "assets.build", "ecto.setup"],
       setup: ["deps.get", "ecto.setup", "catalog.bootstrap mtg", "assets.setup", "assets.build"],
       "ecto.setup": ["ecto.create", "ecto.migrate", "run src/priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],

@@ -26,4 +26,4 @@ RUN mix compile
 
 EXPOSE 4000
 
-CMD ["sh", "-lc", "mix assets.setup && mix assets.build && mix ecto.create && mix ecto.migrate && mix phx.server"]
+CMD ["mix", "phx.server"]
