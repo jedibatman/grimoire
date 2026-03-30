@@ -50,6 +50,14 @@ test("catalog browse mode stays readable on desktop and continues with infinite 
 
   expect(overflowReport.some(Boolean)).toBeFalsy();
 
+  await expect(page.locator("#catalog-results article img").first()).toHaveAttribute("src", /\/normal\//);
+
+  const footerHeights = await page.locator("#catalog-results .catalog-card-footer").evaluateAll((footers) =>
+    footers.slice(0, 8).map((footer) => Math.round(footer.getBoundingClientRect().height)),
+  );
+
+  expect(new Set(footerHeights).size).toBe(1);
+
   await expect(page.locator("#catalog-results img[src*='card-symbols']").first()).toBeVisible();
 
   const header = page.locator("#site-header");
@@ -174,8 +182,12 @@ test("print rows navigate to dedicated print detail and keep the add-print actio
   await page.locator("a.catalog-print-row", { hasText: "Magic 2011" }).click();
 
   await expect(page).toHaveURL(/\/catalog\/mtg\/prints\//);
-  await expect(page.getByText("Selected print", { exact: true })).toBeVisible();
+  await expect(page.getByText("Print image", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Add this print" })).toBeVisible();
+  await expect(page.locator("a.catalog-print-row", { hasText: "Magic 2011" })).toHaveAttribute(
+    "data-selected",
+    "true",
+  );
   await expect(page.locator("a.catalog-print-row").filter({ hasText: "Jumpstart" }).first()).toBeVisible();
 });
 
@@ -205,8 +217,8 @@ test("multi-face Oracle detail switches faces and keeps the modal in sync", asyn
   await waitForLiveView(page);
 
   await expect(page.locator("#catalog-results article")).toHaveCount(1);
-  await expect(page.locator("#catalog-results")).toContainText("Delver of Secrets // Insectile Aberration");
-  await expect(page.locator("#catalog-results")).toContainText("2 faces");
+  await expect(page.locator("#catalog-0 img[alt*='Delver of Secrets']")).toBeVisible();
+  await expect(page.locator("#catalog-0")).toContainText("2 faces");
 
   await page.locator("#catalog-0").click();
 
@@ -232,7 +244,8 @@ test("special prints stay collapsed by default until the viewer expands them", a
 
   await page.goto("/catalog/mtg/cards?q=unsummon");
   await waitForLiveView(page);
-  await expect(page.locator("#catalog-results")).toContainText("Unsummon");
+  await expect(page.locator("#catalog-results article")).toHaveCount(1);
+  await expect(page.locator("#catalog-0 img[alt*='Unsummon']")).toBeVisible();
 
   await page.locator("#catalog-0").click();
 

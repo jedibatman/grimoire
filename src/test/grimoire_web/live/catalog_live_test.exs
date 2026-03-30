@@ -41,7 +41,8 @@ defmodule GrimoireWeb.CatalogLiveTest do
     html = render(search_live)
     assert html =~ "Lightning Bolt"
     assert html =~ "2 total"
-    assert html =~ "Instant"
+    assert html =~ "Colors"
+    assert html =~ "Prints"
 
     assert {:ok, detail_live, detail_html} =
              search_live
@@ -54,10 +55,10 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert detail_html =~ "Oracle text"
     assert detail_html =~ "Lightning Bolt deals 3 damage to any target."
-    assert detail_html =~ "Featured print"
+    assert detail_html =~ "Featured gameplay print"
     assert detail_html =~ "Legality"
     assert detail_html =~ "Pioneer"
-    assert detail_html =~ "Other printings"
+    assert detail_html =~ "Prints"
     assert detail_html =~ "Jumpstart"
 
     assert {:ok, print_live, print_html} =
@@ -69,7 +70,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
                ~p"/catalog/mtg/prints/00000000-0000-0000-0000-000000000146?#{%{q: "lightning bolt"}}"
              )
 
-    assert print_html =~ "Selected print"
+    assert print_html =~ "Print image"
     assert print_html =~ "Magic 2011"
     assert print_html =~ "Add this print"
 
@@ -158,7 +159,8 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert html =~ "Lightning Bolt"
     assert html =~ "Oracle text"
     assert html =~ "Instant"
-    assert html =~ "Standard-family printings"
+    assert html =~ "Prints"
+    assert html =~ "Standard-family"
     assert html =~ "Other printings"
     assert html =~ "Jumpstart"
   end
@@ -244,7 +246,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
                ~p"/catalog/mtg/prints/00000000-0000-0000-0000-000000000146"
              )
 
-    assert print_html =~ "Selected print"
+    assert print_html =~ "Print image"
     assert print_html =~ "Magic 2011"
   end
 end

@@ -17,12 +17,23 @@ defmodule GrimoireWeb.CatalogLive.Show do
     assigns =
       assigns
       |> assign(:detail_record, detail_record)
-      |> assign(:selected_print_id, assigns.selected_print && assigns.selected_print.id)
+      |> assign(
+        :selected_print_id,
+        (assigns.selected_print || assigns.featured_print) &&
+          (assigns.selected_print || assigns.featured_print).id
+      )
+      |> assign(:action_print, assigns.selected_print || assigns.featured_print)
 
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <div class="mx-auto max-w-6xl space-y-6">
-        <section class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <section class="space-y-4">
+          <div class="flex items-center justify-start">
+            <.button navigate={back_path(@query_state)} class="btn btn-ghost">
+              <.icon name="hero-arrow-left" /> Back to search
+            </.button>
+          </div>
+
           <div class="space-y-2">
             <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
               {page_label(@detail_mode)}
@@ -40,23 +51,9 @@ defmodule GrimoireWeb.CatalogLive.Show do
               )}
             </p>
           </div>
-
-          <div class="flex flex-wrap items-center gap-3">
-            <.button navigate={back_path(@query_state)}>
-              <.icon name="hero-arrow-left" /> Back to search
-            </.button>
-
-            <.button
-              :if={@selected_print}
-              navigate={collection_path(@selected_print.id, @query_state)}
-              class="btn-primary"
-            >
-              {collection_action_label(@query_state)}
-            </.button>
-          </div>
         </section>
 
-        <div class="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start">
+        <div class="grid max-w-[44rem] gap-5 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start">
           <section class="self-start rounded-lg border border-base-300 bg-base-100 p-4 shadow-sm">
             <div class="space-y-3">
               <div class="flex items-center justify-between gap-3">
@@ -115,28 +112,33 @@ defmodule GrimoireWeb.CatalogLive.Show do
           </section>
 
           <section class="space-y-6">
-            <section class="rounded-lg border border-base-300 bg-base-100 p-6 shadow-sm">
+            <section class="rounded-lg border border-base-300 bg-base-100 p-5 shadow-sm">
               <div class="divide-y divide-base-300">
                 <div class="space-y-4 pb-5">
-                  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div class="space-y-3">
-                      <div class="flex flex-wrap items-center gap-3">
-                        <h2 class="text-2xl font-semibold">
-                          {selected_face_name(@detail_record, @selected_face_index)}
-                        </h2>
-                        <span :if={mana_symbols(@detail_record, @selected_face_index) != []}>
-                          <GrimoireWeb.CatalogComponents.mana_symbols
-                            tokens={mana_symbols(@detail_record, @selected_face_index)}
-                            size="lg"
-                          />
-                        </span>
-                      </div>
-                      <p
-                        :if={multiple_faces?(@detail_record)}
-                        class="text-sm font-medium text-base-content/55"
+                  <div class="space-y-3">
+                    <div class="flex items-start justify-between gap-4">
+                      <h2 class="min-w-0 text-2xl font-semibold">
+                        {selected_face_name(@detail_record, @selected_face_index)}
+                      </h2>
+                      <span
+                        :if={mana_symbols(@detail_record, @selected_face_index) != []}
+                        class="shrink-0 pt-1"
                       >
-                        {detail_face_caption(@detail_mode, @oracle_card, @selected_print)}
-                      </p>
+                        <GrimoireWeb.CatalogComponents.mana_symbols
+                          tokens={mana_symbols(@detail_record, @selected_face_index)}
+                          size="lg"
+                          wrap={false}
+                        />
+                      </span>
+                    </div>
+
+                    <div :if={@action_print} class="flex items-center justify-start">
+                      <.button
+                        navigate={collection_path(@action_print.id, @query_state)}
+                        class="btn btn-primary"
+                      >
+                        {collection_action_label(@query_state)}
+                      </.button>
                     </div>
                   </div>
 
@@ -236,10 +238,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
                         @grouped_prints
                       )}
                     </span>
-
-                    <p :if={@featured_print} class="text-sm text-base-content/68">
-                      {featured_print_caption(@detail_mode, @featured_print)}
-                    </p>
                   </div>
                 </div>
               </div>
@@ -247,98 +245,109 @@ defmodule GrimoireWeb.CatalogLive.Show do
           </section>
         </div>
 
-        <section class="space-y-6">
-          <div class="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] xl:items-start">
-            <section class="rounded-lg border border-base-300 bg-base-100 p-5 shadow-sm">
-              <div class="space-y-1">
-                <h2 class="text-lg font-semibold">
-                  Standard-family printings ({Enum.count(@grouped_prints.standard_family_prints)})
-                </h2>
-                <p class="text-sm text-base-content/70">
-                  These printings belong to a mainline Standard release or one of its linked child sets.
-                </p>
-              </div>
+        <section class="max-w-[52rem] space-y-5">
+          <section class="rounded-lg border border-base-300 bg-base-100 p-5 shadow-sm">
+            <div class="space-y-1">
+              <h2 class="text-lg font-semibold">Prints</h2>
+              <p class="text-sm text-base-content/70">
+                Select the exact local printing you want to review or add.
+              </p>
+            </div>
 
-              <div
-                :if={Enum.empty?(@grouped_prints.standard_family_prints)}
-                class="mt-4 text-sm text-base-content/70"
-              >
-                No Standard-family printings are currently available in the local catalog.
-              </div>
-
-              <div
-                :if={!Enum.empty?(@grouped_prints.standard_family_prints)}
-                class="mt-4 space-y-3"
-              >
-                <.print_card
-                  :for={print <- @grouped_prints.standard_family_prints}
-                  print={print}
-                  query_state={@query_state}
-                  selected_print_id={@selected_print_id}
-                />
-              </div>
-            </section>
-
-            <section class="rounded-lg border border-base-300 bg-base-100 p-5 shadow-sm">
-              <div class="space-y-1">
-                <h2 class="text-lg font-semibold">
-                  Other printings ({Enum.count(@grouped_prints.other_prints)})
-                </h2>
-                <p class="text-sm text-base-content/70">
-                  Additional gameplay printings, promos, and supplemental reprints for the same card.
-                </p>
-              </div>
-
-              <div
-                :if={Enum.empty?(@grouped_prints.other_prints)}
-                class="mt-4 text-sm text-base-content/70"
-              >
-                No additional gameplay printings were found in the local catalog.
-              </div>
-
-              <div :if={!Enum.empty?(@grouped_prints.other_prints)} class="mt-4 space-y-3">
-                <.print_card
-                  :for={print <- @grouped_prints.other_prints}
-                  print={print}
-                  query_state={@query_state}
-                  selected_print_id={@selected_print_id}
-                />
-              </div>
-            </section>
-          </div>
-
-          <details
-            :if={!Enum.empty?(@grouped_prints.special_prints)}
-            class="rounded-lg border border-base-300 bg-base-100 p-5 shadow-sm"
-          >
-            <summary class="cursor-pointer list-none">
-              <div class="flex items-center justify-between gap-3">
-                <div>
-                  <h2 class="text-lg font-semibold">Art and memorabilia</h2>
-                  <p class="text-sm text-base-content/70">
-                    Art series and non-gameplay special prints are tucked away here by default.
+            <div class="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <section class="space-y-3">
+                <div class="space-y-1">
+                  <h3 class="text-sm font-semibold uppercase tracking-[0.16em] text-base-content/55">
+                    Standard-family
+                  </h3>
+                  <p class="text-sm text-base-content/68">
+                    Mainline Standard release printings and their linked child sets.
                   </p>
                 </div>
-                <span class="rounded-lg border border-base-300 bg-base-200 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-base-content/60">
-                  {Enum.count(@grouped_prints.special_prints)}
-                </span>
-              </div>
-            </summary>
 
-            <div class="mt-4 space-y-3">
-              <.print_card
-                :for={print <- @grouped_prints.special_prints}
-                print={print}
-                query_state={@query_state}
-                selected_print_id={@selected_print_id}
-              />
+                <div
+                  :if={Enum.empty?(@grouped_prints.standard_family_prints)}
+                  class="text-sm text-base-content/70"
+                >
+                  No Standard-family printings are currently available in the local catalog.
+                </div>
+
+                <div
+                  :if={!Enum.empty?(@grouped_prints.standard_family_prints)}
+                  class="space-y-3"
+                >
+                  <.print_card
+                    :for={print <- @grouped_prints.standard_family_prints}
+                    print={print}
+                    query_state={@query_state}
+                    selected_print_id={@selected_print_id}
+                  />
+                </div>
+              </section>
+
+              <section class="space-y-3">
+                <div class="space-y-1">
+                  <h3 class="text-sm font-semibold uppercase tracking-[0.16em] text-base-content/55">
+                    Other printings
+                  </h3>
+                  <p class="text-sm text-base-content/68">
+                    Additional gameplay printings, promos, and supplemental reprints.
+                  </p>
+                </div>
+
+                <div
+                  :if={Enum.empty?(@grouped_prints.other_prints)}
+                  class="text-sm text-base-content/70"
+                >
+                  No additional gameplay printings were found in the local catalog.
+                </div>
+
+                <div :if={!Enum.empty?(@grouped_prints.other_prints)} class="space-y-3">
+                  <.print_card
+                    :for={print <- @grouped_prints.other_prints}
+                    print={print}
+                    query_state={@query_state}
+                    selected_print_id={@selected_print_id}
+                  />
+                </div>
+              </section>
             </div>
-          </details>
+
+            <details
+              :if={!Enum.empty?(@grouped_prints.special_prints)}
+              class="mt-5 rounded-lg border border-base-300 bg-base-100 p-4"
+            >
+              <summary class="cursor-pointer list-none">
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 class="text-sm font-semibold uppercase tracking-[0.16em] text-base-content/55">
+                      Art and memorabilia
+                    </h3>
+                    <p class="text-sm text-base-content/68">
+                      Non-gameplay special prints are tucked away here by default.
+                    </p>
+                  </div>
+                  <span class="rounded-lg border border-base-300 bg-base-200 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-base-content/60">
+                    {Enum.count(@grouped_prints.special_prints)}
+                  </span>
+                </div>
+              </summary>
+
+              <div class="mt-4 space-y-3">
+                <.print_card
+                  :for={print <- @grouped_prints.special_prints}
+                  print={print}
+                  query_state={@query_state}
+                  selected_print_id={@selected_print_id}
+                />
+              </div>
+            </details>
+          </section>
 
           <section
             :if={released_gameplay_card?(@oracle_card, @grouped_prints)}
             id="oracle-legality-panel"
-            class="w-full max-w-[34rem] rounded-lg border border-base-300 bg-base-100 p-5 shadow-sm"
+            class="w-fit rounded-lg border border-base-300 bg-base-100 p-4 shadow-sm"
           >
             <div class="space-y-3">
               <h2 class="text-lg font-semibold">Legality</h2>
@@ -346,7 +355,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
                 <div
                   :for={row <- legality_rows(@detail_record)}
                   data-legality-row
-                  class="grid grid-cols-[minmax(0,1fr)_6rem] divide-x divide-base-300 border-b border-base-300 last:border-b-0"
+                  class="grid grid-cols-[6.75rem_5rem] divide-x divide-base-300 border-b border-base-300 last:border-b-0"
                 >
                   <div class="bg-base-100 px-3 py-2 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/55">
                     {row.label}
@@ -463,9 +472,11 @@ defmodule GrimoireWeb.CatalogLive.Show do
     <.link
       navigate={print_path(@print.id, @query_state)}
       aria-label={"View #{@print.set_name} #{String.upcase(@print.set_code)} print"}
+      data-selected={to_string(@selected_print_id == @print.id)}
       class={[
         "catalog-print-row group relative grid gap-3 rounded-lg border border-base-300 bg-base-100 px-3.5 py-3 transition hover:border-base-content/20 hover:bg-base-200/35 hover:shadow-sm md:grid-cols-[3.75rem_minmax(0,1fr)_1.5rem] md:items-center",
-        @selected_print_id == @print.id && "border-primary/45 bg-primary/5 shadow-sm"
+        @selected_print_id == @print.id &&
+          "border-primary/55 bg-primary/7 ring-1 ring-primary/18 shadow-sm"
       ]}
     >
       <div class="relative">
@@ -669,14 +680,14 @@ defmodule GrimoireWeb.CatalogLive.Show do
   defp page_summary(
          :print,
          _oracle_card,
-         %Print{} = selected_print,
+         %Print{} = _selected_print,
          _grouped_prints,
          _featured_print
        ) do
-    "Viewing #{selected_print.set_name} • #{String.upcase(selected_print.set_code)} • ##{selected_print.collector_number}"
+    "Review this printing and add it to your collection."
   end
 
-  defp featured_panel_label(:print, _query_state), do: "Selected print"
+  defp featured_panel_label(:print, _query_state), do: "Print image"
 
   defp featured_panel_label(:oracle, query_state) do
     if print_scope_filters_active?(query_state),
@@ -686,13 +697,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
   defp detail_record(:oracle, oracle_card, _selected_print), do: oracle_card
   defp detail_record(:print, _oracle_card, %Print{} = selected_print), do: selected_print
-
-  defp detail_face_caption(:oracle, oracle_card, _selected_print),
-    do: "Oracle card: #{oracle_card.name}"
-
-  defp detail_face_caption(:print, _oracle_card, %Print{} = selected_print) do
-    "Print: #{selected_print.set_name} • #{String.upcase(selected_print.set_code)}"
-  end
 
   defp collection_action_label(%{return_to_card_id: nil}), do: "Add this print"
   defp collection_action_label(_query_state), do: "Use this print"
@@ -922,14 +926,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
       true ->
         "border-warning/35 bg-warning/10 text-warning"
     end
-  end
-
-  defp featured_print_caption(:print, %Print{} = featured_print) do
-    "Selected print: #{featured_print.set_name} • #{String.upcase(featured_print.set_code)} • #{format_label(featured_print.rarity)}"
-  end
-
-  defp featured_print_caption(:oracle, %Print{} = featured_print) do
-    "Featured print: #{featured_print.set_name} • #{String.upcase(featured_print.set_code)} • #{format_label(featured_print.rarity)}"
   end
 
   defp print_release_badge_label(print) do

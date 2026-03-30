@@ -134,7 +134,8 @@
 }
 
 .catalog-card-colors {
-  max-width: 5.75rem;
+  width: max-content;
+  max-width: none;
 }
 
 .catalog-card-body {

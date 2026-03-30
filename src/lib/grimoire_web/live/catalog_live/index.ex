@@ -466,45 +466,26 @@ defmodule GrimoireWeb.CatalogLive.Index do
                     </div>
                   </div>
 
-                  <div class="catalog-card-body grid flex-1 gap-2 p-2.5">
-                    <div class="flex items-start justify-between gap-3">
-                      <div class="min-w-0 space-y-1.5">
-                        <p class="catalog-card-title text-[0.98rem] font-semibold leading-5 text-base-content">
-                          {card.name}
-                        </p>
-                        <p class="catalog-card-type text-[0.8rem] leading-5 text-base-content/68">
-                          {type_line(card) || "Type line unavailable"}
-                        </p>
-                      </div>
-
-                      <span :if={mana_symbols(card) != []} class="catalog-card-mana shrink-0 pt-0.5">
-                        <GrimoireWeb.CatalogComponents.mana_symbols
-                          tokens={mana_symbols(card)}
-                          size="xs"
-                        />
-                      </span>
+                  <div class="catalog-card-footer grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-2.5 py-2.5">
+                    <div class="min-w-0 space-y-1 overflow-hidden">
+                      <p class="text-[0.58rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
+                        Colors
+                      </p>
+                      <GrimoireWeb.CatalogComponents.color_identity
+                        tokens={color_identity_symbols(card)}
+                        size="xs"
+                        class="catalog-card-colors"
+                        wrap={false}
+                      />
                     </div>
 
-                    <div class="catalog-card-footer grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-base-300 pt-2">
-                      <div class="min-w-0 space-y-1">
-                        <p class="text-[0.58rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
-                          Colors
-                        </p>
-                        <GrimoireWeb.CatalogComponents.color_identity
-                          tokens={color_identity_symbols(card)}
-                          size="xs"
-                          class="catalog-card-colors"
-                        />
-                      </div>
-
-                      <div class="justify-self-end space-y-1 text-right">
-                        <p class="text-[0.58rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
-                          Prints
-                        </p>
-                        <p class="text-[0.68rem] font-medium uppercase tracking-[0.08em] text-base-content/60">
-                          {browse_card_stats(card)}
-                        </p>
-                      </div>
+                    <div class="justify-self-end space-y-1 text-right whitespace-nowrap">
+                      <p class="text-[0.58rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
+                        Prints
+                      </p>
+                      <p class="text-[0.68rem] font-medium uppercase tracking-[0.08em] text-base-content/60">
+                        {browse_card_stats(card)}
+                      </p>
                     </div>
                   </div>
                 </article>
@@ -946,9 +927,11 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
   defp manual_add_path, do: ~p"/cards/new"
 
-  defp oracle_preview_image(card), do: CardPresentation.thumbnail_uri(display_record(card))
-  defp type_line(card), do: CardPresentation.type_line(card)
-  defp mana_symbols(card), do: CardPresentation.mana_symbols(card)
+  defp oracle_preview_image(card) do
+    CardPresentation.image_uri(display_record(card)) ||
+      CardPresentation.thumbnail_uri(display_record(card))
+  end
+
   defp color_identity_symbols(card), do: CardPresentation.color_identity_symbols(card)
   defp multiple_faces?(card), do: CardPresentation.multiple_faces?(card)
 
