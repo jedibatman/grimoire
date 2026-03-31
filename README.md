@@ -102,6 +102,16 @@ finish-specific USD price plus a local condition multiplier. Legacy migrated
 rows may retain `finish = unknown`; those rows stay unvalued until the owner
 selects a finish.
 
+## Premium analytics
+
+Premium analytics are currently operator-gated rather than self-serve:
+
+- `users.analytics_access` controls whether a signed-in user can open `/analytics`
+- operators grant access intentionally with `mix users.grant_analytics user@example.com`
+- `/analytics` lives in the authenticated browser pipeline and the existing `live_session :require_authenticated_user` because it is a signed-in LiveView surface, not a versioned API endpoint
+- free signed-in users stay on `/cards`, do not see the analytics navigation entry, and are redirected back to `/cards` if they guess the URL
+- the page reads persisted daily snapshot rows, backfills today's snapshot on first entitled page load when missing, and renders bounded history, movers/losers, and concentration without a client-side chart dependency
+
 ## MTG catalog and Scryfall sync
 
 Grimoire uses Scryfall's bulk data as the canonical MTG metadata source.
@@ -246,6 +256,8 @@ Authenticated MTG browser routes now live under the signed-in LiveView session:
 - `/catalog/mtg/cards`
 - `/catalog/mtg/cards/:id`
 - `/catalog/mtg/prints/:id`
+
+The premium analytics dashboard at `/analytics` follows the same browser/auth boundary: it stays inside the authenticated browser pipeline plus the existing `live_session :require_authenticated_user` because it is a signed-in LiveView feature, not part of the versioned API surface.
 
 Localization is currently formatting-focused rather than translation-focused:
 

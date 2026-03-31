@@ -63,6 +63,9 @@ defmodule GrimoireWeb.Layouts do
             <nav id="site-nav" class="flex flex-wrap items-center gap-2 lg:flex-nowrap">
               <.nav_link navigate={~p"/"}>Home</.nav_link>
               <.nav_link :if={signed_in?(@current_scope)} navigate={~p"/cards"}>Collection</.nav_link>
+              <.nav_link :if={analytics_access_enabled?(@current_scope)} navigate={~p"/analytics"}>
+                Analytics
+              </.nav_link>
               <.nav_link href={~p"/api/docs"}>API Docs</.nav_link>
               <.nav_link :if={signed_in?(@current_scope)} navigate={~p"/users/settings"}>
                 Settings
@@ -193,6 +196,7 @@ defmodule GrimoireWeb.Layouts do
 
   attr :navigate, :string, default: nil
   attr :href, :string, default: nil
+  attr :rest, :global
   slot :inner_block, required: true
 
   defp nav_link(assigns) do
@@ -201,6 +205,7 @@ defmodule GrimoireWeb.Layouts do
       navigate={@navigate}
       href={@href}
       class="rounded-lg px-3 py-2 text-sm font-medium text-base-content/70 transition hover:bg-base-100 hover:text-base-content"
+      {@rest}
     >
       {render_slot(@inner_block)}
     </.link>
@@ -209,4 +214,7 @@ defmodule GrimoireWeb.Layouts do
 
   defp signed_in?(%{user: user}) when not is_nil(user), do: true
   defp signed_in?(_scope), do: false
+
+  defp analytics_access_enabled?(%{user: %{analytics_access: true}}), do: true
+  defp analytics_access_enabled?(_scope), do: false
 end

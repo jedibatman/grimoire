@@ -62,6 +62,40 @@ defmodule GrimoireWeb.CardLive.Index do
           </article>
         </section>
 
+        <section
+          id="analytics-entry"
+          class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm"
+        >
+          <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div class="space-y-2">
+              <p class="text-sm font-semibold uppercase tracking-[0.2em] text-primary/80">
+                Premium analytics
+              </p>
+              <p class="text-xl font-semibold text-base-content">
+                Daily snapshot history, movers, losers, and concentration.
+              </p>
+              <p :if={analytics_access_enabled?(@current_scope)} class="text-sm text-base-content/70">
+                Your account can open the premium analytics dashboard right now.
+              </p>
+              <p :if={!analytics_access_enabled?(@current_scope)} class="text-sm text-base-content/70">
+                Analytics access is granted manually per account in this phase. Ask an operator to grant access to unlock the paid analytics surface.
+              </p>
+            </div>
+
+            <div class="flex shrink-0 items-center gap-3">
+              <.button :if={analytics_access_enabled?(@current_scope)} navigate={~p"/analytics"}>
+                Open analytics
+              </.button>
+              <span
+                :if={!analytics_access_enabled?(@current_scope)}
+                class="rounded-full border border-base-300 bg-base-200 px-4 py-2 text-sm font-semibold text-base-content/70"
+              >
+                Locked for this account
+              </span>
+            </div>
+          </div>
+        </section>
+
         <section id="collection-add-contexts" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <button
             type="button"
@@ -346,4 +380,7 @@ defmodule GrimoireWeb.CardLive.Index do
 
   defp copy_label(1), do: "copy"
   defp copy_label(_count), do: "copies"
+
+  defp analytics_access_enabled?(%{user: %{analytics_access: true}}), do: true
+  defp analytics_access_enabled?(_scope), do: false
 end

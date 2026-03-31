@@ -75,6 +75,7 @@ Grimoire acts in two identity roles:
 
 - `users` stores the canonical account record.
 - `users.is_admin` provides the minimal internal admin capability for privileged catalog operations.
+- `users.analytics_access` stores the manual premium-analytics entitlement for the signed-in browser dashboard.
 - `users.preferred_locale` stores the persisted display locale used for browser,
   API display-field, and account-email formatting (`en-US` or `en-GB`).
 - `external_identities` stores issuer/subject links and the claims needed for auditing and account recovery.
@@ -83,6 +84,8 @@ Grimoire acts in two identity roles:
 - `catalog_oracle_cards` stores canonical MTG Oracle-card concepts keyed by the Scryfall `oracle_id`.
 - `catalog_prints` stores canonical MTG printings keyed by the Scryfall print UUID together with normalized finish availability and market-price fields derived from the Scryfall payload.
 - `cards` stores one owned physical copy per row, including finish and condition, and may reference `catalog_prints` through `catalog_print_id`.
+- `collection_value_snapshots` stores one persisted per-user daily collection value header row.
+- `collection_value_snapshot_positions` stores the bounded per-position history used for movers, losers, and concentration queries.
 - OIDC provider tables store client registration, scopes, and tokens in Postgres.
 
 ## Catalog Shape
@@ -159,6 +162,13 @@ presentation.
 
 This keeps Grimoire aligned with Scryfall's usage guidance: explicit identification headers, low request volume, and a strong preference for bulk data over redundant search traffic.
 
+Premium analytics build on top of those grouped collection summaries rather than recomputing ad hoc browser-only state:
+
+- `/analytics` is a signed-in LiveView route inside the browser pipeline and the existing `live_session :require_authenticated_user`, not part of `/api/v1`
+- `users.analytics_access` is the explicit entitlement gate; free users stay on `/cards`, lose the navigation entry, and are redirected back if they guess the URL
+- the analytics page checks for a current-day snapshot on mount, backfills it on demand when missing, then reads bounded snapshot history plus top-N movers/losers/concentration rows from Postgres
+- missing or unpriced positions stay visible as empty-state analytics instead of fabricated deltas
+
 ## Catalog Source Strategy
 
 The current catalog implementation is intentionally Scryfall-first, but that is
@@ -188,6 +198,7 @@ Authorization is intentionally small in the foundation phase:
 
 - catalog reads are scope-checked with `catalog:read`
 - privileged catalog imports are scope-checked with `catalog:admin` and require `users.is_admin`
+- premium browser analytics require both session auth and `users.analytics_access`
 - card ownership is per-user
 - API access is checked by bearer token scope
 - browser access is checked by session auth and route/live-session boundaries
