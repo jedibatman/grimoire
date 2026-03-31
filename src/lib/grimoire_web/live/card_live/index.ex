@@ -22,38 +22,125 @@ defmodule GrimoireWeb.CardLive.Index do
           </:actions>
         </.header>
 
-        <section class="rounded-2xl border border-base-300 bg-base-100 shadow-sm">
-          <.table
-            id="cards"
-            rows={@streams.cards}
-            row_click={fn {_id, card} -> JS.navigate(~p"/cards/#{card.id}") end}
-          >
-            <:col :let={{_id, card}} label="Game">{format_enum(card.game)}</:col>
-            <:col :let={{_id, card}} label="Card">{card.name}</:col>
-            <:col :let={{_id, card}} label="Printing">{printing_label(card)}</:col>
-            <:col :let={{_id, card}} label="Source">{source_label(card)}</:col>
-            <:col :let={{_id, card}} label="Qty">{card.copy_count}</:col>
-            <:col :let={{_id, card}} label="Finish">{format_finish(card.finish)}</:col>
-            <:col :let={{_id, card}} label="Condition">{format_enum(card.condition)}</:col>
-            <:col :let={{_id, card}} label="Est. value">
-              {format_usd(card.estimated_value_usd, card.valuation_status, @locale)}
-            </:col>
-            <:col :let={{_id, card}} label="Notes">{card.notes || "—"}</:col>
-            <:action :let={{_id, card}}>
-              <div class="sr-only">
-                <.link navigate={~p"/cards/#{card.id}"}>Show</.link>
+        <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <article class="rounded-3xl border border-amber-300/60 bg-base-100 p-6 shadow-sm sm:col-span-2 lg:col-span-1">
+            <p class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/60">
+              Collection value
+            </p>
+            <p class="mt-3 text-3xl font-semibold text-primary">
+              {Localization.format_currency(@stats.total_value_usd, :usd, @locale)}
+            </p>
+            <p class="mt-2 text-sm text-base-content/70">
+              Worth now across priced groups in your collection.
+            </p>
+          </article>
+
+          <article class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm">
+            <p class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/60">
+              Total copies
+            </p>
+            <p class="mt-3 text-3xl font-semibold text-base-content">{@stats.total_copies}</p>
+            <p class="mt-2 text-sm text-base-content/70">All physical copies saved right now.</p>
+          </article>
+
+          <article class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm">
+            <p class="text-sm font-semibold uppercase tracking-[0.2em] text-base-content/60">
+              Unique cards
+            </p>
+            <p class="mt-3 text-3xl font-semibold text-base-content">{@stats.unique_cards}</p>
+            <p class="mt-2 text-sm text-base-content/70">
+              Grouped rows split by print, finish, condition, and notes.
+            </p>
+          </article>
+        </section>
+
+        <section class="space-y-4">
+          <div class="flex flex-col gap-3 rounded-3xl border border-base-300 bg-base-100 p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+            <div class="space-y-1">
+              <p class="text-lg font-semibold text-base-content">Grouped collection</p>
+              <p class="text-sm text-base-content/70">
+                Default order stays anchored on card identity, with value as an optional secondary view.
+              </p>
+            </div>
+
+            <div class="inline-flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              <span class="text-sm font-medium text-base-content/70">Sort</span>
+              <div class="inline-flex rounded-full border border-base-300 bg-base-200 p-1">
+                <.link
+                  patch={sort_patch(:name_identity)}
+                  class={sort_button_classes(@sort == :name_identity)}
+                >
+                  Name / identity
+                </.link>
+                <.link
+                  patch={sort_patch(:value_desc)}
+                  class={sort_button_classes(@sort == :value_desc)}
+                >
+                  Highest value
+                </.link>
               </div>
-              <.link navigate={~p"/cards/#{card.id}/edit"}>Edit</.link>
-            </:action>
-            <:action :let={{id, card}}>
-              <.link
-                phx-click={JS.push("delete", value: %{id: card.id}) |> hide("##{id}")}
-                data-confirm="Delete this card?"
-              >
-                Delete
-              </.link>
-            </:action>
-          </.table>
+            </div>
+          </div>
+
+          <div id="cards" phx-update="stream" class="space-y-4">
+            <article
+              :for={{dom_id, card} <- @streams.cards}
+              id={dom_id}
+              class="rounded-3xl border border-base-300 bg-base-100 p-5 shadow-sm"
+            >
+              <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <.link navigate={~p"/cards/#{card.id}"} class="block flex-1 rounded-2xl">
+                  <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="space-y-3">
+                      <div class="space-y-1">
+                        <p class="text-xl font-semibold text-base-content">{card.name}</p>
+                        <p class="text-sm text-base-content/70">{printing_label(card)}</p>
+                      </div>
+
+                      <div class="flex flex-wrap gap-2 text-xs font-medium text-base-content/75">
+                        <span class="rounded-full bg-base-200 px-3 py-1">
+                          {card.copy_count} {copy_label(card.copy_count)}
+                        </span>
+                        <span class="rounded-full bg-base-200 px-3 py-1">
+                          {format_finish(card.finish)}
+                        </span>
+                        <span class="rounded-full bg-base-200 px-3 py-1">
+                          {format_enum(card.condition)}
+                        </span>
+                        <span class="rounded-full bg-base-200 px-3 py-1">{source_label(card)}</span>
+                      </div>
+
+                      <p :if={present?(card.notes)} class="text-sm text-base-content/65">
+                        {card.notes}
+                      </p>
+                    </div>
+
+                    <div class="space-y-1 text-left sm:text-right">
+                      <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                        Estimated value
+                      </p>
+                      <p class="text-2xl font-semibold text-base-content">
+                        {format_usd(card.estimated_value_usd, card.valuation_status, @locale)}
+                      </p>
+                    </div>
+                  </div>
+                </.link>
+
+                <div class="flex items-center gap-4 text-sm font-medium">
+                  <.link navigate={~p"/cards/#{card.id}/edit"} class="link link-hover">
+                    Edit
+                  </.link>
+                  <.link
+                    phx-click={JS.push("delete", value: %{id: card.id}) |> hide("##{dom_id}")}
+                    data-confirm="Delete this card?"
+                    class="link link-hover text-error"
+                  >
+                    Delete
+                  </.link>
+                </div>
+              </div>
+            </article>
+          </div>
         </section>
       </div>
     </Layouts.app>
@@ -69,7 +156,12 @@ defmodule GrimoireWeb.CardLive.Index do
     {:ok,
      socket
      |> assign(:page_title, "Collection")
-     |> stream(:cards, list_cards(socket.assigns.current_scope))}
+     |> assign(:sort, :name_identity)}
+  end
+
+  @impl true
+  def handle_params(params, _uri, socket) do
+    {:noreply, load_collection(socket, parse_sort(params))}
   end
 
   @impl true
@@ -77,16 +169,41 @@ defmodule GrimoireWeb.CardLive.Index do
     card = Collection.get_card!(socket.assigns.current_scope, id)
     {:ok, _} = Collection.delete_card(socket.assigns.current_scope, card)
 
-    {:noreply, stream(socket, :cards, list_cards(socket.assigns.current_scope), reset: true)}
+    {:noreply, load_collection(socket, socket.assigns.sort)}
   end
 
   @impl true
   def handle_info(:changed, socket) do
-    {:noreply, stream(socket, :cards, list_cards(socket.assigns.current_scope), reset: true)}
+    {:noreply, load_collection(socket, socket.assigns.sort)}
   end
 
-  defp list_cards(current_scope) do
+  defp load_collection(socket, sort) do
+    socket
+    |> assign(:sort, sort)
+    |> assign(:stats, Collection.collection_stats(socket.assigns.current_scope))
+    |> stream(:cards, list_cards(socket.assigns.current_scope, sort), reset: true)
+  end
+
+  defp list_cards(current_scope, :value_desc) do
+    Collection.list_cards(current_scope, sort: :value_desc)
+  end
+
+  defp list_cards(current_scope, _sort) do
     Collection.list_cards(current_scope)
+  end
+
+  defp parse_sort(%{"sort" => "value_desc"}), do: :value_desc
+  defp parse_sort(_params), do: :name_identity
+
+  defp sort_patch(:value_desc), do: ~p"/cards?#{%{sort: "value_desc"}}"
+  defp sort_patch(_sort), do: ~p"/cards?#{%{sort: "name_identity"}}"
+
+  defp sort_button_classes(true) do
+    "rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content shadow-sm"
+  end
+
+  defp sort_button_classes(false) do
+    "rounded-full px-4 py-2 text-sm font-semibold text-base-content/75 transition hover:bg-base-100"
   end
 
   defp format_enum(value) when is_atom(value) do
@@ -109,6 +226,7 @@ defmodule GrimoireWeb.CardLive.Index do
   defp source_label(_card), do: "Catalog"
 
   defp blank_value?(value), do: is_nil(value) or value == ""
+  defp present?(value), do: not blank_value?(value)
 
   defp format_finish(value) when is_atom(value),
     do: value |> Atom.to_string() |> String.capitalize()
@@ -120,4 +238,7 @@ defmodule GrimoireWeb.CardLive.Index do
   defp format_usd(nil, _status, _locale), do: "—"
 
   defp format_usd(value, _status, locale), do: Localization.format_currency(value, :usd, locale)
+
+  defp copy_label(1), do: "copy"
+  defp copy_label(_count), do: "copies"
 end
