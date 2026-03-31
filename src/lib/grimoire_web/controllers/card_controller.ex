@@ -2,7 +2,6 @@ defmodule GrimoireWeb.CardController do
   use GrimoireWeb, :controller
 
   alias Grimoire.Collection
-  alias Grimoire.Collection.Card
 
   action_fallback GrimoireWeb.FallbackController
 
@@ -17,7 +16,7 @@ defmodule GrimoireWeb.CardController do
   end
 
   def create(conn, %{"card" => card_params}) do
-    with {:ok, %Card{} = card} <- Collection.create_card(conn.assigns.current_scope, card_params) do
+    with {:ok, card} <- Collection.create_card(conn.assigns.current_scope, card_params) do
       conn
       |> put_status(:created)
       |> put_resp_header("location", ~p"/api/v1/cards/#{card}")
@@ -33,8 +32,7 @@ defmodule GrimoireWeb.CardController do
   def update(conn, %{"id" => id, "card" => card_params}) do
     card = Collection.get_card!(conn.assigns.current_scope, id)
 
-    with {:ok, %Card{} = card} <-
-           Collection.update_card(conn.assigns.current_scope, card, card_params) do
+    with {:ok, card} <- Collection.update_card(conn.assigns.current_scope, card, card_params) do
       render(conn, :show, card: card)
     end
   end
@@ -42,7 +40,7 @@ defmodule GrimoireWeb.CardController do
   def delete(conn, %{"id" => id}) do
     card = Collection.get_card!(conn.assigns.current_scope, id)
 
-    with {:ok, %Card{}} <- Collection.delete_card(conn.assigns.current_scope, card) do
+    with {:ok, _card} <- Collection.delete_card(conn.assigns.current_scope, card) do
       send_resp(conn, :no_content, "")
     end
   end

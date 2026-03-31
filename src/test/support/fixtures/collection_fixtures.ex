@@ -14,6 +14,7 @@ defmodule Grimoire.CollectionFixtures do
       Enum.into(attrs, %{
         collector_number: "some collector_number",
         condition: "near_mint",
+        finish: "nonfoil",
         game: "pokemon",
         name: "some name",
         notes: "some notes",
@@ -39,6 +40,7 @@ defmodule Grimoire.CollectionFixtures do
       |> Enum.into(%{
         catalog_print_id: catalog_print.id,
         quantity: 2,
+        finish: "nonfoil",
         condition: "near_mint",
         notes: "catalog-backed"
       })

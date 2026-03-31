@@ -68,20 +68,46 @@ The collection layer now sits on top of a local MTG catalog:
   - records whether the source was the committed development seed or a full snapshot import
   - records Oracle-card counts, print counts, skipped-row counts, and warning summaries for partial imports
 - `Card`
+  - one persisted row per owned physical copy
   - `catalog_print_id`
   - `game`
   - `name`
   - `set_code`
   - `collector_number`
-  - `quantity`
+  - `quantity` stored as `1` per row
+  - `finish`
   - `condition`
   - `notes`
 
+Collection browser and API surfaces stay summary-first even though storage is
+per-copy. Identical owned copies are grouped by user, game, selected print,
+finish, condition, and notes, then exposed as grouped summaries with:
+
+- `copy_count`
+- `quantity` as a compatibility alias for `copy_count`
+- finish-aware unit pricing
+- estimated USD value
+- valuation status (`priced`, `missing_finish`, `missing_price`)
+
 For MTG, new collection entries are expected to reference a local catalog print through `catalog_print_id`. The catalog-backed flow derives `name`, `set_code`, and `collector_number` from that print. Manual entries remain available for non-MTG and fallback records.
+
+Condition-aware valuation currently uses Scryfall print prices as a Near Mint
+reference. Owned-copy value is derived from the selected print's normalized
+finish-specific USD price plus a local condition multiplier. Legacy migrated
+rows may retain `finish = unknown`; those rows stay unvalued until the owner
+selects a finish.
 
 ## MTG catalog and Scryfall sync
 
 Grimoire uses Scryfall's bulk data as the canonical MTG metadata source.
+
+That is the intentional choice for the current pre-market-fit phase. The
+longer-term source strategy is documented in
+[`docs/catalog-source-roadmap.md`](docs/catalog-source-roadmap.md): keep
+Scryfall active now, introduce provider boundaries before lock-in, and only
+start a metadata-source migration when commercialization becomes real. If that
+happens, MTGJSON is the current leading replacement target for metadata, while
+Gatherer remains a permission-gated future option rather than an active plan.
 
 - End-user MTG search and detail views read from the local Postgres catalog, not from live per-request Scryfall search traffic.
 - The first implementation imports Scryfall's `default_cards` dataset only.
@@ -92,6 +118,7 @@ Grimoire uses Scryfall's bulk data as the canonical MTG metadata source.
 - Full snapshot refreshes use the same `default_cards` dataset, but keep the downloaded file outside git in a host cache shared by native and Docker workflows.
 - The full `/sets` payload is cached alongside `default_cards`, and the committed `sets_seed.json` keeps bootstrap offline.
 - The full Scryfall print payload is stored as JSONB so the app keeps print-level detail without over-normalizing the first slice.
+- `catalog_prints` also stores normalized finish availability and market-price fields (`price_usd`, `price_usd_foil`, `price_usd_etched`, `price_eur`, `price_eur_foil`, `price_tix`) so collection validation and valuation do not need to parse raw payload JSON at read time.
 - Bulk metadata and downloads use `Req` with an explicit `User-Agent` and `Accept` header.
 
 Planning size reference from Scryfall's bulk metadata on March 26, 2026:
@@ -117,6 +144,15 @@ mix catalog.seed.refresh mtg --from-file /path/to/default-cards.json[.gz]
 Use `mix catalog.bootstrap mtg` for the committed development seed and `mix catalog.sync mtg` for the full snapshot path. Bootstrap reimports the committed seed automatically when the checked-in card or set seed metadata changes. Downloaded full snapshot files are cached outside git under `~/.cache/grimoire/catalog` by default. Override that with `GRIMOIRE_CATALOG_CACHE_DIR` if needed.
 
 Native `mix setup` still bootstraps the committed MTG development seed by default. The Docker-first workflow keeps MTG catalog bootstrap explicit so the web app can start without waiting for a large import.
+
+Roadmap guardrails:
+
+- Scryfall remains acceptable until market fit and monetization are proven.
+- New catalog work should prefer normalized domain fields over deeper coupling
+  to raw Scryfall payload shape.
+- Future commercialization work should split metadata, valuation, and imagery
+  into provider-specific boundaries instead of assuming one upstream supplies
+  everything.
 
 ## REST API
 
@@ -148,6 +184,13 @@ Current endpoints:
 - pagination metadata through `page`, `has_more`, and `next_page`
 
 Set and rarity filters now use same-print semantics: a card is returned only when one imported local print satisfies the active print-scoped filters together. Search responses also expose a `display_print` so filtered results can present the matching print instead of an unrelated featured print.
+
+Collection responses are grouped-summary based:
+
+- persisted MTG copies are stored individually
+- `/api/v1/cards` and `/api/v1/cards/:id` return grouped summaries over identical copies
+- `quantity` remains present as a compatibility alias for `copy_count`
+- collection payloads include finish, condition-aware pricing, and valuation status
 
 Current OIDC/OAuth surface:
 
@@ -182,6 +225,7 @@ The Oracle-card detail page stays card-centric instead of surfacing internal ide
 - local gameplay prints are grouped into print families, with base prints shown before nested local variants
 - art and memorabilia-style special prints stay collapsed by default
 - released cards show a 13-format legality table, while preview-only cards show release-state messaging instead of a misleading legality matrix
+- print detail also shows normalized market prices by available finish and currency when Scryfall price data is present
 
 Authenticated MTG browser routes now live under the signed-in LiveView session:
 

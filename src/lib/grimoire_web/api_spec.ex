@@ -6,6 +6,7 @@ defmodule GrimoireWeb.ApiSpec do
   alias OpenApiSpex.OpenApi.Decode
 
   @games ~w(mtg pokemon lorcana yugioh other)
+  @finishes ~w(unknown nonfoil foil etched)
   @conditions ~w(mint near_mint light_played moderately_played heavily_played damaged)
 
   def spec do
@@ -439,7 +440,7 @@ defmodule GrimoireWeb.ApiSpec do
           },
           "CardWritePayload" => %{
             "type" => "object",
-            "required" => ["quantity", "condition"],
+            "required" => ["quantity", "finish", "condition"],
             "properties" => %{
               "catalog_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
               "game" => %{"type" => "string", "enum" => @games, "default" => "mtg"},
@@ -447,6 +448,7 @@ defmodule GrimoireWeb.ApiSpec do
               "set_code" => %{"type" => ["string", "null"]},
               "collector_number" => %{"type" => ["string", "null"]},
               "quantity" => %{"type" => "integer", "minimum" => 1, "default" => 1},
+              "finish" => %{"type" => "string", "enum" => @finishes, "default" => "nonfoil"},
               "condition" => %{
                 "type" => "string",
                 "enum" => @conditions,
@@ -485,7 +487,7 @@ defmodule GrimoireWeb.ApiSpec do
   defp card_schema do
     %{
       "type" => "object",
-      "required" => ["id", "game", "name", "quantity", "condition"],
+      "required" => ["id", "game", "name", "copy_count", "quantity", "finish", "condition"],
       "properties" => %{
         "id" => %{"type" => "string", "format" => "uuid"},
         "catalog_print_id" => %{"type" => ["string", "null"], "format" => "uuid"},
@@ -493,9 +495,17 @@ defmodule GrimoireWeb.ApiSpec do
         "name" => %{"type" => "string"},
         "set_code" => %{"type" => ["string", "null"]},
         "collector_number" => %{"type" => ["string", "null"]},
+        "copy_count" => %{"type" => "integer"},
         "quantity" => %{"type" => "integer"},
+        "finish" => %{"type" => "string", "enum" => @finishes},
         "condition" => %{"type" => "string", "enum" => @conditions},
-        "notes" => %{"type" => ["string", "null"]}
+        "notes" => %{"type" => ["string", "null"]},
+        "unit_price_usd" => %{"type" => ["string", "null"]},
+        "estimated_value_usd" => %{"type" => ["string", "null"]},
+        "valuation_status" => %{
+          "type" => ["string", "null"],
+          "enum" => ["priced", "missing_finish", "missing_price", nil]
+        }
       }
     }
   end
@@ -616,6 +626,21 @@ defmodule GrimoireWeb.ApiSpec do
         "thumbnail_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "layout" => %{"type" => ["string", "null"]},
         "rarity" => %{"type" => ["string", "null"]},
+        "prices" => %{
+          "type" => "object",
+          "properties" => %{
+            "usd" => %{"type" => ["string", "null"]},
+            "usd_foil" => %{"type" => ["string", "null"]},
+            "usd_etched" => %{"type" => ["string", "null"]},
+            "eur" => %{"type" => ["string", "null"]},
+            "eur_foil" => %{"type" => ["string", "null"]},
+            "tix" => %{"type" => ["string", "null"]}
+          }
+        },
+        "available_finishes" => %{
+          "type" => "array",
+          "items" => %{"type" => "string", "enum" => Enum.reject(@finishes, &(&1 == "unknown"))}
+        },
         "image_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "icon_svg_uri" => %{"type" => ["string", "null"], "format" => "uri"},
         "scryfall_uri" => %{"type" => ["string", "null"], "format" => "uri"},
@@ -723,6 +748,10 @@ defmodule GrimoireWeb.ApiSpec do
           "type" => "object",
           "required" => ["payload"],
           "properties" => %{
+            "purchase_links" => %{
+              "type" => "object",
+              "additionalProperties" => %{"type" => "string", "format" => "uri"}
+            },
             "payload" => %{"type" => "object"}
           }
         }

@@ -25,20 +25,24 @@ defmodule GrimoireWeb.CardLive.Index do
           <.table
             id="cards"
             rows={@streams.cards}
-            row_click={fn {_id, card} -> JS.navigate(~p"/cards/#{card}") end}
+            row_click={fn {_id, card} -> JS.navigate(~p"/cards/#{card.id}") end}
           >
             <:col :let={{_id, card}} label="Game">{format_enum(card.game)}</:col>
             <:col :let={{_id, card}} label="Card">{card.name}</:col>
             <:col :let={{_id, card}} label="Printing">{printing_label(card)}</:col>
             <:col :let={{_id, card}} label="Source">{source_label(card)}</:col>
-            <:col :let={{_id, card}} label="Qty">{card.quantity}</:col>
+            <:col :let={{_id, card}} label="Qty">{card.copy_count}</:col>
+            <:col :let={{_id, card}} label="Finish">{format_finish(card.finish)}</:col>
             <:col :let={{_id, card}} label="Condition">{format_enum(card.condition)}</:col>
+            <:col :let={{_id, card}} label="Est. value">
+              {format_usd(card.estimated_value_usd, card.valuation_status)}
+            </:col>
             <:col :let={{_id, card}} label="Notes">{card.notes || "—"}</:col>
             <:action :let={{_id, card}}>
               <div class="sr-only">
-                <.link navigate={~p"/cards/#{card}"}>Show</.link>
+                <.link navigate={~p"/cards/#{card.id}"}>Show</.link>
               </div>
-              <.link navigate={~p"/cards/#{card}/edit"}>Edit</.link>
+              <.link navigate={~p"/cards/#{card.id}/edit"}>Edit</.link>
             </:action>
             <:action :let={{id, card}}>
               <.link
@@ -72,12 +76,11 @@ defmodule GrimoireWeb.CardLive.Index do
     card = Collection.get_card!(socket.assigns.current_scope, id)
     {:ok, _} = Collection.delete_card(socket.assigns.current_scope, card)
 
-    {:noreply, stream_delete(socket, :cards, card)}
+    {:noreply, stream(socket, :cards, list_cards(socket.assigns.current_scope), reset: true)}
   end
 
   @impl true
-  def handle_info({type, %Grimoire.Collection.Card{}}, socket)
-      when type in [:created, :updated, :deleted] do
+  def handle_info(:changed, socket) do
     {:noreply, stream(socket, :cards, list_cards(socket.assigns.current_scope), reset: true)}
   end
 
@@ -105,4 +108,17 @@ defmodule GrimoireWeb.CardLive.Index do
   defp source_label(_card), do: "Catalog"
 
   defp blank_value?(value), do: is_nil(value) or value == ""
+
+  defp format_finish(value) when is_atom(value),
+    do: value |> Atom.to_string() |> String.capitalize()
+
+  defp format_finish(_value), do: "—"
+
+  defp format_usd(_value, :missing_finish), do: "Need finish"
+  defp format_usd(_value, :missing_price), do: "Unavailable"
+  defp format_usd(nil, _status), do: "—"
+
+  defp format_usd(value, _status) do
+    "$" <> Decimal.to_string(value, :normal)
+  end
 end

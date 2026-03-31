@@ -214,6 +214,26 @@ defmodule GrimoireWeb.CatalogLive.Show do
                     size="sm"
                   />
                 </div>
+
+                <div
+                  :if={@action_print && price_rows(@action_print) != []}
+                  id="oracle-prices-panel"
+                  class="space-y-3"
+                >
+                  <h3 class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                    Market prices
+                  </h3>
+
+                  <div class="space-y-2 rounded-lg border border-base-300 bg-base-200/40 p-3">
+                    <div
+                      :for={row <- price_rows(@action_print)}
+                      class="flex items-center justify-between gap-4 text-sm"
+                    >
+                      <span class="font-medium text-base-content/76">{row.label}</span>
+                      <span class="font-semibold text-base-content">{row.value}</span>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div class="space-y-4 pt-4">
@@ -713,6 +733,11 @@ defmodule GrimoireWeb.CatalogLive.Show do
   defp color_identity_symbols(record), do: CardPresentation.color_identity_symbols(record)
   defp legality_rows(record), do: CardPresentation.legality_rows(record)
 
+  defp price_rows(%Print{} = print),
+    do: print |> CardPresentation.market_prices() |> build_price_rows()
+
+  defp price_rows(_record), do: []
+
   defp oracle_text_lines(record, face_index),
     do: CardPresentation.oracle_text_lines(record, face_index)
 
@@ -897,4 +922,26 @@ defmodule GrimoireWeb.CatalogLive.Show do
   defp print_scope_filters_active?(query_state) do
     query_state.sets != [] or query_state.rarities != []
   end
+
+  defp build_price_rows(prices) do
+    [
+      {"USD", prices.usd},
+      {"USD foil", prices.usd_foil},
+      {"USD etched", prices.usd_etched},
+      {"EUR", prices.eur},
+      {"EUR foil", prices.eur_foil},
+      {"TIX", prices.tix}
+    ]
+    |> Enum.reject(fn {_label, value} -> is_nil(value) end)
+    |> Enum.map(fn {label, value} ->
+      %{label: label, value: format_price_value(label, value)}
+    end)
+  end
+
+  defp format_price_value("TIX", value), do: Decimal.to_string(value, :normal)
+
+  defp format_price_value(label, value) when label in ["USD", "USD foil", "USD etched"],
+    do: "$" <> Decimal.to_string(value, :normal)
+
+  defp format_price_value(_label, value), do: "€" <> Decimal.to_string(value, :normal)
 end

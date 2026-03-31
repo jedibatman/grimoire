@@ -21,6 +21,14 @@ defmodule GrimoireWeb.CardLive.Form do
     {"Damaged", :damaged}
   ]
 
+  @manual_finishes [
+    {"Nonfoil", :nonfoil},
+    {"Foil", :foil},
+    {"Etched", :etched}
+  ]
+
+  @legacy_unknown_finish {"Unknown (legacy)", :unknown}
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -83,6 +91,7 @@ defmodule GrimoireWeb.CardLive.Form do
                 label="Game"
                 options={@manual_games}
               />
+              <.input field={@form[:finish]} type="select" label="Finish" options={@finishes} />
               <.input field={@form[:condition]} type="select" label="Condition" options={@conditions} />
               <.input :if={!@catalog_print} field={@form[:name]} type="text" label="Card name" />
               <.input field={@form[:quantity]} type="number" min="1" label="Quantity" />
@@ -203,13 +212,15 @@ defmodule GrimoireWeb.CardLive.Form do
 
   defp assign_form(socket, page_title, card, attrs) do
     changeset = Collection.change_card(socket.assigns.current_scope, card, attrs)
+    catalog_print = selected_catalog_print(card, attrs)
 
     socket
     |> assign(:page_title, page_title)
     |> assign(:card, card)
     |> assign(:manual_games, @manual_games)
     |> assign(:conditions, @conditions)
-    |> assign(:catalog_print, selected_catalog_print(card, attrs))
+    |> assign(:catalog_print, catalog_print)
+    |> assign(:finishes, finish_options(card, catalog_print))
     |> assign(:form, to_form(changeset))
   end
 
@@ -219,7 +230,7 @@ defmodule GrimoireWeb.CardLive.Form do
     |> maybe_put_game(default_game(card, params))
   end
 
-  defp selected_catalog_print(%Card{catalog_print: catalog_print}, attrs)
+  defp selected_catalog_print(%{catalog_print: catalog_print}, attrs)
        when not is_nil(catalog_print) do
     selected_catalog_print_id =
       Map.get(attrs, "catalog_print_id") || Map.get(attrs, :catalog_print_id)
@@ -247,7 +258,7 @@ defmodule GrimoireWeb.CardLive.Form do
     end
   end
 
-  defp default_game(%Card{game: game}, _params) when is_atom(game) and not is_nil(game),
+  defp default_game(%{game: game}, _params) when is_atom(game) and not is_nil(game),
     do: Atom.to_string(game)
 
   defp default_game(_card, %{"catalog_print_id" => _catalog_print_id}), do: "mtg"
@@ -273,7 +284,7 @@ defmodule GrimoireWeb.CardLive.Form do
 
   defp normalize_value(value), do: value
 
-  defp legacy_mtg_without_catalog?(%Card{game: :mtg, catalog_print_id: nil}), do: true
+  defp legacy_mtg_without_catalog?(%{game: :mtg, catalog_print_id: nil}), do: true
   defp legacy_mtg_without_catalog?(_card), do: false
 
   defp reidentify_path(card, return_to) do
@@ -291,7 +302,7 @@ defmodule GrimoireWeb.CardLive.Form do
     ~p"/catalog/mtg/cards?#{params}"
   end
 
-  defp subtitle(%Card{} = card, catalog_card) do
+  defp subtitle(card, catalog_card) do
     cond do
       catalog_card ->
         "The print identity is derived from the local MTG catalog. Only collection-specific fields stay editable."
@@ -308,9 +319,28 @@ defmodule GrimoireWeb.CardLive.Form do
     "#{catalog_card.set_name} • #{catalog_card.set_code} ##{catalog_card.collector_number}"
   end
 
-  defp catalog_change_path(%Card{id: nil}, _return_to), do: ~p"/catalog/mtg/cards"
+  defp catalog_change_path(%{id: nil}, _return_to), do: ~p"/catalog/mtg/cards"
 
-  defp catalog_change_path(%Card{} = card, return_to) do
+  defp catalog_change_path(card, return_to) do
     reidentify_path(card, return_to)
   end
+
+  defp finish_options(%{id: id, finish: :unknown}, catalog_print) when not is_nil(id) do
+    [@legacy_unknown_finish | finish_options(%{}, catalog_print)]
+  end
+
+  defp finish_options(_card, nil), do: @manual_finishes
+
+  defp finish_options(_card, catalog_print) do
+    options =
+      []
+      |> maybe_append_finish(catalog_print.is_nonfoil_available, {"Nonfoil", :nonfoil})
+      |> maybe_append_finish(catalog_print.is_foil_available, {"Foil", :foil})
+      |> maybe_append_finish(catalog_print.is_etched_available, {"Etched", :etched})
+
+    if options == [], do: @manual_finishes, else: options
+  end
+
+  defp maybe_append_finish(options, true, finish_option), do: options ++ [finish_option]
+  defp maybe_append_finish(options, false, _finish_option), do: options
 end

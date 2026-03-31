@@ -6,7 +6,7 @@ defmodule GrimoireWeb.CardControllerTest do
   import Grimoire.CatalogFixtures
   import Grimoire.CollectionFixtures
   import Grimoire.OauthFixtures
-  alias Grimoire.Collection.Card
+  alias Grimoire.Collection.CardSummary
 
   @update_attrs %{
     name: "some updated name",
@@ -14,6 +14,7 @@ defmodule GrimoireWeb.CardControllerTest do
     set_code: "base1",
     collector_number: "7",
     quantity: 43,
+    finish: "foil",
     condition: "light_played",
     notes: "some updated notes"
   }
@@ -77,6 +78,7 @@ defmodule GrimoireWeb.CardControllerTest do
           card: %{
             catalog_print_id: catalog_print_id,
             quantity: 42,
+            finish: "nonfoil",
             condition: "near_mint",
             notes: "some notes"
           }
@@ -88,14 +90,17 @@ defmodule GrimoireWeb.CardControllerTest do
 
       assert %{
                "catalog_print_id" => ^catalog_print_id,
+               "copy_count" => 42,
                "id" => ^id,
                "collector_number" => "146",
                "condition" => "near_mint",
+               "finish" => "nonfoil",
                "game" => "mtg",
                "name" => "Lightning Bolt",
                "notes" => "some notes",
                "quantity" => 42,
-               "set_code" => "M11"
+               "set_code" => "M11",
+               "valuation_status" => "priced"
              } = json_response(conn, 200)["data"]
     end
 
@@ -108,16 +113,18 @@ defmodule GrimoireWeb.CardControllerTest do
   describe "update card" do
     setup [:create_card]
 
-    test "renders card when data is valid", %{conn: conn, card: %Card{id: id} = card} do
-      conn = patch(conn, ~p"/api/v1/cards/#{card}", card: @update_attrs)
+    test "renders card when data is valid", %{conn: conn, card: %CardSummary{id: id} = card} do
+      conn = patch(conn, ~p"/api/v1/cards/#{card.id}", card: @update_attrs)
       assert %{"id" => ^id} = json_response(conn, 200)["data"]
 
       conn = get(conn, ~p"/api/v1/cards/#{id}")
 
       assert %{
                "id" => ^id,
+               "copy_count" => 43,
                "collector_number" => "7",
                "condition" => "light_played",
+               "finish" => "foil",
                "game" => "pokemon",
                "name" => "some updated name",
                "notes" => "some updated notes",
@@ -127,7 +134,7 @@ defmodule GrimoireWeb.CardControllerTest do
     end
 
     test "renders errors when data is invalid", %{conn: conn, card: card} do
-      conn = patch(conn, ~p"/api/v1/cards/#{card}", card: @invalid_attrs)
+      conn = patch(conn, ~p"/api/v1/cards/#{card.id}", card: @invalid_attrs)
       assert json_response(conn, 422)["errors"] != %{}
     end
   end
@@ -136,11 +143,11 @@ defmodule GrimoireWeb.CardControllerTest do
     setup [:create_card]
 
     test "deletes chosen card", %{conn: conn, card: card} do
-      conn = delete(conn, ~p"/api/v1/cards/#{card}")
+      conn = delete(conn, ~p"/api/v1/cards/#{card.id}")
       assert response(conn, 204)
 
       assert_error_sent 404, fn ->
-        get(conn, ~p"/api/v1/cards/#{card}")
+        get(conn, ~p"/api/v1/cards/#{card.id}")
       end
     end
   end

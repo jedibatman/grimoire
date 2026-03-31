@@ -134,6 +134,8 @@ defmodule GrimoireWeb.CatalogJSON do
       thumbnail_uri: print_thumbnail_uri(print),
       layout: print.layout,
       rarity: print.rarity,
+      prices: market_prices_json(print),
+      available_finishes: CardPresentation.available_finishes(print),
       image_uri: print.image_uri,
       icon_svg_uri: print.icon_svg_uri,
       scryfall_uri: print.scryfall_uri,
@@ -155,6 +157,7 @@ defmodule GrimoireWeb.CatalogJSON do
   defp print_detail(%Print{} = print) do
     print
     |> print_summary()
+    |> Map.put(:purchase_links, CardPresentation.purchase_links(print))
     |> Map.put(:payload, print.payload)
   end
 
@@ -220,4 +223,12 @@ defmodule GrimoireWeb.CatalogJSON do
   defp release_status(record) do
     if CardPresentation.released?(record), do: "released", else: "preview"
   end
+
+  defp market_prices_json(print) do
+    CardPresentation.market_prices(print)
+    |> Enum.into(%{}, fn {key, value} -> {key, decimal_value(value)} end)
+  end
+
+  defp decimal_value(nil), do: nil
+  defp decimal_value(value), do: Decimal.to_string(value, :normal)
 end

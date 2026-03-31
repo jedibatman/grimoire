@@ -21,6 +21,15 @@ defmodule Grimoire.Catalog.Print do
     field :set_type, :string
     field :layout, :string
     field :rarity, :string
+    field :price_usd, :decimal
+    field :price_usd_foil, :decimal
+    field :price_usd_etched, :decimal
+    field :price_eur, :decimal
+    field :price_eur_foil, :decimal
+    field :price_tix, :decimal
+    field :is_nonfoil_available, :boolean, default: false
+    field :is_foil_available, :boolean, default: false
+    field :is_etched_available, :boolean, default: false
     field :scryfall_uri, :string
     field :image_uri, :string
     field :search_text, :string

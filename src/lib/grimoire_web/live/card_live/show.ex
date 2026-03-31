@@ -23,7 +23,7 @@ defmodule GrimoireWeb.CardLive.Show do
             >
               <.icon name="hero-sparkles" /> Catalog details
             </.button>
-            <.button variant="primary" navigate={~p"/cards/#{@card}/edit?return_to=show"}>
+            <.button variant="primary" navigate={~p"/cards/#{@card.id}/edit?return_to=show"}>
               <.icon name="hero-pencil-square" /> Edit card
             </.button>
           </:actions>
@@ -35,8 +35,11 @@ defmodule GrimoireWeb.CardLive.Show do
             <:card title="Source">{source_label(@card)}</:card>
             <:card title="Set code">{@card.set_code || "—"}</:card>
             <:card title="Collector number">{@card.collector_number || "—"}</:card>
-            <:card title="Quantity">{@card.quantity}</:card>
+            <:card title="Copies">{@card.copy_count}</:card>
+            <:card title="Finish">{format_enum(@card.finish)}</:card>
             <:card title="Condition">{format_enum(@card.condition)}</:card>
+            <:card title="Unit price">{format_usd(@card.unit_price_usd)}</:card>
+            <:card title="Estimated value">{format_value(@card)}</:card>
             <:card title="Notes">{@card.notes || "—"}</:card>
             <:card :if={@card.catalog_print_id} title="Catalog print ID">
               <code>{@card.catalog_print_id}</code>
@@ -62,26 +65,8 @@ defmodule GrimoireWeb.CardLive.Show do
   end
 
   @impl true
-  def handle_info(
-        {:updated, %Grimoire.Collection.Card{id: id} = card},
-        %{assigns: %{card: %{id: id}}} = socket
-      ) do
-    {:noreply, assign(socket, :card, card)}
-  end
-
-  def handle_info(
-        {:deleted, %Grimoire.Collection.Card{id: id}},
-        %{assigns: %{card: %{id: id}}} = socket
-      ) do
-    {:noreply,
-     socket
-     |> put_flash(:error, "The current card was deleted.")
-     |> push_navigate(to: ~p"/cards")}
-  end
-
-  def handle_info({type, %Grimoire.Collection.Card{}}, socket)
-      when type in [:created, :updated, :deleted] do
-    {:noreply, socket}
+  def handle_info(:changed, socket) do
+    {:noreply, refresh_card(socket)}
   end
 
   defp format_enum(value) when is_atom(value) do
@@ -96,4 +81,21 @@ defmodule GrimoireWeb.CardLive.Show do
 
   defp catalog_detail_id(%{catalog_print: %{oracle_card_id: oracle_card_id}}), do: oracle_card_id
   defp catalog_detail_id(_card), do: nil
+
+  defp format_usd(nil), do: "—"
+  defp format_usd(value), do: "$" <> Decimal.to_string(value, :normal)
+
+  defp format_value(%{valuation_status: :missing_finish}), do: "Need finish"
+  defp format_value(%{valuation_status: :missing_price}), do: "Unavailable"
+  defp format_value(%{estimated_value_usd: nil}), do: "—"
+  defp format_value(%{estimated_value_usd: value}), do: "$" <> Decimal.to_string(value, :normal)
+
+  defp refresh_card(%{assigns: %{current_scope: scope, card: %{id: id}}} = socket) do
+    assign(socket, :card, Collection.get_card!(scope, id))
+  rescue
+    Ecto.NoResultsError ->
+      socket
+      |> put_flash(:error, "The current card was deleted.")
+      |> push_navigate(to: ~p"/cards")
+  end
 end

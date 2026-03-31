@@ -98,6 +98,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
                card: %{
                  catalog_print_id: "00000000-0000-0000-0000-000000000146",
                  quantity: 3,
+                 finish: "nonfoil",
                  condition: "near_mint",
                  notes: "binder row 2"
                }

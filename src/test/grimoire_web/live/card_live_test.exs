@@ -10,6 +10,7 @@ defmodule GrimoireWeb.CardLiveTest do
     set_code: "svp",
     collector_number: "123",
     quantity: 42,
+    finish: "nonfoil",
     condition: "near_mint",
     notes: "some notes"
   }
@@ -19,6 +20,7 @@ defmodule GrimoireWeb.CardLiveTest do
     set_code: "base1",
     collector_number: "7",
     quantity: 43,
+    finish: "foil",
     condition: "light_played",
     notes: "some updated notes"
   }
@@ -40,6 +42,7 @@ defmodule GrimoireWeb.CardLiveTest do
 
       assert html =~ "Collection"
       assert html =~ card.name
+      assert html =~ "Nonfoil"
     end
 
     test "saves new card", %{conn: conn} do
@@ -75,7 +78,7 @@ defmodule GrimoireWeb.CardLiveTest do
                index_live
                |> element("#cards-#{card.id} a", "Edit")
                |> render_click()
-               |> follow_redirect(conn, ~p"/cards/#{card}/edit")
+               |> follow_redirect(conn, ~p"/cards/#{card.id}/edit")
 
       assert render(form_live) =~ "Edit Card"
 
@@ -106,20 +109,21 @@ defmodule GrimoireWeb.CardLiveTest do
     setup [:create_card]
 
     test "displays card", %{conn: conn, card: card} do
-      {:ok, _show_live, html} = live(conn, ~p"/cards/#{card}")
+      {:ok, _show_live, html} = live(conn, ~p"/cards/#{card.id}")
 
       assert html =~ "Show Card"
       assert html =~ card.name
+      assert html =~ "Copies"
     end
 
     test "updates card and returns to show", %{conn: conn, card: card} do
-      {:ok, show_live, _html} = live(conn, ~p"/cards/#{card}")
+      {:ok, show_live, _html} = live(conn, ~p"/cards/#{card.id}")
 
       assert {:ok, form_live, _} =
                show_live
                |> element("a", "Edit")
                |> render_click()
-               |> follow_redirect(conn, ~p"/cards/#{card}/edit?return_to=show")
+               |> follow_redirect(conn, ~p"/cards/#{card.id}/edit?return_to=show")
 
       assert render(form_live) =~ "Edit Card"
 
@@ -127,11 +131,16 @@ defmodule GrimoireWeb.CardLiveTest do
              |> form("#card-form", card: @invalid_attrs)
              |> render_change() =~ "can&#39;t be blank"
 
+      submit_result =
+        form_live
+        |> form("#card-form", card: @update_attrs)
+        |> render_submit()
+
+      assert {:error, {:live_redirect, %{to: path}}} = submit_result
+      assert path =~ "/cards/"
+
       assert {:ok, show_live, _html} =
-               form_live
-               |> form("#card-form", card: @update_attrs)
-               |> render_submit()
-               |> follow_redirect(conn, ~p"/cards/#{card}")
+               follow_redirect(submit_result, conn, path)
 
       html = render(show_live)
       assert html =~ "Card updated successfully"

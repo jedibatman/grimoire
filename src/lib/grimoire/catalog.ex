@@ -1357,6 +1357,15 @@ defmodule Grimoire.Catalog do
            :set_type,
            :layout,
            :rarity,
+           :price_usd,
+           :price_usd_foil,
+           :price_usd_etched,
+           :price_eur,
+           :price_eur_foil,
+           :price_tix,
+           :is_nonfoil_available,
+           :is_foil_available,
+           :is_etched_available,
            :scryfall_uri,
            :image_uri,
            :search_text,
@@ -1436,6 +1445,15 @@ defmodule Grimoire.Catalog do
       set_type: set_row[:set_type] || payload["set_type"],
       layout: payload["layout"],
       rarity: payload["rarity"],
+      price_usd: price_value(payload, "usd"),
+      price_usd_foil: price_value(payload, "usd_foil"),
+      price_usd_etched: price_value(payload, "usd_etched"),
+      price_eur: price_value(payload, "eur"),
+      price_eur_foil: price_value(payload, "eur_foil"),
+      price_tix: price_value(payload, "tix"),
+      is_nonfoil_available: finish_available?(payload, "nonfoil"),
+      is_foil_available: finish_available?(payload, "foil"),
+      is_etched_available: finish_available?(payload, "etched"),
       scryfall_uri: payload["scryfall_uri"],
       image_uri: Dataset.image_uri(payload),
       search_text: Dataset.search_text(name, face_names),
@@ -1698,6 +1716,31 @@ defmodule Grimoire.Catalog do
     Map.get(payload, "variation", false) == true
   end
 
+  defp price_value(payload, key) do
+    payload
+    |> Map.get("prices", %{})
+    |> Map.get(key)
+    |> parse_decimal()
+  end
+
+  defp finish_available?(payload, finish) do
+    finishes = Map.get(payload, "finishes", [])
+
+    cond do
+      is_list(finishes) and finish in finishes ->
+        true
+
+      finish == "nonfoil" ->
+        Map.get(payload, "nonfoil", false) == true
+
+      finish == "foil" ->
+        Map.get(payload, "foil", false) == true
+
+      true ->
+        Map.get(payload, finish, false) == true
+    end
+  end
+
   defp variation_of_print_id(payload) do
     payload
     |> Map.get("variation_of")
@@ -1719,6 +1762,10 @@ defmodule Grimoire.Catalog do
   defp normalize_optional_uuid(nil), do: nil
   defp normalize_optional_uuid(""), do: nil
   defp normalize_optional_uuid(value), do: value
+
+  defp parse_decimal(nil), do: nil
+  defp parse_decimal(""), do: nil
+  defp parse_decimal(value), do: Decimal.new(to_string(value))
 
   defp print_display_sort_key(print) do
     {

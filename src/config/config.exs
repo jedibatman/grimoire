@@ -36,6 +36,16 @@ config :grimoire, Grimoire.Catalog.Scryfall,
   api_base_url: "https://api.scryfall.com",
   user_agent: "Grimoire/0.1 (+https://github.com/jedibatman/grimoire)"
 
+config :grimoire, Grimoire.Collection.Valuation,
+  condition_multipliers: %{
+    mint: "1.10",
+    near_mint: "1.00",
+    light_played: "0.85",
+    moderately_played: "0.70",
+    heavily_played: "0.50",
+    damaged: "0.30"
+  }
+
 config :boruta, Boruta.Oauth,
   repo: Grimoire.Repo,
   issuer: "http://localhost:4000",

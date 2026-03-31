@@ -79,8 +79,8 @@ Grimoire acts in two identity roles:
 - `catalog_imports` stores Scryfall bulk import state for the local MTG catalog.
 - `catalog_sets` stores Scryfall set metadata, parent relationships, and icon URIs for local Standard-family resolution.
 - `catalog_oracle_cards` stores canonical MTG Oracle-card concepts keyed by the Scryfall `oracle_id`.
-- `catalog_prints` stores canonical MTG printings keyed by the Scryfall print UUID.
-- `cards` stores collection entries owned by a user and may reference `catalog_prints` through `catalog_print_id`.
+- `catalog_prints` stores canonical MTG printings keyed by the Scryfall print UUID together with normalized finish availability and market-price fields derived from the Scryfall payload.
+- `cards` stores one owned physical copy per row, including finish and condition, and may reference `catalog_prints` through `catalog_print_id`.
 - OIDC provider tables store client registration, scopes, and tokens in Postgres.
 
 ## Catalog Shape
@@ -96,6 +96,7 @@ The MTG catalog is intentionally local-first.
 - The downloaded `/sets` payload is also cached outside git for full refreshes, while a committed `sets_seed.json` keeps local bootstrap offline.
 - A committed `symbology_seed.json` keeps MTG mana-symbol rendering local and reproducible during normal browsing.
 - The app stores a normalized Oracle-card search surface for local query performance and the full Scryfall print payload for rich detail rendering.
+- Print rows also store normalized price and finish-availability columns so catalog validation, browser pricing surfaces, and collection valuation can read stable fields instead of reparsing raw payload JSON.
 - Oracle cards use a featured print chosen from the newest Standard-family member when available, but the visible gameplay print list is grouped by local variation families rather than Standard-family buckets.
 - Browser and API MTG lookup routes read from Postgres, not from live Scryfall search/name endpoints.
 - Catalog search is local-first, concept-first, and browse-first: empty queries immediately load Oracle-card results, progressive query updates narrow them, and infinite scroll continues pagination without numbered controls.
@@ -104,6 +105,7 @@ The MTG catalog is intentionally local-first.
   - color identity and top-level card type filter at the Oracle-card concept layer
 - When multiple print-scoped filters are active, one local print must satisfy them together. The search result surface then exposes a matching display print so the browser and API do not show a different print than the one that caused the card to match.
 - Oracle-card detail stays concept-first and card-centric: it surfaces mana cost, type line, Oracle text, keyword mechanics, color identity, release state, legality, and grouped print choices rather than internal UUID-heavy metadata.
+- Print detail adds normalized market-price presentation when imported Scryfall price data is available.
 - Browser MTG pages are now intentionally split between concept and print views:
   - `/catalog/mtg/cards` for Oracle-card browse/search
   - `/catalog/mtg/cards/:id` for concept-first Oracle detail
@@ -117,7 +119,52 @@ The MTG catalog is intentionally local-first.
 - Downloaded bulk files are cached locally outside git so repeated development resets do not require repeated network downloads.
 - Imports skip malformed rows and record skipped counts and warning summaries instead of aborting the entire run.
 
+## Collection Shape
+
+The collection model is now per-copy in storage and grouped-summary in
+presentation.
+
+- Each persisted `cards` row represents one owned physical copy.
+- `finish` is tracked per copy as `unknown`, `nonfoil`, `foil`, or `etched`.
+- Legacy quantity-based rows are migrated into multiple single-copy rows with
+  `finish = unknown` so older data is preserved without pretending it is fully
+  priced.
+- Browser and API collection surfaces group identical owned copies by user,
+  game, selected print/manual identity, finish, condition, and notes.
+- Grouped collection summaries expose `copy_count` and keep `quantity` as a
+  compatibility alias for that grouped count.
+- Collection valuation is finish- and condition-aware:
+  - Scryfall print prices are treated as a Near Mint base
+  - finish-specific base USD prices come from normalized `catalog_prints`
+    columns with explicit fallback order
+  - condition multipliers are applied locally in app config
+  - entries with `finish = unknown` or missing finish-specific prices stay
+    unvalued instead of guessed
+
 This keeps Grimoire aligned with Scryfall's usage guidance: explicit identification headers, low request volume, and a strong preference for bulk data over redundant search traffic.
+
+## Catalog Source Strategy
+
+The current catalog implementation is intentionally Scryfall-first, but that is
+not meant to become a permanent product assumption.
+
+- Scryfall remains the active MTG source while Grimoire is still validating
+  market fit.
+- The next architectural goal is provider neutrality, not an immediate source
+  migration.
+- The planned provider split is:
+  - metadata provider
+  - valuation provider
+  - imagery provider
+- This keeps future paid-product work from assuming one upstream must supply
+  every catalog concern.
+- If commercialization becomes real, MTGJSON is the current leading candidate
+  for metadata migration.
+- Gatherer remains a future, permission-gated research track rather than an
+  active dependency plan.
+
+The implementation roadmap for that transition is documented in
+[`docs/catalog-source-roadmap.md`](catalog-source-roadmap.md).
 
 ## Authorization Model
 
@@ -171,5 +218,6 @@ The seed script establishes the first OAuth foundation:
 - Multi-tenant organization support
 - Background jobs
 - Sync/import pipelines
+- Provider-neutral catalog ingestion and valuation/image boundaries
 - Pricing and market intelligence
 - Mobile-native clients

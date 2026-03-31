@@ -4,7 +4,7 @@ defmodule Grimoire.CollectionTest do
   alias Grimoire.Collection
 
   describe "cards" do
-    alias Grimoire.Collection.Card
+    alias Grimoire.Collection.{Card, CardSummary}
 
     import Grimoire.AccountsFixtures, only: [user_scope_fixture: 0]
     import Grimoire.CatalogFixtures
@@ -17,15 +17,18 @@ defmodule Grimoire.CollectionTest do
       other_scope = user_scope_fixture()
       card = card_fixture(scope)
       other_card = card_fixture(other_scope)
-      assert Collection.list_cards(scope) == [card]
-      assert Collection.list_cards(other_scope) == [other_card]
+      assert [%CardSummary{id: id}] = Collection.list_cards(scope)
+      assert id == card.id
+      assert [%CardSummary{id: other_id}] = Collection.list_cards(other_scope)
+      assert other_id == other_card.id
     end
 
     test "get_card!/2 returns the card with given id" do
       scope = user_scope_fixture()
       card = card_fixture(scope)
       other_scope = user_scope_fixture()
-      assert Collection.get_card!(scope, card.id) == card
+      assert %CardSummary{id: id, copy_count: 42} = Collection.get_card!(scope, card.id)
+      assert id == card.id
       assert_raise Ecto.NoResultsError, fn -> Collection.get_card!(other_scope, card.id) end
     end
 
@@ -45,22 +48,26 @@ defmodule Grimoire.CollectionTest do
         set_code: "ignored",
         collector_number: "ignored",
         quantity: 42,
+        finish: "nonfoil",
         condition: "near_mint",
         notes: "some notes"
       }
 
       scope = user_scope_fixture()
 
-      assert {:ok, %Card{} = card} = Collection.create_card(scope, valid_attrs)
+      assert {:ok, %CardSummary{} = card} = Collection.create_card(scope, valid_attrs)
       assert card.catalog_print_id == catalog_print.id
       assert card.name == "Lightning Bolt"
       assert card.game == :mtg
       assert card.set_code == "M11"
       assert card.collector_number == "146"
+      assert card.copy_count == 42
       assert card.quantity == 42
+      assert card.finish == :nonfoil
       assert card.condition == :near_mint
       assert card.notes == "some notes"
       assert card.user_id == scope.user.id
+      assert card.valuation_status == :priced
     end
 
     test "create_card/2 with missing MTG catalog reference returns an error changeset" do
@@ -71,6 +78,7 @@ defmodule Grimoire.CollectionTest do
                  game: "mtg",
                  name: "Lightning Bolt",
                  quantity: 1,
+                 finish: "nonfoil",
                  condition: "near_mint"
                })
 
@@ -80,13 +88,14 @@ defmodule Grimoire.CollectionTest do
     test "create_card/2 with manual non-MTG data creates a card" do
       scope = user_scope_fixture()
 
-      assert {:ok, %Card{} = card} =
+      assert {:ok, %CardSummary{} = card} =
                Collection.create_card(scope, %{
                  name: "Pikachu",
                  game: "pokemon",
                  set_code: "SVP",
                  collector_number: "27",
                  quantity: 3,
+                 finish: "foil",
                  condition: "light_played",
                  notes: "binder"
                })
@@ -96,6 +105,8 @@ defmodule Grimoire.CollectionTest do
       assert card.name == "Pikachu"
       assert card.set_code == "SVP"
       assert card.collector_number == "27"
+      assert card.copy_count == 3
+      assert card.finish == :foil
     end
 
     test "create_card/2 with invalid data returns error changeset" do
@@ -113,16 +124,19 @@ defmodule Grimoire.CollectionTest do
         set_code: "base1",
         collector_number: "7",
         quantity: 43,
+        finish: "foil",
         condition: "light_played",
         notes: "some updated notes"
       }
 
-      assert {:ok, %Card{} = card} = Collection.update_card(scope, card, update_attrs)
+      assert {:ok, %CardSummary{} = card} = Collection.update_card(scope, card, update_attrs)
       assert card.name == "some updated name"
       assert card.game == :pokemon
       assert card.set_code == "BASE1"
       assert card.collector_number == "7"
+      assert card.copy_count == 43
       assert card.quantity == 43
+      assert card.finish == :foil
       assert card.condition == :light_played
       assert card.notes == "some updated notes"
     end
@@ -150,10 +164,11 @@ defmodule Grimoire.CollectionTest do
       card =
         card_fixture(scope, %{
           game: "pokemon",
-          name: "Legacy card"
+          name: "Legacy card",
+          quantity: 1
         })
         |> then(fn card ->
-          card
+          Repo.get!(Card, card.id)
           |> Ecto.Changeset.change(
             game: :mtg,
             name: "Legacy card",
@@ -166,6 +181,7 @@ defmodule Grimoire.CollectionTest do
       assert {:error, %Ecto.Changeset{} = changeset} =
                Collection.update_card(scope, card, %{
                  quantity: 9,
+                 finish: "nonfoil",
                  condition: "mint"
                })
 
@@ -175,7 +191,7 @@ defmodule Grimoire.CollectionTest do
     test "delete_card/2 deletes the card" do
       scope = user_scope_fixture()
       card = card_fixture(scope)
-      assert {:ok, %Card{}} = Collection.delete_card(scope, card)
+      assert {:ok, %CardSummary{}} = Collection.delete_card(scope, card)
       assert_raise Ecto.NoResultsError, fn -> Collection.get_card!(scope, card.id) end
     end
 

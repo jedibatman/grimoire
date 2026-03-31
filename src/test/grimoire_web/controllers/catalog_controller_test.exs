@@ -365,18 +365,63 @@ defmodule GrimoireWeb.CatalogControllerTest do
 
   describe "print_show" do
     test "renders a single print", %{conn: conn} do
-      synced_catalog_fixture()
+      import = catalog_import_fixture(%{set_count: 1})
 
-      conn = get(conn, ~p"/api/v1/catalog/mtg/prints/00000000-0000-0000-0000-000000000146")
+      oracle_card =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          id: "40000000-0000-0000-0000-000000000001",
+          name: "Lightning Bolt",
+          featured_print_id: "40000000-0000-0000-0000-000000000101"
+        })
+
+      catalog_set =
+        catalog_set_fixture(%{
+          catalog_import: import,
+          code: "M11",
+          name: "Magic 2011",
+          set_type: "core"
+        })
+
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: catalog_set,
+        oracle_card: oracle_card,
+        id: "40000000-0000-0000-0000-000000000101",
+        set_code: "M11",
+        set_name: "Magic 2011",
+        collector_number: "146",
+        finishes: ["nonfoil", "foil"],
+        prices: %{
+          "usd" => "1.23",
+          "usd_foil" => "2.34",
+          "usd_etched" => nil,
+          "eur" => "1.10",
+          "eur_foil" => "2.05",
+          "tix" => "0.12"
+        }
+      })
+
+      conn = get(conn, ~p"/api/v1/catalog/mtg/prints/40000000-0000-0000-0000-000000000101")
 
       assert %{
                "data" => %{
-                 "id" => "00000000-0000-0000-0000-000000000146",
-                 "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
+                 "id" => "40000000-0000-0000-0000-000000000101",
+                 "oracle_card_id" => "40000000-0000-0000-0000-000000000001",
                  "set_code" => "M11",
                  "release_status" => "released",
                  "is_variation" => false,
-                 "variation_of_print_id" => nil
+                 "variation_of_print_id" => nil,
+                 "available_finishes" => ["nonfoil", "foil"],
+                 "prices" => %{
+                   "usd" => "1.23",
+                   "usd_foil" => "2.34",
+                   "usd_etched" => nil,
+                   "eur" => "1.10",
+                   "eur_foil" => "2.05",
+                   "tix" => "0.12"
+                 },
+                 "purchase_links" => %{}
                }
              } = json_response(conn, 200)
     end

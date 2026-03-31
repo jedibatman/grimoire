@@ -271,7 +271,19 @@ defmodule Grimoire.CatalogFixtures do
           variation_of_print_id: variation_of_print_id,
           flavor_name: attr_value(attrs, :flavor_name, nil),
           printed_text: attr_value(attrs, :printed_text, nil),
-          flavor_text: attr_value(attrs, :flavor_text, nil)
+          flavor_text: attr_value(attrs, :flavor_text, nil),
+          prices:
+            attr_value(attrs, :prices, %{
+              "usd" => "1.23",
+              "usd_foil" => "2.34",
+              "usd_etched" => nil,
+              "eur" => "1.10",
+              "eur_foil" => "2.05",
+              "tix" => "0.12"
+            }),
+          finishes: attr_value(attrs, :finishes, ["nonfoil", "foil"]),
+          foil: attr_value(attrs, :foil, true),
+          nonfoil: attr_value(attrs, :nonfoil, true)
         })
       )
 
@@ -289,6 +301,15 @@ defmodule Grimoire.CatalogFixtures do
       standard_release_root_code: standard_release_root_code,
       layout: layout,
       rarity: rarity,
+      price_usd: parse_decimal(get_in(payload, ["prices", "usd"])),
+      price_usd_foil: parse_decimal(get_in(payload, ["prices", "usd_foil"])),
+      price_usd_etched: parse_decimal(get_in(payload, ["prices", "usd_etched"])),
+      price_eur: parse_decimal(get_in(payload, ["prices", "eur"])),
+      price_eur_foil: parse_decimal(get_in(payload, ["prices", "eur_foil"])),
+      price_tix: parse_decimal(get_in(payload, ["prices", "tix"])),
+      is_nonfoil_available: finish_available?(payload, "nonfoil"),
+      is_foil_available: finish_available?(payload, "foil"),
+      is_etched_available: finish_available?(payload, "etched"),
       scryfall_uri: scryfall_uri,
       image_uri: image_uri,
       is_standard_family_print: is_standard_family_print,
@@ -389,6 +410,15 @@ defmodule Grimoire.CatalogFixtures do
       set_type: print_attrs.set_type,
       layout: print_attrs.layout,
       rarity: print_attrs.rarity,
+      price_usd: print_attrs.price_usd,
+      price_usd_foil: print_attrs.price_usd_foil,
+      price_usd_etched: print_attrs.price_usd_etched,
+      price_eur: print_attrs.price_eur,
+      price_eur_foil: print_attrs.price_eur_foil,
+      price_tix: print_attrs.price_tix,
+      is_nonfoil_available: print_attrs.is_nonfoil_available,
+      is_foil_available: print_attrs.is_foil_available,
+      is_etched_available: print_attrs.is_etched_available,
       scryfall_uri: print_attrs.scryfall_uri,
       image_uri: print_attrs.image_uri,
       search_text: String.downcase(Enum.join([print_attrs.name | print_attrs.face_names], " ")),
@@ -465,8 +495,27 @@ defmodule Grimoire.CatalogFixtures do
       "flavor_name" => Map.get(card_attrs, :flavor_name),
       "printed_text" => Map.get(card_attrs, :printed_text),
       "flavor_text" => Map.get(card_attrs, :flavor_text),
+      "prices" => Map.get(card_attrs, :prices, %{}),
+      "finishes" => Map.get(card_attrs, :finishes, ["nonfoil"]),
+      "foil" => Map.get(card_attrs, :foil, false),
+      "nonfoil" => Map.get(card_attrs, :nonfoil, true),
       "scryfall_uri" => card_attrs.scryfall_uri,
       "image_uris" => %{"small" => card_attrs.image_uri, "normal" => card_attrs.image_uri}
     }
+  end
+
+  defp parse_decimal(nil), do: nil
+  defp parse_decimal(""), do: nil
+  defp parse_decimal(value), do: Decimal.new(to_string(value))
+
+  defp finish_available?(payload, finish) do
+    finishes = Map.get(payload, "finishes", [])
+
+    cond do
+      is_list(finishes) and finish in finishes -> true
+      finish == "nonfoil" -> Map.get(payload, "nonfoil", false) == true
+      finish == "foil" -> Map.get(payload, "foil", false) == true
+      true -> Map.get(payload, finish, false) == true
+    end
   end
 end

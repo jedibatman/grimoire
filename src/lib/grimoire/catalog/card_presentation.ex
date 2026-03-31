@@ -200,6 +200,69 @@ defmodule Grimoire.Catalog.CardPresentation do
   end
 
   @doc """
+  Returns normalized market prices extracted from the print record.
+  """
+  def market_prices(%{price_usd: _} = record) do
+    %{
+      usd: record.price_usd,
+      usd_foil: record.price_usd_foil,
+      usd_etched: record.price_usd_etched,
+      eur: record.price_eur,
+      eur_foil: record.price_eur_foil,
+      tix: record.price_tix
+    }
+  end
+
+  def market_prices(record_or_payload) do
+    prices =
+      record_or_payload
+      |> payload()
+      |> Map.get("prices", %{})
+
+    %{
+      usd: parse_decimal(Map.get(prices, "usd")),
+      usd_foil: parse_decimal(Map.get(prices, "usd_foil")),
+      usd_etched: parse_decimal(Map.get(prices, "usd_etched")),
+      eur: parse_decimal(Map.get(prices, "eur")),
+      eur_foil: parse_decimal(Map.get(prices, "eur_foil")),
+      tix: parse_decimal(Map.get(prices, "tix"))
+    }
+  end
+
+  @doc """
+  Returns the available physical finishes for the print record.
+  """
+  def available_finishes(%{
+        is_nonfoil_available: nonfoil?,
+        is_foil_available: foil?,
+        is_etched_available: etched?
+      }) do
+    []
+    |> maybe_append_finish(nonfoil?, "nonfoil")
+    |> maybe_append_finish(foil?, "foil")
+    |> maybe_append_finish(etched?, "etched")
+  end
+
+  def available_finishes(record_or_payload) do
+    payload = payload(record_or_payload)
+    finishes = Map.get(payload, "finishes", [])
+
+    []
+    |> maybe_append_finish("nonfoil" in finishes or Map.get(payload, "nonfoil", false), "nonfoil")
+    |> maybe_append_finish("foil" in finishes or Map.get(payload, "foil", false), "foil")
+    |> maybe_append_finish("etched" in finishes or Map.get(payload, "etched", false), "etched")
+  end
+
+  @doc """
+  Returns purchase links when Scryfall provides them.
+  """
+  def purchase_links(record_or_payload) do
+    record_or_payload
+    |> payload()
+    |> Map.get("purchase_uris", %{})
+  end
+
+  @doc """
   Returns the mana value from the payload.
   """
   def mana_value(record_or_payload) do
@@ -253,6 +316,10 @@ defmodule Grimoire.Catalog.CardPresentation do
   defp normalize_optional_text(""), do: nil
   defp normalize_optional_text(value), do: value
 
+  defp parse_decimal(nil), do: nil
+  defp parse_decimal(""), do: nil
+  defp parse_decimal(value), do: Decimal.new(to_string(value))
+
   @doc """
   Returns keyword mechanics from the payload.
   """
@@ -280,6 +347,9 @@ defmodule Grimoire.Catalog.CardPresentation do
 
   defp payload(%{payload: payload}) when is_map(payload), do: payload
   defp payload(payload) when is_map(payload), do: payload
+
+  defp maybe_append_finish(finishes, true, finish), do: finishes ++ [finish]
+  defp maybe_append_finish(finishes, false, _finish), do: finishes
 
   defp trim_empty_edges(lines) do
     lines

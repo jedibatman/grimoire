@@ -52,6 +52,13 @@ defmodule GrimoireWeb.ApiSpecTest do
   test "documents UI-ready oracle and print fields" do
     spec = ApiSpec.spec() |> OpenApi.to_map()
 
+    card_schema = spec["components"]["schemas"]["Card"]["properties"]
+    assert Map.has_key?(card_schema, "copy_count")
+    assert Map.has_key?(card_schema, "finish")
+    assert Map.has_key?(card_schema, "unit_price_usd")
+    assert Map.has_key?(card_schema, "estimated_value_usd")
+    assert Map.has_key?(card_schema, "valuation_status")
+
     oracle_summary = spec["components"]["schemas"]["CatalogOracleCardSummary"]["properties"]
     assert Map.has_key?(oracle_summary, "mana_cost")
     assert Map.has_key?(oracle_summary, "type_line")
@@ -68,6 +75,8 @@ defmodule GrimoireWeb.ApiSpecTest do
     assert Map.has_key?(print_summary, "variation_root_print_id")
     assert Map.has_key?(print_summary, "printed_text")
     assert Map.has_key?(print_summary, "flavor_text")
+    assert Map.has_key?(print_summary, "prices")
+    assert Map.has_key?(print_summary, "available_finishes")
 
     print_list = spec["components"]["schemas"]["CatalogPrintList"]["properties"]
     assert Map.has_key?(print_list, "featured_print_id")
@@ -78,5 +87,12 @@ defmodule GrimoireWeb.ApiSpecTest do
     assert Map.has_key?(print_family, "root_print_id")
     assert Map.has_key?(print_family, "base_print")
     assert Map.has_key?(print_family, "variations")
+
+    print_detail =
+      spec["components"]["schemas"]["CatalogPrintDetail"]["allOf"]
+      |> List.last()
+      |> Map.fetch!("properties")
+
+    assert Map.has_key?(print_detail, "purchase_links")
   end
 end

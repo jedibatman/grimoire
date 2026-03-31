@@ -4,20 +4,28 @@ defmodule Grimoire.Collection do
   """
 
   import Ecto.Query, warn: false
+
   alias Grimoire.Accounts.Scope
   alias Grimoire.Catalog
-  alias Grimoire.Collection.Card
+  alias Grimoire.Catalog.Print, as: CatalogPrint
+  alias Grimoire.Collection.{Card, CardSummary, Valuation}
   alias Grimoire.Repo
 
+  @group_fields [
+    :game,
+    :name,
+    :set_code,
+    :collector_number,
+    :catalog_print_id,
+    :finish,
+    :condition,
+    :notes
+  ]
+
   @doc """
-  Subscribes to scoped notifications about any card changes.
+  Subscribes to scoped notifications about collection changes.
 
-  The broadcasted messages match the pattern:
-
-  - `{:created, %Card{}}`
-  - `{:updated, %Card{}}`
-  - `{:deleted, %Card{}}`
-
+  Broadcasts `:changed` whenever any grouped collection summary should be refreshed.
   """
   def subscribe_cards(%Scope{} = scope) do
     key = scope.user.id
@@ -25,45 +33,369 @@ defmodule Grimoire.Collection do
     Phoenix.PubSub.subscribe(Grimoire.PubSub, "user:#{key}:cards")
   end
 
-  defp broadcast_card(%Scope{} = scope, message) do
+  defp broadcast_cards_changed(%Scope{} = scope) do
     key = scope.user.id
 
-    Phoenix.PubSub.broadcast(Grimoire.PubSub, "user:#{key}:cards", message)
+    Phoenix.PubSub.broadcast(Grimoire.PubSub, "user:#{key}:cards", :changed)
   end
 
   @doc """
-  Returns the list of cards.
-
-  ## Examples
-
-      iex> list_cards(scope)
-      [%Card{}, ...]
-
+  Returns grouped collection summaries for the authenticated user.
   """
   def list_cards(%Scope{} = scope) do
+    scope
+    |> grouped_cards_query()
+    |> Repo.all()
+    |> attach_catalog_prints_and_valuation()
+  end
+
+  @doc """
+  Gets a single grouped collection summary by representative card UUID.
+  """
+  def get_card!(%Scope{} = scope, id) do
+    scope
+    |> get_card_copy!(id)
+    |> grouped_summary_for(scope)
+  end
+
+  @doc """
+  Creates one or more identical owned copies and returns the grouped summary.
+  """
+  def create_card(%Scope{} = scope, attrs) do
+    changeset = card_changeset(%Card{}, attrs, scope)
+
+    with {:ok, %Card{} = draft} <- apply_card_action(changeset, :insert),
+         {:ok, representative_id} <- insert_card_copies(draft) do
+      summary = get_card!(scope, representative_id)
+      broadcast_cards_changed(scope)
+      {:ok, summary}
+    else
+      {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  Updates an existing grouped collection summary.
+  """
+  def update_card(%Scope{} = scope, %CardSummary{} = summary, attrs) do
+    true = summary.user_id == scope.user.id
+
+    rows = grouped_card_rows(scope, summary)
+    prototype = summary_to_card(summary)
+    changeset = card_changeset(prototype, attrs, scope)
+
+    with {:ok, %Card{} = draft} <- apply_card_action(changeset, :update),
+         {:ok, representative_id} <- replace_group_rows(rows, draft) do
+      summary = get_card!(scope, representative_id)
+      broadcast_cards_changed(scope)
+      {:ok, summary}
+    else
+      {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  def update_card(%Scope{} = scope, %Card{} = card, attrs) do
+    card
+    |> grouped_summary_for(scope)
+    |> then(&update_card(scope, &1, attrs))
+  end
+
+  @doc """
+  Deletes every copy represented by the grouped collection summary.
+  """
+  def delete_card(%Scope{} = scope, %CardSummary{} = summary) do
+    true = summary.user_id == scope.user.id
+
+    rows = grouped_card_rows(scope, summary)
+    ids = Enum.map(rows, & &1.id)
+
+    {count, _} =
+      from(card in Card, where: card.id in ^ids and card.user_id == ^scope.user.id)
+      |> Repo.delete_all()
+
+    if count > 0 do
+      broadcast_cards_changed(scope)
+      {:ok, summary}
+    else
+      {:error, :not_found}
+    end
+  end
+
+  def delete_card(%Scope{} = scope, %Card{} = card) do
+    card
+    |> grouped_summary_for(scope)
+    |> then(&delete_card(scope, &1))
+  end
+
+  @doc """
+  Returns an `%Ecto.Changeset{}` for tracking card changes.
+  """
+  def change_card(scope, card_or_summary, attrs \\ %{})
+
+  def change_card(%Scope{} = scope, %CardSummary{} = summary, attrs) do
+    true = summary.user_id == scope.user.id
+
+    summary
+    |> summary_to_card()
+    |> card_changeset(attrs, scope)
+  end
+
+  def change_card(%Scope{} = scope, %Card{} = card, attrs) do
+    true = card.user_id == scope.user.id or is_nil(card.user_id)
+
+    card_changeset(card, attrs, scope)
+  end
+
+  defp insert_card_copies(%Card{} = draft) do
+    quantity = max(draft.quantity || 1, 1)
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    rows =
+      for index <- 1..quantity do
+        id = Ecto.UUID.generate()
+
+        %{
+          id: id,
+          game: draft.game,
+          name: draft.name,
+          set_code: draft.set_code,
+          collector_number: draft.collector_number,
+          quantity: 1,
+          finish: draft.finish,
+          condition: draft.condition,
+          notes: draft.notes,
+          catalog_print_id: draft.catalog_print_id,
+          user_id: draft.user_id,
+          inserted_at: now,
+          updated_at: now,
+          index: index
+        }
+      end
+
+    Repo.transaction(fn ->
+      {count, _rows} =
+        Repo.insert_all(
+          Card,
+          Enum.map(rows, &Map.delete(&1, :index))
+        )
+
+      if count == quantity do
+        rows
+        |> Enum.find(&(&1.index == 1))
+        |> Map.fetch!(:id)
+      else
+        Repo.rollback(:insert_failed)
+      end
+    end)
+  end
+
+  defp replace_group_rows(rows, %Card{} = draft) when rows != [] do
+    rows = Enum.sort_by(rows, &{&1.inserted_at, &1.id})
+    target_count = max(draft.quantity || 1, 1)
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+    keep_rows = Enum.take(rows, min(length(rows), target_count))
+    delete_rows = Enum.drop(rows, target_count)
+    additional_count = max(target_count - length(rows), 0)
+    update_attrs = persisted_copy_attrs(draft, now)
+
+    Repo.transaction(fn ->
+      keep_ids = Enum.map(keep_rows, & &1.id)
+
+      if keep_ids != [] do
+        from(card in Card, where: card.id in ^keep_ids)
+        |> Repo.update_all(set: Keyword.put(update_attrs, :updated_at, now))
+      end
+
+      if delete_rows != [] do
+        delete_ids = Enum.map(delete_rows, & &1.id)
+
+        from(card in Card, where: card.id in ^delete_ids)
+        |> Repo.delete_all()
+      end
+
+      inserted_ids =
+        if additional_count > 0 do
+          insert_additional_copies(additional_count, draft, now)
+        else
+          []
+        end
+
+      List.first(keep_ids ++ inserted_ids) || Repo.rollback(:missing_group_rows)
+    end)
+  end
+
+  defp replace_group_rows([], _draft), do: {:error, :not_found}
+
+  defp insert_additional_copies(count, %Card{} = draft, now) do
+    rows =
+      for _ <- 1..count do
+        persisted_copy_map(draft, now)
+      end
+
+    {inserted_count, _} = Repo.insert_all(Card, rows)
+
+    if inserted_count == count do
+      Enum.map(rows, & &1.id)
+    else
+      Repo.rollback(:insert_failed)
+    end
+  end
+
+  defp persisted_copy_attrs(%Card{} = card, now) do
+    [
+      game: card.game,
+      name: card.name,
+      set_code: card.set_code,
+      collector_number: card.collector_number,
+      quantity: 1,
+      finish: card.finish,
+      condition: card.condition,
+      notes: card.notes,
+      catalog_print_id: card.catalog_print_id,
+      user_id: card.user_id,
+      updated_at: now
+    ]
+  end
+
+  defp persisted_copy_map(%Card{} = card, now) do
+    persisted_copy_attrs(card, now)
+    |> Enum.into(%{})
+    |> Map.merge(%{
+      id: Ecto.UUID.generate(),
+      inserted_at: now
+    })
+  end
+
+  defp grouped_cards_query(%Scope{} = scope) do
     from(card in Card,
       where: card.user_id == ^scope.user.id,
-      order_by: [desc: card.updated_at, desc: card.inserted_at],
-      preload: [:catalog_print]
+      group_by: [
+        card.user_id,
+        card.game,
+        card.name,
+        card.set_code,
+        card.collector_number,
+        card.catalog_print_id,
+        card.finish,
+        card.condition,
+        card.notes
+      ],
+      order_by: [desc: max(card.updated_at), desc: max(card.inserted_at)],
+      select: %CardSummary{
+        id: type(fragment("MIN((?)::text)", card.id), :binary_id),
+        user_id: card.user_id,
+        game: card.game,
+        name: card.name,
+        set_code: card.set_code,
+        collector_number: card.collector_number,
+        catalog_print_id: card.catalog_print_id,
+        finish: card.finish,
+        condition: card.condition,
+        notes: card.notes,
+        copy_count: count(card.id),
+        quantity: count(card.id),
+        updated_at: max(card.updated_at),
+        inserted_at: min(card.inserted_at)
+      }
     )
+  end
+
+  defp grouped_summary_for(%Card{} = card, %Scope{} = scope) do
+    summary =
+      scope
+      |> grouped_summary_query(card)
+      |> Repo.one!()
+
+    [summary]
+    |> attach_catalog_prints_and_valuation()
+    |> List.first()
+  end
+
+  defp grouped_summary_query(%Scope{} = scope, record) do
+    scope
+    |> grouped_cards_query()
+    |> filter_group(record)
+  end
+
+  defp grouped_card_rows(%Scope{} = scope, record) do
+    scope
+    |> grouped_rows_query(record)
     |> Repo.all()
   end
 
-  @doc """
-  Gets a single card.
+  defp grouped_rows_query(%Scope{} = scope, record) do
+    from(card in Card,
+      where: card.user_id == ^scope.user.id,
+      order_by: [asc: card.inserted_at, asc: card.id]
+    )
+    |> filter_group(record)
+  end
 
-  Raises `Ecto.NoResultsError` if the Card does not exist.
+  defp filter_group(query, record) do
+    Enum.reduce(@group_fields, query, fn field, acc ->
+      value = Map.get(record, field)
 
-  ## Examples
+      if is_nil(value) do
+        where(acc, [card], is_nil(field(card, ^field)))
+      else
+        where(acc, [card], field(card, ^field) == ^value)
+      end
+    end)
+  end
 
-      iex> get_card!(scope, 123)
-      %Card{}
+  defp attach_catalog_prints_and_valuation([]), do: []
 
-      iex> get_card!(scope, 456)
-      ** (Ecto.NoResultsError)
+  defp attach_catalog_prints_and_valuation(summaries) do
+    catalog_prints_by_id =
+      summaries
+      |> Enum.map(& &1.catalog_print_id)
+      |> Enum.reject(&is_nil/1)
+      |> load_catalog_prints_by_id()
 
-  """
-  def get_card!(%Scope{} = scope, id) do
+    Enum.map(summaries, fn %CardSummary{} = summary ->
+      catalog_print = Map.get(catalog_prints_by_id, summary.catalog_print_id)
+
+      valuation =
+        Valuation.valuation(summary.copy_count, summary.finish, summary.condition, catalog_print)
+
+      %CardSummary{
+        summary
+        | catalog_print: catalog_print,
+          unit_price_usd: valuation.unit_price_usd,
+          estimated_value_usd: valuation.estimated_value_usd,
+          valuation_status: valuation.valuation_status
+      }
+    end)
+  end
+
+  defp load_catalog_prints_by_id([]), do: %{}
+
+  defp load_catalog_prints_by_id(ids) do
+    from(print in CatalogPrint, where: print.id in ^Enum.uniq(ids))
+    |> Repo.all()
+    |> Map.new(&{&1.id, &1})
+  end
+
+  defp summary_to_card(%CardSummary{} = summary) do
+    %Card{
+      id: summary.id,
+      user_id: summary.user_id,
+      game: summary.game,
+      name: summary.name,
+      set_code: summary.set_code,
+      collector_number: summary.collector_number,
+      quantity: summary.copy_count,
+      finish: summary.finish,
+      condition: summary.condition,
+      notes: summary.notes,
+      catalog_print_id: summary.catalog_print_id,
+      catalog_print: summary.catalog_print
+    }
+  end
+
+  defp get_card_copy!(%Scope{} = scope, id) do
     from(card in Card,
       where: card.id == ^id and card.user_id == ^scope.user.id,
       preload: [:catalog_print]
@@ -71,93 +403,15 @@ defmodule Grimoire.Collection do
     |> Repo.one!()
   end
 
-  @doc """
-  Creates a card.
-
-  ## Examples
-
-      iex> create_card(scope, %{field: value})
-      {:ok, %Card{}}
-
-      iex> create_card(scope, %{field: bad_value})
-      {:error, %Ecto.Changeset{}}
-
-  """
-  def create_card(%Scope{} = scope, attrs) do
-    with {:ok, card = %Card{}} <-
-           %Card{}
-           |> card_changeset(attrs, scope)
-           |> Repo.insert() do
-      card = Repo.preload(card, :catalog_print)
-      broadcast_card(scope, {:created, card})
-      {:ok, card}
-    end
-  end
-
-  @doc """
-  Updates a card.
-
-  ## Examples
-
-      iex> update_card(scope, card, %{field: new_value})
-      {:ok, %Card{}}
-
-      iex> update_card(scope, card, %{field: bad_value})
-      {:error, %Ecto.Changeset{}}
-
-  """
-  def update_card(%Scope{} = scope, %Card{} = card, attrs) do
-    true = card.user_id == scope.user.id
-
-    with {:ok, card = %Card{}} <-
-           card
-           |> card_changeset(attrs, scope)
-           |> Repo.update() do
-      card = Repo.preload(card, :catalog_print)
-      broadcast_card(scope, {:updated, card})
-      {:ok, card}
-    end
-  end
-
-  @doc """
-  Deletes a card.
-
-  ## Examples
-
-      iex> delete_card(scope, card)
-      {:ok, %Card{}}
-
-      iex> delete_card(scope, card)
-      {:error, %Ecto.Changeset{}}
-
-  """
-  def delete_card(%Scope{} = scope, %Card{} = card) do
-    true = card.user_id == scope.user.id
-
-    with {:ok, card = %Card{}} <-
-           Repo.delete(card) do
-      broadcast_card(scope, {:deleted, card})
-      {:ok, card}
-    end
-  end
-
-  @doc """
-  Returns an `%Ecto.Changeset{}` for tracking card changes.
-
-  ## Examples
-
-      iex> change_card(scope, card)
-      %Ecto.Changeset{data: %Card{}}
-
-  """
-  def change_card(%Scope{} = scope, %Card{} = card, attrs \\ %{}) do
-    true = card.user_id == scope.user.id
-
-    card_changeset(card, attrs, scope)
-  end
-
   defp card_changeset(%Card{} = card, attrs, %Scope{} = scope) do
     Card.changeset(card, attrs, scope, catalog_print_result: resolve_catalog_print(card, attrs))
+  end
+
+  defp apply_card_action(%Ecto.Changeset{} = changeset, action) do
+    case Ecto.Changeset.apply_action(changeset, action) do
+      {:ok, %Card{} = card} -> {:ok, card}
+      {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset}
+    end
   end
 
   defp resolve_catalog_print(%Card{} = card, attrs) do
