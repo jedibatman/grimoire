@@ -4,6 +4,8 @@ defmodule GrimoireWeb.CatalogLiveTest do
   import Grimoire.AccountsFixtures
   import Phoenix.LiveViewTest
 
+  alias Grimoire.Catalog
+
   import Grimoire.CatalogFixtures
 
   setup :register_and_log_in_user
@@ -172,6 +174,22 @@ defmodule GrimoireWeb.CatalogLiveTest do
     refute html =~ "Other printings"
   end
 
+  test "concept detail offers add this print when the current print is already confirmed", %{
+    conn: conn
+  } do
+    synced_catalog_fixture()
+
+    oracle_card = Catalog.get_mtg_oracle_card!("10000000-0000-0000-0000-000000000001")
+
+    {:ok, _live, html} = live(conn, ~p"/catalog/mtg/cards/#{oracle_card.id}")
+
+    assert html =~ "Add this print"
+    assert html =~ "Jumpstart"
+
+    assert html =~
+             ~s(href="/cards/new?catalog_print_id=#{oracle_card.featured_print_id}")
+  end
+
   test "multi-face Oracle-card detail supports switching faces", %{conn: conn} do
     synced_catalog_fixture()
 
@@ -255,6 +273,30 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert print_html =~ "Magic 2011"
     refute print_html =~ "Print image"
+  end
+
+  test "print detail keeps add this print copy and market prices visible during reidentification",
+       %{
+         conn: conn
+       } do
+    synced_catalog_fixture()
+
+    catalog_print_id = "00000000-0000-0000-0000-000000000146"
+    return_to_card_id = Ecto.UUID.generate()
+
+    {:ok, _live, html} =
+      live(
+        conn,
+        ~p"/catalog/mtg/prints/#{catalog_print_id}?#{%{return_to: "show", return_to_card_id: return_to_card_id}}"
+      )
+
+    assert html =~ "Add this print"
+    refute html =~ "Use this print"
+    assert html =~ "Magic 2011"
+    assert html =~ "Market prices"
+
+    assert html =~
+             ~s(href="/cards/#{return_to_card_id}/edit?catalog_print_id=#{catalog_print_id}&amp;return_to=show")
   end
 
   test "print detail shows a flavor-name line when the active print uses one", %{conn: conn} do
