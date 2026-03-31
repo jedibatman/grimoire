@@ -31,6 +31,9 @@ defmodule Grimoire.AccountsFixtures do
     attrs_map = Map.new(attrs)
     desired_admin? = Map.get(attrs_map, :is_admin) || Map.get(attrs_map, "is_admin", false)
 
+    desired_analytics_access? =
+      Map.get(attrs_map, :analytics_access) || Map.get(attrs_map, "analytics_access", false)
+
     desired_locale =
       Map.get(attrs_map, :preferred_locale) || Map.get(attrs_map, "preferred_locale")
 
@@ -52,12 +55,24 @@ defmodule Grimoire.AccountsFixtures do
         user
       end
 
-    if desired_admin? do
-      {:ok, user} = Accounts.promote_user_to_admin(user.email)
+    user =
+      if desired_admin? do
+        {:ok, user} = Accounts.promote_user_to_admin(user.email)
+        user
+      else
+        user
+      end
+
+    if desired_analytics_access? do
+      {:ok, user} = Accounts.grant_user_analytics_access(user.email)
       user
     else
       user
     end
+  end
+
+  def analytics_user_fixture(attrs \\ %{}) do
+    user_fixture(Enum.into(attrs, %{analytics_access: true}))
   end
 
   def user_scope_fixture do

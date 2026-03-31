@@ -5,6 +5,8 @@ defmodule Grimoire.AccountsTest do
 
   import Grimoire.AccountsFixtures
   alias Grimoire.Accounts.{User, UserToken}
+  alias Mix.Shell.Process
+  alias Mix.Tasks.Users.GrantAnalytics
 
   describe "get_user_by_email/1" do
     test "does not return the user if the email does not exist" do
@@ -84,6 +86,93 @@ defmodule Grimoire.AccountsTest do
       assert is_nil(user.hashed_password)
       assert is_nil(user.confirmed_at)
       assert is_nil(user.password)
+    end
+
+    test "defaults analytics access to false" do
+      {:ok, user} = Accounts.register_user(valid_user_attributes())
+
+      refute user.analytics_access
+      refute Repo.get!(User, user.id).analytics_access
+    end
+  end
+
+  describe "grant_user_analytics_access/1" do
+    test "grants analytics access by normalized email" do
+      user = user_fixture()
+
+      assert {:ok, granted_user} =
+               Accounts.grant_user_analytics_access("  #{String.upcase(user.email)}  ")
+
+      assert granted_user.analytics_access
+      assert Repo.get!(User, user.id).analytics_access
+    end
+
+    test "returns not_found for blank email without mutating the user" do
+      user = user_fixture()
+
+      assert {:error, :not_found} = Accounts.grant_user_analytics_access("   ")
+      refute Repo.get!(User, user.id).analytics_access
+    end
+
+    test "returns not_found for unknown users without mutating existing rows" do
+      user = user_fixture()
+
+      assert {:error, :not_found} =
+               Accounts.grant_user_analytics_access("missing@example.com")
+
+      refute Repo.get!(User, user.id).analytics_access
+    end
+
+    test "is idempotent for already-entitled users" do
+      user = analytics_user_fixture()
+
+      assert {:ok, granted_user} = Accounts.grant_user_analytics_access(user.email)
+
+      assert granted_user.analytics_access
+      assert Repo.get!(User, user.id).analytics_access
+    end
+  end
+
+  describe "accounts fixtures" do
+    test "can build both free and entitled users" do
+      free_user = user_fixture()
+      entitled_user = analytics_user_fixture()
+
+      refute free_user.analytics_access
+      assert entitled_user.analytics_access
+      refute Repo.get!(User, free_user.id).analytics_access
+      assert Repo.get!(User, entitled_user.id).analytics_access
+    end
+  end
+
+  describe "Mix.Tasks.Users.GrantAnalytics" do
+    setup do
+      shell = Mix.shell()
+      Mix.shell(Process)
+      on_exit(fn -> Mix.shell(shell) end)
+      :ok
+    end
+
+    test "grants analytics access from a single normalized email argument" do
+      user = user_fixture()
+      message = "Granted analytics access to #{user.email}."
+
+      GrantAnalytics.run([String.upcase(user.email)])
+
+      assert_received {:mix_shell, :info, [^message]}
+      assert Repo.get!(User, user.id).analytics_access
+    end
+
+    test "raises usage guidance when the email argument is missing" do
+      assert_raise Mix.Error, "Usage: mix users.grant_analytics EMAIL", fn ->
+        GrantAnalytics.run([])
+      end
+    end
+
+    test "raises usage guidance when extra arguments are provided" do
+      assert_raise Mix.Error, "Usage: mix users.grant_analytics EMAIL", fn ->
+        GrantAnalytics.run(["one@example.com", "two@example.com"])
+      end
     end
   end
 

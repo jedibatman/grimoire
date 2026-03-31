@@ -19,6 +19,7 @@ defmodule Grimoire.Accounts.User do
   schema "users" do
     field :email, :string
     field :is_admin, :boolean, default: false
+    field :analytics_access, :boolean, default: false
     field :preferred_locale, :string
     field :password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true

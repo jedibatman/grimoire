@@ -56,25 +56,14 @@ defmodule Grimoire.Accounts do
   Promotes the user with the given email to an internal admin.
   """
   def promote_user_to_admin(email) when is_binary(email) do
-    case normalize_email(email) do
-      nil ->
-        {:error, :not_found}
-
-      normalized_email ->
-        promote_user_to_admin_by_email(normalized_email)
-    end
+    update_user_by_email(email, is_admin: true)
   end
 
-  defp promote_user_to_admin_by_email(email) when is_binary(email) do
-    case get_user_by_email(email) do
-      %User{} = user ->
-        user
-        |> Ecto.Changeset.change(is_admin: true)
-        |> Repo.update()
-
-      nil ->
-        {:error, :not_found}
-    end
+  @doc """
+  Grants analytics access to the user with the given email.
+  """
+  def grant_user_analytics_access(email) when is_binary(email) do
+    update_user_by_email(email, analytics_access: true)
   end
 
   @doc """
@@ -589,6 +578,24 @@ defmodule Grimoire.Accounts do
   def change_external_identity(%Scope{} = scope, %ExternalIdentity{} = identity, attrs \\ %{}) do
     true = identity.user_id == scope.user.id
     ExternalIdentity.changeset(identity, attrs, scope)
+  end
+
+  defp update_user_by_email(email, changes) when is_binary(email) and is_list(changes) do
+    case normalize_email(email) do
+      nil ->
+        {:error, :not_found}
+
+      normalized_email ->
+        case get_user_by_email(normalized_email) do
+          %User{} = user ->
+            user
+            |> Ecto.Changeset.change(changes)
+            |> Repo.update()
+
+          nil ->
+            {:error, :not_found}
+        end
+    end
   end
 
   defp truthy?(value) when value in [true, "true", "TRUE", 1, "1"], do: true
