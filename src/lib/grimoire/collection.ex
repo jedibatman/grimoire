@@ -61,8 +61,7 @@ defmodule Grimoire.Collection do
 
     Enum.reduce(summaries, %Stats{unique_cards: length(summaries)}, fn summary, stats ->
       %Stats{
-        total_value_usd:
-          add_decimal(stats.total_value_usd, summary.estimated_value_usd),
+        total_value_usd: add_decimal(stats.total_value_usd, summary.estimated_value_usd),
         total_copies: stats.total_copies + summary.copy_count,
         unique_cards: stats.unique_cards,
         priced_groups: increment_status(stats.priced_groups, summary.valuation_status, :priced),
