@@ -34,17 +34,9 @@ defmodule GrimoireWeb.CatalogLive.Show do
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <div class="mx-auto max-w-6xl space-y-6">
         <section class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
             <.button navigate={back_path(@query_state)} class="btn btn-ghost">
               <.icon name="hero-arrow-left" /> Back to search
-            </.button>
-
-            <.button
-              :if={@action_print}
-              navigate={collection_path(@action_print.id, @query_state)}
-              class="btn btn-primary"
-            >
-              {collection_action_label(@query_state)}
             </.button>
           </div>
 
@@ -90,8 +82,8 @@ defmodule GrimoireWeb.CatalogLive.Show do
                 </div>
               </button>
 
-              <div :if={@featured_print} class="mt-auto space-y-2 pt-4 text-sm text-base-content/65">
-                <div class="flex items-center gap-3">
+              <div :if={@featured_print} class="mt-auto space-y-3 pt-4 text-sm text-base-content/65">
+                <div class="flex items-start gap-3">
                   <GrimoireWeb.CatalogComponents.set_badge
                     icon_svg_uri={@featured_print.icon_svg_uri}
                     set_code={@featured_print.set_code}
@@ -106,6 +98,20 @@ defmodule GrimoireWeb.CatalogLive.Show do
                   </div>
                 </div>
                 <p>{format_release_date(@featured_print.released_at, @locale)}</p>
+
+                <.button
+                  :if={@action_print}
+                  navigate={collection_path(@action_print.id, @query_state)}
+                  class="btn btn-primary w-full sm:w-auto"
+                >
+                  {collection_action_label(@query_state)}
+                </.button>
+                <p
+                  :if={@query_state.acquisition_context == "pack"}
+                  class="text-xs leading-6 text-base-content/60"
+                >
+                  Pack add stays in the normal print-confirmation flow. Choose the print here, then finish the collection details on the full form.
+                </p>
               </div>
             </div>
           </section>
@@ -658,7 +664,8 @@ defmodule GrimoireWeb.CatalogLive.Show do
       colors: normalize_query_list(params["colors"], &String.upcase/1),
       types: normalize_query_list(params["types"], &String.downcase/1),
       return_to_card_id: normalize_value(params["return_to_card_id"]),
-      return_to: normalize_value(params["return_to"])
+      return_to: normalize_value(params["return_to"]),
+      acquisition_context: normalize_value(params["acquisition_context"])
     }
   end
 
@@ -667,16 +674,32 @@ defmodule GrimoireWeb.CatalogLive.Show do
   defp detail_record(:oracle, oracle_card, _selected_print), do: oracle_card
   defp detail_record(:print, _oracle_card, %Print{} = selected_print), do: selected_print
 
-  defp collection_action_label(%{return_to_card_id: nil}), do: "Add this print"
-  defp collection_action_label(_query_state), do: "Use this print"
+  defp collection_action_label(%{acquisition_context: "pack"}), do: "Add this pack card"
+  defp collection_action_label(_query_state), do: "Add this print"
 
-  defp collection_path(catalog_print_id, %{return_to_card_id: nil}) do
-    ~p"/cards/new?#{%{catalog_print_id: catalog_print_id}}"
+  defp collection_path(catalog_print_id, %{
+         return_to_card_id: nil,
+         acquisition_context: acquisition_context
+       }) do
+    params =
+      %{catalog_print_id: catalog_print_id, acquisition_context: acquisition_context}
+      |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
+      |> Map.new()
+
+    ~p"/cards/new?#{params}"
   end
 
-  defp collection_path(catalog_print_id, %{return_to_card_id: card_id, return_to: return_to}) do
+  defp collection_path(catalog_print_id, %{
+         return_to_card_id: card_id,
+         return_to: return_to,
+         acquisition_context: acquisition_context
+       }) do
     params =
-      %{catalog_print_id: catalog_print_id, return_to: return_to}
+      %{
+        catalog_print_id: catalog_print_id,
+        return_to: return_to,
+        acquisition_context: acquisition_context
+      }
       |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
       |> Map.new()
 

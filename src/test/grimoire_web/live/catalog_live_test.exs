@@ -279,9 +279,46 @@ defmodule GrimoireWeb.CatalogLiveTest do
        %{
          conn: conn
        } do
-    synced_catalog_fixture()
+    import = catalog_import_fixture(%{set_count: 1})
 
-    catalog_print_id = "00000000-0000-0000-0000-000000000146"
+    oracle_card =
+      catalog_oracle_card_fixture(%{
+        catalog_import: import,
+        id: "50000000-0000-0000-0000-000000000501",
+        name: "Lightning Bolt",
+        featured_print_id: "50000000-0000-0000-0000-000000000511"
+      })
+
+    catalog_set =
+      catalog_set_fixture(%{
+        catalog_import: import,
+        code: "M11",
+        name: "Magic 2011",
+        set_type: "core",
+        released_at: ~D[2010-07-16]
+      })
+
+    catalog_print =
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: catalog_set,
+        oracle_card: oracle_card,
+        id: "50000000-0000-0000-0000-000000000511",
+        set_code: "M11",
+        set_name: "Magic 2011",
+        collector_number: "146",
+        released_at: ~D[2010-07-16],
+        prices: %{
+          "usd" => "1.23",
+          "usd_foil" => "2.34",
+          "usd_etched" => nil,
+          "eur" => "1.10",
+          "eur_foil" => "2.05",
+          "tix" => "0.12"
+        }
+      })
+
+    catalog_print_id = catalog_print.id
     return_to_card_id = Ecto.UUID.generate()
 
     {:ok, _live, html} =

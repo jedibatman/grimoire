@@ -196,17 +196,48 @@ test("print rows navigate to dedicated print detail and keep the add-print actio
 
   await page.locator("#catalog-0").click();
   await expect(page.getByRole("heading", { name: "Lightning Bolt" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add this print" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Add this print" }).click();
+  await expect(page).toHaveURL(/\/cards\/new\?catalog_print_id=/);
+  await expect(page.getByText("Catalog print")).toBeVisible();
+  await expect(page.getByLabel("Finish")).toBeVisible();
+  await expect(page.getByLabel("Condition")).toBeVisible();
+  await expect(page.getByLabel("Quantity")).toBeVisible();
+  await expect(page.getByLabel("Notes")).toBeVisible();
+});
+
+test("print detail keeps market prices visible before add-this-print opens the full form", async ({
+  page,
+}) => {
+  await signInWithMagicLink(page, uniqueEmail("print-price"));
+
+  await page.goto("/catalog/mtg/cards?q=lightning%20bolt");
+  await waitForLiveView(page);
+  await expect(page.locator("#catalog-results article")).toHaveCount(1);
+
+  await page.locator("#catalog-0").click();
+  await expect(page.getByRole("heading", { name: "Lightning Bolt" })).toBeVisible();
 
   await page.locator("a.catalog-print-row", { hasText: "Magic 2011" }).click();
 
   await expect(page).toHaveURL(/\/catalog\/mtg\/prints\//);
   await expect(page.locator("#oracle-featured-panel").getByText("Print", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Add this print" })).toBeVisible();
+  await expect(page.locator("#oracle-prices-panel")).toContainText("Market prices");
   await expect(page.locator("a.catalog-print-row", { hasText: "Magic 2011" })).toHaveAttribute(
     "data-selected",
     "true",
   );
   await expect(page.locator("a.catalog-print-row").filter({ hasText: "Jumpstart" }).first()).toBeVisible();
+
+  await page.getByRole("link", { name: "Add this print" }).click();
+  await expect(page).toHaveURL(/\/cards\/new\?catalog_print_id=/);
+  await expect(page.getByText("Catalog print")).toBeVisible();
+  await expect(page.getByLabel("Finish")).toBeVisible();
+  await expect(page.getByLabel("Condition")).toBeVisible();
+  await expect(page.getByLabel("Quantity")).toBeVisible();
+  await expect(page.getByLabel("Notes")).toBeVisible();
 });
 
 test("unreleased cards stay visible as previews and do not show the released-card legality table", async ({
@@ -271,8 +302,9 @@ test("special prints stay collapsed by default until the viewer expands them", a
   await expect(page.locator("details[open]")).toHaveCount(0);
 
   await page.locator("details summary", { hasText: "Art and memorabilia" }).click();
-  await expect(page.locator("details[open]")).toHaveCount(1);
-  await expect(page.getByText(/^Collectors' Edition$/)).toBeVisible();
+  const specialPrints = page.locator("details[open]");
+  await expect(specialPrints).toHaveCount(1);
+  await expect(specialPrints.locator("a.catalog-print-row", { hasText: "Collectors' Edition" })).toBeVisible();
 });
 
 test("print rows show hover preview and action affordances stay readable", async ({ page }) => {

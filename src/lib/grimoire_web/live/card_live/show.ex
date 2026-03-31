@@ -2,6 +2,7 @@ defmodule GrimoireWeb.CardLive.Show do
   use GrimoireWeb, :live_view
 
   alias Grimoire.Collection
+  alias Grimoire.Instrumentation
   alias Grimoire.Localization
 
   @impl true
@@ -15,18 +16,25 @@ defmodule GrimoireWeb.CardLive.Show do
             {format_enum(@card.game)} entry owned by your internal Grimoire account.
           </:subtitle>
           <:actions>
-            <.button navigate={~p"/cards"}>
-              <.icon name="hero-arrow-left" />
-            </.button>
-            <.button
-              :if={catalog_detail_id(@card)}
-              navigate={~p"/catalog/mtg/cards/#{catalog_detail_id(@card)}"}
-            >
-              <.icon name="hero-sparkles" /> Catalog details
-            </.button>
-            <.button variant="primary" navigate={~p"/cards/#{@card.id}/edit?return_to=show"}>
-              <.icon name="hero-pencil-square" /> Edit card
-            </.button>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <.button navigate={~p"/cards"} class="w-full sm:w-auto">
+                <.icon name="hero-arrow-left" />
+              </.button>
+              <.button
+                :if={catalog_detail_id(@card)}
+                navigate={~p"/catalog/mtg/cards/#{catalog_detail_id(@card)}"}
+                class="w-full sm:w-auto"
+              >
+                <.icon name="hero-sparkles" /> Catalog details
+              </.button>
+              <.button
+                variant="primary"
+                navigate={~p"/cards/#{@card.id}/edit?return_to=show"}
+                class="w-full sm:w-auto"
+              >
+                <.icon name="hero-pencil-square" /> Edit card
+              </.button>
+            </div>
           </:actions>
         </.header>
 
@@ -55,13 +63,25 @@ defmodule GrimoireWeb.CardLive.Show do
 
   @impl true
   def mount(%{"id" => id}, _session, socket) do
+    device_class = Instrumentation.device_class_from_socket(socket)
+
     if connected?(socket) do
       Collection.subscribe_cards(socket.assigns.current_scope)
+
+      _ =
+        Instrumentation.track_value_surface_engaged(
+          socket.assigns.current_scope,
+          :card_detail,
+          surface: :card_show,
+          device_class: device_class,
+          metadata: [card_id: id]
+        )
     end
 
     {:ok,
      socket
      |> assign(:page_title, "Show Card")
+     |> assign(:device_class, device_class)
      |> assign(:card, Collection.get_card!(socket.assigns.current_scope, id))}
   end
 

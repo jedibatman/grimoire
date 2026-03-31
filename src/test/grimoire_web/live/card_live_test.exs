@@ -55,9 +55,12 @@ defmodule GrimoireWeb.CardLiveTest do
 
       assert {:ok, form_live, _} =
                index_live
-               |> element("a", "Manual add")
+               |> element("a.btn", "Manual add")
                |> render_click()
-               |> follow_redirect(conn, ~p"/cards/new?#{%{game: "other"}}")
+               |> follow_redirect(
+                 conn,
+                 ~p"/cards/new?#{%{game: "other", acquisition_context: "manual"}}"
+               )
 
       assert render(form_live) =~ "New Card"
 
@@ -197,7 +200,7 @@ defmodule GrimoireWeb.CardLiveTest do
              ])
 
       index_live
-      |> element("a", "Highest value")
+      |> element("button[phx-click='sort'][phx-value-sort='value_desc']", "Highest value")
       |> render_click()
 
       value_sorted_html = render(index_live)
@@ -237,7 +240,7 @@ defmodule GrimoireWeb.CardLiveTest do
     test "deletes card in listing", %{conn: conn, card: card} do
       {:ok, index_live, _html} = live(conn, ~p"/cards")
 
-      assert index_live |> element("#cards-#{card.id} a", "Delete") |> render_click()
+      assert index_live |> element("#cards-#{card.id} button", "Delete") |> render_click()
       refute has_element?(index_live, "#cards-#{card.id}")
     end
   end

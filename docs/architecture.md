@@ -112,6 +112,11 @@ The MTG catalog is intentionally local-first.
   - `/catalog/mtg/cards` for Oracle-card browse/search
   - `/catalog/mtg/cards/:id` for concept-first Oracle detail
   - `/catalog/mtg/prints/:id` for print-specific confirmation and collection actions
+- The default trust-preserving add path is `catalog search -> concept detail -> print detail -> collection form`.
+- Concept detail may expose `Add this print` only when the currently featured print is already the exact print being confirmed.
+- Print detail and `CardLive.Form` both surface print-identifying metadata and current market-price context before save so print certainty stays explicit.
+- When a user re-selects a different print during add or edit, `CardLive.Form` restarts from that print-derived identity instead of mutating existing unsaved collection fields in place.
+- `Add this print` always routes into `CardLive.Form` with `catalog_print_id`; collection add/edit flows stay form-first instead of quick-saving from catalog pages.
 - Symbol rendering is local-first as well: committed symbology seed data powers mana costs, color identity, and inline Oracle-text symbols without live Scryfall requests during normal browsing.
 - Unreleased preview cards remain discoverable, but browse ordering prefers released cards and the detail page only renders the 13-format legality table once a released gameplay print exists.
 - Multi-face Oracle cards expose face-aware metadata and imagery in both the detail view and the enlarged-image modal.

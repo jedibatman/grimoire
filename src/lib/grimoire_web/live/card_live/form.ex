@@ -4,6 +4,7 @@ defmodule GrimoireWeb.CardLive.Form do
   alias Grimoire.Catalog
   alias Grimoire.Collection
   alias Grimoire.Collection.Card
+  alias Grimoire.Instrumentation
 
   @manual_games [
     {"Pokemon", :pokemon},
@@ -37,11 +38,27 @@ defmodule GrimoireWeb.CardLive.Form do
         <.header>
           {@page_title}
           <:subtitle>
-            {subtitle(@card, @catalog_print)}
+            {subtitle(@card, @catalog_print, @acquisition_context)}
           </:subtitle>
         </.header>
 
         <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
+          <div
+            :if={@acquisition_context}
+            id="collection-entry-context"
+            class="mb-6 rounded-2xl border border-primary/20 bg-primary/5 p-5"
+          >
+            <p class="text-xs font-semibold uppercase tracking-[0.2em] text-primary/80">
+              Collection entry context
+            </p>
+            <h2 class="mt-2 text-base font-semibold text-base-content">
+              {acquisition_context_title(@acquisition_context)}
+            </h2>
+            <p class="mt-2 text-sm text-base-content/72">
+              {acquisition_context_copy(@acquisition_context)}
+            </p>
+          </div>
+
           <.form for={@form} id="card-form" phx-change="validate" phx-submit="save">
             <.input :if={@catalog_print} field={@form[:catalog_print_id]} type="hidden" />
 
@@ -70,7 +87,7 @@ defmodule GrimoireWeb.CardLive.Form do
                 </div>
               </div>
               <div class="mt-4">
-                <.button navigate={catalog_change_path(@card, @return_to)}>
+                <.button navigate={catalog_change_path(@card, @return_to, @acquisition_context)}>
                   Change printing
                 </.button>
               </div>
@@ -135,6 +152,11 @@ defmodule GrimoireWeb.CardLive.Form do
     {:ok,
      socket
      |> assign(:return_to, return_to(params["return_to"]))
+     |> assign(
+       :acquisition_context,
+       Instrumentation.normalize_acquisition_context(params["acquisition_context"])
+     )
+     |> assign(:device_class, Instrumentation.device_class_from_socket(socket))
      |> apply_action(socket.assigns.live_action, params)}
   end
 
@@ -147,20 +169,18 @@ defmodule GrimoireWeb.CardLive.Form do
     if legacy_mtg_without_catalog?(card) and is_nil(selected_catalog_print_id(params)) do
       socket
       |> put_flash(:info, "Select the matching print before editing that MTG entry.")
-      |> push_navigate(to: reidentify_path(card, params["return_to"]))
+      |> push_navigate(
+        to: reidentify_path(card, params["return_to"], params["acquisition_context"])
+      )
     else
-      attrs =
-        params
-        |> Map.take(["catalog_print_id"])
-        |> Map.merge(default_manual_attrs(card, params))
-
+      attrs = form_reset_attrs(card, params)
       assign_form(socket, "Edit Card", card, attrs)
     end
   end
 
   defp apply_action(socket, :new, params) do
     card = %Card{user_id: socket.assigns.current_scope.user.id}
-    attrs = default_manual_attrs(card, params)
+    attrs = form_reset_attrs(card, params)
 
     assign_form(socket, "New Card", card, attrs)
   end
@@ -180,6 +200,17 @@ defmodule GrimoireWeb.CardLive.Form do
   defp save_card(socket, :edit, card_params) do
     case Collection.update_card(socket.assigns.current_scope, socket.assigns.card, card_params) do
       {:ok, card} ->
+        _ =
+          Instrumentation.track_repeat_maintenance_saved(
+            socket.assigns.current_scope,
+            surface: :card_form,
+            acquisition_context: socket.assigns.acquisition_context,
+            device_class: socket.assigns.device_class,
+            card_id: card.id,
+            catalog_print_id: card.catalog_print_id,
+            quantity: event_quantity(card)
+          )
+
         {:noreply,
          socket
          |> put_flash(:info, "Card updated successfully")
@@ -195,6 +226,17 @@ defmodule GrimoireWeb.CardLive.Form do
   defp save_card(socket, :new, card_params) do
     case Collection.create_card(socket.assigns.current_scope, card_params) do
       {:ok, card} ->
+        _ =
+          Instrumentation.track_collection_card_created(
+            socket.assigns.current_scope,
+            surface: :card_form,
+            acquisition_context: socket.assigns.acquisition_context,
+            device_class: socket.assigns.device_class,
+            card_id: card.id,
+            catalog_print_id: card.catalog_print_id,
+            quantity: event_quantity(card)
+          )
+
         {:noreply,
          socket
          |> put_flash(:info, "Card created successfully")
@@ -224,7 +266,7 @@ defmodule GrimoireWeb.CardLive.Form do
     |> assign(:form, to_form(changeset))
   end
 
-  defp default_manual_attrs(card, params) do
+  defp form_reset_attrs(card, params) do
     %{}
     |> maybe_put_catalog_print_id(selected_catalog_print_id(params))
     |> maybe_put_game(default_game(card, params))
@@ -287,14 +329,15 @@ defmodule GrimoireWeb.CardLive.Form do
   defp legacy_mtg_without_catalog?(%{game: :mtg, catalog_print_id: nil}), do: true
   defp legacy_mtg_without_catalog?(_card), do: false
 
-  defp reidentify_path(card, return_to) do
+  defp reidentify_path(card, return_to, acquisition_context) do
     params =
       %{
         q: card.name,
         set_code: card.set_code,
         collector_number: card.collector_number,
         return_to_card_id: card.id,
-        return_to: return_to
+        return_to: return_to,
+        acquisition_context: acquisition_context
       }
       |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
       |> Map.new()
@@ -302,8 +345,14 @@ defmodule GrimoireWeb.CardLive.Form do
     ~p"/catalog/mtg/cards?#{params}"
   end
 
-  defp subtitle(card, catalog_card) do
+  defp subtitle(card, catalog_card, acquisition_context) do
     cond do
+      acquisition_context == :pack ->
+        "Pack add keeps the exact print locked while you capture quantity, finish, condition, and notes."
+
+      acquisition_context == :single_card ->
+        "Single-card add keeps the exact print locked while you finish the collection details."
+
       catalog_card ->
         "The print identity is derived from the local MTG catalog. Only collection-specific fields stay editable."
 
@@ -319,10 +368,33 @@ defmodule GrimoireWeb.CardLive.Form do
     "#{catalog_card.set_name} • #{catalog_card.set_code} ##{catalog_card.collector_number}"
   end
 
-  defp catalog_change_path(%{id: nil}, _return_to), do: ~p"/catalog/mtg/cards"
+  defp catalog_change_path(%{id: nil}, _return_to, acquisition_context) do
+    params =
+      %{acquisition_context: acquisition_context && Atom.to_string(acquisition_context)}
+      |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
+      |> Map.new()
 
-  defp catalog_change_path(card, return_to) do
-    reidentify_path(card, return_to)
+    ~p"/catalog/mtg/cards?#{params}"
+  end
+
+  defp catalog_change_path(card, return_to, acquisition_context) do
+    reidentify_path(card, return_to, acquisition_context && Atom.to_string(acquisition_context))
+  end
+
+  defp acquisition_context_title(:pack), do: "Pack add"
+  defp acquisition_context_title(:single_card), do: "Single-card add"
+  defp acquisition_context_title(:manual), do: "Manual add"
+
+  defp acquisition_context_copy(:pack) do
+    "This stays in the same print-selection flow: pick the opened set, confirm the print, then save the collection details here."
+  end
+
+  defp acquisition_context_copy(:single_card) do
+    "This is the direct one-card flow: search the catalog, confirm the print, then save the owned-copy details here."
+  end
+
+  defp acquisition_context_copy(:manual) do
+    "Use the manual form for fallback records and non-MTG entries that do not come from the catalog flow."
   end
 
   defp finish_options(%{id: id, finish: :unknown}, catalog_print) when not is_nil(id) do
@@ -343,4 +415,6 @@ defmodule GrimoireWeb.CardLive.Form do
 
   defp maybe_append_finish(options, true, finish_option), do: options ++ [finish_option]
   defp maybe_append_finish(options, false, _finish_option), do: options
+
+  defp event_quantity(card), do: Map.get(card, :copy_count) || Map.get(card, :quantity) || 1
 end

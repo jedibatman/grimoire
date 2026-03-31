@@ -223,6 +223,11 @@ The MTG catalog search is now browse-first and concept-first:
 - unreleased preview cards remain discoverable, but released cards win tie-breaks in browse ordering
 - Oracle-card detail remains concept-first, but print selection now flows into a dedicated print page at `/catalog/mtg/prints/:id`
 - print rows are navigation targets, not action menus, so the browser can show print-specific imagery and metadata before a collection add/edit action
+- the safe add path is `catalog search -> concept detail -> print detail -> collection form`
+- concept detail may also surface `Add this print` when the currently featured print is already the trusted print being confirmed
+- print detail and the collection form both repeat print-identifying metadata plus current market price so the owner can confirm the exact print before saving
+- changing the selected print during add or edit intentionally restarts the collection form against that new print instead of carrying unsaved fields across silently
+- `Add this print` always opens the full collection form with `catalog_print_id`; it never quick-saves directly from catalog pages
 
 The Oracle-card detail page stays card-centric instead of surfacing internal identifiers:
 

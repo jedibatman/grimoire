@@ -74,6 +74,12 @@ defmodule GrimoireWeb.Telemetry do
         description:
           "The time the connection spent waiting before being checked out for the query"
       ),
+      counter("grimoire.product_event.recorded.count",
+        tags: [:event_name, :surface, :device_class, :acquisition_context, :value_intent]
+      ),
+      counter("grimoire.analytics.snapshot.count",
+        tags: [:result, :source]
+      ),
 
       # VM Metrics
       summary("vm.memory.total", unit: {:byte, :kilobyte}),

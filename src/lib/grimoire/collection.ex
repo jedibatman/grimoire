@@ -7,6 +7,7 @@ defmodule Grimoire.Collection do
 
   alias Decimal, as: D
   alias Grimoire.Accounts.Scope
+  alias Grimoire.Analytics
   alias Grimoire.Catalog
   alias Grimoire.Catalog.Print, as: CatalogPrint
   alias Grimoire.Collection.{Card, CardSummary, Stats, Valuation}
@@ -57,8 +58,15 @@ defmodule Grimoire.Collection do
   Returns aggregated collection metrics derived from grouped collection summaries.
   """
   def collection_stats(%Scope{} = scope) do
-    summaries = grouped_card_summaries(scope)
+    scope
+    |> grouped_card_summaries()
+    |> collection_stats_from_summaries()
+  end
 
+  @doc """
+  Aggregates collection metrics from preloaded grouped collection summaries.
+  """
+  def collection_stats_from_summaries(summaries) when is_list(summaries) do
     Enum.reduce(summaries, %Stats{unique_cards: length(summaries)}, fn summary, stats ->
       %Stats{
         total_value_usd: add_decimal(stats.total_value_usd, summary.estimated_value_usd),
@@ -95,6 +103,7 @@ defmodule Grimoire.Collection do
     with {:ok, %Card{} = draft} <- apply_card_action(changeset, :insert),
          {:ok, representative_id} <- insert_card_copies(draft) do
       summary = get_card!(scope, representative_id)
+      capture_snapshot_after_write(scope, :collection_create)
       broadcast_cards_changed(scope)
       {:ok, summary}
     else
@@ -116,6 +125,7 @@ defmodule Grimoire.Collection do
     with {:ok, %Card{} = draft} <- apply_card_action(changeset, :update),
          {:ok, representative_id} <- replace_group_rows(rows, draft) do
       summary = get_card!(scope, representative_id)
+      capture_snapshot_after_write(scope, :collection_update)
       broadcast_cards_changed(scope)
       {:ok, summary}
     else
@@ -144,6 +154,7 @@ defmodule Grimoire.Collection do
       |> Repo.delete_all()
 
     if count > 0 do
+      capture_snapshot_after_write(scope, :collection_delete)
       broadcast_cards_changed(scope)
       {:ok, summary}
     else
@@ -514,6 +525,13 @@ defmodule Grimoire.Collection do
   end
 
   defp normalize_optional_value(value), do: value
+
+  defp capture_snapshot_after_write(%Scope{} = scope, source) do
+    case Analytics.capture_current_day(scope, source: source) do
+      {:ok, _result} -> :ok
+      {:error, _reason} -> :ok
+    end
+  end
 
   defp value_desc_before?(left, right) do
     case compare_estimated_value_desc(left.estimated_value_usd, right.estimated_value_usd) do

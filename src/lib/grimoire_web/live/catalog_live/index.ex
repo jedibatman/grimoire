@@ -8,6 +8,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
   alias Grimoire.Catalog
   alias Grimoire.Catalog.CardPresentation
   alias Grimoire.Catalog.Symbology
+  alias Grimoire.Instrumentation
 
   @empty_result %{
     entries: [],
@@ -56,6 +57,64 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
         <section class="rounded-xl border border-base-300 bg-base-100/92 p-4 shadow-sm">
           <div class="relative">
+            <section
+              id="catalog-acquisition-context"
+              class="mb-4 space-y-4 rounded-xl border border-base-300 bg-base-200/35 p-4"
+            >
+              <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div class="space-y-1">
+                  <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                    Acquisition context
+                  </p>
+                  <h2 class="text-lg font-semibold text-base-content">
+                    {acquisition_context_heading(@query_state)}
+                  </h2>
+                  <p class="text-sm text-base-content/68">
+                    {acquisition_context_copy(@query_state)}
+                  </p>
+                </div>
+
+                <div class="inline-flex rounded-full border border-base-300 bg-base-100 p-1">
+                  <button
+                    type="button"
+                    phx-click="set_acquisition_context"
+                    phx-value-context="single_card"
+                    class={context_button_classes(@query_state.acquisition_context != "pack")}
+                  >
+                    Single-card add
+                  </button>
+                  <button
+                    type="button"
+                    phx-click="set_acquisition_context"
+                    phx-value-context="pack"
+                    class={context_button_classes(@query_state.acquisition_context == "pack")}
+                  >
+                    Pack add
+                  </button>
+                </div>
+              </div>
+
+              <.form
+                :if={@query_state.acquisition_context == "pack"}
+                for={%{}}
+                id="pack-add-context-form"
+                phx-change="select_pack_set"
+                class="grid gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] lg:items-end"
+              >
+                <.input
+                  name="pack[set_code]"
+                  value={selected_pack_set(@query_state)}
+                  type="select"
+                  label="Opened set"
+                  prompt="Choose the opened set"
+                  options={pack_set_options(@filter_options.sets)}
+                />
+                <p class="text-sm text-base-content/68 lg:pb-3">
+                  Pack add narrows the same browse/search flow to the opened set. You still review the exact print and then save owned-copy details on the full form.
+                </p>
+              </.form>
+            </section>
+
             <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
               <.form
                 for={@search_form}
@@ -400,7 +459,15 @@ defmodule GrimoireWeb.CatalogLive.Index do
           </div>
         </section>
 
-        <section :if={@catalog_ready} class="space-y-3">
+        <section
+          :if={@catalog_ready && pack_set_required?(@query_state)}
+          id="pack-add-empty-state"
+          class="rounded-xl border border-dashed border-base-300 bg-base-100 p-8 text-sm text-base-content/70 shadow-sm"
+        >
+          Choose the opened set to narrow the pack-add search before selecting the exact print.
+        </section>
+
+        <section :if={@catalog_ready && !pack_set_required?(@query_state)} class="space-y-3">
           <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 class="text-xl font-semibold">
@@ -549,6 +616,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
     {:ok,
      socket
      |> assign(:page_title, "MTG Catalog")
+     |> assign(:device_class, Instrumentation.device_class_from_socket(socket))
      |> assign(:catalog_ready, false)
      |> assign(:entries, [])
      |> assign(:return_to, nil)
@@ -572,17 +640,11 @@ defmodule GrimoireWeb.CatalogLive.Index do
     catalog_ready = Catalog.catalog_ready?()
 
     {result, entries, filter_options} =
-      if catalog_ready do
-        result =
-          case Catalog.search_mtg_oracle_cards(Map.put(query_state, :page, 1)) do
-            {:ok, loaded_result} -> loaded_result
-            {:error, :catalog_not_synced} -> @empty_result
-          end
-
-        {result, result.entries, load_filter_options(socket.assigns.filter_options)}
-      else
-        {@empty_result, [], %{socket.assigns.filter_options | sets: [], rarities: [], types: []}}
-      end
+      load_catalog_page_results(
+        catalog_ready,
+        query_state,
+        socket.assigns.filter_options
+      )
 
     {:noreply,
      socket
@@ -600,6 +662,28 @@ defmodule GrimoireWeb.CatalogLive.Index do
      |> assign(:search_form, to_form(form_params(query_state), as: :search))}
   end
 
+  defp load_catalog_page_results(false, _query_state, filter_options) do
+    {@empty_result, [], %{filter_options | sets: [], rarities: [], types: []}}
+  end
+
+  defp load_catalog_page_results(true, query_state, filter_options) do
+    filter_options = load_filter_options(filter_options)
+
+    if pack_set_required?(query_state) do
+      {@empty_result, [], filter_options}
+    else
+      result = search_catalog_page(query_state)
+      {result, result.entries, filter_options}
+    end
+  end
+
+  defp search_catalog_page(query_state) do
+    case Catalog.search_mtg_oracle_cards(Map.put(query_state, :page, 1)) do
+      {:ok, loaded_result} -> loaded_result
+      {:error, :catalog_not_synced} -> @empty_result
+    end
+  end
+
   @impl true
   def handle_event("change_query", %{"search" => search_params}, socket) do
     schedule_results_patch(search_path(search_params, socket), socket, replace: true)
@@ -608,6 +692,51 @@ defmodule GrimoireWeb.CatalogLive.Index do
   @impl true
   def handle_event("submit_query", %{"search" => search_params}, socket) do
     schedule_results_patch(search_path(search_params, socket), socket, replace: false)
+  end
+
+  @impl true
+  def handle_event("set_acquisition_context", %{"context" => context}, socket) do
+    updated_query_state =
+      socket.assigns.query_state
+      |> Map.put(:acquisition_context, normalize_optional_value(context))
+      |> reset_pack_set_if_single_card(context)
+
+    acquisition_context = Instrumentation.normalize_acquisition_context(context)
+
+    if acquisition_context do
+      _ =
+        Instrumentation.track_add_context_selected(
+          socket.assigns.current_scope,
+          acquisition_context,
+          surface: :catalog_index,
+          device_class: socket.assigns.device_class,
+          metadata: [from: :catalog_index]
+        )
+    end
+
+    schedule_results_patch(query_state_path(updated_query_state), socket, replace: true)
+  end
+
+  @impl true
+  def handle_event("select_pack_set", %{"pack" => %{"set_code" => set_code}}, socket) do
+    normalized_set_code = normalize_optional_value(set_code)
+
+    updated_query_state =
+      socket.assigns.query_state
+      |> Map.put(:acquisition_context, "pack")
+      |> Map.put(:sets, normalize_query_list(normalized_set_code, &String.upcase/1))
+
+    if normalized_set_code do
+      _ =
+        Instrumentation.track_pack_set_selected(
+          socket.assigns.current_scope,
+          surface: :catalog_index,
+          device_class: socket.assigns.device_class,
+          set_code: String.upcase(normalized_set_code)
+        )
+    end
+
+    schedule_results_patch(query_state_path(updated_query_state), socket, replace: true)
   end
 
   @impl true
@@ -791,7 +920,8 @@ defmodule GrimoireWeb.CatalogLive.Index do
       colors: [],
       types: [],
       return_to_card_id: nil,
-      return_to: nil
+      return_to: nil,
+      acquisition_context: nil
     }
   end
 
@@ -805,7 +935,8 @@ defmodule GrimoireWeb.CatalogLive.Index do
       colors: normalize_query_list(params["colors"], &String.upcase/1),
       types: normalize_query_list(params["types"], &String.downcase/1),
       return_to_card_id: normalize_optional_value(params["return_to_card_id"]),
-      return_to: normalize_optional_value(params["return_to"])
+      return_to: normalize_optional_value(params["return_to"]),
+      acquisition_context: normalize_optional_value(params["acquisition_context"])
     }
   end
 
@@ -874,6 +1005,35 @@ defmodule GrimoireWeb.CatalogLive.Index do
       Enum.count(query_state.types)
   end
 
+  defp pack_set_required?(query_state) do
+    query_state.acquisition_context == "pack" and query_state.sets == []
+  end
+
+  defp selected_pack_set(query_state), do: List.first(query_state.sets)
+
+  defp pack_set_options(set_options) do
+    Enum.map(set_options, fn set -> {set.name, set.code} end)
+  end
+
+  defp acquisition_context_heading(%{acquisition_context: "pack"}), do: "Pack add"
+  defp acquisition_context_heading(_query_state), do: "Single-card add"
+
+  defp acquisition_context_copy(%{acquisition_context: "pack"}) do
+    "Choose the opened set first so the catalog stays narrowed while you confirm each print."
+  end
+
+  defp acquisition_context_copy(_query_state) do
+    "Search the catalog for one card at a time, then continue into the full collection form."
+  end
+
+  defp context_button_classes(true) do
+    "rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content shadow-sm"
+  end
+
+  defp context_button_classes(false) do
+    "rounded-full px-4 py-2 text-sm font-semibold text-base-content/75 transition hover:bg-base-200"
+  end
+
   attr :label, :string, required: true
   attr :to, :string, required: true
 
@@ -932,7 +1092,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
     do:
       "No Oracle cards matched that search. Adjust the text or filters, or fall back to manual entry."
 
-  defp manual_add_path, do: ~p"/cards/new"
+  defp manual_add_path, do: ~p"/cards/new?#{%{game: "other", acquisition_context: "manual"}}"
 
   defp oracle_preview_image(card) do
     CardPresentation.image_uri(display_record(card)) ||
@@ -1015,6 +1175,13 @@ defmodule GrimoireWeb.CatalogLive.Index do
     |> Map.put(:types, [])
     |> query_state_path()
   end
+
+  defp reset_pack_set_if_single_card(query_state, context)
+       when context in ["single_card", :single_card] do
+    %{query_state | sets: []}
+  end
+
+  defp reset_pack_set_if_single_card(query_state, _context), do: query_state
 
   defp remove_filter_query_state(query_state, "sets", value),
     do: %{query_state | sets: List.delete(query_state.sets, value)}

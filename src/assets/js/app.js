@@ -26,6 +26,27 @@ import {hooks as colocatedHooks} from "phoenix-colocated/grimoire"
 import topbar from "../vendor/topbar"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
+
+function viewportWidth() {
+  return window.innerWidth || document.documentElement.clientWidth || 0
+}
+
+function classifyDevice() {
+  const width = viewportWidth()
+
+  if (!width) return "unknown"
+  if (width < 640) return "mobile"
+  if (width < 1024) return "tablet"
+  return "desktop"
+}
+
+function syncDeviceClass() {
+  document.documentElement.dataset.deviceClass = classifyDevice()
+}
+
+syncDeviceClass()
+window.addEventListener("resize", syncDeviceClass)
+
 const hooks = {
   InfiniteScroll: {
     mounted() {
@@ -67,7 +88,11 @@ const hooks = {
 
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
-  params: {_csrf_token: csrfToken},
+  params: () => ({
+    _csrf_token: csrfToken,
+    device_class: classifyDevice(),
+    viewport_width: viewportWidth(),
+  }),
   hooks: {...hooks, ...colocatedHooks},
 })
 

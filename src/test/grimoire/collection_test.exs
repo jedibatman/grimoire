@@ -4,6 +4,7 @@ defmodule Grimoire.CollectionTest do
   import Ecto.Query
 
   alias Decimal, as: D
+  alias Grimoire.Analytics.{Snapshot, SnapshotPosition}
   alias Grimoire.Collection
 
   describe "cards" do
@@ -404,6 +405,69 @@ defmodule Grimoire.CollectionTest do
       assert stats.missing_price_groups == 1
     end
 
+    test "collection writes refresh the current-day analytics snapshot without duplicate rows" do
+      scope = user_scope_fixture()
+
+      print =
+        catalog_print_fixture(%{
+          name: "Path to Exile",
+          set_code: "MMA",
+          collector_number: "22",
+          prices: %{
+            "usd" => "4.00",
+            "usd_foil" => "8.00",
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          }
+        })
+
+      today = Date.utc_today()
+
+      assert {:ok, %CardSummary{} = card} =
+               Collection.create_card(scope, %{
+                 catalog_print_id: print.id,
+                 quantity: 1,
+                 finish: "nonfoil",
+                 condition: "near_mint",
+                 notes: "tracked"
+               })
+
+      snapshot = Repo.get_by!(Snapshot, user_id: scope.user.id, snapshot_date: today)
+      assert snapshot.capture_source == :collection_create
+      assert snapshot.total_copies == 1
+      assert snapshot.unique_cards == 1
+      assert D.eq?(snapshot.total_value_usd, D.new("4.00"))
+      assert snapshot_count(scope) == 1
+
+      assert [%SnapshotPosition{copy_count: 1, valuation_status: :priced}] =
+               positions_for(snapshot)
+
+      assert {:ok, %CardSummary{} = updated} = Collection.update_card(scope, card, %{quantity: 3})
+
+      snapshot = Repo.get_by!(Snapshot, user_id: scope.user.id, snapshot_date: today)
+      assert snapshot.capture_source == :collection_update
+      assert snapshot.total_copies == 3
+      assert snapshot.unique_cards == 1
+      assert D.eq?(snapshot.total_value_usd, D.new("12.00"))
+      assert snapshot_count(scope) == 1
+
+      assert [%SnapshotPosition{copy_count: 3, valuation_status: :priced}] =
+               positions_for(snapshot)
+
+      assert {:ok, %CardSummary{}} = Collection.delete_card(scope, updated)
+
+      snapshot = Repo.get_by!(Snapshot, user_id: scope.user.id, snapshot_date: today)
+      assert snapshot.capture_source == :collection_delete
+      assert snapshot.total_copies == 0
+      assert snapshot.unique_cards == 0
+      assert snapshot.priced_groups == 0
+      assert D.eq?(snapshot.total_value_usd, D.new("0"))
+      assert snapshot_count(scope) == 1
+      assert positions_for(snapshot) == []
+    end
+
     test "delete_card/2 deletes the card" do
       scope = user_scope_fixture()
       card = card_fixture(scope)
@@ -423,6 +487,21 @@ defmodule Grimoire.CollectionTest do
       card = card_fixture(scope)
       assert %Ecto.Changeset{} = Collection.change_card(scope, card)
     end
+  end
+
+  defp snapshot_count(scope) do
+    Repo.aggregate(
+      from(snapshot in Snapshot, where: snapshot.user_id == ^scope.user.id),
+      :count,
+      :id
+    )
+  end
+
+  defp positions_for(%Snapshot{} = snapshot) do
+    SnapshotPosition
+    |> where([position], position.snapshot_id == ^snapshot.id)
+    |> order_by([position], asc: position.position_key)
+    |> Repo.all()
   end
 
   defp group_identity(summary) do

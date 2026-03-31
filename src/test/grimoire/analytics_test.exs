@@ -1,0 +1,310 @@
+defmodule Grimoire.AnalyticsTest do
+  use Grimoire.DataCase
+
+  import Ecto.Query
+  import Grimoire.AccountsFixtures
+  import Grimoire.CatalogFixtures
+
+  alias Decimal, as: D
+  alias Grimoire.Analytics
+  alias Grimoire.Analytics.{Snapshot, SnapshotPosition}
+  alias Grimoire.Collection
+
+  describe "capture_current_day/2" do
+    test "persists one snapshot per day, refreshes same-day rows, and emits telemetry" do
+      scope = user_scope_fixture()
+      snapshot_date = ~D[2026-03-29]
+
+      print =
+        priced_print_fixture(%{
+          name: "Swords to Plowshares",
+          set_code: "2XM",
+          collector_number: "34",
+          prices: %{
+            "usd" => "3.00",
+            "usd_foil" => "6.00",
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          }
+        })
+
+      assert {:ok, card} = Collection.create_card(scope, priced_card_attrs(print, quantity: 1))
+      clear_snapshots(scope)
+
+      handler_id = attach_snapshot_telemetry(self(), snapshot_date, "system")
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      assert {:ok, %{outcome: :captured, snapshot: snapshot}} =
+               Analytics.capture_current_day(scope, snapshot_date: snapshot_date, source: :system)
+
+      summary = Collection.get_card!(scope, card.id)
+      assert {:ok, _updated} = Collection.update_card(scope, summary, %{quantity: 3})
+      delete_snapshot_on_date(scope, Date.utc_today())
+
+      assert {:ok, %{outcome: :deduped, snapshot: refreshed}} =
+               Analytics.capture_current_day(scope, snapshot_date: snapshot_date, source: :system)
+
+      assert snapshot.id == refreshed.id
+      assert snapshot_count(scope) == 1
+
+      refreshed = snapshot_on_date(scope, snapshot_date)
+      assert refreshed.capture_source == :system
+      assert refreshed.total_copies == 3
+      assert refreshed.unique_cards == 1
+      assert D.eq?(refreshed.total_value_usd, D.new("9.00"))
+
+      assert [%SnapshotPosition{copy_count: 3, valuation_status: :priced}] =
+               positions_for(refreshed)
+
+      assert_receive {[:grimoire, :analytics, :snapshot], %{count: 1}, %{result: "captured"}}
+      assert_receive {[:grimoire, :analytics, :snapshot], %{count: 1}, %{result: "deduped"}}
+    end
+
+    test "matches latest positions by stable keys instead of grouped summary ids" do
+      scope = user_scope_fixture()
+      day_one = ~D[2026-03-29]
+      day_two = ~D[2026-03-30]
+
+      print =
+        priced_print_fixture(%{
+          name: "Lightning Bolt",
+          set_code: "M11",
+          collector_number: "146",
+          prices: %{
+            "usd" => "10.00",
+            "usd_foil" => "15.00",
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          }
+        })
+
+      assert {:ok, first_summary} =
+               Collection.create_card(
+                 scope,
+                 priced_card_attrs(print, quantity: 1, notes: "stable")
+               )
+
+      clear_snapshots(scope)
+
+      assert {:ok, %{outcome: :captured}} =
+               Analytics.capture_current_day(scope, snapshot_date: day_one, source: :system)
+
+      first_representative_id = first_summary.id
+
+      assert {:ok, _deleted} = Collection.delete_card(scope, first_summary)
+      delete_snapshot_on_date(scope, Date.utc_today())
+
+      assert {:ok, replacement_summary} =
+               Collection.create_card(
+                 scope,
+                 priced_card_attrs(print, quantity: 3, notes: "stable")
+               )
+
+      delete_snapshot_on_date(scope, Date.utc_today())
+
+      refute replacement_summary.id == first_representative_id
+
+      assert {:ok, %{outcome: :captured}} =
+               Analytics.capture_current_day(scope, snapshot_date: day_two, source: :system)
+
+      [day_one_position] = positions_for(snapshot_on_date(scope, day_one))
+      [day_two_position] = positions_for(snapshot_on_date(scope, day_two))
+
+      assert day_one_position.position_key == day_two_position.position_key
+
+      assert [comparison] = Analytics.compare_latest_positions(scope, sort: :desc, limit: 5)
+      assert comparison.previous_snapshot_date == day_one
+      assert D.eq?(comparison.previous_value_usd, D.new("10.00"))
+      assert D.eq?(comparison.current_value_usd, D.new("30.00"))
+      assert D.eq?(comparison.delta_value_usd, D.new("20.00"))
+    end
+
+    test "keeps zero-value history while excluding unpriced positions from rankings" do
+      scope = user_scope_fixture()
+      day_one = ~D[2026-03-29]
+      day_two = ~D[2026-03-30]
+
+      print =
+        priced_print_fixture(%{
+          name: "Counterspell",
+          set_code: "ICE",
+          collector_number: "64",
+          prices: %{
+            "usd" => "5.00",
+            "usd_foil" => "8.00",
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          }
+        })
+
+      assert {:ok, _priced_card} =
+               Collection.create_card(
+                 scope,
+                 priced_card_attrs(print, quantity: 2, notes: "priced")
+               )
+
+      assert {:ok, _manual_card} =
+               Collection.create_card(
+                 scope,
+                 manual_card_attrs(%{name: "Pikachu", quantity: 1, notes: "binder"})
+               )
+
+      clear_snapshots(scope)
+
+      assert {:ok, %{outcome: :captured}} =
+               Analytics.capture_current_day(scope, snapshot_date: day_one, source: :system)
+
+      day_one_snapshot = snapshot_on_date(scope, day_one)
+      day_one_positions = positions_for(day_one_snapshot)
+
+      assert day_one_snapshot.total_copies == 3
+      assert day_one_snapshot.unique_cards == 2
+      assert day_one_snapshot.missing_price_groups == 1
+      assert D.eq?(day_one_snapshot.total_value_usd, D.new("10.00"))
+      assert Enum.count(day_one_positions) == 2
+      assert Enum.any?(day_one_positions, &(&1.valuation_status == :priced))
+      assert Enum.any?(day_one_positions, &(&1.valuation_status == :missing_price))
+
+      assert [%{name: "Counterspell", share_of_total: share}] =
+               Analytics.concentration_breakdown(scope, limit: 5)
+
+      assert D.eq?(share, D.new("1"))
+
+      priced_summary = Enum.find(Collection.list_cards(scope), &(&1.notes == "priced"))
+
+      assert {:ok, _deleted} = Collection.delete_card(scope, priced_summary)
+      delete_snapshot_on_date(scope, Date.utc_today())
+
+      assert {:ok, %{outcome: :captured}} =
+               Analytics.capture_current_day(scope, snapshot_date: day_two, source: :system)
+
+      day_two_snapshot = snapshot_on_date(scope, day_two)
+
+      assert day_two_snapshot.total_copies == 1
+      assert day_two_snapshot.unique_cards == 1
+      assert day_two_snapshot.missing_price_groups == 1
+      assert D.eq?(day_two_snapshot.total_value_usd, D.new("0"))
+
+      assert Enum.map(Analytics.list_recent_history(scope, limit: 5), & &1.snapshot_date) == [
+               day_one,
+               day_two
+             ]
+
+      assert Analytics.compare_latest_positions(scope, limit: 5) == []
+      assert Analytics.concentration_breakdown(scope, limit: 5) == []
+    end
+
+    test "treats the first snapshot as movement from zero without crashing" do
+      scope = user_scope_fixture()
+      snapshot_date = ~D[2026-03-29]
+
+      print =
+        priced_print_fixture(%{
+          name: "Arcane Signet",
+          set_code: "CMM",
+          collector_number: "388",
+          prices: %{
+            "usd" => "4.00",
+            "usd_foil" => "7.00",
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          }
+        })
+
+      assert {:ok, _card} = Collection.create_card(scope, priced_card_attrs(print, quantity: 2))
+      clear_snapshots(scope)
+
+      assert {:ok, %{outcome: :captured}} =
+               Analytics.capture_current_day(scope, snapshot_date: snapshot_date, source: :system)
+
+      assert [comparison] = Analytics.compare_latest_positions(scope, limit: 5)
+      assert is_nil(comparison.previous_snapshot_date)
+      assert is_nil(comparison.previous_value_usd)
+      assert D.eq?(comparison.current_value_usd, D.new("8.00"))
+      assert D.eq?(comparison.delta_value_usd, D.new("8.00"))
+    end
+  end
+
+  defp attach_snapshot_telemetry(test_pid, snapshot_date, source) do
+    handler_id = "analytics-snapshot-test-#{System.unique_integer([:positive])}"
+
+    :telemetry.attach(
+      handler_id,
+      [:grimoire, :analytics, :snapshot],
+      fn event, measurements, metadata, config ->
+        if metadata.source == config.source and metadata.snapshot_date == config.snapshot_date do
+          send(config.test_pid, {event, measurements, metadata})
+        end
+      end,
+      %{test_pid: test_pid, snapshot_date: Date.to_iso8601(snapshot_date), source: source}
+    )
+
+    handler_id
+  end
+
+  defp priced_print_fixture(attrs) do
+    catalog_print_fixture(attrs)
+  end
+
+  defp priced_card_attrs(print, attrs) do
+    Enum.into(attrs, %{
+      catalog_print_id: print.id,
+      quantity: 1,
+      finish: "nonfoil",
+      condition: "near_mint",
+      notes: "analytics"
+    })
+  end
+
+  defp manual_card_attrs(attrs) do
+    Enum.into(attrs, %{
+      game: "pokemon",
+      name: "Manual Card",
+      set_code: "SVP",
+      collector_number: "27",
+      quantity: 1,
+      finish: "foil",
+      condition: "near_mint",
+      notes: "manual"
+    })
+  end
+
+  defp clear_snapshots(scope) do
+    from(snapshot in Snapshot, where: snapshot.user_id == ^scope.user.id)
+    |> Repo.delete_all()
+  end
+
+  defp delete_snapshot_on_date(scope, snapshot_date) do
+    from(snapshot in Snapshot,
+      where: snapshot.user_id == ^scope.user.id and snapshot.snapshot_date == ^snapshot_date
+    )
+    |> Repo.delete_all()
+  end
+
+  defp snapshot_on_date(scope, snapshot_date) do
+    Repo.get_by!(Snapshot, user_id: scope.user.id, snapshot_date: snapshot_date)
+  end
+
+  defp snapshot_count(scope) do
+    Repo.aggregate(
+      from(snapshot in Snapshot, where: snapshot.user_id == ^scope.user.id),
+      :count,
+      :id
+    )
+  end
+
+  defp positions_for(%Snapshot{} = snapshot) do
+    SnapshotPosition
+    |> where([position], position.snapshot_id == ^snapshot.id)
+    |> order_by([position], asc: position.name, asc: position.position_key)
+    |> Repo.all()
+  end
+end

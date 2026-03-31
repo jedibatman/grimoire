@@ -2,6 +2,7 @@ defmodule GrimoireWeb.CardLive.Index do
   use GrimoireWeb, :live_view
 
   alias Grimoire.Collection
+  alias Grimoire.Instrumentation
   alias Grimoire.Localization
 
   @impl true
@@ -15,10 +16,9 @@ defmodule GrimoireWeb.CardLive.Index do
             Manage your personal card inventory with internal ownership and API-backed automation.
           </:subtitle>
           <:actions>
-            <.button variant="primary" navigate={~p"/catalog/mtg/cards"}>
-              <.icon name="hero-magnifying-glass" /> Search MTG catalog
+            <.button navigate={~p"/cards/new?#{%{game: "other", acquisition_context: "manual"}}"}>
+              Manual add
             </.button>
-            <.button navigate={~p"/cards/new?#{%{game: "other"}}"}>Manual add</.button>
           </:actions>
         </.header>
 
@@ -33,6 +33,14 @@ defmodule GrimoireWeb.CardLive.Index do
             <p class="mt-2 text-sm text-base-content/70">
               Worth now across priced groups in your collection.
             </p>
+            <button
+              type="button"
+              phx-click="sort"
+              phx-value-sort="value_desc"
+              class="btn btn-sm mt-4"
+            >
+              Review highest value
+            </button>
           </article>
 
           <article class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm">
@@ -54,6 +62,49 @@ defmodule GrimoireWeb.CardLive.Index do
           </article>
         </section>
 
+        <section id="collection-add-contexts" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <button
+            type="button"
+            phx-click="choose_add_context"
+            phx-value-context="single_card"
+            class="rounded-3xl border border-base-300 bg-base-100 p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md"
+          >
+            <p class="text-sm font-semibold uppercase tracking-[0.2em] text-primary/80">
+              Single-card add
+            </p>
+            <p class="mt-3 text-lg font-semibold text-base-content">
+              Find one card, then lock the print.
+            </p>
+            <p class="mt-2 text-sm text-base-content/70">
+              Search the MTG catalog for a specific card and continue into the full collection form.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            phx-click="choose_add_context"
+            phx-value-context="pack"
+            class="rounded-3xl border border-base-300 bg-base-100 p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md"
+          >
+            <p class="text-sm font-semibold uppercase tracking-[0.2em] text-primary/80">Pack add</p>
+            <p class="mt-3 text-lg font-semibold text-base-content">Start from the opened set.</p>
+            <p class="mt-2 text-sm text-base-content/70">
+              Narrow the same catalog flow by set, then confirm the exact print before saving copies.
+            </p>
+          </button>
+
+          <.link
+            navigate={~p"/cards/new?#{%{game: "other", acquisition_context: "manual"}}"}
+            class="rounded-3xl border border-base-300 bg-base-100 p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md"
+          >
+            <p class="text-sm font-semibold uppercase tracking-[0.2em] text-primary/80">Manual add</p>
+            <p class="mt-3 text-lg font-semibold text-base-content">Capture a fallback record.</p>
+            <p class="mt-2 text-sm text-base-content/70">
+              Use the manual form for non-MTG entries or unsupported catalog cases.
+            </p>
+          </.link>
+        </section>
+
         <section class="space-y-4">
           <div class="flex flex-col gap-3 rounded-3xl border border-base-300 bg-base-100 p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
             <div class="space-y-1">
@@ -66,18 +117,22 @@ defmodule GrimoireWeb.CardLive.Index do
             <div class="inline-flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
               <span class="text-sm font-medium text-base-content/70">Sort</span>
               <div class="inline-flex rounded-full border border-base-300 bg-base-200 p-1">
-                <.link
-                  patch={sort_patch(:name_identity)}
+                <button
+                  type="button"
+                  phx-click="sort"
+                  phx-value-sort="name_identity"
                   class={sort_button_classes(@sort == :name_identity)}
                 >
                   Name / identity
-                </.link>
-                <.link
-                  patch={sort_patch(:value_desc)}
+                </button>
+                <button
+                  type="button"
+                  phx-click="sort"
+                  phx-value-sort="value_desc"
                   class={sort_button_classes(@sort == :value_desc)}
                 >
                   Highest value
-                </.link>
+                </button>
               </div>
             </div>
           </div>
@@ -126,17 +181,18 @@ defmodule GrimoireWeb.CardLive.Index do
                   </div>
                 </.link>
 
-                <div class="flex items-center gap-4 text-sm font-medium">
-                  <.link navigate={~p"/cards/#{card.id}/edit"} class="link link-hover">
+                <div class="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                  <.button navigate={~p"/cards/#{card.id}/edit"} class="btn btn-sm w-full sm:w-auto">
                     Edit
-                  </.link>
-                  <.link
+                  </.button>
+                  <button
+                    type="button"
                     phx-click={JS.push("delete", value: %{id: card.id}) |> hide("##{dom_id}")}
                     data-confirm="Delete this card?"
-                    class="link link-hover text-error"
+                    class="btn btn-sm btn-outline btn-error w-full sm:w-auto"
                   >
                     Delete
-                  </.link>
+                  </button>
                 </div>
               </div>
             </article>
@@ -149,19 +205,65 @@ defmodule GrimoireWeb.CardLive.Index do
 
   @impl true
   def mount(_params, _session, socket) do
+    device_class = Instrumentation.device_class_from_socket(socket)
+
     if connected?(socket) do
       Collection.subscribe_cards(socket.assigns.current_scope)
+
+      _ =
+        Instrumentation.track_value_surface_engaged(
+          socket.assigns.current_scope,
+          :collection_overview,
+          surface: :collection_index,
+          device_class: device_class
+        )
     end
 
     {:ok,
      socket
      |> assign(:page_title, "Collection")
-     |> assign(:sort, :name_identity)}
+     |> assign(:sort, :name_identity)
+     |> assign(:device_class, device_class)}
   end
 
   @impl true
   def handle_params(params, _uri, socket) do
     {:noreply, load_collection(socket, parse_sort(params))}
+  end
+
+  @impl true
+  def handle_event("choose_add_context", %{"context" => context}, socket) do
+    acquisition_context = Instrumentation.normalize_acquisition_context(context)
+
+    if acquisition_context do
+      _ =
+        Instrumentation.track_add_context_selected(
+          socket.assigns.current_scope,
+          acquisition_context,
+          surface: :collection_index,
+          device_class: socket.assigns.device_class
+        )
+    end
+
+    {:noreply, push_navigate(socket, to: catalog_path(acquisition_context || :single_card))}
+  end
+
+  @impl true
+  def handle_event("sort", %{"sort" => sort_param}, socket) do
+    sort = parse_sort(%{"sort" => sort_param})
+
+    if sort == :value_desc do
+      _ =
+        Instrumentation.track_value_surface_engaged(
+          socket.assigns.current_scope,
+          :highest_value_sort,
+          surface: :collection_index,
+          device_class: socket.assigns.device_class,
+          metadata: [sort: :value_desc]
+        )
+    end
+
+    {:noreply, push_patch(socket, to: sort_patch(sort))}
   end
 
   @impl true
@@ -194,6 +296,9 @@ defmodule GrimoireWeb.CardLive.Index do
 
   defp parse_sort(%{"sort" => "value_desc"}), do: :value_desc
   defp parse_sort(_params), do: :name_identity
+
+  defp catalog_path(:pack), do: ~p"/catalog/mtg/cards?#{%{acquisition_context: "pack"}}"
+  defp catalog_path(_context), do: ~p"/catalog/mtg/cards?#{%{acquisition_context: "single_card"}}"
 
   defp sort_patch(:value_desc), do: ~p"/cards?#{%{sort: "value_desc"}}"
   defp sort_patch(_sort), do: ~p"/cards?#{%{sort: "name_identity"}}"
