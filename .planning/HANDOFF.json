@@ -1,0 +1,74 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-03-31T19:51:41.509Z",
+  "phase": "01",
+  "phase_name": "collection-tracking-mvp",
+  "phase_dir": ".planning/phases/01-collection-tracking-mvp",
+  "plan": 2,
+  "task": 1,
+  "total_tasks": 2,
+  "status": "paused",
+  "completed_tasks": [
+    {
+      "id": "01-01",
+      "name": "Tighten the core collection truth loop",
+      "status": "done",
+      "commit": "25a5bad"
+    }
+  ],
+  "remaining_tasks": [
+    {
+      "id": "01-02-1",
+      "name": "Tighten catalog CTA rules and print confirmation detail",
+      "status": "not_started"
+    },
+    {
+      "id": "01-02-2",
+      "name": "Restart the collection form on print reselection instead of mutating it in place",
+      "status": "not_started"
+    },
+    {
+      "id": "01-03-1",
+      "name": "Add explicit mobile add contexts and phone-first maintenance coverage",
+      "status": "not_started"
+    },
+    {
+      "id": "01-03-2",
+      "name": "Add an internal-only product event layer with acquisition, device, and value-intent dimensions",
+      "status": "not_started"
+    },
+    {
+      "id": "01-03-3",
+      "name": "Human sign-off for the phone-width maintenance loop",
+      "status": "not_started"
+    }
+  ],
+  "blockers": [],
+  "human_actions_pending": [
+    {
+      "action": "Approve the phone-width maintenance flow when 01-03 reaches its human-verify checkpoint",
+      "context": "01-03 Task 3 requires a 390x844 phone-width verification pass after the automated work completes",
+      "blocking": false
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Serialize Phase 1 execution within each wave in this runtime",
+      "rationale": "spawn_agent here does not expose worktree isolation, and executor agents commit shared git plus .planning state, so parallel wave execution would risk conflicting commits",
+      "phase": "01"
+    },
+    {
+      "decision": "Use a dedicated grouped-summary stats read model for collection totals",
+      "rationale": "prevents LiveView template accumulation drift and gives later plans a stable source of truth for value, copies, and unique-card counts",
+      "phase": "01"
+    },
+    {
+      "decision": "Drive collection sorting through URL state",
+      "rationale": "keeps name-first and highest-value views deterministic and testable",
+      "phase": "01"
+    }
+  ],
+  "uncommitted_files": [],
+  "next_action": "Resume Phase 1 by executing 01-02 from .planning/phases/01-collection-tracking-mvp/01-02-PLAN.md, starting with Task 1 and its read_first files.",
+  "context_notes": "Phase 1 execution was in Wave 1. Plan 01-01 is fully complete with SUMMARY and commits ending at 25a5bad. STATE.md already reflects 1/3 plans complete and points to plan 2 of 3. 01-02 has not started. 01-03 remains pending after 01-02 and will eventually stop for a human-verify checkpoint. No placeholder summaries were found."
+}
