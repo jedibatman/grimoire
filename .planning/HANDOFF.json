@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "timestamp": "2026-03-31T19:51:41.509Z",
+  "timestamp": "2026-03-31T21:05:52.158Z",
   "phase": "01",
   "phase_name": "collection-tracking-mvp",
   "phase_dir": ".planning/phases/01-collection-tracking-mvp",
@@ -14,14 +14,16 @@
       "name": "Tighten the core collection truth loop",
       "status": "done",
       "commit": "25a5bad"
-    }
-  ],
-  "remaining_tasks": [
+    },
     {
       "id": "01-02-1",
       "name": "Tighten catalog CTA rules and print confirmation detail",
-      "status": "not_started"
-    },
+      "status": "in_progress",
+      "commit": "37dc0b6",
+      "progress": "The RED test commit exists and Task 1 implementation is partially applied in the worktree across CatalogLive.Show, catalog LiveView tests, Playwright coverage, README.md, and docs/architecture.md. The CTA copy is normalized to 'Add this print', market-price visibility assertions were added, and the remaining work is to verify the current diff cleanly, finish any fixes exposed by targeted tests, and commit the Task 1 GREEN state."
+    }
+  ],
+  "remaining_tasks": [
     {
       "id": "01-02-2",
       "name": "Restart the collection form on print reselection instead of mutating it in place",
@@ -39,36 +41,50 @@
     },
     {
       "id": "01-03-3",
-      "name": "Human sign-off for the phone-width maintenance loop",
+      "name": "Verify the phone-width maintenance loop before closing the phase slice",
       "status": "not_started"
     }
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "description": "The plan's official Docker e2e verification path is blocked by a pre-existing Phoenix code-reloader failure in the compose web service. Requests to /dev/mailbox return 500, which breaks Playwright before catalog assertions run.",
+      "type": "technical",
+      "workaround": "Resume with targeted local verification first. If the code diff is otherwise sound, isolate and fix the compose/code-reloader issue before relying on docker compose --profile e2e run --rm e2e as the final plan check."
+    }
+  ],
   "human_actions_pending": [
     {
       "action": "Approve the phone-width maintenance flow when 01-03 reaches its human-verify checkpoint",
-      "context": "01-03 Task 3 requires a 390x844 phone-width verification pass after the automated work completes",
+      "context": "01-03 Task 3 requires a 390x844 viewport pass covering collection home, Single-card add, Pack add, add flow, and edit flow.",
       "blocking": false
     }
   ],
   "decisions": [
     {
-      "decision": "Serialize Phase 1 execution within each wave in this runtime",
-      "rationale": "spawn_agent here does not expose worktree isolation, and executor agents commit shared git plus .planning state, so parallel wave execution would risk conflicting commits",
+      "decision": "Take over 01-02 locally from the current git state instead of continuing the stalled executor agent",
+      "rationale": "The executor produced a coherent RED commit and left the Task 1 GREEN diff unstaged but intact. Local takeover avoids losing that partial implementation and is safer than trying to reconstruct it from scratch.",
       "phase": "01"
     },
     {
-      "decision": "Use a dedicated grouped-summary stats read model for collection totals",
-      "rationale": "prevents LiveView template accumulation drift and gives later plans a stable source of truth for value, copies, and unique-card counts",
+      "decision": "Keep catalog add flows form-first with exact 'Add this print' copy",
+      "rationale": "Phase 01 requires print confirmation before collection writes. The catalog pages can shortcut into CardLive.Form with catalog_print_id, but they should never quick-save or expose concept-level save actions.",
       "phase": "01"
     },
     {
-      "decision": "Drive collection sorting through URL state",
-      "rationale": "keeps name-first and highest-value views deterministic and testable",
+      "decision": "Preserve Wave 2 as checkpointed work after 01-02 completes",
+      "rationale": "01-03 is intentionally blocked on a human-verify gate, so pausing at 01-02 should not flatten or skip that later verification requirement.",
       "phase": "01"
     }
   ],
-  "uncommitted_files": [],
-  "next_action": "Resume Phase 1 by executing 01-02 from .planning/phases/01-collection-tracking-mvp/01-02-PLAN.md, starting with Task 1 and its read_first files.",
-  "context_notes": "Phase 1 execution was in Wave 1. Plan 01-01 is fully complete with SUMMARY and commits ending at 25a5bad. STATE.md already reflects 1/3 plans complete and points to plan 2 of 3. 01-02 has not started. 01-03 remains pending after 01-02 and will eventually stop for a human-verify checkpoint. No placeholder summaries were found."
+  "uncommitted_files": [
+    ".planning/STATE.md",
+    ".planning/config.json",
+    "README.md",
+    "docs/architecture.md",
+    "e2e/catalog.spec.js",
+    "src/lib/grimoire_web/live/catalog_live/show.ex",
+    "src/test/grimoire_web/live/catalog_live_test.exs"
+  ],
+  "next_action": "Resume 01-02 at Task 1 by reviewing the current catalog diff, running the targeted LiveView and Playwright checks against it, and then committing the Task 1 GREEN state before starting the CardLive.Form restart work in Task 2.",
+  "context_notes": "Phase 01 is paused in Wave 1 on plan 01-02. Plan 01-01 is complete with summary commit 25a5bad. Plan 01-02 has one RED commit (37dc0b6) and partial Task 1 implementation in the worktree. Task 2 has not started. No background Phoenix or Playwright processes were left running when the pause handoff was written. The untracked .bg-shell/ and .gsd/ directories are runtime artifacts and should be ignored."
 }
