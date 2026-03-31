@@ -45,12 +45,12 @@ VAL-01, VAL-02, VAL-03, MOB-01, MOB-02, OBS-01]
      friction.
   4. Product instrumentation can show whether users create real collections and
      come back to keep them current.
-**Plans**: TBD
+**Plans**: 3 plans
 
 Plans:
-- [ ] 01-01: Tighten the core collection truth loop
-- [ ] 01-02: Polish MTG search, print disambiguation, and add flows
-- [ ] 01-03: Improve mobile collection maintenance and capture product signals
+- [ ] 01-01-PLAN.md — Tighten the core collection truth loop with grouped stats, name-first ordering, and a summary-plus-list collection home
+- [ ] 01-02-PLAN.md — Polish concept-first search, print confirmation, and restart-on-reselect add flows
+- [ ] 01-03-PLAN.md — Improve mobile collection maintenance with explicit add contexts and internal product signals
 
 ### Phase 2: Paid Analytics Layer
 **Goal**: Test whether value-history and portfolio-style insight are strong
