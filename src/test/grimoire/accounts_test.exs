@@ -113,6 +113,36 @@ defmodule Grimoire.AccountsTest do
     end
   end
 
+  describe "locale preferences" do
+    test "returns a locale changeset" do
+      changeset = Accounts.change_user_locale(%User{}, %{preferred_locale: "en-US"})
+      assert changeset.valid?
+    end
+
+    test "validates supported locales" do
+      changeset = Accounts.change_user_locale(%User{}, %{preferred_locale: "fr-FR"})
+      refute changeset.valid?
+      assert "is invalid" in errors_on(changeset).preferred_locale
+    end
+
+    test "updates the user's preferred locale" do
+      user = user_fixture()
+      assert {:ok, updated_user} = Accounts.update_user_locale(user, %{preferred_locale: "en-GB"})
+      assert updated_user.preferred_locale == "en-GB"
+    end
+
+    test "seeds the preferred locale only when blank" do
+      user = user_fixture()
+      seeded_user = Accounts.maybe_seed_user_locale(user, "en-GB")
+      assert seeded_user.preferred_locale == "en-GB"
+
+      assert {:ok, updated_user} =
+               Accounts.update_user_locale(seeded_user, %{preferred_locale: "en-US"})
+
+      assert Accounts.maybe_seed_user_locale(updated_user, "en-GB").preferred_locale == "en-US"
+    end
+  end
+
   describe "deliver_user_update_email_instructions/3" do
     setup do
       %{user: user_fixture()}

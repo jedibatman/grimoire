@@ -4,13 +4,16 @@ defmodule GrimoireWeb.CatalogJSON do
   """
 
   alias Grimoire.Catalog.{CardPresentation, OracleCard, Print}
+  alias Grimoire.Localization
 
   @doc """
   Renders paginated MTG Oracle-card search results.
   """
-  def index(%{result: result}) do
+  def index(%{result: result} = assigns) do
+    locale = locale_from_assigns(assigns)
+
     %{
-      data: Enum.map(result.entries, &oracle_summary/1),
+      data: Enum.map(result.entries, &oracle_summary(&1, locale)),
       meta: %{
         page: result.page,
         page_size: result.page_size,
@@ -26,20 +29,22 @@ defmodule GrimoireWeb.CatalogJSON do
   @doc """
   Renders a single MTG Oracle card.
   """
-  def show(%{oracle_card: oracle_card}) do
-    %{data: oracle_detail(oracle_card)}
+  def show(%{oracle_card: oracle_card} = assigns) do
+    %{data: oracle_detail(oracle_card, locale_from_assigns(assigns))}
   end
 
   @doc """
   Renders local MTG print families for a single Oracle card.
   """
-  def prints(%{oracle_card: oracle_card, grouped_prints: grouped_prints}) do
+  def prints(%{oracle_card: oracle_card, grouped_prints: grouped_prints} = assigns) do
+    locale = locale_from_assigns(assigns)
+
     %{
       data: %{
         oracle_card_id: oracle_card.id,
         featured_print_id: oracle_card.featured_print_id,
-        print_families: Enum.map(grouped_prints.print_families, &print_family/1),
-        special_prints: Enum.map(grouped_prints.special_prints, &print_summary/1)
+        print_families: Enum.map(grouped_prints.print_families, &print_family(&1, locale)),
+        special_prints: Enum.map(grouped_prints.special_prints, &print_summary(&1, locale))
       }
     }
   end
@@ -47,11 +52,11 @@ defmodule GrimoireWeb.CatalogJSON do
   @doc """
   Renders a single MTG print.
   """
-  def print_show(%{print: print}) do
-    %{data: print_detail(print)}
+  def print_show(%{print: print} = assigns) do
+    %{data: print_detail(print, locale_from_assigns(assigns))}
   end
 
-  defp oracle_summary(%OracleCard{} = oracle_card) do
+  defp oracle_summary(%OracleCard{} = oracle_card, locale) do
     display_print = oracle_card.display_print
     display_record = display_print || oracle_card
 
@@ -63,7 +68,7 @@ defmodule GrimoireWeb.CatalogJSON do
       standard_family_print_count: oracle_card.standard_family_print_count,
       featured_print_id: oracle_card.featured_print_id,
       display_print_id: display_print && display_print.id,
-      display_print: display_print && print_summary(display_print),
+      display_print: display_print && print_summary(display_print, locale),
       image_uri: CardPresentation.image_uri(display_record),
       thumbnail_uri: CardPresentation.thumbnail_uri(display_record),
       scryfall_uri: featured_scryfall_uri(display_record),
@@ -77,6 +82,7 @@ defmodule GrimoireWeb.CatalogJSON do
       color_identity: CardPresentation.color_identity(oracle_card),
       color_identity_symbols: CardPresentation.color_identity_symbols(oracle_card),
       released_at: CardPresentation.release_date(display_record),
+      released_at_display: date_display(CardPresentation.release_date(display_record), locale),
       is_released: CardPresentation.released?(display_record),
       release_status: release_status(display_record),
       face_count: CardPresentation.face_count(oracle_card),
@@ -84,7 +90,7 @@ defmodule GrimoireWeb.CatalogJSON do
     }
   end
 
-  defp oracle_detail(%OracleCard{} = oracle_card) do
+  defp oracle_detail(%OracleCard{} = oracle_card, locale) do
     %{
       id: oracle_card.id,
       name: oracle_card.name,
@@ -105,6 +111,7 @@ defmodule GrimoireWeb.CatalogJSON do
       color_identity: CardPresentation.color_identity(oracle_card),
       color_identity_symbols: CardPresentation.color_identity_symbols(oracle_card),
       released_at: CardPresentation.release_date(oracle_card),
+      released_at_display: date_display(CardPresentation.release_date(oracle_card), locale),
       is_released: CardPresentation.released?(oracle_card),
       release_status: release_status(oracle_card),
       legalities: CardPresentation.legality_rows(oracle_card),
@@ -114,7 +121,7 @@ defmodule GrimoireWeb.CatalogJSON do
     }
   end
 
-  defp print_summary(%Print{} = print) do
+  defp print_summary(%Print{} = print, locale) do
     %{
       id: print.id,
       oracle_card_id: print.oracle_card_id,
@@ -124,6 +131,7 @@ defmodule GrimoireWeb.CatalogJSON do
       set_name: print.set_name,
       collector_number: print.collector_number,
       released_at: print.released_at,
+      released_at_display: date_display(print.released_at, locale),
       set_type: print.set_type,
       parent_set_code: print.parent_set_code,
       standard_release_root_code: print.standard_release_root_code,
@@ -135,6 +143,7 @@ defmodule GrimoireWeb.CatalogJSON do
       layout: print.layout,
       rarity: print.rarity,
       prices: market_prices_json(print),
+      prices_display: market_prices_display_json(print, locale),
       available_finishes: CardPresentation.available_finishes(print),
       image_uri: print.image_uri,
       icon_svg_uri: print.icon_svg_uri,
@@ -154,9 +163,9 @@ defmodule GrimoireWeb.CatalogJSON do
     }
   end
 
-  defp print_detail(%Print{} = print) do
+  defp print_detail(%Print{} = print, locale) do
     print
-    |> print_summary()
+    |> print_summary(locale)
     |> Map.put(:purchase_links, CardPresentation.purchase_links(print))
     |> Map.put(:payload, print.payload)
   end
@@ -173,15 +182,18 @@ defmodule GrimoireWeb.CatalogJSON do
     Map.get(payload, "scryfall_uri")
   end
 
-  defp print_family(%{
-         root_print_id: root_print_id,
-         base_print: base_print,
-         variations: variations
-       }) do
+  defp print_family(
+         %{
+           root_print_id: root_print_id,
+           base_print: base_print,
+           variations: variations
+         },
+         locale
+       ) do
     %{
       root_print_id: root_print_id,
-      base_print: print_summary(base_print),
-      variations: Enum.map(variations, &print_summary/1)
+      base_print: print_summary(base_print, locale),
+      variations: Enum.map(variations, &print_summary(&1, locale))
     }
   end
 
@@ -227,6 +239,71 @@ defmodule GrimoireWeb.CatalogJSON do
   defp market_prices_json(print) do
     CardPresentation.market_prices(print)
     |> Enum.into(%{}, fn {key, value} -> {key, decimal_value(value)} end)
+  end
+
+  defp market_prices_display_json(print, locale) do
+    print
+    |> CardPresentation.market_prices()
+    |> build_prices_display(locale)
+  end
+
+  defp build_prices_display(prices, locale) do
+    prices
+    |> display_price_groups()
+    |> pick_display_price_group(locale)
+    |> Enum.into(%{}, fn {key, value, currency} ->
+      {key, Localization.format_currency(value, currency, locale)}
+    end)
+  end
+
+  defp display_price_groups(prices) do
+    [
+      {"USD",
+       [
+         {:usd, prices.usd, "USD"},
+         {:usd_foil, prices.usd_foil, "USD"},
+         {:usd_etched, prices.usd_etched, "USD"}
+       ]},
+      {"EUR",
+       [
+         {:eur, prices.eur, "EUR"},
+         {:eur_foil, prices.eur_foil, "EUR"}
+       ]}
+    ]
+    |> Enum.map(fn {currency, rows} ->
+      {currency, Enum.reject(rows, fn {_key, value, _currency} -> is_nil(value) end)}
+    end)
+    |> Enum.reject(fn {_currency, rows} -> rows == [] end)
+  end
+
+  defp pick_display_price_group(price_groups, locale) do
+    available_currencies = Enum.map(price_groups, &elem(&1, 0))
+
+    case Localization.preferred_currency(locale, available_currencies) do
+      nil ->
+        price_groups
+        |> List.first()
+        |> case do
+          nil -> []
+          {_currency, rows} -> rows
+        end
+
+      currency ->
+        price_groups
+        |> Enum.find_value([], fn
+          {^currency, rows} -> rows
+          _other -> nil
+        end)
+    end
+  end
+
+  defp date_display(nil, _locale), do: nil
+  defp date_display(date, locale), do: Localization.format_date(date, locale)
+
+  defp locale_from_assigns(assigns) do
+    Map.get(assigns, :current_locale) ||
+      Map.get(assigns, :locale) ||
+      Localization.default_locale()
   end
 
   defp decimal_value(nil), do: nil

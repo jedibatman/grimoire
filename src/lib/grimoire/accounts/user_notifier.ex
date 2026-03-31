@@ -6,27 +6,31 @@ defmodule Grimoire.Accounts.UserNotifier do
   import Swoosh.Email
 
   alias Grimoire.Accounts.User
+  alias Grimoire.Localization
   alias Grimoire.Mailer
+  alias GrimoireWeb.Gettext, as: WebGettext
 
   # Delivers the email using the application mailer.
-  defp deliver(recipient, subject, body) do
-    email =
-      new()
-      |> to(recipient)
-      |> from({"Grimoire", "contact@example.com"})
-      |> subject(subject)
-      |> text_body(body)
+  defp deliver(%User{} = user, subject, body) do
+    with_user_locale(user, fn ->
+      email =
+        new()
+        |> to(user.email)
+        |> from({"Grimoire", "contact@example.com"})
+        |> subject(subject)
+        |> text_body(body)
 
-    with {:ok, _metadata} <- Mailer.deliver(email) do
-      {:ok, email}
-    end
+      with {:ok, _metadata} <- Mailer.deliver(email) do
+        {:ok, email}
+      end
+    end)
   end
 
   @doc """
   Deliver instructions to update a user email.
   """
   def deliver_update_email_instructions(user, url) do
-    deliver(user.email, "Update email instructions", """
+    deliver(user, "Update email instructions", """
 
     ==============================
 
@@ -56,7 +60,7 @@ defmodule Grimoire.Accounts.UserNotifier do
   Deliver instructions to approve linking an external identity to an existing account.
   """
   def deliver_external_identity_link_instructions(user, provider_label, url) do
-    deliver(user.email, "Confirm external sign-in", """
+    deliver(user, "Confirm external sign-in", """
 
     ==============================
 
@@ -77,7 +81,7 @@ defmodule Grimoire.Accounts.UserNotifier do
   end
 
   defp deliver_magic_link_instructions(user, url) do
-    deliver(user.email, "Your Grimoire sign-in link", """
+    deliver(user, "Your Grimoire sign-in link", """
 
     ==============================
 
@@ -94,7 +98,7 @@ defmodule Grimoire.Accounts.UserNotifier do
   end
 
   defp deliver_confirmation_instructions(user, url) do
-    deliver(user.email, "Confirm your Grimoire account", """
+    deliver(user, "Confirm your Grimoire account", """
 
     ==============================
 
@@ -108,5 +112,21 @@ defmodule Grimoire.Accounts.UserNotifier do
 
     ==============================
     """)
+  end
+
+  defp with_user_locale(%User{} = user, fun) when is_function(fun, 0) do
+    locale = Localization.normalize_locale(user.preferred_locale) || Localization.default_locale()
+
+    Gettext.with_locale(WebGettext, language_locale(locale), fun)
+  end
+
+  defp language_locale(locale) when is_binary(locale) do
+    locale
+    |> String.split("-")
+    |> List.first()
+    |> case do
+      nil -> "en"
+      language -> language
+    end
   end
 end

@@ -30,6 +30,10 @@ defmodule Grimoire.AccountsFixtures do
   def user_fixture(attrs \\ %{}) do
     attrs_map = Map.new(attrs)
     desired_admin? = Map.get(attrs_map, :is_admin) || Map.get(attrs_map, "is_admin", false)
+
+    desired_locale =
+      Map.get(attrs_map, :preferred_locale) || Map.get(attrs_map, "preferred_locale")
+
     user = unconfirmed_user_fixture(attrs)
 
     token =
@@ -39,6 +43,14 @@ defmodule Grimoire.AccountsFixtures do
 
     {:ok, {user, _expired_tokens}} =
       Accounts.login_user_by_magic_link(token)
+
+    user =
+      if desired_locale do
+        {:ok, user} = Accounts.update_user_locale(user, %{preferred_locale: desired_locale})
+        user
+      else
+        user
+      end
 
     if desired_admin? do
       {:ok, user} = Accounts.promote_user_to_admin(user.email)

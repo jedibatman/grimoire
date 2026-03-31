@@ -2,6 +2,7 @@ defmodule GrimoireWeb.CardLive.Index do
   use GrimoireWeb, :live_view
 
   alias Grimoire.Collection
+  alias Grimoire.Localization
 
   @impl true
   def render(assigns) do
@@ -35,7 +36,7 @@ defmodule GrimoireWeb.CardLive.Index do
             <:col :let={{_id, card}} label="Finish">{format_finish(card.finish)}</:col>
             <:col :let={{_id, card}} label="Condition">{format_enum(card.condition)}</:col>
             <:col :let={{_id, card}} label="Est. value">
-              {format_usd(card.estimated_value_usd, card.valuation_status)}
+              {format_usd(card.estimated_value_usd, card.valuation_status, @locale)}
             </:col>
             <:col :let={{_id, card}} label="Notes">{card.notes || "—"}</:col>
             <:action :let={{_id, card}}>
@@ -114,11 +115,9 @@ defmodule GrimoireWeb.CardLive.Index do
 
   defp format_finish(_value), do: "—"
 
-  defp format_usd(_value, :missing_finish), do: "Need finish"
-  defp format_usd(_value, :missing_price), do: "Unavailable"
-  defp format_usd(nil, _status), do: "—"
+  defp format_usd(_value, :missing_finish, _locale), do: "Need finish"
+  defp format_usd(_value, :missing_price, _locale), do: "Unavailable"
+  defp format_usd(nil, _status, _locale), do: "—"
 
-  defp format_usd(value, _status) do
-    "$" <> Decimal.to_string(value, :normal)
-  end
+  defp format_usd(value, _status, locale), do: Localization.format_currency(value, :usd, locale)
 end

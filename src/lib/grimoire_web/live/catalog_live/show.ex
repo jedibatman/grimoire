@@ -8,6 +8,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
   alias Grimoire.Catalog
   alias Grimoire.Catalog.CardPresentation
   alias Grimoire.Catalog.Print
+  alias Grimoire.Localization
 
   @impl true
   def render(assigns) do
@@ -104,7 +105,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
                     </p>
                   </div>
                 </div>
-                <p>{format_release_date(@featured_print.released_at)}</p>
+                <p>{format_release_date(@featured_print.released_at, @locale)}</p>
               </div>
             </div>
           </section>
@@ -216,9 +217,9 @@ defmodule GrimoireWeb.CatalogLive.Show do
                 </div>
 
                 <div
-                  :if={@action_print && price_rows(@action_print) != []}
+                  :if={@action_print && price_rows(@action_print, @locale) != []}
                   id="oracle-prices-panel"
-                  class="space-y-3"
+                  class="space-y-3 border-t border-base-300 pt-4"
                 >
                   <h3 class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
                     Market prices
@@ -226,7 +227,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
                   <div class="space-y-2 rounded-lg border border-base-300 bg-base-200/40 p-3">
                     <div
-                      :for={row <- price_rows(@action_print)}
+                      :for={row <- price_rows(@action_print, @locale)}
                       class="flex items-center justify-between gap-4 text-sm"
                     >
                       <span class="font-medium text-base-content/76">{row.label}</span>
@@ -256,7 +257,8 @@ defmodule GrimoireWeb.CatalogLive.Show do
                       @oracle_card,
                       @selected_print,
                       @featured_print,
-                      @grouped_prints
+                      @grouped_prints,
+                      @locale
                     )}
                   </span>
                 </div>
@@ -733,10 +735,10 @@ defmodule GrimoireWeb.CatalogLive.Show do
   defp color_identity_symbols(record), do: CardPresentation.color_identity_symbols(record)
   defp legality_rows(record), do: CardPresentation.legality_rows(record)
 
-  defp price_rows(%Print{} = print),
-    do: print |> CardPresentation.market_prices() |> build_price_rows()
+  defp price_rows(%Print{} = print, locale),
+    do: print |> CardPresentation.market_prices() |> build_price_rows(locale)
 
-  defp price_rows(_record), do: []
+  defp price_rows(_record, _locale), do: []
 
   defp oracle_text_lines(record, face_index),
     do: CardPresentation.oracle_text_lines(record, face_index)
@@ -790,8 +792,10 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
   defp normalize_query_list(_value, _transform), do: []
 
-  defp format_release_date(nil), do: "—"
-  defp format_release_date(%Date{} = released_at), do: Calendar.strftime(released_at, "%Y-%m-%d")
+  defp format_release_date(nil, _locale), do: "—"
+
+  defp format_release_date(%Date{} = released_at, locale),
+    do: Localization.format_date(released_at, locale)
 
   defp active_flavor_name(nil, _record, _face_index), do: nil
 
@@ -809,7 +813,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
   defp set_print_counts(grouped_prints) do
     grouped_prints.print_families
-    |> Enum.flat_map(& &1.prints)
+    |> Enum.flat_map(fn family -> [family.base_print | family.variations] end)
     |> Kernel.++(grouped_prints.special_prints)
     |> Enum.frequencies_by(& &1.set_code)
   end
@@ -823,7 +827,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
   defp released_gameplay_card?(_oracle_card, grouped_prints) do
     grouped_prints.print_families
-    |> Enum.flat_map(& &1.prints)
+    |> Enum.flat_map(fn family -> [family.base_print | family.variations] end)
     |> Enum.any?(&CardPresentation.released?/1)
   end
 
@@ -838,12 +842,13 @@ defmodule GrimoireWeb.CatalogLive.Show do
          _oracle_card,
          %Print{} = selected_print,
          _featured_print,
-         _grouped_prints
+         _grouped_prints,
+         locale
        ) do
     if CardPresentation.released?(selected_print) do
-      "Released • #{format_release_date(CardPresentation.release_date(selected_print))}"
+      "Released • #{format_release_date(CardPresentation.release_date(selected_print), locale)}"
     else
-      "Preview • #{format_release_date(CardPresentation.release_date(selected_print))}"
+      "Preview • #{format_release_date(CardPresentation.release_date(selected_print), locale)}"
     end
   end
 
@@ -852,18 +857,19 @@ defmodule GrimoireWeb.CatalogLive.Show do
          _oracle_card,
          _selected_print,
          featured_print,
-         grouped_prints
+         grouped_prints,
+         locale
        ) do
     cond do
       released_gameplay_card?(nil, grouped_prints) and is_struct(featured_print, Print) and
           CardPresentation.released?(featured_print) ->
-        "Released • #{format_release_date(CardPresentation.release_date(featured_print))}"
+        "Released • #{format_release_date(CardPresentation.release_date(featured_print), locale)}"
 
       released_gameplay_card?(nil, grouped_prints) ->
         "Released card • preview print"
 
       is_struct(featured_print, Print) ->
-        "Preview • #{format_release_date(CardPresentation.release_date(featured_print))}"
+        "Preview • #{format_release_date(CardPresentation.release_date(featured_print), locale)}"
 
       true ->
         "Release pending"
@@ -923,25 +929,59 @@ defmodule GrimoireWeb.CatalogLive.Show do
     query_state.sets != [] or query_state.rarities != []
   end
 
-  defp build_price_rows(prices) do
-    [
-      {"USD", prices.usd},
-      {"USD foil", prices.usd_foil},
-      {"USD etched", prices.usd_etched},
-      {"EUR", prices.eur},
-      {"EUR foil", prices.eur_foil},
-      {"TIX", prices.tix}
-    ]
-    |> Enum.reject(fn {_label, value} -> is_nil(value) end)
+  defp build_price_rows(prices, locale) do
+    prices
+    |> price_groups()
+    |> pick_price_group(locale)
     |> Enum.map(fn {label, value} ->
-      %{label: label, value: format_price_value(label, value)}
+      %{label: label, value: format_price_value(label, value, locale)}
     end)
   end
 
-  defp format_price_value("TIX", value), do: Decimal.to_string(value, :normal)
+  defp price_groups(prices) do
+    [
+      {"USD",
+       [
+         {"USD", prices.usd},
+         {"USD foil", prices.usd_foil},
+         {"USD etched", prices.usd_etched}
+       ]},
+      {"EUR",
+       [
+         {"EUR", prices.eur},
+         {"EUR foil", prices.eur_foil}
+       ]}
+    ]
+    |> Enum.map(fn {currency, rows} ->
+      {currency, Enum.reject(rows, fn {_label, value} -> is_nil(value) end)}
+    end)
+    |> Enum.reject(fn {_currency, rows} -> rows == [] end)
+  end
 
-  defp format_price_value(label, value) when label in ["USD", "USD foil", "USD etched"],
-    do: "$" <> Decimal.to_string(value, :normal)
+  defp pick_price_group(price_groups, locale) do
+    available_currencies = Enum.map(price_groups, &elem(&1, 0))
 
-  defp format_price_value(_label, value), do: "€" <> Decimal.to_string(value, :normal)
+    case Localization.preferred_currency(locale, available_currencies) do
+      nil ->
+        price_groups
+        |> List.first()
+        |> case do
+          nil -> []
+          {_currency, rows} -> rows
+        end
+
+      currency ->
+        price_groups
+        |> Enum.find_value([], fn
+          {^currency, rows} -> rows
+          _other -> nil
+        end)
+    end
+  end
+
+  defp format_price_value(label, value, locale) when label in ["USD", "USD foil", "USD etched"],
+    do: Localization.format_currency(value, :usd, locale)
+
+  defp format_price_value(_label, value, locale),
+    do: Localization.format_currency(value, :eur, locale)
 end

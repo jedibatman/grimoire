@@ -10,6 +10,7 @@ defmodule GrimoireWeb.UserAuth do
 
   alias Grimoire.Accounts
   alias Grimoire.Accounts.Scope
+  alias Grimoire.Localization
 
   # Make the remember me cookie valid for 14 days. This should match
   # the session validity setting in UserToken.
@@ -42,11 +43,23 @@ defmodule GrimoireWeb.UserAuth do
   def log_in_user(conn, user, params \\ %{}) do
     {authorize_return_to, conn} = pop_authorize_return_to(conn)
     user_return_to = get_session(conn, :user_return_to)
-    user = Accounts.mark_user_authenticated(user)
+
+    locale =
+      Localization.resolve_locale(
+        user.preferred_locale,
+        get_session(conn, :preferred_locale),
+        request_accept_language(conn)
+      )
+
+    user =
+      user
+      |> Accounts.maybe_seed_user_locale(locale)
+      |> Accounts.mark_user_authenticated()
+
     redirect_to = authorize_return_to || user_return_to || signed_in_path(conn)
 
     conn
-    |> create_or_extend_session(user, params)
+    |> create_or_extend_session(user, params, locale)
     |> delete_session(@authorize_return_to_session_key)
     |> delete_session(:user_return_to)
     |> redirect(to: redirect_to)
@@ -66,7 +79,11 @@ defmodule GrimoireWeb.UserAuth do
     end
 
     redirect_to = Keyword.get(opts, :redirect_to, ~p"/users/log-in")
-    preserve_session_keys = Keyword.get(opts, :preserve_session_keys, [])
+
+    preserve_session_keys =
+      opts
+      |> Keyword.get(:preserve_session_keys, [])
+      |> Kernel.++([:preferred_locale])
 
     conn
     |> renew_session(nil, preserve_session_keys)
@@ -126,7 +143,16 @@ defmodule GrimoireWeb.UserAuth do
     token_age = DateTime.diff(DateTime.utc_now(:second), token_inserted_at, :day)
 
     if token_age >= @session_reissue_age_in_days do
-      create_or_extend_session(conn, user, %{})
+      create_or_extend_session(
+        conn,
+        user,
+        %{},
+        Localization.resolve_locale(
+          user.preferred_locale,
+          get_session(conn, :preferred_locale),
+          nil
+        )
+      )
     else
       conn
     end
@@ -140,20 +166,15 @@ defmodule GrimoireWeb.UserAuth do
   # When the session is created, rather than extended, the renew_session
   # function will clear the session to avoid fixation attacks. See the
   # renew_session function to customize this behaviour.
-  defp create_or_extend_session(conn, user, params) do
+  defp create_or_extend_session(conn, user, params, locale) do
     token = Accounts.generate_user_session_token(user)
     remember_me = get_session(conn, :user_remember_me)
 
     conn
-    |> renew_session(user)
+    |> renew_session(user, [:preferred_locale])
+    |> put_session(:preferred_locale, locale)
     |> put_token_in_session(token)
     |> maybe_write_remember_me_cookie(token, params, remember_me)
-  end
-
-  # Do not renew session if the user is already logged in
-  # to prevent CSRF errors or data being lost in tabs that are still open
-  defp renew_session(conn, user) do
-    renew_session(conn, user, [])
   end
 
   defp renew_session(conn, user, []) do
@@ -184,19 +205,23 @@ defmodule GrimoireWeb.UserAuth do
   #       |> put_session(:preferred_locale, preferred_locale)
   #     end
   #
-  defp renew_session(conn, _user, preserve_session_keys) do
-    delete_csrf_token()
+  defp renew_session(conn, user, preserve_session_keys) do
+    if same_user?(conn, user) do
+      conn
+    else
+      delete_csrf_token()
 
-    preserved_session_values =
-      preserve_session_keys
-      |> Enum.uniq()
-      |> Enum.map(fn key -> {key, get_session(conn, key)} end)
-      |> Enum.reject(fn {_key, value} -> is_nil(value) end)
+      preserved_session_values =
+        preserve_session_keys
+        |> Enum.uniq()
+        |> Enum.map(fn key -> {key, get_session(conn, key)} end)
+        |> Enum.reject(fn {_key, value} -> is_nil(value) end)
 
-    conn
-    |> configure_session(renew: true)
-    |> clear_session()
-    |> restore_session_values(preserved_session_values)
+      conn
+      |> configure_session(renew: true)
+      |> clear_session()
+      |> restore_session_values(preserved_session_values)
+    end
   end
 
   defp maybe_write_remember_me_cookie(conn, token, %{"remember_me" => "true"}, _),
@@ -297,14 +322,32 @@ defmodule GrimoireWeb.UserAuth do
   end
 
   defp mount_current_scope(socket, session) do
-    Phoenix.Component.assign_new(socket, :current_scope, fn ->
-      {user, _} =
-        if user_token = session["user_token"] do
-          Accounts.get_user_by_session_token(user_token)
-        end || {nil, nil}
+    socket =
+      Phoenix.Component.assign_new(socket, :current_scope, fn ->
+        {user, _} =
+          if user_token = session["user_token"] do
+            Accounts.get_user_by_session_token(user_token)
+          end || {nil, nil}
 
-      Scope.for_user(user)
-    end)
+        Scope.for_user(user)
+      end)
+
+    locale =
+      Localization.resolve_locale(
+        get_in(socket.assigns, [:current_scope, Access.key(:user), Access.key(:preferred_locale)]),
+        session["preferred_locale"],
+        nil
+      )
+
+    socket
+    |> Phoenix.Component.assign(:current_locale, locale)
+    |> Phoenix.Component.assign(:locale, locale)
+  end
+
+  defp request_accept_language(conn) do
+    conn
+    |> get_req_header("accept-language")
+    |> List.first()
   end
 
   @doc "Returns the path to redirect to after log in."

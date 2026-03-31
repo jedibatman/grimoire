@@ -7,6 +7,7 @@ defmodule Grimoire.Accounts do
   alias Grimoire.Repo
 
   alias Grimoire.Accounts.{ExternalIdentity, Scope, User, UserNotifier, UserToken}
+  alias Grimoire.Localization
 
   ## Database getters
 
@@ -170,6 +171,38 @@ defmodule Grimoire.Accounts do
   """
   def change_user_email(user, attrs \\ %{}, opts \\ []) do
     User.email_changeset(user, attrs, opts)
+  end
+
+  @doc """
+  Returns an `%Ecto.Changeset{}` for changing the user's preferred locale.
+  """
+  def change_user_locale(user, attrs \\ %{}) do
+    User.locale_changeset(user, attrs)
+  end
+
+  @doc """
+  Updates the user's preferred locale.
+  """
+  def update_user_locale(user, attrs) do
+    user
+    |> User.locale_changeset(attrs)
+    |> Repo.update()
+  end
+
+  @doc """
+  Seeds a user's preferred locale from the browser/request locale when blank.
+  """
+  def maybe_seed_user_locale(%User{preferred_locale: preferred_locale} = user, locale) do
+    case {Localization.normalize_locale(preferred_locale), Localization.normalize_locale(locale)} do
+      {nil, seeded_locale} when is_binary(seeded_locale) ->
+        case update_user_locale(user, %{preferred_locale: seeded_locale}) do
+          {:ok, user} -> user
+          {:error, _changeset} -> user
+        end
+
+      _ ->
+        user
+    end
   end
 
   @doc """

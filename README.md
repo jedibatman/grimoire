@@ -43,6 +43,11 @@ Canonical auth-related records:
 - `ExternalIdentity`
 - Boruta OIDC client records
 
+User locale preferences are persisted on `users.preferred_locale`. Grimoire
+currently supports `en-US` and `en-GB` for display formatting, seeds that
+preference from the browser locale on first sign-in, and lets the user override
+it in account settings.
+
 Initial scopes:
 
 - `openid`
@@ -191,6 +196,8 @@ Collection responses are grouped-summary based:
 - `/api/v1/cards` and `/api/v1/cards/:id` return grouped summaries over identical copies
 - `quantity` remains present as a compatibility alias for `copy_count`
 - collection payloads include finish, condition-aware pricing, and valuation status
+- additive localized display fields are included alongside raw machine-readable
+  date and price fields
 
 Current OIDC/OAuth surface:
 
@@ -226,12 +233,23 @@ The Oracle-card detail page stays card-centric instead of surfacing internal ide
 - art and memorabilia-style special prints stay collapsed by default
 - released cards show a 13-format legality table, while preview-only cards show release-state messaging instead of a misleading legality matrix
 - print detail also shows normalized market prices by available finish and currency when Scryfall price data is present
+- user-facing market-price displays intentionally omit `TIX` and show only the
+  locale-selected source currency with fallback when that currency is absent
 
 Authenticated MTG browser routes now live under the signed-in LiveView session:
 
 - `/catalog/mtg/cards`
 - `/catalog/mtg/cards/:id`
 - `/catalog/mtg/prints/:id`
+
+Localization is currently formatting-focused rather than translation-focused:
+
+- browser, API display fields, and account email rendering resolve locale in
+  this order: saved user preference, `Accept-Language`, then `en-US`
+- dates render in locale-aware English formats
+- market prices use one locale-selected source currency without exchange-rate
+  conversion (`USD` for `en-US`, `EUR` for `en-GB`, each with fallback)
+- raw API fields stay unchanged; localized display fields are additive
 
 ## Running locally
 

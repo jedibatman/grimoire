@@ -203,7 +203,7 @@ defmodule Grimoire.Catalog.CardPresentation do
   Returns normalized market prices extracted from the print record.
   """
   def market_prices(%{price_usd: _} = record) do
-    %{
+    prices = %{
       usd: record.price_usd,
       usd_foil: record.price_usd_foil,
       usd_etched: record.price_usd_etched,
@@ -211,6 +211,12 @@ defmodule Grimoire.Catalog.CardPresentation do
       eur_foil: record.price_eur_foil,
       tix: record.price_tix
     }
+
+    if Enum.any?(Map.values(prices), &(!is_nil(&1))) do
+      prices
+    else
+      market_prices(payload(record))
+    end
   end
 
   def market_prices(record_or_payload) do
@@ -232,15 +238,24 @@ defmodule Grimoire.Catalog.CardPresentation do
   @doc """
   Returns the available physical finishes for the print record.
   """
-  def available_finishes(%{
-        is_nonfoil_available: nonfoil?,
-        is_foil_available: foil?,
-        is_etched_available: etched?
-      }) do
-    []
-    |> maybe_append_finish(nonfoil?, "nonfoil")
-    |> maybe_append_finish(foil?, "foil")
-    |> maybe_append_finish(etched?, "etched")
+  def available_finishes(
+        %{
+          is_nonfoil_available: nonfoil?,
+          is_foil_available: foil?,
+          is_etched_available: etched?
+        } = record
+      ) do
+    finishes =
+      []
+      |> maybe_append_finish(nonfoil?, "nonfoil")
+      |> maybe_append_finish(foil?, "foil")
+      |> maybe_append_finish(etched?, "etched")
+
+    if finishes == [] do
+      available_finishes(payload(record))
+    else
+      finishes
+    end
   end
 
   def available_finishes(record_or_payload) do

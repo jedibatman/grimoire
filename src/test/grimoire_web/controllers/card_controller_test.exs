@@ -100,6 +100,8 @@ defmodule GrimoireWeb.CardControllerTest do
                "notes" => "some notes",
                "quantity" => 42,
                "set_code" => "M11",
+               "unit_price_usd_display" => "$1.23",
+               "estimated_value_usd_display" => "$51.66",
                "valuation_status" => "priced"
              } = json_response(conn, 200)["data"]
     end
@@ -136,6 +138,35 @@ defmodule GrimoireWeb.CardControllerTest do
     test "renders errors when data is invalid", %{conn: conn, card: card} do
       conn = patch(conn, ~p"/api/v1/cards/#{card.id}", card: @invalid_attrs)
       assert json_response(conn, 422)["errors"] != %{}
+    end
+  end
+
+  describe "localized displays" do
+    test "uses the saved user locale over Accept-Language headers", %{} do
+      user = user_fixture(%{preferred_locale: "en-GB"})
+      token = access_token_fixture(user)
+      catalog_print = catalog_print_fixture(%{name: "Lightning Bolt"})
+
+      conn =
+        build_conn()
+        |> put_req_header("accept", "application/json")
+        |> put_req_header("authorization", "Bearer #{token.value}")
+        |> put_req_header("accept-language", "en-US,en;q=0.9")
+
+      conn =
+        post(conn, ~p"/api/v1/cards",
+          card: %{
+            catalog_print_id: catalog_print.id,
+            quantity: 1,
+            finish: "nonfoil",
+            condition: "near_mint"
+          }
+        )
+
+      assert %{
+               "unit_price_usd_display" => "US$1.23",
+               "estimated_value_usd_display" => "US$1.23"
+             } = json_response(conn, 201)["data"]
     end
   end
 

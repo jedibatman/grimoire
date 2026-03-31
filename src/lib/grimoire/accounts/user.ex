@@ -12,12 +12,14 @@ defmodule Grimoire.Accounts.User do
 
   alias Grimoire.Accounts.ExternalIdentity
   alias Grimoire.Collection.Card
+  alias Grimoire.Localization
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
   schema "users" do
     field :email, :string
     field :is_admin, :boolean, default: false
+    field :preferred_locale, :string
     field :password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
     field :confirmed_at, :utc_datetime
@@ -72,6 +74,16 @@ defmodule Grimoire.Accounts.User do
     else
       changeset
     end
+  end
+
+  @doc """
+  A user changeset for changing locale preferences.
+  """
+  def locale_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:preferred_locale])
+    |> validate_required([:preferred_locale])
+    |> validate_inclusion(:preferred_locale, Localization.supported_locales())
   end
 
   @doc """

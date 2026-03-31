@@ -4,6 +4,7 @@ defmodule GrimoireWeb.UserLive.Settings do
   on_mount {GrimoireWeb.UserAuth, :require_sudo_mode}
 
   alias Grimoire.Accounts
+  alias Grimoire.Localization
   alias Grimoire.OIDC
 
   @impl true
@@ -46,6 +47,30 @@ defmodule GrimoireWeb.UserLive.Settings do
 
         <section class="space-y-4 rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
           <div>
+            <h2 class="text-lg font-semibold">Display locale</h2>
+            <p class="text-sm text-base-content/70">
+              Dates and source currency displays follow this locale across the browser, API, and account emails.
+            </p>
+          </div>
+
+          <.form
+            for={@locale_form}
+            id="locale_form"
+            phx-submit="update_locale"
+            phx-change="validate_locale"
+          >
+            <.input
+              field={@locale_form[:preferred_locale]}
+              type="select"
+              label="Locale"
+              options={locale_options()}
+            />
+            <.button variant="primary" phx-disable-with="Saving...">Save locale</.button>
+          </.form>
+        </section>
+
+        <section class="space-y-4 rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
+          <div>
             <h2 class="text-lg font-semibold">Linked identities</h2>
             <p class="text-sm text-base-content/70">
               Link external OpenID Connect providers to sign in with the same internal account.
@@ -67,7 +92,7 @@ defmodule GrimoireWeb.UserLive.Settings do
               <p class="font-medium">{provider_label(@providers, identity.provider)}</p>
               <p class="text-sm text-base-content/70">{identity.email || identity.subject}</p>
               <p class="text-xs text-base-content/50">
-                Last used {format_last_used_at(identity.last_used_at)}
+                Last used {format_last_used_at(identity.last_used_at, @current_locale)}
               </p>
             </div>
 
@@ -126,10 +151,16 @@ defmodule GrimoireWeb.UserLive.Settings do
     user = socket.assigns.current_scope.user
     email_changeset = Accounts.change_user_email(user, %{}, validate_unique: false)
 
+    locale_changeset =
+      Accounts.change_user_locale(user, %{
+        preferred_locale: locale_value(user, socket.assigns.current_locale)
+      })
+
     socket =
       socket
       |> assign(:current_email, user.email)
       |> assign(:email_form, to_form(email_changeset))
+      |> assign(:locale_form, to_form(locale_changeset))
       |> assign(:providers, OIDC.providers())
       |> assign(
         :linked_identities,
@@ -173,6 +204,37 @@ defmodule GrimoireWeb.UserLive.Settings do
     end
   end
 
+  def handle_event("update_locale", %{"user" => user_params}, socket) do
+    case Accounts.update_user_locale(socket.assigns.current_scope.user, user_params) do
+      {:ok, user} ->
+        locale = user.preferred_locale || Localization.default_locale()
+
+        {:noreply,
+         socket
+         |> assign(:current_scope, %{socket.assigns.current_scope | user: user})
+         |> assign(:current_locale, locale)
+         |> assign(:locale, locale)
+         |> assign(
+           :locale_form,
+           to_form(Accounts.change_user_locale(user, %{preferred_locale: locale}))
+         )
+         |> put_flash(:info, "Locale updated successfully.")}
+
+      {:error, changeset} ->
+        {:noreply, assign(socket, :locale_form, to_form(changeset, action: :insert))}
+    end
+  end
+
+  def handle_event("validate_locale", %{"user" => user_params}, socket) do
+    locale_form =
+      socket.assigns.current_scope.user
+      |> Accounts.change_user_locale(user_params)
+      |> Map.put(:action, :validate)
+      |> to_form()
+
+    {:noreply, assign(socket, :locale_form, locale_form)}
+  end
+
   defp provider_label(providers, provider_slug) do
     case Enum.find(providers, &(&1.slug == provider_slug)) do
       nil -> provider_slug
@@ -185,9 +247,22 @@ defmodule GrimoireWeb.UserLive.Settings do
     Enum.reject(providers, &MapSet.member?(linked_slugs, &1.slug))
   end
 
-  defp format_last_used_at(%DateTime{} = datetime) do
-    Calendar.strftime(datetime, "%Y-%m-%d %H:%M UTC")
+  defp format_last_used_at(%DateTime{} = datetime, locale),
+    do: Localization.format_datetime(datetime, locale)
+
+  defp format_last_used_at(_datetime, _locale), do: "recently"
+
+  defp locale_options do
+    [
+      {"English (United States)", "en-US"},
+      {"English (United Kingdom)", "en-GB"}
+    ]
   end
 
-  defp format_last_used_at(_datetime), do: "recently"
+  defp locale_value(%{preferred_locale: preferred_locale}, _current_locale)
+       when is_binary(preferred_locale),
+       do: preferred_locale
+
+  defp locale_value(_user, current_locale) when is_binary(current_locale), do: current_locale
+  defp locale_value(_user, _current_locale), do: Localization.default_locale()
 end

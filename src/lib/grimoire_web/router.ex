@@ -3,7 +3,7 @@ defmodule GrimoireWeb.Router do
 
   import GrimoireWeb.UserAuth
 
-  alias GrimoireWeb.Plugs.{AssignBorutaUser, FetchApiActor}
+  alias GrimoireWeb.Plugs.{AssignBorutaUser, AssignCurrentLocale, FetchApiActor}
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -13,6 +13,7 @@ defmodule GrimoireWeb.Router do
     plug :protect_from_forgery
     plug :put_secure_browser_headers
     plug :fetch_current_scope_for_user
+    plug AssignCurrentLocale
   end
 
   pipeline :api do
@@ -22,6 +23,7 @@ defmodule GrimoireWeb.Router do
 
   pipeline :api_access_token do
     plug FetchApiActor
+    plug AssignCurrentLocale
   end
 
   pipeline :boruta_browser do

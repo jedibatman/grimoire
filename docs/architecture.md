@@ -75,6 +75,8 @@ Grimoire acts in two identity roles:
 
 - `users` stores the canonical account record.
 - `users.is_admin` provides the minimal internal admin capability for privileged catalog operations.
+- `users.preferred_locale` stores the persisted display locale used for browser,
+  API display-field, and account-email formatting (`en-US` or `en-GB`).
 - `external_identities` stores issuer/subject links and the claims needed for auditing and account recovery.
 - `catalog_imports` stores Scryfall bulk import state for the local MTG catalog.
 - `catalog_sets` stores Scryfall set metadata, parent relationships, and icon URIs for local Standard-family resolution.
@@ -140,6 +142,15 @@ presentation.
   - condition multipliers are applied locally in app config
   - entries with `finish = unknown` or missing finish-specific prices stay
     unvalued instead of guessed
+- Display formatting is locale-aware while raw values remain stable:
+  - locale resolves from saved user preference first, then
+    `Accept-Language`, then `en-US`
+  - browser and API display fields localize dates plus market-price
+    presentation
+  - market-price display shows one locale-selected source currency with
+    fallback (`USD` for `en-US`, `EUR` for `en-GB`)
+  - `TIX` stays available in raw catalog payloads but is hidden from
+    user-facing display surfaces
 
 This keeps Grimoire aligned with Scryfall's usage guidance: explicit identification headers, low request volume, and a strong preference for bulk data over redundant search traffic.
 
@@ -183,6 +194,9 @@ There are still no organizations or broader role systems. `is_admin` is the only
 - REST endpoints are versioned under `/api/v1`.
 - The OpenAPI contract is generated from the Phoenix app and checked in CI.
 - Public docs should explain the request/response shape and the auth scheme together.
+- User-facing API payloads keep raw machine-readable dates and prices, then add
+  localized display fields alongside them instead of replacing the underlying
+  values.
 
 Current envelope conventions:
 

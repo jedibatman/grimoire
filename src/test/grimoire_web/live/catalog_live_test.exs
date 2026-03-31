@@ -1,6 +1,7 @@
 defmodule GrimoireWeb.CatalogLiveTest do
   use GrimoireWeb.ConnCase
 
+  import Grimoire.AccountsFixtures
   import Phoenix.LiveViewTest
 
   import Grimoire.CatalogFixtures
@@ -293,6 +294,63 @@ defmodule GrimoireWeb.CatalogLiveTest do
       live(conn, ~p"/catalog/mtg/prints/30000000-0000-0000-0000-000000000461")
 
     assert html =~ "Printed as Marauding Mutagen"
+  end
+
+  test "print detail localizes release dates and shows only the locale-selected market currency",
+       %{
+         conn: conn
+       } do
+    user = user_fixture(%{preferred_locale: "en-GB"})
+
+    import = catalog_import_fixture(%{set_count: 1})
+
+    oracle_card =
+      catalog_oracle_card_fixture(%{
+        catalog_import: import,
+        id: "50000000-0000-0000-0000-000000000501",
+        name: "Lightning Bolt",
+        featured_print_id: "50000000-0000-0000-0000-000000000511"
+      })
+
+    catalog_set =
+      catalog_set_fixture(%{
+        catalog_import: import,
+        code: "M11",
+        name: "Magic 2011",
+        set_type: "core",
+        released_at: ~D[2010-07-16]
+      })
+
+    catalog_print_fixture(%{
+      catalog_import: import,
+      catalog_set: catalog_set,
+      oracle_card: oracle_card,
+      id: "50000000-0000-0000-0000-000000000511",
+      set_code: "M11",
+      set_name: "Magic 2011",
+      collector_number: "146",
+      released_at: ~D[2010-07-16],
+      prices: %{
+        "usd" => "1.23",
+        "usd_foil" => "2.34",
+        "usd_etched" => nil,
+        "eur" => "1.10",
+        "eur_foil" => "2.05",
+        "tix" => "0.12"
+      }
+    })
+
+    {:ok, _live, html} =
+      conn
+      |> log_in_user(user)
+      |> live(~p"/catalog/mtg/prints/50000000-0000-0000-0000-000000000511")
+
+    assert html =~ "16 Jul 2010"
+    assert html =~ "€1.10"
+    assert html =~ "Market prices"
+    assert html =~ "border-t border-base-300"
+    refute html =~ "US$1.23"
+    refute html =~ "TIX"
   end
 
   test "detail pages group local print variations under a base print and note the variant detail",

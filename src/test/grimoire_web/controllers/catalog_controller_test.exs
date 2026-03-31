@@ -67,6 +67,7 @@ defmodule GrimoireWeb.CatalogControllerTest do
 
       assert first["is_released"] == true
       assert first["release_status"] == "released"
+      assert first["released_at_display"] == "Jul 16, 2010"
     end
 
     test "supports browse mode for an empty query", %{conn: conn} do
@@ -421,9 +422,69 @@ defmodule GrimoireWeb.CatalogControllerTest do
                    "eur_foil" => "2.05",
                    "tix" => "0.12"
                  },
+                 "prices_display" => %{
+                   "usd" => "$1.23",
+                   "usd_foil" => "$2.34"
+                 },
                  "purchase_links" => %{}
                }
              } = json_response(conn, 200)
+    end
+
+    test "formats display fields using the saved locale", %{} do
+      user = user_fixture(%{preferred_locale: "en-GB"})
+      token = access_token_fixture(user, ["catalog:read"])
+
+      import = catalog_import_fixture(%{set_count: 1})
+
+      oracle_card =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          id: "40000000-0000-0000-0000-000000000201",
+          name: "Lightning Bolt",
+          featured_print_id: "40000000-0000-0000-0000-000000000202"
+        })
+
+      catalog_set =
+        catalog_set_fixture(%{
+          catalog_import: import,
+          code: "M11",
+          name: "Magic 2011",
+          set_type: "core",
+          released_at: ~D[2010-07-16]
+        })
+
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: catalog_set,
+        oracle_card: oracle_card,
+        id: "40000000-0000-0000-0000-000000000202",
+        set_code: "M11",
+        set_name: "Magic 2011",
+        collector_number: "146",
+        released_at: ~D[2010-07-16],
+        prices: %{
+          "usd" => "1.23",
+          "usd_foil" => "2.34",
+          "usd_etched" => nil,
+          "eur" => "1.10",
+          "eur_foil" => "2.05",
+          "tix" => "0.12"
+        }
+      })
+
+      conn =
+        build_conn()
+        |> put_req_header("accept", "application/json")
+        |> put_req_header("authorization", "Bearer #{token.value}")
+        |> put_req_header("accept-language", "en-US,en;q=0.9")
+
+      conn = get(conn, ~p"/api/v1/catalog/mtg/prints/40000000-0000-0000-0000-000000000202")
+
+      assert %{
+               "released_at_display" => "16 Jul 2010",
+               "prices_display" => %{"eur" => "€1.10", "eur_foil" => "€2.05"}
+             } = json_response(conn, 200)["data"]
     end
   end
 end

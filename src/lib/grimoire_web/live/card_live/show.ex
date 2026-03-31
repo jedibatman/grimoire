@@ -2,6 +2,7 @@ defmodule GrimoireWeb.CardLive.Show do
   use GrimoireWeb, :live_view
 
   alias Grimoire.Collection
+  alias Grimoire.Localization
 
   @impl true
   def render(assigns) do
@@ -38,8 +39,8 @@ defmodule GrimoireWeb.CardLive.Show do
             <:card title="Copies">{@card.copy_count}</:card>
             <:card title="Finish">{format_enum(@card.finish)}</:card>
             <:card title="Condition">{format_enum(@card.condition)}</:card>
-            <:card title="Unit price">{format_usd(@card.unit_price_usd)}</:card>
-            <:card title="Estimated value">{format_value(@card)}</:card>
+            <:card title="Unit price">{format_usd(@card.unit_price_usd, @locale)}</:card>
+            <:card title="Estimated value">{format_value(@card, @locale)}</:card>
             <:card title="Notes">{@card.notes || "—"}</:card>
             <:card :if={@card.catalog_print_id} title="Catalog print ID">
               <code>{@card.catalog_print_id}</code>
@@ -82,13 +83,15 @@ defmodule GrimoireWeb.CardLive.Show do
   defp catalog_detail_id(%{catalog_print: %{oracle_card_id: oracle_card_id}}), do: oracle_card_id
   defp catalog_detail_id(_card), do: nil
 
-  defp format_usd(nil), do: "—"
-  defp format_usd(value), do: "$" <> Decimal.to_string(value, :normal)
+  defp format_usd(nil, _locale), do: "—"
+  defp format_usd(value, locale), do: Localization.format_currency(value, :usd, locale)
 
-  defp format_value(%{valuation_status: :missing_finish}), do: "Need finish"
-  defp format_value(%{valuation_status: :missing_price}), do: "Unavailable"
-  defp format_value(%{estimated_value_usd: nil}), do: "—"
-  defp format_value(%{estimated_value_usd: value}), do: "$" <> Decimal.to_string(value, :normal)
+  defp format_value(%{valuation_status: :missing_finish}, _locale), do: "Need finish"
+  defp format_value(%{valuation_status: :missing_price}, _locale), do: "Unavailable"
+  defp format_value(%{estimated_value_usd: nil}, _locale), do: "—"
+
+  defp format_value(%{estimated_value_usd: value}, locale),
+    do: Localization.format_currency(value, :usd, locale)
 
   defp refresh_card(%{assigns: %{current_scope: scope, card: %{id: id}}} = socket) do
     assign(socket, :card, Collection.get_card!(scope, id))

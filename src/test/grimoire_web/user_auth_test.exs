@@ -64,6 +64,19 @@ defmodule GrimoireWeb.UserAuthTest do
       assert redirected_to(conn) == "/hello"
     end
 
+    test "seeds the user's preferred locale from Accept-Language when blank", %{
+      conn: conn,
+      user: user
+    } do
+      conn =
+        conn
+        |> put_req_header("accept-language", "en-GB,en;q=0.9")
+        |> UserAuth.log_in_user(user)
+
+      assert get_session(conn, :preferred_locale) == "en-GB"
+      assert Accounts.get_user!(user.id).preferred_locale == "en-GB"
+    end
+
     test "prefers a stored authorize continuation over a generic return path", %{
       conn: conn,
       user: user
@@ -185,6 +198,18 @@ defmodule GrimoireWeb.UserAuthTest do
 
       assert %{"path" => "/openid/authorize?client_id=client"} =
                get_session(conn, :authorize_return_to)
+    end
+
+    test "preserves the preferred locale in session", %{conn: conn, user: user} do
+      user_token = Accounts.generate_user_session_token(user)
+
+      conn =
+        conn
+        |> put_session(:user_token, user_token)
+        |> put_session(:preferred_locale, "en-GB")
+        |> UserAuth.log_out_user()
+
+      assert get_session(conn, :preferred_locale) == "en-GB"
     end
   end
 

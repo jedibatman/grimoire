@@ -14,6 +14,7 @@ defmodule GrimoireWeb.UserLive.SettingsTest do
         |> live(~p"/users/settings")
 
       assert html =~ "Change Email"
+      assert html =~ "Display locale"
       assert html =~ "Linked identities"
       refute html =~ "Save Password"
     end
@@ -91,6 +92,36 @@ defmodule GrimoireWeb.UserLive.SettingsTest do
     end
   end
 
+  describe "update locale form" do
+    setup %{conn: conn} do
+      user = user_fixture()
+      %{conn: log_in_user(conn, user), user: user}
+    end
+
+    test "updates the user's preferred locale", %{conn: conn, user: user} do
+      {:ok, lv, _html} = live(conn, ~p"/users/settings")
+
+      result =
+        lv
+        |> form("#locale_form", %{"user" => %{"preferred_locale" => "en-GB"}})
+        |> render_submit()
+
+      assert result =~ "Locale updated successfully."
+      assert Accounts.get_user!(user.id).preferred_locale == "en-GB"
+    end
+
+    test "renders locale validation errors", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/users/settings")
+
+      result =
+        lv
+        |> element("#locale_form")
+        |> render_change(%{"user" => %{"preferred_locale" => "fr-FR"}})
+
+      assert result =~ "is invalid"
+    end
+  end
+
   describe "linked identities" do
     setup %{conn: conn} do
       user = user_fixture()
@@ -132,6 +163,19 @@ defmodule GrimoireWeb.UserLive.SettingsTest do
       html = render(lv)
       assert html =~ "Grimoire"
       assert html =~ "Unlink"
+    end
+
+    test "formats linked identity timestamps with the user's locale", %{conn: conn} do
+      user = user_fixture(%{preferred_locale: "en-GB"})
+      external_identity_fixture(Scope.for_user(user), %{provider: "grimoire"})
+
+      {:ok, lv, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/users/settings")
+
+      html = render(lv)
+      assert html =~ "24 Mar 2026 21:22 UTC"
     end
   end
 

@@ -56,7 +56,9 @@ defmodule GrimoireWeb.ApiSpecTest do
     assert Map.has_key?(card_schema, "copy_count")
     assert Map.has_key?(card_schema, "finish")
     assert Map.has_key?(card_schema, "unit_price_usd")
+    assert Map.has_key?(card_schema, "unit_price_usd_display")
     assert Map.has_key?(card_schema, "estimated_value_usd")
+    assert Map.has_key?(card_schema, "estimated_value_usd_display")
     assert Map.has_key?(card_schema, "valuation_status")
 
     oracle_summary = spec["components"]["schemas"]["CatalogOracleCardSummary"]["properties"]
@@ -65,6 +67,7 @@ defmodule GrimoireWeb.ApiSpecTest do
     assert Map.has_key?(oracle_summary, "oracle_text")
     assert Map.has_key?(oracle_summary, "keywords")
     assert Map.has_key?(oracle_summary, "thumbnail_uri")
+    assert Map.has_key?(oracle_summary, "released_at_display")
 
     print_summary = spec["components"]["schemas"]["CatalogPrintSummary"]["properties"]
     assert Map.has_key?(print_summary, "thumbnail_uri")
@@ -76,6 +79,8 @@ defmodule GrimoireWeb.ApiSpecTest do
     assert Map.has_key?(print_summary, "printed_text")
     assert Map.has_key?(print_summary, "flavor_text")
     assert Map.has_key?(print_summary, "prices")
+    assert Map.has_key?(print_summary, "prices_display")
+    assert Map.has_key?(print_summary, "released_at_display")
     assert Map.has_key?(print_summary, "available_finishes")
 
     print_list = spec["components"]["schemas"]["CatalogPrintList"]["properties"]

@@ -501,7 +501,9 @@ defmodule GrimoireWeb.ApiSpec do
         "condition" => %{"type" => "string", "enum" => @conditions},
         "notes" => %{"type" => ["string", "null"]},
         "unit_price_usd" => %{"type" => ["string", "null"]},
+        "unit_price_usd_display" => %{"type" => ["string", "null"]},
         "estimated_value_usd" => %{"type" => ["string", "null"]},
+        "estimated_value_usd_display" => %{"type" => ["string", "null"]},
         "valuation_status" => %{
           "type" => ["string", "null"],
           "enum" => ["priced", "missing_finish", "missing_price", nil]
@@ -559,6 +561,7 @@ defmodule GrimoireWeb.ApiSpec do
           "items" => %{"$ref" => "#/components/schemas/CatalogManaSymbol"}
         },
         "released_at" => %{"type" => ["string", "null"], "format" => "date"},
+        "released_at_display" => %{"type" => ["string", "null"]},
         "is_released" => %{"type" => "boolean"},
         "release_status" => %{"type" => "string", "enum" => ["released", "preview"]},
         "face_count" => %{"type" => "integer"},
@@ -610,6 +613,7 @@ defmodule GrimoireWeb.ApiSpec do
         "set_name" => %{"type" => "string"},
         "collector_number" => %{"type" => "string"},
         "released_at" => %{"type" => ["string", "null"], "format" => "date"},
+        "released_at_display" => %{"type" => ["string", "null"]},
         "set_type" => %{"type" => ["string", "null"]},
         "parent_set_code" => %{"type" => ["string", "null"]},
         "standard_release_root_code" => %{"type" => ["string", "null"]},
@@ -635,6 +639,16 @@ defmodule GrimoireWeb.ApiSpec do
             "eur" => %{"type" => ["string", "null"]},
             "eur_foil" => %{"type" => ["string", "null"]},
             "tix" => %{"type" => ["string", "null"]}
+          }
+        },
+        "prices_display" => %{
+          "type" => "object",
+          "properties" => %{
+            "usd" => %{"type" => ["string", "null"]},
+            "usd_foil" => %{"type" => ["string", "null"]},
+            "usd_etched" => %{"type" => ["string", "null"]},
+            "eur" => %{"type" => ["string", "null"]},
+            "eur_foil" => %{"type" => ["string", "null"]}
           }
         },
         "available_finishes" => %{
