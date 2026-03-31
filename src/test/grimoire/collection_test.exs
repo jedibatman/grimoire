@@ -1,6 +1,9 @@
 defmodule Grimoire.CollectionTest do
   use Grimoire.DataCase
 
+  import Ecto.Query
+
+  alias Decimal, as: D
   alias Grimoire.Collection
 
   describe "cards" do
@@ -21,6 +24,135 @@ defmodule Grimoire.CollectionTest do
       assert id == card.id
       assert [%CardSummary{id: other_id}] = Collection.list_cards(other_scope)
       assert other_id == other_card.id
+    end
+
+    test "list_cards/1 orders grouped summaries by name and print identity" do
+      scope = user_scope_fixture()
+
+      ancestral_vision_print =
+        catalog_print_fixture(%{
+          name: "Ancestral Vision",
+          set_code: "10E",
+          collector_number: "12"
+        })
+
+      other_print =
+        catalog_print_fixture(%{
+          name: "Wrath of God",
+          set_code: "M11",
+          collector_number: "39"
+        })
+
+      mtg_card_fixture(scope, %{
+        catalog_print: ancestral_vision_print,
+        finish: "nonfoil",
+        condition: "near_mint",
+        notes: "Alpha"
+      })
+
+      mtg_card_fixture(scope, %{
+        catalog_print: ancestral_vision_print,
+        finish: "nonfoil",
+        condition: "near_mint",
+        notes: "Zulu"
+      })
+
+      mtg_card_fixture(scope, %{
+        catalog_print: other_print,
+        finish: "foil",
+        condition: "mint",
+        notes: "Later"
+      })
+
+      Repo.update_all(
+        from(card in Card,
+          where:
+            card.user_id == ^scope.user.id and
+              card.catalog_print_id == ^ancestral_vision_print.id and
+              card.notes == "Alpha"
+        ),
+        set: [inserted_at: ~U[2026-01-01 00:00:00Z], updated_at: ~U[2026-01-01 00:00:00Z]]
+      )
+
+      Repo.update_all(
+        from(card in Card,
+          where:
+            card.user_id == ^scope.user.id and
+              card.catalog_print_id == ^ancestral_vision_print.id and
+              card.notes == "Zulu"
+        ),
+        set: [inserted_at: ~U[2026-02-01 00:00:00Z], updated_at: ~U[2026-02-01 00:00:00Z]]
+      )
+
+      Repo.update_all(
+        from(card in Card,
+          where:
+            card.user_id == ^scope.user.id and
+              card.catalog_print_id == ^other_print.id
+        ),
+        set: [inserted_at: ~U[2026-03-01 00:00:00Z], updated_at: ~U[2026-03-01 00:00:00Z]]
+      )
+
+      assert Enum.map(Collection.list_cards(scope), &group_identity/1) == [
+               {"Ancestral Vision", "10E", "12", :nonfoil, :near_mint, "Alpha"},
+               {"Ancestral Vision", "10E", "12", :nonfoil, :near_mint, "Zulu"},
+               {"Wrath of God", "M11", "39", :foil, :mint, "Later"}
+             ]
+    end
+
+    test "list_cards/2 sorts grouped summaries by highest estimated value first" do
+      scope = user_scope_fixture()
+
+      low_value_print =
+        catalog_print_fixture(%{
+          name: "Arcane Signet",
+          set_code: "CMM",
+          collector_number: "388",
+          prices: %{
+            "usd" => "1.00",
+            "usd_foil" => "2.00",
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          }
+        })
+
+      high_value_print =
+        catalog_print_fixture(%{
+          name: "Cyclonic Rift",
+          set_code: "RTR",
+          collector_number: "35",
+          prices: %{
+            "usd" => "8.00",
+            "usd_foil" => "12.00",
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          }
+        })
+
+      mtg_card_fixture(scope, %{
+        catalog_print: low_value_print,
+        quantity: 1,
+        finish: "nonfoil",
+        condition: "near_mint",
+        notes: "low"
+      })
+
+      mtg_card_fixture(scope, %{
+        catalog_print: high_value_print,
+        quantity: 3,
+        finish: "nonfoil",
+        condition: "near_mint",
+        notes: "high"
+      })
+
+      assert Enum.map(Collection.list_cards(scope, sort: :value_desc), & &1.name) == [
+               "Cyclonic Rift",
+               "Arcane Signet"
+             ]
     end
 
     test "get_card!/2 returns the card with given id" do
@@ -188,6 +320,90 @@ defmodule Grimoire.CollectionTest do
       assert "must reference a catalog print for Magic entries" in errors_on(changeset).catalog_print_id
     end
 
+    test "collection_stats/1 totals priced and unpriced groups" do
+      scope = user_scope_fixture()
+
+      priced_print =
+        catalog_print_fixture(%{
+          name: "Counterspell",
+          set_code: "ICE",
+          collector_number: "64",
+          prices: %{
+            "usd" => "2.50",
+            "usd_foil" => "4.00",
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          }
+        })
+
+      missing_finish_print =
+        catalog_print_fixture(%{
+          name: "Mystic Remora",
+          set_code: "VIS",
+          collector_number: "87"
+        })
+
+      missing_price_print =
+        catalog_print_fixture(%{
+          name: "Swords to Plowshares",
+          set_code: "2ED",
+          collector_number: "41",
+          prices: %{
+            "usd" => nil,
+            "usd_foil" => nil,
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          },
+          finishes: ["nonfoil"],
+          foil: false,
+          nonfoil: true
+        })
+
+      mtg_card_fixture(scope, %{
+        catalog_print: priced_print,
+        quantity: 2,
+        finish: "nonfoil",
+        condition: "near_mint",
+        notes: "priced"
+      })
+
+      mtg_card_fixture(scope, %{
+        catalog_print: missing_finish_print,
+        quantity: 3,
+        finish: "nonfoil",
+        condition: "near_mint",
+        notes: "needs finish"
+      })
+
+      mtg_card_fixture(scope, %{
+        catalog_print: missing_price_print,
+        quantity: 1,
+        finish: "nonfoil",
+        condition: "near_mint",
+        notes: "missing price"
+      })
+
+      from(card in Card,
+        where:
+          card.user_id == ^scope.user.id and
+            card.catalog_print_id == ^missing_finish_print.id
+      )
+      |> Repo.update_all(set: [finish: :unknown])
+
+      stats = Collection.collection_stats(scope)
+
+      assert D.eq?(stats.total_value_usd, D.new("5.00"))
+      assert stats.total_copies == 6
+      assert stats.unique_cards == 3
+      assert stats.priced_groups == 1
+      assert stats.missing_finish_groups == 1
+      assert stats.missing_price_groups == 1
+    end
+
     test "delete_card/2 deletes the card" do
       scope = user_scope_fixture()
       card = card_fixture(scope)
@@ -207,5 +423,16 @@ defmodule Grimoire.CollectionTest do
       card = card_fixture(scope)
       assert %Ecto.Changeset{} = Collection.change_card(scope, card)
     end
+  end
+
+  defp group_identity(summary) do
+    {
+      summary.name,
+      summary.set_code,
+      summary.collector_number,
+      summary.finish,
+      summary.condition,
+      summary.notes
+    }
   end
 end
