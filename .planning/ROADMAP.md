@@ -48,7 +48,7 @@ VAL-01, VAL-02, VAL-03, MOB-01, MOB-02, OBS-01]
 **Plans**: 3 plans
 
 Plans:
-- [ ] 01-01-PLAN.md — Tighten the core collection truth loop with grouped stats, name-first ordering, and a summary-plus-list collection home
+- [x] 01-01-PLAN.md — Tighten the core collection truth loop with grouped stats, name-first ordering, and a summary-plus-list collection home
 - [ ] 01-02-PLAN.md — Polish concept-first search, print confirmation, and restart-on-reselect add flows
 - [ ] 01-03-PLAN.md — Improve mobile collection maintenance with explicit add contexts and internal product signals
 
@@ -141,7 +141,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Collection Tracking MVP | 0/3 | Not started | - |
+| 1. Collection Tracking MVP | 1/3 | In Progress | 01-01 |
 | 2. Paid Analytics Layer | 0/2 | Not started | - |
 | 3. Mobile Capture Acceleration | 0/2 | Not started | - |
 | 4. Deck Builder and Deck Analytics | 0/2 | Not started | - |

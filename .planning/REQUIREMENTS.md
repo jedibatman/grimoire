@@ -12,10 +12,10 @@ Requirements for the initial market-fit and monetization-validation roadmap.
 
 - [ ] **COL-01**: User can add owned MTG cards to their collection from the
       catalog
-- [ ] **COL-02**: User can edit and remove owned cards after they are added
-- [ ] **COL-03**: User can track finish, condition, notes, and copy counts
+- [x] **COL-02**: User can edit and remove owned cards after they are added
+- [x] **COL-03**: User can track finish, condition, notes, and copy counts
       accurately
-- [ ] **COL-04**: User can browse their collection as grouped summaries of
+- [x] **COL-04**: User can browse their collection as grouped summaries of
       identical copies
 
 ### Catalog and Print Identity
@@ -29,9 +29,9 @@ Requirements for the initial market-fit and monetization-validation roadmap.
 
 - [ ] **VAL-01**: User can see current market pricing on MTG print detail where
       source data exists
-- [ ] **VAL-02**: User can see current estimated value for owned cards and the
+- [x] **VAL-02**: User can see current estimated value for owned cards and the
       collection total
-- [ ] **VAL-03**: User can understand when valuation is unavailable because a
+- [x] **VAL-03**: User can understand when valuation is unavailable because a
       finish or price is missing
 
 ### Mobile and Instrumentation
@@ -93,15 +93,15 @@ Deferred to later phases and research tracks.
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | COL-01 | Phase 1 | Pending |
-| COL-02 | Phase 1 | Pending |
-| COL-03 | Phase 1 | Pending |
-| COL-04 | Phase 1 | Pending |
+| COL-02 | Phase 1 | Complete |
+| COL-03 | Phase 1 | Complete |
+| COL-04 | Phase 1 | Complete |
 | CAT-01 | Phase 1 | Pending |
 | CAT-02 | Phase 1 | Pending |
 | CAT-03 | Phase 1 | Pending |
 | VAL-01 | Phase 1 | Pending |
-| VAL-02 | Phase 1 | Pending |
-| VAL-03 | Phase 1 | Pending |
+| VAL-02 | Phase 1 | Complete |
+| VAL-03 | Phase 1 | Complete |
 | MOB-01 | Phase 1 | Pending |
 | MOB-02 | Phase 1 | Pending |
 | OBS-01 | Phase 1 | Pending |
