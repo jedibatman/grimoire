@@ -190,6 +190,16 @@ defmodule Grimoire.Catalog.CardPresentation do
   end
 
   @doc """
+  Returns the print-specific flavor name when the payload provides it.
+  """
+  def flavor_name(record_or_payload) do
+    record_or_payload
+    |> payload()
+    |> Map.get("flavor_name")
+    |> normalize_optional_text()
+  end
+
+  @doc """
   Returns the mana value from the payload.
   """
   def mana_value(record_or_payload) do
@@ -238,6 +248,10 @@ defmodule Grimoire.Catalog.CardPresentation do
       }
     end)
   end
+
+  defp normalize_optional_text(nil), do: nil
+  defp normalize_optional_text(""), do: nil
+  defp normalize_optional_text(value), do: value
 
   @doc """
   Returns keyword mechanics from the payload.

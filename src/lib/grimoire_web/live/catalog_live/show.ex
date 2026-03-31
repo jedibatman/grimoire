@@ -26,15 +26,24 @@ defmodule GrimoireWeb.CatalogLive.Show do
         :selected_variation_root_id,
         variation_root_print_id(assigns.selected_print || assigns.featured_print)
       )
+      |> assign(:set_print_counts, set_print_counts(assigns.grouped_prints))
       |> assign(:action_print, assigns.selected_print || assigns.featured_print)
 
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <div class="mx-auto max-w-6xl space-y-6">
         <section class="space-y-4">
-          <div class="flex items-center justify-start">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <.button navigate={back_path(@query_state)} class="btn btn-ghost">
               <.icon name="hero-arrow-left" /> Back to search
+            </.button>
+
+            <.button
+              :if={@action_print}
+              navigate={collection_path(@action_print.id, @query_state)}
+              class="btn btn-primary"
+            >
+              {collection_action_label(@query_state)}
             </.button>
           </div>
 
@@ -47,26 +56,17 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
         <section
           id="oracle-top-layout"
-          class="max-w-[55.5rem] space-y-4 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)_13.5rem] lg:items-stretch lg:gap-4 lg:space-y-0"
+          class="max-w-[57rem] space-y-4 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)_15rem] lg:items-stretch lg:gap-4 lg:space-y-0"
         >
           <section
             id="oracle-featured-panel"
             class="rounded-lg border border-base-300 bg-base-100 p-4 shadow-sm lg:h-full"
           >
             <div class="flex h-full min-h-full flex-col">
-              <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center justify-start gap-3">
                 <p class="text-xs font-semibold uppercase tracking-[0.25em] text-base-content/45">
                   {featured_panel_label(@detail_mode, @query_state)}
                 </p>
-                <span
-                  :if={@featured_print}
-                  class={[
-                    "rounded-lg border px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em]",
-                    rarity_badge_classes(@featured_print.rarity)
-                  ]}
-                >
-                  {format_label(@featured_print.rarity)}
-                </span>
               </div>
 
               <button
@@ -131,15 +131,16 @@ defmodule GrimoireWeb.CatalogLive.Show do
                       />
                     </span>
                   </div>
-
-                  <div :if={@action_print} class="flex items-center justify-start">
-                    <.button
-                      navigate={collection_path(@action_print.id, @query_state)}
-                      class="btn btn-primary"
-                    >
-                      {collection_action_label(@query_state)}
-                    </.button>
-                  </div>
+                  <p
+                    :if={active_flavor_name(@action_print, @detail_record, @selected_face_index)}
+                    class="text-sm font-medium text-base-content/62"
+                  >
+                    Printed as {active_flavor_name(
+                      @action_print,
+                      @detail_record,
+                      @selected_face_index
+                    )}
+                  </p>
                 </div>
 
                 <div
@@ -253,26 +254,30 @@ defmodule GrimoireWeb.CatalogLive.Show do
           <section
             :if={released_gameplay_card?(@oracle_card, @grouped_prints)}
             id="oracle-legality-panel"
-            class="rounded-lg border border-base-300 bg-base-100 p-3.5 shadow-sm lg:h-full lg:w-[13.5rem] lg:shrink-0"
+            class="rounded-lg border border-base-300 bg-base-100 p-3.5 shadow-sm lg:h-full lg:w-[15rem] lg:shrink-0"
           >
             <div class="flex h-full flex-col space-y-3">
               <h2 class="text-base font-semibold">Legality</h2>
-              <div class="flex-1 overflow-hidden rounded-lg border border-base-300 bg-base-100">
-                <div
-                  :for={row <- legality_rows(@detail_record)}
-                  data-legality-row
-                  class="grid min-h-8 grid-cols-[7.15rem_minmax(0,1fr)] divide-x divide-base-300 border-b border-base-300 last:border-b-0"
-                >
-                  <div class="bg-base-100 px-2.5 py-2 text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-base-content/55">
-                    {row.label}
-                  </div>
-                  <div class={[
-                    "flex min-h-8 items-center justify-center px-2 py-2 text-[0.64rem] font-semibold uppercase tracking-[0.1em]",
-                    legality_status_classes(row.status)
-                  ]}>
-                    {row.display_status}
-                  </div>
-                </div>
+              <div class="shrink-0 overflow-hidden rounded-lg border border-base-300 bg-base-100">
+                <table class="w-full table-fixed border-collapse">
+                  <tbody>
+                    <tr
+                      :for={row <- legality_rows(@detail_record)}
+                      data-legality-row
+                      class="h-9 border-b border-base-300 last:border-b-0"
+                    >
+                      <th class="w-[7.15rem] border-r border-base-300 bg-base-100 px-2.5 py-2 text-left text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-base-content/55">
+                        {row.label}
+                      </th>
+                      <td class={[
+                        "w-[5.75rem] px-2 py-2 text-center text-[0.64rem] font-semibold uppercase tracking-[0.1em]",
+                        legality_status_classes(row.status)
+                      ]}>
+                        {row.display_status}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
           </section>
@@ -297,6 +302,9 @@ defmodule GrimoireWeb.CatalogLive.Show do
                     query_state={@query_state}
                     selected_print_id={@selected_print_id}
                     selected_variation_root_id={@selected_variation_root_id}
+                    show_collector_number?={
+                      show_collector_number?(family.base_print, @set_print_counts)
+                    }
                   />
                 <% else %>
                   <div class="space-y-2">
@@ -305,6 +313,9 @@ defmodule GrimoireWeb.CatalogLive.Show do
                       query_state={@query_state}
                       selected_print_id={@selected_print_id}
                       selected_variation_root_id={@selected_variation_root_id}
+                      show_collector_number?={
+                        show_collector_number?(family.base_print, @set_print_counts)
+                      }
                     />
 
                     <div class="ml-5 space-y-2 border-l border-base-300/80 pl-4">
@@ -314,6 +325,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
                         query_state={@query_state}
                         selected_print_id={@selected_print_id}
                         selected_variation_root_id={@selected_variation_root_id}
+                        show_collector_number?={show_collector_number?(print, @set_print_counts)}
                         variant={true}
                       />
                     </div>
@@ -343,6 +355,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
                   print={print}
                   query_state={@query_state}
                   selected_print_id={@selected_print_id}
+                  show_collector_number?={show_collector_number?(print, @set_print_counts)}
                 />
               </div>
             </details>
@@ -444,6 +457,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
   attr :query_state, :map, required: true
   attr :selected_print_id, :string, default: nil
   attr :selected_variation_root_id, :string, default: nil
+  attr :show_collector_number?, :boolean, default: false
   attr :variant, :boolean, default: false
 
   defp print_card(assigns) do
@@ -459,7 +473,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
         )
       }
       class={[
-        "catalog-print-row group relative grid gap-3 rounded-lg border border-base-300 bg-base-100 px-3.5 py-3 transition hover:border-base-content/20 hover:bg-base-200/35 hover:shadow-sm md:grid-cols-[3.75rem_minmax(0,1fr)_1.5rem] md:items-center",
+        "catalog-print-row group relative grid gap-3 rounded-lg border border-base-300 bg-base-100 px-3.5 py-3 transition hover:border-base-content/20 hover:bg-base-200/35 hover:shadow-sm md:grid-cols-[1.75rem_minmax(0,1fr)_1.5rem] md:items-center",
         @selected_print_id == @print.id &&
           "border-primary/55 bg-primary/7 ring-1 ring-primary/18 shadow-sm",
         (@selected_variation_root_id == variation_root_print_id(@print) and
@@ -468,26 +482,17 @@ defmodule GrimoireWeb.CatalogLive.Show do
         @variant && "bg-base-200/45"
       ]}
     >
-      <div class="relative">
-        <div class="w-[3.75rem] overflow-hidden rounded-md border border-base-300 bg-base-200 shadow-sm">
-          <img
-            :if={print_thumbnail_uri(@print)}
-            src={print_thumbnail_uri(@print)}
-            alt={"#{@print.name} #{String.upcase(@print.set_code)} preview"}
-            class="aspect-[5/7] h-full w-full object-cover"
-            loading="lazy"
-          />
-          <div
-            :if={!print_thumbnail_uri(@print)}
-            class="flex aspect-[5/7] items-center justify-center text-[0.7rem] text-base-content/50"
-          >
-            No image
-          </div>
-        </div>
+      <div class="relative flex items-center justify-center">
+        <GrimoireWeb.CatalogComponents.set_badge
+          icon_svg_uri={@print.icon_svg_uri}
+          set_code={@print.set_code}
+          rarity={@print.rarity}
+          size="sm"
+        />
 
         <div
           :if={print_hover_preview_uri(@print)}
-          class="catalog-print-preview absolute left-[4.85rem] top-1/2 z-20 w-52 -translate-y-1/2 overflow-hidden rounded-lg border border-base-300 bg-base-100 p-2 shadow-2xl"
+          class="catalog-print-preview pointer-events-none absolute left-[calc(100%+0.75rem)] top-1/2 z-20 w-52 -translate-y-1/2 overflow-hidden rounded-lg border border-base-300 bg-base-100 p-2 shadow-2xl"
         >
           <img
             src={print_hover_preview_uri(@print)}
@@ -498,46 +503,17 @@ defmodule GrimoireWeb.CatalogLive.Show do
         </div>
       </div>
 
-      <div class="min-w-0 space-y-1">
-        <div class="flex items-start gap-3">
-          <GrimoireWeb.CatalogComponents.set_badge
-            icon_svg_uri={@print.icon_svg_uri}
-            set_code={@print.set_code}
-            rarity={@print.rarity}
-            size="sm"
-          />
-
-          <div class="min-w-0 flex-1 space-y-1">
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <p class="truncate text-sm font-semibold text-base-content">{@print.set_name}</p>
-              <span
-                :if={@variant}
-                class="rounded-md border border-base-300 bg-base-100 px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-base-content/58"
-              >
-                Variant
-              </span>
-              <span
-                :if={!CardPresentation.released?(@print)}
-                class={[
-                  "rounded-md border px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.16em]",
-                  print_release_badge_classes(@print)
-                ]}
-              >
-                {print_release_badge_label(@print)}
-              </span>
-            </div>
-            <p class="text-[0.8rem] text-base-content/64">
-              {String.upcase(@print.set_code)} • #{@print.collector_number} • {format_release_date(
-                @print.released_at
-              )}
-            </p>
-            <p
-              :if={print_context_labels(@print) != []}
-              class="line-clamp-1 text-[0.68rem] leading-5 text-base-content/50"
-            >
-              {Enum.join(print_context_labels(@print), " • ")}
-            </p>
-          </div>
+      <div class="min-w-0">
+        <div class="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
+          <p class="truncate text-sm font-semibold text-base-content">
+            {print_row_title(@print, @show_collector_number?)}
+          </p>
+          <span
+            :if={@variant}
+            class="rounded-md border border-base-300 bg-base-100 px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-base-content/58"
+          >
+            Variant
+          </span>
         </div>
       </div>
 
@@ -664,13 +640,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
     }
   end
 
-  defp featured_panel_label(:print, _query_state), do: "Print image"
-
-  defp featured_panel_label(:oracle, query_state) do
-    if print_scope_filters_active?(query_state),
-      do: "Matching print",
-      else: "Featured gameplay print"
-  end
+  defp featured_panel_label(_detail_mode, _query_state), do: "Print"
 
   defp detail_record(:oracle, oracle_card, _selected_print), do: oracle_card
   defp detail_record(:print, _oracle_card, %Print{} = selected_print), do: selected_print
@@ -728,7 +698,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
       CardPresentation.thumbnail_uri(oracle_card, face_index)
   end
 
-  defp print_thumbnail_uri(%Print{} = print), do: CardPresentation.thumbnail_uri(print)
   defp print_hover_preview_uri(%Print{} = print), do: CardPresentation.image_uri(print)
 
   defp mana_symbols(record, face_index), do: CardPresentation.mana_symbols(record, face_index)
@@ -799,41 +768,33 @@ defmodule GrimoireWeb.CatalogLive.Show do
   defp format_release_date(nil), do: "—"
   defp format_release_date(%Date{} = released_at), do: Calendar.strftime(released_at, "%Y-%m-%d")
 
-  defp format_label(nil), do: "—"
+  defp active_flavor_name(nil, _record, _face_index), do: nil
 
-  defp format_label(value) when is_binary(value) do
-    value
-    |> String.replace("_", " ")
-    |> String.capitalize()
+  defp active_flavor_name(%Print{} = print, record, face_index) do
+    flavor_name = CardPresentation.flavor_name(print)
+    visible_name = selected_face_name(record, face_index)
+
+    cond do
+      is_nil(flavor_name) -> nil
+      String.trim(flavor_name) == "" -> nil
+      flavor_name == visible_name -> nil
+      true -> flavor_name
+    end
   end
 
-  defp rarity_badge_classes("common"),
-    do: "border-stone-300 bg-stone-100 text-stone-700 shadow-stone-200/60"
-
-  defp rarity_badge_classes("uncommon"),
-    do: "border-emerald-300 bg-emerald-100 text-emerald-700 shadow-emerald-200/60"
-
-  defp rarity_badge_classes("rare"),
-    do: "border-amber-300 bg-amber-100 text-amber-800 shadow-amber-200/60"
-
-  defp rarity_badge_classes("mythic"),
-    do: "border-rose-300 bg-rose-100 text-rose-700 shadow-rose-200/60"
-
-  defp rarity_badge_classes("special"),
-    do: "border-violet-300 bg-violet-100 text-violet-700 shadow-violet-200/60"
-
-  defp rarity_badge_classes(_rarity),
-    do: "border-base-300 bg-base-200 text-base-content/70 shadow-base-200/60"
-
-  defp print_context_labels(print) do
-    [
-      if(print.parent_set_code, do: "Child of #{String.upcase(print.parent_set_code)}"),
-      CardPresentation.treatment_labels(print)
-    ]
-    |> List.flatten()
-    |> Enum.reject(&is_nil/1)
-    |> Enum.take(2)
+  defp set_print_counts(grouped_prints) do
+    grouped_prints.print_families
+    |> Enum.flat_map(& &1.prints)
+    |> Kernel.++(grouped_prints.special_prints)
+    |> Enum.frequencies_by(& &1.set_code)
   end
+
+  defp show_collector_number?(%Print{} = print, set_print_counts) do
+    Map.get(set_print_counts, print.set_code, 0) > 1
+  end
+
+  defp print_row_title(%Print{} = print, true), do: "#{print.set_name} ##{print.collector_number}"
+  defp print_row_title(%Print{} = print, false), do: print.set_name
 
   defp released_gameplay_card?(_oracle_card, grouped_prints) do
     grouped_prints.print_families
@@ -915,22 +876,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
       true ->
         "border-warning/35 bg-warning/10 text-warning"
-    end
-  end
-
-  defp print_release_badge_label(print) do
-    if CardPresentation.released?(print) do
-      "Released"
-    else
-      "Preview"
-    end
-  end
-
-  defp print_release_badge_classes(print) do
-    if CardPresentation.released?(print) do
-      "border-success/30 bg-success/10 text-success"
-    else
-      "border-warning/35 bg-warning/10 text-warning"
     end
   end
 

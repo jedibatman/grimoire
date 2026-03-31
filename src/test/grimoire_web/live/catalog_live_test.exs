@@ -56,12 +56,12 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert detail_html =~ "Oracle text"
     assert detail_html =~ "Lightning Bolt deals 3 damage to any target."
-    assert detail_html =~ "Featured gameplay print"
     assert detail_html =~ "Legality"
     assert detail_html =~ "Pioneer"
     assert detail_html =~ "Prints"
     assert detail_html =~ "Colors"
     assert detail_html =~ "Jumpstart"
+    refute detail_html =~ "Featured gameplay print"
     refute detail_html =~ "Oracle card"
     refute detail_html =~ "Review this printing and add it to your collection."
 
@@ -74,9 +74,9 @@ defmodule GrimoireWeb.CatalogLiveTest do
                ~p"/catalog/mtg/prints/00000000-0000-0000-0000-000000000146?#{%{q: "lightning bolt"}}"
              )
 
-    assert print_html =~ "Print image"
     assert print_html =~ "Magic 2011"
     assert print_html =~ "Add this print"
+    refute print_html =~ "Print image"
 
     assert {:ok, form_live, form_html} =
              print_live
@@ -251,8 +251,47 @@ defmodule GrimoireWeb.CatalogLiveTest do
                ~p"/catalog/mtg/prints/00000000-0000-0000-0000-000000000146"
              )
 
-    assert print_html =~ "Print image"
     assert print_html =~ "Magic 2011"
+    refute print_html =~ "Print image"
+  end
+
+  test "print detail shows a flavor-name line when the active print uses one", %{conn: conn} do
+    import = catalog_import_fixture(%{set_count: 1})
+
+    oracle_card =
+      catalog_oracle_card_fixture(%{
+        catalog_import: import,
+        id: "30000000-0000-0000-0000-000000000451",
+        name: "Acidic Slime",
+        featured_print_id: "30000000-0000-0000-0000-000000000461"
+      })
+
+    catalog_set =
+      catalog_set_fixture(%{
+        catalog_import: import,
+        code: "TMC",
+        name: "Teenage Mutant Ninja Turtles x Magic",
+        set_type: "memorabilia",
+        released_at: ~D[2026-03-06]
+      })
+
+    catalog_print_fixture(%{
+      catalog_import: import,
+      catalog_set: catalog_set,
+      oracle_card: oracle_card,
+      id: "30000000-0000-0000-0000-000000000461",
+      set_code: "TMC",
+      set_name: "Teenage Mutant Ninja Turtles x Magic",
+      collector_number: "48",
+      rarity: "uncommon",
+      released_at: ~D[2026-03-06],
+      flavor_name: "Marauding Mutagen"
+    })
+
+    {:ok, _live, html} =
+      live(conn, ~p"/catalog/mtg/prints/30000000-0000-0000-0000-000000000461")
+
+    assert html =~ "Printed as Marauding Mutagen"
   end
 
   test "detail pages group local print variations under a base print and note the variant detail",

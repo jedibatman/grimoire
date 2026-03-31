@@ -269,6 +269,7 @@ defmodule Grimoire.CatalogFixtures do
           image_uri: image_uri,
           is_variation: is_variation,
           variation_of_print_id: variation_of_print_id,
+          flavor_name: attr_value(attrs, :flavor_name, nil),
           printed_text: attr_value(attrs, :printed_text, nil),
           flavor_text: attr_value(attrs, :flavor_text, nil)
         })
@@ -461,6 +462,7 @@ defmodule Grimoire.CatalogFixtures do
       "legalities" => Map.get(card_attrs, :legalities, %{}),
       "variation" => Map.get(card_attrs, :is_variation, false),
       "variation_of" => Map.get(card_attrs, :variation_of_print_id),
+      "flavor_name" => Map.get(card_attrs, :flavor_name),
       "printed_text" => Map.get(card_attrs, :printed_text),
       "flavor_text" => Map.get(card_attrs, :flavor_text),
       "scryfall_uri" => card_attrs.scryfall_uri,

@@ -132,7 +132,7 @@ test("catalog filters stay in an overlay and Oracle detail shows gameplay-focuse
   await expect(page.getByRole("heading", { name: "Colors" })).toBeVisible();
   await expect(page.getByText("Oracle card", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Oracle ID")).toHaveCount(0);
-  await expect(page.getByText(/Featured gameplay print|Matching print/)).toBeVisible();
+  await expect(page.locator("#oracle-featured-panel").getByText("Print", { exact: true })).toBeVisible();
   await expect(page.getByText("Mana value")).toHaveCount(0);
   await expect(page.locator("img[src*='svgs.scryfall.io/sets']").first()).toBeVisible();
   await expect(page.locator("details[open]")).toHaveCount(0);
@@ -142,7 +142,7 @@ test("catalog filters stay in an overlay and Oracle detail shows gameplay-focuse
   await expect(page.locator("#oracle-legality-panel")).toContainText("Oathbreaker");
   const oathbreakerOverflow = await page
     .locator("#oracle-legality-panel [data-legality-row]", { hasText: "Oathbreaker" })
-    .locator("div")
+    .locator("th")
     .first()
     .evaluate((cell) => cell.scrollWidth > cell.clientWidth + 1);
   expect(oathbreakerOverflow).toBeFalsy();
@@ -200,7 +200,7 @@ test("print rows navigate to dedicated print detail and keep the add-print actio
   await page.locator("a.catalog-print-row", { hasText: "Magic 2011" }).click();
 
   await expect(page).toHaveURL(/\/catalog\/mtg\/prints\//);
-  await expect(page.getByText("Print image", { exact: true })).toBeVisible();
+  await expect(page.locator("#oracle-featured-panel").getByText("Print", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Add this print" })).toBeVisible();
   await expect(page.locator("a.catalog-print-row", { hasText: "Magic 2011" })).toHaveAttribute(
     "data-selected",
@@ -283,6 +283,8 @@ test("print rows show hover preview and action affordances stay readable", async
   await page.locator("#catalog-0").click();
 
   const firstPrint = page.locator(".catalog-print-row").first();
+  await expect(firstPrint.locator("img[alt*='preview']")).toHaveCount(1);
+  await expect(firstPrint.locator(".catalog-print-preview")).toBeHidden();
   await firstPrint.hover();
 
   await expect(firstPrint.locator(".catalog-print-preview")).toBeVisible();
