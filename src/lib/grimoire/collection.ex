@@ -5,10 +5,11 @@ defmodule Grimoire.Collection do
 
   import Ecto.Query, warn: false
 
+  alias Decimal, as: D
   alias Grimoire.Accounts.Scope
   alias Grimoire.Catalog
   alias Grimoire.Catalog.Print, as: CatalogPrint
-  alias Grimoire.Collection.{Card, CardSummary, Valuation}
+  alias Grimoire.Collection.{Card, CardSummary, Stats, Valuation}
   alias Grimoire.Repo
 
   @group_fields [
@@ -43,10 +44,38 @@ defmodule Grimoire.Collection do
   Returns grouped collection summaries for the authenticated user.
   """
   def list_cards(%Scope{} = scope) do
+    list_cards(scope, [])
+  end
+
+  def list_cards(%Scope{} = scope, opts) do
     scope
-    |> grouped_cards_query()
-    |> Repo.all()
-    |> attach_catalog_prints_and_valuation()
+    |> grouped_card_summaries()
+    |> sort_grouped_card_summaries(Keyword.get(opts, :sort))
+  end
+
+  @doc """
+  Returns aggregated collection metrics derived from grouped collection summaries.
+  """
+  def collection_stats(%Scope{} = scope) do
+    summaries = grouped_card_summaries(scope)
+
+    Enum.reduce(summaries, %Stats{unique_cards: length(summaries)}, fn summary, stats ->
+      %Stats{
+        total_value_usd:
+          add_decimal(stats.total_value_usd, summary.estimated_value_usd),
+        total_copies: stats.total_copies + summary.copy_count,
+        unique_cards: stats.unique_cards,
+        priced_groups: increment_status(stats.priced_groups, summary.valuation_status, :priced),
+        missing_finish_groups:
+          increment_status(
+            stats.missing_finish_groups,
+            summary.valuation_status,
+            :missing_finish
+          ),
+        missing_price_groups:
+          increment_status(stats.missing_price_groups, summary.valuation_status, :missing_price)
+      }
+    end)
   end
 
   @doc """
@@ -282,7 +311,14 @@ defmodule Grimoire.Collection do
         card.condition,
         card.notes
       ],
-      order_by: [desc: max(card.updated_at), desc: max(card.inserted_at)],
+      order_by: [
+        asc: fragment("lower(?)", card.name),
+        asc: card.set_code,
+        asc: card.collector_number,
+        asc: card.finish,
+        asc: card.condition,
+        asc_nulls_last: card.notes
+      ],
       select: %CardSummary{
         id: type(fragment("MIN((?)::text)", card.id), :binary_id),
         user_id: card.user_id,
@@ -301,6 +337,19 @@ defmodule Grimoire.Collection do
       }
     )
   end
+
+  defp grouped_card_summaries(%Scope{} = scope) do
+    scope
+    |> grouped_cards_query()
+    |> Repo.all()
+    |> attach_catalog_prints_and_valuation()
+  end
+
+  defp sort_grouped_card_summaries(summaries, :value_desc) do
+    Enum.sort(summaries, &value_desc_before?/2)
+  end
+
+  defp sort_grouped_card_summaries(summaries, _sort), do: summaries
 
   defp grouped_summary_for(%Card{} = card, %Scope{} = scope) do
     summary =
@@ -466,4 +515,48 @@ defmodule Grimoire.Collection do
   end
 
   defp normalize_optional_value(value), do: value
+
+  defp value_desc_before?(left, right) do
+    case compare_estimated_value_desc(left.estimated_value_usd, right.estimated_value_usd) do
+      :lt -> true
+      :gt -> false
+      :eq -> identity_sort_key(left) <= identity_sort_key(right)
+    end
+  end
+
+  defp compare_estimated_value_desc(nil, nil), do: :eq
+  defp compare_estimated_value_desc(nil, _value), do: :gt
+  defp compare_estimated_value_desc(_value, nil), do: :lt
+
+  defp compare_estimated_value_desc(%D{} = left, %D{} = right) do
+    case D.compare(left, right) do
+      :gt -> :lt
+      :lt -> :gt
+      :eq -> :eq
+    end
+  end
+
+  defp identity_sort_key(summary) do
+    {
+      String.downcase(summary.name || ""),
+      summary.set_code || "",
+      summary.collector_number || "",
+      enum_sort_key(summary.finish),
+      enum_sort_key(summary.condition),
+      notes_sort_key(summary.notes)
+    }
+  end
+
+  defp enum_sort_key(value) when is_atom(value), do: Atom.to_string(value)
+  defp enum_sort_key(value) when is_binary(value), do: String.downcase(value)
+  defp enum_sort_key(value), do: value || ""
+
+  defp notes_sort_key(nil), do: {1, ""}
+  defp notes_sort_key(value), do: {0, String.downcase(value)}
+
+  defp add_decimal(%D{} = current, %D{} = value), do: D.add(current, value)
+  defp add_decimal(%D{} = current, _value), do: current
+
+  defp increment_status(count, status, status), do: count + 1
+  defp increment_status(count, _status, _target), do: count
 end
