@@ -158,6 +158,11 @@ defmodule GrimoireWeb.Router do
       live "/cards/:id", CardLive.Show, :show
       live "/cards/:id/edit", CardLive.Form, :edit
 
+      live "/decks", DeckLive.Index, :index
+      live "/decks/new", DeckLive.Form, :new
+      live "/decks/:id", DeckLive.Show, :show
+      live "/decks/:id/edit", DeckLive.Form, :edit
+
       # `/analytics` stays inside the authenticated browser pipeline and the
       # existing `live_session :require_authenticated_user` because it is a
       # signed-in LiveView feature, not an API surface.
