@@ -10,6 +10,7 @@ defmodule Grimoire.Application do
     children = [
       GrimoireWeb.Telemetry,
       Grimoire.Repo,
+      {Oban, Application.fetch_env!(:grimoire, Oban)},
       {DNSCluster, query: Application.get_env(:grimoire, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Grimoire.PubSub},
       # Start a worker by calling: Grimoire.Worker.start_link(arg)

@@ -198,6 +198,7 @@ defmodule Grimoire.Catalog do
     force? = Keyword.get(opts, :force, false)
     from_file = Keyword.get(opts, :from_file)
     sets_from_file = Keyword.get(opts, :sets_from_file)
+    oban_job_id = Keyword.get(opts, :oban_job_id)
     started_at = DateTime.utc_now() |> DateTime.truncate(:second)
 
     cards_dataset = sync_cards_dataset(from_file)
@@ -212,7 +213,8 @@ defmodule Grimoire.Catalog do
       from_file,
       sets_from_file,
       force?,
-      started_at
+      started_at,
+      oban_job_id
     )
   end
 
@@ -221,6 +223,7 @@ defmodule Grimoire.Catalog do
   """
   def bootstrap_mtg(opts \\ []) do
     force? = Keyword.get(opts, :force, false)
+    oban_job_id = Keyword.get(opts, :oban_job_id)
     {cards_dataset, sets_dataset} = seed_datasets!()
     latest_import = latest_successful_import(@mtg)
 
@@ -233,7 +236,7 @@ defmodule Grimoire.Catalog do
         Repo.insert!(
           Import.changeset(
             %Import{},
-            started_import_attrs(cards_dataset, sets_dataset, started_at, "seed")
+            started_import_attrs(cards_dataset, sets_dataset, started_at, "seed", oban_job_id)
           )
         )
 
@@ -1502,7 +1505,7 @@ defmodule Grimoire.Catalog do
     }
   end
 
-  defp started_import_attrs(dataset, sets_dataset, started_at, source_kind) do
+  defp started_import_attrs(dataset, sets_dataset, started_at, source_kind, oban_job_id) do
     %{
       game: @mtg,
       provider: @provider,
@@ -1515,12 +1518,13 @@ defmodule Grimoire.Catalog do
       sets_updated_at: parse_datetime(sets_dataset["updated_at"]),
       sets_digest: sets_dataset["digest"],
       status: "started",
+      oban_job_id: oban_job_id,
       started_at: started_at
     }
   end
 
-  defp skipped_import_attrs(dataset, sets_dataset, started_at, source_kind) do
-    started_import_attrs(dataset, sets_dataset, started_at, source_kind)
+  defp skipped_import_attrs(dataset, sets_dataset, started_at, source_kind, oban_job_id) do
+    started_import_attrs(dataset, sets_dataset, started_at, source_kind, oban_job_id)
     |> Map.merge(%{
       status: "skipped",
       finished_at: started_at,
@@ -2025,7 +2029,8 @@ defmodule Grimoire.Catalog do
          from_file,
          sets_from_file,
          force?,
-         started_at
+         started_at,
+         oban_job_id
        ) do
     if import_should_skip?(
          latest_import,
@@ -2039,11 +2044,18 @@ defmodule Grimoire.Catalog do
        Repo.insert!(
          Import.changeset(
            %Import{},
-           skipped_import_attrs(cards_dataset, sets_dataset, started_at, "snapshot")
+           skipped_import_attrs(cards_dataset, sets_dataset, started_at, "snapshot", oban_job_id)
          )
        )}
     else
-      run_snapshot_import(cards_dataset, sets_dataset, from_file, sets_from_file, started_at)
+      run_snapshot_import(
+        cards_dataset,
+        sets_dataset,
+        from_file,
+        sets_from_file,
+        started_at,
+        oban_job_id
+      )
     end
   end
 
@@ -2059,12 +2071,19 @@ defmodule Grimoire.Catalog do
       import_current?(latest_import, cards_dataset, sets_dataset)
   end
 
-  defp run_snapshot_import(cards_dataset, sets_dataset, from_file, sets_from_file, started_at) do
+  defp run_snapshot_import(
+         cards_dataset,
+         sets_dataset,
+         from_file,
+         sets_from_file,
+         started_at,
+         oban_job_id
+       ) do
     import =
       Repo.insert!(
         Import.changeset(
           %Import{},
-          started_import_attrs(cards_dataset, sets_dataset, started_at, "snapshot")
+          started_import_attrs(cards_dataset, sets_dataset, started_at, "snapshot", oban_job_id)
         )
       )
 
