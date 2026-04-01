@@ -50,6 +50,118 @@ defmodule GrimoireWeb.CardLiveTest do
       assert html =~ "Nonfoil"
     end
 
+    test "manual new form defaults quantity to 1 and keeps finish explicit", %{conn: conn} do
+      {:ok, form_live, _html} =
+        live(conn, ~p"/cards/new?#{%{game: "other", acquisition_context: "manual"}}")
+
+      assert_quantity_value(form_live, 1)
+      assert_selected_finish(form_live, "unknown", "Select a finish")
+    end
+
+    test "catalog-backed new forms auto-select only safe single-finish defaults", %{conn: conn} do
+      nonfoil_only_print =
+        catalog_print_fixture(%{
+          id: "82000000-0000-0000-0000-000000000811",
+          set_code: "N11",
+          set_name: "Nonfoil Set",
+          finishes: ["nonfoil"],
+          nonfoil: true,
+          foil: false
+        })
+
+      foil_only_print =
+        catalog_print_fixture(%{
+          id: "82000000-0000-0000-0000-000000000812",
+          set_code: "F11",
+          set_name: "Foil Set",
+          finishes: ["foil"],
+          nonfoil: false,
+          foil: true
+        })
+
+      set_finish_availability(nonfoil_only_print, nonfoil: true, foil: false, etched: false)
+      set_finish_availability(foil_only_print, nonfoil: false, foil: true, etched: false)
+
+      {:ok, nonfoil_live, _html} =
+        live(conn, ~p"/cards/new?catalog_print_id=#{nonfoil_only_print.id}")
+
+      assert_quantity_value(nonfoil_live, 1)
+      assert_selected_finish(nonfoil_live, "nonfoil", "Nonfoil")
+
+      {:ok, foil_live, _html} = live(conn, ~p"/cards/new?catalog_print_id=#{foil_only_print.id}")
+      assert_quantity_value(foil_live, 1)
+      assert_selected_finish(foil_live, "foil", "Foil")
+    end
+
+    test "catalog-backed new forms keep multi-finish and unknown-finish prints explicit", %{
+      conn: conn
+    } do
+      multi_finish_print =
+        catalog_print_fixture(%{
+          id: "83000000-0000-0000-0000-000000000811",
+          set_code: "MF1",
+          set_name: "Multi Finish Set",
+          finishes: ["nonfoil", "foil"],
+          nonfoil: true,
+          foil: true
+        })
+
+      unknown_finish_print =
+        catalog_print_fixture(%{
+          id: "83000000-0000-0000-0000-000000000812",
+          name: "Mystery Bolt",
+          set_code: "UF1",
+          set_name: "Unknown Finish Set",
+          collector_number: "147",
+          finishes: [],
+          nonfoil: false,
+          foil: false
+        })
+
+      set_finish_availability(multi_finish_print, nonfoil: true, foil: true, etched: false)
+      set_finish_availability(unknown_finish_print, nonfoil: false, foil: false, etched: false)
+
+      {:ok, multi_finish_live, _html} =
+        live(conn, ~p"/cards/new?catalog_print_id=#{multi_finish_print.id}")
+
+      assert_quantity_value(multi_finish_live, 1)
+      assert_selected_finish(multi_finish_live, "unknown", "Select a finish")
+
+      {:ok, unknown_finish_live, _html} =
+        live(conn, ~p"/cards/new?catalog_print_id=#{unknown_finish_print.id}")
+
+      assert_quantity_value(unknown_finish_live, 1)
+      assert_selected_finish(unknown_finish_live, "unknown", "Select a finish")
+    end
+
+    test "edit forms keep saved quantity and finish selections", %{conn: conn, scope: scope} do
+      catalog_print =
+        catalog_print_fixture(%{
+          id: "84000000-0000-0000-0000-000000000811",
+          set_code: "EDT",
+          set_name: "Edit Set",
+          finishes: ["nonfoil", "foil"],
+          nonfoil: true,
+          foil: true
+        })
+
+      set_finish_availability(catalog_print, nonfoil: true, foil: true, etched: false)
+
+      card =
+        mtg_card_fixture(scope, %{
+          catalog_print: catalog_print,
+          quantity: 3,
+          finish: "foil",
+          condition: "light_played",
+          notes: "binder"
+        })
+
+      {:ok, form_live, _html} = live(conn, ~p"/cards/#{card.id}/edit")
+
+      assert_quantity_value(form_live, 3)
+      assert_selected_finish(form_live, "foil", "Foil")
+    end
+
     test "saves new card", %{conn: conn} do
       {:ok, index_live, _html} = live(conn, ~p"/cards")
 
@@ -286,6 +398,27 @@ defmodule GrimoireWeb.CardLiveTest do
       assert html =~ "Card updated successfully"
       assert html =~ @update_attrs.name
     end
+  end
+
+  defp assert_quantity_value(live_view, quantity) do
+    assert render(live_view) =~ ~s(id="card_quantity" value="#{quantity}")
+  end
+
+  defp assert_selected_finish(live_view, value, label) do
+    assert render(live_view) =~ ~s(<option selected="" value="#{value}">#{label}</option>)
+  end
+
+  defp set_finish_availability(print, opts) do
+    from(catalog_print in Grimoire.Catalog.Print, where: catalog_print.id == ^print.id)
+    |> Repo.update_all(
+      set: [
+        is_nonfoil_available: Keyword.fetch!(opts, :nonfoil),
+        is_foil_available: Keyword.fetch!(opts, :foil),
+        is_etched_available: Keyword.fetch!(opts, :etched)
+      ]
+    )
+
+    print
   end
 
   defp appears_in_order(html, snippets) do

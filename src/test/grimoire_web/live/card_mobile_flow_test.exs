@@ -109,6 +109,9 @@ defmodule GrimoireWeb.CardMobileFlowTest do
     assert form_html =~ "Condition"
     assert form_html =~ "Quantity"
     assert form_html =~ "Save and add another"
+    assert_quantity_value(form_live, 1)
+    assert_selected_finish(form_live, "unknown", "Select a finish")
+    assert_selected_condition(form_live, "near_mint", "Near Mint")
 
     assert has_element?(
              form_live,
@@ -402,6 +405,18 @@ defmodule GrimoireWeb.CardMobileFlowTest do
     assert is_binary(maintenance_event.metadata["card_id"])
     assert maintenance_event.metadata["catalog_print_id"] == catalog_print.id
     assert maintenance_event.metadata["quantity"] == 3
+  end
+
+  defp assert_quantity_value(live_view, quantity) do
+    assert render(live_view) =~ ~s(id="card_quantity" value="#{quantity}")
+  end
+
+  defp assert_selected_finish(live_view, value, label) do
+    assert render(live_view) =~ ~s(<option selected="" value="#{value}">#{label}</option>)
+  end
+
+  defp assert_selected_condition(live_view, value, label) do
+    assert render(live_view) =~ ~s(<option selected="" value="#{value}">#{label}</option>)
   end
 
   defp mobile_conn(conn) do

@@ -28,6 +28,7 @@ defmodule GrimoireWeb.CardLive.Form do
     {"Etched", :etched}
   ]
 
+  @select_finish_placeholder {"Select a finish", :unknown}
   @legacy_unknown_finish {"Unknown (legacy)", :unknown}
 
   @impl true
@@ -207,17 +208,24 @@ defmodule GrimoireWeb.CardLive.Form do
 
   @impl true
   def handle_event("validate", %{"card" => card_params}, socket) do
-    changeset =
-      Collection.change_card(socket.assigns.current_scope, socket.assigns.card, card_params)
+    case maybe_reset_form_for_print_change(socket, card_params) do
+      {:reset, reset_attrs} ->
+        {:noreply,
+         assign_form(socket, socket.assigns.page_title, socket.assigns.card, reset_attrs)}
 
-    {:noreply, assign(socket, form: to_form(changeset, action: :validate))}
+      :noop ->
+        changeset =
+          Collection.change_card(socket.assigns.current_scope, socket.assigns.card, card_params)
+
+        {:noreply, assign(socket, form: to_form(changeset, action: :validate))}
+    end
   end
 
   def handle_event("save", %{"card" => card_params} = params, socket) do
     save_card(
       socket,
       socket.assigns.live_action,
-      card_params,
+      normalized_card_params(socket, card_params),
       submitted_save_mode(socket, params)
     )
   end
@@ -297,6 +305,7 @@ defmodule GrimoireWeb.CardLive.Form do
   defp assign_form(socket, page_title, card, attrs) do
     changeset = Collection.change_card(socket.assigns.current_scope, card, attrs)
     catalog_print = selected_catalog_print(card, attrs)
+    current_finish = Ecto.Changeset.get_field(changeset, :finish)
 
     socket
     |> assign(:page_title, page_title)
@@ -311,14 +320,70 @@ defmodule GrimoireWeb.CardLive.Form do
         Map.put(socket.assigns, :catalog_print, catalog_print)
       )
     )
-    |> assign(:finishes, finish_options(card, catalog_print))
+    |> assign(:finishes, finish_options(card, catalog_print, current_finish))
     |> assign(:form, to_form(changeset))
   end
 
   defp form_reset_attrs(card, params) do
+    selected_catalog_print_id = selected_catalog_print_id(params)
+    catalog_print = fetch_catalog_print(selected_catalog_print_id)
+
     %{}
-    |> maybe_put_catalog_print_id(selected_catalog_print_id(params))
+    |> maybe_put_catalog_print_id(selected_catalog_print_id)
     |> maybe_put_game(default_game(card, params))
+    |> maybe_put_reset_defaults(card, selected_catalog_print_id, catalog_print)
+  end
+
+  defp maybe_put_reset_defaults(attrs, card, selected_catalog_print_id, catalog_print) do
+    if reset_form_defaults?(card, selected_catalog_print_id) do
+      attrs
+      |> Map.put("quantity", 1)
+      |> Map.put("finish", default_finish(catalog_print))
+      |> Map.put("condition", "near_mint")
+      |> Map.put("notes", nil)
+    else
+      attrs
+    end
+  end
+
+  defp reset_form_defaults?(%{id: nil}, _selected_catalog_print_id), do: true
+  defp reset_form_defaults?(_card, nil), do: false
+
+  defp reset_form_defaults?(card, selected_catalog_print_id) do
+    normalize_value(card.catalog_print_id) != selected_catalog_print_id
+  end
+
+  defp normalized_card_params(socket, card_params) do
+    case maybe_reset_form_for_print_change(socket, card_params) do
+      {:reset, reset_attrs} -> reset_attrs
+      :noop -> card_params
+    end
+  end
+
+  defp maybe_reset_form_for_print_change(socket, card_params) do
+    if current_catalog_print_id(socket) != selected_catalog_print_id(card_params) do
+      {:reset, form_reset_attrs(socket.assigns.card, card_params)}
+    else
+      :noop
+    end
+  end
+
+  defp current_catalog_print_id(socket) do
+    socket.assigns.catalog_print
+    |> then(fn
+      nil -> nil
+      catalog_print -> catalog_print.id
+    end)
+    |> normalize_value()
+  end
+
+  defp default_finish(nil), do: "unknown"
+
+  defp default_finish(catalog_print) do
+    case available_catalog_finishes(catalog_print) do
+      [finish] -> Atom.to_string(finish)
+      _other -> "unknown"
+    end
   end
 
   defp submitted_save_mode(socket, params) do
@@ -516,24 +581,49 @@ defmodule GrimoireWeb.CardLive.Form do
     "Use the manual form for fallback records and non-MTG entries that do not come from the catalog flow."
   end
 
-  defp finish_options(%{id: id, finish: :unknown}, catalog_print) when not is_nil(id) do
-    [@legacy_unknown_finish | finish_options(%{}, catalog_print)]
+  defp finish_options(card, catalog_print, current_finish) do
+    actual_options = actual_finish_options(catalog_print)
+
+    cond do
+      legacy_unknown_finish_selected?(card, current_finish) ->
+        [@legacy_unknown_finish | actual_options]
+
+      current_finish == :unknown ->
+        [@select_finish_placeholder | actual_options]
+
+      true ->
+        actual_options
+    end
   end
 
-  defp finish_options(_card, nil), do: @manual_finishes
+  defp legacy_unknown_finish_selected?(%{id: id, finish: :unknown}, :unknown)
+       when not is_nil(id),
+       do: true
 
-  defp finish_options(_card, catalog_print) do
-    options =
-      []
-      |> maybe_append_finish(catalog_print.is_nonfoil_available, {"Nonfoil", :nonfoil})
-      |> maybe_append_finish(catalog_print.is_foil_available, {"Foil", :foil})
-      |> maybe_append_finish(catalog_print.is_etched_available, {"Etched", :etched})
+  defp legacy_unknown_finish_selected?(_card, _current_finish), do: false
 
-    if options == [], do: @manual_finishes, else: options
+  defp actual_finish_options(nil), do: @manual_finishes
+
+  defp actual_finish_options(catalog_print) do
+    case available_catalog_finishes(catalog_print) do
+      [] -> @manual_finishes
+      finishes -> Enum.map(finishes, &finish_option/1)
+    end
   end
 
-  defp maybe_append_finish(options, true, finish_option), do: options ++ [finish_option]
-  defp maybe_append_finish(options, false, _finish_option), do: options
+  defp available_catalog_finishes(catalog_print) do
+    []
+    |> maybe_append_finish(catalog_print.is_nonfoil_available, :nonfoil)
+    |> maybe_append_finish(catalog_print.is_foil_available, :foil)
+    |> maybe_append_finish(catalog_print.is_etched_available, :etched)
+  end
+
+  defp finish_option(:nonfoil), do: {"Nonfoil", :nonfoil}
+  defp finish_option(:foil), do: {"Foil", :foil}
+  defp finish_option(:etched), do: {"Etched", :etched}
+
+  defp maybe_append_finish(options, true, finish), do: options ++ [finish]
+  defp maybe_append_finish(options, false, _finish), do: options
 
   defp event_quantity(card), do: Map.get(card, :copy_count) || Map.get(card, :quantity) || 1
 end
