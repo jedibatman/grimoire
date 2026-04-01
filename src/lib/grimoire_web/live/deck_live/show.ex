@@ -8,7 +8,7 @@ defmodule GrimoireWeb.DeckLive.Show do
   alias Decimal, as: D
   alias Grimoire.Catalog
   alias Grimoire.Decks
-  alias Grimoire.Decks.{Entry, Report}
+  alias Grimoire.Decks.{Entry, Report, Simulation}
   alias Grimoire.Localization
 
   @default_search_params %{"q" => "", "section" => "mainboard", "quantity" => "1"}
@@ -197,6 +197,226 @@ defmodule GrimoireWeb.DeckLive.Show do
                     </span>
                   </div>
                 </div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <section id="deck-lab" class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm">
+          <div class="space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
+              Deck lab
+            </p>
+            <h2 class="text-2xl font-semibold text-base-content">Research-only deck lab</h2>
+            <p class="text-sm leading-6 text-base-content/70">
+              This panel stays intentionally bounded: it studies only the current deck composition, does not execute gameplay rules, does not persist anything, and does not expose a separate API surface.
+            </p>
+          </div>
+
+          <div id="deck-lab-assumptions" class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <article class="rounded-2xl border border-base-300 bg-base-50 p-4">
+              <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                Mainboard only
+              </p>
+              <p class="mt-2 text-sm leading-6 text-base-content/70">
+                Sideboard and maybeboard copies stay outside the simulated library on purpose.
+              </p>
+            </article>
+
+            <article class="rounded-2xl border border-base-300 bg-base-50 p-4">
+              <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                No mulligans
+              </p>
+              <p class="mt-2 text-sm leading-6 text-base-content/70">
+                Opening hands assume seven cards on the play and stop there.
+              </p>
+            </article>
+
+            <article class="rounded-2xl border border-base-300 bg-base-50 p-4">
+              <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                Mana-value proxy only
+              </p>
+              <p class="mt-2 text-sm leading-6 text-base-content/70">
+                Mana-value access is a draw proxy, not castability, color fixing, or rules text execution.
+              </p>
+            </article>
+
+            <article class="rounded-2xl border border-base-300 bg-base-50 p-4">
+              <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                Commander rules not modeled
+              </p>
+              <p class="mt-2 text-sm leading-6 text-base-content/70">
+                Command zones, commander-specific mulligans, and other special setup rules stay out of scope.
+              </p>
+            </article>
+          </div>
+
+          <div
+            :if={is_nil(@deck_simulation)}
+            id="deck-lab-unavailable"
+            class="mt-6 rounded-2xl border border-dashed border-base-300 bg-base-50 px-4 py-8 text-center"
+          >
+            <p class="font-medium text-base-content">Deck lab is unavailable right now</p>
+            <p class="mt-1 text-sm leading-6 text-base-content/65">
+              The current deck payload is incomplete, so Grimoire keeps the research surface explicit instead of inventing probabilities.
+            </p>
+          </div>
+
+          <div :if={@deck_simulation} class="mt-6 space-y-6">
+            <div id="deck-lab-overview" class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <.report_metric
+                title="Modeled library"
+                value={
+                  copy_ratio(@deck_simulation.library_size, @deck_simulation.expected_library_size)
+                }
+                note={deck_lab_library_note(@deck_simulation)}
+              />
+              <.report_metric
+                title="Opening hand sample"
+                value={pluralize(@deck_simulation.opening_hand_sample_size, "card", "cards")}
+                note={deck_lab_opening_hand_note(@deck_simulation)}
+              />
+              <.report_metric
+                title="Classified lands"
+                value={deck_lab_land_mix(@deck_simulation)}
+                note={deck_lab_land_note(@deck_simulation)}
+              />
+              <.report_metric
+                title="Mana-value buckets"
+                value={pluralize(length(@deck_simulation.mana_value_access), "bucket", "buckets")}
+                note={deck_lab_mana_value_note(@deck_simulation)}
+              />
+            </div>
+
+            <div :if={@deck_simulation.warnings != []} id="deck-lab-warnings" class="space-y-3">
+              <article
+                :for={warning <- @deck_simulation.warnings}
+                id={"deck-lab-warning-#{warning.code}"}
+                class="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-4"
+              >
+                <p class="text-sm font-semibold text-base-content">{warning_label(warning.code)}</p>
+                <p class="mt-1 text-sm leading-6 text-base-content/70">{warning.message}</p>
+              </article>
+            </div>
+
+            <div
+              :if={deck_lab_empty?(@deck_simulation)}
+              id="deck-lab-empty"
+              class="rounded-2xl border border-dashed border-base-300 bg-base-50 px-4 py-8 text-center"
+            >
+              <p class="font-medium text-base-content">
+                No mainboard copies are available to simulate
+              </p>
+              <p class="mt-1 text-sm leading-6 text-base-content/65">
+                Add mainboard cards to unlock opening-hand and mana-value heuristics. Sideboard and maybeboard entries remain excluded on purpose.
+              </p>
+            </div>
+
+            <div :if={!deck_lab_empty?(@deck_simulation)} class="grid gap-6 xl:grid-cols-3">
+              <section
+                id="deck-lab-opening-hand"
+                class="rounded-2xl border border-base-300 bg-base-50 p-5"
+              >
+                <div class="space-y-1">
+                  <h3 class="text-lg font-semibold text-base-content">Opening hand land mix</h3>
+                  <p class="text-sm text-base-content/65">
+                    Seven cards on the play, with no mulligans modeled.
+                  </p>
+                </div>
+
+                <div
+                  :if={@deck_simulation.opening_hand_land_distribution != []}
+                  class="mt-4 space-y-2"
+                >
+                  <div
+                    :for={row <- @deck_simulation.opening_hand_land_distribution}
+                    class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 px-3 py-2 text-sm"
+                  >
+                    <span class="font-medium text-base-content">
+                      {pluralize(row.lands, "land", "lands")}
+                    </span>
+                    <span class="text-base-content/70">{probability_text(row.probability)}</span>
+                  </div>
+                </div>
+
+                <p
+                  :if={@deck_simulation.opening_hand_land_distribution == []}
+                  id="deck-lab-opening-hand-empty"
+                  class="mt-4 text-sm leading-6 text-base-content/65"
+                >
+                  {deck_lab_opening_hand_empty_text(@deck_simulation)}
+                </p>
+              </section>
+
+              <section
+                id="deck-lab-land-drops"
+                class="rounded-2xl border border-base-300 bg-base-50 p-5"
+              >
+                <div class="space-y-1">
+                  <h3 class="text-lg font-semibold text-base-content">Early land drops</h3>
+                  <p class="text-sm text-base-content/65">
+                    Probability of making land drops on turns one through four from the current mainboard only.
+                  </p>
+                </div>
+
+                <div :if={@deck_simulation.early_land_drop_odds != []} class="mt-4 space-y-2">
+                  <div
+                    :for={row <- @deck_simulation.early_land_drop_odds}
+                    class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 px-3 py-2 text-sm"
+                  >
+                    <span class="font-medium text-base-content">Turn {row.turn}</span>
+                    <span class="text-base-content/70">{probability_text(row.probability)}</span>
+                  </div>
+                </div>
+
+                <p
+                  :if={@deck_simulation.early_land_drop_odds == []}
+                  id="deck-lab-land-drops-empty"
+                  class="mt-4 text-sm leading-6 text-base-content/65"
+                >
+                  {deck_lab_land_drop_empty_text(@deck_simulation)}
+                </p>
+              </section>
+
+              <section
+                id="deck-lab-mana-value-access"
+                class="rounded-2xl border border-base-300 bg-base-50 p-5"
+              >
+                <div class="space-y-1">
+                  <h3 class="text-lg font-semibold text-base-content">Mana-value access</h3>
+                  <p class="text-sm text-base-content/65">
+                    Draw-proxy odds for seeing at least one nonland card in each mana-value bucket.
+                  </p>
+                </div>
+
+                <div :if={@deck_simulation.mana_value_access != []} class="mt-4 space-y-2">
+                  <div
+                    :for={row <- @deck_simulation.mana_value_access}
+                    class="rounded-xl border border-base-300 bg-base-100 px-3 py-3 text-sm"
+                  >
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="font-medium text-base-content">
+                        Mana value {row.mana_value_bucket}
+                      </span>
+                      <span class="text-base-content/70">
+                        {pluralize(row.quantity, "copy", "copies")}
+                      </span>
+                    </div>
+                    <p class="mt-2 text-base-content/65">
+                      Opening hand {probability_text(row.opening_hand_probability)} • By turn four {probability_text(
+                        row.turn_four_probability
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <p
+                  :if={@deck_simulation.mana_value_access == []}
+                  id="deck-lab-mana-value-access-empty"
+                  class="mt-4 text-sm leading-6 text-base-content/65"
+                >
+                  {deck_lab_mana_value_access_empty_text(@deck_simulation)}
+                </p>
               </section>
             </div>
           </div>
@@ -510,6 +730,107 @@ defmodule GrimoireWeb.DeckLive.Show do
     """
   end
 
+  defp deck_lab_empty?(%Simulation{library_size: 0}), do: true
+  defp deck_lab_empty?(%Simulation{}), do: false
+
+  defp deck_lab_library_note(%Simulation{
+         library_gap: 0,
+         expected_library_size: expected_library_size
+       }) do
+    "Mainboard matches the expected #{expected_library_size}-card library for this format."
+  end
+
+  defp deck_lab_library_note(%Simulation{
+         library_size: library_size,
+         library_gap: library_gap,
+         expected_library_size: expected_library_size
+       }) do
+    "Mainboard has #{library_size} copies, leaving a #{library_gap}-card gap against the expected #{expected_library_size}-card library."
+  end
+
+  defp deck_lab_opening_hand_note(%Simulation{opening_hand_sample_size: opening_hand_sample_size}) do
+    "Samples #{pluralize(opening_hand_sample_size, "card", "cards")} on the play, with no mulligans."
+  end
+
+  defp deck_lab_land_mix(%Simulation{land_count: land_count, nonland_count: nonland_count}) do
+    "#{pluralize(land_count, "land", "lands")} • #{pluralize(nonland_count, "nonland", "nonlands")}"
+  end
+
+  defp deck_lab_land_note(%Simulation{type_line_unavailable_quantity: quantity})
+       when quantity > 0 do
+    "#{pluralize(quantity, "copy", "copies")} still lack usable type lines."
+  end
+
+  defp deck_lab_land_note(%Simulation{}) do
+    "Land counts come only from current catalog type lines."
+  end
+
+  defp deck_lab_mana_value_note(%Simulation{mana_value_unavailable_quantity: quantity})
+       when quantity > 0 do
+    "#{pluralize(quantity, "copy", "copies")} still lack usable mana values."
+  end
+
+  defp deck_lab_mana_value_note(%Simulation{}) do
+    "Draw-proxy only; castability and rules execution stay out of scope."
+  end
+
+  defp deck_lab_opening_hand_empty_text(%Simulation{library_size: 0}) do
+    "No mainboard copies are available to simulate."
+  end
+
+  defp deck_lab_opening_hand_empty_text(%Simulation{type_line_unavailable_quantity: quantity})
+       when quantity > 0 do
+    "Land mix is unavailable until every mainboard copy has a usable type line."
+  end
+
+  defp deck_lab_opening_hand_empty_text(%Simulation{}) do
+    "Opening-hand land mix is unavailable for the current list."
+  end
+
+  defp deck_lab_land_drop_empty_text(%Simulation{library_size: 0}) do
+    "Add mainboard cards before the deck lab can estimate early land drops."
+  end
+
+  defp deck_lab_land_drop_empty_text(%Simulation{type_line_unavailable_quantity: quantity})
+       when quantity > 0 do
+    "Early land-drop odds stay unavailable until every mainboard copy has a usable type line."
+  end
+
+  defp deck_lab_land_drop_empty_text(%Simulation{}) do
+    "Early land-drop odds are unavailable for the current list."
+  end
+
+  defp deck_lab_mana_value_access_empty_text(%Simulation{library_size: 0}) do
+    "Add nonland mainboard cards with mana values to unlock mana-value access."
+  end
+
+  defp deck_lab_mana_value_access_empty_text(%Simulation{
+         mana_value_unavailable_quantity: quantity
+       })
+       when quantity > 0 do
+    "Mana-value access only includes nonland copies with a usable mana value."
+  end
+
+  defp deck_lab_mana_value_access_empty_text(%Simulation{}) do
+    "No nonland mainboard copies with usable mana values are available yet."
+  end
+
+  defp warning_label(:excluded_sections), do: "Mainboard-only boundary"
+  defp warning_label(:commander_rules_not_modeled), do: "Commander limitation"
+  defp warning_label(:undersized_library), do: "Undersized library"
+  defp warning_label(:empty_library), do: "Empty library"
+  defp warning_label(:type_line_unavailable), do: "Missing type lines"
+  defp warning_label(:mana_value_unavailable), do: "Missing mana values"
+  defp warning_label(_code), do: "Deck lab warning"
+
+  defp probability_text(%D{} = probability) do
+    probability
+    |> D.mult(D.new("100"))
+    |> D.round(1)
+    |> D.to_string(:normal)
+    |> Kernel.<>("%")
+  end
+
   @impl true
   def mount(%{"id" => id}, _session, socket) do
     {:ok,
@@ -612,10 +933,18 @@ defmodule GrimoireWeb.DeckLive.Show do
         socket
         |> assign(:deck, deck_report.deck)
         |> assign(:deck_report, deck_report)
+        |> assign(:deck_simulation, build_deck_simulation(deck_report.deck))
         |> assign(:page_title, deck_report.deck.name)
 
       {:error, :not_found} ->
         missing_deck_redirect(socket)
+    end
+  end
+
+  defp build_deck_simulation(deck) do
+    case Simulation.build(deck) do
+      {:ok, %Simulation{} = simulation} -> simulation
+      {:error, :unavailable_input} -> nil
     end
   end
 

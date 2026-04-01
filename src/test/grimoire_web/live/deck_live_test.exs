@@ -112,10 +112,22 @@ defmodule GrimoireWeb.DeckLiveTest do
       assert html =~ deck.name
       assert html =~ "No cards added yet"
       assert html =~ "Add cards to unlock deck analytics"
+      assert html =~ "Research-only deck lab"
+      assert html =~ "Mainboard only"
+      assert html =~ "No mulligans"
+      assert html =~ "Mana-value proxy only"
+      assert html =~ "Commander rules not modeled"
+      assert html =~ "No mainboard copies are available to simulate"
       assert html =~ scope.user.email
       assert html =~ "0 cards • 0 copies"
       assert has_element?(show_live, "#deck-analytics")
       assert has_element?(show_live, "#deck-analytics-empty")
+      assert has_element?(show_live, "#deck-lab")
+      assert has_element?(show_live, "#deck-lab-assumptions")
+      assert has_element?(show_live, "#deck-lab-overview")
+      assert has_element?(show_live, "#deck-lab-warning-commander_rules_not_modeled")
+      assert has_element?(show_live, "#deck-lab-warning-empty_library")
+      assert has_element?(show_live, "#deck-lab-empty")
       assert has_element?(show_live, "#deck-entry-editor")
       assert has_element?(show_live, "#deck-section-mainboard")
       assert has_element?(show_live, "#deck-section-sideboard")
@@ -300,6 +312,295 @@ defmodule GrimoireWeb.DeckLiveTest do
         })
 
       assert forged_oracle_html =~ "does not exist"
+    end
+
+    test "renders research-only deck lab heuristics alongside the existing analytics shell", %{
+      conn: conn,
+      scope: scope
+    } do
+      deck = deck_fixture(scope, format: "modern")
+
+      land_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Plains",
+          payload: %{
+            "name" => "Plains",
+            "type_line" => "Basic Land — Plains",
+            "cmc" => 0,
+            "color_identity" => []
+          }
+        })
+
+      one_drop_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Consider",
+          payload: %{
+            "name" => "Consider",
+            "type_line" => "Instant",
+            "cmc" => 1,
+            "color_identity" => ["U"]
+          }
+        })
+
+      two_drop_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Mana Leak",
+          payload: %{
+            "name" => "Mana Leak",
+            "type_line" => "Instant",
+            "cmc" => 2,
+            "color_identity" => ["U"]
+          }
+        })
+
+      finisher_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Dream Trawler",
+          payload: %{
+            "name" => "Dream Trawler",
+            "type_line" => "Creature — Sphinx",
+            "cmc" => 6,
+            "color_identity" => ["W", "U"]
+          }
+        })
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: land_oracle,
+        section: "mainboard",
+        quantity: 24
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: one_drop_oracle,
+        section: "mainboard",
+        quantity: 12
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: two_drop_oracle,
+        section: "mainboard",
+        quantity: 8
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: finisher_oracle,
+        section: "mainboard",
+        quantity: 16
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: two_drop_oracle,
+        section: "sideboard",
+        quantity: 3
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: finisher_oracle,
+        section: "maybeboard",
+        quantity: 2
+      )
+
+      {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
+
+      assert has_element?(show_live, "#deck-analytics-overview")
+      assert has_element?(show_live, "#deck-lab")
+      assert has_element?(show_live, "#deck-lab-overview")
+      assert has_element?(show_live, "#deck-lab-opening-hand")
+      assert has_element?(show_live, "#deck-lab-land-drops")
+      assert has_element?(show_live, "#deck-lab-mana-value-access")
+      assert has_element?(show_live, "#deck-lab-warning-excluded_sections")
+
+      assert html =~ "Research-only deck lab"
+      assert html =~ "60 / 60"
+      assert html =~ "24 lands • 36 nonlands"
+      assert html =~ "Mainboard matches the expected 60-card library for this format."
+
+      assert html =~
+               "Excluded 5 copies from Sideboard, Maybeboard because deck simulation stays mainboard only."
+
+      assert html =~ "3 lands"
+      assert html =~ "30.9%"
+      assert html =~ "Turn 4"
+      assert html =~ "63.2%"
+      assert html =~ "Mana value 1"
+      assert html =~ "Opening hand 80.9%"
+      assert html =~ "Mana value 6+"
+      assert html =~ "By turn four 96.7%"
+    end
+
+    test "renders deck-lab warnings when catalog inputs are incomplete", %{
+      conn: conn,
+      scope: scope
+    } do
+      deck = deck_fixture(scope, format: "modern")
+
+      land_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Swamp",
+          payload: %{
+            "name" => "Swamp",
+            "type_line" => "Basic Land — Swamp",
+            "cmc" => 0,
+            "color_identity" => []
+          }
+        })
+
+      missing_type_line_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Lost Notes",
+          payload: %{
+            "name" => "Lost Notes",
+            "cmc" => 3,
+            "color_identity" => ["B"]
+          }
+        })
+
+      missing_mana_value_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Shadow Bargain",
+          payload: %{
+            "name" => "Shadow Bargain",
+            "type_line" => "Sorcery",
+            "cmc" => nil,
+            "color_identity" => ["B"]
+          }
+        })
+
+      known_spell_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Infernal Grasp",
+          payload: %{
+            "name" => "Infernal Grasp",
+            "type_line" => "Instant",
+            "cmc" => 2,
+            "color_identity" => ["B"]
+          }
+        })
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: land_oracle,
+        section: "mainboard",
+        quantity: 4
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: missing_type_line_oracle,
+        section: "mainboard",
+        quantity: 2
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: missing_mana_value_oracle,
+        section: "mainboard",
+        quantity: 3
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: known_spell_oracle,
+        section: "mainboard",
+        quantity: 5
+      )
+
+      {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
+
+      assert has_element?(show_live, "#deck-lab-warning-undersized_library")
+      assert has_element?(show_live, "#deck-lab-warning-type_line_unavailable")
+      assert has_element?(show_live, "#deck-lab-warning-mana_value_unavailable")
+      assert has_element?(show_live, "#deck-lab-opening-hand-empty")
+      assert has_element?(show_live, "#deck-lab-land-drops-empty")
+      assert has_element?(show_live, "#deck-lab-mana-value-access")
+
+      assert html =~ "14 / 60"
+
+      assert html =~
+               "Mainboard has 14 copies, leaving a 46-card gap against the expected 60-card library."
+
+      assert html =~ "2 copies have no usable type line in the current catalog payload"
+      assert html =~ "3 copies have no mana value in the current catalog payload"
+      assert html =~ "Land mix is unavailable until every mainboard copy has a usable type line."
+
+      assert html =~
+               "Early land-drop odds stay unavailable until every mainboard copy has a usable type line."
+
+      assert html =~ "Mana value 2"
+      assert html =~ "Opening hand 99.0%"
+      assert html =~ "By turn four 100.0%"
+    end
+
+    test "renders a sideboard-only commander deck as explicit research-only empty state", %{
+      conn: conn,
+      scope: scope
+    } do
+      deck = deck_fixture(scope)
+
+      sideboard_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Generous Gift",
+          payload: %{
+            "name" => "Generous Gift",
+            "type_line" => "Instant",
+            "cmc" => 3,
+            "color_identity" => ["W"]
+          }
+        })
+
+      maybeboard_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Arcane Signet",
+          payload: %{
+            "name" => "Arcane Signet",
+            "type_line" => "Artifact",
+            "cmc" => 2,
+            "color_identity" => []
+          }
+        })
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: sideboard_oracle,
+        section: "sideboard",
+        quantity: 10
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: maybeboard_oracle,
+        section: "maybeboard",
+        quantity: 2
+      )
+
+      {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
+
+      assert has_element?(show_live, "#deck-analytics-overview")
+      assert has_element?(show_live, "#deck-lab")
+      assert has_element?(show_live, "#deck-lab-warning-excluded_sections")
+      assert has_element?(show_live, "#deck-lab-warning-commander_rules_not_modeled")
+      assert has_element?(show_live, "#deck-lab-warning-undersized_library")
+      assert has_element?(show_live, "#deck-lab-warning-empty_library")
+      assert has_element?(show_live, "#deck-lab-empty")
+
+      assert html =~ "0 / 100"
+
+      assert html =~
+               "Excluded 12 copies from Sideboard, Maybeboard because deck simulation stays mainboard only."
+
+      assert html =~
+               "Commander rules, command zones, and commander-specific mulligans are not modeled in this simulation."
+
+      assert html =~
+               "Mainboard has 0 copies, leaving a 100-card gap against the expected 100-card library."
+
+      assert html =~ "No mainboard copies are available to simulate"
     end
 
     test "renders ownership coverage, explicit price anchors, and legality analytics", %{

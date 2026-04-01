@@ -112,6 +112,19 @@ Premium analytics are currently operator-gated rather than self-serve:
 - free signed-in users stay on `/cards`, do not see the analytics navigation entry, and are redirected back to `/cards` if they guess the URL
 - the page reads persisted daily snapshot rows, backfills today's snapshot on first entitled page load when missing, and renders bounded history, movers/losers, and concentration without a client-side chart dependency
 
+## Deck lab
+
+Deck shells now include a signed-in, research-only deck lab on `/decks/:id`:
+
+- the page stays in the authenticated browser pipeline and the existing `live_session :require_authenticated_user` because it is a signed-in LiveView surface, not a versioned API endpoint
+- the deck lab is not a rules engine and not a gameplay simulator; it is a bounded composition-research panel layered onto the existing deck detail page
+- only the current mainboard is modeled; sideboard and maybeboard entries stay excluded on purpose
+- opening hands assume seven cards on the play with no mulligans
+- mana-value access is a draw proxy only, not castability, mana fixing, or rules-text execution
+- commander rules, command zones, and commander-specific mulligans are not modeled
+- incomplete `type_line` or `cmc` payloads stay visible as warnings or empty states instead of fabricated certainty
+- the current surface adds no new API or telemetry contract; inspection stays in the LiveView UI and focused tests
+
 ## MTG catalog and Scryfall sync
 
 Grimoire uses Scryfall's bulk data as the canonical MTG metadata source.
@@ -440,7 +453,7 @@ Repository layout highlights:
 Not part of the current foundation pass:
 
 - pricing ingestion
-- deckbuilding
+- full deckbuilding rules engine
 - marketplace integrations
 - organizations and team-level authorization
 - scheduled sync jobs and background imports

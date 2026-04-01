@@ -86,6 +86,8 @@ Grimoire acts in two identity roles:
 - `cards` stores one owned physical copy per row, including finish and condition, and may reference `catalog_prints` through `catalog_print_id`.
 - `collection_value_snapshots` stores one persisted per-user daily collection value header row.
 - `collection_value_snapshot_positions` stores the bounded per-position history used for movers, losers, and concentration queries.
+- `decks` stores user-owned deck shells, format selection, and notes for signed-in deck research.
+- `deck_entries` stores scoped Oracle-card composition rows by section (`mainboard`, `sideboard`, `maybeboard`) and quantity.
 - OIDC provider tables store client registration, scopes, and tokens in Postgres.
 
 ## Catalog Shape
@@ -168,6 +170,18 @@ Premium analytics build on top of those grouped collection summaries rather than
 - `users.analytics_access` is the explicit entitlement gate; free users stay on `/cards`, lose the navigation entry, and are redirected back if they guess the URL
 - the analytics page checks for a current-day snapshot on mount, backfills it on demand when missing, then reads bounded snapshot history plus top-N movers/losers/concentration rows from Postgres
 - missing or unpriced positions stay visible as empty-state analytics instead of fabricated deltas
+
+## Deck Research Shape
+
+Deck shells now have a browser-only, research-only deck lab layered onto the existing signed-in deck detail LiveView.
+
+- `/decks/:id` stays inside the authenticated browser pipeline and the existing `live_session :require_authenticated_user`; there is no matching `/api/v1` deck-lab endpoint
+- the deck lab renders a deterministic composition read model from the current deck shell and does not persist results or promise a telemetry stream
+- only `mainboard` entries participate in the modeled library; `sideboard` and `maybeboard` stay visible but explicitly excluded from simulation
+- opening hands assume seven cards on the play with no mulligans
+- mana-value access is a draw proxy only, not castability, mana production, or full rules execution
+- commander rules, command zones, and commander-specific mulligans are not modeled
+- incomplete `type_line` or `cmc` catalog payloads surface warnings or empty states instead of fabricated certainty
 
 ## Catalog Source Strategy
 
