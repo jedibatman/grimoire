@@ -80,6 +80,7 @@ defmodule Grimoire.ProductEventsTest do
 
     assert continued_event.metadata["save_mode"] == "save_and_add_another"
     assert continued_event.metadata["quantity"] == 2
+    assert continued_event.metadata["condition_assist_used"] == false
 
     assert {:ok, %ProductEvent{} = defaulted_event} =
              Instrumentation.track_collection_card_created(scope,
@@ -92,5 +93,52 @@ defmodule Grimoire.ProductEventsTest do
              )
 
     assert defaulted_event.metadata["save_mode"] == "save"
+    assert defaulted_event.metadata["condition_assist_used"] == false
+  end
+
+  test "condition-assist usage metadata stays boolean-only for collection save events" do
+    scope = user_scope_fixture()
+
+    assert {:ok, %ProductEvent{} = created_event} =
+             Instrumentation.track_collection_card_created(scope,
+               acquisition_context: :pack,
+               device_class: :mobile,
+               card_id: Ecto.UUID.generate(),
+               catalog_print_id: Ecto.UUID.generate(),
+               quantity: 2,
+               save_mode: :save,
+               condition_assist_used: true
+             )
+
+    assert created_event.metadata["condition_assist_used"] == true
+    assert is_boolean(created_event.metadata["condition_assist_used"])
+
+    assert {:ok, %ProductEvent{} = malformed_created_event} =
+             Instrumentation.track_collection_card_created(scope,
+               acquisition_context: :pack,
+               device_class: :mobile,
+               card_id: Ecto.UUID.generate(),
+               catalog_print_id: Ecto.UUID.generate(),
+               quantity: 1,
+               save_mode: :save,
+               condition_assist_used: "tmp/condition_assist_card.jpg"
+             )
+
+    assert malformed_created_event.metadata["condition_assist_used"] == false
+    assert is_boolean(malformed_created_event.metadata["condition_assist_used"])
+
+    assert {:ok, %ProductEvent{} = maintenance_event} =
+             Instrumentation.track_repeat_maintenance_saved(scope,
+               acquisition_context: :manual,
+               device_class: :desktop,
+               card_id: Ecto.UUID.generate(),
+               catalog_print_id: Ecto.UUID.generate(),
+               quantity: 3,
+               condition_assist_used: %{path: "/tmp/condition_assist_card.jpg"}
+             )
+
+    assert maintenance_event.metadata["condition_assist_used"] == false
+    assert is_boolean(maintenance_event.metadata["condition_assist_used"])
+    assert maintenance_event.metadata["quantity"] == 3
   end
 end

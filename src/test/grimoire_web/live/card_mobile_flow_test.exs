@@ -153,6 +153,13 @@ defmodule GrimoireWeb.CardMobileFlowTest do
         ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146", acquisition_context: "pack", sets: ["M11"], q: "lightning bolt"}}"
       )
 
+    upload =
+      file_input(form_live, "#card-form", :condition_assist, [
+        upload_fixture("condition_assist_card.jpg", "image/jpeg")
+      ])
+
+    assert render_upload(upload, "condition_assist_card.jpg") =~ "Research photo staged"
+
     submit_result =
       form_live
       |> form("#card-form",
@@ -196,6 +203,17 @@ defmodule GrimoireWeb.CardMobileFlowTest do
     assert save_event.metadata["catalog_print_id"] == "00000000-0000-0000-0000-000000000146"
     assert save_event.metadata["quantity"] == 2
     assert save_event.metadata["save_mode"] == "save_and_add_another"
+    assert save_event.metadata["condition_assist_used"] == true
+
+    {:ok, reopened_live, reopened_html} =
+      live(
+        conn,
+        ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146", acquisition_context: "pack", sets: ["M11"]}}"
+      )
+
+    refute reopened_html =~ "Research photo staged"
+    refute reopened_html =~ "Upload progress: 100%"
+    refute has_element?(reopened_live, "button[phx-click='remove-condition-assist']")
 
     snapshot = Repo.get_by!(Snapshot, user_id: scope.user.id, snapshot_date: Date.utc_today())
     assert snapshot.capture_source == :collection_create
@@ -374,6 +392,13 @@ defmodule GrimoireWeb.CardMobileFlowTest do
              |> render_click()
              |> follow_redirect(conn, ~p"/cards/#{card.id}/edit")
 
+    upload =
+      file_input(form_live, "#card-form", :condition_assist, [
+        upload_fixture("condition_assist_card.jpg", "image/jpeg")
+      ])
+
+    assert render_upload(upload, "condition_assist_card.jpg") =~ "Research photo staged"
+
     assert {:ok, _index_live, index_html} =
              form_live
              |> form("#card-form",
@@ -405,6 +430,27 @@ defmodule GrimoireWeb.CardMobileFlowTest do
     assert is_binary(maintenance_event.metadata["card_id"])
     assert maintenance_event.metadata["catalog_print_id"] == catalog_print.id
     assert maintenance_event.metadata["quantity"] == 3
+    assert maintenance_event.metadata["condition_assist_used"] == true
+
+    assert %Grimoire.Collection.CardSummary{} =
+             updated_card =
+             Grimoire.Collection.get_card!(scope, maintenance_event.metadata["card_id"])
+
+    assert updated_card.quantity == 3
+    assert updated_card.condition == :light_played
+    assert updated_card.notes == "phone shelf"
+  end
+
+  defp upload_fixture(filename, type) do
+    path = Path.expand("../../support/fixtures/files/#{filename}", __DIR__)
+
+    %{
+      last_modified: 1_726_000_000_000,
+      name: filename,
+      content: File.read!(path),
+      size: File.stat!(path).size,
+      type: type
+    }
   end
 
   defp assert_quantity_value(live_view, quantity) do

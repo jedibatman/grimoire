@@ -111,6 +111,75 @@ defmodule GrimoireWeb.CardPrintSelectionTest do
     assert_selected_condition(restarted_live, "near_mint", "Near Mint")
   end
 
+  test "changing the selected print while creating clears staged condition-assist state",
+       %{conn: conn} do
+    import = catalog_import_fixture(%{set_count: 1})
+
+    oracle_card =
+      catalog_oracle_card_fixture(%{
+        catalog_import: import,
+        id: "70000000-0000-0000-0000-000000000721",
+        name: "Lightning Bolt",
+        featured_print_id: "70000000-0000-0000-0000-000000000731"
+      })
+
+    first_print =
+      catalog_print_fixture(%{
+        id: "70000000-0000-0000-0000-000000000731",
+        oracle_card: oracle_card,
+        set_code: "M11",
+        set_name: "Magic 2011",
+        collector_number: "146",
+        finishes: ["nonfoil"],
+        nonfoil: true,
+        foil: false
+      })
+
+    second_print =
+      catalog_print_fixture(%{
+        id: "70000000-0000-0000-0000-000000000732",
+        oracle_card: oracle_card,
+        set_code: "JMP",
+        set_name: "Jumpstart",
+        collector_number: "152",
+        finishes: ["foil"],
+        nonfoil: false,
+        foil: true
+      })
+
+    set_finish_availability(first_print, nonfoil: true, foil: false, etched: false)
+    set_finish_availability(second_print, nonfoil: false, foil: true, etched: false)
+
+    {:ok, live_view, _html} = live(conn, ~p"/cards/new?catalog_print_id=#{first_print.id}")
+
+    upload =
+      file_input(live_view, "#card-form", :condition_assist, [
+        upload_fixture("condition_assist_card.jpg", "image/jpeg")
+      ])
+
+    assert render_upload(upload, "condition_assist_card.jpg") =~ "Research photo staged"
+
+    live_view
+    |> render_change("validate", %{
+      "card" => %{
+        "catalog_print_id" => second_print.id,
+        "quantity" => 3,
+        "finish" => "nonfoil",
+        "condition" => "light_played",
+        "notes" => "stale note"
+      }
+    })
+
+    reset_html = render(live_view)
+    assert reset_html =~ "Jumpstart"
+    refute reset_html =~ "stale note"
+    refute reset_html =~ "Research photo staged"
+    refute reset_html =~ "Upload progress: 100%"
+    assert_quantity_value(live_view, 1)
+    assert_selected_finish(live_view, "foil", "Foil")
+    assert_selected_condition(live_view, "near_mint", "Near Mint")
+  end
+
   test "changing the selected print while editing restarts the form from the new print defaults",
        %{
          conn: conn,
@@ -210,6 +279,18 @@ defmodule GrimoireWeb.CardPrintSelectionTest do
     assert_quantity_value(restarted_live, 1)
     assert_selected_finish(restarted_live, "foil", "Foil")
     assert_selected_condition(restarted_live, "near_mint", "Near Mint")
+  end
+
+  defp upload_fixture(filename, type) do
+    path = Path.expand("../../support/fixtures/files/#{filename}", __DIR__)
+
+    %{
+      last_modified: 1_726_000_000_000,
+      name: filename,
+      content: File.read!(path),
+      size: File.stat!(path).size,
+      type: type
+    }
   end
 
   defp assert_quantity_value(live_view, quantity) do

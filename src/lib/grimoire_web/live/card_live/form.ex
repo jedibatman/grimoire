@@ -301,8 +301,7 @@ defmodule GrimoireWeb.CardLive.Form do
   def handle_event("validate", %{"card" => card_params}, socket) do
     case maybe_reset_form_for_print_change(socket, card_params) do
       {:reset, reset_attrs} ->
-        {:noreply,
-         assign_form(socket, socket.assigns.page_title, socket.assigns.card, reset_attrs)}
+        {:noreply, reset_form_for_print_change(socket, reset_attrs)}
 
       :noop ->
         changeset =
@@ -317,12 +316,19 @@ defmodule GrimoireWeb.CardLive.Form do
   end
 
   def handle_event("save", %{"card" => card_params} = params, socket) do
-    save_card(
-      discard_condition_assist(socket),
-      socket.assigns.live_action,
-      normalized_card_params(socket, card_params),
-      submitted_save_mode(socket, params)
-    )
+    case maybe_reset_form_for_print_change(socket, card_params) do
+      {:reset, reset_attrs} ->
+        {:noreply, reset_form_for_print_change(socket, reset_attrs)}
+
+      :noop ->
+        save_card(
+          socket,
+          socket.assigns.live_action,
+          card_params,
+          submitted_save_mode(socket, params),
+          condition_assist_used?(socket)
+        )
+    end
   end
 
   defp discard_condition_assist(socket) do
@@ -340,7 +346,18 @@ defmodule GrimoireWeb.CardLive.Form do
     socket
   end
 
-  defp save_card(socket, :edit, card_params, _save_mode) do
+  defp condition_assist_used?(socket) do
+    {completed_entries, in_progress_entries} = uploaded_entries(socket, @condition_assist_upload)
+    completed_entries != [] or in_progress_entries != []
+  end
+
+  defp reset_form_for_print_change(socket, reset_attrs) do
+    socket
+    |> discard_condition_assist()
+    |> assign_form(socket.assigns.page_title, socket.assigns.card, reset_attrs)
+  end
+
+  defp save_card(socket, :edit, card_params, _save_mode, condition_assist_used?) do
     case Collection.update_card(socket.assigns.current_scope, socket.assigns.card, card_params) do
       {:ok, card} ->
         _ =
@@ -351,11 +368,13 @@ defmodule GrimoireWeb.CardLive.Form do
             device_class: socket.assigns.device_class,
             card_id: card.id,
             catalog_print_id: card.catalog_print_id,
-            quantity: event_quantity(card)
+            quantity: event_quantity(card),
+            condition_assist_used: condition_assist_used?
           )
 
         {:noreply,
          socket
+         |> discard_condition_assist()
          |> put_flash(:info, "Card updated successfully")
          |> push_navigate(
            to: return_path(socket.assigns.current_scope, socket.assigns.return_to, card)
@@ -366,7 +385,7 @@ defmodule GrimoireWeb.CardLive.Form do
     end
   end
 
-  defp save_card(socket, :new, card_params, save_mode) do
+  defp save_card(socket, :new, card_params, save_mode, condition_assist_used?) do
     case Collection.create_card(socket.assigns.current_scope, card_params) do
       {:ok, card} ->
         _ =
@@ -378,11 +397,13 @@ defmodule GrimoireWeb.CardLive.Form do
             card_id: card.id,
             catalog_print_id: card.catalog_print_id,
             quantity: event_quantity(card),
-            save_mode: save_mode
+            save_mode: save_mode,
+            condition_assist_used: condition_assist_used?
           )
 
         {:noreply,
          socket
+         |> discard_condition_assist()
          |> put_flash(:info, "Card created successfully")
          |> push_navigate(to: post_save_path(socket, card, save_mode))}
 
@@ -461,13 +482,6 @@ defmodule GrimoireWeb.CardLive.Form do
 
   defp reset_form_defaults?(card, selected_catalog_print_id) do
     normalize_value(card.catalog_print_id) != selected_catalog_print_id
-  end
-
-  defp normalized_card_params(socket, card_params) do
-    case maybe_reset_form_for_print_change(socket, card_params) do
-      {:reset, reset_attrs} -> reset_attrs
-      :noop -> card_params
-    end
   end
 
   defp maybe_reset_form_for_print_change(socket, card_params) do

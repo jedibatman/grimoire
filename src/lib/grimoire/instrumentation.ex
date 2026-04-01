@@ -85,9 +85,16 @@ defmodule Grimoire.Instrumentation do
       device_class: Keyword.get(opts, :device_class, :unknown),
       metadata:
         opts
-        |> Keyword.take([:card_id, :catalog_print_id, :quantity, :save_mode])
+        |> Keyword.take([
+          :card_id,
+          :catalog_print_id,
+          :quantity,
+          :save_mode,
+          :condition_assist_used
+        ])
         |> Map.new()
         |> Map.update(:save_mode, :save, &normalize_save_mode/1)
+        |> Map.update(:condition_assist_used, false, &normalize_condition_assist_used/1)
     })
   end
 
@@ -102,8 +109,9 @@ defmodule Grimoire.Instrumentation do
       device_class: Keyword.get(opts, :device_class, :unknown),
       metadata:
         opts
-        |> Keyword.take([:card_id, :catalog_print_id, :quantity])
+        |> Keyword.take([:card_id, :catalog_print_id, :quantity, :condition_assist_used])
         |> Map.new()
+        |> Map.update(:condition_assist_used, false, &normalize_condition_assist_used/1)
     })
   end
 
@@ -197,6 +205,9 @@ defmodule Grimoire.Instrumentation do
 
   def normalize_save_mode(_value), do: :save
 
+  defp normalize_condition_assist_used(value) when value in [true, "true"], do: true
+  defp normalize_condition_assist_used(_value), do: false
+
   @doc """
   Normalizes a value intent for product events.
   """
@@ -238,6 +249,8 @@ defmodule Grimoire.Instrumentation do
   end
 
   defp normalize_metadata(_metadata), do: %{}
+
+  defp normalize_metadata_value(value) when is_boolean(value), do: value
 
   defp normalize_metadata_value(value) when is_atom(value), do: Atom.to_string(value)
 

@@ -280,6 +280,81 @@ defmodule GrimoireWeb.CardLiveTest do
       assert index_html =~ catalog_print.name
     end
 
+    test "staged condition-assist photos survive validation rerenders and save only the manual condition choice",
+         %{conn: conn, scope: scope} do
+      catalog_print =
+        catalog_print_fixture(%{
+          id: "85000000-0000-0000-0000-000000000815",
+          name: "Manual Truth Bolt",
+          set_code: "MTR",
+          set_name: "Manual Truth Set",
+          collector_number: "27",
+          finishes: ["nonfoil"],
+          nonfoil: true,
+          foil: false
+        })
+
+      set_finish_availability(catalog_print, nonfoil: true, foil: false, etched: false)
+
+      {:ok, form_live, _html} = live(conn, ~p"/cards/new?catalog_print_id=#{catalog_print.id}")
+
+      upload =
+        file_input(form_live, "#card-form", :condition_assist, [
+          upload_fixture("condition_assist_card.jpg", "image/jpeg")
+        ])
+
+      assert render_upload(upload, "condition_assist_card.jpg") =~ "Research photo staged"
+
+      invalid_html =
+        form_live
+        |> form("#card-form",
+          card: %{
+            catalog_print_id: catalog_print.id,
+            quantity: 0,
+            finish: "nonfoil",
+            condition: "damaged",
+            notes: "manual wins"
+          }
+        )
+        |> render_submit()
+
+      assert invalid_html =~ "must be greater than"
+      assert invalid_html =~ "Research photo staged"
+      assert invalid_html =~ "Upload progress: 100%"
+
+      submit_result =
+        form_live
+        |> form("#card-form",
+          card: %{
+            catalog_print_id: catalog_print.id,
+            quantity: 1,
+            finish: "nonfoil",
+            condition: "damaged",
+            notes: "manual wins"
+          }
+        )
+        |> render_submit()
+
+      assert {:error, {:live_redirect, %{to: path}}} = submit_result
+      assert path == ~p"/cards"
+
+      assert {:ok, _index_live, index_html} = follow_redirect(submit_result, conn, ~p"/cards")
+      assert index_html =~ "Card created successfully"
+      assert index_html =~ catalog_print.name
+
+      assert %Card{} =
+               saved_card =
+               Repo.get_by!(Card,
+                 user_id: scope.user.id,
+                 catalog_print_id: catalog_print.id,
+                 notes: "manual wins"
+               )
+
+      assert saved_card.quantity == 1
+      assert saved_card.finish == :nonfoil
+      assert saved_card.condition == :damaged
+    end
+
     test "invalid condition-assist uploads stay inline and do not block manual condition entry",
          %{
            conn: conn
