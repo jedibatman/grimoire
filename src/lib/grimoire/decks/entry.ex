@@ -10,6 +10,7 @@ defmodule Grimoire.Decks.Entry do
   alias Grimoire.Decks.Deck
 
   @sections [:mainboard, :sideboard, :maybeboard]
+  @section_strings Enum.map(@sections, &Atom.to_string/1)
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -27,6 +28,34 @@ defmodule Grimoire.Decks.Entry do
   Returns the supported deck-entry sections.
   """
   def sections, do: @sections
+
+  @doc """
+  Returns select options for supported deck-entry sections.
+  """
+  def section_options do
+    Enum.map(@sections, &{section_label(&1), &1})
+  end
+
+  @doc """
+  Returns a human-readable label for a deck-entry section.
+  """
+  def section_label(section) when is_binary(section) do
+    normalized_section = section |> String.trim() |> String.downcase()
+
+    if normalized_section in @section_strings do
+      String.capitalize(normalized_section)
+    else
+      section
+      |> String.trim()
+      |> String.capitalize()
+    end
+  end
+
+  def section_label(section) when is_atom(section) do
+    section
+    |> Atom.to_string()
+    |> String.capitalize()
+  end
 
   @doc """
   Builds a changeset for a deck entry.

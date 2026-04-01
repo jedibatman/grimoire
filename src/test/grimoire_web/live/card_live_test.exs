@@ -162,6 +162,215 @@ defmodule GrimoireWeb.CardLiveTest do
       assert_selected_finish(form_live, "foil", "Foil")
     end
 
+    test "catalog-backed MTG forms show condition-assist research while manual forms stay unchanged",
+         %{
+           conn: conn,
+           scope: scope
+         } do
+      catalog_print =
+        catalog_print_fixture(%{
+          id: "85000000-0000-0000-0000-000000000811",
+          name: "Research Bolt",
+          set_code: "RSH",
+          set_name: "Research Set",
+          collector_number: "5",
+          finishes: ["nonfoil"],
+          nonfoil: true,
+          foil: false
+        })
+
+      set_finish_availability(catalog_print, nonfoil: true, foil: false, etched: false)
+
+      card =
+        mtg_card_fixture(scope, %{
+          catalog_print: catalog_print,
+          quantity: 1,
+          finish: "nonfoil",
+          condition: "near_mint",
+          notes: "existing"
+        })
+
+      {:ok, new_live, new_html} = live(conn, ~p"/cards/new?catalog_print_id=#{catalog_print.id}")
+
+      assert new_html =~ "Condition-assist research"
+      assert new_html =~ "Condition research photo"
+      assert new_html =~ "saved source of truth"
+      assert new_html =~ ~s(capture="environment")
+      refute new_html =~ "card[condition_assist]"
+      assert has_element?(new_live, "#condition-assist-section")
+      assert has_element?(new_live, "input[type='file']")
+
+      {:ok, edit_live, edit_html} = live(conn, ~p"/cards/#{card.id}/edit")
+
+      assert edit_html =~ "Condition-assist research"
+      assert has_element?(edit_live, "#condition-assist-section")
+
+      {:ok, manual_live, manual_html} =
+        live(conn, ~p"/cards/new?#{%{game: "other", acquisition_context: "manual"}}")
+
+      refute manual_html =~ "Condition-assist research"
+      refute has_element?(manual_live, "#condition-assist-section")
+      refute has_element?(manual_live, "input[type='file']")
+    end
+
+    test "catalog-backed MTG forms stage remove and re-add one research photo without changing save semantics",
+         %{conn: conn} do
+      catalog_print =
+        catalog_print_fixture(%{
+          id: "85000000-0000-0000-0000-000000000812",
+          name: "Preview Bolt",
+          set_code: "PRV",
+          set_name: "Preview Set",
+          collector_number: "12",
+          finishes: ["nonfoil"],
+          nonfoil: true,
+          foil: false
+        })
+
+      set_finish_availability(catalog_print, nonfoil: true, foil: false, etched: false)
+
+      {:ok, form_live, _html} = live(conn, ~p"/cards/new?catalog_print_id=#{catalog_print.id}")
+
+      upload =
+        file_input(form_live, "#card-form", :condition_assist, [
+          upload_fixture("condition_assist_card.jpg", "image/jpeg")
+        ])
+
+      assert render_upload(upload, "condition_assist_card.jpg") =~ "Research photo staged"
+
+      staged_html = render(form_live)
+      assert staged_html =~ "Research photo staged"
+      assert staged_html =~ "Upload progress: 100%"
+      refute staged_html =~ "condition_assist_card.jpg"
+      refute has_element?(form_live, "[name='card[condition_assist]']")
+
+      form_live
+      |> element("button[phx-click='remove-condition-assist']", "Remove photo")
+      |> render_click()
+
+      removed_html = render(form_live)
+      refute removed_html =~ "Research photo staged"
+      refute removed_html =~ "Upload progress: 100%"
+
+      readded_upload =
+        file_input(form_live, "#card-form", :condition_assist, [
+          upload_fixture("condition_assist_card.jpg", "image/jpeg")
+        ])
+
+      assert render_upload(readded_upload, "condition_assist_card.jpg") =~ "Research photo staged"
+
+      submit_result =
+        form_live
+        |> form("#card-form",
+          card: %{
+            catalog_print_id: catalog_print.id,
+            quantity: 2,
+            finish: "nonfoil",
+            condition: "light_played",
+            notes: "research only"
+          }
+        )
+        |> render_submit()
+
+      assert {:error, {:live_redirect, %{to: path}}} = submit_result
+      assert path == ~p"/cards"
+
+      assert {:ok, _index_live, index_html} = follow_redirect(submit_result, conn, ~p"/cards")
+      assert index_html =~ "Card created successfully"
+      assert index_html =~ catalog_print.name
+    end
+
+    test "invalid condition-assist uploads stay inline and do not block manual condition entry",
+         %{
+           conn: conn
+         } do
+      catalog_print =
+        catalog_print_fixture(%{
+          id: "85000000-0000-0000-0000-000000000813",
+          name: "Validation Bolt",
+          set_code: "VAL",
+          set_name: "Validation Set",
+          collector_number: "18",
+          finishes: ["nonfoil"],
+          nonfoil: true,
+          foil: false
+        })
+
+      set_finish_availability(catalog_print, nonfoil: true, foil: false, etched: false)
+
+      {:ok, form_live, _html} = live(conn, ~p"/cards/new?catalog_print_id=#{catalog_print.id}")
+
+      invalid_upload =
+        file_input(form_live, "#card-form", :condition_assist, [
+          %{
+            last_modified: 1_726_000_000_000,
+            name: "notes.txt",
+            content: "not an image",
+            size: byte_size("not an image"),
+            type: "text/plain"
+          }
+        ])
+
+      assert {:error, [[_ref, :not_accepted]]} = render_upload(invalid_upload, "notes.txt")
+
+      assert render(form_live) =~
+               "Condition research photo must be a JPG, PNG, GIF, or WEBP image."
+
+      assert has_element?(form_live, "select[name='card[condition]']")
+      refute has_element?(form_live, "[name='card[condition_assist]']")
+
+      submit_result =
+        form_live
+        |> form("#card-form",
+          card: %{
+            catalog_print_id: catalog_print.id,
+            quantity: 1,
+            finish: "nonfoil",
+            condition: "damaged",
+            notes: "manual wins"
+          }
+        )
+        |> render_submit()
+
+      assert {:error, {:live_redirect, %{to: path}}} = submit_result
+      assert path == ~p"/cards"
+
+      assert {:ok, _index_live, index_html} = follow_redirect(submit_result, conn, ~p"/cards")
+      assert index_html =~ "Card created successfully"
+      assert index_html =~ catalog_print.name
+    end
+
+    test "oversized condition-assist uploads surface inline size errors", %{conn: conn} do
+      catalog_print =
+        catalog_print_fixture(%{
+          id: "85000000-0000-0000-0000-000000000814",
+          name: "Oversize Bolt",
+          set_code: "OVR",
+          set_name: "Oversize Set",
+          collector_number: "23",
+          finishes: ["nonfoil"],
+          nonfoil: true,
+          foil: false
+        })
+
+      set_finish_availability(catalog_print, nonfoil: true, foil: false, etched: false)
+
+      {:ok, form_live, _html} = live(conn, ~p"/cards/new?catalog_print_id=#{catalog_print.id}")
+
+      oversized_upload =
+        file_input(form_live, "#card-form", :condition_assist, [
+          upload_fixture("condition_assist_card_oversize.jpg", "image/jpeg")
+        ])
+
+      assert {:error, [[_ref, :too_large]]} =
+               render_upload(oversized_upload, "condition_assist_card_oversize.jpg")
+
+      assert render(form_live) =~ "Condition research photo must be 2 MB or smaller."
+
+      assert has_element?(form_live, "select[name='card[condition]']")
+      refute has_element?(form_live, "[name='card[condition_assist]']")
+    end
+
     test "saves new card", %{conn: conn} do
       {:ok, index_live, _html} = live(conn, ~p"/cards")
 
@@ -406,6 +615,18 @@ defmodule GrimoireWeb.CardLiveTest do
 
   defp assert_selected_finish(live_view, value, label) do
     assert render(live_view) =~ ~s(<option selected="" value="#{value}">#{label}</option>)
+  end
+
+  defp upload_fixture(filename, type) do
+    path = Path.expand("../../support/fixtures/files/#{filename}", __DIR__)
+
+    %{
+      last_modified: 1_726_000_000_000,
+      name: filename,
+      content: File.read!(path),
+      size: File.stat!(path).size,
+      type: type
+    }
   end
 
   defp set_finish_availability(print, opts) do

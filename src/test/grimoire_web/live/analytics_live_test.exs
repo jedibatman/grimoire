@@ -32,6 +32,8 @@ defmodule GrimoireWeb.AnalyticsLiveTest do
     assert cards_html =~ "Premium analytics"
     assert cards_html =~ "Open analytics"
     assert cards_html =~ ~p"/analytics"
+    assert cards_html =~ "Decks"
+    assert cards_html =~ ~p"/decks"
     refute cards_html =~ "Locked for this account"
 
     log =
@@ -68,6 +70,8 @@ defmodule GrimoireWeb.AnalyticsLiveTest do
     assert cards_html =~ "Premium analytics"
     assert cards_html =~ "Locked for this account"
     assert cards_html =~ "Ask an operator to grant access"
+    assert cards_html =~ "Decks"
+    assert cards_html =~ ~p"/decks"
     refute cards_html =~ ~p"/analytics"
     refute cards_html =~ "Open analytics"
 

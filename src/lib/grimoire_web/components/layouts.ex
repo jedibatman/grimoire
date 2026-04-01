@@ -63,6 +63,7 @@ defmodule GrimoireWeb.Layouts do
             <nav id="site-nav" class="flex flex-wrap items-center gap-2 lg:flex-nowrap">
               <.nav_link navigate={~p"/"}>Home</.nav_link>
               <.nav_link :if={signed_in?(@current_scope)} navigate={~p"/cards"}>Collection</.nav_link>
+              <.nav_link :if={signed_in?(@current_scope)} navigate={~p"/decks"}>Decks</.nav_link>
               <.nav_link :if={analytics_access_enabled?(@current_scope)} navigate={~p"/analytics"}>
                 Analytics
               </.nav_link>
