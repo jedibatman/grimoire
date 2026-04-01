@@ -3,8 +3,10 @@ defmodule GrimoireWeb.CardMobileFlowTest do
 
   import Phoenix.LiveViewTest
 
+  alias Grimoire.Analytics.Snapshot
   alias Grimoire.Instrumentation
   alias Grimoire.Instrumentation.ProductEvent
+  alias Grimoire.Repo
 
   import Grimoire.CatalogFixtures
   import Grimoire.CollectionFixtures
@@ -48,7 +50,7 @@ defmodule GrimoireWeb.CardMobileFlowTest do
     assert event.device_class == :mobile
   end
 
-  test "pack add narrows the catalog by set and still lands on the full collection form", %{
+  test "pack add keeps set-scoped return state on the full collection form", %{
     conn: conn,
     scope: scope
   } do
@@ -92,16 +94,13 @@ defmodule GrimoireWeb.CardMobileFlowTest do
 
     assert detail_html =~ "Add this pack card"
 
-    assert {:ok, _form_live, form_html} =
+    assert {:ok, form_live, form_html} =
              detail_live
-             |> element(
-               "a[href*='catalog_print_id=00000000-0000-0000-0000-000000000146'][href*='acquisition_context=pack']",
-               "Add this pack card"
-             )
+             |> element("a", "Add this pack card")
              |> render_click()
              |> follow_redirect(
                conn,
-               ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146", acquisition_context: "pack"}}"
+               ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146", acquisition_context: "pack", sets: ["M11"], q: "lightning bolt"}}"
              )
 
     assert form_html =~ "Pack add"
@@ -109,6 +108,19 @@ defmodule GrimoireWeb.CardMobileFlowTest do
     assert form_html =~ "Finish"
     assert form_html =~ "Condition"
     assert form_html =~ "Quantity"
+    assert form_html =~ "Save and add another"
+
+    assert has_element?(
+             form_live,
+             "a[href='#{~p"/catalog/mtg/cards?#{%{acquisition_context: "pack", sets: ["M11"], q: "lightning bolt"}}"}']",
+             "Change printing"
+           )
+
+    assert has_element?(
+             form_live,
+             "a[href='#{~p"/catalog/mtg/cards?#{%{acquisition_context: "pack", sets: ["M11"], q: "lightning bolt"}}"}']",
+             "Cancel"
+           )
 
     assert %ProductEvent{} =
              event =
@@ -123,6 +135,166 @@ defmodule GrimoireWeb.CardMobileFlowTest do
     assert event.event_name == :pack_set_selected
     assert event.device_class == :mobile
     assert event.metadata["set_code"] == "M11"
+  end
+
+  test "save and add another returns to the opened set, clears q, and refreshes diagnostics", %{
+    conn: conn,
+    scope: scope
+  } do
+    synced_catalog_fixture()
+    conn = mobile_conn(conn)
+
+    {:ok, form_live, _form_html} =
+      conn
+      |> live(
+        ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146", acquisition_context: "pack", sets: ["M11"], q: "lightning bolt"}}"
+      )
+
+    submit_result =
+      form_live
+      |> form("#card-form",
+        card: %{
+          catalog_print_id: "00000000-0000-0000-0000-000000000146",
+          quantity: 2,
+          finish: "nonfoil",
+          condition: "near_mint",
+          notes: "pack lane"
+        }
+      )
+      |> render_submit(%{"save_mode" => "save_and_add_another"})
+
+    assert {:error, {:live_redirect, %{to: path}}} = submit_result
+    assert path == ~p"/catalog/mtg/cards?#{%{acquisition_context: "pack", sets: ["M11"]}}"
+
+    assert {:ok, _catalog_live, catalog_html} =
+             follow_redirect(
+               submit_result,
+               conn,
+               ~p"/catalog/mtg/cards?#{%{acquisition_context: "pack", sets: ["M11"]}}"
+             )
+
+    assert catalog_html =~ "Card created successfully"
+    assert catalog_html =~ "Pack add"
+    refute catalog_html =~ "value=\"lightning bolt\""
+
+    assert %ProductEvent{} =
+             save_event =
+             hd(
+               Instrumentation.list_product_events(
+                 scope,
+                 event_name: :collection_card_created,
+                 limit: 5
+               )
+             )
+
+    assert save_event.event_name == :collection_card_created
+    assert save_event.device_class == :mobile
+    assert save_event.acquisition_context == :pack
+    assert save_event.metadata["catalog_print_id"] == "00000000-0000-0000-0000-000000000146"
+    assert save_event.metadata["quantity"] == 2
+    assert save_event.metadata["save_mode"] == "save_and_add_another"
+
+    snapshot = Repo.get_by!(Snapshot, user_id: scope.user.id, snapshot_date: Date.utc_today())
+    assert snapshot.capture_source == :collection_create
+    assert snapshot.total_copies == 2
+    assert snapshot.unique_cards == 1
+  end
+
+  test "pack continuation hides without a valid set return state and forged save modes fall back safely",
+       %{
+         conn: conn,
+         scope: scope
+       } do
+    synced_catalog_fixture()
+    conn = mobile_conn(conn)
+
+    {:ok, form_live, form_html} =
+      live(
+        conn,
+        ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146", acquisition_context: "pack", sets: ["", "   "]}}"
+      )
+
+    refute form_html =~ "Save and add another"
+
+    assert has_element?(
+             form_live,
+             "a[href='#{~p"/catalog/mtg/cards?#{%{acquisition_context: "pack"}}"}']",
+             "Change printing"
+           )
+
+    assert has_element?(
+             form_live,
+             "a[href='#{~p"/catalog/mtg/cards?#{%{acquisition_context: "pack"}}"}']",
+             "Cancel"
+           )
+
+    invalid_html =
+      form_live
+      |> form("#card-form",
+        card: %{
+          catalog_print_id: "00000000-0000-0000-0000-000000000146",
+          quantity: 0,
+          finish: "nonfoil",
+          condition: "near_mint",
+          notes: "still here"
+        }
+      )
+      |> render_submit(%{"save_mode" => "save_and_add_another"})
+
+    assert invalid_html =~ "must be greater than"
+    assert invalid_html =~ "still here"
+
+    submit_result =
+      form_live
+      |> form("#card-form",
+        card: %{
+          catalog_print_id: "00000000-0000-0000-0000-000000000146",
+          quantity: 1,
+          finish: "nonfoil",
+          condition: "near_mint",
+          notes: "fallback"
+        }
+      )
+      |> render_submit(%{"save_mode" => "forged-mode"})
+
+    assert {:error, {:live_redirect, %{to: path}}} = submit_result
+    assert path == ~p"/cards"
+
+    assert {:ok, _index_live, index_html} = follow_redirect(submit_result, conn, ~p"/cards")
+    assert index_html =~ "Card created successfully"
+
+    assert %ProductEvent{} =
+             save_event =
+             hd(
+               Instrumentation.list_product_events(
+                 scope,
+                 event_name: :collection_card_created,
+                 limit: 5
+               )
+             )
+
+    assert save_event.metadata["save_mode"] == "save"
+  end
+
+  test "non-pack flows ignore attached pack return params", %{conn: conn} do
+    synced_catalog_fixture()
+    conn = mobile_conn(conn)
+
+    {:ok, form_live, form_html} =
+      live(
+        conn,
+        ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146", acquisition_context: "single_card", sets: ["M11"], q: "lightning bolt"}}"
+      )
+
+    refute form_html =~ "Save and add another"
+
+    assert has_element?(
+             form_live,
+             "a[href='#{~p"/catalog/mtg/cards?#{%{acquisition_context: "single_card"}}"}']",
+             "Change printing"
+           )
+
+    assert has_element?(form_live, "a[href='#{~p"/cards"}']", "Cancel")
   end
 
   test "mobile collection maintenance records value engagement and repeat maintenance saves", %{

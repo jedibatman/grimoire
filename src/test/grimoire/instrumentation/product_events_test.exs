@@ -64,4 +64,33 @@ defmodule Grimoire.ProductEventsTest do
 
     assert "is invalid" in errors_on(changeset).event_name
   end
+
+  test "track_collection_card_created normalizes save_mode metadata" do
+    scope = user_scope_fixture()
+
+    assert {:ok, %ProductEvent{} = continued_event} =
+             Instrumentation.track_collection_card_created(scope,
+               acquisition_context: :pack,
+               device_class: :mobile,
+               card_id: Ecto.UUID.generate(),
+               catalog_print_id: Ecto.UUID.generate(),
+               quantity: 2,
+               save_mode: "save_and_add_another"
+             )
+
+    assert continued_event.metadata["save_mode"] == "save_and_add_another"
+    assert continued_event.metadata["quantity"] == 2
+
+    assert {:ok, %ProductEvent{} = defaulted_event} =
+             Instrumentation.track_collection_card_created(scope,
+               acquisition_context: :pack,
+               device_class: :mobile,
+               card_id: Ecto.UUID.generate(),
+               catalog_print_id: Ecto.UUID.generate(),
+               quantity: 1,
+               save_mode: "forged-mode"
+             )
+
+    assert defaulted_event.metadata["save_mode"] == "save"
+  end
 end

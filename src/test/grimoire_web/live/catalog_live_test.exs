@@ -336,6 +336,29 @@ defmodule GrimoireWeb.CatalogLiveTest do
              ~s(href="/cards/#{return_to_card_id}/edit?catalog_print_id=#{catalog_print_id}&amp;return_to=show")
   end
 
+  test "pack print detail forwards normalized return state into the add-card form", %{conn: conn} do
+    synced_catalog_fixture()
+
+    {:ok, detail_live, detail_html} =
+      live(
+        conn,
+        ~p"/catalog/mtg/prints/00000000-0000-0000-0000-000000000146?#{%{acquisition_context: "pack", sets: ["", "m11", "M11"], q: " lightning bolt "}}"
+      )
+
+    assert detail_html =~ "Add this pack card"
+
+    assert {:ok, _form_live, form_html} =
+             detail_live
+             |> element("a", "Add this pack card")
+             |> render_click()
+             |> follow_redirect(
+               conn,
+               ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146", acquisition_context: "pack", sets: ["M11"], q: "lightning bolt"}}"
+             )
+
+    assert form_html =~ "Catalog print"
+  end
+
   test "print detail shows a flavor-name line when the active print uses one", %{conn: conn} do
     import = catalog_import_fixture(%{set_count: 1})
 

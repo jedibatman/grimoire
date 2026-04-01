@@ -85,8 +85,9 @@ defmodule Grimoire.Instrumentation do
       device_class: Keyword.get(opts, :device_class, :unknown),
       metadata:
         opts
-        |> Keyword.take([:card_id, :catalog_print_id, :quantity])
+        |> Keyword.take([:card_id, :catalog_print_id, :quantity, :save_mode])
         |> Map.new()
+        |> Map.update(:save_mode, :save, &normalize_save_mode/1)
     })
   end
 
@@ -182,6 +183,19 @@ defmodule Grimoire.Instrumentation do
   def normalize_acquisition_context(nil), do: nil
   def normalize_acquisition_context(""), do: nil
   def normalize_acquisition_context(_value), do: nil
+
+  @doc """
+  Normalizes a save mode for collection-card-created product events.
+  """
+  def normalize_save_mode(value)
+
+  def normalize_save_mode(value) when value in [:save, "save"], do: :save
+
+  def normalize_save_mode(value)
+      when value in [:save_and_add_another, "save_and_add_another"],
+      do: :save_and_add_another
+
+  def normalize_save_mode(_value), do: :save
 
   @doc """
   Normalizes a value intent for product events.

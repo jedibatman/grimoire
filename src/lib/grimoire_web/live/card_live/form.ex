@@ -87,7 +87,14 @@ defmodule GrimoireWeb.CardLive.Form do
                 </div>
               </div>
               <div class="mt-4">
-                <.button navigate={catalog_change_path(@card, @return_to, @acquisition_context)}>
+                <.button navigate={
+                  catalog_change_path(
+                    @card,
+                    @return_to,
+                    @acquisition_context,
+                    @catalog_return_state
+                  )
+                }>
                   Change printing
                 </.button>
               </div>
@@ -138,7 +145,19 @@ defmodule GrimoireWeb.CardLive.Form do
 
             <footer class="mt-6 flex flex-col gap-3 sm:flex-row">
               <.button phx-disable-with="Saving..." variant="primary">Save Card</.button>
-              <.button navigate={return_path(@current_scope, @return_to, @card)}>Cancel</.button>
+              <.button
+                :if={@show_save_and_add_another?}
+                phx-disable-with="Saving..."
+                name="save_mode"
+                value="save_and_add_another"
+              >
+                Save and add another
+              </.button>
+              <.button navigate={
+                cancel_path(@current_scope, @return_to, @card, @catalog_return_state)
+              }>
+                Cancel
+              </.button>
             </footer>
           </.form>
         </section>
@@ -156,6 +175,7 @@ defmodule GrimoireWeb.CardLive.Form do
        :acquisition_context,
        Instrumentation.normalize_acquisition_context(params["acquisition_context"])
      )
+     |> assign(:catalog_return_state, build_catalog_return_state(params))
      |> assign(:device_class, Instrumentation.device_class_from_socket(socket))
      |> apply_action(socket.assigns.live_action, params)}
   end
@@ -193,11 +213,16 @@ defmodule GrimoireWeb.CardLive.Form do
     {:noreply, assign(socket, form: to_form(changeset, action: :validate))}
   end
 
-  def handle_event("save", %{"card" => card_params}, socket) do
-    save_card(socket, socket.assigns.live_action, card_params)
+  def handle_event("save", %{"card" => card_params} = params, socket) do
+    save_card(
+      socket,
+      socket.assigns.live_action,
+      card_params,
+      submitted_save_mode(socket, params)
+    )
   end
 
-  defp save_card(socket, :edit, card_params) do
+  defp save_card(socket, :edit, card_params, _save_mode) do
     case Collection.update_card(socket.assigns.current_scope, socket.assigns.card, card_params) do
       {:ok, card} ->
         _ =
@@ -223,7 +248,7 @@ defmodule GrimoireWeb.CardLive.Form do
     end
   end
 
-  defp save_card(socket, :new, card_params) do
+  defp save_card(socket, :new, card_params, save_mode) do
     case Collection.create_card(socket.assigns.current_scope, card_params) do
       {:ok, card} ->
         _ =
@@ -234,15 +259,14 @@ defmodule GrimoireWeb.CardLive.Form do
             device_class: socket.assigns.device_class,
             card_id: card.id,
             catalog_print_id: card.catalog_print_id,
-            quantity: event_quantity(card)
+            quantity: event_quantity(card),
+            save_mode: save_mode
           )
 
         {:noreply,
          socket
          |> put_flash(:info, "Card created successfully")
-         |> push_navigate(
-           to: return_path(socket.assigns.current_scope, socket.assigns.return_to, card)
-         )}
+         |> push_navigate(to: post_save_path(socket, card, save_mode))}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, form: to_form(changeset))}
@@ -251,6 +275,24 @@ defmodule GrimoireWeb.CardLive.Form do
 
   defp return_path(_scope, "index", _card), do: ~p"/cards"
   defp return_path(_scope, "show", card), do: ~p"/cards/#{card}"
+
+  defp cancel_path(scope, return_to, card, catalog_return_state) do
+    catalog_return_path(catalog_return_state) || return_path(scope, return_to, card)
+  end
+
+  defp post_save_path(socket, card, :save_and_add_another) do
+    if show_save_and_add_another?(socket.assigns.live_action, socket.assigns) do
+      socket.assigns.catalog_return_state
+      |> Map.put(:q, nil)
+      |> catalog_return_path()
+    else
+      return_path(socket.assigns.current_scope, socket.assigns.return_to, card)
+    end
+  end
+
+  defp post_save_path(socket, card, _save_mode) do
+    return_path(socket.assigns.current_scope, socket.assigns.return_to, card)
+  end
 
   defp assign_form(socket, page_title, card, attrs) do
     changeset = Collection.change_card(socket.assigns.current_scope, card, attrs)
@@ -262,6 +304,13 @@ defmodule GrimoireWeb.CardLive.Form do
     |> assign(:manual_games, @manual_games)
     |> assign(:conditions, @conditions)
     |> assign(:catalog_print, catalog_print)
+    |> assign(
+      :show_save_and_add_another?,
+      show_save_and_add_another?(
+        socket.assigns.live_action,
+        Map.put(socket.assigns, :catalog_print, catalog_print)
+      )
+    )
     |> assign(:finishes, finish_options(card, catalog_print))
     |> assign(:form, to_form(changeset))
   end
@@ -270,6 +319,70 @@ defmodule GrimoireWeb.CardLive.Form do
     %{}
     |> maybe_put_catalog_print_id(selected_catalog_print_id(params))
     |> maybe_put_game(default_game(card, params))
+  end
+
+  defp submitted_save_mode(socket, params) do
+    submitted_mode = Instrumentation.normalize_save_mode(params["save_mode"])
+
+    if submitted_mode == :save_and_add_another and
+         show_save_and_add_another?(socket.assigns.live_action, socket.assigns) do
+      :save_and_add_another
+    else
+      :save
+    end
+  end
+
+  defp show_save_and_add_another?(:new, assigns) do
+    assigns.acquisition_context == :pack and not is_nil(assigns.catalog_print) and
+      match?(%{sets: [_ | _]}, assigns.catalog_return_state)
+  end
+
+  defp show_save_and_add_another?(_live_action, _assigns), do: false
+
+  defp build_catalog_return_state(params) do
+    case Instrumentation.normalize_acquisition_context(params["acquisition_context"]) do
+      :pack ->
+        %{
+          acquisition_context: :pack,
+          q: normalize_value(params["q"]),
+          sets: normalize_query_list(params["sets"], &String.upcase/1)
+        }
+
+      _other ->
+        nil
+    end
+  end
+
+  defp normalize_query_list(nil, _transform), do: []
+
+  defp normalize_query_list(values, transform) when is_list(values) do
+    values
+    |> Enum.map(&normalize_value/1)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.map(transform)
+    |> Enum.uniq()
+  end
+
+  defp normalize_query_list(value, transform) when is_binary(value) do
+    normalize_query_list([value], transform)
+  end
+
+  defp normalize_query_list(_value, _transform), do: []
+
+  defp catalog_return_path(nil), do: nil
+
+  defp catalog_return_path(catalog_return_state) do
+    ~p"/catalog/mtg/cards?#{catalog_return_params(catalog_return_state)}"
+  end
+
+  defp catalog_return_params(catalog_return_state) do
+    %{
+      acquisition_context: Atom.to_string(catalog_return_state.acquisition_context),
+      q: catalog_return_state.q,
+      sets: catalog_return_state.sets
+    }
+    |> Enum.reject(fn {_key, value} -> value in [nil, "", []] end)
+    |> Map.new()
   end
 
   defp selected_catalog_print(%{catalog_print: catalog_print}, attrs)
@@ -368,17 +481,23 @@ defmodule GrimoireWeb.CardLive.Form do
     "#{catalog_card.set_name} • #{catalog_card.set_code} ##{catalog_card.collector_number}"
   end
 
-  defp catalog_change_path(%{id: nil}, _return_to, acquisition_context) do
+  defp catalog_change_path(%{id: nil}, _return_to, acquisition_context, catalog_return_state) do
+    catalog_return_path(catalog_return_state) ||
+      generic_catalog_change_path(acquisition_context)
+  end
+
+  defp catalog_change_path(card, return_to, acquisition_context, catalog_return_state) do
+    catalog_return_path(catalog_return_state) ||
+      reidentify_path(card, return_to, acquisition_context && Atom.to_string(acquisition_context))
+  end
+
+  defp generic_catalog_change_path(acquisition_context) do
     params =
       %{acquisition_context: acquisition_context && Atom.to_string(acquisition_context)}
       |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
       |> Map.new()
 
     ~p"/catalog/mtg/cards?#{params}"
-  end
-
-  defp catalog_change_path(card, return_to, acquisition_context) do
-    reidentify_path(card, return_to, acquisition_context && Atom.to_string(acquisition_context))
   end
 
   defp acquisition_context_title(:pack), do: "Pack add"

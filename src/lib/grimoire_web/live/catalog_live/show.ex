@@ -677,12 +677,10 @@ defmodule GrimoireWeb.CatalogLive.Show do
   defp collection_action_label(%{acquisition_context: "pack"}), do: "Add this pack card"
   defp collection_action_label(_query_state), do: "Add this print"
 
-  defp collection_path(catalog_print_id, %{
-         return_to_card_id: nil,
-         acquisition_context: acquisition_context
-       }) do
+  defp collection_path(catalog_print_id, %{return_to_card_id: nil} = query_state) do
     params =
-      %{catalog_print_id: catalog_print_id, acquisition_context: acquisition_context}
+      %{catalog_print_id: catalog_print_id}
+      |> Map.merge(collection_params(query_state))
       |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
       |> Map.new()
 
@@ -705,6 +703,16 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
     ~p"/cards/#{card_id}/edit?#{params}"
   end
+
+  defp collection_params(%{acquisition_context: "pack"} = query_state) do
+    %{
+      acquisition_context: query_state.acquisition_context,
+      q: query_state.q,
+      sets: query_state.sets
+    }
+  end
+
+  defp collection_params(query_state), do: %{acquisition_context: query_state.acquisition_context}
 
   defp print_path(print_id, query_state) do
     ~p"/catalog/mtg/prints/#{print_id}?#{query_state_params(query_state)}"
