@@ -408,4 +408,332 @@ defmodule Grimoire.DecksTest do
       assert Enum.find(report.legality.statuses, &(&1.status == "unavailable")).quantity == 2
     end
   end
+
+  describe "deck simulations" do
+    test "fetch_deck_simulation/2 keeps the deck contract scoped" do
+      scope = user_scope_fixture()
+      other_scope = user_scope_fixture()
+      other_deck = deck_fixture(other_scope, name: "Private Reanimator")
+
+      assert {:error, :not_found} = Decks.fetch_deck_simulation(scope, "not-a-uuid")
+      assert {:error, :not_found} = Decks.fetch_deck_simulation(scope, other_deck.id)
+    end
+
+    test "fetch_deck_simulation/2 filters to mainboard and computes deterministic heuristics" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope, format: "modern")
+
+      land_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Plains",
+          payload: %{
+            "name" => "Plains",
+            "type_line" => "Basic Land — Plains",
+            "cmc" => 0,
+            "color_identity" => []
+          }
+        })
+
+      one_drop_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Consider",
+          payload: %{
+            "name" => "Consider",
+            "type_line" => "Instant",
+            "cmc" => 1,
+            "color_identity" => ["U"]
+          }
+        })
+
+      two_drop_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Mana Leak",
+          payload: %{
+            "name" => "Mana Leak",
+            "type_line" => "Instant",
+            "cmc" => 2,
+            "color_identity" => ["U"]
+          }
+        })
+
+      finisher_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Dream Trawler",
+          payload: %{
+            "name" => "Dream Trawler",
+            "type_line" => "Creature — Sphinx",
+            "cmc" => 6,
+            "color_identity" => ["W", "U"]
+          }
+        })
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: land_oracle,
+        section: "mainboard",
+        quantity: 24
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: one_drop_oracle,
+        section: "mainboard",
+        quantity: 12
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: two_drop_oracle,
+        section: "mainboard",
+        quantity: 8
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: finisher_oracle,
+        section: "mainboard",
+        quantity: 16
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: two_drop_oracle,
+        section: "sideboard",
+        quantity: 3
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: finisher_oracle,
+        section: "maybeboard",
+        quantity: 2
+      )
+
+      assert {:ok, simulation} = Decks.fetch_deck_simulation(scope, deck.id)
+
+      assert simulation.library_size == 60
+      assert simulation.expected_library_size == 60
+      assert simulation.library_gap == 0
+      assert simulation.opening_hand_sample_size == 7
+      assert simulation.land_count == 24
+      assert simulation.nonland_count == 36
+      assert simulation.type_line_unavailable_quantity == 0
+      assert simulation.mana_value_unavailable_quantity == 0
+      assert simulation.excluded_section_quantity == 5
+      assert simulation.commander_rules_not_modeled == false
+
+      assert simulation.assumptions.included_sections == [:mainboard]
+
+      assert simulation.assumptions.excluded_sections == [
+               %{section: :sideboard, quantity: 3},
+               %{section: :maybeboard, quantity: 2}
+             ]
+
+      assert Enum.map(simulation.library_entries, &{&1.name, &1.quantity}) == [
+               {"Consider", 12},
+               {"Dream Trawler", 16},
+               {"Mana Leak", 8},
+               {"Plains", 24}
+             ]
+
+      assert warning_codes(simulation) == [:excluded_sections]
+
+      assert D.eq?(opening_hand_row(simulation, 0).probability, D.new("0.021615"))
+      assert D.eq?(opening_hand_row(simulation, 3).probability, D.new("0.308704"))
+      assert opening_hand_row(simulation, 0).cards_seen == 7
+
+      assert D.eq?(land_drop_row(simulation, 2).probability, D.new("0.909871"))
+      assert D.eq?(land_drop_row(simulation, 4).probability, D.new("0.631785"))
+      assert land_drop_row(simulation, 4).cards_seen == 10
+
+      assert D.eq?(mana_value_row(simulation, "1").opening_hand_probability, D.new("0.809353"))
+      assert mana_value_row(simulation, "1").opening_hand_cards_seen == 7
+      assert D.eq?(mana_value_row(simulation, "2").opening_hand_probability, D.new("0.653594"))
+      assert D.eq?(mana_value_row(simulation, "6+").turn_four_probability, D.new("0.967089"))
+      assert mana_value_row(simulation, "6+").turn_four_cards_seen == 10
+    end
+
+    test "fetch_deck_simulation/2 keeps missing catalog data inspectable" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope, format: "modern")
+
+      land_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Swamp",
+          payload: %{
+            "name" => "Swamp",
+            "type_line" => "Basic Land — Swamp",
+            "cmc" => 0,
+            "color_identity" => []
+          }
+        })
+
+      missing_type_line_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Lost Notes",
+          payload: %{
+            "name" => "Lost Notes",
+            "cmc" => 3,
+            "color_identity" => ["B"]
+          }
+        })
+
+      missing_mana_value_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Shadow Bargain",
+          payload: %{
+            "name" => "Shadow Bargain",
+            "type_line" => "Sorcery",
+            "cmc" => nil,
+            "color_identity" => ["B"]
+          }
+        })
+
+      known_spell_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Infernal Grasp",
+          payload: %{
+            "name" => "Infernal Grasp",
+            "type_line" => "Instant",
+            "cmc" => 2,
+            "color_identity" => ["B"]
+          }
+        })
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: land_oracle,
+        section: "mainboard",
+        quantity: 4
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: missing_type_line_oracle,
+        section: "mainboard",
+        quantity: 2
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: missing_mana_value_oracle,
+        section: "mainboard",
+        quantity: 3
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: known_spell_oracle,
+        section: "mainboard",
+        quantity: 5
+      )
+
+      assert {:ok, simulation} = Decks.fetch_deck_simulation(scope, deck.id)
+
+      assert simulation.library_size == 14
+      assert simulation.expected_library_size == 60
+      assert simulation.library_gap == 46
+      assert simulation.land_count == 4
+      assert simulation.nonland_count == 8
+      assert simulation.type_line_unavailable_quantity == 2
+      assert simulation.mana_value_unavailable_quantity == 3
+      assert simulation.opening_hand_land_distribution == []
+      assert simulation.early_land_drop_odds == []
+
+      assert Enum.map(simulation.mana_value_access, &{&1.mana_value_bucket, &1.quantity}) == [
+               {"2", 5}
+             ]
+
+      assert D.eq?(mana_value_row(simulation, "2").opening_hand_probability, D.new("0.989510"))
+      assert D.eq?(mana_value_row(simulation, "2").turn_four_probability, D.new("1.000000"))
+
+      assert warning_codes(simulation) == [
+               :undersized_library,
+               :type_line_unavailable,
+               :mana_value_unavailable
+             ]
+    end
+
+    test "fetch_deck_simulation/2 keeps sideboard-only commander decks explicit" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope)
+
+      sideboard_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Generous Gift",
+          payload: %{
+            "name" => "Generous Gift",
+            "type_line" => "Instant",
+            "cmc" => 3,
+            "color_identity" => ["W"]
+          }
+        })
+
+      maybeboard_oracle =
+        catalog_oracle_card_fixture(%{
+          name: "Arcane Signet",
+          payload: %{
+            "name" => "Arcane Signet",
+            "type_line" => "Artifact",
+            "cmc" => 2,
+            "color_identity" => []
+          }
+        })
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: sideboard_oracle,
+        section: "sideboard",
+        quantity: 10
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: maybeboard_oracle,
+        section: "maybeboard",
+        quantity: 2
+      )
+
+      assert {:ok, simulation} = Decks.fetch_deck_simulation(scope, deck.id)
+
+      assert simulation.library_size == 0
+      assert simulation.expected_library_size == 100
+      assert simulation.library_gap == 100
+      assert simulation.land_count == 0
+      assert simulation.nonland_count == 0
+      assert simulation.excluded_section_quantity == 12
+      assert simulation.commander_rules_not_modeled
+      assert simulation.assumptions.included_sections == [:mainboard]
+
+      assert simulation.assumptions.excluded_sections == [
+               %{section: :sideboard, quantity: 10},
+               %{section: :maybeboard, quantity: 2}
+             ]
+
+      assert simulation.opening_hand_land_distribution == []
+      assert simulation.early_land_drop_odds == []
+      assert simulation.mana_value_access == []
+
+      assert warning_codes(simulation) == [
+               :excluded_sections,
+               :commander_rules_not_modeled,
+               :undersized_library,
+               :empty_library
+             ]
+    end
+  end
+
+  defp warning_codes(simulation), do: Enum.map(simulation.warnings, & &1.code)
+
+  defp opening_hand_row(simulation, lands) do
+    Enum.find(simulation.opening_hand_land_distribution, &(&1.lands == lands))
+  end
+
+  defp land_drop_row(simulation, turn) do
+    Enum.find(simulation.early_land_drop_odds, &(&1.turn == turn))
+  end
+
+  defp mana_value_row(simulation, mana_value_bucket) do
+    Enum.find(simulation.mana_value_access, &(&1.mana_value_bucket == mana_value_bucket))
+  end
 end

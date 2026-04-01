@@ -9,7 +9,7 @@ defmodule Grimoire.Decks do
   alias Grimoire.Accounts.Scope
   alias Grimoire.Catalog.Print, as: CatalogPrint
   alias Grimoire.Collection.Card
-  alias Grimoire.Decks.{Deck, Entry, Report}
+  alias Grimoire.Decks.{Deck, Entry, Report, Simulation}
   alias Grimoire.Repo
 
   @doc """
@@ -87,6 +87,19 @@ defmodule Grimoire.Decks do
 
       {:error, :not_found} ->
         {:error, :not_found}
+    end
+  end
+
+  @doc """
+  Fetches a deterministic, mainboard-only simulation read model for a scoped deck.
+  """
+  def fetch_deck_simulation(%Scope{} = scope, id) do
+    with {:ok, %Deck{} = deck} <- fetch_deck_with_entries(scope, id),
+         {:ok, %Simulation{} = simulation} <- Simulation.build(deck) do
+      {:ok, simulation}
+    else
+      {:error, :not_found} -> {:error, :not_found}
+      {:error, :unavailable_input} -> {:error, :not_found}
     end
   end
 
