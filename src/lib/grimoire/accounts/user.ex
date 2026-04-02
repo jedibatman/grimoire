@@ -19,7 +19,8 @@ defmodule Grimoire.Accounts.User do
   schema "users" do
     field :email, :string
     field :is_admin, :boolean, default: false
-    field :analytics_access, :boolean, default: false
+    field :product_tier, Ecto.Enum, values: [:free, :premium], default: :free
+    field :analytics_access, :boolean, virtual: true, default: false
     field :preferred_locale, :string
     field :password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
@@ -75,6 +76,15 @@ defmodule Grimoire.Accounts.User do
     else
       changeset
     end
+  end
+
+  @doc """
+  A user changeset for changing product tier access.
+  """
+  def product_tier_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:product_tier])
+    |> validate_required([:product_tier])
   end
 
   @doc """

@@ -4,7 +4,7 @@ defmodule Grimoire.AccountsTest do
   alias Grimoire.Accounts
 
   import Grimoire.AccountsFixtures
-  alias Grimoire.Accounts.{User, UserToken}
+  alias Grimoire.Accounts.{Scope, User, UserToken}
   alias Mix.Shell.Process
   alias Mix.Tasks.Users.GrantAnalytics
 
@@ -88,11 +88,75 @@ defmodule Grimoire.AccountsTest do
       assert is_nil(user.password)
     end
 
-    test "defaults analytics access to false" do
+    test "defaults product access to the free tier" do
       {:ok, user} = Accounts.register_user(valid_user_attributes())
 
+      assert user.product_tier == :free
       refute user.analytics_access
-      refute Repo.get!(User, user.id).analytics_access
+      assert Repo.get!(User, user.id).product_tier == :free
+      assert Accounts.product_access(user) == %{tier: :free, capabilities: []}
+    end
+  end
+
+  describe "product access helpers" do
+    test "advertise the supported tiers and resolve capabilities for users and scopes" do
+      user = analytics_user_fixture()
+
+      assert Enum.sort(Accounts.product_tiers()) == [:free, :premium]
+      assert Accounts.product_access(user) == %{tier: :premium, capabilities: [:analytics]}
+      assert Accounts.product_tier(user) == :premium
+      assert Accounts.product_tier(Scope.for_user(user)) == :premium
+      assert Accounts.analytics_access?(user)
+      assert Accounts.analytics_access?(Scope.for_user(user))
+      assert Accounts.has_product_capability?(user, :analytics)
+      refute Accounts.has_product_capability?(user, :something_else)
+    end
+  end
+
+  describe "set_user_product_tier/2" do
+    test "updates product access by normalized email" do
+      user = user_fixture()
+
+      assert {:ok, updated_user} =
+               Accounts.set_user_product_tier("  #{String.upcase(user.email)}  ", :premium)
+
+      assert updated_user.product_tier == :premium
+      assert updated_user.analytics_access
+      assert Repo.get!(User, user.id).product_tier == :premium
+    end
+
+    test "can return a premium user to the free tier" do
+      user = analytics_user_fixture()
+
+      assert {:ok, updated_user} = Accounts.set_user_product_tier(user.email, :free)
+
+      assert updated_user.product_tier == :free
+      refute updated_user.analytics_access
+      assert Repo.get!(User, user.id).product_tier == :free
+    end
+
+    test "returns not_found for blank email without mutating the user" do
+      user = user_fixture()
+
+      assert {:error, :not_found} = Accounts.set_user_product_tier("   ", :premium)
+      assert Repo.get!(User, user.id).product_tier == :free
+    end
+
+    test "returns not_found for unknown users without mutating existing rows" do
+      user = user_fixture()
+
+      assert {:error, :not_found} =
+               Accounts.set_user_product_tier("missing@example.com", :premium)
+
+      assert Repo.get!(User, user.id).product_tier == :free
+    end
+
+    test "rejects unsupported tiers" do
+      user = user_fixture()
+
+      assert {:error, changeset} = Accounts.set_user_product_tier(user.email, :enterprise)
+      assert "is invalid" in errors_on(changeset).product_tier
+      assert Repo.get!(User, user.id).product_tier == :free
     end
   end
 
@@ -103,15 +167,16 @@ defmodule Grimoire.AccountsTest do
       assert {:ok, granted_user} =
                Accounts.grant_user_analytics_access("  #{String.upcase(user.email)}  ")
 
+      assert granted_user.product_tier == :premium
       assert granted_user.analytics_access
-      assert Repo.get!(User, user.id).analytics_access
+      assert Repo.get!(User, user.id).product_tier == :premium
     end
 
     test "returns not_found for blank email without mutating the user" do
       user = user_fixture()
 
       assert {:error, :not_found} = Accounts.grant_user_analytics_access("   ")
-      refute Repo.get!(User, user.id).analytics_access
+      assert Repo.get!(User, user.id).product_tier == :free
     end
 
     test "returns not_found for unknown users without mutating existing rows" do
@@ -120,7 +185,7 @@ defmodule Grimoire.AccountsTest do
       assert {:error, :not_found} =
                Accounts.grant_user_analytics_access("missing@example.com")
 
-      refute Repo.get!(User, user.id).analytics_access
+      assert Repo.get!(User, user.id).product_tier == :free
     end
 
     test "is idempotent for already-entitled users" do
@@ -128,8 +193,9 @@ defmodule Grimoire.AccountsTest do
 
       assert {:ok, granted_user} = Accounts.grant_user_analytics_access(user.email)
 
+      assert granted_user.product_tier == :premium
       assert granted_user.analytics_access
-      assert Repo.get!(User, user.id).analytics_access
+      assert Repo.get!(User, user.id).product_tier == :premium
     end
   end
 
@@ -138,10 +204,12 @@ defmodule Grimoire.AccountsTest do
       free_user = user_fixture()
       entitled_user = analytics_user_fixture()
 
+      assert free_user.product_tier == :free
       refute free_user.analytics_access
+      assert entitled_user.product_tier == :premium
       assert entitled_user.analytics_access
-      refute Repo.get!(User, free_user.id).analytics_access
-      assert Repo.get!(User, entitled_user.id).analytics_access
+      assert Repo.get!(User, free_user.id).product_tier == :free
+      assert Repo.get!(User, entitled_user.id).product_tier == :premium
     end
   end
 
@@ -160,7 +228,7 @@ defmodule Grimoire.AccountsTest do
       GrantAnalytics.run([String.upcase(user.email)])
 
       assert_received {:mix_shell, :info, [^message]}
-      assert Repo.get!(User, user.id).analytics_access
+      assert Repo.get!(User, user.id).product_tier == :premium
     end
 
     test "raises usage guidance when the email argument is missing" do
@@ -413,6 +481,16 @@ defmodule Grimoire.AccountsTest do
       assert session_user.id == user.id
       assert session_user.authenticated_at != nil
       assert token_inserted_at != nil
+    end
+
+    test "hydrates compatibility analytics access from the persisted product tier" do
+      user = analytics_user_fixture()
+      token = Accounts.generate_user_session_token(user)
+
+      assert {session_user, _token_inserted_at} = Accounts.get_user_by_session_token(token)
+      assert session_user.product_tier == :premium
+      assert session_user.analytics_access
+      assert Accounts.analytics_access?(session_user)
     end
 
     test "does not return user for invalid token" do

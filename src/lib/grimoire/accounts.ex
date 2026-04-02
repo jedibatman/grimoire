@@ -9,6 +9,16 @@ defmodule Grimoire.Accounts do
   alias Grimoire.Accounts.{ExternalIdentity, Scope, User, UserNotifier, UserToken}
   alias Grimoire.Localization
 
+  @product_tier_capabilities %{
+    free: [],
+    premium: [:analytics]
+  }
+  @default_product_tier :free
+  @product_tiers Map.keys(@product_tier_capabilities)
+
+  @type product_tier :: :free | :premium
+  @type product_capability :: :analytics
+
   ## Database getters
 
   @doc """
@@ -25,6 +35,7 @@ defmodule Grimoire.Accounts do
   """
   def get_user_by_email(email) when is_binary(email) do
     Repo.get_by(User, email: email)
+    |> resolve_user_product_access()
   end
 
   @doc """
@@ -42,7 +53,10 @@ defmodule Grimoire.Accounts do
   def get_user_by_email_and_password(email, password)
       when is_binary(email) and is_binary(password) do
     user = Repo.get_by(User, email: email)
-    if User.valid_password?(user, password), do: user
+
+    if User.valid_password?(user, password) do
+      resolve_user_product_access(user)
+    end
   end
 
   @doc """
@@ -50,20 +64,61 @@ defmodule Grimoire.Accounts do
 
   Returns `nil` when the user does not exist.
   """
-  def get_user(id), do: Repo.get(User, id)
+  def get_user(id), do: Repo.get(User, id) |> resolve_user_product_access()
+
+  @doc """
+  Returns the supported persisted product tiers.
+  """
+  def product_tiers, do: @product_tiers
+
+  @doc """
+  Returns the persisted product tier and derived capabilities for the given user or scope.
+  """
+  def product_access(%Scope{user: %User{} = user}), do: product_access(user)
+
+  def product_access(%User{} = user) do
+    tier = normalize_product_tier(user.product_tier)
+    %{tier: tier, capabilities: Map.fetch!(@product_tier_capabilities, tier)}
+  end
+
+  def product_access(_subject), do: %{tier: @default_product_tier, capabilities: []}
+
+  @doc """
+  Returns the persisted product tier for the given user or scope.
+  """
+  def product_tier(subject), do: product_access(subject).tier
+
+  @doc """
+  Returns whether the given user or scope currently has the requested product capability.
+  """
+  def has_product_capability?(subject, capability) when is_atom(capability) do
+    capability in product_access(subject).capabilities
+  end
+
+  @doc """
+  Compatibility helper for the current premium analytics surface.
+  """
+  def analytics_access?(subject), do: has_product_capability?(subject, :analytics)
 
   @doc """
   Promotes the user with the given email to an internal admin.
   """
   def promote_user_to_admin(email) when is_binary(email) do
-    update_user_by_email(email, is_admin: true)
+    update_user_by_email(email, &Ecto.Changeset.change(&1, is_admin: true))
+  end
+
+  @doc """
+  Sets the persisted product tier for the user with the given email.
+  """
+  def set_user_product_tier(email, tier) when is_binary(email) do
+    update_user_by_email(email, &User.product_tier_changeset(&1, %{product_tier: tier}))
   end
 
   @doc """
   Grants analytics access to the user with the given email.
   """
   def grant_user_analytics_access(email) when is_binary(email) do
-    update_user_by_email(email, analytics_access: true)
+    set_user_product_tier(email, :premium)
   end
 
   @doc """
@@ -80,7 +135,7 @@ defmodule Grimoire.Accounts do
       ** (Ecto.NoResultsError)
 
   """
-  def get_user!(id), do: Repo.get!(User, id)
+  def get_user!(id), do: Repo.get!(User, id) |> resolve_user_product_access()
 
   ## User registration
 
@@ -100,6 +155,7 @@ defmodule Grimoire.Accounts do
     %User{}
     |> User.email_changeset(attrs)
     |> Repo.insert()
+    |> resolve_user_update_result()
   end
 
   @doc """
@@ -113,6 +169,7 @@ defmodule Grimoire.Accounts do
     |> Ecto.Changeset.put_change(:confirmed_at, now)
     |> Ecto.Changeset.put_change(:last_login_at, now)
     |> Repo.insert()
+    |> resolve_user_update_result()
   end
 
   @doc """
@@ -176,6 +233,7 @@ defmodule Grimoire.Accounts do
     user
     |> User.locale_changeset(attrs)
     |> Repo.update()
+    |> resolve_user_update_result()
   end
 
   @doc """
@@ -213,6 +271,7 @@ defmodule Grimoire.Accounts do
         _ -> {:error, :transaction_aborted}
       end
     end)
+    |> resolve_user_update_result()
   end
 
   @doc """
@@ -248,6 +307,7 @@ defmodule Grimoire.Accounts do
     user
     |> User.password_changeset(attrs)
     |> update_user_and_delete_all_tokens()
+    |> resolve_user_and_tokens_update_result()
   end
 
   ## Session
@@ -268,6 +328,7 @@ defmodule Grimoire.Accounts do
     user
     |> User.login_changeset()
     |> Repo.update!()
+    |> resolve_user_product_access()
   end
 
   @doc """
@@ -277,7 +338,14 @@ defmodule Grimoire.Accounts do
   """
   def get_user_by_session_token(token) do
     {:ok, query} = UserToken.verify_session_token_query(token)
-    Repo.one(query)
+
+    case Repo.one(query) do
+      {%User{} = user, token_inserted_at} ->
+        {resolve_user_product_access(user), token_inserted_at}
+
+      nil ->
+        nil
+    end
   end
 
   @doc """
@@ -286,7 +354,7 @@ defmodule Grimoire.Accounts do
   def get_user_by_magic_link_token(token) do
     with {:ok, query} <- UserToken.verify_magic_link_token_query(token),
          {user, _token} <- Repo.one(query) do
-      user
+      resolve_user_product_access(user)
     else
       _ -> nil
     end
@@ -328,10 +396,11 @@ defmodule Grimoire.Accounts do
         user
         |> User.confirm_changeset()
         |> update_user_and_delete_all_tokens()
+        |> resolve_user_and_tokens_update_result()
 
       {user, token} ->
         Repo.delete!(token)
-        {:ok, {user, []}}
+        {:ok, {resolve_user_product_access(user), []}}
 
       nil ->
         {:error, :not_found}
@@ -398,6 +467,7 @@ defmodule Grimoire.Accounts do
         Repo.delete!(user_token)
         {:ok, {user, identity}}
       end)
+      |> resolve_user_and_identity_update_result()
     else
       nil -> {:error, :not_found}
       :error -> {:error, :not_found}
@@ -521,7 +591,7 @@ defmodule Grimoire.Accounts do
          {:ok, %User{} = user} <- register_user_from_verified_identity(%{"email" => email}),
          {:ok, %ExternalIdentity{} = identity} <-
            link_external_identity(user, Map.put(attrs, :email, email)) do
-      {:ok, user, identity}
+      {:ok, resolve_user_product_access(user), identity}
     else
       nil -> {:error, :email_missing}
       false -> {:error, :email_not_verified}
@@ -580,23 +650,52 @@ defmodule Grimoire.Accounts do
     ExternalIdentity.changeset(identity, attrs, scope)
   end
 
-  defp update_user_by_email(email, changes) when is_binary(email) and is_list(changes) do
+  defp update_user_by_email(email, update_fun)
+       when is_binary(email) and is_function(update_fun, 1) do
     case normalize_email(email) do
       nil ->
         {:error, :not_found}
 
       normalized_email ->
-        case get_user_by_email(normalized_email) do
+        case Repo.get_by(User, email: normalized_email) do
           %User{} = user ->
             user
-            |> Ecto.Changeset.change(changes)
+            |> update_fun.()
             |> Repo.update()
+            |> resolve_user_update_result()
 
           nil ->
             {:error, :not_found}
         end
     end
   end
+
+  defp resolve_user_update_result({:ok, %User{} = user}) do
+    {:ok, resolve_user_product_access(user)}
+  end
+
+  defp resolve_user_update_result(other), do: other
+
+  defp resolve_user_and_tokens_update_result({:ok, {%User{} = user, tokens}}) do
+    {:ok, {resolve_user_product_access(user), tokens}}
+  end
+
+  defp resolve_user_and_tokens_update_result(other), do: other
+
+  defp resolve_user_and_identity_update_result({:ok, {%User{} = user, identity}}) do
+    {:ok, {resolve_user_product_access(user), identity}}
+  end
+
+  defp resolve_user_and_identity_update_result(other), do: other
+
+  defp resolve_user_product_access(%User{} = user) do
+    Map.put(user, :analytics_access, analytics_access?(user))
+  end
+
+  defp resolve_user_product_access(other), do: other
+
+  defp normalize_product_tier(tier) when tier in @product_tiers, do: tier
+  defp normalize_product_tier(_tier), do: @default_product_tier
 
   defp truthy?(value) when value in [true, "true", "TRUE", 1, "1"], do: true
   defp truthy?(_value), do: false

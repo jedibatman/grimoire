@@ -29,50 +29,60 @@ defmodule Grimoire.AccountsFixtures do
 
   def user_fixture(attrs \\ %{}) do
     attrs_map = Map.new(attrs)
-    desired_admin? = Map.get(attrs_map, :is_admin) || Map.get(attrs_map, "is_admin", false)
 
-    desired_analytics_access? =
-      Map.get(attrs_map, :analytics_access) || Map.get(attrs_map, "analytics_access", false)
-
-    desired_locale =
+    attrs
+    |> unconfirmed_user_fixture()
+    |> confirm_fixture_user()
+    |> maybe_set_fixture_locale(
       Map.get(attrs_map, :preferred_locale) || Map.get(attrs_map, "preferred_locale")
+    )
+    |> maybe_promote_fixture_admin(fixture_flag?(attrs_map, :is_admin))
+    |> maybe_set_fixture_product_tier(fixture_product_tier(attrs_map))
+  end
 
-    user = unconfirmed_user_fixture(attrs)
+  def analytics_user_fixture(attrs \\ %{}) do
+    user_fixture(Enum.into(attrs, %{product_tier: :premium}))
+  end
 
+  defp confirm_fixture_user(user) do
     token =
       extract_user_token(fn url ->
         Accounts.deliver_login_instructions(user, url)
       end)
 
-    {:ok, {user, _expired_tokens}} =
-      Accounts.login_user_by_magic_link(token)
-
-    user =
-      if desired_locale do
-        {:ok, user} = Accounts.update_user_locale(user, %{preferred_locale: desired_locale})
-        user
-      else
-        user
-      end
-
-    user =
-      if desired_admin? do
-        {:ok, user} = Accounts.promote_user_to_admin(user.email)
-        user
-      else
-        user
-      end
-
-    if desired_analytics_access? do
-      {:ok, user} = Accounts.grant_user_analytics_access(user.email)
-      user
-    else
-      user
-    end
+    {:ok, {user, _expired_tokens}} = Accounts.login_user_by_magic_link(token)
+    user
   end
 
-  def analytics_user_fixture(attrs \\ %{}) do
-    user_fixture(Enum.into(attrs, %{analytics_access: true}))
+  defp maybe_set_fixture_locale(user, nil), do: user
+
+  defp maybe_set_fixture_locale(user, locale) do
+    {:ok, user} = Accounts.update_user_locale(user, %{preferred_locale: locale})
+    user
+  end
+
+  defp maybe_promote_fixture_admin(user, false), do: user
+
+  defp maybe_promote_fixture_admin(user, true) do
+    {:ok, user} = Accounts.promote_user_to_admin(user.email)
+    user
+  end
+
+  defp maybe_set_fixture_product_tier(user, nil), do: user
+
+  defp maybe_set_fixture_product_tier(user, tier) do
+    {:ok, user} = Accounts.set_user_product_tier(user.email, tier)
+    user
+  end
+
+  defp fixture_product_tier(attrs_map) do
+    Map.get(attrs_map, :product_tier) ||
+      Map.get(attrs_map, "product_tier") ||
+      if(fixture_flag?(attrs_map, :analytics_access), do: :premium)
+  end
+
+  defp fixture_flag?(attrs_map, key) do
+    Map.get(attrs_map, key) || Map.get(attrs_map, Atom.to_string(key), false)
   end
 
   def user_scope_fixture do
