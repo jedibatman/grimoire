@@ -5,8 +5,140 @@ defmodule GrimoireWeb.CatalogLiveTest do
   import Phoenix.LiveViewTest
 
   alias Grimoire.Catalog
+  alias Grimoire.Catalog.{CatalogSet, Import, OracleCard, Print}
+  alias Grimoire.Repo
 
   import Grimoire.CatalogFixtures
+
+  defmodule MatchRecognitionRuntime do
+    @behaviour Grimoire.Recognition.Runtime
+
+    @impl true
+    def recognize(_request, _opts) do
+      {:ok,
+       %{
+         "status" => "match",
+         "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
+         "name" => "Lightning Bolt",
+         "confidence" => 0.99
+       }}
+    end
+
+    @impl true
+    def health(_opts), do: :ok
+  end
+
+  defmodule LowConfidenceRecognitionRuntime do
+    @behaviour Grimoire.Recognition.Runtime
+
+    @impl true
+    def recognize(_request, _opts) do
+      {:ok,
+       %{
+         "status" => "no_match",
+         "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
+         "name" => "Lightning Bolt",
+         "failure_reason" => "low_confidence",
+         "confidence" => 0.62,
+         "message" =>
+           "Best local reference was Lightning Bolt (score 0.620); best score 0.620 stayed below threshold 0.920."
+       }}
+    end
+
+    @impl true
+    def health(_opts), do: :ok
+  end
+
+  defmodule NoCandidateRecognitionRuntime do
+    @behaviour Grimoire.Recognition.Runtime
+
+    @impl true
+    def recognize(_request, _opts) do
+      {:ok,
+       %{
+         "status" => "no_match",
+         "failure_reason" => "low_confidence",
+         "confidence" => 0.31,
+         "message" => "Need a clearer card image."
+       }}
+    end
+
+    @impl true
+    def health(_opts), do: :ok
+  end
+
+  defmodule RuntimeUnavailableRecognitionRuntime do
+    @behaviour Grimoire.Recognition.Runtime
+
+    @impl true
+    def recognize(_request, _opts), do: {:error, :runtime_unavailable}
+
+    @impl true
+    def health(_opts), do: {:error, :runtime_unavailable}
+  end
+
+  defmodule TimeoutRecognitionRuntime do
+    @behaviour Grimoire.Recognition.Runtime
+
+    @impl true
+    def recognize(_request, _opts), do: {:error, :timeout}
+
+    @impl true
+    def health(_opts), do: {:error, :timeout}
+  end
+
+  defmodule RuntimeFailedRecognitionRuntime do
+    @behaviour Grimoire.Recognition.Runtime
+
+    @impl true
+    def recognize(_request, _opts), do: {:error, {:runtime_failed, 9}}
+
+    @impl true
+    def health(_opts), do: {:error, {:runtime_failed, 9}}
+  end
+
+  defmodule InvalidResponseRecognitionRuntime do
+    @behaviour Grimoire.Recognition.Runtime
+
+    @impl true
+    def recognize(_request, _opts), do: {:ok, %{"status" => "no_match"}}
+
+    @impl true
+    def health(_opts), do: {:error, {:invalid_response, :invalid_health_payload}}
+  end
+
+  defmodule MissingLocalCardRecognitionRuntime do
+    @behaviour Grimoire.Recognition.Runtime
+
+    @impl true
+    def recognize(_request, _opts) do
+      {:ok,
+       %{
+         "status" => "match",
+         "oracle_card_id" => "ffffffff-ffff-ffff-ffff-ffffffffffff",
+         "name" => "Ghost Card",
+         "confidence" => 0.97
+       }}
+    end
+
+    @impl true
+    def health(_opts), do: :ok
+  end
+
+  setup do
+    previous_recognition_config = Application.get_env(:grimoire, Grimoire.Recognition, [])
+
+    Repo.delete_all(Print)
+    Repo.delete_all(OracleCard)
+    Repo.delete_all(CatalogSet)
+    Repo.delete_all(Import)
+
+    on_exit(fn ->
+      Application.put_env(:grimoire, Grimoire.Recognition, previous_recognition_config)
+    end)
+
+    :ok
+  end
 
   setup :register_and_log_in_user
 
@@ -14,6 +146,8 @@ defmodule GrimoireWeb.CatalogLiveTest do
     {:ok, _live, html} = live(conn, ~p"/catalog/mtg/cards")
 
     assert html =~ "Catalog not ready yet"
+    assert html =~ ~s(data-recognition-panel-state="hidden")
+    refute html =~ "Stage one card photo"
     assert html =~ "docker compose --profile catalog run --rm catalog-bootstrap"
     assert html =~ "docker compose --profile catalog run --rm catalog-sync"
     assert html =~ "mix catalog.bootstrap mtg"
@@ -25,8 +159,324 @@ defmodule GrimoireWeb.CatalogLiveTest do
     {:ok, _live, html} = live(conn, ~p"/catalog/mtg/cards")
 
     assert html =~ "Browse cards"
+    assert html =~ ~s(data-recognition-panel-state="available")
+    assert html =~ ~s(data-recognition-upload-state="empty")
     assert html =~ "Lightning Strike"
     assert html =~ "Lightning Bolt"
+  end
+
+  test "single-card browse stages one recognition photo across query patches and removes it without changing results",
+       %{conn: conn} do
+    synced_catalog_fixture()
+
+    {:ok, live_view, html} = live(conn, ~p"/catalog/mtg/cards")
+
+    assert html =~ ~s(data-recognition-panel-state="available")
+    assert has_element?(live_view, "#catalog-recognition-panel")
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-panel[data-recognition-upload-state='empty']"
+           )
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        upload_fixture("condition_assist_card.jpg", "image/jpeg")
+      ])
+
+    assert render_upload(upload, "condition_assist_card.jpg") =~ "Recognition photo staged"
+
+    staged_html = render(live_view)
+    assert staged_html =~ "Recognition photo staged"
+    assert staged_html =~ "Upload progress: 100%"
+    assert staged_html =~ ~s(data-recognition-upload-state="staged")
+    refute staged_html =~ "condition_assist_card.jpg"
+    assert staged_html =~ "Lightning Strike"
+
+    live_view
+    |> form("#catalog-search-form", search: %{q: "lightning bolt"})
+    |> render_change()
+
+    assert_patch(live_view, ~p"/catalog/mtg/cards?#{%{q: "lightning bolt"}}")
+
+    patched_html = render(live_view)
+    assert patched_html =~ "Recognition photo staged"
+    assert patched_html =~ "Upload progress: 100%"
+    assert patched_html =~ "Lightning Bolt"
+    refute patched_html =~ "condition_assist_card.jpg"
+
+    live_view
+    |> element("button[phx-click='remove-recognition-upload']", "Remove photo")
+    |> render_click()
+
+    removed_html = render(live_view)
+    refute removed_html =~ "Recognition photo staged"
+    refute removed_html =~ "Upload progress: 100%"
+    assert removed_html =~ ~s(data-recognition-upload-state="empty")
+    assert removed_html =~ "Lightning Bolt"
+  end
+
+  test "switching into pack add hides the recognition surface and clears any staged upload",
+       %{conn: conn} do
+    synced_catalog_fixture()
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        upload_fixture("condition_assist_card.jpg", "image/jpeg")
+      ])
+
+    assert render_upload(upload, "condition_assist_card.jpg") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='set_acquisition_context']", "Pack add")
+    |> render_click()
+
+    assert_patch(live_view, ~p"/catalog/mtg/cards?#{%{acquisition_context: "pack"}}")
+
+    pack_html = render(live_view)
+    assert pack_html =~ ~s(data-recognition-panel-state="hidden")
+    refute pack_html =~ "Recognition photo staged"
+    refute has_element?(live_view, "#catalog-recognition-panel")
+    assert pack_html =~ "Opened set"
+
+    live_view
+    |> element("button[phx-click='set_acquisition_context']", "Single-card add")
+    |> render_click()
+
+    assert_patch(live_view, ~p"/catalog/mtg/cards?#{%{acquisition_context: "single_card"}}")
+
+    single_card_html = render(live_view)
+    assert single_card_html =~ ~s(data-recognition-panel-state="available")
+    assert single_card_html =~ ~s(data-recognition-upload-state="empty")
+    refute single_card_html =~ "Recognition photo staged"
+  end
+
+  test "invalid recognition uploads stay inline and never become staged entries", %{conn: conn} do
+    synced_catalog_fixture()
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    invalid_upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        %{
+          last_modified: 1_726_000_000_000,
+          name: "notes.txt",
+          content: "not an image",
+          size: byte_size("not an image"),
+          type: "text/plain"
+        }
+      ])
+
+    assert {:error, [[_ref, :not_accepted]]} = render_upload(invalid_upload, "notes.txt")
+
+    html = render(live_view)
+    assert html =~ "Recognition photo must be a JPG, PNG, GIF, or WEBP image."
+    refute html =~ "Recognition photo staged"
+  end
+
+  test "oversized recognition uploads surface inline size errors", %{conn: conn} do
+    synced_catalog_fixture()
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    oversized_upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        upload_fixture("condition_assist_card_oversize.jpg", "image/jpeg")
+      ])
+
+    assert {:error, [[_ref, :too_large]]} =
+             render_upload(oversized_upload, "condition_assist_card_oversize.jpg")
+
+    html = render(live_view)
+    assert html =~ "Recognition photo must be 2 MB or smaller."
+    refute html =~ "Recognition photo staged"
+  end
+
+  test "recognition requires a staged upload before it can continue", %{conn: conn} do
+    synced_catalog_fixture()
+    put_recognition_adapter(MatchRecognitionRuntime)
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    html = render(live_view)
+    assert html =~ "Recognition requires an uploaded image."
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-feedback[data-recognition-feedback-state='error']"
+           )
+
+    refute html =~ "Search for Lightning Bolt"
+  end
+
+  test "high-confidence recognition redirects into the oracle confirmation flow", %{conn: conn} do
+    synced_catalog_fixture()
+    put_recognition_adapter(MatchRecognitionRuntime)
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("clear-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "clear-lightning-bolt.png") =~ "Recognition photo staged"
+
+    assert {:ok, _detail_live, detail_html} =
+             live_view
+             |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+             |> render_click()
+             |> follow_redirect(
+               conn,
+               ~p"/catalog/mtg/cards/10000000-0000-0000-0000-000000000001"
+             )
+
+    assert detail_html =~ "Recognized Lightning Bolt. Confirm the exact print before saving."
+    assert detail_html =~ "Lightning Bolt"
+    assert detail_html =~ "Add this print"
+  end
+
+  test "low-confidence recognition stays on the index with candidate search fallback", %{
+    conn: conn
+  } do
+    synced_catalog_fixture()
+    put_recognition_adapter(LowConfidenceRecognitionRuntime)
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("glare-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "glare-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    html = render(live_view)
+
+    assert html =~
+             "Best local reference was Lightning Bolt (score 0.620); best score 0.620 stayed below threshold 0.920."
+
+    assert html =~ ~s(data-recognition-upload-state="empty")
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-feedback[data-recognition-feedback-state='no_match']"
+           )
+
+    assert has_element?(live_view, "a[data-phx-link='patch']", "Search for Lightning Bolt")
+
+    live_view
+    |> element("a[data-phx-link='patch']", "Search for Lightning Bolt")
+    |> render_click()
+
+    assert_patch(live_view, ~p"/catalog/mtg/cards?#{%{q: "Lightning Bolt"}}")
+    assert render(live_view) =~ "Lightning Bolt"
+  end
+
+  test "no-match responses without candidate metadata keep manual fallback honest", %{conn: conn} do
+    synced_catalog_fixture()
+    put_recognition_adapter(NoCandidateRecognitionRuntime)
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("glare-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "glare-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    html = render(live_view)
+
+    assert html =~ "Need a clearer card image."
+    assert html =~ ~s(data-recognition-upload-state="empty")
+    assert has_element?(live_view, "a", "Manual add instead")
+    refute html =~ "Search for"
+  end
+
+  test "runtime degradation stays on the index with honest fallback copy", %{conn: conn} do
+    synced_catalog_fixture()
+
+    cases = [
+      {RuntimeUnavailableRecognitionRuntime, "Recognition runtime is unavailable."},
+      {TimeoutRecognitionRuntime, "Recognition runtime timed out."},
+      {RuntimeFailedRecognitionRuntime,
+       "Recognition runtime failed before returning a valid result."},
+      {InvalidResponseRecognitionRuntime, "Recognition runtime returned an invalid response."}
+    ]
+
+    Enum.each(cases, fn {adapter, message} ->
+      put_recognition_adapter(adapter)
+
+      {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+      upload =
+        file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+          recognition_upload_fixture("clear-lightning-bolt.png")
+        ])
+
+      assert render_upload(upload, "clear-lightning-bolt.png") =~ "Recognition photo staged"
+
+      live_view
+      |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+      |> render_click()
+
+      html = render(live_view)
+
+      assert html =~ message
+      assert html =~ ~s(data-recognition-upload-state="empty")
+
+      assert has_element?(
+               live_view,
+               "#catalog-recognition-feedback[data-recognition-feedback-state='error']"
+             )
+
+      refute html =~ "Search for Lightning Bolt"
+    end)
+  end
+
+  test "match payloads whose oracle id is missing locally fail closed on the index", %{conn: conn} do
+    synced_catalog_fixture()
+    put_recognition_adapter(MissingLocalCardRecognitionRuntime)
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("clear-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "clear-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    html = render(live_view)
+
+    assert html =~ "Recognition found a card, but it is missing from the local catalog."
+    assert html =~ ~s(data-recognition-upload-state="empty")
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-feedback[data-recognition-feedback-state='error']"
+           )
+
+    refute html =~ "Search for Lightning Bolt"
   end
 
   test "searches Oracle cards and adds a catalog-backed MTG card from a selected print", %{
@@ -521,5 +971,39 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert print_html =~ "Variant"
     assert print_html =~ "data-related=\"true\""
     assert print_html =~ "data-selected=\"true\""
+  end
+
+  defp upload_fixture(filename, type) do
+    path = Path.expand("../../support/fixtures/files/#{filename}", __DIR__)
+
+    %{
+      last_modified: 1_726_000_000_000,
+      name: filename,
+      content: File.read!(path),
+      size: File.stat!(path).size,
+      type: type
+    }
+  end
+
+  defp recognition_upload_fixture(filename) do
+    path = Path.expand("../../support/fixtures/recognition/smoke/#{filename}", __DIR__)
+
+    %{
+      last_modified: 1_726_000_000_000,
+      name: filename,
+      content: File.read!(path),
+      size: File.stat!(path).size,
+      type: "image/png"
+    }
+  end
+
+  defp put_recognition_adapter(adapter) do
+    recognition_config = Application.get_env(:grimoire, Grimoire.Recognition, [])
+
+    Application.put_env(
+      :grimoire,
+      Grimoire.Recognition,
+      Keyword.put(recognition_config, :adapter, adapter)
+    )
   end
 end

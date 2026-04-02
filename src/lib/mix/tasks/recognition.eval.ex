@@ -34,6 +34,15 @@ defmodule Mix.Tasks.Recognition.Eval do
       )
 
     Mix.shell().info(report.report)
+
+    verdict =
+      "Overall verdict: #{if(report.success?, do: "PASS", else: "FAIL")} (#{report.passed}/#{report.passed + report.failed} passed)"
+
+    if report.success? do
+      Mix.shell().info(verdict)
+    else
+      Mix.shell().error(verdict)
+    end
   end
 
   defp recognition_command do

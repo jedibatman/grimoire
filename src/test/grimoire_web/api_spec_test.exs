@@ -20,6 +20,30 @@ defmodule GrimoireWeb.ApiSpecTest do
     assert Map.has_key?(security_scheme["flows"]["authorizationCode"]["scopes"], "cards:write")
   end
 
+  test "documents the additive recognition-specific health endpoint" do
+    spec = ApiSpec.spec() |> OpenApi.to_map()
+
+    assert spec["paths"]["/api/health"]["get"]["responses"]["200"]["content"]["application/json"][
+             "schema"
+           ]["$ref"] == "#/components/schemas/HealthResponse"
+
+    recognition_health = spec["paths"]["/api/health/recognition"]["get"]
+    recognition_schema = spec["components"]["schemas"]["RecognitionHealthResponse"]
+
+    assert Map.keys(recognition_health["responses"]) |> Enum.sort() == ["200", "503"]
+
+    assert recognition_schema["properties"]["status"]["enum"] == ["ok", "degraded"]
+
+    assert recognition_schema["properties"]["service"]["enum"] == ["grimoire-recognition"]
+
+    assert recognition_schema["properties"]["reason"]["enum"] == [
+             "runtime_unavailable",
+             "timeout",
+             "runtime_failed",
+             "invalid_response"
+           ]
+  end
+
   test "documents the versioned card and catalog endpoints" do
     spec = ApiSpec.spec() |> OpenApi.to_map()
 

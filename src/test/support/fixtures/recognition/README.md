@@ -6,19 +6,24 @@ slice.
 ## Current shape
 
 S01 used two identical 1x1 PNG placeholders so the Elixir harness could exercise
-its request/response plumbing. T01 replaces that placeholder corpus with committed
+its request/response plumbing. T01 replaced that placeholder corpus with committed
 local PNGs built from the seeded card metadata in
 `src/test/support/fixtures/files/default_cards_fixture.json`.
 
-The smoke dataset is now intentionally future-looking:
+The smoke dataset now proves the real Phoenix ↔ Rust boundary across three honest
+cases:
 
-- `clear-lightning-bolt` should become a confident exact match for Lightning Bolt.
-- `clear-lightning-strike` should become a confident exact match for Lightning Strike.
-- `glare-lightning-bolt` should stay an honest `no_match/low_confidence` case.
+- `clear-lightning-bolt` must return `match` for Lightning Bolt with the seeded
+  oracle id and `confidence >= 0.92`.
+- `clear-lightning-strike` must return `match` for Lightning Strike with the
+  seeded oracle id and `confidence >= 0.92`.
+- `glare-lightning-bolt` must stay an honest `no_match/low_confidence` result
+  for Lightning Bolt with `confidence <= 0.92`.
 
-Until the Rust scorer lands later in S02, the runtime still returns the placeholder
-`pipeline_not_implemented` envelope, so `mix recognition.eval --dataset smoke` is
-expected to fail against these new expectations for now.
+`mix recognition.eval --dataset smoke` should now pass once the local recognizer
+binary is built. Each report line prints the observed status, oracle id, card
+name, confidence, and expected contract so corpus regressions, scoring misses,
+and boundary failures are distinguishable.
 
 ## Layout
 
@@ -29,15 +34,24 @@ expected to fail against these new expectations for now.
 
 ## Verification
 
-Use the focused fixture guardrail now:
+Use the focused Elixir harness to lock report shape and malformed-fixture handling:
 
 ```bash
-mix test src/test/grimoire/recognition_fixture_test.exs
+mix test src/test/grimoire/recognition_eval_test.exs
 ```
 
-Once the exact-card scorer lands later in the slice, the end-to-end smoke report
-should pass with:
+Run the end-to-end smoke corpus through the real boundary:
 
 ```bash
 mix recognition.eval --dataset smoke
 ```
+
+Use the health check as the quick runtime reachability signal after scorer changes:
+
+```bash
+mix run -e 'IO.inspect(Grimoire.Recognition.health())'
+```
+
+On a fresh worktree, build or test the native crate before relying on the smoke
+report, because the default local command points at
+`native/recognizer/target/debug/recognizer`.

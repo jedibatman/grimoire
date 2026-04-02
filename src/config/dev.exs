@@ -1,5 +1,35 @@
 import Config
 
+docker_code_reloader? = System.get_env("GRIMOIRE_CODE_RELOADER", "true") in ~w(true 1)
+
+dev_watchers =
+  if docker_code_reloader? do
+    [
+      esbuild: {Esbuild, :install_and_run, [:grimoire, ~w(--sourcemap=inline --watch)]},
+      tailwind: {Tailwind, :install_and_run, [:grimoire, ~w(--watch)]}
+    ]
+  else
+    []
+  end
+
+dev_live_reload =
+  if docker_code_reloader? do
+    [
+      web_console_logger: true,
+      patterns: [
+        # Static assets, except user uploads
+        ~r"src/priv/static/(?!uploads/).*\.(js|css|png|jpeg|jpg|gif|svg)$"E,
+        # Gettext translations
+        ~r"src/priv/gettext/.*\.po$"E,
+        # Router, Controllers, LiveViews and LiveComponents
+        ~r"src/lib/grimoire_web/router\.ex$"E,
+        ~r"src/lib/grimoire_web/(controllers|live|components)/.*\.(ex|heex)$"E
+      ]
+    ]
+  else
+    []
+  end
+
 # Configure your database
 config :grimoire, Grimoire.Repo,
   username: "postgres",
@@ -21,13 +51,10 @@ config :grimoire, GrimoireWeb.Endpoint,
   # Change to `ip: {0, 0, 0, 0}` to allow access from other machines.
   http: [ip: {127, 0, 0, 1}],
   check_origin: false,
-  code_reloader: true,
+  code_reloader: docker_code_reloader?,
   debug_errors: true,
   secret_key_base: "20ljLUW3iXrVQglmW9GgWO1k3Kz1UpYBuyjO2TD8J/hYYbD5YuYeHkCrvhx5zeRP",
-  watchers: [
-    esbuild: {Esbuild, :install_and_run, [:grimoire, ~w(--sourcemap=inline --watch)]},
-    tailwind: {Tailwind, :install_and_run, [:grimoire, ~w(--watch)]}
-  ]
+  watchers: dev_watchers
 
 # ## SSL Support
 #
@@ -53,19 +80,7 @@ config :grimoire, GrimoireWeb.Endpoint,
 # different ports.
 
 # Reload browser tabs when matching files change.
-config :grimoire, GrimoireWeb.Endpoint,
-  live_reload: [
-    web_console_logger: true,
-    patterns: [
-      # Static assets, except user uploads
-      ~r"src/priv/static/(?!uploads/).*\.(js|css|png|jpeg|jpg|gif|svg)$"E,
-      # Gettext translations
-      ~r"src/priv/gettext/.*\.po$"E,
-      # Router, Controllers, LiveViews and LiveComponents
-      ~r"src/lib/grimoire_web/router\.ex$"E,
-      ~r"src/lib/grimoire_web/(controllers|live|components)/.*\.(ex|heex)$"E
-    ]
-  ]
+config :grimoire, GrimoireWeb.Endpoint, live_reload: dev_live_reload
 
 # Enable dev routes for dashboard and mailbox
 config :grimoire, dev_routes: true

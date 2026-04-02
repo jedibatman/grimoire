@@ -106,7 +106,12 @@ defmodule Grimoire.Recognition do
   defp runtime_options(opts) do
     config = recognition_config()
 
-    with {:ok, reference_manifest_path} <-
+    with {:ok, command} <- normalize_command(Keyword.get(opts, :command, config[:command])),
+         {:ok, timeout_ms} <-
+           normalize_timeout_ms(
+             Keyword.get(opts, :timeout_ms, config[:timeout_ms] || @default_timeout_ms)
+           ),
+         {:ok, reference_manifest_path} <-
            normalize_reference_manifest_path(
              Keyword.get(opts, :reference_manifest_path, config[:reference_manifest_path])
            ),
@@ -122,8 +127,8 @@ defmodule Grimoire.Recognition do
            ) do
       {:ok,
        [
-         command: Keyword.get(opts, :command, config[:command]),
-         timeout_ms: Keyword.get(opts, :timeout_ms, config[:timeout_ms] || @default_timeout_ms),
+         command: command,
+         timeout_ms: timeout_ms,
          reference_manifest_path: reference_manifest_path,
          confidence_threshold: confidence_threshold,
          runner_up_margin: runner_up_margin
@@ -134,6 +139,28 @@ defmodule Grimoire.Recognition do
   defp recognition_config do
     Application.get_env(:grimoire, __MODULE__, [])
   end
+
+  defp normalize_command(nil), do: {:ok, nil}
+
+  defp normalize_command(value) when is_binary(value) do
+    command = String.trim(value)
+
+    cond do
+      command == "" ->
+        {:error, {:invalid_runtime_option, :command}}
+
+      String.contains?(command, "/") ->
+        {:ok, Path.expand(command)}
+
+      true ->
+        {:ok, command}
+    end
+  end
+
+  defp normalize_command(_value), do: {:error, {:invalid_runtime_option, :command}}
+
+  defp normalize_timeout_ms(value) when is_integer(value) and value > 0, do: {:ok, value}
+  defp normalize_timeout_ms(_value), do: {:error, {:invalid_runtime_option, :timeout_ms}}
 
   defp normalize_reference_manifest_path(value) when is_binary(value) do
     case String.trim(value) do

@@ -8,7 +8,8 @@
         "expected": {
           "type": "match",
           "oracle_card_id": "10000000-0000-0000-0000-000000000001",
-          "name": "Lightning Bolt"
+          "name": "Lightning Bolt",
+          "confidence_floor": 0.92
         }
       },
       {
@@ -18,7 +19,8 @@
         "expected": {
           "type": "match",
           "oracle_card_id": "10000000-0000-0000-0000-000000000002",
-          "name": "Lightning Strike"
+          "name": "Lightning Strike",
+          "confidence_floor": 0.92
         }
       },
       {
@@ -29,7 +31,8 @@
           "type": "no_match",
           "oracle_card_id": "10000000-0000-0000-0000-000000000001",
           "name": "Lightning Bolt",
-          "failure_reason": "low_confidence"
+          "failure_reason": "low_confidence",
+          "confidence_ceiling": 0.92
         }
       }
     ]

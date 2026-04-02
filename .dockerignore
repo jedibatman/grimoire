@@ -12,3 +12,6 @@ src/assets/node_modules
 src/priv/static/assets
 tmp
 *.ez
+target
+native/**/target
+native/recognizer/target

@@ -75,6 +75,48 @@ blank_to_nil = fn
   value -> value
 end
 
+parse_runtime_command = fn env_name ->
+  case System.get_env(env_name) do
+    nil ->
+      nil
+
+    value ->
+      command = String.trim(value)
+
+      cond do
+        command == "" ->
+          raise """
+          environment variable #{env_name} must not be blank.
+          Set it to an existing recognizer executable path or a command available on PATH.
+          """
+
+        String.contains?(command, "/") ->
+          expanded_command = Path.expand(command)
+
+          if File.regular?(expanded_command) do
+            expanded_command
+          else
+            raise """
+            invalid #{env_name} value: #{inspect(value)}
+            Expected it to point at an existing recognizer executable.
+            """
+          end
+
+        true ->
+          case System.find_executable(command) do
+            nil ->
+              raise """
+              invalid #{env_name} value: #{inspect(value)}
+              Expected it to name a command available on PATH.
+              """
+
+            executable_path ->
+              executable_path
+          end
+      end
+  end
+end
+
 parse_runtime_manifest_path = fn env_name ->
   case System.get_env(env_name) do
     nil ->
@@ -131,8 +173,48 @@ parse_unit_interval_env = fn env_name ->
   end
 end
 
+parse_positive_integer_env = fn env_name ->
+  case System.get_env(env_name) do
+    nil ->
+      nil
+
+    value ->
+      trimmed = String.trim(value)
+
+      if trimmed == "" do
+        raise """
+        environment variable #{env_name} must not be blank.
+        Expected a positive integer number of milliseconds.
+        """
+      end
+
+      case Integer.parse(trimmed) do
+        {parsed, ""} when parsed > 0 ->
+          parsed
+
+        _other ->
+          raise """
+          invalid #{env_name} value: #{inspect(value)}
+          Expected a positive integer number of milliseconds.
+          """
+      end
+  end
+end
+
 recognition_runtime_overrides =
   []
+  |> then(fn overrides ->
+    case parse_runtime_command.("GRIMOIRE_RECOGNITION_COMMAND") do
+      nil -> overrides
+      command -> Keyword.put(overrides, :command, command)
+    end
+  end)
+  |> then(fn overrides ->
+    case parse_positive_integer_env.("GRIMOIRE_RECOGNITION_TIMEOUT_MS") do
+      nil -> overrides
+      timeout_ms -> Keyword.put(overrides, :timeout_ms, timeout_ms)
+    end
+  end)
   |> then(fn overrides ->
     case parse_runtime_manifest_path.("GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH") do
       nil -> overrides

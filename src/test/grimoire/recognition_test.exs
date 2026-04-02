@@ -1,5 +1,5 @@
 defmodule Grimoire.RecognitionTest do
-  use Grimoire.DataCase, async: true
+  use Grimoire.DataCase
 
   alias Grimoire.Recognition
   alias Grimoire.Recognition.{Error, Request, Result}
@@ -116,7 +116,40 @@ defmodule Grimoire.RecognitionTest do
              Recognition.recognize(%{image_path: image_path, mime_type: "image/jpeg"})
   end
 
-  test "health/1 passes configured corpus options to the adapter" do
+  test "runtime.exs applies validated command and timeout overrides from the environment" do
+    command = temp_runtime_script(:echo_env)
+
+    config =
+      with_runtime_env(
+        %{
+          "GRIMOIRE_RECOGNITION_COMMAND" => command,
+          "GRIMOIRE_RECOGNITION_TIMEOUT_MS" => "1234"
+        },
+        &recognition_runtime_config!/0
+      )
+
+    assert config[:command] == Path.expand(command)
+    assert config[:timeout_ms] == 1234
+  end
+
+  test "runtime.exs rejects blank or invalid command and timeout overrides" do
+    invalid_cases = [
+      {%{"GRIMOIRE_RECOGNITION_COMMAND" => "   "}, ~r/GRIMOIRE_RECOGNITION_COMMAND/},
+      {%{"GRIMOIRE_RECOGNITION_COMMAND" => temp_missing_path("recognizer")},
+       ~r/GRIMOIRE_RECOGNITION_COMMAND/},
+      {%{"GRIMOIRE_RECOGNITION_TIMEOUT_MS" => "   "}, ~r/GRIMOIRE_RECOGNITION_TIMEOUT_MS/},
+      {%{"GRIMOIRE_RECOGNITION_TIMEOUT_MS" => "0"}, ~r/GRIMOIRE_RECOGNITION_TIMEOUT_MS/},
+      {%{"GRIMOIRE_RECOGNITION_TIMEOUT_MS" => "slow"}, ~r/GRIMOIRE_RECOGNITION_TIMEOUT_MS/}
+    ]
+
+    Enum.each(invalid_cases, fn {env_overrides, message_pattern} ->
+      assert_raise RuntimeError, message_pattern, fn ->
+        with_runtime_env(env_overrides, &recognition_runtime_config!/0)
+      end
+    end)
+  end
+
+  test "health/1 passes configured command, timeout, and corpus options to the adapter" do
     assert :ok = Recognition.health(adapter: CaptureRuntime)
 
     assert_received {:capture_runtime_health, opts}
@@ -150,7 +183,7 @@ defmodule Grimoire.RecognitionTest do
     assert runtime_option_slice(opts) == configured_runtime_option_slice()
   end
 
-  test "recognize/2 lets per-call runtime options override the configured corpus settings" do
+  test "recognize/2 lets per-call runtime options override the configured runtime settings" do
     image_path = temp_image_path()
     override_manifest = temp_manifest_path()
 
@@ -158,6 +191,8 @@ defmodule Grimoire.RecognitionTest do
              Recognition.recognize(
                %{image_path: image_path, mime_type: "image/jpeg", source: :upload},
                adapter: CaptureRuntime,
+               command: "configured-runtime",
+               timeout_ms: 1_234,
                reference_manifest_path: override_manifest,
                confidence_threshold: 0.91,
                runner_up_margin: 0.07
@@ -166,6 +201,8 @@ defmodule Grimoire.RecognitionTest do
     assert_received {:capture_runtime_recognize, %Request{} = _request, opts}
 
     assert runtime_option_slice(opts) == [
+             command: "configured-runtime",
+             timeout_ms: 1_234,
              reference_manifest_path: Path.expand(override_manifest),
              confidence_threshold: 0.91,
              runner_up_margin: 0.07
@@ -176,6 +213,10 @@ defmodule Grimoire.RecognitionTest do
     image_path = temp_image_path()
 
     invalid_cases = [
+      {:command, "   "},
+      {:timeout_ms, "500"},
+      {:timeout_ms, 0},
+      {:timeout_ms, -1},
       {:reference_manifest_path, "   "},
       {:reference_manifest_path, temp_missing_path("missing-manifest.json")},
       {:confidence_threshold, "0.9"},
@@ -229,6 +270,21 @@ defmodule Grimoire.RecognitionTest do
                %{image_path: image_path, mime_type: "image/jpeg"},
                system_adapter_opts(command: command, timeout_ms: 10)
              )
+  end
+
+  test "health/1 maps system-adapter timeouts" do
+    command = temp_runtime_script(:slow)
+
+    assert {:error, %Error{reason: :timeout}} =
+             Recognition.health(system_adapter_opts(command: command, timeout_ms: 10))
+  end
+
+  test "health/1 maps malformed system-adapter health payloads to invalid-response errors" do
+    command = temp_runtime_script(:invalid_health)
+
+    assert {:error,
+            %Error{reason: :invalid_response, details: %{reason: :invalid_health_payload}}} =
+             Recognition.health(system_adapter_opts(command: command))
   end
 
   test "recognize/2 passes corpus options to the recognizer subprocess without widening the JSON request" do
@@ -324,16 +380,51 @@ defmodule Grimoire.RecognitionTest do
 
   defp configured_runtime_option_slice do
     Application.fetch_env!(:grimoire, Recognition)
-    |> Keyword.take([:reference_manifest_path, :confidence_threshold, :runner_up_margin])
+    |> ordered_runtime_option_slice()
     |> Keyword.update!(:reference_manifest_path, &Path.expand/1)
   end
 
   defp runtime_option_slice(opts) do
-    Keyword.take(opts, [:reference_manifest_path, :confidence_threshold, :runner_up_margin])
+    ordered_runtime_option_slice(opts)
+  end
+
+  defp ordered_runtime_option_slice(opts) do
+    for key <- [
+          :command,
+          :timeout_ms,
+          :reference_manifest_path,
+          :confidence_threshold,
+          :runner_up_margin
+        ],
+        Keyword.has_key?(opts, key) do
+      {key, Keyword.fetch!(opts, key)}
+    end
   end
 
   defp system_adapter_opts(overrides) do
     Keyword.merge([adapter: SystemAdapter, timeout_ms: 500], overrides)
+  end
+
+  defp recognition_runtime_config! do
+    "src/config/runtime.exs"
+    |> Config.Reader.read!(env: :test)
+    |> Keyword.get(:grimoire, [])
+    |> Keyword.get(Recognition, [])
+  end
+
+  defp with_runtime_env(overrides, fun) do
+    keys = Map.keys(overrides)
+    previous_env = Map.new(keys, &{&1, System.get_env(&1)})
+
+    try do
+      Enum.each(overrides, fn {key, value} -> System.put_env(key, value) end)
+      fun.()
+    after
+      Enum.each(previous_env, fn
+        {key, nil} -> System.delete_env(key)
+        {key, value} -> System.put_env(key, value)
+      end)
+    end
   end
 
   defp temp_image_path do
@@ -416,6 +507,14 @@ defmodule Grimoire.RecognitionTest do
         exit 1
         ;;
     esac
+    """
+  end
+
+  defp runtime_script(:invalid_health) do
+    """
+    #!/bin/sh
+    set -eu
+    printf '{"status":"broken"}'
     """
   end
 
