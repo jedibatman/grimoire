@@ -5,12 +5,18 @@ defmodule GrimoireWeb.UserAuth do
 
   use GrimoireWeb, :verified_routes
 
+  require Logger
+
   import Plug.Conn
   import Phoenix.Controller
 
   alias Grimoire.Accounts
   alias Grimoire.Accounts.Scope
   alias Grimoire.Localization
+
+  @live_view_product_capabilities %{
+    GrimoireWeb.AnalyticsLive.Index => :analytics
+  }
 
   # Make the remember me cookie valid for 14 days. This should match
   # the session validity setting in UserToken.
@@ -273,6 +279,10 @@ defmodule GrimoireWeb.UserAuth do
       requires `current_scope.user.is_admin`, and redirects safely when
       the browser session is anonymous or signed in without admin access.
 
+      When the mounted LiveView is mapped in `@live_view_product_capabilities`,
+      `:require_authenticated` also enforces that product capability through the
+      shared Accounts seam before allowing the mount to continue.
+
   ## Examples
 
   Use the `on_mount` lifecycle macro in LiveViews to mount or authenticate
@@ -298,15 +308,28 @@ defmodule GrimoireWeb.UserAuth do
   def on_mount(:require_authenticated, _params, session, socket) do
     socket = mount_current_scope(socket, session)
 
-    if socket.assigns.current_scope && socket.assigns.current_scope.user do
-      {:cont, socket}
-    else
-      socket =
-        socket
-        |> Phoenix.LiveView.put_flash(:error, "You must log in to access this page.")
-        |> Phoenix.LiveView.redirect(to: ~p"/users/log-in")
+    case get_in(socket.assigns, [:current_scope, Access.key(:user)]) do
+      %Accounts.User{} ->
+        case authorize_live_view_capability(socket) do
+          :ok ->
+            {:cont, socket}
 
-      {:halt, socket}
+          {:error, message} ->
+            socket =
+              socket
+              |> Phoenix.LiveView.put_flash(:error, message)
+              |> Phoenix.LiveView.redirect(to: ~p"/cards")
+
+            {:halt, socket}
+        end
+
+      _ ->
+        socket =
+          socket
+          |> Phoenix.LiveView.put_flash(:error, "You must log in to access this page.")
+          |> Phoenix.LiveView.redirect(to: ~p"/users/log-in")
+
+        {:halt, socket}
     end
   end
 
@@ -426,6 +449,63 @@ defmodule GrimoireWeb.UserAuth do
         |> redirect(to: ~p"/users/log-in")
         |> halt()
     end
+  end
+
+  @doc """
+  Plug for browser routes that require a product capability.
+  """
+  def require_product_capability(conn, capability) when is_atom(capability) do
+    case authorize_product_capability(Map.get(conn.assigns, :current_scope), capability) do
+      :ok ->
+        conn
+
+      {:error, message} ->
+        conn
+        |> put_flash(:error, message)
+        |> redirect(to: signed_in_path(conn))
+        |> halt()
+
+      :unauthenticated ->
+        conn
+        |> put_flash(:error, "You must log in to access this page.")
+        |> maybe_store_return_to()
+        |> redirect(to: ~p"/users/log-in")
+        |> halt()
+    end
+  end
+
+  defp authorize_live_view_capability(socket) do
+    case Map.get(@live_view_product_capabilities, socket.view) do
+      nil -> :ok
+      capability -> authorize_product_capability(socket.assigns.current_scope, capability)
+    end
+  end
+
+  defp authorize_product_capability(scope, capability) when is_atom(capability) do
+    case get_in(scope, [Access.key(:user)]) do
+      %Accounts.User{} = user ->
+        if Accounts.has_product_capability?(scope, capability) do
+          :ok
+        else
+          log_product_capability_denied(user, capability)
+          {:error, product_capability_denied_message(capability)}
+        end
+
+      _ ->
+        :unauthenticated
+    end
+  end
+
+  defp product_capability_denied_message(:analytics) do
+    "Premium analytics are not enabled for your account yet. Ask an operator to grant analytics access."
+  end
+
+  defp product_capability_denied_message(capability) do
+    "Your account does not have the #{capability} capability required for this page."
+  end
+
+  defp log_product_capability_denied(%Accounts.User{id: user_id}, capability) do
+    Logger.warning("product capability denied user_id=#{user_id} capability=#{capability}")
   end
 
   defp maybe_store_return_to(%{method: "GET"} = conn) do

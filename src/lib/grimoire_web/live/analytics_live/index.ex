@@ -283,7 +283,7 @@ defmodule GrimoireWeb.AnalyticsLive.Index do
     end
   end
 
-  defp mount_analytics(%{user: %{analytics_access: true}} = scope) do
+  defp mount_analytics(scope) do
     case load_analytics(scope) do
       {:ok, analytics_assigns} ->
         {:ok, analytics_assigns}
@@ -292,13 +292,6 @@ defmodule GrimoireWeb.AnalyticsLive.Index do
         log_load_failure(scope, stage, reason)
         {:redirect, :error, load_failure_message()}
     end
-  end
-
-  defp mount_analytics(%{user: user}) do
-    Logger.warning("analytics page denied user_id=#{user.id} reason=missing_access")
-
-    {:redirect, :error,
-     "Premium analytics are not enabled for your account yet. Ask an operator to grant analytics access."}
   end
 
   defp load_analytics(scope) do

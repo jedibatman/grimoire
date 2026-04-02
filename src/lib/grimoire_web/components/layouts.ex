@@ -5,6 +5,8 @@ defmodule GrimoireWeb.Layouts do
   """
   use GrimoireWeb, :html
 
+  alias Grimoire.Accounts
+
   # Embed all files in layouts/* within this module.
   # The default root.html.heex file contains the HTML
   # skeleton of your application, namely HTML headers
@@ -219,8 +221,7 @@ defmodule GrimoireWeb.Layouts do
   defp signed_in?(%{user: user}) when not is_nil(user), do: true
   defp signed_in?(_scope), do: false
 
-  defp analytics_access_enabled?(%{user: %{analytics_access: true}}), do: true
-  defp analytics_access_enabled?(_scope), do: false
+  defp analytics_access_enabled?(scope), do: Accounts.has_product_capability?(scope, :analytics)
 
   defp admin_access_enabled?(%{user: %{is_admin: true}}), do: true
   defp admin_access_enabled?(_scope), do: false

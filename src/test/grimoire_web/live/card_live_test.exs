@@ -3,6 +3,7 @@ defmodule GrimoireWeb.CardLiveTest do
 
   import Ecto.Query
   import Phoenix.LiveViewTest
+  import Grimoire.AccountsFixtures
   import Grimoire.CatalogFixtures
   import Grimoire.CollectionFixtures
 
@@ -48,6 +49,27 @@ defmodule GrimoireWeb.CardLiveTest do
       assert html =~ "Collection"
       assert html =~ card.name
       assert html =~ "Nonfoil"
+    end
+
+    test "analytics entry stays locked for free-tier users", %{conn: conn} do
+      {:ok, _index_live, html} = live(conn, ~p"/cards")
+
+      assert html =~ "Premium analytics"
+      assert html =~ "Locked for this account"
+      assert html =~ "Ask an operator to grant access"
+      refute html =~ "Open analytics"
+    end
+
+    test "analytics entry opens for premium-tier users" do
+      user = analytics_user_fixture()
+      conn = build_conn() |> log_in_user(user)
+
+      {:ok, _index_live, html} = live(conn, ~p"/cards")
+
+      assert html =~ "Premium analytics"
+      assert html =~ "Open analytics"
+      assert html =~ ~p"/analytics"
+      refute html =~ "Locked for this account"
     end
 
     test "manual new form defaults quantity to 1 and keeps finish explicit", %{conn: conn} do

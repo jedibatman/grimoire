@@ -229,6 +229,7 @@ defmodule Grimoire.AccountsTest do
 
       assert_received {:mix_shell, :info, [^message]}
       assert Repo.get!(User, user.id).product_tier == :premium
+      assert Accounts.has_product_capability?(Accounts.get_user!(user.id), :analytics)
     end
 
     test "raises usage guidance when the email argument is missing" do

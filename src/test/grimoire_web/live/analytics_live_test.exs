@@ -90,7 +90,8 @@ defmodule GrimoireWeb.AnalyticsLiveTest do
         assert flash["error"] =~ "Premium analytics are not enabled"
       end)
 
-    assert log =~ "analytics page denied"
+    assert log =~ "product capability denied"
+    assert log =~ "capability=analytics"
   end
 
   test "entitled users with empty priced history get stable empty-state analytics", %{conn: conn} do

@@ -1,7 +1,7 @@
 defmodule GrimoireWeb.CardLive.Index do
   use GrimoireWeb, :live_view
 
-  alias Grimoire.{Catalog, Collection, Instrumentation, Localization}
+  alias Grimoire.{Accounts, Catalog, Collection, Instrumentation, Localization}
 
   @impl true
   def render(assigns) do
@@ -404,6 +404,5 @@ defmodule GrimoireWeb.CardLive.Index do
   defp copy_label(1), do: "copy"
   defp copy_label(_count), do: "copies"
 
-  defp analytics_access_enabled?(%{user: %{analytics_access: true}}), do: true
-  defp analytics_access_enabled?(_scope), do: false
+  defp analytics_access_enabled?(scope), do: Accounts.has_product_capability?(scope, :analytics)
 end

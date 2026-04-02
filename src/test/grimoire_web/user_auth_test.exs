@@ -526,6 +526,55 @@ defmodule GrimoireWeb.UserAuthTest do
     end
   end
 
+  describe "require_product_capability/2" do
+    setup %{conn: conn} do
+      %{conn: UserAuth.fetch_current_scope_for_user(conn, [])}
+    end
+
+    test "redirects anonymous users to login and stores return_to", %{conn: conn} do
+      conn =
+        %{conn | path_info: ["analytics"], query_string: ""}
+        |> fetch_flash()
+        |> UserAuth.require_product_capability(:analytics)
+
+      assert conn.halted
+      assert redirected_to(conn) == ~p"/users/log-in"
+      assert get_session(conn, :user_return_to) == "/analytics"
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "You must log in to access this page."
+    end
+
+    test "redirects signed-in users without the capability back to the app", %{
+      conn: conn,
+      user: user
+    } do
+      conn =
+        conn
+        |> assign(:current_scope, Scope.for_user(user))
+        |> fetch_flash()
+        |> UserAuth.require_product_capability(:analytics)
+
+      assert conn.halted
+      assert redirected_to(conn) == ~p"/cards"
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~
+               "Premium analytics are not enabled"
+    end
+
+    test "allows signed-in users with the capability through", %{conn: conn} do
+      user = analytics_user_fixture()
+
+      conn =
+        conn
+        |> assign(:current_scope, Scope.for_user(user))
+        |> UserAuth.require_product_capability(:analytics)
+
+      refute conn.halted
+      refute conn.status
+    end
+  end
+
   describe "disconnect_sessions/1" do
     test "broadcasts disconnect messages for each token" do
       tokens = [%{token: "token1"}, %{token: "token2"}]
