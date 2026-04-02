@@ -51,6 +51,21 @@ defmodule Grimoire.Operations do
     end
   end
 
+  @doc """
+  Returns the configured cron expression used to enqueue the daily MTG pricing refresh.
+  """
+  def mtg_pricing_refresh_cron do
+    pricing_refresh_config()
+    |> Keyword.get(:cron, "@daily")
+  end
+
+  @doc """
+  Returns the Oban crontab entries used to schedule the daily MTG pricing refresh.
+  """
+  def mtg_pricing_refresh_crontab do
+    [{mtg_pricing_refresh_cron(), PricingRefreshWorker}]
+  end
+
   @doc false
   def normalize_mtg_catalog_refresh_job_args(args) when is_map(args) do
     args
@@ -377,4 +392,8 @@ defmodule Grimoire.Operations do
   end
 
   defp normalize_job_id(_job_id), do: :error
+
+  defp pricing_refresh_config do
+    Application.get_env(:grimoire, :pricing_refresh, [])
+  end
 end

@@ -9,6 +9,7 @@ defmodule Grimoire.OperationsTest do
   alias Grimoire.Operations
   alias Grimoire.Operations.Workers.{CatalogRefreshWorker, PricingRefreshWorker}
   alias Oban.Job
+  alias Oban.Plugins.Cron
 
   test "enqueue_mtg_catalog_refresh/2 persists a unique catalog refresh job without running it inline" do
     expanded_cards_path = Path.expand(default_cards_fixture_path())
@@ -201,6 +202,12 @@ defmodule Grimoire.OperationsTest do
   test "get_job_summary/1 rejects malformed ids and missing jobs" do
     assert {:error, :invalid_job_id} = Operations.get_job_summary("not-a-job")
     assert {:error, :not_found} = Operations.get_job_summary(999_999)
+  end
+
+  test "mtg_pricing_refresh_crontab/0 exposes the configured daily pricing cadence" do
+    assert Operations.mtg_pricing_refresh_cron() == "@daily"
+    assert Operations.mtg_pricing_refresh_crontab() == [{"@daily", PricingRefreshWorker}]
+    assert {:ok, _expression} = Cron.parse(Operations.mtg_pricing_refresh_cron())
   end
 
   test "enqueue_mtg_pricing_refresh/1 persists a unique pricing refresh job without running it inline" do

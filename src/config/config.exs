@@ -46,6 +46,13 @@ config :grimoire, Grimoire.Collection.Valuation,
     damaged: "0.30"
   }
 
+pricing_refresh_cron = "@daily"
+pricing_refresh_stale_after_seconds = 24 * 60 * 60
+
+config :grimoire, :pricing_refresh,
+  cron: pricing_refresh_cron,
+  stale_after_seconds: pricing_refresh_stale_after_seconds
+
 config :grimoire, Grimoire.Recognition,
   adapter: Grimoire.Recognition.Runtime.SystemAdapter,
   command: Path.expand("../../native/recognizer/target/debug/recognizer", __DIR__),
@@ -63,7 +70,11 @@ config :boruta, Boruta.Oauth,
 config :grimoire, Oban,
   repo: Grimoire.Repo,
   queues: [catalog_refresh: 1, pricing_refresh: 2],
-  plugins: [{Oban.Plugins.Pruner, max_age: 7 * 24 * 60 * 60}]
+  plugins: [
+    {Oban.Plugins.Pruner, max_age: 7 * 24 * 60 * 60},
+    {Oban.Plugins.Cron,
+     crontab: [{pricing_refresh_cron, Grimoire.Operations.Workers.PricingRefreshWorker}]}
+  ]
 
 # Configure the endpoint
 config :grimoire, GrimoireWeb.Endpoint,

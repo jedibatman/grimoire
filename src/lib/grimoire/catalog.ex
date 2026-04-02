@@ -104,6 +104,39 @@ defmodule Grimoire.Catalog do
   end
 
   @doc """
+  Returns shared freshness metadata for MTG pricing surfaces based on the latest
+  persisted successful pricing refresh audit row.
+  """
+  def mtg_pricing_freshness(opts \\ []) do
+    refresh = Keyword.get_lazy(opts, :refresh, fn -> latest_successful_pricing_refresh(@mtg) end)
+    pricing_refresh_freshness(refresh, opts)
+  end
+
+  @doc """
+  Classifies a persisted pricing refresh audit row as `:fresh`, `:stale`, or `:missing`.
+  """
+  def pricing_refresh_freshness(refresh, opts \\ []) do
+    now =
+      opts
+      |> Keyword.get_lazy(:now, fn -> DateTime.utc_now() end)
+      |> DateTime.truncate(:second)
+
+    stale_after_seconds = Keyword.get(opts, :stale_after_seconds, pricing_refresh_stale_after())
+    last_refreshed_at = pricing_refresh_completed_at(refresh)
+    stale_at = last_refreshed_at && DateTime.add(last_refreshed_at, stale_after_seconds, :second)
+
+    %{
+      status: pricing_freshness_status(last_refreshed_at, stale_at, now),
+      refresh_id: refresh && refresh.id,
+      refresh_status: refresh && refresh.status,
+      last_refreshed_at: last_refreshed_at,
+      stale_at: stale_at,
+      stale_after_seconds: stale_after_seconds,
+      source_updated_at: refresh && refresh.source_updated_at
+    }
+  end
+
+  @doc """
   Fetches a single MTG Oracle card by Scryfall `oracle_id`.
   """
   def get_mtg_oracle_card!(id) do
@@ -2375,6 +2408,24 @@ defmodule Grimoire.Catalog do
 
   defp pricing_refresh_source_updated_at_equal?(nil, nil), do: true
   defp pricing_refresh_source_updated_at_equal?(_source_updated_at, _updated_at), do: false
+
+  defp pricing_refresh_completed_at(%PricingRefresh{status: status} = refresh)
+       when status in ["completed", "skipped"] do
+    refresh.finished_at || refresh.started_at || refresh.inserted_at
+  end
+
+  defp pricing_refresh_completed_at(_refresh), do: nil
+
+  defp pricing_freshness_status(nil, _stale_at, _now), do: :missing
+
+  defp pricing_freshness_status(_last_refreshed_at, %DateTime{} = stale_at, %DateTime{} = now) do
+    if DateTime.compare(now, stale_at) == :gt, do: :stale, else: :fresh
+  end
+
+  defp pricing_refresh_stale_after do
+    Application.get_env(:grimoire, :pricing_refresh, [])
+    |> Keyword.get(:stale_after_seconds, 24 * 60 * 60)
+  end
 
   defp maybe_sync_snapshot(
          latest_import,

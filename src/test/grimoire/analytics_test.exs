@@ -8,6 +8,8 @@ defmodule Grimoire.AnalyticsTest do
   alias Decimal, as: D
   alias Grimoire.Analytics
   alias Grimoire.Analytics.{Snapshot, SnapshotPosition}
+  alias Grimoire.Catalog
+  alias Grimoire.Catalog.PricingRefresh
   alias Grimoire.Collection
 
   describe "capture_current_day/2" do
@@ -233,6 +235,61 @@ defmodule Grimoire.AnalyticsTest do
     end
   end
 
+  describe "pricing freshness" do
+    test "uses the latest successful refresh and fails closed when only failed refreshes exist" do
+      now = ~U[2026-04-02 12:00:00Z]
+
+      pricing_refresh_fixture(%{
+        status: "failed",
+        started_at: DateTime.add(now, -1 * 60 * 60, :second),
+        finished_at: DateTime.add(now, -1 * 60 * 60, :second)
+      })
+
+      assert %{status: :missing, last_refreshed_at: nil, stale_at: nil} =
+               Catalog.mtg_pricing_freshness(now: now)
+
+      completed_refresh =
+        pricing_refresh_fixture(%{
+          status: "completed",
+          started_at: DateTime.add(now, -2 * 60 * 60, :second),
+          finished_at: DateTime.add(now, -2 * 60 * 60, :second)
+        })
+
+      pricing_refresh_fixture(%{
+        status: "failed",
+        started_at: DateTime.add(now, -30 * 60, :second),
+        finished_at: DateTime.add(now, -30 * 60, :second)
+      })
+
+      assert %{status: :fresh, last_refreshed_at: last_refreshed_at, refresh_id: refresh_id} =
+               Catalog.mtg_pricing_freshness(now: now)
+
+      assert last_refreshed_at == completed_refresh.finished_at
+      assert refresh_id == completed_refresh.id
+    end
+
+    test "classifies completed refresh rows at the daily stale boundary without waiting" do
+      now = ~U[2026-04-02 12:00:00Z]
+
+      refresh =
+        pricing_refresh_fixture(%{
+          status: "completed",
+          started_at: DateTime.add(now, -24 * 60 * 60, :second),
+          finished_at: DateTime.add(now, -24 * 60 * 60, :second)
+        })
+
+      stale_after_seconds = 24 * 60 * 60
+
+      assert %{status: :fresh, stale_at: ^now, stale_after_seconds: ^stale_after_seconds} =
+               Catalog.pricing_refresh_freshness(refresh, now: now)
+
+      assert %{status: :stale} =
+               Catalog.pricing_refresh_freshness(refresh,
+                 now: DateTime.add(now, 1, :second)
+               )
+    end
+  end
+
   defp attach_snapshot_telemetry(test_pid, snapshot_date, source) do
     handler_id = "analytics-snapshot-test-#{System.unique_integer([:positive])}"
 
@@ -275,6 +332,22 @@ defmodule Grimoire.AnalyticsTest do
       condition: "near_mint",
       notes: "manual"
     })
+  end
+
+  defp pricing_refresh_fixture(attrs) do
+    attrs =
+      Enum.into(attrs, %{
+        game: "mtg",
+        provider: "scryfall",
+        dataset_type: "default_cards",
+        status: "completed",
+        started_at: ~U[2026-04-01 00:00:00Z],
+        finished_at: ~U[2026-04-01 00:00:00Z]
+      })
+
+    %PricingRefresh{}
+    |> PricingRefresh.changeset(attrs)
+    |> Repo.insert!()
   end
 
   defp clear_snapshots(scope) do
