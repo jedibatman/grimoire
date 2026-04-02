@@ -6,8 +6,19 @@
         "path": "smoke/clear-lightning-bolt.png",
         "mime_type": "image/png",
         "expected": {
-          "type": "no_match",
-          "failure_reason": "pipeline_not_implemented"
+          "type": "match",
+          "oracle_card_id": "10000000-0000-0000-0000-000000000001",
+          "name": "Lightning Bolt"
+        }
+      },
+      {
+        "id": "clear-lightning-strike",
+        "path": "smoke/clear-lightning-strike.png",
+        "mime_type": "image/png",
+        "expected": {
+          "type": "match",
+          "oracle_card_id": "10000000-0000-0000-0000-000000000002",
+          "name": "Lightning Strike"
         }
       },
       {
@@ -16,7 +27,9 @@
         "mime_type": "image/png",
         "expected": {
           "type": "no_match",
-          "failure_reason": "pipeline_not_implemented"
+          "oracle_card_id": "10000000-0000-0000-0000-000000000001",
+          "name": "Lightning Bolt",
+          "failure_reason": "low_confidence"
         }
       }
     ]

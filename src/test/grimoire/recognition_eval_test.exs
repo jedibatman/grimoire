@@ -22,18 +22,25 @@ defmodule Grimoire.RecognitionEvalTest do
     def health(_opts), do: :ok
   end
 
-  test "load_dataset/1 returns smoke fixtures from the manifest" do
+  test "load_dataset/1 returns the curated smoke fixtures" do
     fixtures = Eval.load_dataset("smoke")
 
-    assert [%{"id" => "clear-lightning-bolt"}, %{"id" => "glare-lightning-bolt"}] = fixtures
+    assert [
+             %{"id" => "clear-lightning-bolt"},
+             %{"id" => "clear-lightning-strike"},
+             %{"id" => "glare-lightning-bolt"}
+           ] = fixtures
+
+    assert Enum.map(fixtures, &get_in(&1, ["expected", "type"])) == ["match", "match", "no_match"]
   end
 
-  test "evaluate_dataset/2 reports passing baseline no-match envelopes" do
+  test "evaluate_dataset/2 reports the current runtime mismatch against the future-looking corpus" do
     report = Eval.evaluate_dataset("smoke", adapter: FixtureRuntime)
 
-    assert Enum.all?(report.results, &(&1.verdict == :pass))
+    assert Enum.all?(report.results, &(&1.verdict == :fail))
     assert report.report =~ "Dataset: smoke"
-    assert report.report =~ "PASS"
+    assert report.report =~ "expected match"
+    assert report.report =~ "expected no_match/low_confidence"
     assert report.report =~ "pipeline_not_implemented"
   end
 
@@ -43,8 +50,8 @@ defmodule Grimoire.RecognitionEvalTest do
         %{
           id: "fixture-a",
           verdict: :pass,
-          observed: "no_match/pipeline_not_implemented",
-          details: "expected no_match/pipeline_not_implemented"
+          observed: "match/Lightning Bolt",
+          details: "expected match/Lightning Bolt"
         },
         %{
           id: "fixture-b",

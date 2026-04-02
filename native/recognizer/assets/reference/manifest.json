@@ -1,0 +1,19 @@
+{
+  "cards": [
+    {
+      "oracle_card_id": "10000000-0000-0000-0000-000000000001",
+      "name": "Lightning Bolt",
+      "image_path": "lightning-bolt.png"
+    },
+    {
+      "oracle_card_id": "10000000-0000-0000-0000-000000000002",
+      "name": "Lightning Strike",
+      "image_path": "lightning-strike.png"
+    },
+    {
+      "oracle_card_id": "10000000-0000-0000-0000-000000000003",
+      "name": "Delver of Secrets",
+      "image_path": "delver-of-secrets-front.png"
+    }
+  ]
+}

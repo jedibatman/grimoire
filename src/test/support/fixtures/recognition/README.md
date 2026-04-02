@@ -1,32 +1,43 @@
 # Recognition Smoke Fixtures
 
-This directory holds the first deterministic local fixture corpus for the self-hosted
-recognition work.
+This directory holds the deterministic local corpus for the exact-card recognition
+slice.
 
 ## Current shape
 
-The `smoke` dataset is intentionally small and conservative. It exists to prove
-that the Elixir evaluation harness can load local image files, submit them through
-`Grimoire.Recognition`, and compare the observed runtime envelope against a stable
-baseline.
+S01 used two identical 1x1 PNG placeholders so the Elixir harness could exercise
+its request/response plumbing. T01 replaces that placeholder corpus with committed
+local PNGs built from the seeded card metadata in
+`src/test/support/fixtures/files/default_cards_fixture.json`.
 
-Until a real recognition pipeline lands, the Rust runtime shell returns a
-structured `no_match` envelope with `failure_reason: pipeline_not_implemented`
-for valid images. These fixtures therefore act as harness-regression assets, not
-quality claims about exact-card recognition.
+The smoke dataset is now intentionally future-looking:
+
+- `clear-lightning-bolt` should become a confident exact match for Lightning Bolt.
+- `clear-lightning-strike` should become a confident exact match for Lightning Strike.
+- `glare-lightning-bolt` should stay an honest `no_match/low_confidence` case.
+
+Until the Rust scorer lands later in S02, the runtime still returns the placeholder
+`pipeline_not_implemented` envelope, so `mix recognition.eval --dataset smoke` is
+expected to fail against these new expectations for now.
 
 ## Layout
 
-- `manifest.json` — dataset definition and expected baseline outcomes
-- `smoke/*.png` — local deterministic image inputs used by `mix recognition.eval`
+- `manifest.json` — smoke dataset definitions and expected outcomes
+- `smoke/*.png` — committed local upload fixtures used by `mix recognition.eval`
+- `../../../native/recognizer/assets/reference/manifest.json` — runtime-owned local
+  reference corpus keyed by oracle id and name
 
 ## Verification
 
-Run:
+Use the focused fixture guardrail now:
+
+```bash
+mix test src/test/grimoire/recognition_fixture_test.exs
+```
+
+Once the exact-card scorer lands later in the slice, the end-to-end smoke report
+should pass with:
 
 ```bash
 mix recognition.eval --dataset smoke
 ```
-
-The report should list each fixture, the observed result, and whether it matched
-the baseline in `manifest.json`.
