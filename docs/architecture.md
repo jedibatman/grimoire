@@ -194,6 +194,17 @@ Premium analytics build on top of those grouped collection summaries rather than
 - analytics freshness copy is additive rather than promotional: it reports the last successful pricing refresh when current, warns when pricing may be stale, and says when no successful pricing refresh has completed yet
 - missing or unpriced positions stay visible as empty-state analytics instead of fabricated deltas
 
+## Operator Console Shape
+
+The first in-app operator surface is now an assembled admin-only LiveView console at `/admin`.
+
+- the console is intentionally domain-grouped into Pricing, Card Data, Product Access, and Usage
+- pricing and card-data views both roll up into one bounded cross-domain refresh-health summary so operators can see latest success, open failures, and live queue state without inferring truth from separate tables
+- recent persisted refresh jobs expose safe retry/cancel controls only for eligible states, and `/admin/jobs/:id` is the drill-down truth surface for linked audit rows, counts, warnings, and failure detail
+- Product Access updates `users.product_tier` and `users.is_admin` from the browser while the older mix tasks remain recovery-only compatibility seams
+- Usage reuses persisted product events and analytics snapshot rows for bounded summaries plus recent activity, and it degrades honestly when one telemetry seam fails closed instead of inventing a second admin-only event stream
+- explicit post-M002 follow-up remains: billing-backed plan sync and self-serve checkout, a public pricing-refresh API or mix task, and smarter external catalog-refresh triggers are still deferred future work
+
 ## Deck Research Shape
 
 Deck shells now have a browser-only, research-only deck lab layered onto the existing signed-in deck detail LiveView.
@@ -236,8 +247,9 @@ Authorization is intentionally small in the foundation phase:
 - catalog reads are scope-checked with `catalog:read`
 - privileged catalog imports are scope-checked with `catalog:admin` and require `users.is_admin`
 - the browser operator console lives at `/admin` behind an authenticated admin-only LiveView session; signed-in non-admin users are redirected back to the normal app with a flash
-- on-demand pricing refresh is an admin-only browser control in `/admin`, and broader catalog refresh now has matching admin-only browser controls there for snapshot refresh, validated local snapshot import, and seed refresh while the mix/API compatibility surfaces remain available
+- on-demand pricing refresh is an admin-only browser control in `/admin`, broader catalog refresh has matching admin-only browser controls there for snapshot refresh, validated local snapshot import, and seed refresh, and eligible persisted refresh jobs can be safely retried or cancelled from `/admin` and `/admin/jobs/:id`
 - `/admin` Product Access is the primary operator surface for current free-versus-premium and internal admin changes; mix tasks remain recovery surfaces
+- `/admin` Usage reuses persisted product events and analytics snapshot rows for bounded summaries and recent activity instead of inventing a second operator-only telemetry stream
 - premium browser analytics require both session auth and the derived `:analytics` product capability
 - card ownership is per-user
 - API access is checked by bearer token scope

@@ -7,6 +7,7 @@ defmodule GrimoireWeb.AdminLiveTest do
   use Oban.Testing, repo: Grimoire.Repo
 
   import Ecto.Query
+  import ExUnit.CaptureLog
   import Grimoire.AccountsFixtures
   import Grimoire.CatalogFixtures
   import Grimoire.CollectionFixtures
@@ -599,6 +600,121 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert has_element?(admin_live, "#admin-usage-activity-analytics-snapshot-#{snapshot.id}")
   end
 
+  test "admins can retry and cancel eligible refresh jobs from /admin", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    assert {:ok, retryable_catalog_job} =
+             Oban.insert(CatalogRefreshWorker.new(%{"source_kind" => "snapshot"}))
+
+    transition_job!(retryable_catalog_job, %{
+      state: "retryable",
+      attempt: 1,
+      max_attempts: 1,
+      scheduled_at: ~U[2026-04-09 16:00:00.000000Z],
+      attempted_at: ~U[2026-04-09 16:00:00.000000Z],
+      errors: [%{"attempt" => 1, "error" => "Snapshot payload failed validation."}]
+    })
+
+    assert {:ok, scheduled_pricing_job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => pricing_cards_fixture_path()}))
+
+    transition_job!(scheduled_pricing_job, %{
+      state: "scheduled",
+      scheduled_at: ~U[2026-04-09 16:05:00.000000Z]
+    })
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-refresh-job-retry-#{retryable_catalog_job.id}")
+    assert has_element?(admin_live, "#admin-refresh-job-cancel-#{scheduled_pricing_job.id}")
+
+    retry_html =
+      render_click(element(admin_live, "#admin-refresh-job-retry-#{retryable_catalog_job.id}"))
+
+    assert retry_html =~
+             "Retried Snapshot refresh job ##{retryable_catalog_job.id}. It is queued again."
+
+    refute has_element?(admin_live, "#admin-refresh-job-retry-#{retryable_catalog_job.id}")
+    assert Repo.get!(Job, retryable_catalog_job.id).state == "available"
+
+    cancel_html =
+      render_click(element(admin_live, "#admin-refresh-job-cancel-#{scheduled_pricing_job.id}"))
+
+    assert cancel_html =~
+             "Cancelled Pricing refresh job ##{scheduled_pricing_job.id} before it started."
+
+    refute has_element?(admin_live, "#admin-refresh-job-cancel-#{scheduled_pricing_job.id}")
+    assert Repo.get!(Job, scheduled_pricing_job.id).state == "cancelled"
+  end
+
+  test "admin refresh job actions fail closed and log when state changed after page load", %{
+    conn: conn
+  } do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    assert {:ok, job} = Oban.insert(CatalogRefreshWorker.new(%{"source_kind" => "snapshot"}))
+
+    transition_job!(job, %{
+      state: "retryable",
+      attempt: 1,
+      max_attempts: 1,
+      scheduled_at: ~U[2026-04-09 17:00:00.000000Z],
+      attempted_at: ~U[2026-04-09 17:00:00.000000Z],
+      errors: [%{"attempt" => 1, "error" => "Snapshot payload failed validation."}]
+    })
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-refresh-job-retry-#{job.id}")
+
+    transition_job!(job, %{
+      state: "completed",
+      completed_at: ~U[2026-04-09 17:05:00.000000Z]
+    })
+
+    log =
+      capture_log(fn ->
+        denied_html = render_click(element(admin_live, "#admin-refresh-job-retry-#{job.id}"))
+
+        assert denied_html =~
+                 "Retry is only available for retryable or discarded jobs. Snapshot refresh job ##{job.id} is currently completed."
+      end)
+
+    assert log =~ "admin refresh job action=retry outcome=denied"
+    assert log =~ "actor_id=#{admin_user.id}"
+    assert log =~ "job_id=#{job.id}"
+    refute has_element?(admin_live, "#admin-refresh-job-retry-#{job.id}")
+    assert Repo.get!(Job, job.id).state == "completed"
+  end
+
+  test "admins can inspect and control a pricing refresh job from /admin/jobs/:id", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    assert {:ok, job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => pricing_cards_fixture_path()}))
+
+    transition_job!(job, %{
+      state: "scheduled",
+      scheduled_at: ~U[2026-04-09 18:00:00.000000Z]
+    })
+
+    {:ok, show_live, show_html} = live(conn, ~p"/admin/jobs/#{job.id}")
+
+    assert show_html =~ "Pricing refresh"
+    assert show_html =~ "Linked pricing refresh"
+    assert show_html =~ "No linked pricing refresh row exists yet."
+    assert has_element?(show_live, "#admin-job-show-cancel-#{job.id}")
+
+    cancel_html = render_click(element(show_live, "#admin-job-show-cancel-#{job.id}"))
+
+    assert cancel_html =~ "Cancelled Pricing refresh job ##{job.id} before it started."
+    assert cancel_html =~ "No safe operator actions are available while this job is cancelled."
+    assert Repo.get!(Job, job.id).state == "cancelled"
+  end
+
   test "non-admin users do not see the Admin nav entry and are redirected away from /admin", %{
     conn: conn
   } do
@@ -750,5 +866,12 @@ defmodule GrimoireWeb.AdminLiveTest do
   defp clear_snapshots_for_user(scope) do
     from(snapshot in Snapshot, where: snapshot.user_id == ^scope.user.id)
     |> Repo.delete_all()
+  end
+
+  defp transition_job!(job, attrs) do
+    Job
+    |> Repo.get!(job.id)
+    |> Ecto.Changeset.change(attrs)
+    |> Repo.update!()
   end
 end

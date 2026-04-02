@@ -141,6 +141,14 @@ defmodule GrimoireWeb.AdminLive.Index do
     end
   end
 
+  def handle_event("retry_refresh_job", %{"id" => job_id}, socket) do
+    {:noreply, apply_refresh_job_action(socket, :retry, job_id)}
+  end
+
+  def handle_event("cancel_refresh_job", %{"id" => job_id}, socket) do
+    {:noreply, apply_refresh_job_action(socket, :cancel, job_id)}
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -330,6 +338,7 @@ defmodule GrimoireWeb.AdminLive.Index do
                       <th>Refresh</th>
                       <th>Prints</th>
                       <th>Activity</th>
+                      <th class="text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -344,6 +353,35 @@ defmodule GrimoireWeb.AdminLive.Index do
                       <td>{pricing_refresh_status_copy(job.pricing_refresh_status)}</td>
                       <td>{pricing_job_print_copy(job)}</td>
                       <td>{format_datetime(pricing_job_activity_at(job), @locale)}</td>
+                      <td class="text-right">
+                        <div class="flex flex-wrap justify-end gap-2">
+                          <.link navigate={~p"/admin/jobs/#{job.id}"} class="btn btn-sm btn-outline">
+                            Inspect job
+                          </.link>
+                          <button
+                            :if={retry_action_available?(job)}
+                            id={"admin-refresh-job-retry-#{job.id}"}
+                            type="button"
+                            class="btn btn-sm btn-outline"
+                            phx-click="retry_refresh_job"
+                            phx-value-id={job.id}
+                            data-confirm={refresh_job_action_confirm_copy(:retry, job)}
+                          >
+                            Retry job
+                          </button>
+                          <button
+                            :if={cancel_action_available?(job)}
+                            id={"admin-refresh-job-cancel-#{job.id}"}
+                            type="button"
+                            class="btn btn-sm btn-outline btn-warning"
+                            phx-click="cancel_refresh_job"
+                            phx-value-id={job.id}
+                            data-confirm={refresh_job_action_confirm_copy(:cancel, job)}
+                          >
+                            Cancel job
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   </tbody>
                 </table>
@@ -498,7 +536,7 @@ defmodule GrimoireWeb.AdminLive.Index do
                       <th>State</th>
                       <th>Attempts</th>
                       <th>Import</th>
-                      <th></th>
+                      <th class="text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -514,9 +552,33 @@ defmodule GrimoireWeb.AdminLive.Index do
                       <td>{job.attempt}/{job.max_attempts}</td>
                       <td>{import_status_copy(job.import_status)}</td>
                       <td class="text-right">
-                        <.link navigate={~p"/admin/jobs/#{job.id}"} class="btn btn-sm btn-outline">
-                          Inspect job
-                        </.link>
+                        <div class="flex flex-wrap justify-end gap-2">
+                          <.link navigate={~p"/admin/jobs/#{job.id}"} class="btn btn-sm btn-outline">
+                            Inspect job
+                          </.link>
+                          <button
+                            :if={retry_action_available?(job)}
+                            id={"admin-refresh-job-retry-#{job.id}"}
+                            type="button"
+                            class="btn btn-sm btn-outline"
+                            phx-click="retry_refresh_job"
+                            phx-value-id={job.id}
+                            data-confirm={refresh_job_action_confirm_copy(:retry, job)}
+                          >
+                            Retry job
+                          </button>
+                          <button
+                            :if={cancel_action_available?(job)}
+                            id={"admin-refresh-job-cancel-#{job.id}"}
+                            type="button"
+                            class="btn btn-sm btn-outline btn-warning"
+                            phx-click="cancel_refresh_job"
+                            phx-value-id={job.id}
+                            data-confirm={refresh_job_action_confirm_copy(:cancel, job)}
+                          >
+                            Cancel job
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   </tbody>
@@ -1215,6 +1277,91 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp log_usage_load_failure(source, reason) do
     Logger.warning("admin usage load failed source=#{source} reason=#{inspect(reason)}")
+  end
+
+  defp apply_refresh_job_action(socket, action, job_id) do
+    actor_id = current_scope_user_id(socket) || "unknown"
+
+    case refresh_job_action(action, job_id) do
+      {:ok, job} ->
+        log_refresh_job_action(:info, actor_id, action, :success, job)
+
+        socket
+        |> put_flash(:info, refresh_job_action_success_copy(action, job))
+        |> assign_console_state()
+
+      {:error, {:action_not_allowed, ^action, job}} ->
+        log_refresh_job_action(:warning, actor_id, action, :denied, job)
+
+        socket
+        |> put_flash(:error, refresh_job_action_denied_copy(action, job))
+        |> assign_console_state()
+
+      {:error, :not_found} ->
+        log_refresh_job_missing(actor_id, action, job_id, :missing)
+
+        socket
+        |> put_flash(:error, refresh_job_action_missing_copy(action, job_id))
+        |> assign_console_state()
+
+      {:error, :invalid_job_id} ->
+        log_refresh_job_missing(actor_id, action, job_id, :invalid_job_id)
+
+        socket
+        |> put_flash(:error, refresh_job_action_missing_copy(action, job_id))
+        |> assign_console_state()
+    end
+  end
+
+  defp refresh_job_action(:retry, job_id), do: Operations.retry_refresh_job(job_id)
+  defp refresh_job_action(:cancel, job_id), do: Operations.cancel_refresh_job(job_id)
+
+  defp refresh_job_action_success_copy(:retry, job) do
+    "Retried #{job.operation_label} job ##{job.id}. It is queued again."
+  end
+
+  defp refresh_job_action_success_copy(:cancel, job) do
+    "Cancelled #{job.operation_label} job ##{job.id} before it started."
+  end
+
+  defp refresh_job_action_denied_copy(:retry, job) do
+    "Retry is only available for retryable or discarded jobs. #{job.operation_label} job ##{job.id} is currently #{String.downcase(job.state_label)}."
+  end
+
+  defp refresh_job_action_denied_copy(:cancel, job) do
+    "Cancel is only available for queued or scheduled jobs. #{job.operation_label} job ##{job.id} is currently #{String.downcase(job.state_label)}."
+  end
+
+  defp refresh_job_action_missing_copy(:retry, job_id) do
+    "Retry could not be completed because refresh job ##{job_id} no longer exists."
+  end
+
+  defp refresh_job_action_missing_copy(:cancel, job_id) do
+    "Cancel could not be completed because refresh job ##{job_id} no longer exists."
+  end
+
+  defp refresh_job_action_confirm_copy(:retry, job) do
+    "Retry #{job.operation_label} job ##{job.id}?"
+  end
+
+  defp refresh_job_action_confirm_copy(:cancel, job) do
+    "Cancel #{job.operation_label} job ##{job.id} before it runs?"
+  end
+
+  defp retry_action_available?(job), do: job.state in ["retryable", "discarded"]
+  defp cancel_action_available?(job), do: job.state in ["available", "scheduled"]
+
+  defp log_refresh_job_action(level, actor_id, action, outcome, job) do
+    Logger.log(
+      level,
+      "admin refresh job action=#{action} outcome=#{outcome} actor_id=#{actor_id} job_id=#{job.id} operation=#{job.operation} state=#{job.state}"
+    )
+  end
+
+  defp log_refresh_job_missing(actor_id, action, job_id, outcome) do
+    Logger.warning(
+      "admin refresh job action=#{action} outcome=#{outcome} actor_id=#{actor_id} job_id=#{job_id}"
+    )
   end
 
   defp enqueue_catalog_refresh(socket, source, opts, action) do

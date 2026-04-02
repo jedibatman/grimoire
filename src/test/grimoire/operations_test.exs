@@ -594,9 +594,162 @@ defmodule Grimoire.OperationsTest do
            ]
   end
 
+  test "get_refresh_job_summary/1 fetches both catalog and pricing refresh jobs" do
+    assert {:ok, catalog_job} =
+             Operations.enqueue_mtg_catalog_refresh(:snapshot,
+               from_file: default_cards_fixture_path(),
+               sets_from_file: sets_fixture_path()
+             )
+
+    assert {:ok, pricing_job} =
+             Operations.enqueue_mtg_pricing_refresh(from_file: pricing_fixture_path!())
+
+    assert {:ok, catalog_summary} = Operations.get_refresh_job_summary(catalog_job.id)
+    assert {:ok, pricing_summary} = Operations.get_refresh_job_summary(pricing_job.id)
+
+    assert catalog_summary.operation == "catalog_refresh"
+    assert catalog_summary.operation_label == "Snapshot refresh"
+    assert pricing_summary.operation == "pricing_refresh"
+    assert pricing_summary.operation_label == "Pricing refresh"
+  end
+
+  test "retry_refresh_job/1 requeues retryable and discarded refresh jobs" do
+    assert {:ok, retryable_catalog_job} =
+             Oban.insert(CatalogRefreshWorker.new(%{"source_kind" => "snapshot"}))
+
+    retryable_at = ~U[2026-04-09 16:00:00.000000Z]
+
+    transition_job!(retryable_catalog_job, %{
+      state: "retryable",
+      attempt: 1,
+      max_attempts: 1,
+      scheduled_at: retryable_at,
+      attempted_at: retryable_at,
+      errors: [%{"attempt" => 1, "error" => "Snapshot payload failed validation."}]
+    })
+
+    assert {:ok, discarded_pricing_job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => pricing_fixture_path!()}))
+
+    discarded_at = ~U[2026-04-09 17:00:00.000000Z]
+
+    transition_job!(discarded_pricing_job, %{
+      state: "discarded",
+      attempt: 3,
+      max_attempts: 3,
+      scheduled_at: discarded_at,
+      attempted_at: discarded_at,
+      discarded_at: discarded_at,
+      errors: [%{"attempt" => 3, "error" => "Pricing source failed validation."}]
+    })
+
+    assert {:ok, retried_catalog_summary} = Operations.retry_refresh_job(retryable_catalog_job.id)
+    assert {:ok, retried_pricing_summary} = Operations.retry_refresh_job(discarded_pricing_job.id)
+
+    assert retried_catalog_summary.state == "available"
+    assert retried_catalog_summary.state_label == "Queued"
+    assert is_nil(retried_catalog_summary.discarded_at)
+
+    assert retried_pricing_summary.state == "available"
+    assert retried_pricing_summary.state_label == "Queued"
+    assert is_nil(retried_pricing_summary.discarded_at)
+
+    assert Repo.get!(Job, retryable_catalog_job.id).max_attempts == 2
+    assert Repo.get!(Job, discarded_pricing_job.id).max_attempts == 4
+  end
+
+  test "retry_refresh_job/1 fails closed when a refresh job becomes ineligible or disappears" do
+    assert {:ok, job} = Oban.insert(CatalogRefreshWorker.new(%{"source_kind" => "snapshot"}))
+
+    transition_job!(job, %{
+      state: "retryable",
+      attempt: 1,
+      max_attempts: 1,
+      scheduled_at: ~U[2026-04-09 18:00:00.000000Z],
+      attempted_at: ~U[2026-04-09 18:00:00.000000Z],
+      errors: [%{"attempt" => 1, "error" => "Snapshot payload failed validation."}]
+    })
+
+    transition_job!(job, %{
+      state: "completed",
+      completed_at: ~U[2026-04-09 18:05:00.000000Z]
+    })
+
+    assert {:error, {:action_not_allowed, :retry, summary}} = Operations.retry_refresh_job(job.id)
+    assert summary.id == job.id
+    assert summary.state == "completed"
+    assert summary.state_label == "Completed"
+
+    assert {:ok, deleted_job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => pricing_fixture_path!()}))
+
+    Repo.delete!(Repo.get!(Job, deleted_job.id))
+
+    assert {:error, :not_found} = Operations.retry_refresh_job(deleted_job.id)
+  end
+
+  test "cancel_refresh_job/1 cancels available and scheduled refresh jobs" do
+    assert {:ok, available_catalog_job} =
+             Oban.insert(CatalogRefreshWorker.new(%{"source_kind" => "seed"}))
+
+    assert {:ok, scheduled_pricing_job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => pricing_fixture_path!()}))
+
+    scheduled_at = ~U[2026-04-09 19:00:00.000000Z]
+
+    transition_job!(scheduled_pricing_job, %{
+      state: "scheduled",
+      scheduled_at: scheduled_at
+    })
+
+    assert {:ok, cancelled_catalog_summary} =
+             Operations.cancel_refresh_job(available_catalog_job.id)
+
+    assert {:ok, cancelled_pricing_summary} =
+             Operations.cancel_refresh_job(scheduled_pricing_job.id)
+
+    assert cancelled_catalog_summary.state == "cancelled"
+    assert cancelled_catalog_summary.state_label == "Cancelled"
+    assert %DateTime{} = cancelled_catalog_summary.cancelled_at
+
+    assert cancelled_pricing_summary.state == "cancelled"
+    assert cancelled_pricing_summary.state_label == "Cancelled"
+    assert %DateTime{} = cancelled_pricing_summary.cancelled_at
+  end
+
+  test "cancel_refresh_job/1 fails closed when a refresh job becomes ineligible or disappears" do
+    assert {:ok, job} = Oban.insert(CatalogRefreshWorker.new(%{"source_kind" => "snapshot"}))
+
+    transition_job!(job, %{
+      state: "executing",
+      attempted_at: ~U[2026-04-09 20:00:00.000000Z]
+    })
+
+    assert {:error, {:action_not_allowed, :cancel, summary}} =
+             Operations.cancel_refresh_job(job.id)
+
+    assert summary.id == job.id
+    assert summary.state == "executing"
+    assert summary.state_label == "Running"
+
+    assert {:ok, deleted_job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => pricing_fixture_path!()}))
+
+    Repo.delete!(Repo.get!(Job, deleted_job.id))
+
+    assert {:error, :not_found} = Operations.cancel_refresh_job(deleted_job.id)
+  end
+
   test "get_pricing_job_summary/1 rejects malformed ids and missing jobs" do
     assert {:error, :invalid_job_id} = Operations.get_pricing_job_summary("not-a-job")
     assert {:error, :not_found} = Operations.get_pricing_job_summary(999_999)
+  end
+
+  defp transition_job!(job, attrs) do
+    Job
+    |> Repo.get!(job.id)
+    |> Ecto.Changeset.change(attrs)
+    |> Repo.update!()
   end
 
   defp pricing_fixture_path! do

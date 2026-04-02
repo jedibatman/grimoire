@@ -30,7 +30,10 @@ defmodule Grimoire.Operations do
   @default_recent_job_limit 8
   @default_refresh_failure_limit 2
   @active_job_states ~w(available scheduled executing)
-  @open_failure_job_states ~w(retryable discarded)
+  @retryable_job_states ~w(retryable discarded)
+  @cancellable_job_states ~w(available scheduled)
+  @open_failure_job_states @retryable_job_states
+  @refresh_workers [@catalog_refresh_worker, @pricing_refresh_worker]
   @source_kinds ~w(seed snapshot)
 
   @doc """
@@ -204,6 +207,35 @@ defmodule Grimoire.Operations do
         }
       }
     end)
+  end
+
+  @doc """
+  Fetches one persisted refresh job summary by id across catalog and pricing domains.
+  """
+  def get_refresh_job_summary(job_id) do
+    with {:ok, normalized_job_id} <- normalize_job_id(job_id),
+         %Job{} = job <- Repo.get(Job, normalized_job_id),
+         true <- refresh_worker?(job.worker) do
+      {:ok, summarize_refresh_job(job)}
+    else
+      :error -> {:error, :invalid_job_id}
+      nil -> {:error, :not_found}
+      false -> {:error, :not_found}
+    end
+  end
+
+  @doc """
+  Retries a persisted refresh job only when the current state is retryable or discarded.
+  """
+  def retry_refresh_job(job_id) do
+    perform_refresh_job_action(job_id, :retry)
+  end
+
+  @doc """
+  Cancels a persisted refresh job only when the current state is available or scheduled.
+  """
+  def cancel_refresh_job(job_id) do
+    perform_refresh_job_action(job_id, :cancel)
   end
 
   @doc """
@@ -518,6 +550,120 @@ defmodule Grimoire.Operations do
   end
 
   defp summarize_jobs(_worker, jobs), do: Enum.map(jobs, &JobSummary.from_records/1)
+
+  defp summarize_refresh_job(%Job{worker: @catalog_refresh_worker} = job), do: summarize_job(job)
+
+  defp summarize_refresh_job(%Job{worker: @pricing_refresh_worker} = job),
+    do: summarize_pricing_job(job)
+
+  defp perform_refresh_job_action(job_id, action) when action in [:retry, :cancel] do
+    case normalize_job_id(job_id) do
+      {:ok, normalized_job_id} -> run_refresh_job_action(normalized_job_id, action)
+      :error -> {:error, :invalid_job_id}
+    end
+  end
+
+  defp run_refresh_job_action(job_id, action) do
+    case Repo.transaction(fn -> transact_refresh_job_action(job_id, action) end) do
+      {:ok, %Job{} = job} -> {:ok, summarize_refresh_job(job)}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp transact_refresh_job_action(job_id, action) do
+    with {:ok, %Job{} = job} <- locked_refresh_job(job_id),
+         :ok <- ensure_refresh_job_action_allowed(job, action),
+         {:ok, %Job{} = updated_job} <- apply_refresh_job_action(job, action) do
+      updated_job
+    else
+      {:error, reason} -> Repo.rollback(reason)
+    end
+  end
+
+  defp locked_refresh_job(job_id) do
+    case Repo.one(
+           from job in Job,
+             where: job.id == ^job_id and job.worker in ^@refresh_workers,
+             lock: "FOR UPDATE"
+         ) do
+      %Job{} = job -> {:ok, job}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  defp ensure_refresh_job_action_allowed(%Job{} = job, :retry) do
+    if job.state in @retryable_job_states do
+      :ok
+    else
+      {:error, {:action_not_allowed, :retry, summarize_refresh_job(job)}}
+    end
+  end
+
+  defp ensure_refresh_job_action_allowed(%Job{} = job, :cancel) do
+    if job.state in @cancellable_job_states do
+      :ok
+    else
+      {:error, {:action_not_allowed, :cancel, summarize_refresh_job(job)}}
+    end
+  end
+
+  defp apply_refresh_job_action(%Job{} = job, :retry) do
+    now = DateTime.utc_now()
+
+    query =
+      from current in Job,
+        where: current.id == ^job.id and current.state in ^@retryable_job_states,
+        update: [
+          set: [
+            state: "available",
+            max_attempts: fragment("GREATEST(?, ? + 1)", current.max_attempts, current.attempt),
+            scheduled_at: ^now,
+            completed_at: nil,
+            cancelled_at: nil,
+            discarded_at: nil
+          ]
+        ]
+
+    {updated_count, _updated_jobs} = Repo.update_all(query, [])
+
+    fetch_updated_refresh_job(job.id, updated_count, :retry)
+  end
+
+  defp apply_refresh_job_action(%Job{} = job, :cancel) do
+    now = DateTime.utc_now()
+
+    query =
+      from current in Job,
+        where: current.id == ^job.id and current.state in ^@cancellable_job_states,
+        update: [set: [state: "cancelled", cancelled_at: ^now]]
+
+    {updated_count, _updated_jobs} = Repo.update_all(query, [])
+
+    fetch_updated_refresh_job(job.id, updated_count, :cancel)
+  end
+
+  defp fetch_updated_refresh_job(job_id, 1, _action) do
+    case Repo.get(Job, job_id) do
+      %Job{} = job -> {:ok, job}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  defp fetch_updated_refresh_job(job_id, 0, action) do
+    case Repo.get(Job, job_id) do
+      %Job{} = job ->
+        if refresh_worker?(job.worker) do
+          {:error, {:action_not_allowed, action, summarize_refresh_job(job)}}
+        else
+          {:error, :not_found}
+        end
+
+      _other ->
+        {:error, :not_found}
+    end
+  end
+
+  defp refresh_worker?(worker), do: worker in @refresh_workers
 
   defp freshness_record_status(freshness) do
     Map.get(freshness, :import_status) || Map.get(freshness, :refresh_status)
