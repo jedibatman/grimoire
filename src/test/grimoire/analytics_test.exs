@@ -233,6 +233,98 @@ defmodule Grimoire.AnalyticsTest do
       assert D.eq?(comparison.current_value_usd, D.new("8.00"))
       assert D.eq?(comparison.delta_value_usd, D.new("8.00"))
     end
+
+    test "operator_usage_summary returns bounded snapshot visibility from persisted rows" do
+      now = ~U[2026-04-02 18:00:00Z]
+      outside_window_at = DateTime.add(now, -10 * 24 * 60 * 60, :second)
+      within_window_at = DateTime.add(now, -3 * 60 * 60, :second)
+      latest_at = DateTime.add(now, -15 * 60, :second)
+
+      scope = user_scope_fixture()
+      other_scope = user_scope_fixture()
+
+      print =
+        priced_print_fixture(%{
+          name: "Brainstorm",
+          set_code: "STA",
+          collector_number: "13",
+          prices: %{
+            "usd" => "2.50",
+            "usd_foil" => "4.00",
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          }
+        })
+
+      assert {:ok, _priced_card} =
+               Collection.create_card(
+                 scope,
+                 priced_card_attrs(print, quantity: 2, notes: "usage")
+               )
+
+      assert {:ok, _manual_card} =
+               Collection.create_card(
+                 other_scope,
+                 manual_card_attrs(%{name: "Bulbasaur", quantity: 1, notes: "usage"})
+               )
+
+      clear_snapshots(scope)
+      clear_snapshots(other_scope)
+
+      assert {:ok, %{snapshot: outside_window_snapshot}} =
+               Analytics.capture_current_day(scope,
+                 snapshot_date: ~D[2026-03-20],
+                 source: :system
+               )
+
+      assert {:ok, %{snapshot: within_window_snapshot}} =
+               Analytics.capture_current_day(scope,
+                 snapshot_date: ~D[2026-04-01],
+                 source: :analytics_page
+               )
+
+      assert {:ok, %{snapshot: latest_snapshot}} =
+               Analytics.capture_current_day(other_scope,
+                 snapshot_date: ~D[2026-04-02],
+                 source: :collection_update
+               )
+
+      set_snapshot_updated_at(outside_window_snapshot, outside_window_at)
+      set_snapshot_updated_at(within_window_snapshot, within_window_at)
+      set_snapshot_updated_at(latest_snapshot, latest_at)
+
+      summary = Analytics.operator_usage_summary(now: now, window_days: 7, recent_limit: 2)
+
+      assert summary.window_days == 7
+      assert summary.total_count == 2
+      assert summary.active_user_count == 2
+      assert summary.last_seen_at == latest_at
+
+      assert Enum.map(summary.recent_activity, & &1.id) == [
+               latest_snapshot.id,
+               within_window_snapshot.id
+             ]
+
+      assert [latest_activity, within_window_activity] = summary.recent_activity
+
+      assert latest_activity.source == :analytics_snapshot
+      assert latest_activity.capture_source == :collection_update
+      assert latest_activity.snapshot_date == ~D[2026-04-02]
+      assert latest_activity.unique_cards == 1
+      assert latest_activity.priced_groups == 0
+      assert latest_activity.missing_price_groups == 1
+      assert latest_activity.occurred_at == latest_at
+
+      assert within_window_activity.source == :analytics_snapshot
+      assert within_window_activity.capture_source == :analytics_page
+      assert within_window_activity.snapshot_date == ~D[2026-04-01]
+      assert within_window_activity.unique_cards == 1
+      assert within_window_activity.priced_groups == 1
+      assert D.eq?(within_window_activity.total_value_usd, D.new("5.00"))
+      assert within_window_activity.occurred_at == within_window_at
+    end
   end
 
   describe "pricing freshness" do
@@ -372,6 +464,11 @@ defmodule Grimoire.AnalyticsTest do
       :count,
       :id
     )
+  end
+
+  defp set_snapshot_updated_at(%Snapshot{} = snapshot, updated_at) do
+    from(snapshot_row in Snapshot, where: snapshot_row.id == ^snapshot.id)
+    |> Repo.update_all(set: [updated_at: updated_at])
   end
 
   defp positions_for(%Snapshot{} = snapshot) do

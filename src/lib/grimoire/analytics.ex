@@ -17,6 +17,8 @@ defmodule Grimoire.Analytics do
   @telemetry_event [:grimoire, :analytics, :snapshot]
   @default_history_limit 30
   @default_breakdown_limit 5
+  @default_operator_window_days 7
+  @default_operator_recent_limit 6
 
   @doc """
   Captures or refreshes the authenticated user's snapshot for the given day.
@@ -111,6 +113,38 @@ defmodule Grimoire.Analytics do
     else
       _other -> []
     end
+  end
+
+  @doc """
+  Builds a bounded operator-facing usage summary from persisted analytics snapshots.
+  """
+  def operator_usage_summary(opts \\ []) do
+    recent_limit = normalize_operator_recent_limit(Keyword.get(opts, :recent_limit))
+    window_days = normalize_operator_window_days(Keyword.get(opts, :window_days))
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+    window_started_at = DateTime.add(now, -window_days * 24 * 60 * 60, :second)
+
+    recent_activity =
+      Snapshot
+      |> order_by([snapshot], desc: snapshot.updated_at, desc: snapshot.id)
+      |> limit(^recent_limit)
+      |> Repo.all()
+      |> Enum.map(&operator_activity_row/1)
+
+    summary =
+      Snapshot
+      |> where([snapshot], snapshot.updated_at >= ^window_started_at)
+      |> select([snapshot], %{
+        total_count: count(snapshot.id),
+        active_user_count: count(snapshot.user_id, :distinct),
+        last_seen_at: max(snapshot.updated_at)
+      })
+      |> Repo.one() || %{total_count: 0, active_user_count: 0, last_seen_at: nil}
+
+    Map.merge(summary, %{
+      window_days: window_days,
+      recent_activity: recent_activity
+    })
   end
 
   defp capture_or_refresh_snapshot!(attrs) do
@@ -394,6 +428,30 @@ defmodule Grimoire.Analytics do
     do: true
 
   defp priced_position?(_position), do: false
+
+  defp operator_activity_row(%Snapshot{} = snapshot) do
+    %{
+      id: snapshot.id,
+      source: :analytics_snapshot,
+      occurred_at: snapshot.updated_at,
+      snapshot_date: snapshot.snapshot_date,
+      capture_source: snapshot.capture_source,
+      total_copies: snapshot.total_copies,
+      unique_cards: snapshot.unique_cards,
+      priced_groups: snapshot.priced_groups,
+      missing_price_groups: snapshot.missing_price_groups,
+      total_value_usd: snapshot.total_value_usd
+    }
+  end
+
+  defp normalize_operator_recent_limit(limit) when is_integer(limit) and limit > 0, do: limit
+  defp normalize_operator_recent_limit(_limit), do: @default_operator_recent_limit
+
+  defp normalize_operator_window_days(window_days)
+       when is_integer(window_days) and window_days > 0,
+       do: window_days
+
+  defp normalize_operator_window_days(_window_days), do: @default_operator_window_days
 
   defp normalize_capture_source(source)
        when source in [

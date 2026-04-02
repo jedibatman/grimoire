@@ -1,10 +1,12 @@
 defmodule Grimoire.ProductEventsTest do
   use Grimoire.DataCase, async: true
 
+  import Ecto.Query
   import Grimoire.AccountsFixtures
 
   alias Grimoire.Instrumentation
   alias Grimoire.Instrumentation.ProductEvent
+  alias Grimoire.Repo
 
   test "track_product_event persists normalized metadata and emits telemetry" do
     scope = user_scope_fixture()
@@ -140,5 +142,72 @@ defmodule Grimoire.ProductEventsTest do
     assert maintenance_event.metadata["condition_assist_used"] == false
     assert is_boolean(maintenance_event.metadata["condition_assist_used"])
     assert maintenance_event.metadata["quantity"] == 3
+  end
+
+  test "operator_usage_summary returns bounded counts and recent activity" do
+    now = ~U[2026-04-02 18:00:00Z]
+    outside_window_at = DateTime.add(now, -10 * 24 * 60 * 60, :second)
+    within_window_at = DateTime.add(now, -2 * 60 * 60, :second)
+    latest_at = DateTime.add(now, -30 * 60, :second)
+
+    scope = user_scope_fixture()
+    other_scope = user_scope_fixture()
+
+    assert {:ok, %ProductEvent{} = outside_window_event} =
+             Instrumentation.track_add_context_selected(scope, :single_card,
+               surface: :collection_index,
+               device_class: :desktop
+             )
+
+    assert {:ok, %ProductEvent{} = within_window_event} =
+             Instrumentation.track_collection_card_created(other_scope,
+               acquisition_context: :pack,
+               surface: :card_form,
+               device_class: :mobile,
+               card_id: Ecto.UUID.generate(),
+               catalog_print_id: Ecto.UUID.generate(),
+               quantity: 2
+             )
+
+    assert {:ok, %ProductEvent{} = latest_event} =
+             Instrumentation.track_value_surface_engaged(scope, :highest_value_sort,
+               surface: :card_show,
+               device_class: :tablet
+             )
+
+    set_product_event_inserted_at(outside_window_event, outside_window_at)
+    set_product_event_inserted_at(within_window_event, within_window_at)
+    set_product_event_inserted_at(latest_event, latest_at)
+
+    summary =
+      Instrumentation.operator_usage_summary(now: now, window_days: 7, recent_limit: 2)
+
+    assert summary.window_days == 7
+    assert summary.total_count == 2
+    assert summary.active_user_count == 2
+    assert summary.last_seen_at == latest_at
+
+    assert Enum.map(summary.recent_activity, & &1.id) == [latest_event.id, within_window_event.id]
+
+    assert [latest_activity, within_window_activity] = summary.recent_activity
+
+    assert latest_activity.source == :product_event
+    assert latest_activity.event_name == :value_surface_engaged
+    assert latest_activity.surface == :card_show
+    assert latest_activity.value_intent == :highest_value_sort
+    assert latest_activity.device_class == :tablet
+    assert latest_activity.occurred_at == latest_at
+
+    assert within_window_activity.source == :product_event
+    assert within_window_activity.event_name == :collection_card_created
+    assert within_window_activity.surface == :card_form
+    assert within_window_activity.acquisition_context == :pack
+    assert within_window_activity.device_class == :mobile
+    assert within_window_activity.occurred_at == within_window_at
+  end
+
+  defp set_product_event_inserted_at(%ProductEvent{} = event, inserted_at) do
+    from(product_event in ProductEvent, where: product_event.id == ^event.id)
+    |> Repo.update_all(set: [inserted_at: inserted_at])
   end
 end

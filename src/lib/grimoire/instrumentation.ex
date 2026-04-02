@@ -11,6 +11,9 @@ defmodule Grimoire.Instrumentation do
   alias Grimoire.Instrumentation.ProductEvent
   alias Grimoire.Repo
 
+  @default_operator_window_days 7
+  @default_operator_recent_limit 6
+
   @doc """
   Persists a product event for the authenticated user scope.
   """
@@ -130,6 +133,38 @@ defmodule Grimoire.Instrumentation do
   end
 
   @doc """
+  Returns a bounded operator-facing usage summary from persisted product events.
+  """
+  def operator_usage_summary(opts \\ []) do
+    recent_limit = normalize_operator_recent_limit(Keyword.get(opts, :recent_limit))
+    window_days = normalize_operator_window_days(Keyword.get(opts, :window_days))
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+    window_started_at = DateTime.add(now, -window_days * 24 * 60 * 60, :second)
+
+    recent_activity =
+      ProductEvent
+      |> order_by([event], desc: event.inserted_at, desc: event.id)
+      |> limit(^recent_limit)
+      |> Repo.all()
+      |> Enum.map(&operator_activity_row/1)
+
+    summary =
+      ProductEvent
+      |> where([event], event.inserted_at >= ^window_started_at)
+      |> select([event], %{
+        total_count: count(event.id),
+        active_user_count: count(event.user_id, :distinct),
+        last_seen_at: max(event.inserted_at)
+      })
+      |> Repo.one() || %{total_count: 0, active_user_count: 0, last_seen_at: nil}
+
+    Map.merge(summary, %{
+      window_days: window_days,
+      recent_activity: recent_activity
+    })
+  end
+
+  @doc """
   Returns recent product events for the authenticated user.
   """
   def list_product_events(%Scope{} = scope, opts \\ []) do
@@ -225,6 +260,28 @@ defmodule Grimoire.Instrumentation do
   def normalize_value_intent(nil), do: nil
   def normalize_value_intent(""), do: nil
   def normalize_value_intent(_value), do: nil
+
+  defp operator_activity_row(%ProductEvent{} = event) do
+    %{
+      id: event.id,
+      source: :product_event,
+      occurred_at: event.inserted_at,
+      event_name: event.event_name,
+      surface: event.surface,
+      device_class: event.device_class,
+      acquisition_context: event.acquisition_context,
+      value_intent: event.value_intent
+    }
+  end
+
+  defp normalize_operator_recent_limit(limit) when is_integer(limit) and limit > 0, do: limit
+  defp normalize_operator_recent_limit(_limit), do: @default_operator_recent_limit
+
+  defp normalize_operator_window_days(window_days)
+       when is_integer(window_days) and window_days > 0,
+       do: window_days
+
+  defp normalize_operator_window_days(_window_days), do: @default_operator_window_days
 
   defp maybe_filter_event_name(query, nil), do: query
 

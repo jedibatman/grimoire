@@ -10,11 +10,13 @@ defmodule GrimoireWeb.AdminLive.Index do
   alias Ecto.Changeset
   alias Grimoire.Accounts
   alias Grimoire.Accounts.Scope
-  alias Grimoire.{Catalog, Localization, Operations}
+  alias Grimoire.{Analytics, Catalog, Instrumentation, Localization, Operations}
   alias Grimoire.Operations.JobSummary
 
   @recent_job_limit 8
   @refresh_health_failure_limit 2
+  @usage_summary_window_days 7
+  @usage_recent_activity_limit 8
   @snapshot_import_form_defaults %{"from_file" => "", "sets_from_file" => ""}
   @product_access_lookup_form_defaults %{"email" => ""}
 
@@ -668,7 +670,7 @@ defmodule GrimoireWeb.AdminLive.Index do
 
           <article
             id="admin-section-usage"
-            class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm"
+            class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm xl:col-span-2"
           >
             <div class="space-y-1">
               <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/55">
@@ -677,8 +679,157 @@ defmodule GrimoireWeb.AdminLive.Index do
               <h2 class="text-xl font-semibold text-base-content">Operator visibility</h2>
             </div>
             <p class="mt-3 text-sm leading-6 text-base-content/72">
-              Cross-domain health, usage analytics, and safe retry or cancel controls arrive in S05. This section stays explicit about that gap instead of pretending those controls already exist.
+              Reuses persisted product events and analytics snapshot rows so operators can see which collection-maintenance and premium-analytics surfaces are actually getting exercised.
             </p>
+
+            <div
+              :if={@usage_degraded?}
+              id="admin-usage-degraded-state"
+              class="mt-4 rounded-2xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
+            >
+              {usage_degraded_copy(@usage_error_sources)}
+            </div>
+
+            <div class="mt-4 grid gap-4 xl:grid-cols-2">
+              <article
+                id="admin-usage-card-product-events"
+                class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                      Product events
+                    </p>
+                    <h3 class="text-lg font-semibold text-base-content">Collection interactions</h3>
+                  </div>
+                  <span class={usage_status_badge_classes(@product_events_usage.status)}>
+                    {usage_status_label(@product_events_usage.status)}
+                  </span>
+                </div>
+
+                <dl class="mt-4 grid gap-3 sm:grid-cols-3">
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                      Recent window
+                    </dt>
+                    <dd class="mt-2 text-sm font-medium text-base-content">
+                      {usage_count_copy(@product_events_usage, :total_count)}
+                    </dd>
+                  </div>
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">Users</dt>
+                    <dd class="mt-2 text-sm font-medium text-base-content">
+                      {usage_count_copy(@product_events_usage, :active_user_count)}
+                    </dd>
+                  </div>
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                      Latest activity
+                    </dt>
+                    <dd class="mt-2 text-sm font-medium text-base-content">
+                      {usage_last_seen_copy(@product_events_usage, @locale)}
+                    </dd>
+                  </div>
+                </dl>
+
+                <p class="mt-4 text-sm leading-6 text-base-content/72">
+                  {product_events_usage_copy(@product_events_usage)}
+                </p>
+              </article>
+
+              <article
+                id="admin-usage-card-analytics-snapshots"
+                class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                      Analytics snapshots
+                    </p>
+                    <h3 class="text-lg font-semibold text-base-content">Daily value rows</h3>
+                  </div>
+                  <span class={usage_status_badge_classes(@analytics_snapshots_usage.status)}>
+                    {usage_status_label(@analytics_snapshots_usage.status)}
+                  </span>
+                </div>
+
+                <dl class="mt-4 grid gap-3 sm:grid-cols-3">
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                      Recent window
+                    </dt>
+                    <dd class="mt-2 text-sm font-medium text-base-content">
+                      {usage_count_copy(@analytics_snapshots_usage, :total_count)}
+                    </dd>
+                  </div>
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">Users</dt>
+                    <dd class="mt-2 text-sm font-medium text-base-content">
+                      {usage_count_copy(@analytics_snapshots_usage, :active_user_count)}
+                    </dd>
+                  </div>
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                      Latest activity
+                    </dt>
+                    <dd class="mt-2 text-sm font-medium text-base-content">
+                      {usage_last_seen_copy(@analytics_snapshots_usage, @locale)}
+                    </dd>
+                  </div>
+                </dl>
+
+                <p class="mt-4 text-sm leading-6 text-base-content/72">
+                  {analytics_snapshots_usage_copy(@analytics_snapshots_usage)}
+                </p>
+              </article>
+            </div>
+
+            <section class="mt-4 rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                  Recent activity
+                </p>
+                <h3 class="text-lg font-semibold text-base-content">Bounded activity feed</h3>
+              </div>
+              <p class="mt-2 text-sm leading-6 text-base-content/70">
+                Shows the newest persisted product events and analytics snapshot refreshes without inventing a second admin-only event stream.
+              </p>
+
+              <div
+                :if={@recent_usage_activity == []}
+                id="admin-usage-activity-empty"
+                class="mt-4 rounded-2xl bg-base-200/70 p-4 text-sm leading-6 text-base-content/72"
+              >
+                No product events or analytics snapshots have been recorded yet.
+              </div>
+
+              <ul :if={@recent_usage_activity != []} class="mt-4 space-y-3">
+                <li
+                  :for={activity <- @recent_usage_activity}
+                  id={usage_activity_id(activity)}
+                  class="rounded-2xl bg-base-200/50 p-4"
+                >
+                  <div class="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
+                    <div class="space-y-2">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class={usage_activity_badge_classes(activity.source)}>
+                          {usage_activity_source_label(activity.source)}
+                        </span>
+                        <span class="font-medium text-base-content">
+                          {usage_activity_title(activity)}
+                        </span>
+                      </div>
+                      <p class="text-sm leading-6 text-base-content/72">
+                        {usage_activity_detail(activity, @locale)}
+                      </p>
+                    </div>
+                    <p class="text-xs text-base-content/60">
+                      {format_datetime(activity.occurred_at, @locale)}
+                    </p>
+                  </div>
+                </li>
+              </ul>
+            </section>
           </article>
         </section>
       </div>
@@ -691,6 +842,7 @@ defmodule GrimoireWeb.AdminLive.Index do
     |> assign_refresh_health_state(load_refresh_health_state())
     |> assign_card_data_state(load_card_data_state())
     |> assign_pricing_state(load_pricing_state())
+    |> assign_usage_state(load_usage_state())
   end
 
   defp assign_refresh_health_state(socket, :error) do
@@ -737,6 +889,15 @@ defmodule GrimoireWeb.AdminLive.Index do
     |> assign(:pricing_freshness, pricing_state.pricing_freshness)
     |> assign(:latest_pricing_attempt, pricing_state.latest_pricing_attempt)
     |> assign(:recent_pricing_jobs, pricing_state.recent_pricing_jobs)
+  end
+
+  defp assign_usage_state(socket, usage_state) do
+    socket
+    |> assign(:product_events_usage, usage_state.product_events)
+    |> assign(:analytics_snapshots_usage, usage_state.analytics_snapshots)
+    |> assign(:recent_usage_activity, usage_state.recent_activity)
+    |> assign(:usage_degraded?, usage_state.degraded?)
+    |> assign(:usage_error_sources, usage_state.error_sources)
   end
 
   defp assign_snapshot_import_form(socket) do
@@ -946,6 +1107,116 @@ defmodule GrimoireWeb.AdminLive.Index do
     _error -> :error
   end
 
+  defp load_usage_state do
+    product_events =
+      load_usage_summary(:product_events, fn ->
+        instrumentation_module().operator_usage_summary(
+          window_days: @usage_summary_window_days,
+          recent_limit: @usage_recent_activity_limit
+        )
+      end)
+
+    analytics_snapshots =
+      load_usage_summary(:analytics_snapshots, fn ->
+        analytics_module().operator_usage_summary(
+          window_days: @usage_summary_window_days,
+          recent_limit: @usage_recent_activity_limit
+        )
+      end)
+
+    %{
+      product_events: product_events,
+      analytics_snapshots: analytics_snapshots,
+      recent_activity:
+        [product_events.recent_activity, analytics_snapshots.recent_activity]
+        |> List.flatten()
+        |> Enum.sort_by(&usage_activity_sort_key/1, :desc)
+        |> Enum.take(@usage_recent_activity_limit),
+      degraded?: Enum.any?([product_events, analytics_snapshots], &(&1.status == :error)),
+      error_sources:
+        [usage_error_source(product_events), usage_error_source(analytics_snapshots)]
+        |> Enum.reject(&is_nil/1)
+    }
+  end
+
+  defp load_usage_summary(:product_events, loader) do
+    case loader.() do
+      %{recent_activity: recent_activity} = summary when is_list(recent_activity) ->
+        default_product_events_usage()
+        |> Map.merge(summary)
+        |> Map.put(:status, :ok)
+
+      {:error, reason} ->
+        log_usage_load_failure(:product_events, reason)
+        default_product_events_usage(:error)
+
+      other ->
+        log_usage_load_failure(:product_events, {:unexpected_return, other})
+        default_product_events_usage(:error)
+    end
+  rescue
+    error ->
+      log_usage_load_failure(:product_events, error)
+      default_product_events_usage(:error)
+  end
+
+  defp load_usage_summary(:analytics_snapshots, loader) do
+    case loader.() do
+      %{recent_activity: recent_activity} = summary when is_list(recent_activity) ->
+        default_analytics_snapshots_usage()
+        |> Map.merge(summary)
+        |> Map.put(:status, :ok)
+
+      {:error, reason} ->
+        log_usage_load_failure(:analytics_snapshots, reason)
+        default_analytics_snapshots_usage(:error)
+
+      other ->
+        log_usage_load_failure(:analytics_snapshots, {:unexpected_return, other})
+        default_analytics_snapshots_usage(:error)
+    end
+  rescue
+    error ->
+      log_usage_load_failure(:analytics_snapshots, error)
+      default_analytics_snapshots_usage(:error)
+  end
+
+  defp default_product_events_usage(status \\ :ok) do
+    %{
+      source: :product_events,
+      status: status,
+      window_days: @usage_summary_window_days,
+      total_count: 0,
+      active_user_count: 0,
+      last_seen_at: nil,
+      recent_activity: []
+    }
+  end
+
+  defp default_analytics_snapshots_usage(status \\ :ok) do
+    %{
+      source: :analytics_snapshots,
+      status: status,
+      window_days: @usage_summary_window_days,
+      total_count: 0,
+      active_user_count: 0,
+      last_seen_at: nil,
+      recent_activity: []
+    }
+  end
+
+  defp usage_activity_sort_key(%{occurred_at: %DateTime{} = occurred_at}),
+    do: DateTime.to_unix(occurred_at, :microsecond)
+
+  defp usage_activity_sort_key(_activity), do: 0
+
+  defp usage_error_source(%{status: :error, source: source}), do: source
+  defp usage_error_source(_summary), do: nil
+
+  defp log_usage_load_failure(source, reason) do
+    Logger.warning("admin usage load failed source=#{source} reason=#{inspect(reason)}")
+  end
+
   defp enqueue_catalog_refresh(socket, source, opts, action) do
     case Operations.enqueue_mtg_catalog_refresh(source, opts) do
       {:ok, job} ->
@@ -1091,6 +1362,173 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp admin_state_badge_classes(true), do: "badge badge-secondary badge-outline"
   defp admin_state_badge_classes(false), do: "badge badge-ghost"
+
+  defp usage_degraded_copy([]) do
+    "Usage telemetry is degraded right now. Retry the page or inspect the server logs before trusting usage counts."
+  end
+
+  defp usage_degraded_copy(error_sources) do
+    "#{Enum.map_join(error_sources, " and ", &usage_source_label/1)} could not be loaded. The remaining usage data is still shown below."
+  end
+
+  defp usage_source_label(:product_events), do: "Product events"
+  defp usage_source_label(:analytics_snapshots), do: "Analytics snapshots"
+
+  defp usage_status_badge_classes(:ok), do: "badge badge-success badge-outline"
+  defp usage_status_badge_classes(:error), do: "badge badge-warning badge-outline"
+  defp usage_status_badge_classes(_status), do: "badge badge-ghost"
+
+  defp usage_status_label(:ok), do: "Available"
+  defp usage_status_label(:error), do: "Unavailable"
+  defp usage_status_label(_status), do: "Unknown"
+
+  defp usage_count_copy(%{status: :error}, _field), do: "—"
+  defp usage_count_copy(summary, field), do: summary |> Map.get(field, 0) |> to_string()
+
+  defp usage_last_seen_copy(%{status: :error}, _locale), do: "Unavailable"
+  defp usage_last_seen_copy(%{last_seen_at: nil}, _locale), do: "No recent activity"
+
+  defp usage_last_seen_copy(%{last_seen_at: %DateTime{} = last_seen_at}, locale),
+    do: format_datetime(last_seen_at, locale)
+
+  defp product_events_usage_copy(%{status: :error}) do
+    "Collection-interaction telemetry is unavailable right now. Inspect server logs before trusting this card."
+  end
+
+  defp product_events_usage_copy(%{total_count: 0, window_days: window_days}) do
+    "No product events were recorded in the last #{window_days} days."
+  end
+
+  defp product_events_usage_copy(%{
+         total_count: total_count,
+         active_user_count: active_user_count,
+         window_days: window_days
+       }) do
+    "#{total_count} #{usage_word(total_count, "product event")} across #{active_user_count} #{usage_word(active_user_count, "user")} in the last #{window_days} days."
+  end
+
+  defp analytics_snapshots_usage_copy(%{status: :error}) do
+    "Persisted analytics snapshot telemetry is unavailable right now. Inspect server logs before trusting this card."
+  end
+
+  defp analytics_snapshots_usage_copy(%{total_count: 0, window_days: window_days}) do
+    "No daily analytics snapshot rows were refreshed in the last #{window_days} days."
+  end
+
+  defp analytics_snapshots_usage_copy(%{
+         total_count: total_count,
+         active_user_count: active_user_count,
+         window_days: window_days
+       }) do
+    "#{total_count} daily #{usage_word(total_count, "snapshot row")} refreshed across #{active_user_count} #{usage_word(active_user_count, "user")} in the last #{window_days} days."
+  end
+
+  defp usage_activity_id(%{source: :product_event, id: id}),
+    do: "admin-usage-activity-product-event-#{id}"
+
+  defp usage_activity_id(%{source: :analytics_snapshot, id: id}),
+    do: "admin-usage-activity-analytics-snapshot-#{id}"
+
+  defp usage_activity_badge_classes(:product_event), do: "badge badge-primary badge-outline"
+
+  defp usage_activity_badge_classes(:analytics_snapshot),
+    do: "badge badge-secondary badge-outline"
+
+  defp usage_activity_badge_classes(_source), do: "badge badge-ghost"
+
+  defp usage_activity_source_label(:product_event), do: "Product event"
+  defp usage_activity_source_label(:analytics_snapshot), do: "Analytics snapshot"
+  defp usage_activity_source_label(_source), do: "Usage activity"
+
+  defp usage_activity_title(%{source: :product_event, event_name: event_name}),
+    do: product_event_label(event_name)
+
+  defp usage_activity_title(%{source: :analytics_snapshot}), do: "Analytics snapshot refreshed"
+  defp usage_activity_title(_activity), do: "Usage activity"
+
+  defp usage_activity_detail(%{source: :product_event} = activity, _locale) do
+    [
+      usage_surface_label(activity.surface),
+      usage_acquisition_context_label(activity.acquisition_context),
+      usage_value_intent_label(activity.value_intent),
+      usage_device_class_label(activity.device_class)
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> case do
+      [] -> "Collection interaction recorded."
+      segments -> Enum.join(segments, " • ")
+    end
+  end
+
+  defp usage_activity_detail(%{source: :analytics_snapshot} = activity, locale) do
+    [
+      analytics_capture_source_label(activity.capture_source),
+      activity.snapshot_date && "Snapshot date #{Date.to_iso8601(activity.snapshot_date)}",
+      "#{activity.unique_cards} #{usage_word(activity.unique_cards, "unique card")}",
+      "#{activity.priced_groups} #{usage_word(activity.priced_groups, "priced group")}",
+      activity.missing_price_groups > 0 &&
+        "#{activity.missing_price_groups} #{usage_word(activity.missing_price_groups, "missing price group")}",
+      format_usage_total_value(activity.total_value_usd, locale)
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join(" • ")
+  end
+
+  defp usage_activity_detail(_activity, _locale), do: "Usage activity recorded."
+
+  defp product_event_label(:collection_add_context_selected), do: "Add context selected"
+  defp product_event_label(:pack_set_selected), do: "Pack set selected"
+  defp product_event_label(:collection_card_created), do: "Collection card saved"
+  defp product_event_label(:repeat_maintenance_saved), do: "Repeat maintenance saved"
+  defp product_event_label(:value_surface_engaged), do: "Value surface engaged"
+  defp product_event_label(_event_name), do: "Collection interaction"
+
+  defp usage_surface_label(:collection_index), do: "Collection index"
+  defp usage_surface_label(:catalog_index), do: "Catalog index"
+  defp usage_surface_label(:catalog_show), do: "Catalog detail"
+  defp usage_surface_label(:card_form), do: "Card form"
+  defp usage_surface_label(:card_show), do: "Card detail"
+  defp usage_surface_label(_surface), do: nil
+
+  defp usage_acquisition_context_label(:single_card), do: "Single card"
+  defp usage_acquisition_context_label(:pack), do: "Pack"
+  defp usage_acquisition_context_label(:manual), do: "Manual"
+  defp usage_acquisition_context_label(_acquisition_context), do: nil
+
+  defp usage_value_intent_label(:collection_overview), do: "Collection overview"
+  defp usage_value_intent_label(:highest_value_sort), do: "Highest-value sort"
+  defp usage_value_intent_label(:card_detail), do: "Card detail"
+  defp usage_value_intent_label(_value_intent), do: nil
+
+  defp usage_device_class_label(:mobile), do: "Mobile"
+  defp usage_device_class_label(:tablet), do: "Tablet"
+  defp usage_device_class_label(:desktop), do: "Desktop"
+  defp usage_device_class_label(_device_class), do: nil
+
+  defp analytics_capture_source_label(:collection_create), do: "Collection create"
+  defp analytics_capture_source_label(:collection_update), do: "Collection update"
+  defp analytics_capture_source_label(:collection_delete), do: "Collection delete"
+  defp analytics_capture_source_label(:analytics_page), do: "Analytics page"
+  defp analytics_capture_source_label(:system), do: "System"
+  defp analytics_capture_source_label(_capture_source), do: "Unknown source"
+
+  defp format_usage_total_value(nil, _locale), do: "No value captured"
+
+  defp format_usage_total_value(value, locale),
+    do: Localization.format_currency(value, :usd, locale)
+
+  defp usage_word(1, singular), do: singular
+  defp usage_word(_count, singular), do: singular <> "s"
+
+  defp instrumentation_module do
+    Application.get_env(:grimoire, __MODULE__, [])
+    |> Keyword.get(:instrumentation_module, Instrumentation)
+  end
+
+  defp analytics_module do
+    Application.get_env(:grimoire, __MODULE__, [])
+    |> Keyword.get(:analytics_module, Analytics)
+  end
 
   defp refresh_health_freshness_label(:fresh), do: "Fresh"
   defp refresh_health_freshness_label(:stale), do: "Stale"

@@ -1,12 +1,21 @@
+defmodule GrimoireWeb.AdminLiveTest.FailingInstrumentation do
+  def operator_usage_summary(_opts \\ []), do: {:error, :forced_failure}
+end
+
 defmodule GrimoireWeb.AdminLiveTest do
   use GrimoireWeb.ConnCase, async: false
   use Oban.Testing, repo: Grimoire.Repo
 
+  import Ecto.Query
   import Grimoire.AccountsFixtures
   import Grimoire.CatalogFixtures
+  import Grimoire.CollectionFixtures
   import Phoenix.LiveViewTest
 
   alias Grimoire.Accounts
+  alias Grimoire.Analytics
+  alias Grimoire.Analytics.Snapshot
+  alias Grimoire.Instrumentation
   alias Grimoire.Operations
   alias Grimoire.Operations.Workers.{CatalogRefreshWorker, PricingRefreshWorker}
   alias Grimoire.Repo
@@ -48,6 +57,15 @@ defmodule GrimoireWeb.AdminLiveTest do
              "Load a user to inspect their current tier, capabilities, and internal admin state."
 
     assert admin_html =~ "Operator visibility"
+    assert has_element?(admin_live, "#admin-usage-card-product-events", "Collection interactions")
+
+    assert has_element?(
+             admin_live,
+             "#admin-usage-card-analytics-snapshots",
+             "Daily value rows"
+           )
+
+    assert admin_html =~ "No daily analytics snapshot rows were refreshed in the last 7 days."
     assert admin_html =~ "No persisted catalog refresh jobs have been recorded yet."
     assert admin_html =~ "Complete a catalog refresh before queuing pricing-only work."
     assert has_element?(admin_live, "#pricing-refresh-enqueue[disabled]", "Queue pricing refresh")
@@ -459,6 +477,128 @@ defmodule GrimoireWeb.AdminLiveTest do
            )
   end
 
+  test "admins see usage summaries and recent activity from product events and analytics snapshots",
+       %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    product_user = user_fixture()
+    analytics_user = user_fixture()
+    product_scope = user_scope_fixture(product_user)
+    analytics_scope = user_scope_fixture(analytics_user)
+    conn = log_in_user(conn, admin_user)
+
+    print =
+      catalog_print_fixture(%{
+        name: "Growth Spiral",
+        set_code: "RNA",
+        collector_number: "178",
+        prices: %{
+          "usd" => "2.50",
+          "usd_foil" => "4.50",
+          "usd_etched" => nil,
+          "eur" => nil,
+          "eur_foil" => nil,
+          "tix" => nil
+        }
+      })
+
+    mtg_card_fixture(analytics_scope, %{catalog_print: print, quantity: 2, notes: "usage"})
+    card_fixture(product_scope, %{name: "Charmander", quantity: 1, notes: "usage"})
+    clear_snapshots_for_user(product_scope)
+    clear_snapshots_for_user(analytics_scope)
+
+    assert {:ok, product_event} =
+             Instrumentation.track_collection_card_created(product_scope,
+               acquisition_context: :pack,
+               surface: :card_form,
+               device_class: :mobile,
+               card_id: Ecto.UUID.generate(),
+               catalog_print_id: Ecto.UUID.generate(),
+               quantity: 1
+             )
+
+    assert {:ok, _value_event} =
+             Instrumentation.track_value_surface_engaged(
+               analytics_scope,
+               :collection_overview,
+               surface: :collection_index,
+               device_class: :desktop
+             )
+
+    assert {:ok, %{snapshot: analytics_snapshot}} =
+             Analytics.capture_current_day(analytics_scope,
+               snapshot_date: Date.utc_today(),
+               source: :analytics_page
+             )
+
+    assert {:ok, %{snapshot: _collection_snapshot}} =
+             Analytics.capture_current_day(product_scope,
+               snapshot_date: Date.add(Date.utc_today(), -1),
+               source: :collection_update
+             )
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert admin_html =~ "2 product events across 2 users in the last 7 days."
+    assert admin_html =~ "2 daily snapshot rows refreshed across 2 users in the last 7 days."
+    assert has_element?(admin_live, "#admin-usage-activity-product-event-#{product_event.id}")
+
+    assert has_element?(
+             admin_live,
+             "#admin-usage-activity-analytics-snapshot-#{analytics_snapshot.id}"
+           )
+
+    refute has_element?(admin_live, "#admin-usage-activity-empty")
+    assert admin_html =~ "Collection card saved"
+    assert admin_html =~ "Card form • Pack • Mobile"
+    assert admin_html =~ "Analytics snapshot refreshed"
+    assert admin_html =~ "Analytics page • Snapshot date #{Date.to_iso8601(Date.utc_today())}"
+    assert admin_html =~ "$5.00"
+  end
+
+  test "usage section degrades honestly when one telemetry seam fails closed", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    usage_user = user_fixture()
+    usage_scope = user_scope_fixture(usage_user)
+    conn = log_in_user(conn, admin_user)
+
+    previous_config = Application.get_env(:grimoire, GrimoireWeb.AdminLive.Index, [])
+
+    Application.put_env(
+      :grimoire,
+      GrimoireWeb.AdminLive.Index,
+      Keyword.put(
+        previous_config,
+        :instrumentation_module,
+        GrimoireWeb.AdminLiveTest.FailingInstrumentation
+      )
+    )
+
+    on_exit(fn ->
+      Application.put_env(:grimoire, GrimoireWeb.AdminLive.Index, previous_config)
+    end)
+
+    card_fixture(usage_scope, %{name: "Squirtle", quantity: 1, notes: "degraded"})
+
+    assert {:ok, %{snapshot: snapshot}} =
+             Analytics.capture_current_day(usage_scope,
+               snapshot_date: Date.utc_today(),
+               source: :analytics_page
+             )
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-usage-degraded-state")
+
+    assert admin_html =~
+             "Product events could not be loaded. The remaining usage data is still shown below."
+
+    assert admin_html =~
+             "Collection-interaction telemetry is unavailable right now. Inspect server logs before trusting this card."
+
+    assert admin_html =~ "1 daily snapshot row refreshed across 1 user in the last 7 days."
+    assert has_element?(admin_live, "#admin-usage-activity-analytics-snapshot-#{snapshot.id}")
+  end
+
   test "non-admin users do not see the Admin nav entry and are redirected away from /admin", %{
     conn: conn
   } do
@@ -605,5 +745,10 @@ defmodule GrimoireWeb.AdminLiveTest do
         assert path == ~p"/admin"
         assert flash["error"] == "Refresh job not found."
     end
+  end
+
+  defp clear_snapshots_for_user(scope) do
+    from(snapshot in Snapshot, where: snapshot.user_id == ^scope.user.id)
+    |> Repo.delete_all()
   end
 end
