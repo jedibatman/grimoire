@@ -241,6 +241,14 @@ Current envelope conventions:
 - An optional `oidc` profile starts a local external OIDC provider for interoperability testing.
 - Phoenix source, config, tests, assets, and `priv` contents live under `src/` to keep the repository root focused on repo-level tooling and documentation.
 
+## Recognition Runtime Topology
+
+- The Docker image packages the local recognizer under `/opt/grimoire/recognition` instead of under `/app`, so the bind-mounted source tree cannot hide the shipped Linux binary or reference corpus.
+- `GRIMOIRE_RECOGNITION_COMMAND` defaults to `/opt/grimoire/recognition/bin/recognizer` and `GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH` defaults to `/opt/grimoire/recognition/assets/reference/manifest.json` in the Compose-managed app services.
+- `GET /api/health` stays the lightweight Phoenix readiness probe, while `GET /api/health/recognition` is the additive operator surface for the packaged recognizer and returns redacted `200`/`503` state.
+- The authenticated browser recognition flow stays trust-preserving: staging a photo on `/catalog/mtg/cards` may redirect to `/catalog/mtg/cards/:id`, but it never auto-creates a collection row or skips the explicit `Add this print` confirmation step.
+- `e2e/recognition.spec.js` is the narrow Docker-backed browser proof for that boundary, and the Docker integration job runs it alongside the packaged-runtime path, health, and `mix recognition.eval --dataset smoke` checks.
+
 ## Seeded Defaults
 
 The seed script establishes the first OAuth foundation:
@@ -255,6 +263,7 @@ The seed script establishes the first OAuth foundation:
 - Tests
 - Docs generation
 - Docker image build verification
+- Recognition-runtime packaging, health, smoke-dataset, and browser-proof verification inside Docker
 - OIDC interoperability smoke check
 
 ## Deferred Work

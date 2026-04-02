@@ -1,0 +1,40 @@
+{
+  "datasets": {
+    "smoke": [
+      {
+        "id": "clear-lightning-bolt",
+        "path": "smoke/clear-lightning-bolt.png",
+        "mime_type": "image/png",
+        "expected": {
+          "type": "match",
+          "oracle_card_id": "10000000-0000-0000-0000-000000000001",
+          "name": "Lightning Bolt",
+          "confidence_floor": 0.92
+        }
+      },
+      {
+        "id": "clear-lightning-strike",
+        "path": "smoke/clear-lightning-strike.png",
+        "mime_type": "image/png",
+        "expected": {
+          "type": "match",
+          "oracle_card_id": "10000000-0000-0000-0000-000000000002",
+          "name": "Lightning Strike",
+          "confidence_floor": 0.92
+        }
+      },
+      {
+        "id": "glare-lightning-bolt",
+        "path": "smoke/glare-lightning-bolt.png",
+        "mime_type": "image/png",
+        "expected": {
+          "type": "no_match",
+          "oracle_card_id": "10000000-0000-0000-0000-000000000001",
+          "name": "Lightning Bolt",
+          "failure_reason": "low_confidence",
+          "confidence_ceiling": 0.92
+        }
+      }
+    ]
+  }
+}

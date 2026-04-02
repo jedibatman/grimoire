@@ -99,6 +99,7 @@ defmodule GrimoireWeb.Router do
     pipe_through :api
 
     get "/health", HealthController, :show
+    get "/health/recognition", HealthController, :show_recognition
   end
 
   scope "/api" do

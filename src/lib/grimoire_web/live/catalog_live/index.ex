@@ -9,6 +9,12 @@ defmodule GrimoireWeb.CatalogLive.Index do
   alias Grimoire.Catalog.CardPresentation
   alias Grimoire.Catalog.Symbology
   alias Grimoire.Instrumentation
+  alias Grimoire.Recognition
+  alias Phoenix.LiveView.Upload
+
+  @recognition_upload :recognition_image
+  @recognition_accept ~w(.jpg .jpeg .png .gif .webp)
+  @recognition_max_file_size 2_000_000
 
   @empty_result %{
     entries: [],
@@ -55,7 +61,10 @@ defmodule GrimoireWeb.CatalogLive.Index do
           </div>
         </section>
 
-        <section class="rounded-xl border border-base-300 bg-base-100/92 p-4 shadow-sm">
+        <section
+          class="rounded-xl border border-base-300 bg-base-100/92 p-4 shadow-sm"
+          data-recognition-panel-state={recognition_panel_state(@catalog_ready, @query_state)}
+        >
           <div class="relative">
             <section
               id="catalog-acquisition-context"
@@ -113,6 +122,158 @@ defmodule GrimoireWeb.CatalogLive.Index do
                   Pack add narrows the same browse/search flow to the opened set. You still review the exact print and then save owned-copy details on the full form.
                 </p>
               </.form>
+            </section>
+
+            <section
+              :if={recognition_surface_available?(@catalog_ready, @query_state)}
+              id="catalog-recognition-panel"
+              data-recognition-upload-state={recognition_upload_state(@uploads.recognition_image)}
+              class="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-4"
+            >
+              <div class="space-y-2">
+                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-primary/80">
+                  Recognition staging
+                </p>
+                <h2 class="text-lg font-semibold text-base-content">Stage one card photo</h2>
+                <p class="text-sm text-base-content/72">
+                  Preview only. Nothing is saved, and recognition does not run until you explicitly continue.
+                </p>
+                <p class="text-xs text-base-content/60">
+                  Use one clear JPG, PNG, GIF, or WEBP image up to {recognition_size_label()}.
+                </p>
+              </div>
+
+              <.form
+                for={%{}}
+                as={:recognition_upload}
+                id="catalog-recognition-upload-form"
+                phx-change="stage-recognition-upload"
+                class="mt-4 space-y-4"
+                phx-drop-target={@uploads.recognition_image.ref}
+              >
+                <label class="fieldset mb-0" for={@uploads.recognition_image.ref}>
+                  <span class="label mb-1">Card photo</span>
+                  <.live_file_input
+                    upload={@uploads.recognition_image}
+                    class="file-input file-input-bordered w-full"
+                    capture="environment"
+                  />
+                </label>
+
+                <p class="text-xs text-base-content/60">
+                  Camera capture is only a browser hint. If it is unsupported, the file picker stays available.
+                </p>
+
+                <article
+                  :for={entry <- @uploads.recognition_image.entries}
+                  id={"catalog-recognition-entry-#{entry.ref}"}
+                  class="rounded-2xl border border-base-300 bg-base-100 p-4"
+                >
+                  <div :if={entry.valid?} class="flex flex-col gap-4 sm:flex-row sm:items-start">
+                    <div class="w-full shrink-0 overflow-hidden rounded-xl border border-base-300 bg-base-200 sm:w-36">
+                      <.live_img_preview
+                        entry={entry}
+                        class="aspect-[3/4] h-full w-full object-cover"
+                      />
+                    </div>
+
+                    <div class="flex-1 space-y-2">
+                      <p class="font-medium text-base-content">Recognition photo staged</p>
+                      <p class="text-sm text-base-content/70">
+                        Ephemeral preview only. This upload stays local to the browser session until you explicitly continue or remove it.
+                      </p>
+                      <p class="text-xs text-base-content/60">Upload progress: {entry.progress}%</p>
+
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-soft"
+                        phx-click="remove-recognition-upload"
+                        phx-value-ref={entry.ref}
+                      >
+                        Remove photo
+                      </button>
+                    </div>
+                  </div>
+
+                  <div :if={!entry.valid?} class="space-y-2">
+                    <p class="font-medium text-base-content">Recognition photo needs attention</p>
+                    <p class="text-sm text-base-content/70">
+                      This upload was rejected before staging. Choose a different image and try again.
+                    </p>
+                  </div>
+
+                  <p
+                    :for={err <- upload_errors(@uploads.recognition_image, entry)}
+                    class="mt-3 flex items-center gap-2 text-sm text-error"
+                  >
+                    <.icon name="hero-exclamation-circle" class="size-5" />
+                    {recognition_upload_error_to_string(err)}
+                  </p>
+                </article>
+
+                <p
+                  :for={err <- upload_errors(@uploads.recognition_image)}
+                  class="flex items-center gap-2 text-sm text-error"
+                >
+                  <.icon name="hero-exclamation-circle" class="size-5" />
+                  {recognition_upload_error_to_string(err)}
+                </p>
+              </.form>
+
+              <div class="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  phx-click="recognize-staged-card"
+                  phx-disable-with="Recognizing staged photo..."
+                >
+                  Recognize staged photo
+                </button>
+
+                <p class="text-xs text-base-content/60 lg:max-w-md lg:text-right">
+                  Recognition consumes the staged upload once. Upload a fresh photo if you want to retry.
+                </p>
+              </div>
+
+              <section
+                :if={@recognition_result || @recognition_error}
+                id="catalog-recognition-feedback"
+                data-recognition-feedback-state={
+                  recognition_feedback_state(@recognition_result, @recognition_error)
+                }
+                class={[
+                  "mt-4 rounded-2xl border p-4",
+                  recognition_feedback_classes(@recognition_result, @recognition_error)
+                ]}
+              >
+                <div class="space-y-2">
+                  <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                    Recognition result
+                  </p>
+                  <h3 class="text-base font-semibold text-base-content">
+                    {recognition_feedback_title(@recognition_result, @recognition_error)}
+                  </h3>
+                  <p class="text-sm leading-6 text-base-content/75">
+                    {recognition_feedback_message(@recognition_result, @recognition_error)}
+                  </p>
+                  <p class="text-xs text-base-content/60">
+                    Upload a fresh photo to retry, search manually, or continue with manual add. Recognition never saves a card automatically.
+                  </p>
+                </div>
+
+                <div class="mt-4 flex flex-wrap gap-2">
+                  <.link
+                    :if={@recognition_candidate_query}
+                    patch={search_fallback_path(@query_state, @recognition_candidate_query)}
+                    class="btn btn-sm btn-primary"
+                  >
+                    Search for {@recognition_candidate_query}
+                  </.link>
+                  <.button navigate={manual_add_path()} class="btn btn-sm btn-outline">
+                    Manual add instead
+                  </.button>
+                </div>
+              </section>
             </section>
 
             <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -615,6 +776,12 @@ defmodule GrimoireWeb.CatalogLive.Index do
   def mount(_params, _session, socket) do
     {:ok,
      socket
+     |> allow_upload(@recognition_upload,
+       accept: @recognition_accept,
+       auto_upload: true,
+       max_entries: 1,
+       max_file_size: @recognition_max_file_size
+     )
      |> assign(:page_title, "MTG Catalog")
      |> assign(:device_class, Instrumentation.device_class_from_socket(socket))
      |> assign(:catalog_ready, false)
@@ -628,6 +795,9 @@ defmodule GrimoireWeb.CatalogLive.Index do
      |> assign(:type_filter_search, nil)
      |> assign(:filter_options, %{sets: [], rarities: [], types: [], colors: @color_options})
      |> assign(:query_state, default_query_state())
+     |> assign(:recognition_result, nil)
+     |> assign(:recognition_error, nil)
+     |> assign(:recognition_candidate_query, nil)
      |> assign(:result, @empty_result)
      |> assign(:has_more, false)
      |> assign(:next_page, nil)
@@ -659,7 +829,8 @@ defmodule GrimoireWeb.CatalogLive.Index do
      |> assign(:loading_more, false)
      |> assign(:loading_results, false)
      |> assign(:filter_options, filter_options)
-     |> assign(:search_form, to_form(form_params(query_state), as: :search))}
+     |> assign(:search_form, to_form(form_params(query_state), as: :search))
+     |> maybe_reset_hidden_recognition_state(catalog_ready, query_state)}
   end
 
   defp load_catalog_page_results(false, _query_state, filter_options) do
@@ -696,10 +867,12 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
   @impl true
   def handle_event("set_acquisition_context", %{"context" => context}, socket) do
+    normalized_context = normalize_optional_value(context)
+
     updated_query_state =
       socket.assigns.query_state
-      |> Map.put(:acquisition_context, normalize_optional_value(context))
-      |> reset_pack_set_if_single_card(context)
+      |> Map.put(:acquisition_context, normalized_context)
+      |> reset_pack_set_if_single_card(normalized_context)
 
     acquisition_context = Instrumentation.normalize_acquisition_context(context)
 
@@ -714,7 +887,11 @@ defmodule GrimoireWeb.CatalogLive.Index do
         )
     end
 
-    schedule_results_patch(query_state_path(updated_query_state), socket, replace: true)
+    schedule_results_patch(
+      query_state_path(updated_query_state),
+      maybe_reset_recognition_for_context_change(socket, normalized_context),
+      replace: true
+    )
   end
 
   @impl true
@@ -737,6 +914,28 @@ defmodule GrimoireWeb.CatalogLive.Index do
     end
 
     schedule_results_patch(query_state_path(updated_query_state), socket, replace: true)
+  end
+
+  @impl true
+  def handle_event("stage-recognition-upload", _params, socket) do
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_event("remove-recognition-upload", %{"ref" => ref}, socket) do
+    {:noreply,
+     socket
+     |> clear_recognition_upload_entry(ref)
+     |> clear_recognition_assigns()}
+  end
+
+  @impl true
+  def handle_event("recognize-staged-card", _params, socket) do
+    if recognition_surface_available?(socket.assigns.catalog_ready, socket.assigns.query_state) do
+      {:noreply, recognize_staged_card(socket)}
+    else
+      {:noreply, socket}
+    end
   end
 
   @impl true
@@ -927,6 +1126,144 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
   defp form_params(query_state), do: %{"q" => query_state.q || ""}
 
+  defp maybe_reset_hidden_recognition_state(socket, catalog_ready, query_state) do
+    if recognition_surface_available?(catalog_ready, query_state) do
+      socket
+    else
+      reset_recognition_state(socket)
+    end
+  end
+
+  defp maybe_reset_recognition_for_context_change(socket, "pack"),
+    do: reset_recognition_state(socket)
+
+  defp maybe_reset_recognition_for_context_change(socket, _context), do: socket
+
+  defp clear_recognition_assigns(socket) do
+    socket
+    |> assign(:recognition_result, nil)
+    |> assign(:recognition_error, nil)
+    |> assign(:recognition_candidate_query, nil)
+  end
+
+  defp recognize_staged_card(socket) do
+    outcome =
+      socket
+      |> consume_uploaded_entries(@recognition_upload, fn meta, entry ->
+        {:ok, recognize_uploaded_entry(meta, entry)}
+      end)
+      |> List.first()
+
+    case outcome do
+      {:match, oracle_card} ->
+        socket
+        |> clear_recognition_assigns()
+        |> put_flash(
+          :info,
+          "Recognized #{oracle_card.name}. Confirm the exact print before saving."
+        )
+        |> push_navigate(to: detail_path(oracle_card, socket.assigns.query_state))
+
+      {:no_match, result} ->
+        socket
+        |> assign(:recognition_result, result)
+        |> assign(:recognition_error, nil)
+        |> assign(:recognition_candidate_query, recognition_candidate_query(result))
+
+      {:error, error} ->
+        socket
+        |> assign(:recognition_result, nil)
+        |> assign(:recognition_error, error)
+        |> assign(:recognition_candidate_query, nil)
+
+      nil ->
+        socket
+        |> assign(:recognition_result, nil)
+        |> assign(:recognition_error, missing_recognition_upload_error())
+        |> assign(:recognition_candidate_query, nil)
+    end
+  end
+
+  defp recognize_uploaded_entry(meta, entry) do
+    case Recognition.recognize(%{
+           image_path: meta.path,
+           mime_type: normalize_optional_value(entry.client_type),
+           source: :upload
+         }) do
+      {:ok, %{status: :match, oracle_card_id: oracle_card_id}} ->
+        case Catalog.fetch_mtg_oracle_card(oracle_card_id) do
+          {:ok, oracle_card} -> {:match, oracle_card}
+          {:error, :not_found} -> {:error, missing_local_card_error()}
+        end
+
+      {:ok, %{status: :no_match} = result} ->
+        {:no_match, result}
+
+      {:error, error} ->
+        {:error, error}
+    end
+  end
+
+  defp missing_recognition_upload_error do
+    {:error, error} = Recognition.recognize(%{})
+    error
+  end
+
+  defp missing_local_card_error do
+    %{
+      reason: :catalog_oracle_card_not_found,
+      message: "Recognition found a card, but it is missing from the local catalog.",
+      details: %{}
+    }
+  end
+
+  defp recognition_candidate_query(%{status: :no_match, raw: raw}) when is_map(raw) do
+    fetch_recognition_raw_string(raw, "name")
+  end
+
+  defp recognition_candidate_query(_result), do: nil
+
+  defp fetch_recognition_raw_string(raw, key) do
+    case Map.get(raw, key) || Map.get(raw, String.to_atom(key)) do
+      value when is_binary(value) and value != "" -> value
+      _other -> nil
+    end
+  end
+
+  defp discard_recognition_upload(socket) do
+    socket.assigns.uploads
+    |> Map.fetch!(@recognition_upload)
+    |> Map.fetch!(:entries)
+    |> Enum.reduce(socket, fn entry, acc ->
+      clear_recognition_upload_entry(acc, entry.ref)
+    end)
+  end
+
+  defp clear_recognition_upload_entry(socket, ref) do
+    upload_conf = Map.fetch!(socket.assigns.uploads, @recognition_upload)
+
+    case Enum.find(upload_conf.entries, &(&1.ref == ref)) do
+      nil ->
+        socket
+
+      %{done?: true} ->
+        Upload.drop_upload_entries(socket, upload_conf, [ref])
+
+      _entry ->
+        try do
+          cancel_upload(socket, @recognition_upload, ref)
+        catch
+          :exit, _reason -> Upload.drop_upload_entries(socket, upload_conf, [ref])
+        end
+    end
+  end
+
+  defp reset_recognition_state(socket) do
+    socket
+    |> discard_recognition_upload()
+    |> clear_recognition_assigns()
+  end
+
   defp build_query_state(params) do
     %{
       q: normalize_optional_value(params["q"]),
@@ -1015,6 +1352,86 @@ defmodule GrimoireWeb.CatalogLive.Index do
     Enum.map(set_options, fn set -> {set.name, set.code} end)
   end
 
+  defp recognition_surface_available?(catalog_ready, query_state) do
+    catalog_ready and query_state.acquisition_context != "pack"
+  end
+
+  defp recognition_panel_state(catalog_ready, query_state) do
+    if recognition_surface_available?(catalog_ready, query_state), do: "available", else: "hidden"
+  end
+
+  defp recognition_upload_state(%{entries: entries, errors: errors}) do
+    cond do
+      Enum.any?(entries, & &1.valid?) -> "staged"
+      errors != [] or entries != [] -> "error"
+      true -> "empty"
+    end
+  end
+
+  defp recognition_size_label, do: "2 MB"
+
+  defp recognition_feedback_state(%{status: :no_match}, _error), do: "no_match"
+  defp recognition_feedback_state(_result, error) when not is_nil(error), do: "error"
+  defp recognition_feedback_state(_result, _error), do: "idle"
+
+  defp recognition_feedback_classes(%{status: :no_match}, _error),
+    do: "border-warning/35 bg-warning/10"
+
+  defp recognition_feedback_classes(_result, error) when not is_nil(error),
+    do: "border-error/35 bg-error/10"
+
+  defp recognition_feedback_classes(_result, _error), do: "border-base-300 bg-base-100"
+
+  defp recognition_feedback_title(%{status: :no_match}, _error),
+    do: "Recognition could not confirm the card"
+
+  defp recognition_feedback_title(_result, error) when not is_nil(error),
+    do: "Recognition could not continue"
+
+  defp recognition_feedback_title(_result, _error), do: "Recognition feedback"
+
+  defp recognition_feedback_message(%{status: :no_match, message: message}, _error)
+       when is_binary(message) and message != "",
+       do: message
+
+  defp recognition_feedback_message(%{status: :no_match, failure_reason: reason}, _error),
+    do: recognition_failure_reason_to_string(reason)
+
+  defp recognition_feedback_message(_result, %{message: message})
+       when is_binary(message) and message != "",
+       do: message
+
+  defp recognition_feedback_message(_result, _error),
+    do: "Recognition could not determine the card."
+
+  defp recognition_failure_reason_to_string("low_confidence") do
+    "Recognition could not confidently match this photo."
+  end
+
+  defp recognition_failure_reason_to_string(reason) when is_binary(reason) do
+    "Recognition returned #{String.replace(reason, "_", " ")}."
+  end
+
+  defp recognition_failure_reason_to_string(_reason) do
+    "Recognition could not confidently match this photo."
+  end
+
+  defp recognition_upload_error_to_string(:not_accepted) do
+    "Recognition photo must be a JPG, PNG, GIF, or WEBP image."
+  end
+
+  defp recognition_upload_error_to_string(:too_large) do
+    "Recognition photo must be 2 MB or smaller."
+  end
+
+  defp recognition_upload_error_to_string(:too_many_files) do
+    "Stage only one recognition photo at a time."
+  end
+
+  defp recognition_upload_error_to_string(_error) do
+    "Recognition photo could not be staged."
+  end
+
   defp acquisition_context_heading(%{acquisition_context: "pack"}), do: "Pack add"
   defp acquisition_context_heading(_query_state), do: "Single-card add"
 
@@ -1093,6 +1510,12 @@ defmodule GrimoireWeb.CatalogLive.Index do
       "No Oracle cards matched that search. Adjust the text or filters, or fall back to manual entry."
 
   defp manual_add_path, do: ~p"/cards/new?#{%{game: "other", acquisition_context: "manual"}}"
+
+  defp search_fallback_path(query_state, candidate_query) do
+    query_state
+    |> Map.put(:q, normalize_optional_value(candidate_query))
+    |> query_state_path()
+  end
 
   defp oracle_preview_image(card) do
     CardPresentation.image_uri(display_record(card)) ||

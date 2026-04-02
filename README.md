@@ -189,6 +189,7 @@ The public API is versioned under `/api/v1`.
 Current endpoints:
 
 - `GET /api/health`
+- `GET /api/health/recognition`
 - `GET /api/openapi`
 - `GET /api/v1/catalog/mtg/cards`
 - `GET /api/v1/catalog/mtg/cards/:id`
@@ -321,6 +322,45 @@ shuts it down together with the app stack.
 If you already have something bound to Postgres on your host, override
 `POSTGRES_PORT` in `.env` before starting the stack.
 
+### Recognition runtime packaging and smoke checks
+
+The Docker stack keeps the packaged recognizer outside `/app` so the bind-mounted
+repository cannot shadow it:
+
+- `GRIMOIRE_RECOGNITION_COMMAND=/opt/grimoire/recognition/bin/recognizer`
+- `GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH=/opt/grimoire/recognition/assets/reference/manifest.json`
+
+Operationally, treat the health endpoints differently:
+
+- `GET /api/health` is the app-readiness probe for Phoenix itself.
+- `GET /api/health/recognition` is the additive operator probe for the packaged
+  recognizer and returns redacted `200`/`503` recognition state.
+
+Use this Docker smoke sequence when you need to prove the packaged runtime and
+its browser path locally:
+
+```bash
+docker compose up -d --build db app-init web oidc
+
+docker compose exec -T web sh -lc 'test -x "$GRIMOIRE_RECOGNITION_COMMAND" && test -f "$GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH"'
+
+docker compose exec -T web mix run -e 'IO.inspect(Grimoire.Recognition.health())'
+
+docker compose exec -T web mix recognition.eval --dataset smoke
+
+curl -fsS http://127.0.0.1:4000/api/health/recognition >/dev/null
+
+docker compose --profile e2e run --rm e2e sh -lc 'pnpm install --frozen-lockfile && pnpm exec playwright test e2e/recognition.spec.js'
+
+docker compose down --volumes --remove-orphans
+```
+
+The focused Playwright smoke signs in, stages
+`src/test/support/fixtures/recognition/smoke/clear-lightning-bolt.png`, runs the
+real packaged recognizer through the authenticated `/catalog/mtg/cards` flow,
+and proves recognition still stops at explicit Oracle-card confirmation instead
+of quick-saving a collection entry.
+
 ### Local OIDC interoperability sidecar
 
 A local Keycloak sidecar is included in the default compose stack for discovery-level interoperability checks:
@@ -406,7 +446,15 @@ pnpm test:e2e
 
 That command starts the app dependencies through Docker Compose and runs the
 browser checks from the Playwright container against `http://web:4000` on the
-compose network.
+compose network. The full suite now includes `e2e/recognition.spec.js`, which is
+the focused proof that the packaged recognizer can stage a real upload and still
+land on the explicit Oracle-card confirmation step.
+
+To run only that browser proof against the Docker stack, use:
+
+```bash
+docker compose --profile e2e run --rm e2e sh -lc 'pnpm install --frozen-lockfile && pnpm exec playwright test e2e/recognition.spec.js'
+```
 
 ## CI
 
@@ -417,7 +465,7 @@ GitHub Actions verifies:
 - Credo
 - docs generation
 - migrations and tests against Postgres
-- Playwright integration coverage for local asset serving and OpenAPI docs loading
+- Playwright integration coverage, including the recognition upload confirmation smoke
 - Docker image build
 - a local OIDC interoperability smoke check
 

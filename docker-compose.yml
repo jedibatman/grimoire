@@ -25,6 +25,9 @@ services:
       PHX_HOST: ${PHX_HOST:-localhost}
       GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
+      GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
+      GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
+      GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
     volumes:
       - .:/app
@@ -35,8 +38,24 @@ services:
       db:
         condition: service_healthy
     command:
-      - mix
-      - dev.init
+      - sh
+      - -lc
+      - |
+        set -eu
+        deps_hash="$$(cat mix.exs mix.lock | sha256sum | awk '{print $$1}')"
+        current_deps_hash="$$(cat deps/.mix-inputs.sha 2>/dev/null || true)"
+
+        if [ ! -d deps/phoenix ] || [ "$$current_deps_hash" != "$$deps_hash" ]; then
+          mix deps.get
+          printf '%s' "$$deps_hash" > deps/.mix-inputs.sha
+        fi
+
+        mix clean
+        mix compile
+        mix assets.setup
+        mix assets.build
+
+        mix ecto.setup
 
   web:
     image: ${GRIMOIRE_WEB_IMAGE:-grimoire-web}
@@ -48,6 +67,9 @@ services:
       PHX_HOST: ${PHX_HOST:-localhost}
       GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
+      GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
+      GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
+      GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
     ports:
       - "4000:4000"
@@ -60,7 +82,7 @@ services:
       app-init:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:${PORT:-4000}/ >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:${PORT:-4000}/api/health >/dev/null || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -77,6 +99,9 @@ services:
       PHX_HOST: ${PHX_HOST:-localhost}
       GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
+      GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
+      GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
+      GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
       MIX_BUILD_PATH: /app/_catalog_build
     volumes:
@@ -85,10 +110,8 @@ services:
       - deps:/app/deps
       - catalog-build:/app/_catalog_build
     depends_on:
-      db:
+      web:
         condition: service_healthy
-      app-init:
-        condition: service_completed_successfully
     command:
       - mix
       - catalog.bootstrap
@@ -105,6 +128,9 @@ services:
       PHX_HOST: ${PHX_HOST:-localhost}
       GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
+      GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
+      GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
+      GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
       MIX_BUILD_PATH: /app/_catalog_sync_build
     volumes:
@@ -113,10 +139,8 @@ services:
       - deps:/app/deps
       - catalog-sync-build:/app/_catalog_sync_build
     depends_on:
-      db:
+      web:
         condition: service_healthy
-      app-init:
-        condition: service_completed_successfully
     command:
       - mix
       - catalog.sync
