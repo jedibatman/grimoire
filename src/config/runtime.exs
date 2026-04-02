@@ -75,6 +75,87 @@ blank_to_nil = fn
   value -> value
 end
 
+parse_runtime_manifest_path = fn env_name ->
+  case System.get_env(env_name) do
+    nil ->
+      nil
+
+    value ->
+      case String.trim(value) do
+        "" ->
+          raise """
+          environment variable #{env_name} must not be blank.
+          Set it to an existing manifest path such as native/recognizer/assets/reference/manifest.json
+          """
+
+        manifest_path ->
+          expanded_manifest_path = Path.expand(manifest_path)
+
+          if File.regular?(expanded_manifest_path) do
+            expanded_manifest_path
+          else
+            raise """
+            invalid #{env_name} value: #{inspect(value)}
+            Expected it to point at an existing manifest file.
+            """
+          end
+      end
+  end
+end
+
+parse_unit_interval_env = fn env_name ->
+  case System.get_env(env_name) do
+    nil ->
+      nil
+
+    value ->
+      trimmed = String.trim(value)
+
+      if trimmed == "" do
+        raise """
+        environment variable #{env_name} must not be blank.
+        Expected a number between 0.0 and 1.0.
+        """
+      end
+
+      case Float.parse(trimmed) do
+        {parsed, ""} when parsed >= 0.0 and parsed <= 1.0 ->
+          parsed
+
+        _other ->
+          raise """
+          invalid #{env_name} value: #{inspect(value)}
+          Expected a number between 0.0 and 1.0.
+          """
+      end
+  end
+end
+
+recognition_runtime_overrides =
+  []
+  |> then(fn overrides ->
+    case parse_runtime_manifest_path.("GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH") do
+      nil -> overrides
+      manifest_path -> Keyword.put(overrides, :reference_manifest_path, manifest_path)
+    end
+  end)
+  |> then(fn overrides ->
+    case parse_unit_interval_env.("GRIMOIRE_RECOGNITION_CONFIDENCE_THRESHOLD") do
+      nil -> overrides
+      confidence_threshold -> Keyword.put(overrides, :confidence_threshold, confidence_threshold)
+    end
+  end)
+  |> then(fn overrides ->
+    case parse_unit_interval_env.("GRIMOIRE_RECOGNITION_RUNNER_UP_MARGIN") do
+      nil -> overrides
+      runner_up_margin -> Keyword.put(overrides, :runner_up_margin, runner_up_margin)
+    end
+  end)
+
+if recognition_runtime_overrides != [] do
+  config :grimoire, Grimoire.Recognition, recognition_runtime_overrides
+end
+
 # The optional interop provider is a local external IdP used for development
 # and CI smoke coverage. It is treated the same as any other third-party
 # provider and may appear on the unified anonymous sign-in page.

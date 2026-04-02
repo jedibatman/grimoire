@@ -11,10 +11,14 @@ defmodule Grimoire.Recognition do
 
   @default_timeout_ms 5_000
 
-  @type option ::
-          {:adapter, module()}
-          | {:command, String.t() | nil}
+  @type runtime_option ::
+          {:command, String.t() | nil}
           | {:timeout_ms, pos_integer()}
+          | {:reference_manifest_path, String.t()}
+          | {:confidence_threshold, number()}
+          | {:runner_up_margin, number()}
+
+  @type option :: {:adapter, module()} | runtime_option
 
   @type options :: [option()]
 
@@ -47,7 +51,8 @@ defmodule Grimoire.Recognition do
           {:ok, Result.t()} | {:error, Error.t()}
   def recognize(request_or_attrs, opts \\ []) do
     with {:ok, request} <- Request.new(request_or_attrs),
-         {:ok, raw_result} <- runtime_adapter(opts).recognize(request, runtime_options(opts)),
+         {:ok, runtime_opts} <- runtime_options(opts),
+         {:ok, raw_result} <- runtime_adapter(opts).recognize(request, runtime_opts),
          {:ok, result} <- Result.from_runtime_payload(raw_result) do
       {:ok, result}
     else
@@ -56,6 +61,9 @@ defmodule Grimoire.Recognition do
 
       {:error, {:invalid_request, reason}} ->
         {:error, invalid_request_error(reason)}
+
+      {:error, {:invalid_runtime_option, option}} ->
+        {:error, runtime_unavailable_error(%{option: option})}
 
       {:error, :runtime_unavailable} ->
         {:error, runtime_unavailable_error()}
@@ -76,12 +84,18 @@ defmodule Grimoire.Recognition do
   """
   @spec health(options()) :: :ok | {:error, Error.t()}
   def health(opts \\ []) do
-    case runtime_adapter(opts).health(runtime_options(opts)) do
-      :ok -> :ok
-      {:error, :runtime_unavailable} -> {:error, runtime_unavailable_error()}
-      {:error, :timeout} -> {:error, timeout_error()}
-      {:error, {:runtime_failed, exit_code}} -> {:error, runtime_failed_error(exit_code)}
-      {:error, {:invalid_response, reason}} -> {:error, invalid_response_error(reason)}
+    case runtime_options(opts) do
+      {:ok, runtime_opts} ->
+        case runtime_adapter(opts).health(runtime_opts) do
+          :ok -> :ok
+          {:error, :runtime_unavailable} -> {:error, runtime_unavailable_error()}
+          {:error, :timeout} -> {:error, timeout_error()}
+          {:error, {:runtime_failed, exit_code}} -> {:error, runtime_failed_error(exit_code)}
+          {:error, {:invalid_response, reason}} -> {:error, invalid_response_error(reason)}
+        end
+
+      {:error, {:invalid_runtime_option, option}} ->
+        {:error, runtime_unavailable_error(%{option: option})}
     end
   end
 
@@ -90,16 +104,65 @@ defmodule Grimoire.Recognition do
   end
 
   defp runtime_options(opts) do
-    [
-      command: Keyword.get(opts, :command, recognition_config()[:command]),
-      timeout_ms:
-        Keyword.get(opts, :timeout_ms, recognition_config()[:timeout_ms] || @default_timeout_ms)
-    ]
+    config = recognition_config()
+
+    with {:ok, reference_manifest_path} <-
+           normalize_reference_manifest_path(
+             Keyword.get(opts, :reference_manifest_path, config[:reference_manifest_path])
+           ),
+         {:ok, confidence_threshold} <-
+           normalize_unit_interval(
+             Keyword.get(opts, :confidence_threshold, config[:confidence_threshold]),
+             :confidence_threshold
+           ),
+         {:ok, runner_up_margin} <-
+           normalize_unit_interval(
+             Keyword.get(opts, :runner_up_margin, config[:runner_up_margin]),
+             :runner_up_margin
+           ) do
+      {:ok,
+       [
+         command: Keyword.get(opts, :command, config[:command]),
+         timeout_ms: Keyword.get(opts, :timeout_ms, config[:timeout_ms] || @default_timeout_ms),
+         reference_manifest_path: reference_manifest_path,
+         confidence_threshold: confidence_threshold,
+         runner_up_margin: runner_up_margin
+       ]}
+    end
   end
 
   defp recognition_config do
     Application.get_env(:grimoire, __MODULE__, [])
   end
+
+  defp normalize_reference_manifest_path(value) when is_binary(value) do
+    case String.trim(value) do
+      "" ->
+        {:error, {:invalid_runtime_option, :reference_manifest_path}}
+
+      path ->
+        expanded_path = Path.expand(path)
+
+        if File.regular?(expanded_path) do
+          {:ok, expanded_path}
+        else
+          {:error, {:invalid_runtime_option, :reference_manifest_path}}
+        end
+    end
+  end
+
+  defp normalize_reference_manifest_path(_value),
+    do: {:error, {:invalid_runtime_option, :reference_manifest_path}}
+
+  defp normalize_unit_interval(value, option) when is_integer(value) do
+    normalize_unit_interval(value / 1, option)
+  end
+
+  defp normalize_unit_interval(value, _option)
+       when is_float(value) and value >= 0.0 and value <= 1.0,
+       do: {:ok, value}
+
+  defp normalize_unit_interval(_value, option), do: {:error, {:invalid_runtime_option, option}}
 
   defp invalid_request_error(:missing_image_path) do
     %Error{
@@ -133,11 +196,11 @@ defmodule Grimoire.Recognition do
     }
   end
 
-  defp runtime_unavailable_error do
+  defp runtime_unavailable_error(details \\ %{}) do
     %Error{
       reason: :runtime_unavailable,
       message: "Recognition runtime is unavailable.",
-      details: %{}
+      details: details
     }
   end
 

@@ -49,7 +49,11 @@ config :grimoire, Grimoire.Collection.Valuation,
 config :grimoire, Grimoire.Recognition,
   adapter: Grimoire.Recognition.Runtime.SystemAdapter,
   command: Path.expand("../../native/recognizer/target/debug/recognizer", __DIR__),
-  timeout_ms: 5_000
+  timeout_ms: 5_000,
+  reference_manifest_path:
+    Path.expand("../../native/recognizer/assets/reference/manifest.json", __DIR__),
+  confidence_threshold: 0.92,
+  runner_up_margin: 0.05
 
 config :boruta, Boruta.Oauth,
   repo: Grimoire.Repo,
