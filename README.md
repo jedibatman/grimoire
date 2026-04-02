@@ -169,7 +169,7 @@ mix catalog.seed.refresh mtg
 mix catalog.seed.refresh mtg --from-file /path/to/default-cards.json[.gz]
 ```
 
-Use `mix catalog.bootstrap mtg` for the committed development seed and `mix catalog.sync mtg` for the full snapshot path. Bootstrap reimports the committed seed automatically when the checked-in card or set seed metadata changes. Downloaded full snapshot files are cached outside git under `~/.cache/grimoire/catalog` by default. Override that with `GRIMOIRE_CATALOG_CACHE_DIR` if needed.
+Use `mix catalog.bootstrap mtg` for the committed development seed and `mix catalog.sync mtg` for the full snapshot path. `mix catalog.sync mtg` now queues a persisted catalog-refresh job instead of running the import inline, and the same queued job shape is visible in the browser operator console at `/admin` for signed-in admin users. Bootstrap reimports the committed seed automatically when the checked-in card or set seed metadata changes. Downloaded full snapshot files are cached outside git under `~/.cache/grimoire/catalog` by default. Override that with `GRIMOIRE_CATALOG_CACHE_DIR` if needed.
 
 Native `mix setup` still bootstraps the committed MTG development seed by default. The Docker-first workflow keeps MTG catalog bootstrap explicit so the web app can start without waiting for a large import.
 
@@ -272,6 +272,8 @@ Authenticated MTG browser routes now live under the signed-in LiveView session:
 - `/catalog/mtg/prints/:id`
 
 The premium analytics dashboard at `/analytics` follows the same browser/auth boundary: it stays inside the authenticated browser pipeline plus the existing `live_session :require_authenticated_user` because it is a signed-in LiveView feature, not part of the versioned API surface.
+
+The first operator-facing browser surface now lives at `/admin` under a dedicated admin-only LiveView session. It is intentionally domain-grouped (Pricing, Card Data, Product Access, Usage), but in this first slice only the Card Data section is wired to real persisted catalog refresh jobs; the other sections stay explicit about later-slice work instead of rendering fake controls.
 
 Localization is currently formatting-focused rather than translation-focused:
 
@@ -416,7 +418,13 @@ It does not create admin users. Promote an existing user with:
 mix users.promote_admin user@example.com
 ```
 
-Admin users can then request the `catalog:admin` scope and call `POST /api/v1/admin/catalog/mtg/import` to bootstrap the committed seed or trigger a full snapshot import through the versioned API.
+Admin users can then sign in and open `/admin` to inspect the browser operator console. The existing operator compatibility surfaces still exist as well: `mix catalog.sync mtg` enqueues a persisted snapshot-refresh job from the CLI, and OAuth clients with the `catalog:admin` scope can call `POST /api/v1/admin/catalog/mtg/import` to enqueue seed or snapshot refresh work through the versioned API.
+
+Premium analytics remain a separate entitlement. Grant that with:
+
+```bash
+mix users.grant_analytics user@example.com
+```
 
 ## Quality gates
 
@@ -500,10 +508,9 @@ Repository layout highlights:
 
 Not part of the current foundation pass:
 
-- pricing ingestion
+- pricing ingestion beyond the current catalog-refresh substrate
 - full deckbuilding rules engine
 - marketplace integrations
 - organizations and team-level authorization
-- scheduled sync jobs and background imports
 - dynamic client registration
 - non-auth-code OAuth grants

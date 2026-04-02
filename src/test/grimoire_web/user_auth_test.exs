@@ -384,6 +384,47 @@ defmodule GrimoireWeb.UserAuthTest do
     end
   end
 
+  describe "on_mount :require_admin_user" do
+    test "allows signed-in admins", %{conn: conn} do
+      admin_user = user_fixture(%{is_admin: true})
+      user_token = Accounts.generate_user_session_token(admin_user)
+      session = conn |> put_session(:user_token, user_token) |> get_session()
+
+      socket = %LiveView.Socket{
+        endpoint: GrimoireWeb.Endpoint,
+        assigns: %{__changed__: %{}, flash: %{}}
+      }
+
+      assert {:cont, updated_socket} =
+               UserAuth.on_mount(:require_admin_user, %{}, session, socket)
+
+      assert updated_socket.assigns.current_scope.user.id == admin_user.id
+    end
+
+    test "redirects signed-in non-admin users back to the app", %{conn: conn, user: user} do
+      user_token = Accounts.generate_user_session_token(user)
+      session = conn |> put_session(:user_token, user_token) |> get_session()
+
+      socket = %LiveView.Socket{
+        endpoint: GrimoireWeb.Endpoint,
+        assigns: %{__changed__: %{}, flash: %{}}
+      }
+
+      assert {:halt, _updated_socket} =
+               UserAuth.on_mount(:require_admin_user, %{}, session, socket)
+    end
+
+    test "redirects anonymous users to login", %{conn: conn} do
+      socket = %LiveView.Socket{
+        endpoint: GrimoireWeb.Endpoint,
+        assigns: %{__changed__: %{}, flash: %{}}
+      }
+
+      assert {:halt, _updated_socket} =
+               UserAuth.on_mount(:require_admin_user, %{}, get_session(conn), socket)
+    end
+  end
+
   describe "require_authenticated_user/2" do
     setup %{conn: conn} do
       %{conn: UserAuth.fetch_current_scope_for_user(conn, [])}
@@ -430,6 +471,55 @@ defmodule GrimoireWeb.UserAuthTest do
         conn
         |> assign(:current_scope, Scope.for_user(user))
         |> UserAuth.require_authenticated_user([])
+
+      refute conn.halted
+      refute conn.status
+    end
+  end
+
+  describe "require_admin_user/2" do
+    setup %{conn: conn} do
+      %{conn: UserAuth.fetch_current_scope_for_user(conn, [])}
+    end
+
+    test "redirects anonymous users to login and stores return_to", %{conn: conn} do
+      conn =
+        %{conn | path_info: ["admin"], query_string: ""}
+        |> fetch_flash()
+        |> UserAuth.require_admin_user([])
+
+      assert conn.halted
+      assert redirected_to(conn) == ~p"/users/log-in"
+      assert get_session(conn, :user_return_to) == "/admin"
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "You must log in to access this page."
+    end
+
+    test "redirects signed-in non-admin users back to the signed-in path", %{
+      conn: conn,
+      user: user
+    } do
+      conn =
+        conn
+        |> assign(:current_scope, Scope.for_user(user))
+        |> fetch_flash()
+        |> UserAuth.require_admin_user([])
+
+      assert conn.halted
+      assert redirected_to(conn) == ~p"/cards"
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "You must be an internal admin to access this page."
+    end
+
+    test "allows signed-in admins through", %{conn: conn} do
+      admin_user = user_fixture(%{is_admin: true})
+
+      conn =
+        conn
+        |> assign(:current_scope, Scope.for_user(admin_user))
+        |> UserAuth.require_admin_user([])
 
       refute conn.halted
       refute conn.status

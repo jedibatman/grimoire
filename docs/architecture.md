@@ -127,7 +127,7 @@ The MTG catalog is intentionally local-first.
 - Multi-face Oracle cards expose face-aware metadata and imagery in both the detail view and the enlarged-image modal.
 - Local development still seeds the auth/OIDC foundation automatically, but Docker-first MTG catalog import is now split into explicit one-shot steps instead of part of web startup:
   `catalog-bootstrap` for the committed development seed and `catalog-sync` for the full snapshot path.
-- Full snapshot refresh remains explicit through `mix catalog.sync mtg` or the admin API.
+- Full snapshot refresh remains explicit through `mix catalog.sync mtg`, the admin API, or the browser operator console at `/admin`.
 - Downloaded bulk files are cached locally outside git so repeated development resets do not require repeated network downloads.
 - Imports skip malformed rows and record skipped counts and warning summaries instead of aborting the entire run.
 
@@ -212,6 +212,7 @@ Authorization is intentionally small in the foundation phase:
 
 - catalog reads are scope-checked with `catalog:read`
 - privileged catalog imports are scope-checked with `catalog:admin` and require `users.is_admin`
+- the browser operator console lives at `/admin` behind an authenticated admin-only LiveView session; signed-in non-admin users are redirected back to the normal app with a flash
 - premium browser analytics require both session auth and `users.analytics_access`
 - card ownership is per-user
 - API access is checked by bearer token scope
@@ -269,8 +270,6 @@ The seed script establishes the first OAuth foundation:
 ## Deferred Work
 
 - Multi-tenant organization support
-- Background jobs
-- Sync/import pipelines
 - Provider-neutral catalog ingestion and valuation/image boundaries
-- Pricing and market intelligence
+- Pricing and market intelligence beyond the current persisted refresh substrate and first operator console
 - Mobile-native clients

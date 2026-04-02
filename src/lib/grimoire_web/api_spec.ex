@@ -352,11 +352,11 @@ defmodule GrimoireWeb.ApiSpec do
               }
             },
             "responses" => %{
-              "200" => %{
-                "description" => "Import completed or no-op",
+              "202" => %{
+                "description" => "Import job accepted",
                 "content" => %{
                   "application/json" => %{
-                    "schema" => %{"$ref" => "#/components/schemas/CatalogImportResponse"}
+                    "schema" => %{"$ref" => "#/components/schemas/CatalogRefreshJobResponse"}
                   }
                 }
               },
@@ -470,16 +470,19 @@ defmodule GrimoireWeb.ApiSpec do
             response_schema(%{"data" => %{"$ref" => "#/components/schemas/CatalogPrintList"}}),
           "CatalogPrintDetailResponse" =>
             response_schema(%{"data" => %{"$ref" => "#/components/schemas/CatalogPrintDetail"}}),
-          "CatalogImportPayload" => catalog_import_payload_schema(),
-          "CatalogImportResponse" =>
-            response_schema(%{"data" => %{"$ref" => "#/components/schemas/CatalogImportPayload"}}),
+          "CatalogRefreshJobSummary" => catalog_refresh_job_summary_schema(),
+          "CatalogRefreshJobResponse" =>
+            response_schema(%{
+              "data" => %{"$ref" => "#/components/schemas/CatalogRefreshJobSummary"}
+            }),
           "CatalogImportRequest" => %{
             "type" => "object",
             "required" => ["source"],
             "properties" => %{
               "source" => %{"type" => "string", "enum" => ["seed", "snapshot"]},
               "force" => %{"type" => "boolean", "default" => false},
-              "from_file" => %{"type" => ["string", "null"]}
+              "from_file" => %{"type" => ["string", "null"]},
+              "sets_from_file" => %{"type" => ["string", "null"]}
             }
           },
           "CardWritePayload" => %{
@@ -841,33 +844,68 @@ defmodule GrimoireWeb.ApiSpec do
     }
   end
 
-  defp catalog_import_payload_schema do
+  defp catalog_refresh_job_summary_schema do
     %{
       "type" => "object",
-      "required" => ["status"],
+      "required" => [
+        "id",
+        "domain",
+        "domain_label",
+        "operation",
+        "operation_label",
+        "queue",
+        "worker",
+        "state",
+        "state_label",
+        "attempt",
+        "max_attempts",
+        "conflict"
+      ],
       "properties" => %{
-        "id" => %{"type" => ["string", "null"], "format" => "uuid"},
-        "dataset_type" => %{"type" => ["string", "null"]},
-        "source_kind" => %{"type" => ["string", "null"], "enum" => ["seed", "snapshot", nil]},
-        "status" => %{
+        "id" => %{"type" => "integer"},
+        "domain" => %{"type" => "string", "enum" => ["card_data"]},
+        "domain_label" => %{"type" => "string"},
+        "operation" => %{"type" => "string", "enum" => ["catalog_refresh"]},
+        "operation_label" => %{"type" => "string"},
+        "queue" => %{"type" => "string"},
+        "worker" => %{"type" => "string"},
+        "state" => %{
           "type" => "string",
-          "enum" => ["started", "completed", "failed", "skipped", "noop"]
+          "enum" => [
+            "available",
+            "scheduled",
+            "executing",
+            "retryable",
+            "completed",
+            "cancelled",
+            "discarded"
+          ]
         },
-        "detail" => %{"type" => ["string", "null"]},
-        "download_uri" => %{"type" => ["string", "null"]},
-        "source_updated_at" => %{"type" => ["string", "null"], "format" => "date-time"},
-        "card_count" => %{"type" => ["integer", "null"]},
-        "oracle_count" => %{"type" => ["integer", "null"]},
-        "print_count" => %{"type" => ["integer", "null"]},
-        "standard_family_print_count" => %{"type" => ["integer", "null"]},
-        "set_count" => %{"type" => ["integer", "null"]},
-        "sets_source_uri" => %{"type" => ["string", "null"]},
-        "sets_updated_at" => %{"type" => ["string", "null"], "format" => "date-time"},
-        "skipped_count" => %{"type" => ["integer", "null"]},
-        "warning_summary" => %{"type" => ["string", "null"]},
-        "error_summary" => %{"type" => ["string", "null"]},
-        "started_at" => %{"type" => ["string", "null"], "format" => "date-time"},
-        "finished_at" => %{"type" => ["string", "null"], "format" => "date-time"}
+        "state_label" => %{"type" => "string"},
+        "source_kind" => %{"type" => ["string", "null"], "enum" => ["seed", "snapshot", nil]},
+        "attempt" => %{"type" => "integer"},
+        "max_attempts" => %{"type" => "integer"},
+        "conflict" => %{"type" => "boolean"},
+        "inserted_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "scheduled_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "attempted_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "cancelled_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "completed_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "discarded_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "last_error" => %{"type" => ["string", "null"]},
+        "import_id" => %{"type" => ["string", "null"], "format" => "uuid"},
+        "import_status" => %{
+          "type" => ["string", "null"],
+          "enum" => ["started", "completed", "failed", "skipped", nil]
+        },
+        "import_started_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "import_finished_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "import_error_summary" => %{"type" => ["string", "null"]},
+        "import_warning_summary" => %{"type" => ["string", "null"]},
+        "import_card_count" => %{"type" => ["integer", "null"]},
+        "import_oracle_count" => %{"type" => ["integer", "null"]},
+        "import_print_count" => %{"type" => ["integer", "null"]},
+        "import_set_count" => %{"type" => ["integer", "null"]}
       }
     }
   end

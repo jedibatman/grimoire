@@ -13,6 +13,7 @@ defmodule Grimoire.Catalog do
     Dataset,
     Import,
     OracleCard,
+    PricingRefresh,
     Print,
     Scryfall,
     SeedBuilder,
@@ -28,6 +29,19 @@ defmodule Grimoire.Catalog do
   @strong_query_similarity_threshold 0.72
   @weak_query_similarity_threshold 0.6
   @import_batch_size 250
+  @pricing_refresh_update_fields [
+    :price_usd,
+    :price_usd_foil,
+    :price_usd_etched,
+    :price_eur,
+    :price_eur_foil,
+    :price_tix,
+    :is_nonfoil_available,
+    :is_foil_available,
+    :is_etched_available,
+    :payload,
+    :updated_at
+  ]
   @search_stop_words ~w(a an and for from in of on or the to with)
 
   @doc """
@@ -54,6 +68,37 @@ defmodule Grimoire.Catalog do
     |> where([i], i.status == "completed")
     |> maybe_filter_source_kind(source_kind)
     |> order_by([i], desc: i.finished_at, desc: i.inserted_at)
+    |> limit(1)
+    |> Repo.one()
+  end
+
+  @doc """
+  Returns the latest persisted pricing refresh attempt for the given game, if present.
+  """
+  def latest_pricing_refresh(game \\ @mtg) do
+    PricingRefresh
+    |> where(
+      [refresh],
+      refresh.game == ^game and refresh.provider == ^@provider and
+        refresh.dataset_type == ^@dataset_type
+    )
+    |> order_by([refresh], desc: refresh.started_at, desc: refresh.inserted_at)
+    |> limit(1)
+    |> Repo.one()
+  end
+
+  @doc """
+  Returns the latest successful or skipped pricing refresh for the given game, if present.
+  """
+  def latest_successful_pricing_refresh(game \\ @mtg) do
+    PricingRefresh
+    |> where(
+      [refresh],
+      refresh.game == ^game and refresh.provider == ^@provider and
+        refresh.dataset_type == ^@dataset_type
+    )
+    |> where([refresh], refresh.status in ["completed", "skipped"])
+    |> order_by([refresh], desc: refresh.finished_at, desc: refresh.inserted_at)
     |> limit(1)
     |> Repo.one()
   end
@@ -216,6 +261,34 @@ defmodule Grimoire.Catalog do
       started_at,
       oban_job_id
     )
+  end
+
+  @doc """
+  Refreshes MTG print pricing fields without running the broader catalog import path.
+  """
+  def refresh_mtg_pricing(opts \\ []) do
+    force? = Keyword.get(opts, :force, false)
+    from_file = Keyword.get(opts, :from_file)
+    oban_job_id = Keyword.get(opts, :oban_job_id)
+    started_at = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    with :ok <- ensure_catalog_pricing_refresh_ready(),
+         {:ok, cards_dataset} <- fetch_pricing_dataset(from_file) do
+      latest_refresh = latest_successful_pricing_refresh(@mtg)
+
+      maybe_refresh_pricing(
+        latest_refresh,
+        cards_dataset,
+        from_file,
+        force?,
+        started_at,
+        oban_job_id
+      )
+    else
+      {:error, reason} ->
+        record_failed_pricing_refresh(started_at, oban_job_id, nil, reason)
+        {:error, reason}
+    end
   end
 
   @doc """
@@ -1561,6 +1634,10 @@ defmodule Grimoire.Catalog do
     DateTime.truncate(datetime, :second)
   end
 
+  defp format_exception_reason(%_{} = exception), do: Exception.message(exception)
+  defp format_exception_reason(reason) when is_binary(reason), do: reason
+  defp format_exception_reason(reason), do: inspect(reason)
+
   defp local_file_dataset!(path) when is_binary(path) do
     expanded_path = Path.expand(path)
 
@@ -2021,6 +2098,283 @@ defmodule Grimoire.Catalog do
   defp sync_sets_dataset(_from_file, path) when is_binary(path), do: local_sets_dataset!(path)
   defp sync_sets_dataset(nil, nil), do: Scryfall.fetch_sets!()
   defp sync_sets_dataset(_from_file, nil), do: seed_sets_dataset!()
+
+  defp ensure_catalog_pricing_refresh_ready do
+    if catalog_ready?() do
+      :ok
+    else
+      {:error,
+       RuntimeError.exception(
+         "Catalog pricing refresh requires a completed catalog import before prices can be updated."
+       )}
+    end
+  end
+
+  defp fetch_pricing_dataset(from_file) do
+    {:ok, sync_cards_dataset(from_file)}
+  rescue
+    error -> {:error, error}
+  end
+
+  defp maybe_refresh_pricing(
+         latest_refresh,
+         cards_dataset,
+         from_file,
+         force?,
+         started_at,
+         oban_job_id
+       ) do
+    if pricing_refresh_should_skip?(latest_refresh, cards_dataset, from_file, force?) do
+      {:ok,
+       Repo.insert!(
+         PricingRefresh.changeset(
+           %PricingRefresh{},
+           skipped_pricing_refresh_attrs(cards_dataset, started_at, oban_job_id)
+         )
+       )}
+    else
+      run_pricing_refresh(cards_dataset, from_file, started_at, oban_job_id)
+    end
+  end
+
+  defp pricing_refresh_should_skip?(latest_refresh, cards_dataset, from_file, force?) do
+    from_file == nil and not force? and pricing_refresh_current?(latest_refresh, cards_dataset)
+  end
+
+  defp run_pricing_refresh(cards_dataset, from_file, started_at, oban_job_id) do
+    refresh =
+      Repo.insert!(
+        PricingRefresh.changeset(
+          %PricingRefresh{},
+          started_pricing_refresh_attrs(cards_dataset, started_at, oban_job_id)
+        )
+      )
+
+    try do
+      source_path = from_file || Scryfall.ensure_bulk_file!(cards_dataset)
+
+      case refresh_pricing_dataset(source_path) do
+        {:ok, stats} ->
+          finished_at = DateTime.utc_now() |> DateTime.truncate(:second)
+
+          {:ok,
+           Repo.update!(
+             PricingRefresh.changeset(
+               refresh,
+               Map.merge(stats, %{status: "completed", finished_at: finished_at})
+             )
+           )}
+
+        {:error, reason} ->
+          fail_pricing_refresh(refresh, reason)
+      end
+    rescue
+      error ->
+        fail_pricing_refresh(refresh, error)
+    end
+  end
+
+  defp fail_pricing_refresh(%PricingRefresh{} = refresh, reason) do
+    finished_at = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    Repo.update!(
+      PricingRefresh.changeset(refresh, %{
+        status: "failed",
+        finished_at: finished_at,
+        error_summary: format_exception_reason(reason)
+      })
+    )
+
+    {:error, reason}
+  end
+
+  defp record_failed_pricing_refresh(started_at, oban_job_id, cards_dataset, reason) do
+    finished_at = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    Repo.insert!(
+      PricingRefresh.changeset(
+        %PricingRefresh{},
+        failed_pricing_refresh_attrs(cards_dataset, started_at, finished_at, oban_job_id, reason)
+      )
+    )
+  end
+
+  defp refresh_pricing_dataset(source_path) do
+    existing_prints_by_id =
+      Print
+      |> where([p], p.game == ^@mtg and p.provider == ^@provider)
+      |> Repo.all()
+      |> Map.new(&{&1.id, &1})
+
+    if map_size(existing_prints_by_id) == 0 do
+      {:error,
+       RuntimeError.exception(
+         "Catalog pricing refresh requires imported local prints before prices can be updated."
+       )}
+    else
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      source_path
+      |> Dataset.payload_stream()
+      |> Enum.reduce(
+        %{matched_print_count: 0, updated_print_count: 0, rows: []},
+        &apply_pricing_payload(&1, &2, existing_prints_by_id, now)
+      )
+      |> flush_pricing_refresh_rows()
+      |> then(fn state ->
+        {:ok,
+         %{
+           matched_print_count: state.matched_print_count,
+           updated_print_count: state.updated_print_count,
+           missing_print_count: map_size(existing_prints_by_id) - state.matched_print_count
+         }}
+      end)
+    end
+  rescue
+    error -> {:error, error}
+  end
+
+  defp apply_pricing_payload(%{"id" => print_id} = payload, state, existing_prints_by_id, now) do
+    case Map.get(existing_prints_by_id, print_id) do
+      %Print{} = print ->
+        %{state | matched_print_count: state.matched_print_count + 1}
+        |> maybe_update_pricing_row(print, payload, now)
+
+      nil ->
+        state
+    end
+  end
+
+  defp apply_pricing_payload(_payload, state, _existing_prints_by_id, _now), do: state
+
+  defp maybe_update_pricing_row(state, %Print{} = print, payload, now) do
+    row = pricing_refresh_row(print, payload, now)
+
+    if pricing_row_changed?(print, row) do
+      state
+      |> Map.update!(:updated_print_count, &(&1 + 1))
+      |> Map.update!(:rows, &[row | &1])
+      |> maybe_flush_pricing_refresh_rows()
+    else
+      state
+    end
+  end
+
+  defp maybe_flush_pricing_refresh_rows(%{rows: rows} = state) do
+    if length(rows) >= @import_batch_size do
+      flush_pricing_refresh_rows(state)
+    else
+      state
+    end
+  end
+
+  defp flush_pricing_refresh_rows(%{rows: []} = state), do: state
+
+  defp flush_pricing_refresh_rows(state) do
+    rows = Enum.reverse(state.rows)
+
+    insert_rows_in_batches(Print, rows,
+      on_conflict: {:replace, @pricing_refresh_update_fields},
+      conflict_target: [:id]
+    )
+
+    %{state | rows: []}
+  end
+
+  defp pricing_refresh_row(%Print{} = print, payload, now) do
+    print
+    |> Map.from_struct()
+    |> Map.take(Print.__schema__(:fields))
+    |> Map.merge(%{
+      price_usd: price_value(payload, "usd"),
+      price_usd_foil: price_value(payload, "usd_foil"),
+      price_usd_etched: price_value(payload, "usd_etched"),
+      price_eur: price_value(payload, "eur"),
+      price_eur_foil: price_value(payload, "eur_foil"),
+      price_tix: price_value(payload, "tix"),
+      is_nonfoil_available: finish_available?(payload, "nonfoil"),
+      is_foil_available: finish_available?(payload, "foil"),
+      is_etched_available: finish_available?(payload, "etched"),
+      payload: pricing_refresh_payload(print.payload, payload),
+      updated_at: now
+    })
+  end
+
+  defp pricing_row_changed?(%Print{} = print, row) do
+    Enum.any?(@pricing_refresh_update_fields, fn field ->
+      pricing_field_changed?(Map.get(print, field), Map.get(row, field))
+    end)
+  end
+
+  defp pricing_field_changed?(%Decimal{} = left, %Decimal{} = right) do
+    Decimal.compare(left, right) != :eq
+  end
+
+  defp pricing_field_changed?(left, right), do: left != right
+
+  defp pricing_refresh_payload(existing_payload, payload) do
+    Enum.reduce(
+      ["prices", "finishes", "nonfoil", "foil", "etched"],
+      existing_payload || %{},
+      fn key, acc ->
+        if Map.has_key?(payload, key) do
+          Map.put(acc, key, Map.get(payload, key))
+        else
+          acc
+        end
+      end
+    )
+  end
+
+  defp pricing_refresh_base_attrs(cards_dataset, started_at, oban_job_id) do
+    %{
+      game: @mtg,
+      provider: @provider,
+      dataset_type: @dataset_type,
+      download_uri: cards_dataset && cards_dataset["download_uri"],
+      source_updated_at: cards_dataset && parse_datetime(cards_dataset["updated_at"]),
+      size: cards_dataset && cards_dataset["size"],
+      oban_job_id: oban_job_id,
+      started_at: started_at
+    }
+  end
+
+  defp started_pricing_refresh_attrs(cards_dataset, started_at, oban_job_id) do
+    pricing_refresh_base_attrs(cards_dataset, started_at, oban_job_id)
+    |> Map.put(:status, "started")
+  end
+
+  defp skipped_pricing_refresh_attrs(cards_dataset, started_at, oban_job_id) do
+    pricing_refresh_base_attrs(cards_dataset, started_at, oban_job_id)
+    |> Map.merge(%{status: "skipped", finished_at: started_at})
+  end
+
+  defp failed_pricing_refresh_attrs(cards_dataset, started_at, finished_at, oban_job_id, reason) do
+    pricing_refresh_base_attrs(cards_dataset, started_at, oban_job_id)
+    |> Map.merge(%{
+      status: "failed",
+      finished_at: finished_at,
+      error_summary: format_exception_reason(reason)
+    })
+  end
+
+  defp pricing_refresh_current?(nil, _cards_dataset), do: false
+
+  defp pricing_refresh_current?(%PricingRefresh{} = refresh, cards_dataset) do
+    refresh.download_uri == cards_dataset["download_uri"] and
+      pricing_refresh_source_updated_at_equal?(
+        refresh.source_updated_at,
+        cards_dataset["updated_at"]
+      ) and
+      refresh.size == cards_dataset["size"]
+  end
+
+  defp pricing_refresh_source_updated_at_equal?(%DateTime{} = source_updated_at, updated_at) do
+    DateTime.compare(source_updated_at, parse_datetime(updated_at)) == :eq
+  end
+
+  defp pricing_refresh_source_updated_at_equal?(nil, nil), do: true
+  defp pricing_refresh_source_updated_at_equal?(_source_updated_at, _updated_at), do: false
 
   defp maybe_sync_snapshot(
          latest_import,

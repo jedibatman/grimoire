@@ -80,6 +80,24 @@ defmodule GrimoireWeb.Telemetry do
       counter("grimoire.analytics.snapshot.count",
         tags: [:result, :source]
       ),
+      counter("oban.job.stop.count",
+        tags: [:queue, :worker, :state],
+        description: "Count of completed Oban job executions by terminal state"
+      ),
+      summary("oban.job.stop.duration",
+        tags: [:queue, :worker, :state],
+        unit: {:native, :millisecond},
+        description: "Runtime of completed Oban job executions"
+      ),
+      counter("oban.job.exception.count",
+        tags: [:queue, :worker],
+        description: "Count of Oban job exceptions"
+      ),
+      summary("oban.job.exception.duration",
+        tags: [:queue, :worker],
+        unit: {:native, :millisecond},
+        description: "Runtime before an Oban job exception occurred"
+      ),
 
       # VM Metrics
       summary("vm.memory.total", unit: {:byte, :kilobyte}),

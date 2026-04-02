@@ -269,6 +269,10 @@ defmodule GrimoireWeb.UserAuth do
       on user_token.
       Redirects to login page if there's no logged user.
 
+    * `:require_admin_user` - Authenticates the user from the session,
+      requires `current_scope.user.is_admin`, and redirects safely when
+      the browser session is anonymous or signed in without admin access.
+
   ## Examples
 
   Use the `on_mount` lifecycle macro in LiveViews to mount or authenticate
@@ -303,6 +307,34 @@ defmodule GrimoireWeb.UserAuth do
         |> Phoenix.LiveView.redirect(to: ~p"/users/log-in")
 
       {:halt, socket}
+    end
+  end
+
+  def on_mount(:require_admin_user, _params, session, socket) do
+    socket = mount_current_scope(socket, session)
+
+    case get_in(socket.assigns, [:current_scope, Access.key(:user)]) do
+      %Accounts.User{is_admin: true} ->
+        {:cont, socket}
+
+      %Accounts.User{} ->
+        socket =
+          socket
+          |> Phoenix.LiveView.put_flash(
+            :error,
+            "You must be an internal admin to access this page."
+          )
+          |> Phoenix.LiveView.redirect(to: ~p"/cards")
+
+        {:halt, socket}
+
+      _ ->
+        socket =
+          socket
+          |> Phoenix.LiveView.put_flash(:error, "You must log in to access this page.")
+          |> Phoenix.LiveView.redirect(to: ~p"/users/log-in")
+
+        {:halt, socket}
     end
   end
 
@@ -370,6 +402,29 @@ defmodule GrimoireWeb.UserAuth do
       |> maybe_store_return_to()
       |> redirect(to: ~p"/users/log-in")
       |> halt()
+    end
+  end
+
+  @doc """
+  Plug for browser routes that require the user to be an internal admin.
+  """
+  def require_admin_user(conn, _opts) do
+    case get_in(conn.assigns, [:current_scope, Access.key(:user)]) do
+      %Accounts.User{is_admin: true} ->
+        conn
+
+      %Accounts.User{} ->
+        conn
+        |> put_flash(:error, "You must be an internal admin to access this page.")
+        |> redirect(to: signed_in_path(conn))
+        |> halt()
+
+      _ ->
+        conn
+        |> put_flash(:error, "You must log in to access this page.")
+        |> maybe_store_return_to()
+        |> redirect(to: ~p"/users/log-in")
+        |> halt()
     end
   end
 

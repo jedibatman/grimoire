@@ -148,6 +148,16 @@ defmodule GrimoireWeb.Router do
   scope "/", GrimoireWeb do
     pipe_through [:browser, :require_authenticated_user]
 
+    live_session :require_admin_user,
+      on_mount: [{GrimoireWeb.UserAuth, :require_admin_user}] do
+      live "/admin", AdminLive.Index, :index
+      live "/admin/jobs/:id", AdminLive.Show, :show
+    end
+  end
+
+  scope "/", GrimoireWeb do
+    pipe_through [:browser, :require_authenticated_user]
+
     live_session :require_authenticated_user,
       on_mount: [{GrimoireWeb.UserAuth, :require_authenticated}] do
       live "/catalog/mtg/cards", CatalogLive.Index, :index

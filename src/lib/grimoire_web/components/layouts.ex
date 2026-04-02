@@ -67,6 +67,9 @@ defmodule GrimoireWeb.Layouts do
               <.nav_link :if={analytics_access_enabled?(@current_scope)} navigate={~p"/analytics"}>
                 Analytics
               </.nav_link>
+              <.nav_link :if={admin_access_enabled?(@current_scope)} navigate={~p"/admin"}>
+                Admin
+              </.nav_link>
               <.nav_link href={~p"/api/docs"}>API Docs</.nav_link>
               <.nav_link :if={signed_in?(@current_scope)} navigate={~p"/users/settings"}>
                 Settings
@@ -218,4 +221,7 @@ defmodule GrimoireWeb.Layouts do
 
   defp analytics_access_enabled?(%{user: %{analytics_access: true}}), do: true
   defp analytics_access_enabled?(_scope), do: false
+
+  defp admin_access_enabled?(%{user: %{is_admin: true}}), do: true
+  defp admin_access_enabled?(_scope), do: false
 end

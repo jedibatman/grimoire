@@ -4,9 +4,10 @@ defmodule Grimoire.OperationsTest do
 
   import Grimoire.CatalogFixtures
 
-  alias Grimoire.Catalog.Import
+  alias Grimoire.Catalog
+  alias Grimoire.Catalog.{Import, PricingRefresh, Print}
   alias Grimoire.Operations
-  alias Grimoire.Operations.Workers.CatalogRefreshWorker
+  alias Grimoire.Operations.Workers.{CatalogRefreshWorker, PricingRefreshWorker}
   alias Oban.Job
 
   test "enqueue_mtg_catalog_refresh/2 persists a unique catalog refresh job without running it inline" do
@@ -152,6 +153,234 @@ defmodule Grimoire.OperationsTest do
       assert Repo.get!(Job, second_job.id).state == "completed"
       assert Repo.aggregate(Import, :count, :id) == 1
     end)
+  end
+
+  test "job summaries normalize queue state, conflict status, and linked import outcomes" do
+    assert {:ok, enqueued_job} =
+             Operations.enqueue_mtg_catalog_refresh(:snapshot,
+               from_file: default_cards_fixture_path(),
+               sets_from_file: sets_fixture_path(),
+               force: true
+             )
+
+    queued_summary = Operations.summarize_job(enqueued_job)
+
+    assert queued_summary.domain == "card_data"
+    assert queued_summary.operation == "catalog_refresh"
+    assert queued_summary.operation_label == "Snapshot refresh"
+    assert queued_summary.queue == "catalog_refresh"
+    assert queued_summary.state == "available"
+    assert queued_summary.state_label == "Queued"
+    refute queued_summary.conflict
+    assert queued_summary.import_status == nil
+
+    assert {:ok, duplicate_job} =
+             Operations.enqueue_mtg_catalog_refresh(:snapshot,
+               from_file: default_cards_fixture_path(),
+               sets_from_file: sets_fixture_path()
+             )
+
+    duplicate_summary = Operations.summarize_job(duplicate_job)
+    assert duplicate_summary.conflict
+    assert duplicate_summary.id == queued_summary.id
+
+    assert %{success: 1} = Oban.drain_queue(queue: :catalog_refresh)
+
+    {:ok, completed_summary} = Operations.get_job_summary(enqueued_job.id)
+
+    assert completed_summary.state == "completed"
+    assert completed_summary.state_label == "Completed"
+    assert completed_summary.import_status == "completed"
+    assert completed_summary.import_oracle_count == 3
+    assert completed_summary.import_print_count == 4
+
+    [recent_summary | _rest] = Operations.list_recent_job_summaries(limit: 1)
+    assert recent_summary.id == completed_summary.id
+  end
+
+  test "get_job_summary/1 rejects malformed ids and missing jobs" do
+    assert {:error, :invalid_job_id} = Operations.get_job_summary("not-a-job")
+    assert {:error, :not_found} = Operations.get_job_summary(999_999)
+  end
+
+  test "enqueue_mtg_pricing_refresh/1 persists a unique pricing refresh job without running it inline" do
+    pricing_fixture_path = pricing_fixture_path!()
+    synced_catalog_fixture()
+
+    assert {:ok, first_job} =
+             Operations.enqueue_mtg_pricing_refresh(from_file: pricing_fixture_path, force: true)
+
+    assert first_job.state == "available"
+    refute first_job.conflict?
+
+    assert_enqueued(
+      worker: PricingRefreshWorker,
+      queue: :pricing_refresh,
+      args: %{"force" => true, "from_file" => pricing_fixture_path}
+    )
+
+    assert Repo.aggregate(PricingRefresh, :count, :id) == 0
+
+    assert {:ok, second_job} =
+             Operations.enqueue_mtg_pricing_refresh(from_file: pricing_fixture_path)
+
+    assert second_job.conflict?
+    assert second_job.id == first_job.id
+    assert Repo.aggregate(Job, :count, :id) == 1
+  end
+
+  test "drain_queue completes a pricing refresh and updates print pricing without creating a new catalog import" do
+    synced_catalog_fixture()
+    pricing_fixture_path = pricing_fixture_path!()
+
+    assert {:ok, enqueued_job} =
+             Operations.enqueue_mtg_pricing_refresh(from_file: pricing_fixture_path, force: true)
+
+    assert %{success: 1, failure: 0, cancelled: 0} = Oban.drain_queue(queue: :pricing_refresh)
+
+    job = Repo.get!(Job, enqueued_job.id)
+
+    assert job.state == "completed"
+    assert job.attempt == 1
+    assert job.completed_at
+
+    refresh =
+      Repo.one!(
+        from refresh in PricingRefresh,
+          where: refresh.oban_job_id == ^job.id,
+          order_by: [desc: refresh.inserted_at],
+          limit: 1
+      )
+
+    assert refresh.status == "completed"
+    assert refresh.matched_print_count == 4
+    assert refresh.updated_print_count == 1
+    assert refresh.missing_print_count == 0
+    assert refresh.oban_job_id == job.id
+    assert Catalog.latest_pricing_refresh().id == refresh.id
+    assert Catalog.latest_successful_pricing_refresh().id == refresh.id
+
+    assert Repo.aggregate(Import, :count, :id) == 1
+
+    assert %Print{} = print = Repo.get!(Print, "00000000-0000-0000-0000-000000000146")
+    assert Decimal.new("3.21") == print.price_usd
+    assert Decimal.new("6.54") == print.price_usd_foil
+    assert Decimal.new("2.75") == print.price_eur
+    assert Decimal.new("0.44") == print.price_tix
+    assert print.is_nonfoil_available
+    assert print.is_foil_available
+    refute print.is_etched_available
+    assert get_in(print.payload, ["prices", "usd"]) == "3.21"
+  end
+
+  test "drain_queue preserves retryable pricing job state and failed refresh audit data on source errors" do
+    synced_catalog_fixture()
+    invalid_cards_path = temp_fixture_path!("not-json")
+
+    assert {:ok, enqueued_job} =
+             Operations.enqueue_mtg_pricing_refresh(from_file: invalid_cards_path, force: true)
+
+    assert %{success: 0, failure: 1} = Oban.drain_queue(queue: :pricing_refresh)
+
+    job = Repo.get!(Job, enqueued_job.id)
+
+    assert job.state == "retryable"
+    assert job.attempt == 1
+    assert job.attempted_at
+    assert job.scheduled_at
+    assert job.errors != []
+
+    refresh =
+      Repo.one!(
+        from refresh in PricingRefresh,
+          where: refresh.oban_job_id == ^job.id,
+          order_by: [desc: refresh.inserted_at],
+          limit: 1
+      )
+
+    assert refresh.status == "failed"
+    assert refresh.error_summary
+    assert refresh.oban_job_id == job.id
+  end
+
+  test "malformed pricing worker args cancel the job without creating refresh audit state" do
+    assert {:ok, enqueued_job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => "missing-file.json"}))
+
+    assert %{success: 0, cancelled: 1} = Oban.drain_queue(queue: :pricing_refresh)
+
+    job = Repo.get!(Job, enqueued_job.id)
+
+    assert job.state == "cancelled"
+    assert Repo.aggregate(PricingRefresh, :count, :id) == 0
+  end
+
+  test "pricing job summaries normalize queue state and linked refresh outcomes" do
+    synced_catalog_fixture()
+    pricing_fixture_path = pricing_fixture_path!()
+
+    assert {:ok, enqueued_job} =
+             Operations.enqueue_mtg_pricing_refresh(from_file: pricing_fixture_path, force: true)
+
+    queued_summary = Operations.summarize_pricing_job(enqueued_job)
+
+    assert queued_summary.domain == "pricing"
+    assert queued_summary.domain_label == "Pricing"
+    assert queued_summary.operation == "pricing_refresh"
+    assert queued_summary.operation_label == "Pricing refresh"
+    assert queued_summary.queue == "pricing_refresh"
+    assert queued_summary.state == "available"
+    assert queued_summary.state_label == "Queued"
+    refute queued_summary.conflict
+    assert queued_summary.pricing_refresh_status == nil
+
+    assert %{success: 1} = Oban.drain_queue(queue: :pricing_refresh)
+
+    {:ok, completed_summary} = Operations.get_pricing_job_summary(enqueued_job.id)
+
+    assert completed_summary.state == "completed"
+    assert completed_summary.state_label == "Completed"
+    assert completed_summary.pricing_refresh_status == "completed"
+    assert completed_summary.pricing_refresh_matched_print_count == 4
+    assert completed_summary.pricing_refresh_updated_print_count == 1
+    assert completed_summary.pricing_refresh_missing_print_count == 0
+
+    [recent_summary | _rest] = Operations.list_recent_pricing_job_summaries(limit: 1)
+    assert recent_summary.id == completed_summary.id
+  end
+
+  test "get_pricing_job_summary/1 rejects malformed ids and missing jobs" do
+    assert {:error, :invalid_job_id} = Operations.get_pricing_job_summary("not-a-job")
+    assert {:error, :not_found} = Operations.get_pricing_job_summary(999_999)
+  end
+
+  defp pricing_fixture_path! do
+    priced_cards =
+      default_cards_fixture_path()
+      |> File.read!()
+      |> Jason.decode!()
+      |> Enum.map(fn
+        %{"id" => "00000000-0000-0000-0000-000000000146"} = card ->
+          Map.merge(card, %{
+            "prices" => %{
+              "usd" => "3.21",
+              "usd_foil" => "6.54",
+              "usd_etched" => nil,
+              "eur" => "2.75",
+              "eur_foil" => "5.90",
+              "tix" => "0.44"
+            },
+            "finishes" => ["nonfoil", "foil"],
+            "nonfoil" => true,
+            "foil" => true,
+            "etched" => false
+          })
+
+        card ->
+          card
+      end)
+
+    temp_fixture_path!(Jason.encode!(priced_cards))
   end
 
   defp temp_fixture_path!(contents) do
