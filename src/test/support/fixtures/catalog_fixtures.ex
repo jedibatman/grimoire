@@ -6,7 +6,7 @@ defmodule Grimoire.CatalogFixtures do
   import Ecto.Query, only: [from: 2]
 
   alias Grimoire.Catalog
-  alias Grimoire.Catalog.{CatalogSet, Import, OracleCard, Print}
+  alias Grimoire.Catalog.{CatalogSet, Import, OracleCard, PricingRefresh, Print}
   alias Grimoire.Repo
 
   @doc """
@@ -120,6 +120,59 @@ defmodule Grimoire.CatalogFixtures do
 
     %Import{}
     |> Import.changeset(attrs)
+    |> Repo.insert!()
+  end
+
+  @doc """
+  Returns the path to a small Scryfall-style bulk fixture file with pricing updates.
+  """
+  def pricing_cards_fixture_path do
+    priced_cards =
+      default_cards_fixture_path()
+      |> File.read!()
+      |> Jason.decode!()
+      |> Enum.map(fn
+        %{"id" => "00000000-0000-0000-0000-000000000146"} = card ->
+          Map.merge(card, %{
+            "prices" => %{
+              "usd" => "3.21",
+              "usd_foil" => "6.54",
+              "usd_etched" => nil,
+              "eur" => "2.75",
+              "eur_foil" => "5.90",
+              "tix" => "0.44"
+            },
+            "finishes" => ["nonfoil", "foil"],
+            "nonfoil" => true,
+            "foil" => true,
+            "etched" => false
+          })
+
+        card ->
+          card
+      end)
+
+    temp_fixture_path!(Jason.encode!(priced_cards))
+  end
+
+  @doc """
+  Creates a pricing refresh audit row.
+  """
+  def pricing_refresh_fixture(attrs \\ %{}) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    attrs =
+      Enum.into(attrs, %{
+        game: "mtg",
+        provider: "scryfall",
+        dataset_type: "default_cards",
+        status: "completed",
+        started_at: now,
+        finished_at: now
+      })
+
+    %PricingRefresh{}
+    |> PricingRefresh.changeset(attrs)
     |> Repo.insert!()
   end
 
@@ -517,5 +570,16 @@ defmodule Grimoire.CatalogFixtures do
       finish == "foil" -> Map.get(payload, "foil", false) == true
       true -> Map.get(payload, finish, false) == true
     end
+  end
+
+  defp temp_fixture_path!(contents) do
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "grimoire-catalog-fixture-#{System.unique_integer([:positive])}.json"
+      )
+
+    File.write!(path, contents)
+    path
   end
 end

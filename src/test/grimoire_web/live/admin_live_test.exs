@@ -7,6 +7,7 @@ defmodule GrimoireWeb.AdminLiveTest do
   import Phoenix.LiveViewTest
 
   alias Grimoire.Operations
+  alias Grimoire.Operations.Workers.PricingRefreshWorker
 
   test "admin users see the Admin navigation entry and can open the operator console", %{
     conn: conn
@@ -19,14 +20,64 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert cards_html =~ ~p"/admin"
     assert cards_html =~ "Admin"
 
-    {:ok, _admin_live, admin_html} = live(conn, ~p"/admin")
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
 
     assert admin_html =~ "Operator console"
     assert admin_html =~ "Price freshness"
+    assert admin_html =~ "No successful pricing refresh has completed yet."
+    assert admin_html =~ "No persisted pricing refresh jobs have been recorded yet."
     assert admin_html =~ "Catalog refresh jobs"
     assert admin_html =~ "Capabilities and tiers"
     assert admin_html =~ "Operator visibility"
     assert admin_html =~ "No persisted catalog refresh jobs have been recorded yet."
+    assert admin_html =~ "Complete a catalog refresh before queuing pricing-only work."
+    assert has_element?(admin_live, "#pricing-refresh-enqueue[disabled]", "Queue pricing refresh")
+  end
+
+  test "admins can enqueue a pricing refresh from /admin once catalog data exists", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+    synced_catalog_fixture()
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    assert render_click(element(admin_live, "#pricing-refresh-enqueue")) =~
+             "Queued pricing refresh job"
+
+    assert_enqueued(
+      worker: PricingRefreshWorker,
+      queue: :pricing_refresh,
+      args: %{"force" => false}
+    )
+
+    queued_html = render(admin_live)
+    assert queued_html =~ "Pricing refresh"
+    assert queued_html =~ "Queued"
+    assert queued_html =~ "No audit row yet"
+    refute has_element?(admin_live, "#pricing-refresh-enqueue[disabled]", "Queue pricing refresh")
+  end
+
+  test "admins see the latest successful pricing refresh and recent pricing jobs", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+    synced_catalog_fixture()
+
+    assert {:ok, _job} =
+             Operations.enqueue_mtg_pricing_refresh(
+               from_file: pricing_cards_fixture_path(),
+               force: true
+             )
+
+    assert %{success: 1} = Oban.drain_queue(queue: :pricing_refresh)
+
+    {:ok, _admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert admin_html =~ "Fresh"
+    assert admin_html =~ "User-facing MTG value surfaces are inside the daily freshness window."
+    assert admin_html =~ "Pricing refresh"
+    assert admin_html =~ "Completed"
+    assert admin_html =~ "1 updated"
+    assert admin_html =~ "4 matched"
   end
 
   test "non-admin users do not see the Admin nav entry and are redirected away from /admin", %{

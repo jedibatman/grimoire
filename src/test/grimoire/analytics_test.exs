@@ -3,7 +3,7 @@ defmodule Grimoire.AnalyticsTest do
 
   import Ecto.Query
   import Grimoire.AccountsFixtures
-  import Grimoire.CatalogFixtures
+  import Grimoire.CatalogFixtures, except: [pricing_refresh_fixture: 1]
 
   alias Decimal, as: D
   alias Grimoire.Analytics

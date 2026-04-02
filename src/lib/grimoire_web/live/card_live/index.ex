@@ -1,9 +1,7 @@
 defmodule GrimoireWeb.CardLive.Index do
   use GrimoireWeb, :live_view
 
-  alias Grimoire.Collection
-  alias Grimoire.Instrumentation
-  alias Grimoire.Localization
+  alias Grimoire.{Catalog, Collection, Instrumentation, Localization}
 
   @impl true
   def render(assigns) do
@@ -31,7 +29,7 @@ defmodule GrimoireWeb.CardLive.Index do
               {Localization.format_currency(@stats.total_value_usd, :usd, @locale)}
             </p>
             <p class="mt-2 text-sm text-base-content/70">
-              Worth now across priced groups in your collection.
+              {collection_value_copy(@stats, @pricing_freshness, @locale)}
             </p>
             <button
               type="button"
@@ -317,6 +315,7 @@ defmodule GrimoireWeb.CardLive.Index do
     socket
     |> assign(:sort, sort)
     |> assign(:stats, Collection.collection_stats(socket.assigns.current_scope))
+    |> assign(:pricing_freshness, Catalog.mtg_pricing_freshness())
     |> stream(:cards, list_cards(socket.assigns.current_scope, sort), reset: true)
   end
 
@@ -343,6 +342,30 @@ defmodule GrimoireWeb.CardLive.Index do
 
   defp sort_button_classes(false) do
     "rounded-full px-4 py-2 text-sm font-semibold text-base-content/75 transition hover:bg-base-100"
+  end
+
+  defp collection_value_copy(%{priced_groups: 0}, _pricing_freshness, _locale) do
+    "No priced groups yet. Add catalog-backed cards with finish and price data to build a collection value."
+  end
+
+  defp collection_value_copy(
+         _stats,
+         %{status: :fresh, last_refreshed_at: last_refreshed_at},
+         locale
+       ) do
+    "Based on MTG prices refreshed #{Localization.format_datetime(last_refreshed_at, locale)}."
+  end
+
+  defp collection_value_copy(
+         _stats,
+         %{status: :stale, last_refreshed_at: last_refreshed_at},
+         locale
+       ) do
+    "Based on MTG prices last refreshed #{Localization.format_datetime(last_refreshed_at, locale)} and may be stale."
+  end
+
+  defp collection_value_copy(_stats, _pricing_freshness, _locale) do
+    "No successful pricing refresh has completed yet."
   end
 
   defp format_enum(value) when is_atom(value) do

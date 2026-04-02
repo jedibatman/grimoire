@@ -171,6 +171,12 @@ mix catalog.seed.refresh mtg --from-file /path/to/default-cards.json[.gz]
 
 Use `mix catalog.bootstrap mtg` for the committed development seed and `mix catalog.sync mtg` for the full snapshot path. `mix catalog.sync mtg` now queues a persisted catalog-refresh job instead of running the import inline, and the same queued job shape is visible in the browser operator console at `/admin` for signed-in admin users. Bootstrap reimports the committed seed automatically when the checked-in card or set seed metadata changes. Downloaded full snapshot files are cached outside git under `~/.cache/grimoire/catalog` by default. Override that with `GRIMOIRE_CATALOG_CACHE_DIR` if needed.
 
+MTG pricing refresh is now a separate persisted path. Oban schedules the `:pricing_refresh` worker on a daily `@daily` cadence, and signed-in admins can queue the same pricing-only job from `/admin` when they need an on-demand refresh. That worker updates normalized price and finish-availability columns plus the pricing slice of the stored Scryfall payload; it does not rerun the broader catalog import path.
+
+Operator caveats are explicit by design: pricing-only work requires a completed catalog import first, so the `/admin` pricing button stays disabled until local prints exist. Duplicate incomplete pricing jobs reuse the existing persisted job instead of stacking new work. If the upstream `default_cards` dataset has not changed, the refresh records a `skipped` audit row instead of pretending new prices arrived.
+
+User-facing value surfaces only claim what the app can prove. Collection value on `/cards` and premium analytics on `/analytics` read the latest successful or skipped pricing audit row and classify pricing as fresh within 24 hours, stale after that window, or missing when no successful pricing refresh has completed yet.
+
 Native `mix setup` still bootstraps the committed MTG development seed by default. The Docker-first workflow keeps MTG catalog bootstrap explicit so the web app can start without waiting for a large import.
 
 Roadmap guardrails:
@@ -273,7 +279,7 @@ Authenticated MTG browser routes now live under the signed-in LiveView session:
 
 The premium analytics dashboard at `/analytics` follows the same browser/auth boundary: it stays inside the authenticated browser pipeline plus the existing `live_session :require_authenticated_user` because it is a signed-in LiveView feature, not part of the versioned API surface.
 
-The first operator-facing browser surface now lives at `/admin` under a dedicated admin-only LiveView session. It is intentionally domain-grouped (Pricing, Card Data, Product Access, Usage), but in this first slice only the Card Data section is wired to real persisted catalog refresh jobs; the other sections stay explicit about later-slice work instead of rendering fake controls.
+The first operator-facing browser surface now lives at `/admin` under a dedicated admin-only LiveView session. It is intentionally domain-grouped (Pricing, Card Data, Product Access, Usage). Pricing is now live with daily freshness state, recent persisted pricing jobs, and an on-demand queue control once catalog data exists. Card Data shows persisted catalog-refresh job history, while Product Access and Usage stay explicit about later-slice work instead of rendering fake controls.
 
 Localization is currently formatting-focused rather than translation-focused:
 
@@ -418,7 +424,7 @@ It does not create admin users. Promote an existing user with:
 mix users.promote_admin user@example.com
 ```
 
-Admin users can then sign in and open `/admin` to inspect the browser operator console. The existing operator compatibility surfaces still exist as well: `mix catalog.sync mtg` enqueues a persisted snapshot-refresh job from the CLI, and OAuth clients with the `catalog:admin` scope can call `POST /api/v1/admin/catalog/mtg/import` to enqueue seed or snapshot refresh work through the versioned API.
+Admin users can then sign in and open `/admin` to inspect the browser operator console, review daily price freshness, and queue an on-demand pricing refresh once a catalog import exists. Broader catalog refresh still uses the existing operator compatibility surfaces: `mix catalog.sync mtg` enqueues a persisted snapshot-refresh job from the CLI, and OAuth clients with the `catalog:admin` scope can call `POST /api/v1/admin/catalog/mtg/import` to enqueue seed or snapshot refresh work through the versioned API. Pricing refresh does not yet have a parallel public API or mix task; the manual operator control lives in the admin UI.
 
 Premium analytics remain a separate entitlement. Grant that with:
 
@@ -508,7 +514,7 @@ Repository layout highlights:
 
 Not part of the current foundation pass:
 
-- pricing ingestion beyond the current catalog-refresh substrate
+- pricing and market intelligence beyond the current daily pricing-refresh substrate and freshness surfaces
 - full deckbuilding rules engine
 - marketplace integrations
 - organizations and team-level authorization

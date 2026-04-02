@@ -581,6 +581,7 @@ defmodule GrimoireWeb.CardLiveTest do
       assert html =~ "Highest value"
       assert html =~ "Need finish"
       assert html =~ "Unavailable"
+      assert html =~ "No successful pricing refresh has completed yet."
 
       assert appears_in_order(html, [
                "Collection value",
@@ -605,6 +606,80 @@ defmodule GrimoireWeb.CardLiveTest do
                "Cyclonic Rift",
                "Arcane Signet"
              ])
+    end
+
+    test "collection value shows fresh pricing copy when the latest successful refresh is current",
+         %{conn: conn, scope: scope} do
+      print =
+        catalog_print_fixture(%{
+          name: "Smothering Tithe",
+          set_code: "RNA",
+          collector_number: "22",
+          prices: %{
+            "usd" => "25.00",
+            "usd_foil" => "40.00",
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          }
+        })
+
+      mtg_card_fixture(scope, %{
+        catalog_print: print,
+        quantity: 1,
+        finish: "nonfoil",
+        condition: "near_mint",
+        notes: "fresh value"
+      })
+
+      pricing_refresh_fixture(%{
+        started_at: DateTime.add(DateTime.utc_now(), -1 * 60 * 60, :second),
+        finished_at: DateTime.add(DateTime.utc_now(), -1 * 60 * 60, :second)
+      })
+
+      {:ok, _index_live, html} = live(conn, ~p"/cards")
+
+      assert html =~ "Based on MTG prices refreshed"
+      refute html =~ "may be stale"
+    end
+
+    test "collection value warns when the latest successful pricing refresh is stale", %{
+      conn: conn,
+      scope: scope
+    } do
+      print =
+        catalog_print_fixture(%{
+          name: "Dockside Extortionist",
+          set_code: "C19",
+          collector_number: "24",
+          prices: %{
+            "usd" => "50.00",
+            "usd_foil" => "75.00",
+            "usd_etched" => nil,
+            "eur" => nil,
+            "eur_foil" => nil,
+            "tix" => nil
+          }
+        })
+
+      mtg_card_fixture(scope, %{
+        catalog_print: print,
+        quantity: 1,
+        finish: "nonfoil",
+        condition: "near_mint",
+        notes: "stale value"
+      })
+
+      pricing_refresh_fixture(%{
+        started_at: DateTime.add(DateTime.utc_now(), -25 * 60 * 60, :second),
+        finished_at: DateTime.add(DateTime.utc_now(), -25 * 60 * 60, :second)
+      })
+
+      {:ok, _index_live, html} = live(conn, ~p"/cards")
+
+      assert html =~ "Based on MTG prices last refreshed"
+      assert html =~ "may be stale"
     end
 
     test "updates card in listing", %{conn: conn, card: card} do

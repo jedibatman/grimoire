@@ -80,6 +80,7 @@ Grimoire acts in two identity roles:
   API display-field, and account-email formatting (`en-US` or `en-GB`).
 - `external_identities` stores issuer/subject links and the claims needed for auditing and account recovery.
 - `catalog_imports` stores Scryfall bulk import state for the local MTG catalog.
+- `catalog_pricing_refreshes` stores pricing-only refresh audit rows linked to Oban jobs, including freshness timestamps, print-match counts, and failure summaries.
 - `catalog_sets` stores Scryfall set metadata, parent relationships, and icon URIs for local Standard-family resolution.
 - `catalog_oracle_cards` stores canonical MTG Oracle-card concepts keyed by the Scryfall `oracle_id`.
 - `catalog_prints` stores canonical MTG printings keyed by the Scryfall print UUID together with normalized finish availability and market-price fields derived from the Scryfall payload.
@@ -104,6 +105,12 @@ The MTG catalog is intentionally local-first.
 - A committed `symbology_seed.json` keeps MTG mana-symbol rendering local and reproducible during normal browsing.
 - The app stores a normalized Oracle-card search surface for local query performance and the full Scryfall print payload for rich detail rendering.
 - Print rows also store normalized price and finish-availability columns so catalog validation, browser pricing surfaces, and collection valuation can read stable fields instead of reparsing raw payload JSON.
+- Pricing freshness is intentionally separate from broader catalog-import freshness:
+  - a daily Oban `:pricing_refresh` worker reuses the `default_cards` dataset but updates only normalized price fields, finish availability, and the pricing slice of each stored print payload
+  - pricing refresh attempts persist `started`, `completed`, `failed`, or `skipped` audit rows in `catalog_pricing_refreshes`, each linked back to the originating Oban job when present
+  - duplicate incomplete manual queue attempts collapse onto the existing persisted pricing job instead of stacking redundant work
+  - pricing-only refresh requires a completed catalog import first, so the admin queue control stays disabled until local prints exist
+  - freshness claims for user value surfaces come from the latest successful or skipped pricing-refresh audit row, with a 24-hour stale window rather than raw `catalog_prints.updated_at` inference
 - Oracle cards use a featured print chosen from the newest Standard-family member when available, but the visible gameplay print list is grouped by local variation families rather than Standard-family buckets.
 - Browser and API MTG lookup routes read from Postgres, not from live Scryfall search/name endpoints.
 - Catalog search is local-first, concept-first, and browse-first: empty queries immediately load Oracle-card results, progressive query updates narrow them, and infinite scroll continues pagination without numbered controls.
@@ -152,6 +159,14 @@ presentation.
   - condition multipliers are applied locally in app config
   - entries with `finish = unknown` or missing finish-specific prices stay
     unvalued instead of guessed
+- Value-bearing browser surfaces keep pricing freshness honest:
+  - `/cards` collection value and `/analytics` latest value surfaces read the
+    latest successful or skipped pricing-refresh audit row instead of inferring
+    freshness from raw print timestamps
+  - those surfaces classify pricing as `fresh`, `stale`, or `missing` using the
+    shared 24-hour freshness window
+  - if no successful pricing refresh has completed yet, the UI says exactly
+    that instead of implying fresh value data
 - Display formatting is locale-aware while raw values remain stable:
   - locale resolves from saved user preference first, then
     `Accept-Language`, then `en-US`
@@ -169,6 +184,7 @@ Premium analytics build on top of those grouped collection summaries rather than
 - `/analytics` is a signed-in LiveView route inside the browser pipeline and the existing `live_session :require_authenticated_user`, not part of `/api/v1`
 - `users.analytics_access` is the explicit entitlement gate; free users stay on `/cards`, lose the navigation entry, and are redirected back if they guess the URL
 - the analytics page checks for a current-day snapshot on mount, backfills it on demand when missing, then reads bounded snapshot history plus top-N movers/losers/concentration rows from Postgres
+- analytics freshness copy is additive rather than promotional: it reports the last successful pricing refresh when current, warns when pricing may be stale, and says when no successful pricing refresh has completed yet
 - missing or unpriced positions stay visible as empty-state analytics instead of fabricated deltas
 
 ## Deck Research Shape
@@ -213,6 +229,7 @@ Authorization is intentionally small in the foundation phase:
 - catalog reads are scope-checked with `catalog:read`
 - privileged catalog imports are scope-checked with `catalog:admin` and require `users.is_admin`
 - the browser operator console lives at `/admin` behind an authenticated admin-only LiveView session; signed-in non-admin users are redirected back to the normal app with a flash
+- on-demand pricing refresh is intentionally an admin-only browser control in `/admin`; broader catalog refresh still uses the existing mix/API compatibility surfaces in this phase
 - premium browser analytics require both session auth and `users.analytics_access`
 - card ownership is per-user
 - API access is checked by bearer token scope
@@ -271,5 +288,5 @@ The seed script establishes the first OAuth foundation:
 
 - Multi-tenant organization support
 - Provider-neutral catalog ingestion and valuation/image boundaries
-- Pricing and market intelligence beyond the current persisted refresh substrate and first operator console
+- Pricing and market intelligence beyond the current daily pricing-refresh substrate, freshness signals, and first operator console
 - Mobile-native clients

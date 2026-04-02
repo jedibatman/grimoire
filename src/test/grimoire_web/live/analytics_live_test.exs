@@ -25,6 +25,12 @@ defmodule GrimoireWeb.AnalyticsLiveTest do
     user = analytics_user_fixture()
     scope = user_scope_fixture(user)
     %{mover: mover, loser: loser} = seeded_history_fixture(scope)
+
+    pricing_refresh_fixture(%{
+      started_at: DateTime.add(DateTime.utc_now(), -1 * 60 * 60, :second),
+      finished_at: DateTime.add(DateTime.utc_now(), -1 * 60 * 60, :second)
+    })
+
     conn = log_in_user(conn, user)
 
     {:ok, _cards_live, cards_html} = live(conn, ~p"/cards")
@@ -45,6 +51,7 @@ defmodule GrimoireWeb.AnalyticsLiveTest do
         assert html =~ "Top movers"
         assert html =~ "Top losers"
         assert html =~ "Concentration"
+        assert html =~ "MTG prices refreshed"
         assert html =~ mover.name
         assert html =~ loser.name
         assert html =~ "+$20.00"
@@ -100,6 +107,8 @@ defmodule GrimoireWeb.AnalyticsLiveTest do
 
         assert html =~ "Premium analytics"
         assert html =~ "$0.00"
+        assert html =~ "No priced groups were captured in that snapshot."
+        assert html =~ "No successful pricing refresh has completed yet."
         assert html =~ "Need at least two daily snapshots before movers and losers can stabilize."
 
         assert html =~
@@ -116,6 +125,25 @@ defmodule GrimoireWeb.AnalyticsLiveTest do
     assert snapshot.capture_source == :analytics_page
     assert D.eq?(snapshot.total_value_usd, D.new("0"))
     assert snapshot.missing_price_groups == 1
+  end
+
+  test "entitled users see stale pricing copy when the last successful refresh is outside the daily window",
+       %{conn: conn} do
+    user = analytics_user_fixture()
+    scope = user_scope_fixture(user)
+    seeded_history_fixture(scope)
+
+    pricing_refresh_fixture(%{
+      started_at: DateTime.add(DateTime.utc_now(), -25 * 60 * 60, :second),
+      finished_at: DateTime.add(DateTime.utc_now(), -25 * 60 * 60, :second)
+    })
+
+    conn = log_in_user(conn, user)
+
+    {:ok, _analytics_live, html} = live(conn, ~p"/analytics")
+
+    assert html =~ "MTG prices last refreshed"
+    assert html =~ "may be stale"
   end
 
   test "analytics load failures redirect back to the collection with a flash", %{conn: conn} do

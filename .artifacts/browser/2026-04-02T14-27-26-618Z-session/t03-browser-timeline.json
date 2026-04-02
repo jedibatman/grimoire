@@ -1,0 +1,89 @@
+{
+  "entries": [
+    {
+      "id": 1,
+      "tool": "browser_navigate",
+      "status": "success",
+      "durationMs": 970,
+      "beforeUrl": "about:blank",
+      "afterUrl": "http://localhost:4000/users/log-in",
+      "line": "#1 | browser_navigate | success | 970ms | screenshot=true, url=\"http://localhost:4000/users/log-in\" | URL changed to http://localhost:4000/users/log-in; title changed to Phoenix.Ecto.PendingMigrationError at GET /users/log-in; landmarks 0→3; buttons 0→18 | Warnings: JS: Failed to load resource: the server responded with a status of 503 (Service Unavailable); Network: GET document 503\nUse browser_get_console_logs/browser_get_network_logs for full diagnostics."
+    },
+    {
+      "id": 2,
+      "tool": "browser_batch",
+      "status": "error",
+      "durationMs": 8125,
+      "beforeUrl": "http://localhost:4000/users/log-in",
+      "afterUrl": "http://localhost:4000/users/log-in",
+      "line": "#2 | browser_batch | error | 8125ms | finalSummaryOnly=true, steps=[4], stopOnFailure=true | Stopped at step 2 (click) | No meaningful browser-state change detected"
+    },
+    {
+      "id": 3,
+      "tool": "browser_type",
+      "status": "success",
+      "durationMs": 178,
+      "beforeUrl": "http://localhost:4000/users/log-in",
+      "afterUrl": "http://localhost:4000/users/log-in",
+      "line": "#3 | browser_type | success | 178ms | clearFirst=true, selector=\"#login_form_magic_email\", submit=true, text=\"ui_t03@example.com\" | SOFT-FAIL (no observable state change) | landmarks 9→10; buttons 6→7; visible text changed"
+    },
+    {
+      "id": 4,
+      "tool": "browser_click",
+      "status": "success",
+      "durationMs": 462,
+      "beforeUrl": "http://localhost:4000/users/log-in",
+      "afterUrl": "http://localhost:4000/dev/mailbox/90927a665a4d966ecf384cdf08602972",
+      "line": "#4 | browser_click | success | 462ms | selector=\"a[href='/dev/mailbox']\" | PASS (url_changed, target_state_changed) | URL changed to http://localhost:4000/dev/mailbox/90927a665a4d966ecf384cdf08602972; title changed to Swoosh Mailbox Viewer; focus changed; landmarks 10→1"
+    },
+    {
+      "id": 5,
+      "tool": "browser_click",
+      "status": "success",
+      "durationMs": 431,
+      "beforeUrl": "http://localhost:4000/dev/mailbox/90927a665a4d966ecf384cdf08602972",
+      "afterUrl": "http://localhost:4000/users/log-in/yzsI1qKJJ0O0J0cJg9CmwAMMgFw6WjeHEYn-zYGUooA",
+      "line": "#5 | browser_click | success | 431ms | selector=\"a[href^='http://localhost:4000/users/log-in/']\" | PASS (url_changed, target_state_changed) | URL changed to http://localhost:4000/users/log-in/yzsI1qKJJ0O0J0cJg9CmwAMMgFw6WjeHEYn-zYGUooA; title changed to Grimoire · Personal Card Collection; focus changed; landmarks 1→7"
+    },
+    {
+      "id": 6,
+      "tool": "browser_click",
+      "status": "success",
+      "durationMs": 358,
+      "beforeUrl": "http://localhost:4000/users/log-in/yzsI1qKJJ0O0J0cJg9CmwAMMgFw6WjeHEYn-zYGUooA",
+      "afterUrl": "http://localhost:4000/",
+      "line": "#6 | browser_click | success | 358ms | selector=\"button[value='true']\" | PASS (url_changed, target_state_changed) | URL changed to http://localhost:4000/; focus changed; buttons 7→6; links 4→9"
+    },
+    {
+      "id": 7,
+      "tool": "browser_click",
+      "status": "success",
+      "durationMs": 456,
+      "beforeUrl": "http://localhost:4000/",
+      "afterUrl": "http://localhost:4000/cards",
+      "line": "#7 | browser_click | success | 456ms | selector=\"a[href='/cards']\" | PASS (url_changed) | URL changed to http://localhost:4000/cards; title changed to Collection · Personal Card Collection; landmarks 7→10; buttons 6→10"
+    },
+    {
+      "id": 8,
+      "tool": "browser_click",
+      "status": "success",
+      "durationMs": 509,
+      "beforeUrl": "http://localhost:4000/cards",
+      "afterUrl": "http://localhost:4000/admin",
+      "line": "#8 | browser_click | success | 509ms | selector=\"a[href='/admin']\" | PASS (url_changed) | URL changed to http://localhost:4000/admin; title changed to Admin · Personal Card Collection; landmarks 10→7; buttons 10→6"
+    },
+    {
+      "id": 9,
+      "tool": "browser_click",
+      "status": "success",
+      "durationMs": 229,
+      "beforeUrl": "http://localhost:4000/admin",
+      "afterUrl": "http://localhost:4000/admin",
+      "line": "#9 | browser_click | success | 229ms | selector=\"#pricing-refresh-enqueue\" | SOFT-FAIL (no observable state change) | landmarks 7→8; buttons 6→7; visible text changed"
+    }
+  ],
+  "retained": 9,
+  "totalRecorded": 9,
+  "bounded": false,
+  "summary": "Timeline: 9 browser actions recorded."
+}

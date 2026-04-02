@@ -8,8 +8,7 @@ defmodule GrimoireWeb.AnalyticsLive.Index do
   require Logger
 
   alias Decimal, as: D
-  alias Grimoire.Instrumentation
-  alias Grimoire.Localization
+  alias Grimoire.{Catalog, Instrumentation, Localization}
 
   @history_limit 30
   @movement_limit 5
@@ -43,6 +42,9 @@ defmodule GrimoireWeb.AnalyticsLive.Index do
             </p>
             <p class="mt-2 text-sm text-base-content/70">
               {latest_snapshot_copy(@latest_snapshot, @locale)}
+            </p>
+            <p class="mt-1 text-sm text-base-content/70">
+              {pricing_freshness_copy(@pricing_freshness, @locale)}
             </p>
           </article>
 
@@ -314,6 +316,7 @@ defmodule GrimoireWeb.AnalyticsLive.Index do
            history_rows: Enum.reverse(history),
            history_count: length(history),
            latest_snapshot: latest_snapshot,
+           pricing_freshness: Catalog.mtg_pricing_freshness(),
            comparison_window_ready?: length(history) >= 2,
            movers: movement_rows(analytics, scope, history, :desc, &positive_decimal?/1),
            losers: movement_rows(analytics, scope, history, :asc, &negative_decimal?/1),
@@ -418,8 +421,24 @@ defmodule GrimoireWeb.AnalyticsLive.Index do
   defp latest_snapshot_copy(nil, _locale),
     do: "A current-day snapshot will appear after your first analytics load."
 
+  defp latest_snapshot_copy(%{priced_groups: 0} = snapshot, locale) do
+    "Latest snapshot from #{Localization.format_date(snapshot.snapshot_date, locale)}. No priced groups were captured in that snapshot."
+  end
+
   defp latest_snapshot_copy(snapshot, locale) do
     "Latest snapshot from #{Localization.format_date(snapshot.snapshot_date, locale)}."
+  end
+
+  defp pricing_freshness_copy(%{status: :fresh, last_refreshed_at: last_refreshed_at}, locale) do
+    "MTG prices refreshed #{Localization.format_datetime(last_refreshed_at, locale)}."
+  end
+
+  defp pricing_freshness_copy(%{status: :stale, last_refreshed_at: last_refreshed_at}, locale) do
+    "MTG prices last refreshed #{Localization.format_datetime(last_refreshed_at, locale)} and may be stale."
+  end
+
+  defp pricing_freshness_copy(_freshness, _locale) do
+    "No successful pricing refresh has completed yet."
   end
 
   defp latest_snapshot_metric(nil, _field), do: 0
