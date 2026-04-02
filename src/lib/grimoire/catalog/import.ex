@@ -31,6 +31,7 @@ defmodule Grimoire.Catalog.Import do
     field :sets_digest, :string
     field :warning_summary, :string
     field :error_summary, :string
+    field :oban_job_id, :integer
     field :started_at, :utc_datetime
     field :finished_at, :utc_datetime
 
@@ -62,6 +63,7 @@ defmodule Grimoire.Catalog.Import do
       :sets_digest,
       :warning_summary,
       :error_summary,
+      :oban_job_id,
       :started_at,
       :finished_at
     ])

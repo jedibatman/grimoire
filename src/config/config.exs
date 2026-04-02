@@ -51,6 +51,11 @@ config :boruta, Boruta.Oauth,
   issuer: "http://localhost:4000",
   contexts: [resource_owners: Grimoire.Oauth.ResourceOwners]
 
+config :grimoire, Oban,
+  repo: Grimoire.Repo,
+  queues: [catalog_refresh: 1, pricing_refresh: 2],
+  plugins: [{Oban.Plugins.Pruner, max_age: 7 * 24 * 60 * 60}]
+
 # Configure the endpoint
 config :grimoire, GrimoireWeb.Endpoint,
   url: [host: "localhost"],
@@ -95,7 +100,7 @@ config :tailwind,
 # Configure Elixir's Logger
 config :logger, :default_formatter,
   format: "$time $metadata[$level] $message\n",
-  metadata: [:request_id]
+  metadata: [:request_id, :job_id, :attempt, :source_kind]
 
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
