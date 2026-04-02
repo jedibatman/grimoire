@@ -5,6 +5,8 @@ defmodule Grimoire.OauthFixtures do
 
   alias Boruta.Ecto.Admin
   alias Boruta.Ecto.Client
+  alias Boruta.Ecto.Scope
+  alias Boruta.Ecto.Scopes
   alias Boruta.Oauth.ResourceOwner
   alias Grimoire.Accounts.User
   alias Grimoire.Repo
@@ -15,20 +17,30 @@ defmodule Grimoire.OauthFixtures do
   Ensures the initial OAuth scopes exist for tests.
   """
   def ensure_scopes(scope_names \\ @default_scopes) do
-    Enum.each(scope_names, fn scope_name ->
-      case Admin.get_scopes_by_names([scope_name]) do
-        [] ->
-          {:ok, _scope} =
-            Admin.create_scope(%{
-              name: scope_name,
-              label: scope_name,
-              public: scope_name in ["openid", "profile", "email"]
-            })
+    timestamp = DateTime.utc_now() |> DateTime.truncate(:second)
 
-        _ ->
-          :ok
-      end
+    scope_names
+    |> Enum.uniq()
+    |> Enum.map(fn scope_name ->
+      %{
+        id: Ecto.UUID.generate(),
+        name: scope_name,
+        label: scope_name,
+        public: scope_name in ["openid", "profile", "email"],
+        inserted_at: timestamp,
+        updated_at: timestamp
+      }
     end)
+    |> then(fn scopes ->
+      Repo.insert_all(Scope, scopes,
+        on_conflict: :nothing,
+        conflict_target: :name
+      )
+    end)
+
+    :ok = Scopes.invalidate(:all)
+    :ok = Scopes.invalidate(:public)
+    :ok
   end
 
   @doc """
