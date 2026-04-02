@@ -106,11 +106,13 @@ selects a finish.
 
 Premium analytics are currently operator-gated rather than self-serve:
 
-- `users.analytics_access` controls whether a signed-in user can open `/analytics`
-- operators grant access intentionally with `mix users.grant_analytics user@example.com`
+- `users.product_tier` is the persisted source of truth for the current free-versus-premium split, and the `:analytics` capability is derived from that tier
+- signed-in admins manage that access from `/admin` under Product Access as the primary operator workflow
+- `mix users.grant_analytics user@example.com` remains available as a compatibility and recovery command when the browser admin flow is unavailable
 - `/analytics` lives in the authenticated browser pipeline and the existing `live_session :require_authenticated_user` because it is a signed-in LiveView surface, not a versioned API endpoint
 - free signed-in users stay on `/cards`, do not see the analytics navigation entry, and are redirected back to `/cards` if they guess the URL
 - the page reads persisted daily snapshot rows, backfills today's snapshot on first entitled page load when missing, and renders bounded history, movers/losers, and concentration without a client-side chart dependency
+- billing-backed plan catalog, self-serve checkout, and subscription synchronization remain future work; today's operator-managed tier model is intentionally explicit about that boundary
 
 ## Deck lab
 
@@ -279,7 +281,7 @@ Authenticated MTG browser routes now live under the signed-in LiveView session:
 
 The premium analytics dashboard at `/analytics` follows the same browser/auth boundary: it stays inside the authenticated browser pipeline plus the existing `live_session :require_authenticated_user` because it is a signed-in LiveView feature, not part of the versioned API surface.
 
-The first operator-facing browser surface now lives at `/admin` under a dedicated admin-only LiveView session. It is intentionally domain-grouped (Pricing, Card Data, Product Access, Usage). Pricing is now live with daily freshness state, recent persisted pricing jobs, and an on-demand queue control once catalog data exists. Card Data now shows weekly snapshot freshness, recent catalog-refresh history, browser power tools for snapshot refresh, local snapshot import, and seed refresh, plus per-job drill-down at `/admin/jobs/:id` with linked import counts, source timestamps, warnings, and failure details. Product Access and Usage stay explicit about later-slice work instead of rendering fake controls.
+The first operator-facing browser surface now lives at `/admin` under a dedicated admin-only LiveView session. It is intentionally domain-grouped (Pricing, Card Data, Product Access, Usage). Pricing is now live with daily freshness state, recent persisted pricing jobs, and an on-demand queue control once catalog data exists. Card Data now shows weekly snapshot freshness, recent catalog-refresh history, browser power tools for snapshot refresh, local snapshot import, and seed refresh, plus per-job drill-down at `/admin/jobs/:id` with linked import counts, source timestamps, warnings, and failure details. Product Access is now live with user lookup, current tier/capability display, and browser-managed free-versus-premium plus internal admin updates. Usage stays explicit about later-slice work instead of rendering fake controls.
 
 Localization is currently formatting-focused rather than translation-focused:
 
@@ -418,15 +420,15 @@ The seed script creates:
 - the initial OAuth scopes
 - the first-party Grimoire public PKCE client used by Swagger UI and future first-party OIDC clients
 
-It does not create admin users. Promote an existing user with:
+It does not create admin users. Bootstrap the first internal admin, or recover admin access when the browser operator flow is unavailable, with:
 
 ```bash
 mix users.promote_admin user@example.com
 ```
 
-Admin users can then sign in and open `/admin` to inspect the browser operator console, review daily pricing freshness, queue pricing-only refresh once a catalog import exists, and run broader card-data power tools for snapshot refresh, validated local snapshot import, or seed refresh. The browser drill-down at `/admin/jobs/:id` links each catalog refresh job back to its import audit counts, source timestamps, warnings, and failures. The CLI and admin API remain compatibility surfaces for the same broader-catalog seam: `mix catalog.sync mtg` enqueues a persisted snapshot-refresh job, and OAuth clients with the `catalog:admin` scope can call `POST /api/v1/admin/catalog/mtg/import` to enqueue seed or snapshot refresh work through the versioned API. Pricing refresh does not yet have a parallel public API or mix task; the manual operator control lives in the admin UI.
+Once an admin can sign in, `/admin` -> Product Access is the primary workflow for ongoing free-versus-premium and internal admin changes. Admin users can then open `/admin` to inspect the browser operator console, review daily pricing freshness, queue pricing-only refresh once a catalog import exists, run broader card-data power tools for snapshot refresh, validated local snapshot import, or seed refresh, and manage product access from the browser. The browser drill-down at `/admin/jobs/:id` links each catalog refresh job back to its import audit counts, source timestamps, warnings, and failures. The CLI and admin API remain compatibility surfaces for the same broader-catalog seam: `mix catalog.sync mtg` enqueues a persisted snapshot-refresh job, and OAuth clients with the `catalog:admin` scope can call `POST /api/v1/admin/catalog/mtg/import` to enqueue seed or snapshot refresh work through the versioned API. Pricing refresh does not yet have a parallel public API or mix task; the manual operator control lives in the admin UI.
 
-Premium analytics remain a separate entitlement. Grant that with:
+Premium analytics currently map to the premium product tier. Manage that from `/admin` -> Product Access during normal operations. Use the CLI command only as a compatibility and recovery surface when the browser workflow is unavailable:
 
 ```bash
 mix users.grant_analytics user@example.com
@@ -515,6 +517,7 @@ Repository layout highlights:
 Not part of the current foundation pass:
 
 - pricing and market intelligence beyond the current daily pricing-refresh substrate and freshness surfaces
+- billing-backed plan catalog, self-serve checkout, and subscription-provider synchronization that would replace today's operator-managed free/premium updates
 - full deckbuilding rules engine
 - marketplace integrations
 - organizations and team-level authorization

@@ -1,13 +1,15 @@
 defmodule Mix.Tasks.Users.PromoteAdmin do
   @moduledoc """
-  Promotes an existing user to an internal admin.
+  Compatibility and recovery surface for promoting an existing user to an
+  internal admin when the browser Product Access workflow in `/admin` is not
+  available.
   """
 
   use Mix.Task
 
   alias Grimoire.Accounts
 
-  @shortdoc "Promotes a user to an internal admin"
+  @shortdoc "Compatibility promotion to internal admin"
 
   @impl Mix.Task
   def run(args) do

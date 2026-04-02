@@ -1,13 +1,15 @@
 defmodule Mix.Tasks.Users.GrantAnalytics do
   @moduledoc """
-  Grants analytics access to an existing user.
+  Compatibility and recovery surface for granting the current premium analytics tier
+  to an existing user when the browser Product Access workflow in `/admin` is not
+  available.
   """
 
   use Mix.Task
 
   alias Grimoire.Accounts
 
-  @shortdoc "Grants analytics access to a user"
+  @shortdoc "Compatibility grant for premium analytics access"
 
   @impl Mix.Task
   def run(args) do

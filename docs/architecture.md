@@ -75,7 +75,8 @@ Grimoire acts in two identity roles:
 
 - `users` stores the canonical account record.
 - `users.is_admin` provides the minimal internal admin capability for privileged catalog operations.
-- `users.analytics_access` stores the manual premium-analytics entitlement for the signed-in browser dashboard.
+- `users.product_tier` stores the persisted free-versus-premium tier that drives today's derived product capabilities.
+- `users.analytics_access` is now a hydrated compatibility field for staged callers; the persisted source of truth is `users.product_tier` plus capability derivation.
 - `users.preferred_locale` stores the persisted display locale used for browser,
   API display-field, and account-email formatting (`en-US` or `en-GB`).
 - `external_identities` stores issuer/subject links and the claims needed for auditing and account recovery.
@@ -187,7 +188,8 @@ This keeps Grimoire aligned with Scryfall's usage guidance: explicit identificat
 Premium analytics build on top of those grouped collection summaries rather than recomputing ad hoc browser-only state:
 
 - `/analytics` is a signed-in LiveView route inside the browser pipeline and the existing `live_session :require_authenticated_user`, not part of `/api/v1`
-- `users.analytics_access` is the explicit entitlement gate; free users stay on `/cards`, lose the navigation entry, and are redirected back if they guess the URL
+- the derived `:analytics` capability from `users.product_tier` is the explicit entitlement gate; free users stay on `/cards`, lose the navigation entry, and are redirected back if they guess the URL
+- signed-in admins manage today's free-versus-premium split from `/admin` -> Product Access; the CLI grant task remains a compatibility and recovery surface
 - the analytics page checks for a current-day snapshot on mount, backfills it on demand when missing, then reads bounded snapshot history plus top-N movers/losers/concentration rows from Postgres
 - analytics freshness copy is additive rather than promotional: it reports the last successful pricing refresh when current, warns when pricing may be stale, and says when no successful pricing refresh has completed yet
 - missing or unpriced positions stay visible as empty-state analytics instead of fabricated deltas
@@ -235,7 +237,8 @@ Authorization is intentionally small in the foundation phase:
 - privileged catalog imports are scope-checked with `catalog:admin` and require `users.is_admin`
 - the browser operator console lives at `/admin` behind an authenticated admin-only LiveView session; signed-in non-admin users are redirected back to the normal app with a flash
 - on-demand pricing refresh is an admin-only browser control in `/admin`, and broader catalog refresh now has matching admin-only browser controls there for snapshot refresh, validated local snapshot import, and seed refresh while the mix/API compatibility surfaces remain available
-- premium browser analytics require both session auth and `users.analytics_access`
+- `/admin` Product Access is the primary operator surface for current free-versus-premium and internal admin changes; mix tasks remain recovery surfaces
+- premium browser analytics require both session auth and the derived `:analytics` product capability
 - card ownership is per-user
 - API access is checked by bearer token scope
 - browser access is checked by session auth and route/live-session boundaries
@@ -294,4 +297,5 @@ The seed script establishes the first OAuth foundation:
 - Multi-tenant organization support
 - Provider-neutral catalog ingestion and valuation/image boundaries
 - Pricing and market intelligence beyond the current daily pricing-refresh substrate, freshness signals, and first operator console
+- Billing-backed plan catalog, self-serve plan changes, checkout, and subscription-provider synchronization/webhooks
 - Mobile-native clients
