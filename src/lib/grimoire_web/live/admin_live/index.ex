@@ -5,15 +5,18 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   use GrimoireWeb, :live_view
 
+  alias Ecto.Changeset
   alias Grimoire.{Catalog, Localization, Operations}
 
   @recent_job_limit 8
+  @snapshot_import_form_defaults %{"from_file" => "", "sets_from_file" => ""}
 
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
      socket
      |> assign(:page_title, "Admin")
+     |> assign_snapshot_import_form()
      |> assign_console_state()}
   end
 
@@ -50,6 +53,27 @@ defmodule GrimoireWeb.AdminLive.Index do
          |> put_flash(:error, "Pricing refresh could not be queued right now.")
          |> assign_console_state()}
     end
+  end
+
+  @impl true
+  def handle_event("enqueue_catalog_snapshot_refresh", _params, socket) do
+    enqueue_catalog_refresh(socket, :snapshot, [], :snapshot_refresh)
+  end
+
+  def handle_event("enqueue_catalog_seed_refresh", _params, socket) do
+    enqueue_catalog_refresh(socket, :seed, [], :seed_refresh)
+  end
+
+  def handle_event("enqueue_catalog_snapshot_import", %{"snapshot_import" => params}, socket) do
+    snapshot_import_params = normalize_snapshot_import_params(params)
+
+    socket
+    |> assign(:snapshot_import_params, snapshot_import_params)
+    |> enqueue_catalog_refresh(
+      :snapshot,
+      snapshot_import_opts(snapshot_import_params),
+      :snapshot_import
+    )
   end
 
   @impl true
@@ -176,55 +200,166 @@ defmodule GrimoireWeb.AdminLive.Index do
               <h2 class="text-xl font-semibold text-base-content">Catalog refresh jobs</h2>
             </div>
             <p class="mt-3 text-sm leading-6 text-base-content/72">
-              The persisted Oban substrate is live now. Use the admin API or compatibility mix task to enqueue refresh work, then inspect queue, state, attempts, and linked catalog-import outcomes here.
+              Queue persisted broader-catalog work directly from the browser. Snapshot, local-file snapshot import, and committed-seed refresh all reuse the same operations seam and Oban job history.
             </p>
 
             <div
               :if={@card_data_error?}
               class="mt-4 rounded-2xl border border-error/30 bg-error/10 p-4 text-sm text-error"
             >
-              Recent catalog refresh jobs could not be loaded. Retry the page or inspect the server logs before assuming the queue is empty.
+              Catalog refresh status could not be loaded. Retry the page or inspect the server logs before trusting the broader-catalog controls.
             </div>
 
-            <div
-              :if={!@card_data_error? and @recent_jobs == []}
-              class="mt-4 rounded-2xl bg-base-200/70 p-4 text-sm text-base-content/72"
-            >
-              No persisted catalog refresh jobs have been recorded yet.
-            </div>
+            <div :if={!@card_data_error?} class="mt-4 space-y-4">
+              <div class="rounded-2xl bg-base-200/60 p-4">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class={freshness_badge_classes(@catalog_snapshot_freshness.status)}>
+                    {catalog_snapshot_freshness_label(@catalog_snapshot_freshness.status)}
+                  </span>
+                  <span class="text-xs font-medium uppercase tracking-[0.18em] text-base-content/55">
+                    Weekly cadence: {Operations.mtg_catalog_snapshot_refresh_cron()}
+                  </span>
+                </div>
+                <p class="mt-3 text-sm leading-6 text-base-content/72">
+                  {catalog_snapshot_status_copy(
+                    @catalog_snapshot_freshness,
+                    @latest_snapshot_attempt,
+                    @locale
+                  )}
+                </p>
+                <p
+                  :if={@catalog_snapshot_freshness.last_refreshed_at}
+                  class="mt-2 text-xs text-base-content/60"
+                >
+                  Last successful snapshot refresh: {format_datetime(
+                    @catalog_snapshot_freshness.last_refreshed_at,
+                    @locale
+                  )}
+                </p>
+              </div>
 
-            <div :if={!@card_data_error? and @recent_jobs != []} class="mt-4 overflow-x-auto">
-              <table class="table table-zebra">
-                <thead>
-                  <tr>
-                    <th>Operation</th>
-                    <th>Queue</th>
-                    <th>State</th>
-                    <th>Attempts</th>
-                    <th>Import</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr :for={job <- @recent_jobs} id={"admin-job-#{job.id}"}>
-                    <td>
-                      <div class="font-medium text-base-content">{job.operation_label}</div>
-                      <div class="text-xs text-base-content/60">Job #{job.id}</div>
-                    </td>
-                    <td>{job.queue}</td>
-                    <td>
-                      <span class={state_badge_classes(job.state)}>{job.state_label}</span>
-                    </td>
-                    <td>{job.attempt}/{job.max_attempts}</td>
-                    <td>{import_status_copy(job.import_status)}</td>
-                    <td class="text-right">
-                      <.link navigate={~p"/admin/jobs/#{job.id}"} class="btn btn-sm btn-outline">
-                        Inspect job
-                      </.link>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              <div class="grid gap-4 xl:grid-cols-3">
+                <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                  <div class="space-y-2">
+                    <h3 class="text-sm font-semibold text-base-content">Queue snapshot refresh</h3>
+                    <p class="text-sm leading-6 text-base-content/70">
+                      Uses the cached upstream snapshot path. If the dataset is unchanged, the job records a skipped import instead of pretending new card data arrived.
+                    </p>
+                    <.button
+                      id="catalog-snapshot-refresh-enqueue"
+                      phx-click="enqueue_catalog_snapshot_refresh"
+                      phx-disable-with="Queueing..."
+                    >
+                      Queue snapshot refresh
+                    </.button>
+                  </div>
+                </section>
+
+                <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                  <div class="space-y-2">
+                    <h3 class="text-sm font-semibold text-base-content">
+                      Queue local snapshot import
+                    </h3>
+                    <p class="text-sm leading-6 text-base-content/70">
+                      Validate server-local file paths in-browser, then enqueue the same persisted snapshot job. Leave the sets path blank to reuse the committed sets seed.
+                    </p>
+                  </div>
+
+                  <.form
+                    id="catalog-snapshot-import-form"
+                    for={%{}}
+                    as={:snapshot_import}
+                    phx-submit="enqueue_catalog_snapshot_import"
+                    class="mt-3 space-y-3"
+                  >
+                    <.input
+                      id="catalog-snapshot-import-from-file"
+                      name="snapshot_import[from_file]"
+                      label="Cards snapshot file"
+                      value={@snapshot_import_params["from_file"]}
+                      errors={Map.get(@snapshot_import_errors, :from_file, [])}
+                      placeholder="/path/to/default-cards.json.gz"
+                    />
+                    <.input
+                      id="catalog-snapshot-import-sets-from-file"
+                      name="snapshot_import[sets_from_file]"
+                      label="Sets file (optional)"
+                      value={@snapshot_import_params["sets_from_file"]}
+                      errors={Map.get(@snapshot_import_errors, :sets_from_file, [])}
+                      placeholder="/path/to/sets.json"
+                    />
+                    <p
+                      :if={@snapshot_import_errors != %{}}
+                      class="text-xs leading-5 text-error"
+                    >
+                      Local snapshot import could not be queued. Fix the highlighted file-path errors and try again.
+                    </p>
+                    <.button
+                      id="catalog-snapshot-import-enqueue"
+                      phx-disable-with="Queueing..."
+                    >
+                      Queue local snapshot import
+                    </.button>
+                  </.form>
+                </section>
+
+                <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                  <div class="space-y-2">
+                    <h3 class="text-sm font-semibold text-base-content">Queue seed refresh</h3>
+                    <p class="text-sm leading-6 text-base-content/70">
+                      Reimports the committed development seed into the local catalog. Duplicate incomplete seed jobs reuse the existing persisted job instead of stacking more work.
+                    </p>
+                    <.button
+                      id="catalog-seed-refresh-enqueue"
+                      phx-click="enqueue_catalog_seed_refresh"
+                      phx-disable-with="Queueing..."
+                    >
+                      Queue seed refresh
+                    </.button>
+                  </div>
+                </section>
+              </div>
+
+              <div
+                :if={@recent_jobs == []}
+                class="rounded-2xl bg-base-200/70 p-4 text-sm text-base-content/72"
+              >
+                No persisted catalog refresh jobs have been recorded yet.
+              </div>
+
+              <div :if={@recent_jobs != []} class="overflow-x-auto">
+                <table class="table table-zebra">
+                  <thead>
+                    <tr>
+                      <th>Operation</th>
+                      <th>Queue</th>
+                      <th>State</th>
+                      <th>Attempts</th>
+                      <th>Import</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr :for={job <- @recent_jobs} id={"admin-job-#{job.id}"}>
+                      <td>
+                        <div class="font-medium text-base-content">{job.operation_label}</div>
+                        <div class="text-xs text-base-content/60">Job #{job.id}</div>
+                      </td>
+                      <td>{job.queue}</td>
+                      <td>
+                        <span class={state_badge_classes(job.state)}>{job.state_label}</span>
+                      </td>
+                      <td>{job.attempt}/{job.max_attempts}</td>
+                      <td>{import_status_copy(job.import_status)}</td>
+                      <td class="text-right">
+                        <.link navigate={~p"/admin/jobs/#{job.id}"} class="btn btn-sm btn-outline">
+                          Inspect job
+                        </.link>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </article>
 
@@ -264,12 +399,25 @@ defmodule GrimoireWeb.AdminLive.Index do
   end
 
   defp assign_console_state(socket) do
-    recent_jobs = load_recent_jobs()
-
     socket
-    |> assign(:recent_jobs, recent_jobs)
-    |> assign(:card_data_error?, recent_jobs == :error)
+    |> assign_card_data_state(load_card_data_state())
     |> assign_pricing_state(load_pricing_state())
+  end
+
+  defp assign_card_data_state(socket, :error) do
+    socket
+    |> assign(:card_data_error?, true)
+    |> assign(:recent_jobs, [])
+    |> assign(:catalog_snapshot_freshness, default_catalog_snapshot_freshness())
+    |> assign(:latest_snapshot_attempt, nil)
+  end
+
+  defp assign_card_data_state(socket, card_data_state) do
+    socket
+    |> assign(:card_data_error?, false)
+    |> assign(:recent_jobs, card_data_state.recent_jobs)
+    |> assign(:catalog_snapshot_freshness, card_data_state.catalog_snapshot_freshness)
+    |> assign(:latest_snapshot_attempt, card_data_state.latest_snapshot_attempt)
   end
 
   defp assign_pricing_state(socket, :error) do
@@ -290,8 +438,20 @@ defmodule GrimoireWeb.AdminLive.Index do
     |> assign(:recent_pricing_jobs, pricing_state.recent_pricing_jobs)
   end
 
-  defp load_recent_jobs do
-    Operations.list_recent_job_summaries(limit: @recent_job_limit)
+  defp assign_snapshot_import_form(socket) do
+    socket
+    |> assign(:snapshot_import_params, @snapshot_import_form_defaults)
+    |> assign(:snapshot_import_errors, %{})
+  end
+
+  defp load_card_data_state do
+    recent_jobs = Operations.list_recent_job_summaries(limit: @recent_job_limit)
+
+    %{
+      recent_jobs: recent_jobs,
+      catalog_snapshot_freshness: Operations.mtg_catalog_snapshot_freshness(),
+      latest_snapshot_attempt: Enum.find(recent_jobs, &(&1.source_kind == "snapshot"))
+    }
   rescue
     _error -> :error
   end
@@ -305,6 +465,128 @@ defmodule GrimoireWeb.AdminLive.Index do
     }
   rescue
     _error -> :error
+  end
+
+  defp enqueue_catalog_refresh(socket, source, opts, action) do
+    case Operations.enqueue_mtg_catalog_refresh(source, opts) do
+      {:ok, job} ->
+        {:noreply,
+         socket
+         |> maybe_reset_catalog_action_form(action)
+         |> put_flash(:info, catalog_refresh_message(job, action))
+         |> assign_console_state()}
+
+      {:error, %Changeset{} = changeset} ->
+        {:noreply, handle_catalog_refresh_validation_error(socket, action, changeset)}
+    end
+  rescue
+    _error ->
+      {:noreply,
+       socket
+       |> put_flash(:error, catalog_refresh_failure_copy(action))
+       |> assign_console_state()}
+  end
+
+  defp maybe_reset_catalog_action_form(socket, :snapshot_import),
+    do: assign_snapshot_import_form(socket)
+
+  defp maybe_reset_catalog_action_form(socket, _action), do: socket
+
+  defp handle_catalog_refresh_validation_error(socket, :snapshot_import, changeset) do
+    socket
+    |> assign(:snapshot_import_errors, validation_errors(changeset))
+    |> put_flash(:error, "Local snapshot import could not be queued.")
+  end
+
+  defp handle_catalog_refresh_validation_error(socket, action, changeset) do
+    socket
+    |> put_flash(:error, validation_failure_copy(action, changeset))
+    |> assign_console_state()
+  end
+
+  defp validation_failure_copy(action, changeset) do
+    "#{catalog_refresh_failure_copy(action)} #{format_changeset_errors(changeset)}"
+  end
+
+  defp validation_errors(changeset) do
+    Changeset.traverse_errors(changeset, fn {message, _opts} -> message end)
+  end
+
+  defp format_changeset_errors(changeset) do
+    changeset
+    |> validation_errors()
+    |> Enum.map_join(", ", fn {field, messages} -> "#{field} #{Enum.join(messages, ", ")}" end)
+  end
+
+  defp normalize_snapshot_import_params(params) do
+    %{
+      "from_file" => normalize_text_input(params["from_file"]),
+      "sets_from_file" => normalize_text_input(params["sets_from_file"])
+    }
+  end
+
+  defp snapshot_import_opts(params) do
+    [from_file: params["from_file"]]
+    |> maybe_put_catalog_refresh_opt(:sets_from_file, blank_to_nil(params["sets_from_file"]))
+  end
+
+  defp maybe_put_catalog_refresh_opt(opts, _key, nil), do: opts
+  defp maybe_put_catalog_refresh_opt(opts, key, value), do: Keyword.put(opts, key, value)
+
+  defp normalize_text_input(value) when is_binary(value), do: String.trim(value)
+  defp normalize_text_input(_value), do: ""
+
+  defp blank_to_nil(""), do: nil
+  defp blank_to_nil(value), do: value
+
+  defp catalog_refresh_message(job, :snapshot_refresh) do
+    if job.conflict? do
+      "Snapshot refresh job ##{job.id} is already queued or running."
+    else
+      "Queued snapshot refresh job ##{job.id}."
+    end
+  end
+
+  defp catalog_refresh_message(job, :snapshot_import) do
+    if job.conflict? do
+      "Snapshot refresh job ##{job.id} is already queued or running. Local snapshot file paths were not applied."
+    else
+      "Queued local snapshot import job ##{job.id}."
+    end
+  end
+
+  defp catalog_refresh_message(job, :seed_refresh) do
+    if job.conflict? do
+      "Seed refresh job ##{job.id} is already queued or running."
+    else
+      "Queued seed refresh job ##{job.id}."
+    end
+  end
+
+  defp catalog_refresh_failure_copy(:snapshot_refresh),
+    do: "Snapshot refresh could not be queued right now."
+
+  defp catalog_refresh_failure_copy(:snapshot_import),
+    do: "Local snapshot import could not be queued right now."
+
+  defp catalog_refresh_failure_copy(:seed_refresh),
+    do: "Seed refresh could not be queued right now."
+
+  defp default_catalog_snapshot_freshness do
+    %{
+      status: :missing,
+      import_id: nil,
+      import_status: nil,
+      source_kind: nil,
+      last_refreshed_at: nil,
+      stale_at: nil,
+      stale_after_seconds: nil,
+      source_updated_at: nil,
+      sets_updated_at: nil,
+      oracle_count: nil,
+      print_count: nil,
+      set_count: nil
+    }
   end
 
   defp default_pricing_freshness do
@@ -329,10 +611,35 @@ defmodule GrimoireWeb.AdminLive.Index do
   defp pricing_enqueue_copy(false, false),
     do: "Complete a catalog refresh before queuing pricing-only work."
 
+  defp catalog_snapshot_freshness_label(:fresh), do: "Fresh"
+  defp catalog_snapshot_freshness_label(:stale), do: "Stale"
+  defp catalog_snapshot_freshness_label(:missing), do: "Missing"
+  defp catalog_snapshot_freshness_label(_status), do: "Unknown"
+
   defp pricing_freshness_label(:fresh), do: "Fresh"
   defp pricing_freshness_label(:stale), do: "Stale"
   defp pricing_freshness_label(:missing), do: "Missing"
   defp pricing_freshness_label(_status), do: "Unknown"
+
+  defp catalog_snapshot_status_copy(%{status: :fresh}, _latest_attempt, _locale) do
+    "The broader MTG catalog is inside the weekly snapshot window."
+  end
+
+  defp catalog_snapshot_status_copy(
+         %{status: :stale, last_refreshed_at: last_refreshed_at},
+         _latest_attempt,
+         locale
+       ) do
+    "The broader MTG catalog snapshot is stale. The last successful snapshot refresh finished #{format_datetime(last_refreshed_at, locale)}."
+  end
+
+  defp catalog_snapshot_status_copy(%{status: :missing}, nil, _locale) do
+    "No successful snapshot refresh has completed yet."
+  end
+
+  defp catalog_snapshot_status_copy(%{status: :missing}, latest_attempt, locale) do
+    "No successful snapshot refresh has completed yet. The latest snapshot job is #{String.downcase(latest_attempt.state_label)}#{snapshot_attempt_time_copy(latest_attempt, locale)}"
+  end
 
   defp pricing_status_copy(%{status: :fresh}, _latest_attempt, _locale) do
     "User-facing MTG value surfaces are inside the daily freshness window."
@@ -352,6 +659,18 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp pricing_status_copy(%{status: :missing}, _latest_attempt, _locale) do
     "No successful pricing refresh has completed yet."
+  end
+
+  defp snapshot_attempt_time_copy(job, locale) do
+    case snapshot_job_activity_at(job) do
+      nil -> "."
+      activity_at -> " as of #{format_datetime(activity_at, locale)}."
+    end
+  end
+
+  defp snapshot_job_activity_at(job) do
+    job.completed_at || job.discarded_at || job.cancelled_at || job.attempted_at ||
+      job.scheduled_at || job.inserted_at
   end
 
   defp pricing_refresh_status_copy(nil), do: "No audit row yet"

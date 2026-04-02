@@ -7,7 +7,9 @@ defmodule GrimoireWeb.AdminLiveTest do
   import Phoenix.LiveViewTest
 
   alias Grimoire.Operations
-  alias Grimoire.Operations.Workers.PricingRefreshWorker
+  alias Grimoire.Operations.Workers.{CatalogRefreshWorker, PricingRefreshWorker}
+  alias Grimoire.Repo
+  alias Oban.Job
 
   test "admin users see the Admin navigation entry and can open the operator console", %{
     conn: conn
@@ -27,11 +29,134 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~ "No successful pricing refresh has completed yet."
     assert admin_html =~ "No persisted pricing refresh jobs have been recorded yet."
     assert admin_html =~ "Catalog refresh jobs"
+    assert admin_html =~ "Missing"
+    assert admin_html =~ "Weekly cadence: @weekly"
+    assert admin_html =~ "No successful snapshot refresh has completed yet."
+    assert admin_html =~ "Queue snapshot refresh"
+    assert admin_html =~ "Queue local snapshot import"
+    assert admin_html =~ "Queue seed refresh"
     assert admin_html =~ "Capabilities and tiers"
     assert admin_html =~ "Operator visibility"
     assert admin_html =~ "No persisted catalog refresh jobs have been recorded yet."
     assert admin_html =~ "Complete a catalog refresh before queuing pricing-only work."
     assert has_element?(admin_live, "#pricing-refresh-enqueue[disabled]", "Queue pricing refresh")
+  end
+
+  test "admins can enqueue a snapshot refresh from /admin and duplicate attempts reuse the queued job",
+       %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    assert render_click(element(admin_live, "#catalog-snapshot-refresh-enqueue")) =~
+             "Queued snapshot refresh job"
+
+    assert_enqueued(
+      worker: CatalogRefreshWorker,
+      queue: :catalog_refresh,
+      args: %{"source_kind" => "snapshot", "force" => false}
+    )
+
+    duplicate_html = render_click(element(admin_live, "#catalog-snapshot-refresh-enqueue"))
+    assert duplicate_html =~ "already queued or running"
+    assert Repo.aggregate(Job, :count, :id) == 1
+
+    queued_html = render(admin_live)
+    assert queued_html =~ "Snapshot refresh"
+    assert queued_html =~ "Queued"
+    assert queued_html =~ "No linked import yet"
+  end
+
+  test "admins can queue a local snapshot import from browser file-path inputs", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    submit_html =
+      admin_live
+      |> form("#catalog-snapshot-import-form",
+        snapshot_import: %{
+          from_file: default_cards_fixture_path(),
+          sets_from_file: sets_fixture_path()
+        }
+      )
+      |> render_submit()
+
+    assert submit_html =~ "Queued local snapshot import job"
+
+    assert_enqueued(
+      worker: CatalogRefreshWorker,
+      queue: :catalog_refresh,
+      args: %{
+        "source_kind" => "snapshot",
+        "force" => false,
+        "from_file" => Path.expand(default_cards_fixture_path()),
+        "sets_from_file" => Path.expand(sets_fixture_path())
+      }
+    )
+  end
+
+  test "local snapshot import validation errors stay inline and fail closed", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    invalid_html =
+      admin_live
+      |> form("#catalog-snapshot-import-form",
+        snapshot_import: %{
+          from_file: "   ",
+          sets_from_file: ""
+        }
+      )
+      |> render_submit()
+
+    assert invalid_html =~ "Local snapshot import could not be queued."
+    assert invalid_html =~ "can&#39;t be blank"
+    assert Repo.aggregate(Job, :count, :id) == 0
+  end
+
+  test "local snapshot import surfaces duplicate snapshot job reuse honestly", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    assert render_click(element(admin_live, "#catalog-snapshot-refresh-enqueue")) =~
+             "Queued snapshot refresh job"
+
+    duplicate_html =
+      admin_live
+      |> form("#catalog-snapshot-import-form",
+        snapshot_import: %{
+          from_file: default_cards_fixture_path(),
+          sets_from_file: sets_fixture_path()
+        }
+      )
+      |> render_submit()
+
+    assert duplicate_html =~ "already queued or running"
+    assert duplicate_html =~ "Local snapshot file paths were not applied."
+    assert Repo.aggregate(Job, :count, :id) == 1
+  end
+
+  test "admins can queue a committed seed refresh from /admin", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    assert render_click(element(admin_live, "#catalog-seed-refresh-enqueue")) =~
+             "Queued seed refresh job"
+
+    assert_enqueued(
+      worker: CatalogRefreshWorker,
+      queue: :catalog_refresh,
+      args: %{"source_kind" => "seed", "force" => false}
+    )
   end
 
   test "admins can enqueue a pricing refresh from /admin once catalog data exists", %{conn: conn} do
@@ -78,6 +203,26 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~ "Completed"
     assert admin_html =~ "1 updated"
     assert admin_html =~ "4 matched"
+  end
+
+  test "admins see snapshot freshness after a successful snapshot import", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    assert {:ok, _job} =
+             Operations.enqueue_mtg_catalog_refresh(:snapshot,
+               from_file: default_cards_fixture_path(),
+               sets_from_file: sets_fixture_path(),
+               force: true
+             )
+
+    assert %{success: 1} = Oban.drain_queue(queue: :catalog_refresh)
+
+    {:ok, _admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert admin_html =~ "The broader MTG catalog is inside the weekly snapshot window."
+    assert admin_html =~ "Snapshot refresh"
+    assert admin_html =~ "Completed"
   end
 
   test "non-admin users do not see the Admin nav entry and are redirected away from /admin", %{
