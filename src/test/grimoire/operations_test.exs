@@ -204,6 +204,91 @@ defmodule Grimoire.OperationsTest do
     assert {:error, :not_found} = Operations.get_job_summary(999_999)
   end
 
+  test "mtg_catalog_snapshot_refresh_crontab/0 exposes the configured weekly snapshot cadence" do
+    assert Operations.mtg_catalog_snapshot_refresh_cron() == "@weekly"
+
+    assert Operations.mtg_catalog_snapshot_refresh_crontab() == [
+             {"@weekly", CatalogRefreshWorker, args: %{source_kind: "snapshot"}}
+           ]
+
+    assert {:ok, _expression} = Cron.parse(Operations.mtg_catalog_snapshot_refresh_cron())
+    assert :ok = Cron.validate(crontab: Operations.mtg_catalog_snapshot_refresh_crontab())
+  end
+
+  test "mtg_catalog_snapshot_freshness/1 exposes the latest successful snapshot import metadata" do
+    now = ~U[2026-04-09 12:00:00Z]
+    snapshot_finished_at = DateTime.add(now, -(6 * 24 * 60 * 60), :second)
+    seed_finished_at = DateTime.add(now, -3_600, :second)
+
+    snapshot_import =
+      catalog_import_fixture(%{
+        source_kind: "snapshot",
+        source_updated_at: snapshot_finished_at,
+        sets_updated_at: snapshot_finished_at,
+        oracle_count: 3,
+        print_count: 4,
+        set_count: 9,
+        started_at: snapshot_finished_at,
+        finished_at: snapshot_finished_at
+      })
+
+    catalog_import_fixture(%{
+      source_kind: "seed",
+      source_updated_at: seed_finished_at,
+      sets_updated_at: seed_finished_at,
+      oracle_count: 99,
+      print_count: 99,
+      set_count: 99,
+      started_at: seed_finished_at,
+      finished_at: seed_finished_at
+    })
+
+    freshness = Operations.mtg_catalog_snapshot_freshness(now: now)
+
+    assert freshness.status == :fresh
+    assert freshness.import_id == snapshot_import.id
+    assert freshness.import_status == "completed"
+    assert freshness.source_kind == "snapshot"
+    assert freshness.last_refreshed_at == snapshot_finished_at
+    assert freshness.stale_at == DateTime.add(snapshot_finished_at, 7 * 24 * 60 * 60, :second)
+    assert freshness.stale_after_seconds == 7 * 24 * 60 * 60
+    assert freshness.source_updated_at == snapshot_finished_at
+    assert freshness.sets_updated_at == snapshot_finished_at
+    assert freshness.oracle_count == 3
+    assert freshness.print_count == 4
+    assert freshness.set_count == 9
+  end
+
+  test "mtg_catalog_snapshot_freshness/1 stays missing without a successful snapshot import" do
+    recent_time = ~U[2026-04-09 11:00:00Z]
+
+    catalog_import_fixture(%{
+      source_kind: "seed",
+      source_updated_at: recent_time,
+      sets_updated_at: recent_time,
+      started_at: recent_time,
+      finished_at: recent_time
+    })
+
+    catalog_import_fixture(%{
+      source_kind: "snapshot",
+      status: "failed",
+      source_updated_at: recent_time,
+      sets_updated_at: recent_time,
+      started_at: recent_time,
+      finished_at: recent_time
+    })
+
+    assert %{status: :missing} =
+             freshness = Operations.mtg_catalog_snapshot_freshness(now: recent_time)
+
+    assert freshness.import_id == nil
+    assert freshness.import_status == nil
+    assert freshness.source_kind == nil
+    assert freshness.last_refreshed_at == nil
+    assert freshness.source_updated_at == nil
+  end
+
   test "mtg_pricing_refresh_crontab/0 exposes the configured daily pricing cadence" do
     assert Operations.mtg_pricing_refresh_cron() == "@daily"
     assert Operations.mtg_pricing_refresh_crontab() == [{"@daily", PricingRefreshWorker}]

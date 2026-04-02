@@ -48,10 +48,16 @@ config :grimoire, Grimoire.Collection.Valuation,
 
 pricing_refresh_cron = "@daily"
 pricing_refresh_stale_after_seconds = 24 * 60 * 60
+catalog_snapshot_refresh_cron = "@weekly"
+catalog_snapshot_refresh_stale_after_seconds = 7 * 24 * 60 * 60
 
 config :grimoire, :pricing_refresh,
   cron: pricing_refresh_cron,
   stale_after_seconds: pricing_refresh_stale_after_seconds
+
+config :grimoire, :catalog_snapshot_refresh,
+  cron: catalog_snapshot_refresh_cron,
+  stale_after_seconds: catalog_snapshot_refresh_stale_after_seconds
 
 config :grimoire, Grimoire.Recognition,
   adapter: Grimoire.Recognition.Runtime.SystemAdapter,
@@ -73,7 +79,11 @@ config :grimoire, Oban,
   plugins: [
     {Oban.Plugins.Pruner, max_age: 7 * 24 * 60 * 60},
     {Oban.Plugins.Cron,
-     crontab: [{pricing_refresh_cron, Grimoire.Operations.Workers.PricingRefreshWorker}]}
+     crontab: [
+       {catalog_snapshot_refresh_cron, Grimoire.Operations.Workers.CatalogRefreshWorker,
+        args: %{source_kind: "snapshot"}},
+       {pricing_refresh_cron, Grimoire.Operations.Workers.PricingRefreshWorker}
+     ]}
   ]
 
 # Configure the endpoint

@@ -104,6 +104,43 @@ defmodule Grimoire.Catalog do
   end
 
   @doc """
+  Returns shared freshness metadata for MTG snapshot catalog surfaces based on the latest
+  persisted successful snapshot import audit row.
+  """
+  def mtg_catalog_snapshot_freshness(opts \\ []) do
+    import =
+      Keyword.get_lazy(opts, :import, fn ->
+        latest_successful_import(@mtg, source_kind: "snapshot")
+      end)
+
+    catalog_import_freshness(import, opts)
+  end
+
+  @doc """
+  Classifies a persisted catalog import audit row as `:fresh`, `:stale`, or `:missing`.
+  """
+  def catalog_import_freshness(import, opts \\ []) do
+    now =
+      opts
+      |> Keyword.get_lazy(:now, fn -> DateTime.utc_now() end)
+      |> DateTime.truncate(:second)
+
+    stale_after_seconds =
+      Keyword.get(opts, :stale_after_seconds, catalog_snapshot_refresh_stale_after())
+
+    last_refreshed_at = catalog_import_completed_at(import)
+    stale_at = last_refreshed_at && DateTime.add(last_refreshed_at, stale_after_seconds, :second)
+
+    %{
+      status: catalog_freshness_status(last_refreshed_at, stale_at, now),
+      last_refreshed_at: last_refreshed_at,
+      stale_at: stale_at,
+      stale_after_seconds: stale_after_seconds
+    }
+    |> Map.merge(catalog_import_record_fields(import))
+  end
+
+  @doc """
   Returns shared freshness metadata for MTG pricing surfaces based on the latest
   persisted successful pricing refresh audit row.
   """
@@ -2334,7 +2371,7 @@ defmodule Grimoire.Catalog do
   end
 
   defp pricing_row_changed?(%Print{} = print, row) do
-    Enum.any?(@pricing_refresh_update_fields, fn field ->
+    Enum.any?(Enum.reject(@pricing_refresh_update_fields, &(&1 == :updated_at)), fn field ->
       pricing_field_changed?(Map.get(print, field), Map.get(row, field))
     end)
   end
@@ -2409,6 +2446,40 @@ defmodule Grimoire.Catalog do
   defp pricing_refresh_source_updated_at_equal?(nil, nil), do: true
   defp pricing_refresh_source_updated_at_equal?(_source_updated_at, _updated_at), do: false
 
+  defp catalog_import_record_fields(%Import{} = import) do
+    %{
+      import_id: import.id,
+      import_status: import.status,
+      source_kind: import.source_kind,
+      source_updated_at: import.source_updated_at,
+      sets_updated_at: import.sets_updated_at,
+      oracle_count: import.oracle_count,
+      print_count: import.print_count,
+      set_count: import.set_count,
+      warning_summary: import.warning_summary
+    }
+  end
+
+  defp catalog_import_record_fields(_import) do
+    %{
+      import_id: nil,
+      import_status: nil,
+      source_kind: nil,
+      source_updated_at: nil,
+      sets_updated_at: nil,
+      oracle_count: nil,
+      print_count: nil,
+      set_count: nil,
+      warning_summary: nil
+    }
+  end
+
+  defp catalog_import_completed_at(%Import{status: "completed"} = import) do
+    import.finished_at || import.started_at || import.inserted_at
+  end
+
+  defp catalog_import_completed_at(_import), do: nil
+
   defp pricing_refresh_completed_at(%PricingRefresh{status: status} = refresh)
        when status in ["completed", "skipped"] do
     refresh.finished_at || refresh.started_at || refresh.inserted_at
@@ -2416,10 +2487,21 @@ defmodule Grimoire.Catalog do
 
   defp pricing_refresh_completed_at(_refresh), do: nil
 
+  defp catalog_freshness_status(nil, _stale_at, _now), do: :missing
+
+  defp catalog_freshness_status(_last_refreshed_at, %DateTime{} = stale_at, %DateTime{} = now) do
+    if DateTime.compare(now, stale_at) == :gt, do: :stale, else: :fresh
+  end
+
   defp pricing_freshness_status(nil, _stale_at, _now), do: :missing
 
   defp pricing_freshness_status(_last_refreshed_at, %DateTime{} = stale_at, %DateTime{} = now) do
     if DateTime.compare(now, stale_at) == :gt, do: :stale, else: :fresh
+  end
+
+  defp catalog_snapshot_refresh_stale_after do
+    Application.get_env(:grimoire, :catalog_snapshot_refresh, [])
+    |> Keyword.get(:stale_after_seconds, 7 * 24 * 60 * 60)
   end
 
   defp pricing_refresh_stale_after do

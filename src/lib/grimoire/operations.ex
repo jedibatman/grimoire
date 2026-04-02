@@ -6,6 +6,7 @@ defmodule Grimoire.Operations do
   import Ecto.Changeset
   import Ecto.Query, warn: false
 
+  alias Grimoire.Catalog
   alias Grimoire.Catalog.{Import, PricingRefresh}
 
   alias Grimoire.Operations.{
@@ -49,6 +50,31 @@ defmodule Grimoire.Operations do
       |> PricingRefreshWorker.new()
       |> Oban.insert()
     end
+  end
+
+  @doc """
+  Returns the configured cron expression used to enqueue the recurring MTG snapshot catalog refresh.
+  """
+  def mtg_catalog_snapshot_refresh_cron do
+    catalog_snapshot_refresh_config()
+    |> Keyword.get(:cron, "@weekly")
+  end
+
+  @doc """
+  Returns the Oban crontab entries used to schedule the recurring MTG snapshot catalog refresh.
+  """
+  def mtg_catalog_snapshot_refresh_crontab do
+    [
+      {mtg_catalog_snapshot_refresh_cron(), CatalogRefreshWorker,
+       args: %{source_kind: "snapshot"}}
+    ]
+  end
+
+  @doc """
+  Returns shared freshness metadata for the latest successful MTG snapshot catalog import.
+  """
+  def mtg_catalog_snapshot_freshness(opts \\ []) do
+    Catalog.mtg_catalog_snapshot_freshness(opts)
   end
 
   @doc """
@@ -392,6 +418,10 @@ defmodule Grimoire.Operations do
   end
 
   defp normalize_job_id(_job_id), do: :error
+
+  defp catalog_snapshot_refresh_config do
+    Application.get_env(:grimoire, :catalog_snapshot_refresh, [])
+  end
 
   defp pricing_refresh_config do
     Application.get_env(:grimoire, :pricing_refresh, [])
