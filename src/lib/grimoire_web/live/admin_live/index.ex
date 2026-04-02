@@ -5,11 +5,16 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   use GrimoireWeb, :live_view
 
+  require Logger
+
   alias Ecto.Changeset
+  alias Grimoire.Accounts
+  alias Grimoire.Accounts.Scope
   alias Grimoire.{Catalog, Localization, Operations}
 
   @recent_job_limit 8
   @snapshot_import_form_defaults %{"from_file" => "", "sets_from_file" => ""}
+  @product_access_lookup_form_defaults %{"email" => ""}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -17,6 +22,7 @@ defmodule GrimoireWeb.AdminLive.Index do
      socket
      |> assign(:page_title, "Admin")
      |> assign_snapshot_import_form()
+     |> assign_product_access_state()
      |> assign_console_state()}
   end
 
@@ -74,6 +80,61 @@ defmodule GrimoireWeb.AdminLive.Index do
       snapshot_import_opts(snapshot_import_params),
       :snapshot_import
     )
+  end
+
+  def handle_event("product_access_lookup", %{"product_access_lookup" => params}, socket) do
+    lookup_changeset = product_access_lookup_changeset(params, :validate)
+    email = Ecto.Changeset.get_field(lookup_changeset, :email)
+
+    with {:ok, socket, _admin_user} <- ensure_product_access_admin(socket, :lookup),
+         :ok <- if(lookup_changeset.valid?, do: :ok, else: {:invalid, lookup_changeset}),
+         %Accounts.User{} = user <- Accounts.get_user_by_email(email) do
+      {:noreply,
+       socket
+       |> assign_product_access_lookup_form(
+         product_access_lookup_changeset(%{"email" => user.email})
+       )
+       |> assign_product_access_subject(user)
+       |> put_flash(:info, "Loaded product access for #{user.email}.")}
+    else
+      {:error, socket} ->
+        {:noreply, socket}
+
+      {:invalid, lookup_changeset} ->
+        {:noreply,
+         socket
+         |> assign_product_access_lookup_form(lookup_changeset)
+         |> clear_product_access_subject()
+         |> put_flash(:error, "Enter a valid user email to inspect product access.")}
+
+      nil ->
+        {:noreply,
+         socket
+         |> assign_product_access_lookup_form(lookup_changeset)
+         |> clear_product_access_subject()
+         |> put_flash(:error, "No user was found for #{email}.")}
+    end
+  end
+
+  def handle_event("product_access_update", %{"product_access" => params}, socket) do
+    with {:ok, socket, admin_user} <- ensure_product_access_admin(socket, :update),
+         {:ok, target_user} <- fetch_product_access_target(params["user_id"]) do
+      handle_product_access_update_result(
+        socket,
+        admin_user,
+        target_user,
+        Accounts.update_user_product_access(target_user, params)
+      )
+    else
+      {:error, socket} ->
+        {:noreply, socket}
+
+      :missing_target ->
+        {:noreply,
+         socket
+         |> clear_product_access_subject()
+         |> put_flash(:error, "Load a user before saving product access changes.")}
+    end
   end
 
   @impl true
@@ -374,8 +435,136 @@ defmodule GrimoireWeb.AdminLive.Index do
               <h2 class="text-xl font-semibold text-base-content">Capabilities and tiers</h2>
             </div>
             <p class="mt-3 text-sm leading-6 text-base-content/72">
-              In-app free versus premium access management arrives in S04. CLI promotion and analytics-grant tasks remain the compatibility path until then.
+              Look up a user by email to inspect their persisted tier, derived capabilities, and internal admin state, then apply today&#39;s free-versus-premium and admin updates from the browser.
             </p>
+
+            <div class="mt-4 grid gap-4 xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+              <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                <div class="space-y-2">
+                  <h3 class="text-sm font-semibold text-base-content">Lookup user</h3>
+                  <p class="text-sm leading-6 text-base-content/70">
+                    Search by canonical email. The lookup normalizes whitespace and casing before loading the account.
+                  </p>
+                </div>
+
+                <.form
+                  id="product-access-lookup-form"
+                  for={@product_access_lookup_form}
+                  phx-submit="product_access_lookup"
+                  class="mt-3 space-y-3"
+                >
+                  <.input
+                    field={@product_access_lookup_form[:email]}
+                    id="product-access-lookup-email"
+                    type="email"
+                    label="User email"
+                    autocomplete="off"
+                  />
+                  <.button
+                    id="product-access-lookup-submit"
+                    phx-disable-with="Loading..."
+                  >
+                    Load product access
+                  </.button>
+                </.form>
+              </section>
+
+              <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                <div
+                  :if={is_nil(@product_access_subject)}
+                  id="product-access-empty-state"
+                  class="rounded-2xl bg-base-200/70 p-4 text-sm leading-6 text-base-content/72"
+                >
+                  Load a user to inspect their current tier, capabilities, and internal admin state.
+                </div>
+
+                <div
+                  :if={@product_access_subject}
+                  id={"product-access-user-#{@product_access_subject.id}"}
+                  class="space-y-4"
+                >
+                  <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                    <div class="space-y-1">
+                      <h3 class="text-sm font-semibold text-base-content">
+                        {@product_access_subject.email}
+                      </h3>
+                      <p class="text-xs leading-5 text-base-content/62">
+                        Current browser-managed access. Billing-backed tiers, plan history, and self-service checkout remain out of scope for this slice.
+                      </p>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                      <span class={product_tier_badge_classes(@product_access_subject.product_tier)}>
+                        {product_tier_label(@product_access_subject.product_tier)}
+                      </span>
+                      <span class={admin_state_badge_classes(@product_access_subject.is_admin)}>
+                        {admin_state_label(@product_access_subject.is_admin)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <dl class="grid gap-3 sm:grid-cols-3">
+                    <div class="rounded-2xl bg-base-200/60 p-3">
+                      <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">Tier</dt>
+                      <dd class="mt-2 text-sm font-medium text-base-content">
+                        {product_tier_label(@product_access_subject.product_tier)}
+                      </dd>
+                    </div>
+                    <div class="rounded-2xl bg-base-200/60 p-3">
+                      <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                        Capabilities
+                      </dt>
+                      <dd class="mt-2 text-sm font-medium text-base-content">
+                        {product_capabilities_copy(@product_access_subject)}
+                      </dd>
+                    </div>
+                    <div class="rounded-2xl bg-base-200/60 p-3">
+                      <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                        Internal admin
+                      </dt>
+                      <dd class="mt-2 text-sm font-medium text-base-content">
+                        {admin_state_copy(@product_access_subject.is_admin)}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <.form
+                    id="product-access-update-form"
+                    for={@product_access_form}
+                    phx-submit="product_access_update"
+                    class="space-y-3"
+                  >
+                    <input
+                      type="hidden"
+                      name="product_access[user_id]"
+                      value={@product_access_subject.id}
+                    />
+                    <div class="grid gap-4 lg:grid-cols-2">
+                      <.input
+                        field={@product_access_form[:product_tier]}
+                        id="product-access-tier"
+                        type="select"
+                        label="Product tier"
+                        options={product_tier_options()}
+                      />
+                      <.input
+                        field={@product_access_form[:is_admin]}
+                        id="product-access-admin-state"
+                        type="select"
+                        label="Internal admin"
+                        options={admin_state_options()}
+                      />
+                    </div>
+                    <p class="text-xs leading-5 text-base-content/65">
+                      Today&#39;s browser workflow manages the persisted free-versus-premium split plus internal admin access. CLI tasks remain a recovery surface while billing-backed plans stay intentionally out of scope.
+                    </p>
+                    <.button id="product-access-save" phx-disable-with="Saving...">
+                      Save product access
+                    </.button>
+                  </.form>
+                </div>
+              </section>
+            </div>
           </article>
 
           <article
@@ -442,6 +631,178 @@ defmodule GrimoireWeb.AdminLive.Index do
     socket
     |> assign(:snapshot_import_params, @snapshot_import_form_defaults)
     |> assign(:snapshot_import_errors, %{})
+  end
+
+  defp assign_product_access_state(socket) do
+    socket
+    |> assign_product_access_lookup_form()
+    |> clear_product_access_subject()
+  end
+
+  defp assign_product_access_lookup_form(
+         socket,
+         changeset \\ product_access_lookup_changeset(@product_access_lookup_form_defaults)
+       ) do
+    assign(socket, :product_access_lookup_form, to_form(changeset, as: :product_access_lookup))
+  end
+
+  defp assign_product_access_subject(socket, %Accounts.User{} = user, changeset \\ nil) do
+    changeset = changeset || Accounts.change_user_product_access(user)
+
+    socket
+    |> assign(:product_access_subject, user)
+    |> assign(:product_access_form, to_form(changeset, as: :product_access))
+  end
+
+  defp clear_product_access_subject(socket) do
+    socket
+    |> assign(:product_access_subject, nil)
+    |> assign(:product_access_form, nil)
+  end
+
+  defp product_access_lookup_changeset(attrs, action \\ nil) do
+    changeset =
+      {%{}, %{email: :string}}
+      |> Changeset.cast(attrs, [:email])
+      |> Changeset.update_change(:email, &normalize_email_input/1)
+      |> Changeset.validate_required([:email])
+      |> Changeset.validate_format(:email, ~r/^[^@,;\s]+@[^@,;\s]+$/,
+        message: "must have the @ sign and no spaces"
+      )
+      |> Changeset.validate_length(:email, max: 160)
+
+    if action do
+      Map.put(changeset, :action, action)
+    else
+      changeset
+    end
+  end
+
+  defp normalize_email_input(value) when is_binary(value) do
+    value
+    |> String.trim()
+    |> String.downcase()
+  end
+
+  defp normalize_email_input(_value), do: ""
+
+  defp fetch_product_access_target(user_id) when is_binary(user_id) do
+    case Accounts.get_user(user_id) do
+      %Accounts.User{} = user -> {:ok, user}
+      _ -> :missing_target
+    end
+  end
+
+  defp fetch_product_access_target(_user_id), do: :missing_target
+
+  defp ensure_product_access_admin(socket, action) do
+    case load_current_admin(socket) do
+      {:ok, %Accounts.User{} = admin_user} ->
+        {:ok, maybe_refresh_current_scope(socket, admin_user), admin_user}
+
+      {:error, reason} ->
+        log_product_access_denied(action, current_scope_user_id(socket), reason)
+
+        destination =
+          case reason do
+            :unauthenticated -> ~p"/users/log-in"
+            :forbidden -> ~p"/cards"
+          end
+
+        message =
+          case reason do
+            :unauthenticated -> "You must log in to access this page."
+            :forbidden -> "You must be an internal admin to manage product access."
+          end
+
+        {:error,
+         socket
+         |> clear_product_access_subject()
+         |> put_flash(:error, message)
+         |> redirect(to: destination)}
+    end
+  end
+
+  defp load_current_admin(socket) do
+    case current_scope_user_id(socket) do
+      nil ->
+        {:error, :unauthenticated}
+
+      user_id ->
+        case Accounts.get_user(user_id) do
+          %Accounts.User{is_admin: true} = user -> {:ok, user}
+          %Accounts.User{} -> {:error, :forbidden}
+          nil -> {:error, :unauthenticated}
+        end
+    end
+  end
+
+  defp current_scope_user_id(socket) do
+    get_in(socket.assigns, [:current_scope, Access.key(:user), Access.key(:id)])
+  end
+
+  defp maybe_refresh_current_scope(socket, %Accounts.User{} = user) do
+    assign(socket, :current_scope, Scope.for_user(user))
+  end
+
+  defp handle_product_access_update_result(
+         socket,
+         %Accounts.User{} = admin_user,
+         _target_user,
+         {:ok, %Accounts.User{} = updated_user}
+       ) do
+    Logger.info(
+      "admin product access updated actor_id=#{admin_user.id} target_user_id=#{updated_user.id} product_tier=#{updated_user.product_tier} is_admin=#{updated_user.is_admin}"
+    )
+
+    socket =
+      socket
+      |> assign_product_access_lookup_form(
+        product_access_lookup_changeset(%{"email" => updated_user.email})
+      )
+      |> assign_product_access_subject(updated_user)
+      |> maybe_refresh_current_scope(updated_user)
+
+    if updated_user.id == admin_user.id and not updated_user.is_admin do
+      {:noreply,
+       socket
+       |> put_flash(
+         :info,
+         "Updated product access for #{updated_user.email}. Your admin access was removed, so the admin console is closing."
+       )
+       |> redirect(to: ~p"/cards")}
+    else
+      {:noreply,
+       socket
+       |> put_flash(:info, "Updated product access for #{updated_user.email}.")}
+    end
+  end
+
+  defp handle_product_access_update_result(
+         socket,
+         _admin_user,
+         %Accounts.User{} = target_user,
+         {:error, %Changeset{} = changeset}
+       ) do
+    {:noreply,
+     socket
+     |> assign_product_access_subject(target_user, Map.put(changeset, :action, :validate))
+     |> put_flash(
+       :error,
+       "Product access could not be updated. Fix the highlighted fields and try again."
+     )}
+  end
+
+  defp log_product_access_denied(action, nil, reason) do
+    Logger.warning(
+      "admin product access denied action=#{action} reason=#{reason} user_id=anonymous"
+    )
+  end
+
+  defp log_product_access_denied(action, user_id, reason) do
+    Logger.warning(
+      "admin product access denied action=#{action} reason=#{reason} user_id=#{user_id}"
+    )
   end
 
   defp load_card_data_state do
@@ -571,6 +932,47 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp catalog_refresh_failure_copy(:seed_refresh),
     do: "Seed refresh could not be queued right now."
+
+  defp product_tier_options do
+    [
+      {"Free", :free},
+      {"Premium", :premium}
+    ]
+  end
+
+  defp admin_state_options do
+    [
+      {"Standard user", false},
+      {"Internal admin", true}
+    ]
+  end
+
+  defp product_tier_label(:premium), do: "Premium"
+  defp product_tier_label(:free), do: "Free"
+  defp product_tier_label(_tier), do: "Free"
+
+  defp admin_state_label(true), do: "Admin"
+  defp admin_state_label(false), do: "Standard user"
+
+  defp admin_state_copy(true), do: "Internal admin access enabled."
+  defp admin_state_copy(false), do: "No internal admin access."
+
+  defp product_capabilities_copy(subject) do
+    case Accounts.product_access(subject).capabilities do
+      [] -> "No premium-only capabilities enabled."
+      capabilities -> Enum.map_join(capabilities, ", ", &product_capability_label/1)
+    end
+  end
+
+  defp product_capability_label(:analytics), do: "Analytics"
+  defp product_capability_label(capability), do: capability |> to_string() |> String.capitalize()
+
+  defp product_tier_badge_classes(:premium), do: "badge badge-primary badge-outline"
+  defp product_tier_badge_classes(:free), do: "badge badge-ghost"
+  defp product_tier_badge_classes(_tier), do: "badge badge-ghost"
+
+  defp admin_state_badge_classes(true), do: "badge badge-secondary badge-outline"
+  defp admin_state_badge_classes(false), do: "badge badge-ghost"
 
   defp default_catalog_snapshot_freshness do
     %{

@@ -6,6 +6,7 @@ defmodule GrimoireWeb.AdminLiveTest do
   import Grimoire.CatalogFixtures
   import Phoenix.LiveViewTest
 
+  alias Grimoire.Accounts
   alias Grimoire.Operations
   alias Grimoire.Operations.Workers.{CatalogRefreshWorker, PricingRefreshWorker}
   alias Grimoire.Repo
@@ -36,10 +37,135 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~ "Queue local snapshot import"
     assert admin_html =~ "Queue seed refresh"
     assert admin_html =~ "Capabilities and tiers"
+    assert admin_html =~ "Load product access"
+
+    assert admin_html =~
+             "Load a user to inspect their current tier, capabilities, and internal admin state."
+
     assert admin_html =~ "Operator visibility"
     assert admin_html =~ "No persisted catalog refresh jobs have been recorded yet."
     assert admin_html =~ "Complete a catalog refresh before queuing pricing-only work."
     assert has_element?(admin_live, "#pricing-refresh-enqueue[disabled]", "Queue pricing refresh")
+  end
+
+  test "admins can look up a user and update product access from /admin", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    target_user = user_fixture()
+    conn = log_in_user(conn, admin_user)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    lookup_html =
+      admin_live
+      |> form("#product-access-lookup-form",
+        product_access_lookup: %{email: "  #{String.upcase(target_user.email)}  "}
+      )
+      |> render_submit()
+
+    assert lookup_html =~ "Loaded product access for #{target_user.email}."
+    assert lookup_html =~ target_user.email
+
+    assert lookup_html =~
+             "Billing-backed tiers, plan history, and self-service checkout remain out of scope for this slice."
+
+    assert lookup_html =~ "No premium-only capabilities enabled."
+    assert lookup_html =~ "No internal admin access."
+
+    update_html =
+      admin_live
+      |> form("#product-access-update-form",
+        product_access: %{
+          user_id: target_user.id,
+          product_tier: "premium",
+          is_admin: "true"
+        }
+      )
+      |> render_submit()
+
+    assert update_html =~ "Updated product access for #{target_user.email}."
+    assert update_html =~ "Premium"
+    assert update_html =~ "Analytics"
+    assert update_html =~ "Internal admin access enabled."
+
+    updated_user = Accounts.get_user!(target_user.id)
+    assert updated_user.product_tier == :premium
+    assert updated_user.is_admin
+    assert updated_user.analytics_access
+  end
+
+  test "product access lookup validation stays inline and missing users fail closed", %{
+    conn: conn
+  } do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    invalid_html =
+      admin_live
+      |> form("#product-access-lookup-form", product_access_lookup: %{email: "   "})
+      |> render_submit()
+
+    assert invalid_html =~ "Enter a valid user email to inspect product access."
+    assert invalid_html =~ "can&#39;t be blank"
+    assert has_element?(admin_live, "#product-access-empty-state")
+
+    missing_html =
+      admin_live
+      |> form("#product-access-lookup-form",
+        product_access_lookup: %{email: "missing@example.com"}
+      )
+      |> render_submit()
+
+    assert missing_html =~ "No user was found for missing@example.com."
+    assert has_element?(admin_live, "#product-access-empty-state")
+  end
+
+  test "product access updates reject invalid tiers and last-admin demotions", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    target_user = user_fixture()
+    conn = log_in_user(conn, admin_user)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    admin_live
+    |> form("#product-access-lookup-form", product_access_lookup: %{email: target_user.email})
+    |> render_submit()
+
+    invalid_update_html =
+      render_submit(admin_live, "product_access_update", %{
+        "product_access" => %{
+          "user_id" => target_user.id,
+          "product_tier" => "enterprise",
+          "is_admin" => "true"
+        }
+      })
+
+    assert invalid_update_html =~ "Product access could not be updated."
+    assert invalid_update_html =~ "is invalid"
+
+    reloaded_target_user = Accounts.get_user!(target_user.id)
+    assert reloaded_target_user.product_tier == :free
+    refute reloaded_target_user.is_admin
+
+    admin_live
+    |> form("#product-access-lookup-form", product_access_lookup: %{email: admin_user.email})
+    |> render_submit()
+
+    last_admin_html =
+      admin_live
+      |> form("#product-access-update-form",
+        product_access: %{
+          user_id: admin_user.id,
+          product_tier: "free",
+          is_admin: "false"
+        }
+      )
+      |> render_submit()
+
+    assert last_admin_html =~ "Product access could not be updated."
+    assert last_admin_html =~ "must leave at least one internal admin in the system"
+    assert Accounts.get_user!(admin_user.id).is_admin
   end
 
   test "admins can enqueue a snapshot refresh from /admin and duplicate attempts reuse the queued job",

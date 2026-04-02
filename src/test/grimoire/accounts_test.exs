@@ -17,6 +17,11 @@ defmodule Grimoire.AccountsTest do
       %{id: id} = user = user_fixture()
       assert %User{id: ^id} = Accounts.get_user_by_email(user.email)
     end
+
+    test "normalizes email casing and surrounding whitespace" do
+      %{id: id} = user = user_fixture()
+      assert %User{id: ^id} = Accounts.get_user_by_email("  #{String.upcase(user.email)}  ")
+    end
   end
 
   describe "get_user_by_email_and_password/2" do
@@ -34,6 +39,16 @@ defmodule Grimoire.AccountsTest do
 
       assert %User{id: ^id} =
                Accounts.get_user_by_email_and_password(user.email, valid_user_password())
+    end
+
+    test "normalizes email casing and surrounding whitespace" do
+      %{id: id} = user = user_fixture() |> set_password()
+
+      assert %User{id: ^id} =
+               Accounts.get_user_by_email_and_password(
+                 "  #{String.upcase(user.email)}  ",
+                 valid_user_password()
+               )
     end
   end
 
@@ -110,6 +125,54 @@ defmodule Grimoire.AccountsTest do
       assert Accounts.analytics_access?(Scope.for_user(user))
       assert Accounts.has_product_capability?(user, :analytics)
       refute Accounts.has_product_capability?(user, :something_else)
+    end
+  end
+
+  describe "update_user_product_access/2" do
+    test "updates product tier and admin state together" do
+      user = user_fixture()
+
+      assert {:ok, updated_user} =
+               Accounts.update_user_product_access(user, %{product_tier: :premium, is_admin: true})
+
+      assert updated_user.product_tier == :premium
+      assert updated_user.analytics_access
+      assert updated_user.is_admin
+
+      reloaded_user = Repo.get!(User, user.id)
+      assert reloaded_user.product_tier == :premium
+      assert reloaded_user.is_admin
+    end
+
+    test "rejects removing the last internal admin" do
+      admin_user = user_fixture(%{is_admin: true})
+
+      assert {:error, changeset} =
+               Accounts.update_user_product_access(admin_user, %{
+                 product_tier: :free,
+                 is_admin: false
+               })
+
+      assert "must leave at least one internal admin in the system" in errors_on(changeset).is_admin
+
+      reloaded_admin_user = Repo.get!(User, admin_user.id)
+      assert reloaded_admin_user.product_tier == :free
+      assert reloaded_admin_user.is_admin
+    end
+
+    test "allows demoting an admin when another admin remains" do
+      user_fixture(%{is_admin: true})
+      demoted_user = analytics_user_fixture(%{is_admin: true})
+
+      assert {:ok, updated_user} =
+               Accounts.update_user_product_access(demoted_user, %{
+                 product_tier: :free,
+                 is_admin: false
+               })
+
+      assert updated_user.product_tier == :free
+      refute updated_user.analytics_access
+      refute updated_user.is_admin
     end
   end
 

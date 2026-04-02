@@ -34,8 +34,13 @@ defmodule Grimoire.Accounts do
 
   """
   def get_user_by_email(email) when is_binary(email) do
-    Repo.get_by(User, email: email)
-    |> resolve_user_product_access()
+    case normalize_email(email) do
+      nil ->
+        nil
+
+      normalized_email ->
+        Repo.get_by(User, email: normalized_email) |> resolve_user_product_access()
+    end
   end
 
   @doc """
@@ -52,7 +57,11 @@ defmodule Grimoire.Accounts do
   """
   def get_user_by_email_and_password(email, password)
       when is_binary(email) and is_binary(password) do
-    user = Repo.get_by(User, email: email)
+    user =
+      case normalize_email(email) do
+        nil -> nil
+        normalized_email -> Repo.get_by(User, email: normalized_email)
+      end
 
     if User.valid_password?(user, password) do
       resolve_user_product_access(user)
@@ -99,6 +108,26 @@ defmodule Grimoire.Accounts do
   Compatibility helper for the current premium analytics surface.
   """
   def analytics_access?(subject), do: has_product_capability?(subject, :analytics)
+
+  @doc """
+  Returns an `%Ecto.Changeset{}` for browser-managed product tier and admin access changes.
+  """
+  def change_user_product_access(%User{} = user, attrs \\ %{}) do
+    user
+    |> Ecto.Changeset.cast(attrs, [:product_tier, :is_admin])
+    |> Ecto.Changeset.validate_required([:product_tier, :is_admin])
+    |> validate_last_internal_admin(user)
+  end
+
+  @doc """
+  Updates browser-managed product tier and admin access for the given user.
+  """
+  def update_user_product_access(%User{} = user, attrs) do
+    user
+    |> change_user_product_access(attrs)
+    |> Repo.update()
+    |> resolve_user_update_result()
+  end
 
   @doc """
   Promotes the user with the given email to an internal admin.
@@ -668,6 +697,34 @@ defmodule Grimoire.Accounts do
             {:error, :not_found}
         end
     end
+  end
+
+  defp validate_last_internal_admin(changeset, %User{is_admin: true, id: user_id}) do
+    case Ecto.Changeset.fetch_change(changeset, :is_admin) do
+      {:ok, false} ->
+        if last_internal_admin?(user_id) do
+          Ecto.Changeset.add_error(
+            changeset,
+            :is_admin,
+            "must leave at least one internal admin in the system"
+          )
+        else
+          changeset
+        end
+
+      _ ->
+        changeset
+    end
+  end
+
+  defp validate_last_internal_admin(changeset, _user), do: changeset
+
+  defp last_internal_admin?(user_id) do
+    not Repo.exists?(
+      from(user in User,
+        where: user.is_admin == true and user.id != ^user_id
+      )
+    )
   end
 
   defp resolve_user_update_result({:ok, %User{} = user}) do

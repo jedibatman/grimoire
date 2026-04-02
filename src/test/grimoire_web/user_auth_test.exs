@@ -513,6 +513,31 @@ defmodule GrimoireWeb.UserAuthTest do
                "You must be an internal admin to access this page."
     end
 
+    test "redirects a session after the user's admin access has been removed", %{conn: conn} do
+      admin_user = user_fixture(%{is_admin: true})
+      user_fixture(%{is_admin: true})
+      user_token = Accounts.generate_user_session_token(admin_user)
+
+      assert {:ok, _updated_user} =
+               Accounts.update_user_product_access(admin_user, %{
+                 product_tier: :free,
+                 is_admin: false
+               })
+
+      conn =
+        conn
+        |> put_session(:user_token, user_token)
+        |> UserAuth.fetch_current_scope_for_user([])
+        |> fetch_flash()
+        |> UserAuth.require_admin_user([])
+
+      assert conn.halted
+      assert redirected_to(conn) == ~p"/cards"
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "You must be an internal admin to access this page."
+    end
+
     test "allows signed-in admins through", %{conn: conn} do
       admin_user = user_fixture(%{is_admin: true})
 
