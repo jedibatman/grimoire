@@ -28,6 +28,9 @@ defmodule Grimoire.Operations do
   @catalog_refresh_worker CatalogRefreshWorker |> Module.split() |> Enum.join(".")
   @pricing_refresh_worker PricingRefreshWorker |> Module.split() |> Enum.join(".")
   @default_recent_job_limit 8
+  @default_refresh_failure_limit 2
+  @active_job_states ~w(available scheduled executing)
+  @open_failure_job_states ~w(retryable discarded)
   @source_kinds ~w(seed snapshot)
 
   @doc """
@@ -167,6 +170,39 @@ defmodule Grimoire.Operations do
 
     Enum.map(jobs, fn job ->
       JobSummary.from_records(job, Map.get(refreshes_by_job_id, job.id))
+    end)
+  end
+
+  @doc """
+  Lists bounded operator-facing refresh summaries for the pricing and card-data domains.
+  """
+  def list_refresh_domain_summaries(opts \\ []) do
+    failure_limit = Keyword.get(opts, :failure_limit, @default_refresh_failure_limit)
+    queue_counts_by_worker = active_queue_counts_by_worker()
+    open_failure_counts_by_worker = open_failure_counts_by_worker()
+
+    Enum.map(refresh_domain_configs(), fn config ->
+      freshness = config.freshness.()
+      queue_counts = Map.get(queue_counts_by_worker, config.worker, %{})
+
+      %{
+        domain: config.domain,
+        domain_label: config.domain_label,
+        refresh_label: config.refresh_label,
+        freshness_status: freshness.status,
+        latest_success_at: freshness.last_refreshed_at,
+        latest_success_source_updated_at: Map.get(freshness, :source_updated_at),
+        latest_success_record_status: freshness_record_status(freshness),
+        open_failure_count: Map.get(open_failure_counts_by_worker, config.worker, 0),
+        open_failures: list_open_failure_summaries(config.worker, failure_limit),
+        queue_state: %{
+          queued_count: Map.get(queue_counts, "available", 0),
+          scheduled_count: Map.get(queue_counts, "scheduled", 0),
+          running_count: Map.get(queue_counts, "executing", 0),
+          active_count:
+            Enum.reduce(queue_counts, 0, fn {_state, count}, total -> total + count end)
+        }
+      }
     end)
   end
 
@@ -406,6 +442,85 @@ defmodule Grimoire.Operations do
         Map.put_new(refreshes_by_job_id, refresh.oban_job_id, refresh)
       end)
     end
+  end
+
+  defp refresh_domain_configs do
+    [
+      %{
+        domain: "card_data",
+        domain_label: "Card Data",
+        refresh_label: "Snapshot refresh",
+        worker: @catalog_refresh_worker,
+        freshness: fn -> mtg_catalog_snapshot_freshness() end
+      },
+      %{
+        domain: "pricing",
+        domain_label: "Pricing",
+        refresh_label: "Pricing refresh",
+        worker: @pricing_refresh_worker,
+        freshness: fn -> Catalog.mtg_pricing_freshness() end
+      }
+    ]
+  end
+
+  defp active_queue_counts_by_worker do
+    refresh_workers = Enum.map(refresh_domain_configs(), & &1.worker)
+
+    Repo.all(
+      from job in Job,
+        where: job.worker in ^refresh_workers and job.state in ^@active_job_states,
+        group_by: [job.worker, job.state],
+        select: {job.worker, job.state, count(job.id)}
+    )
+    |> Enum.reduce(%{}, fn {worker, state, count}, counts_by_worker ->
+      Map.update(counts_by_worker, worker, %{state => count}, &Map.put(&1, state, count))
+    end)
+  end
+
+  defp open_failure_counts_by_worker do
+    refresh_workers = Enum.map(refresh_domain_configs(), & &1.worker)
+
+    Repo.all(
+      from job in Job,
+        where: job.worker in ^refresh_workers and job.state in ^@open_failure_job_states,
+        group_by: job.worker,
+        select: {job.worker, count(job.id)}
+    )
+    |> Map.new()
+  end
+
+  defp list_open_failure_summaries(worker, limit) do
+    jobs =
+      Repo.all(
+        from job in Job,
+          where: job.worker == ^worker and job.state in ^@open_failure_job_states,
+          order_by: [desc: job.inserted_at],
+          limit: ^limit
+      )
+
+    summarize_jobs(worker, jobs)
+  end
+
+  defp summarize_jobs(@catalog_refresh_worker, jobs) when is_list(jobs) do
+    imports_by_job_id = imports_by_job_id(jobs)
+
+    Enum.map(jobs, fn job ->
+      JobSummary.from_records(job, Map.get(imports_by_job_id, job.id))
+    end)
+  end
+
+  defp summarize_jobs(@pricing_refresh_worker, jobs) when is_list(jobs) do
+    refreshes_by_job_id = pricing_refreshes_by_job_id(jobs)
+
+    Enum.map(jobs, fn job ->
+      JobSummary.from_records(job, Map.get(refreshes_by_job_id, job.id))
+    end)
+  end
+
+  defp summarize_jobs(_worker, jobs), do: Enum.map(jobs, &JobSummary.from_records/1)
+
+  defp freshness_record_status(freshness) do
+    Map.get(freshness, :import_status) || Map.get(freshness, :refresh_status)
   end
 
   defp normalize_job_id(job_id) when is_integer(job_id) and job_id > 0, do: {:ok, job_id}

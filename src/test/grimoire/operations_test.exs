@@ -7,6 +7,7 @@ defmodule Grimoire.OperationsTest do
   alias Grimoire.Catalog
   alias Grimoire.Catalog.{Import, PricingRefresh, Print}
   alias Grimoire.Operations
+  alias Grimoire.Operations.JobSummary
   alias Grimoire.Operations.Workers.{CatalogRefreshWorker, PricingRefreshWorker}
   alias Oban.Job
   alias Oban.Plugins.Cron
@@ -444,6 +445,153 @@ defmodule Grimoire.OperationsTest do
 
     [recent_summary | _rest] = Operations.list_recent_pricing_job_summaries(limit: 1)
     assert recent_summary.id == completed_summary.id
+  end
+
+  test "list_refresh_domain_summaries/1 returns bounded operator summaries across pricing and card data" do
+    synced_catalog_fixture()
+
+    pricing_success_finished_at = ~U[2026-04-09 12:00:00Z]
+
+    pricing_refresh_fixture(%{
+      source_updated_at: pricing_success_finished_at,
+      started_at: pricing_success_finished_at,
+      finished_at: pricing_success_finished_at
+    })
+
+    assert {:ok, _queued_catalog_job} = Operations.enqueue_mtg_catalog_refresh(:seed)
+
+    assert {:ok, catalog_failure_job} =
+             Oban.insert(CatalogRefreshWorker.new(%{"source_kind" => "snapshot"}))
+
+    catalog_failure_time = ~U[2026-04-09 13:00:00.000000Z]
+
+    Repo.get!(Job, catalog_failure_job.id)
+    |> Ecto.Changeset.change(%{
+      state: "retryable",
+      attempt: 1,
+      scheduled_at: catalog_failure_time,
+      attempted_at: catalog_failure_time,
+      errors: [
+        %{
+          "at" => "2026-04-09T13:00:00Z",
+          "attempt" => 1,
+          "error" => "Snapshot payload could not be decoded."
+        }
+      ]
+    })
+    |> Repo.update!()
+
+    catalog_import_fixture(%{
+      oban_job_id: catalog_failure_job.id,
+      status: "failed",
+      started_at: catalog_failure_time,
+      finished_at: catalog_failure_time,
+      error_summary: "Snapshot payload could not be decoded."
+    })
+
+    queued_pricing_path = pricing_fixture_path!()
+    first_failed_pricing_path = pricing_fixture_path!()
+    second_failed_pricing_path = pricing_fixture_path!()
+
+    assert {:ok, _queued_pricing_job} =
+             Operations.enqueue_mtg_pricing_refresh(from_file: queued_pricing_path)
+
+    assert {:ok, first_failed_pricing_job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => first_failed_pricing_path}))
+
+    assert {:ok, second_failed_pricing_job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => second_failed_pricing_path}))
+
+    first_pricing_failure_time = ~U[2026-04-09 14:00:00.000000Z]
+    second_pricing_failure_time = ~U[2026-04-09 15:00:00.000000Z]
+
+    Repo.get!(Job, first_failed_pricing_job.id)
+    |> Ecto.Changeset.change(%{
+      state: "retryable",
+      attempt: 1,
+      scheduled_at: first_pricing_failure_time,
+      attempted_at: first_pricing_failure_time,
+      errors: [
+        %{
+          "at" => "2026-04-09T14:00:00Z",
+          "attempt" => 1,
+          "error" => "Pricing source one failed validation."
+        }
+      ]
+    })
+    |> Repo.update!()
+
+    Repo.get!(Job, second_failed_pricing_job.id)
+    |> Ecto.Changeset.change(%{
+      state: "retryable",
+      attempt: 1,
+      scheduled_at: second_pricing_failure_time,
+      attempted_at: second_pricing_failure_time,
+      errors: [
+        %{
+          "at" => "2026-04-09T15:00:00Z",
+          "attempt" => 1,
+          "error" => "Pricing source two failed validation."
+        }
+      ]
+    })
+    |> Repo.update!()
+
+    pricing_refresh_fixture(%{
+      oban_job_id: first_failed_pricing_job.id,
+      status: "failed",
+      started_at: first_pricing_failure_time,
+      finished_at: first_pricing_failure_time,
+      error_summary: "Pricing source one failed validation."
+    })
+
+    pricing_refresh_fixture(%{
+      oban_job_id: second_failed_pricing_job.id,
+      status: "failed",
+      started_at: second_pricing_failure_time,
+      finished_at: second_pricing_failure_time,
+      error_summary: "Pricing source two failed validation."
+    })
+
+    [card_data_summary, pricing_summary] =
+      Operations.list_refresh_domain_summaries(failure_limit: 1)
+
+    assert card_data_summary.domain == "card_data"
+    assert card_data_summary.domain_label == "Card Data"
+    assert card_data_summary.refresh_label == "Snapshot refresh"
+    assert card_data_summary.freshness_status == :fresh
+    assert %DateTime{} = card_data_summary.latest_success_at
+    assert card_data_summary.open_failure_count == 1
+    assert card_data_summary.queue_state.queued_count == 1
+    assert card_data_summary.queue_state.active_count == 1
+    assert length(card_data_summary.open_failures) == 1
+
+    [card_data_failure] = card_data_summary.open_failures
+    assert JobSummary.open_failure?(card_data_failure)
+
+    assert DateTime.compare(JobSummary.activity_at(card_data_failure), catalog_failure_time) ==
+             :eq
+
+    assert JobSummary.error_summary(card_data_failure) == "Snapshot payload could not be decoded."
+
+    assert pricing_summary.domain == "pricing"
+    assert pricing_summary.domain_label == "Pricing"
+    assert pricing_summary.refresh_label == "Pricing refresh"
+    assert pricing_summary.freshness_status == :fresh
+    assert pricing_summary.latest_success_at == pricing_success_finished_at
+    assert pricing_summary.latest_success_record_status == "completed"
+    assert pricing_summary.open_failure_count == 2
+    assert pricing_summary.queue_state.queued_count == 1
+    assert pricing_summary.queue_state.active_count == 1
+    assert length(pricing_summary.open_failures) == 1
+
+    [pricing_failure] = pricing_summary.open_failures
+    assert JobSummary.open_failure?(pricing_failure)
+
+    assert JobSummary.error_summary(pricing_failure) in [
+             "Pricing source one failed validation.",
+             "Pricing source two failed validation."
+           ]
   end
 
   test "get_pricing_job_summary/1 rejects malformed ids and missing jobs" do

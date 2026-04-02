@@ -160,6 +160,44 @@ defmodule Grimoire.Operations.JobSummary do
     }
   end
 
+  @doc """
+  Returns the most relevant operator-facing activity timestamp for a job summary.
+  """
+  def activity_at(%__MODULE__{} = summary) do
+    completed_activity_at(summary) || in_progress_activity_at(summary) || summary.inserted_at
+  end
+
+  @doc """
+  Returns true when the job represents an open failure that still needs operator attention.
+  """
+  def open_failure?(%__MODULE__{state: state}) when state in ["retryable", "discarded"], do: true
+
+  def open_failure?(%__MODULE__{import_status: "failed"}), do: true
+  def open_failure?(%__MODULE__{pricing_refresh_status: "failed"}), do: true
+  def open_failure?(_summary), do: false
+
+  @doc """
+  Returns the most relevant operator-facing error summary, if one exists.
+  """
+  def error_summary(%__MODULE__{last_error: last_error}) when is_binary(last_error) do
+    case String.trim(last_error) do
+      "" -> nil
+      normalized_last_error -> normalized_last_error
+    end
+  end
+
+  def error_summary(_summary), do: nil
+
+  defp completed_activity_at(summary) do
+    summary.pricing_refresh_finished_at || summary.import_finished_at || summary.completed_at ||
+      summary.discarded_at || summary.cancelled_at
+  end
+
+  defp in_progress_activity_at(summary) do
+    summary.pricing_refresh_started_at || summary.import_started_at || summary.attempted_at ||
+      summary.scheduled_at
+  end
+
   defp base_fields(job, source_kind, record) do
     %{
       domain: domain,

@@ -11,8 +11,10 @@ defmodule GrimoireWeb.AdminLive.Index do
   alias Grimoire.Accounts
   alias Grimoire.Accounts.Scope
   alias Grimoire.{Catalog, Localization, Operations}
+  alias Grimoire.Operations.JobSummary
 
   @recent_job_limit 8
+  @refresh_health_failure_limit 2
   @snapshot_import_form_defaults %{"from_file" => "", "sets_from_file" => ""}
   @product_access_lookup_form_defaults %{"email" => ""}
 
@@ -155,6 +157,103 @@ defmodule GrimoireWeb.AdminLive.Index do
         </.header>
 
         <section class="grid gap-6 xl:grid-cols-2">
+          <article
+            id="admin-section-refresh-health"
+            class="rounded-3xl border border-secondary/20 bg-base-100 p-6 shadow-sm xl:col-span-2"
+          >
+            <div class="space-y-1">
+              <p class="text-xs font-semibold uppercase tracking-[0.2em] text-secondary/80">
+                Refresh health
+              </p>
+              <h2 class="text-xl font-semibold text-base-content">Cross-domain summaries</h2>
+            </div>
+            <p class="mt-3 text-sm leading-6 text-base-content/72">
+              One bounded operator summary for snapshot catalog work and pricing refresh work. Latest successful refreshes, open failures, and live queue state stay grouped by domain instead of making operators infer health from separate tables.
+            </p>
+
+            <div
+              :if={@refresh_health_error?}
+              class="mt-4 rounded-2xl border border-error/30 bg-error/10 p-4 text-sm text-error"
+            >
+              Cross-domain refresh health could not be loaded. Retry the page or inspect the server logs before trusting refresh status.
+            </div>
+
+            <div :if={!@refresh_health_error?} class="mt-4 grid gap-4 xl:grid-cols-2">
+              <article
+                :for={summary <- @refresh_health_summaries}
+                id={"admin-refresh-health-card-#{summary.domain}"}
+                class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm"
+              >
+                <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div class="space-y-1">
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                      {summary.domain_label}
+                    </p>
+                    <h3 class="text-lg font-semibold text-base-content">{summary.refresh_label}</h3>
+                  </div>
+                  <span class={freshness_badge_classes(summary.freshness_status)}>
+                    {refresh_health_freshness_label(summary.freshness_status)}
+                  </span>
+                </div>
+
+                <dl class="mt-4 grid gap-3 lg:grid-cols-3">
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                      Latest success
+                    </dt>
+                    <dd class="mt-2 text-sm leading-6 text-base-content/80">
+                      {refresh_health_success_copy(summary, @locale)}
+                    </dd>
+                  </div>
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                      Open failures
+                    </dt>
+                    <dd class="mt-2 text-sm leading-6 text-base-content/80">
+                      {refresh_health_failure_copy(summary)}
+                    </dd>
+                  </div>
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                      Queue state
+                    </dt>
+                    <dd class="mt-2 text-sm leading-6 text-base-content/80">
+                      {refresh_health_queue_copy(summary.queue_state)}
+                    </dd>
+                  </div>
+                </dl>
+
+                <ul
+                  :if={summary.open_failures != []}
+                  class="mt-4 space-y-2 text-sm leading-6 text-base-content/74"
+                >
+                  <li
+                    :for={failure <- summary.open_failures}
+                    id={"admin-refresh-health-failure-#{summary.domain}-#{failure.id}"}
+                    class="rounded-2xl bg-base-200/45 p-3"
+                  >
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class={state_badge_classes(failure.state)}>{failure.state_label}</span>
+                      <span class="font-medium text-base-content">{failure.operation_label}</span>
+                      <span class="text-xs text-base-content/60">Job #{failure.id}</span>
+                    </div>
+                    <p class="mt-2 text-xs leading-5 text-base-content/70">
+                      {refresh_health_failure_detail_copy(failure, @locale)}
+                    </p>
+                  </li>
+                  <li
+                    :if={summary.open_failure_count > Enum.count(summary.open_failures)}
+                    class="text-xs text-base-content/60"
+                  >
+                    + {summary.open_failure_count - Enum.count(summary.open_failures)} more open {failure_word(
+                      summary.open_failure_count - Enum.count(summary.open_failures)
+                    )} not shown.
+                  </li>
+                </ul>
+              </article>
+            </div>
+          </article>
+
           <article
             id="admin-section-pricing"
             class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm"
@@ -589,8 +688,21 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp assign_console_state(socket) do
     socket
+    |> assign_refresh_health_state(load_refresh_health_state())
     |> assign_card_data_state(load_card_data_state())
     |> assign_pricing_state(load_pricing_state())
+  end
+
+  defp assign_refresh_health_state(socket, :error) do
+    socket
+    |> assign(:refresh_health_error?, true)
+    |> assign(:refresh_health_summaries, [])
+  end
+
+  defp assign_refresh_health_state(socket, refresh_health_summaries) do
+    socket
+    |> assign(:refresh_health_error?, false)
+    |> assign(:refresh_health_summaries, refresh_health_summaries)
   end
 
   defp assign_card_data_state(socket, :error) do
@@ -805,6 +917,12 @@ defmodule GrimoireWeb.AdminLive.Index do
     )
   end
 
+  defp load_refresh_health_state do
+    Operations.list_refresh_domain_summaries(failure_limit: @refresh_health_failure_limit)
+  rescue
+    _error -> :error
+  end
+
   defp load_card_data_state do
     recent_jobs = Operations.list_recent_job_summaries(limit: @recent_job_limit)
 
@@ -973,6 +1091,86 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp admin_state_badge_classes(true), do: "badge badge-secondary badge-outline"
   defp admin_state_badge_classes(false), do: "badge badge-ghost"
+
+  defp refresh_health_freshness_label(:fresh), do: "Fresh"
+  defp refresh_health_freshness_label(:stale), do: "Stale"
+  defp refresh_health_freshness_label(:missing), do: "Missing"
+  defp refresh_health_freshness_label(_status), do: "Unknown"
+
+  defp refresh_health_success_copy(summary, locale) do
+    case summary.latest_success_at do
+      %DateTime{} = latest_success_at ->
+        status_copy =
+          case summary.latest_success_record_status do
+            "skipped" -> " recorded a skipped run "
+            _ -> " completed "
+          end
+
+        source_copy =
+          case summary.latest_success_source_updated_at do
+            %DateTime{} = source_updated_at ->
+              " using source data updated #{format_datetime(source_updated_at, locale)}."
+
+            _ ->
+              "."
+          end
+
+        "Latest successful #{String.downcase(summary.refresh_label)}#{status_copy}#{format_datetime(latest_success_at, locale)}#{source_copy}"
+
+      _ ->
+        "No successful #{String.downcase(summary.refresh_label)} has completed yet."
+    end
+  end
+
+  defp refresh_health_failure_copy(%{open_failure_count: 0}), do: "No open failures."
+
+  defp refresh_health_failure_copy(%{open_failure_count: 1}),
+    do: "1 open failure needs operator attention."
+
+  defp refresh_health_failure_copy(%{open_failure_count: open_failure_count}) do
+    "#{open_failure_count} open failures need operator attention."
+  end
+
+  defp refresh_health_queue_copy(%{active_count: 0}), do: "Idle"
+
+  defp refresh_health_queue_copy(queue_state) do
+    [
+      queue_state.queued_count > 0 && "#{queue_state.queued_count} queued",
+      queue_state.scheduled_count > 0 && "#{queue_state.scheduled_count} scheduled",
+      queue_state.running_count > 0 && "#{queue_state.running_count} running"
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join(" • ")
+  end
+
+  defp refresh_health_failure_detail_copy(failure, locale) do
+    detail_segments = [
+      "#{failure.operation_label} is #{String.downcase(failure.state_label)}",
+      JobSummary.activity_at(failure) &&
+        "as of #{format_datetime(JobSummary.activity_at(failure), locale)}",
+      JobSummary.error_summary(failure) && truncate_copy(JobSummary.error_summary(failure), 140)
+    ]
+
+    detail_segments
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join(". ")
+    |> Kernel.<>(".")
+  end
+
+  defp failure_word(1), do: "failure"
+  defp failure_word(_count), do: "failures"
+
+  defp truncate_copy(nil, _max_length), do: nil
+
+  defp truncate_copy(copy, max_length) when is_binary(copy) and max_length > 3 do
+    normalized_copy = String.trim(copy)
+
+    if String.length(normalized_copy) > max_length do
+      String.slice(normalized_copy, 0, max_length - 1) <> "…"
+    else
+      normalized_copy
+    end
+  end
 
   defp default_catalog_snapshot_freshness do
     %{

@@ -26,6 +26,11 @@ defmodule GrimoireWeb.AdminLiveTest do
     {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
 
     assert admin_html =~ "Operator console"
+    assert has_element?(admin_live, "#admin-section-refresh-health", "Cross-domain summaries")
+    assert has_element?(admin_live, "#admin-refresh-health-card-card_data", "Snapshot refresh")
+    assert has_element?(admin_live, "#admin-refresh-health-card-pricing", "Pricing refresh")
+    assert admin_html =~ "No open failures."
+    assert admin_html =~ "Idle"
     assert admin_html =~ "Price freshness"
     assert admin_html =~ "No successful pricing refresh has completed yet."
     assert admin_html =~ "No persisted pricing refresh jobs have been recorded yet."
@@ -349,6 +354,109 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~ "The broader MTG catalog is inside the weekly snapshot window."
     assert admin_html =~ "Snapshot refresh"
     assert admin_html =~ "Completed"
+  end
+
+  test "admins see cross-domain refresh health cards with latest success, failures, and queue state",
+       %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    synced_catalog_fixture()
+
+    pricing_success_finished_at = ~U[2026-04-09 12:00:00Z]
+
+    pricing_refresh_fixture(%{
+      source_updated_at: pricing_success_finished_at,
+      started_at: pricing_success_finished_at,
+      finished_at: pricing_success_finished_at
+    })
+
+    assert {:ok, _queued_catalog_job} = Operations.enqueue_mtg_catalog_refresh(:seed)
+
+    assert {:ok, catalog_failure_job} =
+             Oban.insert(CatalogRefreshWorker.new(%{"source_kind" => "snapshot"}))
+
+    catalog_failure_time = ~U[2026-04-09 13:00:00.000000Z]
+
+    Repo.get!(Job, catalog_failure_job.id)
+    |> Ecto.Changeset.change(%{
+      state: "retryable",
+      attempt: 1,
+      scheduled_at: catalog_failure_time,
+      attempted_at: catalog_failure_time,
+      errors: [
+        %{
+          "at" => "2026-04-09T13:00:00Z",
+          "attempt" => 1,
+          "error" => "Snapshot payload could not be decoded."
+        }
+      ]
+    })
+    |> Repo.update!()
+
+    catalog_import_fixture(%{
+      oban_job_id: catalog_failure_job.id,
+      status: "failed",
+      started_at: catalog_failure_time,
+      finished_at: catalog_failure_time,
+      error_summary: "Snapshot payload could not be decoded."
+    })
+
+    queued_pricing_path = pricing_cards_fixture_path()
+    failed_pricing_path = pricing_cards_fixture_path()
+
+    assert {:ok, _queued_pricing_job} =
+             Operations.enqueue_mtg_pricing_refresh(from_file: queued_pricing_path)
+
+    assert {:ok, failed_pricing_job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => failed_pricing_path}))
+
+    pricing_failure_time = ~U[2026-04-09 14:00:00.000000Z]
+
+    Repo.get!(Job, failed_pricing_job.id)
+    |> Ecto.Changeset.change(%{
+      state: "retryable",
+      attempt: 1,
+      scheduled_at: pricing_failure_time,
+      attempted_at: pricing_failure_time,
+      errors: [
+        %{
+          "at" => "2026-04-09T14:00:00Z",
+          "attempt" => 1,
+          "error" => "Pricing refresh payload failed validation."
+        }
+      ]
+    })
+    |> Repo.update!()
+
+    pricing_refresh_fixture(%{
+      oban_job_id: failed_pricing_job.id,
+      status: "failed",
+      started_at: pricing_failure_time,
+      finished_at: pricing_failure_time,
+      error_summary: "Pricing refresh payload failed validation."
+    })
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-refresh-health-card-card_data", "Snapshot refresh")
+    assert has_element?(admin_live, "#admin-refresh-health-card-pricing", "Pricing refresh")
+    assert admin_html =~ "Latest successful snapshot refresh"
+    assert admin_html =~ "Latest successful pricing refresh"
+    assert admin_html =~ "1 open failure needs operator attention."
+    assert admin_html =~ "1 queued"
+    assert admin_html =~ "Snapshot payload could not be decoded."
+    assert admin_html =~ "Pricing refresh payload failed validation."
+
+    assert has_element?(
+             admin_live,
+             "#admin-refresh-health-failure-card_data-#{catalog_failure_job.id}"
+           )
+
+    assert has_element?(
+             admin_live,
+             "#admin-refresh-health-failure-pricing-#{failed_pricing_job.id}"
+           )
   end
 
   test "non-admin users do not see the Admin nav entry and are redirected away from /admin", %{
