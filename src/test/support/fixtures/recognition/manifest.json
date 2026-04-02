@@ -1,0 +1,24 @@
+{
+  "datasets": {
+    "smoke": [
+      {
+        "id": "clear-lightning-bolt",
+        "path": "smoke/clear-lightning-bolt.png",
+        "mime_type": "image/png",
+        "expected": {
+          "type": "no_match",
+          "failure_reason": "pipeline_not_implemented"
+        }
+      },
+      {
+        "id": "glare-lightning-bolt",
+        "path": "smoke/glare-lightning-bolt.png",
+        "mime_type": "image/png",
+        "expected": {
+          "type": "no_match",
+          "failure_reason": "pipeline_not_implemented"
+        }
+      }
+    ]
+  }
+}

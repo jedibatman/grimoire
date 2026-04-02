@@ -46,6 +46,11 @@ config :grimoire, Grimoire.Collection.Valuation,
     damaged: "0.30"
   }
 
+config :grimoire, Grimoire.Recognition,
+  adapter: Grimoire.Recognition.Runtime.SystemAdapter,
+  command: Path.expand("../../native/recognizer/target/debug/recognizer", __DIR__),
+  timeout_ms: 5_000
+
 config :boruta, Boruta.Oauth,
   repo: Grimoire.Repo,
   issuer: "http://localhost:4000",
