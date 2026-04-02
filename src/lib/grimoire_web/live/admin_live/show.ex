@@ -14,7 +14,8 @@ defmodule GrimoireWeb.AdminLive.Show do
         {:ok,
          socket
          |> assign(:page_title, "Admin job #{job.id}")
-         |> assign(:job, job)}
+         |> assign(:job, job)
+         |> assign(:failure_details, failure_details(job))}
 
       {:error, _reason} ->
         {:ok,
@@ -118,42 +119,91 @@ defmodule GrimoireWeb.AdminLive.Show do
             <h2 class="text-lg font-semibold text-base-content">Linked catalog import</h2>
 
             <%= if @job.import_id do %>
-              <dl class="mt-4 space-y-3 text-sm">
-                <div class="flex items-start justify-between gap-4 border-b border-base-200 pb-3">
-                  <dt class="text-base-content/60">Import id</dt>
-                  <dd class="text-right font-mono text-base-content">{@job.import_id}</dd>
+              <div class="mt-4 space-y-4">
+                <dl class="space-y-3 text-sm">
+                  <div class="flex items-start justify-between gap-4 border-b border-base-200 pb-3">
+                    <dt class="text-base-content/60">Import id</dt>
+                    <dd class="text-right font-mono text-base-content">{@job.import_id}</dd>
+                  </div>
+                  <div class="flex items-start justify-between gap-4 border-b border-base-200 pb-3">
+                    <dt class="text-base-content/60">Status</dt>
+                    <dd class="text-right text-base-content">
+                      {import_status_copy(@job.import_status)}
+                    </dd>
+                  </div>
+                  <div class="flex items-start justify-between gap-4 border-b border-base-200 pb-3">
+                    <dt class="text-base-content/60">Started</dt>
+                    <dd class="text-right text-base-content">
+                      {format_datetime(@job.import_started_at)}
+                    </dd>
+                  </div>
+                  <div class="flex items-start justify-between gap-4 border-b border-base-200 pb-3">
+                    <dt class="text-base-content/60">Finished</dt>
+                    <dd class="text-right text-base-content">
+                      {format_datetime(@job.import_finished_at)}
+                    </dd>
+                  </div>
+                  <div class="flex items-start justify-between gap-4 border-b border-base-200 pb-3">
+                    <dt class="text-base-content/60">Cards source updated</dt>
+                    <dd class="text-right text-base-content">
+                      {format_datetime(@job.import_source_updated_at)}
+                    </dd>
+                  </div>
+                  <div class="flex items-start justify-between gap-4">
+                    <dt class="text-base-content/60">Sets source updated</dt>
+                    <dd class="text-right text-base-content">
+                      {format_datetime(@job.import_sets_updated_at)}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <article class="rounded-2xl bg-base-200/60 p-4">
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                      Cards source rows
+                    </p>
+                    <p class="mt-2 text-2xl font-semibold text-base-content">
+                      {count_copy(@job.import_card_count)}
+                    </p>
+                  </article>
+                  <article class="rounded-2xl bg-base-200/60 p-4">
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                      Oracle cards
+                    </p>
+                    <p class="mt-2 text-2xl font-semibold text-base-content">
+                      {count_copy(@job.import_oracle_count)}
+                    </p>
+                  </article>
+                  <article class="rounded-2xl bg-base-200/60 p-4">
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                      Prints
+                    </p>
+                    <p class="mt-2 text-2xl font-semibold text-base-content">
+                      {count_copy(@job.import_print_count)}
+                    </p>
+                  </article>
+                  <article class="rounded-2xl bg-base-200/60 p-4">
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                      Sets
+                    </p>
+                    <p class="mt-2 text-2xl font-semibold text-base-content">
+                      {count_copy(@job.import_set_count)}
+                    </p>
+                  </article>
+                  <article class="rounded-2xl bg-base-200/60 p-4 sm:col-span-2 xl:col-span-1">
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                      Skipped rows
+                    </p>
+                    <p class="mt-2 text-2xl font-semibold text-base-content">
+                      {count_copy(@job.import_skipped_count)}
+                    </p>
+                  </article>
                 </div>
-                <div class="flex items-start justify-between gap-4 border-b border-base-200 pb-3">
-                  <dt class="text-base-content/60">Status</dt>
-                  <dd class="text-right text-base-content">
-                    {import_status_copy(@job.import_status)}
-                  </dd>
-                </div>
-                <div class="flex items-start justify-between gap-4 border-b border-base-200 pb-3">
-                  <dt class="text-base-content/60">Started</dt>
-                  <dd class="text-right text-base-content">
-                    {format_datetime(@job.import_started_at)}
-                  </dd>
-                </div>
-                <div class="flex items-start justify-between gap-4 border-b border-base-200 pb-3">
-                  <dt class="text-base-content/60">Finished</dt>
-                  <dd class="text-right text-base-content">
-                    {format_datetime(@job.import_finished_at)}
-                  </dd>
-                </div>
-                <div class="flex items-start justify-between gap-4 border-b border-base-200 pb-3">
-                  <dt class="text-base-content/60">Oracle cards</dt>
-                  <dd class="text-right text-base-content">{count_copy(@job.import_oracle_count)}</dd>
-                </div>
-                <div class="flex items-start justify-between gap-4 border-b border-base-200 pb-3">
-                  <dt class="text-base-content/60">Prints</dt>
-                  <dd class="text-right text-base-content">{count_copy(@job.import_print_count)}</dd>
-                </div>
-                <div class="flex items-start justify-between gap-4">
-                  <dt class="text-base-content/60">Sets</dt>
-                  <dd class="text-right text-base-content">{count_copy(@job.import_set_count)}</dd>
-                </div>
-              </dl>
+
+                <p class="text-xs leading-5 text-base-content/60">
+                  Source timestamps, counts, warnings, and failures stay linked to the import audit row instead of being inferred from Oban state alone.
+                </p>
+              </div>
             <% else %>
               <div class="mt-4 rounded-2xl bg-base-200/70 p-4 text-sm text-base-content/72">
                 No linked catalog import row exists yet. That is expected for queued work that has not started or seed no-op runs that completed without a fresh import audit row.
@@ -163,20 +213,30 @@ defmodule GrimoireWeb.AdminLive.Show do
         </section>
 
         <section
-          :if={@job.last_error}
+          :if={@failure_details != []}
           class="rounded-3xl border border-error/30 bg-error/10 p-6 shadow-sm"
         >
-          <h2 class="text-lg font-semibold text-error">Latest failure detail</h2>
-          <p class="mt-3 whitespace-pre-wrap text-sm leading-6 text-error">{@job.last_error}</p>
+          <h2 class="text-lg font-semibold text-error">Failure details</h2>
+          <div class="mt-4 grid gap-4 xl:grid-cols-2">
+            <article
+              :for={{title, detail} <- @failure_details}
+              class="rounded-2xl border border-error/20 bg-base-100/80 p-4"
+            >
+              <h3 class="text-sm font-semibold uppercase tracking-[0.18em] text-error/90">
+                {title}
+              </h3>
+              <p class="mt-3 whitespace-pre-wrap text-sm leading-6 text-error">{detail}</p>
+            </article>
+          </div>
         </section>
 
         <section
-          :if={@job.import_warning_summary}
+          :if={present_text(@job.import_warning_summary)}
           class="rounded-3xl border border-warning/30 bg-warning/10 p-6 shadow-sm"
         >
           <h2 class="text-lg font-semibold text-warning">Import warning summary</h2>
           <p class="mt-3 whitespace-pre-wrap text-sm leading-6 text-warning">
-            {@job.import_warning_summary}
+            {present_text(@job.import_warning_summary)}
           </p>
         </section>
       </div>
@@ -199,4 +259,30 @@ defmodule GrimoireWeb.AdminLive.Show do
 
   defp count_copy(nil), do: "—"
   defp count_copy(value), do: to_string(value)
+
+  defp failure_details(job) do
+    import_failure = present_text(job.import_error_summary)
+    job_failure = present_text(job.last_error)
+
+    [
+      maybe_failure_detail("Import audit failure", import_failure),
+      maybe_failure_detail(
+        "Job execution failure",
+        if(job_failure == import_failure, do: nil, else: job_failure)
+      )
+    ]
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp maybe_failure_detail(_title, nil), do: nil
+  defp maybe_failure_detail(title, detail), do: {title, detail}
+
+  defp present_text(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      normalized -> normalized
+    end
+  end
+
+  defp present_text(_value), do: nil
 end

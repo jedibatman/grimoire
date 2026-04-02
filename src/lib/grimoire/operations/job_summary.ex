@@ -37,12 +37,15 @@ defmodule Grimoire.Operations.JobSummary do
           import_status: String.t() | nil,
           import_started_at: DateTime.t() | nil,
           import_finished_at: DateTime.t() | nil,
+          import_source_updated_at: DateTime.t() | nil,
+          import_sets_updated_at: DateTime.t() | nil,
           import_error_summary: String.t() | nil,
           import_warning_summary: String.t() | nil,
           import_card_count: integer() | nil,
           import_oracle_count: integer() | nil,
           import_print_count: integer() | nil,
           import_set_count: integer() | nil,
+          import_skipped_count: integer() | nil,
           pricing_refresh_id: Ecto.UUID.t() | nil,
           pricing_refresh_status: String.t() | nil,
           pricing_refresh_started_at: DateTime.t() | nil,
@@ -78,12 +81,15 @@ defmodule Grimoire.Operations.JobSummary do
     :import_status,
     :import_started_at,
     :import_finished_at,
+    :import_source_updated_at,
+    :import_sets_updated_at,
     :import_error_summary,
     :import_warning_summary,
     :import_card_count,
     :import_oracle_count,
     :import_print_count,
     :import_set_count,
+    :import_skipped_count,
     :pricing_refresh_id,
     :pricing_refresh_status,
     :pricing_refresh_started_at,
@@ -134,12 +140,15 @@ defmodule Grimoire.Operations.JobSummary do
       import_status: summary.import_status,
       import_started_at: summary.import_started_at,
       import_finished_at: summary.import_finished_at,
+      import_source_updated_at: summary.import_source_updated_at,
+      import_sets_updated_at: summary.import_sets_updated_at,
       import_error_summary: summary.import_error_summary,
       import_warning_summary: summary.import_warning_summary,
       import_card_count: summary.import_card_count,
       import_oracle_count: summary.import_oracle_count,
       import_print_count: summary.import_print_count,
       import_set_count: summary.import_set_count,
+      import_skipped_count: summary.import_skipped_count,
       pricing_refresh_id: summary.pricing_refresh_id,
       pricing_refresh_status: summary.pricing_refresh_status,
       pricing_refresh_started_at: summary.pricing_refresh_started_at,
@@ -190,12 +199,15 @@ defmodule Grimoire.Operations.JobSummary do
     |> Map.put(:import_status, import.status)
     |> Map.put(:import_started_at, import.started_at)
     |> Map.put(:import_finished_at, import.finished_at)
+    |> Map.put(:import_source_updated_at, import.source_updated_at)
+    |> Map.put(:import_sets_updated_at, import.sets_updated_at)
     |> Map.put(:import_error_summary, import.error_summary)
     |> Map.put(:import_warning_summary, import.warning_summary)
     |> Map.put(:import_card_count, import.card_count)
     |> Map.put(:import_oracle_count, import.oracle_count)
     |> Map.put(:import_print_count, import.print_count)
     |> Map.put(:import_set_count, import.set_count)
+    |> Map.put(:import_skipped_count, import.skipped_count)
   end
 
   defp merge_record_fields(summary, %PricingRefresh{} = refresh) do

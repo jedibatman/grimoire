@@ -192,8 +192,13 @@ defmodule Grimoire.OperationsTest do
     assert completed_summary.state == "completed"
     assert completed_summary.state_label == "Completed"
     assert completed_summary.import_status == "completed"
+    assert completed_summary.import_card_count == 4
     assert completed_summary.import_oracle_count == 3
     assert completed_summary.import_print_count == 4
+    assert completed_summary.import_set_count == 9
+    assert completed_summary.import_skipped_count == 0
+    assert %DateTime{} = completed_summary.import_source_updated_at
+    assert %DateTime{} = completed_summary.import_sets_updated_at
 
     [recent_summary | _rest] = Operations.list_recent_job_summaries(limit: 1)
     assert recent_summary.id == completed_summary.id

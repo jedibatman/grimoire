@@ -105,6 +105,11 @@ The MTG catalog is intentionally local-first.
 - A committed `symbology_seed.json` keeps MTG mana-symbol rendering local and reproducible during normal browsing.
 - The app stores a normalized Oracle-card search surface for local query performance and the full Scryfall print payload for rich detail rendering.
 - Print rows also store normalized price and finish-availability columns so catalog validation, browser pricing surfaces, and collection valuation can read stable fields instead of reparsing raw payload JSON.
+- Broader catalog freshness is intentionally separate from pricing freshness:
+  - a weekly Oban `:catalog_refresh` snapshot cadence enqueues broader MTG catalog refresh work instead of piggybacking on the daily pricing path
+  - catalog refresh attempts persist `started`, `completed`, `failed`, or `skipped` audit rows in `catalog_imports`, each linked back to the originating Oban job when present
+  - signed-in admins can use `/admin` to queue snapshot refresh, validated local snapshot import, or committed-seed refresh against that same persisted seam
+  - `/admin/jobs/:id` links each catalog-refresh job to import counts, source timestamps, warning summaries, and failure details so operators do not have to correlate Oban rows and `catalog_imports` manually
 - Pricing freshness is intentionally separate from broader catalog-import freshness:
   - a daily Oban `:pricing_refresh` worker reuses the `default_cards` dataset but updates only normalized price fields, finish availability, and the pricing slice of each stored print payload
   - pricing refresh attempts persist `started`, `completed`, `failed`, or `skipped` audit rows in `catalog_pricing_refreshes`, each linked back to the originating Oban job when present
@@ -134,7 +139,7 @@ The MTG catalog is intentionally local-first.
 - Multi-face Oracle cards expose face-aware metadata and imagery in both the detail view and the enlarged-image modal.
 - Local development still seeds the auth/OIDC foundation automatically, but Docker-first MTG catalog import is now split into explicit one-shot steps instead of part of web startup:
   `catalog-bootstrap` for the committed development seed and `catalog-sync` for the full snapshot path.
-- Full snapshot refresh remains explicit through `mix catalog.sync mtg`, the admin API, or the browser operator console at `/admin`.
+- Full snapshot refresh remains explicit through `mix catalog.sync mtg`, the admin API, or the browser operator console at `/admin`, and the browser drill-down at `/admin/jobs/:id` is the operator-facing truth surface for linked import audit detail.
 - Downloaded bulk files are cached locally outside git so repeated development resets do not require repeated network downloads.
 - Imports skip malformed rows and record skipped counts and warning summaries instead of aborting the entire run.
 
@@ -229,7 +234,7 @@ Authorization is intentionally small in the foundation phase:
 - catalog reads are scope-checked with `catalog:read`
 - privileged catalog imports are scope-checked with `catalog:admin` and require `users.is_admin`
 - the browser operator console lives at `/admin` behind an authenticated admin-only LiveView session; signed-in non-admin users are redirected back to the normal app with a flash
-- on-demand pricing refresh is intentionally an admin-only browser control in `/admin`; broader catalog refresh still uses the existing mix/API compatibility surfaces in this phase
+- on-demand pricing refresh is an admin-only browser control in `/admin`, and broader catalog refresh now has matching admin-only browser controls there for snapshot refresh, validated local snapshot import, and seed refresh while the mix/API compatibility surfaces remain available
 - premium browser analytics require both session auth and `users.analytics_access`
 - card ownership is per-user
 - API access is checked by bearer token scope

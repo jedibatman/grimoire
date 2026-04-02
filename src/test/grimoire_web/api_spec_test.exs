@@ -73,6 +73,15 @@ defmodule GrimoireWeb.ApiSpecTest do
     assert meta["mode"]["enum"] == ["browse", "search"]
   end
 
+  test "documents catalog refresh job summary audit detail fields" do
+    spec = ApiSpec.spec() |> OpenApi.to_map()
+    summary = spec["components"]["schemas"]["CatalogRefreshJobSummary"]["properties"]
+
+    assert Map.has_key?(summary, "import_source_updated_at")
+    assert Map.has_key?(summary, "import_sets_updated_at")
+    assert Map.has_key?(summary, "import_skipped_count")
+  end
+
   test "documents UI-ready oracle and print fields" do
     spec = ApiSpec.spec() |> OpenApi.to_map()
 

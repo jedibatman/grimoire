@@ -288,9 +288,72 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert show_html =~ "catalog_refresh"
     assert show_html =~ "Completed"
     assert show_html =~ "Linked catalog import"
+    assert show_html =~ "Cards source updated"
+    assert show_html =~ "Sets source updated"
+    assert show_html =~ "Cards source rows"
     assert show_html =~ "Oracle cards"
     assert show_html =~ "Prints"
     assert show_html =~ "Sets"
+    assert show_html =~ "Skipped rows"
+  end
+
+  test "admins can inspect warning and failure detail for a catalog refresh job", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    assert {:ok, job} = Operations.enqueue_mtg_catalog_refresh(:snapshot, force: true)
+
+    scheduled_at = ~U[2026-04-09 12:00:00.000000Z]
+    attempted_at = ~U[2026-04-09 12:05:00.000000Z]
+    source_updated_at = ~U[2026-04-08 09:00:00Z]
+    sets_updated_at = ~U[2026-04-08 09:01:00Z]
+
+    Repo.get!(Job, job.id)
+    |> Ecto.Changeset.change(
+      state: "retryable",
+      attempt: 1,
+      scheduled_at: scheduled_at,
+      attempted_at: attempted_at,
+      errors: [
+        %{
+          "at" => "2026-04-09T12:05:30Z",
+          "attempt" => 1,
+          "error" => "Worker process exited while importing the snapshot payload."
+        }
+      ]
+    )
+    |> Repo.update!()
+
+    catalog_import_fixture(%{
+      oban_job_id: job.id,
+      status: "failed",
+      source_updated_at: source_updated_at,
+      sets_updated_at: sets_updated_at,
+      started_at: attempted_at,
+      finished_at: ~U[2026-04-09 12:06:00Z],
+      card_count: 12,
+      oracle_count: 10,
+      print_count: 12,
+      set_count: 4,
+      skipped_count: 1,
+      warning_summary: "Skipped one malformed card row while preserving the remaining import.",
+      error_summary: "Bulk data payload could not be decoded after the malformed row."
+    })
+
+    {:ok, _show_live, show_html} = live(conn, ~p"/admin/jobs/#{job.id}")
+
+    assert show_html =~ "Cards source updated"
+    assert show_html =~ "Sets source updated"
+    assert show_html =~ "2026-04-08 09:00:00Z"
+    assert show_html =~ "2026-04-08 09:01:00Z"
+    assert show_html =~ "Skipped rows"
+    assert show_html =~ "Import warning summary"
+    assert show_html =~ "Skipped one malformed card row while preserving the remaining import."
+    assert show_html =~ "Failure details"
+    assert show_html =~ "Import audit failure"
+    assert show_html =~ "Bulk data payload could not be decoded after the malformed row."
+    assert show_html =~ "Job execution failure"
+    assert show_html =~ "Worker process exited while importing the snapshot payload."
   end
 
   test "missing job ids fail closed with redirect and flash", %{conn: conn} do

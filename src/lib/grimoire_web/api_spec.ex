@@ -900,12 +900,15 @@ defmodule GrimoireWeb.ApiSpec do
         },
         "import_started_at" => %{"type" => ["string", "null"], "format" => "date-time"},
         "import_finished_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "import_source_updated_at" => %{"type" => ["string", "null"], "format" => "date-time"},
+        "import_sets_updated_at" => %{"type" => ["string", "null"], "format" => "date-time"},
         "import_error_summary" => %{"type" => ["string", "null"]},
         "import_warning_summary" => %{"type" => ["string", "null"]},
         "import_card_count" => %{"type" => ["integer", "null"]},
         "import_oracle_count" => %{"type" => ["integer", "null"]},
         "import_print_count" => %{"type" => ["integer", "null"]},
-        "import_set_count" => %{"type" => ["integer", "null"]}
+        "import_set_count" => %{"type" => ["integer", "null"]},
+        "import_skipped_count" => %{"type" => ["integer", "null"]}
       }
     }
   end
