@@ -212,7 +212,7 @@ const RecognitionCaptureCoach = {
     this.activeRunId = 0
     this.lastReportedKey = null
     this.lastPayloadSignature = null
-    this.destroyed = false
+    this.isDestroyed = false
     this.scheduleRecognitionAnalysis()
   },
 
@@ -221,7 +221,7 @@ const RecognitionCaptureCoach = {
   },
 
   destroyed() {
-    this.destroyed = true
+    this.isDestroyed = true
     this.activeRunId += 1
 
     if (this.analysisFrame) {
@@ -260,7 +260,7 @@ const RecognitionCaptureCoach = {
   },
 
   async analyzeStagedPreview() {
-    if (this.destroyed) return
+    if (this.isDestroyed) return
 
     if (this.el.dataset.recognitionUploadState !== "staged") {
       this.resetAnalysisTracking()
@@ -292,11 +292,11 @@ const RecognitionCaptureCoach = {
     try {
       const payload = await analyzeRecognitionPreview(preview)
 
-      if (this.destroyed || this.activeRunId !== runId) return
+      if (this.isDestroyed || this.activeRunId !== runId) return
 
       this.pushRecognitionFeedback(entryKey, payload)
     } catch (_error) {
-      if (this.destroyed || this.activeRunId !== runId) return
+      if (this.isDestroyed || this.activeRunId !== runId) return
 
       this.pushRecognitionFeedback(`${entryKey}:analysis-unavailable`, unavailablePayload())
     }
