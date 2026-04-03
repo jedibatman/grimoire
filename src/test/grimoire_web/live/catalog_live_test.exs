@@ -193,8 +193,132 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert html =~ "Browse cards"
     assert html =~ ~s(data-recognition-panel-state="available")
     assert html =~ ~s(data-recognition-upload-state="empty")
+    assert html =~ ~s(data-recognition-coaching-state="idle")
     assert html =~ "Lightning Strike"
     assert html =~ "Lightning Bolt"
+  end
+
+  test "hook payloads render bounded browser coaching states and clear malformed details",
+       %{conn: conn} do
+    synced_catalog_fixture()
+
+    {:ok, live_view, html} = live(conn, ~p"/catalog/mtg/cards")
+
+    assert html =~ ~s(data-recognition-coaching-state="idle")
+    assert html =~ "Stage a photo to get browser coaching"
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("clear-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "clear-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("#catalog-recognition-panel")
+    |> render_hook("recognition-capture-feedback", %{
+      "state" => "quality_risk",
+      "warnings" => ["glare", "glare", "unknown", "low_detail"],
+      "width" => "488",
+      "height" => 680,
+      "aspect_ratio" => "0.72",
+      "ignored" => "value"
+    })
+
+    quality_html = render(live_view)
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-panel[data-recognition-coaching-state='quality_risk']"
+           )
+
+    assert quality_html =~ "Retake recommended before recognition"
+
+    assert quality_html =~
+             "The staged preview may be too reflective, dim, or soft for a dependable match."
+
+    assert quality_html =~ "Preview check: 488 × 680 px · aspect 0.72"
+
+    assert occurrence_count(
+             quality_html,
+             "Retake in softer light so glare does not wash out the card face."
+           ) == 1
+
+    assert quality_html =~
+             "Move closer or steady the camera so the card text and frame stay sharp."
+
+    refute quality_html =~ "ignored"
+
+    live_view
+    |> element("#catalog-recognition-panel")
+    |> render_hook("recognition-capture-feedback", %{
+      state: "framing_risk",
+      warnings: ["tight_crop", "off_axis"],
+      width: 488,
+      height: 600
+    })
+
+    framing_html = render(live_view)
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-panel[data-recognition-coaching-state='framing_risk']"
+           )
+
+    assert framing_html =~ "Retake recommended to improve framing"
+
+    assert framing_html =~
+             "Recognition works best when the full card front fills the frame and stays square to the camera."
+
+    assert framing_html =~ "Pull back until the full card frame is visible."
+    assert framing_html =~ "Hold the camera square to the card front before you continue."
+    assert framing_html =~ "Preview check: 488 × 600 px · aspect 0.81"
+
+    live_view
+    |> element("#catalog-recognition-panel")
+    |> render_hook("recognition-capture-feedback", %{
+      state: "ready",
+      width: 488,
+      height: 680
+    })
+
+    ready_html = render(live_view)
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-panel[data-recognition-coaching-state='ready']"
+           )
+
+    assert ready_html =~ "This photo looks ready for recognition"
+
+    assert ready_html =~
+             "This staged photo looks usable for a recognition attempt. Continue when the preview matches the card you want."
+
+    assert ready_html =~ "Recognition still waits for your explicit submit."
+
+    live_view
+    |> element("#catalog-recognition-panel")
+    |> render_hook("recognition-capture-feedback", %{
+      state: "bogus",
+      warnings: ["tight_crop", "tight_crop"],
+      width: 0,
+      extra: "ignored"
+    })
+
+    unavailable_html = render(live_view)
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-panel[data-recognition-coaching-state='analysis_unavailable']"
+           )
+
+    assert unavailable_html =~ "Browser capture coaching is unavailable"
+
+    assert unavailable_html =~
+             "This browser could not inspect the staged preview. You can still continue, but a fresh straight-on photo may help if recognition misses."
+
+    refute unavailable_html =~ "Preview check:"
+    refute unavailable_html =~ "Pull back until the full card frame is visible."
   end
 
   test "single-card browse stages one recognition photo across query patches and removes it without changing results",
@@ -218,10 +342,20 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert render_upload(upload, "condition_assist_card.jpg") =~ "Recognition photo staged"
 
+    live_view
+    |> element("#catalog-recognition-panel")
+    |> render_hook("recognition-capture-feedback", %{
+      state: "ready",
+      width: 488,
+      height: 680
+    })
+
     staged_html = render(live_view)
     assert staged_html =~ "Recognition photo staged"
     assert staged_html =~ "Upload progress: 100%"
     assert staged_html =~ ~s(data-recognition-upload-state="staged")
+    assert staged_html =~ ~s(data-recognition-coaching-state="ready")
+    assert staged_html =~ "This photo looks ready for recognition"
     refute staged_html =~ "condition_assist_card.jpg"
     assert staged_html =~ "Lightning Strike"
 
@@ -234,6 +368,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
     patched_html = render(live_view)
     assert patched_html =~ "Recognition photo staged"
     assert patched_html =~ "Upload progress: 100%"
+    assert patched_html =~ ~s(data-recognition-coaching-state="ready")
     assert patched_html =~ "Lightning Bolt"
     refute patched_html =~ "condition_assist_card.jpg"
 
@@ -244,7 +379,10 @@ defmodule GrimoireWeb.CatalogLiveTest do
     removed_html = render(live_view)
     refute removed_html =~ "Recognition photo staged"
     refute removed_html =~ "Upload progress: 100%"
+    refute removed_html =~ "This photo looks ready for recognition"
+    refute removed_html =~ "Preview check:"
     assert removed_html =~ ~s(data-recognition-upload-state="empty")
+    assert removed_html =~ ~s(data-recognition-coaching-state="idle")
     assert removed_html =~ "Lightning Bolt"
   end
 
@@ -260,6 +398,17 @@ defmodule GrimoireWeb.CatalogLiveTest do
       ])
 
     assert render_upload(upload, "condition_assist_card.jpg") =~ "Recognition photo staged"
+
+    live_view
+    |> element("#catalog-recognition-panel")
+    |> render_hook("recognition-capture-feedback", %{
+      state: "quality_risk",
+      warnings: ["glare"],
+      width: 488,
+      height: 680
+    })
+
+    assert render(live_view) =~ "Retake recommended before recognition"
 
     live_view
     |> element("button[phx-click='set_acquisition_context']", "Pack add")
@@ -282,7 +431,9 @@ defmodule GrimoireWeb.CatalogLiveTest do
     single_card_html = render(live_view)
     assert single_card_html =~ ~s(data-recognition-panel-state="available")
     assert single_card_html =~ ~s(data-recognition-upload-state="empty")
+    assert single_card_html =~ ~s(data-recognition-coaching-state="idle")
     refute single_card_html =~ "Recognition photo staged"
+    refute single_card_html =~ "Retake recommended before recognition"
   end
 
   test "invalid recognition uploads stay inline and never become staged entries", %{conn: conn} do
@@ -406,6 +557,20 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert render_upload(upload, "glare-lightning-bolt.png") =~ "Recognition photo staged"
 
     live_view
+    |> element("#catalog-recognition-panel")
+    |> render_hook("recognition-capture-feedback", %{
+      state: "quality_risk",
+      warnings: ["glare"],
+      width: 488,
+      height: 680
+    })
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-panel[data-recognition-coaching-state='quality_risk']"
+           )
+
+    live_view
     |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
     |> render_click()
 
@@ -419,6 +584,8 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert html =~ "Use Search for Lightning Bolt if that looks like the right card."
     assert html =~ "Continue with manual add if you want to skip recognition entirely."
     assert html =~ ~s(data-recognition-upload-state=\"empty\")
+    assert html =~ ~s(data-recognition-coaching-state=\"idle\")
+    refute html =~ "Retake recommended before recognition"
 
     assert has_element?(
              live_view,
@@ -445,6 +612,88 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert_patch(live_view, ~p"/catalog/mtg/cards?#{%{q: "Lightning Bolt"}}")
     assert render(live_view) =~ "Lightning Bolt"
+  end
+
+  test "staging a new upload clears stale recognition feedback before another submit", %{
+    conn: conn
+  } do
+    synced_catalog_fixture()
+    put_recognition_adapter(DegradedQualityRecognitionRuntime)
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    first_upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("glare-lightning-bolt.png")
+      ])
+
+    assert render_upload(first_upload, "glare-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    feedback_html = render(live_view)
+    assert feedback_html =~ "Recognition needs a clearer photo"
+
+    render_change(live_view, "stage-recognition-upload", %{})
+
+    second_upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("clear-lightning-bolt.png")
+      ])
+
+    assert render_upload(second_upload, "clear-lightning-bolt.png") =~ "Recognition photo staged"
+
+    restaged_html = render(live_view)
+
+    assert restaged_html =~ ~s(data-recognition-upload-state="staged")
+    assert restaged_html =~ ~s(data-recognition-coaching-state="idle")
+    refute restaged_html =~ "Recognition needs a clearer photo"
+    refute has_element?(live_view, "#catalog-recognition-feedback")
+  end
+
+  test "switching to pack add after a failed recognition clears stale feedback when the panel returns",
+       %{conn: conn} do
+    synced_catalog_fixture()
+    put_recognition_adapter(DegradedQualityRecognitionRuntime)
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("glare-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "glare-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-feedback[data-recognition-feedback-state='no_match']"
+           )
+
+    live_view
+    |> element("button[phx-click='set_acquisition_context']", "Pack add")
+    |> render_click()
+
+    assert_patch(live_view, ~p"/catalog/mtg/cards?#{%{acquisition_context: "pack"}}")
+    refute has_element?(live_view, "#catalog-recognition-panel")
+
+    live_view
+    |> element("button[phx-click='set_acquisition_context']", "Single-card add")
+    |> render_click()
+
+    assert_patch(live_view, ~p"/catalog/mtg/cards?#{%{acquisition_context: "single_card"}}")
+
+    recovered_html = render(live_view)
+    assert recovered_html =~ ~s(data-recognition-coaching-state="idle")
+    assert recovered_html =~ ~s(data-recognition-upload-state="empty")
+    refute recovered_html =~ "Recognition needs a clearer photo"
+    refute has_element?(live_view, "#catalog-recognition-feedback")
   end
 
   test "ambiguous recognition explains how to search or retry", %{conn: conn} do
@@ -1114,6 +1363,12 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert print_html =~ "Variant"
     assert print_html =~ "data-related=\"true\""
     assert print_html =~ "data-selected=\"true\""
+  end
+
+  defp occurrence_count(text, needle) do
+    ~r/#{Regex.escape(needle)}/
+    |> Regex.scan(text)
+    |> length()
   end
 
   defp upload_fixture(filename, type) do

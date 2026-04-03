@@ -17,6 +17,17 @@ defmodule GrimoireWeb.CatalogLive.Index do
   @recognition_upload :recognition_image
   @recognition_accept ~w(.jpg .jpeg .png .gif .webp)
   @recognition_max_file_size 2_000_000
+  @recognition_capture_states ~w(ready quality_risk framing_risk analysis_unavailable)
+  @recognition_capture_warning_messages %{
+    "aspect_mismatch" => "Center the full card so the preview keeps a card-shaped outline.",
+    "dark_image" => "Use brighter, even light before you continue.",
+    "glare" => "Retake in softer light so glare does not wash out the card face.",
+    "highlight_clipping" =>
+      "Retake in softer light so bright hotspots do not obscure the card face.",
+    "low_detail" => "Move closer or steady the camera so the card text and frame stay sharp.",
+    "off_axis" => "Hold the camera square to the card front before you continue.",
+    "tight_crop" => "Pull back until the full card frame is visible."
+  }
 
   @empty_result %{
     entries: [],
@@ -129,7 +140,11 @@ defmodule GrimoireWeb.CatalogLive.Index do
             <section
               :if={recognition_surface_available?(@catalog_ready, @query_state)}
               id="catalog-recognition-panel"
+              phx-hook="RecognitionCaptureCoach"
               data-recognition-upload-state={recognition_upload_state(@uploads.recognition_image)}
+              data-recognition-coaching-state={
+                recognition_capture_coaching_state(@recognition_capture_coaching)
+              }
               class="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-4"
             >
               <div class="space-y-2">
@@ -221,6 +236,57 @@ defmodule GrimoireWeb.CatalogLive.Index do
                   {recognition_upload_error_to_string(err)}
                 </p>
               </.form>
+
+              <section
+                id="catalog-recognition-coaching"
+                class={[
+                  "mt-4 rounded-2xl border p-4",
+                  recognition_capture_coaching_classes(
+                    @uploads.recognition_image,
+                    @recognition_capture_coaching
+                  )
+                ]}
+              >
+                <div class="space-y-2">
+                  <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                    Browser capture coaching
+                  </p>
+                  <h3 class="text-base font-semibold text-base-content">
+                    {recognition_capture_coaching_title(
+                      @uploads.recognition_image,
+                      @recognition_capture_coaching
+                    )}
+                  </h3>
+                  <p class="text-sm leading-6 text-base-content/75">
+                    {recognition_capture_coaching_message(
+                      @uploads.recognition_image,
+                      @recognition_capture_coaching
+                    )}
+                  </p>
+
+                  <p
+                    :if={
+                      measurements =
+                        recognition_capture_measurements(@recognition_capture_coaching)
+                    }
+                    class="text-xs text-base-content/60"
+                  >
+                    {measurements}
+                  </p>
+
+                  <ul class="list-disc space-y-1 pl-5 text-xs text-base-content/60">
+                    <li :for={
+                      guidance <-
+                        recognition_capture_guidance(
+                          @uploads.recognition_image,
+                          @recognition_capture_coaching
+                        )
+                    }>
+                      {guidance}
+                    </li>
+                  </ul>
+                </div>
+              </section>
 
               <div class="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <button
@@ -807,6 +873,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
      |> assign(:type_filter_search, nil)
      |> assign(:filter_options, %{sets: [], rarities: [], types: [], colors: @color_options})
      |> assign(:query_state, default_query_state())
+     |> assign(:recognition_capture_coaching, nil)
      |> assign(:recognition_result, nil)
      |> assign(:recognition_error, nil)
      |> assign(:recognition_candidate_query, nil)
@@ -930,7 +997,19 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
   @impl true
   def handle_event("stage-recognition-upload", _params, socket) do
-    {:noreply, socket}
+    {:noreply, clear_recognition_assigns(socket)}
+  end
+
+  @impl true
+  def handle_event("recognition-capture-feedback", params, socket) do
+    {:noreply,
+     if recognition_capture_feedback_available?(socket) do
+       socket
+       |> clear_recognition_feedback_assigns()
+       |> assign_recognition_capture_coaching(normalize_recognition_capture_coaching(params))
+     else
+       clear_recognition_capture_coaching(socket)
+     end}
   end
 
   @impl true
@@ -1151,11 +1230,34 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
   defp maybe_reset_recognition_for_context_change(socket, _context), do: socket
 
+  defp recognition_capture_feedback_available?(socket) do
+    recognition_surface_available?(socket.assigns.catalog_ready, socket.assigns.query_state) and
+      recognition_valid_upload_staged?(socket.assigns.uploads[@recognition_upload])
+  end
+
   defp clear_recognition_assigns(socket) do
+    socket
+    |> clear_recognition_capture_coaching()
+    |> clear_recognition_feedback_assigns()
+  end
+
+  defp clear_recognition_feedback_assigns(socket) do
     socket
     |> assign(:recognition_result, nil)
     |> assign(:recognition_error, nil)
     |> assign(:recognition_candidate_query, nil)
+  end
+
+  defp clear_recognition_capture_coaching(socket) do
+    assign_recognition_capture_coaching(socket, nil)
+  end
+
+  defp assign_recognition_capture_coaching(socket, coaching) do
+    if socket.assigns.recognition_capture_coaching == coaching do
+      socket
+    else
+      assign(socket, :recognition_capture_coaching, coaching)
+    end
   end
 
   defp recognize_staged_card(socket) do
@@ -1180,6 +1282,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
       {:no_match, result} ->
         socket
         |> maybe_track_recognition_outcome({:no_match, result})
+        |> clear_recognition_assigns()
         |> assign(:recognition_result, result)
         |> assign(:recognition_error, nil)
         |> assign(:recognition_candidate_query, recognition_candidate_query(result))
@@ -1187,12 +1290,14 @@ defmodule GrimoireWeb.CatalogLive.Index do
       {:error, error} ->
         socket
         |> maybe_track_recognition_outcome({:error, error})
+        |> clear_recognition_assigns()
         |> assign(:recognition_result, nil)
         |> assign(:recognition_error, error)
         |> assign(:recognition_candidate_query, nil)
 
       nil ->
         socket
+        |> clear_recognition_assigns()
         |> assign(:recognition_result, nil)
         |> assign(:recognition_error, missing_recognition_upload_error())
         |> assign(:recognition_candidate_query, nil)
@@ -1438,6 +1543,223 @@ defmodule GrimoireWeb.CatalogLive.Index do
       true -> "empty"
     end
   end
+
+  defp recognition_capture_coaching_state(%{state: state}) when is_binary(state), do: state
+  defp recognition_capture_coaching_state(_coaching), do: "idle"
+
+  defp recognition_capture_coaching_classes(upload, coaching) do
+    cond do
+      recognition_capture_waiting?(upload, coaching) ->
+        "border-base-300 bg-base-100"
+
+      recognition_capture_coaching_state(coaching) == "ready" ->
+        "border-success/35 bg-success/10"
+
+      recognition_capture_coaching_state(coaching) in ["quality_risk", "framing_risk"] ->
+        "border-warning/35 bg-warning/10"
+
+      true ->
+        "border-base-300 bg-base-100"
+    end
+  end
+
+  defp recognition_capture_coaching_title(upload, coaching) do
+    cond do
+      not recognition_valid_upload_staged?(upload) ->
+        "Stage a photo to get browser coaching"
+
+      recognition_capture_waiting?(upload, coaching) ->
+        "Browser capture coaching is waiting on the staged preview"
+
+      recognition_capture_coaching_state(coaching) == "ready" ->
+        "This photo looks ready for recognition"
+
+      recognition_capture_coaching_state(coaching) == "quality_risk" ->
+        "Retake recommended before recognition"
+
+      recognition_capture_coaching_state(coaching) == "framing_risk" ->
+        "Retake recommended to improve framing"
+
+      true ->
+        "Browser capture coaching is unavailable"
+    end
+  end
+
+  defp recognition_capture_coaching_message(upload, coaching) do
+    cond do
+      not recognition_valid_upload_staged?(upload) ->
+        "Stage one card photo to get advisory browser coaching before you submit it."
+
+      recognition_capture_waiting?(upload, coaching) ->
+        "The browser will inspect the staged preview after the upload finishes. You can still continue without this hint."
+
+      recognition_capture_coaching_state(coaching) == "ready" ->
+        "This staged photo looks usable for a recognition attempt. Continue when the preview matches the card you want."
+
+      recognition_capture_coaching_state(coaching) == "quality_risk" ->
+        "The staged preview may be too reflective, dim, or soft for a dependable match."
+
+      recognition_capture_coaching_state(coaching) == "framing_risk" ->
+        "Recognition works best when the full card front fills the frame and stays square to the camera."
+
+      true ->
+        "This browser could not inspect the staged preview. You can still continue, but a fresh straight-on photo may help if recognition misses."
+    end
+  end
+
+  defp recognition_capture_measurements(%{
+         width: width,
+         height: height,
+         aspect_ratio: aspect_ratio
+       }) do
+    pieces =
+      []
+      |> maybe_prepend_dimensions(width, height)
+      |> maybe_append_aspect_ratio(aspect_ratio)
+
+    case pieces do
+      [] -> nil
+      _ -> "Preview check: #{Enum.join(pieces, " · ")}"
+    end
+  end
+
+  defp recognition_capture_measurements(_coaching), do: nil
+
+  defp recognition_capture_guidance(upload, coaching) do
+    cond do
+      not recognition_valid_upload_staged?(upload) ->
+        []
+
+      recognition_capture_waiting?(upload, coaching) ->
+        [
+          "Camera capture is still only a browser hint. Recognition stays explicit when you decide to continue."
+        ]
+
+      recognition_capture_coaching_state(coaching) == "ready" ->
+        ["Recognition still waits for your explicit submit."]
+
+      recognition_capture_coaching_state(coaching) in ["quality_risk", "framing_risk"] ->
+        recognition_capture_warning_guidance(coaching.warnings)
+
+      recognition_capture_coaching_state(coaching) == "analysis_unavailable" ->
+        ["Recognition remains available if you want to continue without browser coaching."]
+
+      true ->
+        []
+    end
+  end
+
+  defp recognition_capture_waiting?(upload, coaching) do
+    recognition_valid_upload_staged?(upload) and is_nil(coaching)
+  end
+
+  defp recognition_valid_upload_staged?(%{entries: entries}) do
+    Enum.any?(entries, & &1.valid?)
+  end
+
+  defp normalize_recognition_capture_coaching(params) when is_map(params) do
+    normalized_state =
+      params
+      |> Map.get("state", Map.get(params, :state))
+      |> normalize_recognition_capture_state()
+
+    if normalized_state == "analysis_unavailable" do
+      %{state: normalized_state, warnings: [], width: nil, height: nil, aspect_ratio: nil}
+    else
+      width = params |> Map.get("width", Map.get(params, :width)) |> normalize_positive_integer()
+
+      height =
+        params |> Map.get("height", Map.get(params, :height)) |> normalize_positive_integer()
+
+      aspect_ratio =
+        params
+        |> Map.get("aspect_ratio", Map.get(params, :aspect_ratio))
+        |> normalize_positive_number()
+        |> normalize_aspect_ratio(width, height)
+
+      %{
+        state: normalized_state,
+        warnings:
+          params
+          |> Map.get("warnings", Map.get(params, :warnings))
+          |> normalize_recognition_capture_warnings(),
+        width: width,
+        height: height,
+        aspect_ratio: aspect_ratio
+      }
+    end
+  end
+
+  defp normalize_recognition_capture_coaching(_params) do
+    %{state: "analysis_unavailable", warnings: [], width: nil, height: nil, aspect_ratio: nil}
+  end
+
+  defp normalize_recognition_capture_state(state) when is_binary(state) do
+    if state in @recognition_capture_states, do: state, else: "analysis_unavailable"
+  end
+
+  defp normalize_recognition_capture_state(_state), do: "analysis_unavailable"
+
+  defp normalize_recognition_capture_warnings(warnings) when is_list(warnings) do
+    warnings
+    |> Enum.map(&normalize_optional_value/1)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.filter(&Map.has_key?(@recognition_capture_warning_messages, &1))
+    |> Enum.uniq()
+    |> Enum.take(3)
+  end
+
+  defp normalize_recognition_capture_warnings(_warnings), do: []
+
+  defp normalize_positive_integer(value) when is_integer(value) and value > 0, do: value
+
+  defp normalize_positive_integer(value) when is_binary(value) do
+    case Integer.parse(value) do
+      {parsed, ""} when parsed > 0 -> parsed
+      _other -> nil
+    end
+  end
+
+  defp normalize_positive_integer(_value), do: nil
+
+  defp normalize_positive_number(value) when is_float(value) and value > 0.0, do: value
+  defp normalize_positive_number(value) when is_integer(value) and value > 0, do: value / 1
+
+  defp normalize_positive_number(value) when is_binary(value) do
+    case Float.parse(value) do
+      {parsed, ""} when parsed > 0.0 -> parsed
+      _other -> nil
+    end
+  end
+
+  defp normalize_positive_number(_value), do: nil
+
+  defp normalize_aspect_ratio(nil, width, height) when is_integer(width) and is_integer(height) do
+    width / height
+  end
+
+  defp normalize_aspect_ratio(aspect_ratio, _width, _height), do: aspect_ratio
+
+  defp recognition_capture_warning_guidance([]) do
+    ["Retake with even light, a steady hand, and the full card frame visible."]
+  end
+
+  defp recognition_capture_warning_guidance(warnings) do
+    Enum.map(warnings, &Map.fetch!(@recognition_capture_warning_messages, &1))
+  end
+
+  defp maybe_prepend_dimensions(pieces, width, height)
+       when is_integer(width) and is_integer(height) do
+    pieces ++ ["#{width} × #{height} px"]
+  end
+
+  defp maybe_prepend_dimensions(pieces, _width, _height), do: pieces
+
+  defp maybe_append_aspect_ratio(pieces, aspect_ratio) when is_number(aspect_ratio) do
+    pieces ++ ["aspect #{Float.round(aspect_ratio, 2)}"]
+  end
+
+  defp maybe_append_aspect_ratio(pieces, _aspect_ratio), do: pieces
 
   defp recognition_size_label, do: "2 MB"
 
