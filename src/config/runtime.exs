@@ -201,6 +201,30 @@ parse_positive_integer_env = fn env_name ->
   end
 end
 
+parse_runtime_dir = fn env_name, default_path ->
+  value = System.get_env(env_name) || default_path
+
+  case String.trim(value) do
+    "" ->
+      raise """
+      environment variable #{env_name} must not be blank.
+      Set it to an app-owned retention directory path.
+      """
+
+    root ->
+      expanded_root = Path.expand(root)
+
+      if expanded_root == "/" do
+        raise """
+        invalid #{env_name} value: #{inspect(value)}
+        Expected it to point at an app-owned retention directory, not the filesystem root.
+        """
+      else
+        expanded_root
+      end
+  end
+end
+
 recognition_runtime_overrides =
   []
   |> then(fn overrides ->
@@ -237,6 +261,14 @@ recognition_runtime_overrides =
 if recognition_runtime_overrides != [] do
   config :grimoire, Grimoire.Recognition, recognition_runtime_overrides
 end
+
+recognition_retention_root =
+  parse_runtime_dir.(
+    "GRIMOIRE_RECOGNITION_RETENTION_DIR",
+    Path.join([System.user_home!(), ".local", "share", "grimoire", "recognition-retention"])
+  )
+
+config :grimoire, Grimoire.Recognition.Retention, retention_root: recognition_retention_root
 
 # The optional interop provider is a local external IdP used for development
 # and CI smoke coverage. It is treated the same as any other third-party

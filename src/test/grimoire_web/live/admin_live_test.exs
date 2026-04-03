@@ -12,6 +12,27 @@ defmodule GrimoireWeb.AdminLiveTest.FailingRecognitionInstrumentation do
   def operator_recognition_summary(_opts \\ []), do: {:error, :forced_failure}
 end
 
+defmodule GrimoireWeb.AdminLiveTest.FailingRetentionLoader do
+  alias Grimoire.Recognition.Retention
+
+  def fetch_admin_summary(_opts \\ []), do: {:error, :forced_failure}
+  def update_policy(attrs), do: Retention.update_policy(attrs)
+end
+
+defmodule GrimoireWeb.AdminLiveTest.RejectingRetentionUpdate do
+  alias Ecto.Changeset
+  alias Grimoire.Recognition.Retention
+
+  def fetch_admin_summary(opts \\ []), do: Retention.fetch_admin_summary(opts)
+
+  def update_policy(attrs) do
+    {:error,
+     attrs
+     |> Retention.change_policy()
+     |> Changeset.add_error(:mode, "could not be updated right now")}
+  end
+end
+
 defmodule GrimoireWeb.AdminLiveTest do
   use GrimoireWeb.ConnCase, async: false
   use Oban.Testing, repo: Grimoire.Repo
@@ -29,9 +50,40 @@ defmodule GrimoireWeb.AdminLiveTest do
   alias Grimoire.Instrumentation
   alias Grimoire.Operations
   alias Grimoire.Operations.Workers.{CatalogRefreshWorker, PricingRefreshWorker}
-  alias Grimoire.Recognition.{Error, Result}
+  alias Grimoire.Recognition.{Error, Result, RetainedArtifact, Retention, RetentionPolicy}
   alias Grimoire.Repo
   alias Oban.Job
+
+  setup do
+    retention_root = temp_retention_root()
+    previous_retention_config = Application.get_env(:grimoire, Retention, [])
+    previous_admin_live_config = Application.get_env(:grimoire, GrimoireWeb.AdminLive.Index, [])
+
+    Application.put_env(
+      :grimoire,
+      Retention,
+      previous_retention_config
+      |> Keyword.put(:retention_root, retention_root)
+      |> Keyword.put(:retention_window_seconds, 24 * 60 * 60)
+    )
+
+    Application.put_env(
+      :grimoire,
+      GrimoireWeb.AdminLive.Index,
+      Keyword.put(previous_admin_live_config, :retention_module, Retention)
+    )
+
+    Repo.delete_all(RetainedArtifact)
+    Repo.delete_all(RetentionPolicy)
+
+    on_exit(fn ->
+      Application.put_env(:grimoire, Retention, previous_retention_config)
+      Application.put_env(:grimoire, GrimoireWeb.AdminLive.Index, previous_admin_live_config)
+      File.rm_rf(retention_root)
+    end)
+
+    %{retention_root: retention_root}
+  end
 
   test "admin users see the Admin navigation entry and can open the operator console", %{
     conn: conn
@@ -62,11 +114,32 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~ "Queue snapshot refresh"
     assert admin_html =~ "Queue local snapshot import"
     assert admin_html =~ "Queue seed refresh"
+    assert has_element?(admin_live, "#admin-card-data-smart-signals", "Recent bounded evidence")
+    assert has_element?(admin_live, "#admin-card-data-smart-signals-empty-state")
+    assert admin_html =~ "Daily cadence: @daily"
+
+    assert admin_html =~
+             "No smart-signal evaluations have been recorded yet. The daily worker and weekly snapshot cadence remain the current safety net."
+
     assert admin_html =~ "Capabilities and tiers"
     assert admin_html =~ "Load product access"
 
     assert admin_html =~
              "Load a user to inspect their current tier, capabilities, and internal admin state."
+
+    assert has_element?(
+             admin_live,
+             "#admin-section-recognition-retention",
+             "Ephemeral default with a bounded 24-hour exception"
+           )
+
+    assert admin_html =~ "Ephemeral default"
+
+    assert admin_html =~
+             "No persisted retention override exists yet. Recognition stays ephemeral by default, so new submissions leave no retained image bytes or metadata rows behind."
+
+    assert admin_html =~
+             "Ephemeral default is active. No retained recognition artifacts are currently inspectable because new submissions are not being kept."
 
     assert admin_html =~ "Operator visibility"
     assert has_element?(admin_live, "#admin-usage-card-product-events", "Collection interactions")
@@ -158,6 +231,24 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert has_element?(admin_live, "#product-access-empty-state")
   end
 
+  test "product access updates fail closed when the target user is missing", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    missing_target_html =
+      render_submit(admin_live, "product_access_update", %{
+        "product_access" => %{
+          "product_tier" => "premium",
+          "is_admin" => "true"
+        }
+      })
+
+    assert missing_target_html =~ "Load a user before saving product access changes."
+    assert has_element?(admin_live, "#product-access-empty-state")
+  end
+
   test "product access updates reject invalid tiers and last-admin demotions", %{conn: conn} do
     admin_user = user_fixture(%{is_admin: true})
     target_user = user_fixture()
@@ -203,6 +294,169 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert last_admin_html =~ "Product access could not be updated."
     assert last_admin_html =~ "must leave at least one internal admin in the system"
     assert Accounts.get_user!(admin_user.id).is_admin
+  end
+
+  test "admins can enable the 24-hour retention exception from /admin", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    update_html =
+      admin_live
+      |> form("#recognition-retention-policy-form",
+        recognition_retention_policy: %{mode: "retain_for_24_hours"}
+      )
+      |> render_submit()
+
+    assert update_html =~ "Recognition retention now keeps submitted uploads for up to 24 hours."
+    assert update_html =~ "24-hour exception active"
+
+    assert update_html =~
+             "The persisted 24-hour exception is active. Submitted uploads are copied before recognition runs, listed below as metadata-only rows, and purged asynchronously after expiry."
+
+    assert update_html =~
+             "The 24-hour exception is active, but no recognition uploads have been retained yet. Submitted attempts will appear here as metadata-only rows when they occur."
+
+    assert Repo.aggregate(RetentionPolicy, :count, :id) == 1
+    assert Retention.effective_policy().mode == "retain_for_24_hours"
+  end
+
+  test "unknown recognition retention modes are rejected inline and keep the current policy visible",
+       %{
+         conn: conn
+       } do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    invalid_html =
+      render_submit(admin_live, "update_recognition_retention_policy", %{
+        "recognition_retention_policy" => %{"mode" => "forever"}
+      })
+
+    assert invalid_html =~ "Recognition retention policy could not be updated."
+    assert invalid_html =~ "is invalid"
+    assert invalid_html =~ "Ephemeral default"
+    assert Repo.aggregate(RetentionPolicy, :count, :id) == 0
+    assert Retention.effective_policy().mode == "ephemeral_only"
+  end
+
+  test "retained artifacts stay metadata-only and show retained, expired, and purged statuses", %{
+    conn: conn
+  } do
+    admin_user = user_fixture(%{is_admin: true})
+    uploader = user_fixture()
+    conn = log_in_user(conn, admin_user)
+
+    active_artifact =
+      retained_artifact_fixture!(uploader,
+        filename: "capture-active.jpg",
+        content_type: "image/jpeg"
+      )
+
+    assert {:ok, _updated_active_artifact} =
+             Retention.record_artifact_outcome(active_artifact, {
+               :no_match,
+               %Result{
+                 status: :no_match,
+                 oracle_card_id: Ecto.UUID.generate(),
+                 name: "Lightning Bolt",
+                 confidence: 0.62,
+                 failure_reason: "ambiguous_match",
+                 message: "Recognition found multiple close matches.",
+                 raw: %{}
+               }
+             })
+
+    expired_retained_at = DateTime.add(DateTime.utc_now(:second), -120, :second)
+    expired_expires_at = DateTime.add(expired_retained_at, 60, :second)
+
+    expired_artifact =
+      retained_artifact_fixture!(uploader,
+        filename: "capture-expired.png",
+        content_type: "image/png"
+      )
+      |> Ecto.Changeset.change(retained_at: expired_retained_at, expires_at: expired_expires_at)
+      |> Repo.update!()
+
+    purged_artifact =
+      retained_artifact_fixture!(uploader,
+        filename: "capture-purged.webp",
+        content_type: "image/webp"
+      )
+
+    assert {:ok, retained_path} = Retention.artifact_path(purged_artifact)
+    File.rm!(retained_path)
+    assert {:ok, purged_artifact} = Retention.purge_artifact(purged_artifact)
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-retained-artifact-#{active_artifact.id}")
+    assert has_element?(admin_live, "#admin-retained-artifact-#{expired_artifact.id}")
+    assert has_element?(admin_live, "#admin-retained-artifact-#{purged_artifact.id}")
+    assert admin_html =~ uploader.email
+    assert admin_html =~ "capture-active.jpg"
+    assert admin_html =~ "capture-expired.png"
+    assert admin_html =~ "capture-purged.webp"
+    assert admin_html =~ "image/jpeg"
+    assert admin_html =~ "image/png"
+    assert admin_html =~ "image/webp"
+    assert admin_html =~ "ambiguous_match"
+    assert admin_html =~ "Retained"
+    assert admin_html =~ "Expired"
+    assert admin_html =~ "Purged"
+    assert admin_html =~ "Not recorded yet."
+    assert admin_html =~ "Purged without a recorded failure."
+    refute admin_html =~ active_artifact.storage_key
+    refute admin_html =~ expired_artifact.storage_key
+    refute admin_html =~ purged_artifact.storage_key
+    refute admin_html =~ retained_path
+  end
+
+  test "retention save rejection keeps the current policy visible and shows errors", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    assert {:ok, _policy} = Retention.update_policy(%{mode: "retain_for_24_hours"})
+    put_admin_live_retention(GrimoireWeb.AdminLiveTest.RejectingRetentionUpdate)
+
+    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
+
+    log =
+      capture_log(fn ->
+        rejected_html =
+          admin_live
+          |> form("#recognition-retention-policy-form",
+            recognition_retention_policy: %{mode: "ephemeral_only"}
+          )
+          |> render_submit()
+
+        assert rejected_html =~ "Recognition retention policy could not be updated."
+        assert rejected_html =~ "could not be updated right now"
+        assert rejected_html =~ "24-hour exception active"
+      end)
+
+    assert log =~ "admin recognition retention update actor_id=#{admin_user.id} outcome=failed"
+    assert Retention.effective_policy().mode == "retain_for_24_hours"
+  end
+
+  test "retention section degrades honestly when the loader fails closed", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+    put_admin_live_retention(GrimoireWeb.AdminLiveTest.FailingRetentionLoader)
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-recognition-retention-degraded-state")
+
+    assert admin_html =~
+             "Recognition retention status could not be loaded. This section fails closed to the ephemeral default until the retention seam recovers. Retry the page and inspect the server logs before trusting or changing this policy."
+
+    assert admin_html =~ "Degraded"
+    assert admin_html =~ "Capabilities and tiers"
+    assert admin_html =~ "Operator visibility"
   end
 
   test "admins can enqueue a snapshot refresh from /admin and duplicate attempts reuse the queued job",
@@ -386,6 +640,189 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~ "The broader MTG catalog is inside the weekly snapshot window."
     assert admin_html =~ "Snapshot refresh"
     assert admin_html =~ "Completed"
+  end
+
+  test "admins see recent smart-signal evaluations with linked snapshot job evidence", %{
+    conn: conn
+  } do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    queue_now = ~U[2026-04-10 10:00:00Z]
+    reuse_now = ~U[2026-04-10 10:05:00Z]
+    skip_now = ~U[2026-04-10 10:10:00Z]
+    failed_now = ~U[2026-04-10 10:15:00Z]
+
+    assert {:ok, queued_evaluation} =
+             Operations.run_mtg_catalog_refresh_signals(
+               now: queue_now,
+               signal_evaluator: fn _opts ->
+                 catalog_signal_evaluation_attrs(
+                   "queue",
+                   queue_now,
+                   signal_keys: ["bulk_metadata_updated"],
+                   reason_summary:
+                     "Scryfall default_cards metadata changed since the latest successful snapshot import.",
+                   observed_bulk_size: 2_048
+                 )
+               end
+             )
+
+    assert {:ok, reused_evaluation} =
+             Operations.run_mtg_catalog_refresh_signals(
+               now: reuse_now,
+               signal_evaluator: fn _opts ->
+                 catalog_signal_evaluation_attrs(
+                   "queue",
+                   reuse_now,
+                   signal_keys: ["released_standard_family_delta"],
+                   reason_summary:
+                     "Released Standard-family /sets changed since the latest successful snapshot import.",
+                   observed_set_codes: ["TDM"]
+                 )
+               end
+             )
+
+    assert {:ok, _skipped_evaluation} =
+             Operations.run_mtg_catalog_refresh_signals(
+               now: skip_now,
+               signal_evaluator: fn _opts ->
+                 catalog_signal_evaluation_attrs(
+                   "skip",
+                   skip_now,
+                   signal_keys: [],
+                   reason_summary: "No queue-worthy Scryfall signal changes were detected."
+                 )
+               end
+             )
+
+    assert {:ok, _failed_evaluation} =
+             Operations.run_mtg_catalog_refresh_signals(
+               now: failed_now,
+               signal_evaluator: fn _opts ->
+                 catalog_signal_evaluation_attrs(
+                   "failed",
+                   failed_now,
+                   signal_keys: [],
+                   reason_summary: "Smart-signal evaluation raised unexpectedly."
+                 )
+               end
+             )
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-card-data-smart-signals", "Recent bounded evidence")
+    refute has_element?(admin_live, "#admin-card-data-smart-signals-degraded-state")
+    assert has_element?(admin_live, "#admin-card-data-smart-signal-#{queued_evaluation.id}")
+    assert has_element?(admin_live, "#admin-card-data-smart-signal-#{reused_evaluation.id}")
+    assert admin_html =~ "default_cards metadata"
+    assert admin_html =~ "released Standard-family /sets"
+    assert admin_html =~ "No queue-worthy signals"
+    assert admin_html =~ "Queued plain snapshot work as Snapshot refresh job"
+    assert admin_html =~ "Reused existing snapshot work with Snapshot refresh job"
+    assert admin_html =~ "Skipped queueing new snapshot work."
+    assert admin_html =~ "Failed closed and did not queue snapshot work."
+    assert admin_html =~ ~p"/admin/jobs/#{queued_evaluation.snapshot_job_id}"
+    assert queued_evaluation.snapshot_job_id == reused_evaluation.snapshot_job_id
+  end
+
+  test "smart-signal subsection degrades honestly when the loader raises", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+    put_admin_live_catalog_signal_loader(fn _opts -> raise "forced smart-signal failure" end)
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-card-data-smart-signals-degraded-state")
+
+    assert admin_html =~
+             "Smart-signal evidence could not be loaded. Do not trust this subsection until the seam recovers. Snapshot controls and refresh-job history remain usable."
+
+    assert admin_html =~ "Queue snapshot refresh"
+    assert admin_html =~ "No persisted catalog refresh jobs have been recorded yet."
+    refute has_element?(admin_live, "#admin-card-data-smart-signals-empty-state")
+  end
+
+  test "smart-signal subsection degrades honestly when the loader times out", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+    put_admin_live_catalog_signal_timeout(5)
+
+    put_admin_live_catalog_signal_loader(fn _opts ->
+      Process.sleep(25)
+      []
+    end)
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-card-data-smart-signals-degraded-state")
+
+    assert admin_html =~
+             "Smart-signal evidence could not be loaded. Do not trust this subsection until the seam recovers. Snapshot controls and refresh-job history remain usable."
+
+    assert admin_html =~ "Queue local snapshot import"
+    refute has_element?(admin_live, "#admin-card-data-smart-signals-empty-state")
+  end
+
+  test "malformed smart-signal summaries fail closed without rendering invalid job links", %{
+    conn: conn
+  } do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+
+    put_admin_live_catalog_signal_loader(fn _opts ->
+      [
+        %{
+          id: "malformed-row",
+          decision: "bogus",
+          reason_summary: %{download_uri: "/tmp/private-default-cards.json"},
+          signal_keys: ["bulk_metadata_updated", 123],
+          observed_bulk_size: -1,
+          observed_set_codes: ["/tmp/private-sets.json"],
+          snapshot_job_id: "bogus",
+          evaluated_at: "not-a-datetime"
+        },
+        %{
+          id: "queue-without-job",
+          decision: "queue",
+          reason_summary:
+            "Scryfall default_cards metadata changed since the latest successful snapshot import.",
+          signal_keys: ["bulk_metadata_updated"],
+          observed_bulk_updated_at: ~U[2026-04-10 11:00:00Z],
+          observed_bulk_size: 2_048,
+          snapshot_job_id: nil,
+          evaluated_at: ~U[2026-04-10 11:00:00Z]
+        },
+        %{
+          id: "reuse-without-job",
+          decision: "reuse",
+          reason_summary:
+            "Released Standard-family /sets changed since the latest successful snapshot import.",
+          signal_keys: ["released_standard_family_delta"],
+          observed_sets_updated_at: ~U[2026-04-10 11:05:00Z],
+          observed_set_codes: ["tdm"],
+          snapshot_job_id: "-1",
+          evaluated_at: ~U[2026-04-10 11:05:00Z]
+        }
+      ]
+    end)
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-card-data-smart-signal-malformed-row")
+
+    assert has_element?(
+             admin_live,
+             "#admin-card-data-smart-signal-decision-malformed-row",
+             "Unavailable"
+           )
+
+    assert admin_html =~ "Stored smart-signal evidence was malformed for this row."
+    assert admin_html =~ "Queued plain snapshot work, but linked job evidence is unavailable."
+    assert admin_html =~ "Reused existing snapshot work, but linked job evidence is unavailable."
+    refute admin_html =~ "/tmp/private-default-cards.json"
+    refute admin_html =~ "/tmp/private-sets.json"
+    refute admin_html =~ "/admin/jobs/"
   end
 
   test "admins see cross-domain refresh health cards with latest success, failures, and queue state",
@@ -1021,6 +1458,88 @@ defmodule GrimoireWeb.AdminLiveTest do
   defp clear_snapshots_for_user(scope) do
     from(snapshot in Snapshot, where: snapshot.user_id == ^scope.user.id)
     |> Repo.delete_all()
+  end
+
+  defp put_admin_live_retention(module) do
+    admin_live_config = Application.get_env(:grimoire, GrimoireWeb.AdminLive.Index, [])
+
+    Application.put_env(
+      :grimoire,
+      GrimoireWeb.AdminLive.Index,
+      Keyword.put(admin_live_config, :retention_module, module)
+    )
+  end
+
+  defp put_admin_live_catalog_signal_loader(loader) when is_function(loader, 1) do
+    put_admin_live_config(:catalog_signal_loader, loader)
+  end
+
+  defp put_admin_live_catalog_signal_timeout(timeout_ms) when is_integer(timeout_ms) do
+    put_admin_live_config(:catalog_signal_load_timeout_ms, timeout_ms)
+  end
+
+  defp put_admin_live_config(key, value) do
+    admin_live_config = Application.get_env(:grimoire, GrimoireWeb.AdminLive.Index, [])
+
+    Application.put_env(
+      :grimoire,
+      GrimoireWeb.AdminLive.Index,
+      Keyword.put(admin_live_config, key, value)
+    )
+  end
+
+  defp catalog_signal_evaluation_attrs(decision, now, overrides) do
+    defaults = %{
+      decision: decision,
+      signal_keys: [],
+      reason_summary: "No queue-worthy Scryfall signal changes were detected.",
+      error_summary: nil,
+      observed_bulk_updated_at: now,
+      observed_bulk_size: 2_048,
+      observed_sets_updated_at: now,
+      observed_set_codes: [],
+      evaluated_at: now,
+      snapshot_job_id: nil
+    }
+
+    Enum.into(overrides, defaults)
+  end
+
+  defp retained_artifact_fixture!(uploader, attrs) do
+    attrs = if is_list(attrs), do: Enum.into(attrs, %{}), else: attrs
+
+    assert {:ok, _policy} = Retention.update_policy(%{mode: "retain_for_24_hours"})
+
+    filename = Map.get(attrs, :filename, "capture.jpg")
+    content_type = Map.get(attrs, :content_type, "image/jpeg")
+
+    assert {:ok, %RetainedArtifact{} = artifact} =
+             Retention.retain_upload(%{
+               uploader_id: uploader.id,
+               source_path: temp_image_path(filename),
+               filename: filename,
+               content_type: content_type
+             })
+
+    artifact
+  end
+
+  defp temp_image_path(filename) do
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "grimoire-admin-live-#{System.unique_integer([:positive])}-#{filename}"
+      )
+
+    File.write!(path, <<137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4, 5, 6, 7, 8>>)
+    path
+  end
+
+  defp temp_retention_root do
+    Path.join(
+      System.tmp_dir!(),
+      "grimoire-admin-live-retention-root-#{System.unique_integer([:positive])}"
+    )
   end
 
   defp transition_job!(job, attrs) do

@@ -50,6 +50,7 @@ pricing_refresh_cron = "@daily"
 pricing_refresh_stale_after_seconds = 24 * 60 * 60
 catalog_snapshot_refresh_cron = "@weekly"
 catalog_snapshot_refresh_stale_after_seconds = 7 * 24 * 60 * 60
+catalog_signal_cron = "@daily"
 
 config :grimoire, :pricing_refresh,
   cron: pricing_refresh_cron,
@@ -58,6 +59,8 @@ config :grimoire, :pricing_refresh,
 config :grimoire, :catalog_snapshot_refresh,
   cron: catalog_snapshot_refresh_cron,
   stale_after_seconds: catalog_snapshot_refresh_stale_after_seconds
+
+config :grimoire, :catalog_signal, cron: catalog_signal_cron
 
 config :grimoire, Grimoire.Recognition,
   adapter: Grimoire.Recognition.Runtime.SystemAdapter,
@@ -68,6 +71,10 @@ config :grimoire, Grimoire.Recognition,
   confidence_threshold: 0.92,
   runner_up_margin: 0.05
 
+config :grimoire, Grimoire.Recognition.Retention,
+  retention_window_seconds: 24 * 60 * 60,
+  list_limit: 25
+
 config :boruta, Boruta.Oauth,
   repo: Grimoire.Repo,
   issuer: "http://localhost:4000",
@@ -75,13 +82,14 @@ config :boruta, Boruta.Oauth,
 
 config :grimoire, Oban,
   repo: Grimoire.Repo,
-  queues: [catalog_refresh: 1, pricing_refresh: 2],
+  queues: [catalog_refresh: 1, catalog_signal: 1, pricing_refresh: 2, recognition_retention: 1],
   plugins: [
     {Oban.Plugins.Pruner, max_age: 7 * 24 * 60 * 60},
     {Oban.Plugins.Cron,
      crontab: [
        {catalog_snapshot_refresh_cron, Grimoire.Operations.Workers.CatalogRefreshWorker,
         args: %{source_kind: "snapshot"}},
+       {catalog_signal_cron, Grimoire.Operations.Workers.CatalogSignalWorker},
        {pricing_refresh_cron, Grimoire.Operations.Workers.PricingRefreshWorker}
      ]}
   ]
@@ -130,7 +138,7 @@ config :tailwind,
 # Configure Elixir's Logger
 config :logger, :default_formatter,
   format: "$time $metadata[$level] $message\n",
-  metadata: [:request_id, :job_id, :attempt, :source_kind]
+  metadata: [:request_id, :job_id, :attempt, :artifact_id, :source_kind]
 
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason

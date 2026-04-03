@@ -1,6 +1,15 @@
+const { execFileSync } = require("node:child_process");
+const path = require("node:path");
 const { expect } = require("@playwright/test");
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:4000";
+const repoRoot = path.resolve(__dirname, "..");
+const recognitionFixtureCatalogFiles = {
+  cards: path.join(repoRoot, "src/test/support/fixtures/files/default_cards_fixture.json"),
+  sets: path.join(repoRoot, "src/test/support/fixtures/files/sets_fixture.json"),
+};
+
+let recognitionFixtureCatalogPrepared = false;
 
 async function waitForLiveView(page) {
   await expect

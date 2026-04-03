@@ -12,9 +12,13 @@ defmodule GrimoireWeb.AdminLive.Index do
   alias Grimoire.Accounts.Scope
   alias Grimoire.{Analytics, Catalog, Instrumentation, Localization, Operations}
   alias Grimoire.Operations.JobSummary
+  alias Grimoire.Recognition.Retention
 
   @recent_job_limit 8
+  @recent_signal_evaluation_limit 8
+  @recent_retained_artifact_limit 8
   @refresh_health_failure_limit 2
+  @catalog_signal_load_timeout_ms 250
   @usage_summary_window_days 7
   @usage_recent_activity_limit 8
   @snapshot_import_form_defaults %{"from_file" => "", "sets_from_file" => ""}
@@ -138,6 +142,64 @@ defmodule GrimoireWeb.AdminLive.Index do
          socket
          |> clear_product_access_subject()
          |> put_flash(:error, "Load a user before saving product access changes.")}
+    end
+  end
+
+  def handle_event(
+        "validate_recognition_retention_policy",
+        %{"recognition_retention_policy" => params},
+        socket
+      ) do
+    {:noreply,
+     socket
+     |> assign_recognition_retention_form(
+       recognition_retention_policy_changeset(params, :validate)
+     )}
+  end
+
+  def handle_event(
+        "update_recognition_retention_policy",
+        %{"recognition_retention_policy" => params},
+        socket
+      ) do
+    retention_params = normalize_recognition_retention_params(params)
+    actor_id = current_scope_user_id(socket) || "anonymous"
+
+    case load_current_admin(socket) do
+      {:ok, %Accounts.User{} = _admin_user} ->
+        case update_recognition_retention_policy(retention_params) do
+          {:ok, policy} ->
+            log_recognition_retention_policy_update(:info, actor_id, :success, policy.mode)
+
+            {:noreply,
+             socket
+             |> put_flash(
+               :info,
+               recognition_retention_policy_updated_copy(policy.mode)
+             )
+             |> assign_console_state()}
+
+          {:error, %Changeset{} = changeset} ->
+            attempted_mode = Changeset.get_field(changeset, :mode) || retention_params["mode"]
+
+            log_recognition_retention_policy_update(:warning, actor_id, :failed, attempted_mode)
+
+            {:noreply,
+             socket
+             |> assign_recognition_retention_form(Map.put(changeset, :action, :validate))
+             |> put_flash(
+               :error,
+               "Recognition retention policy could not be updated. Fix the highlighted field and try again."
+             )}
+        end
+
+      {:error, reason} ->
+        log_recognition_retention_policy_denied(actor_id, reason)
+
+        {:noreply,
+         socket
+         |> put_flash(:error, recognition_retention_policy_denied_copy(reason))
+         |> redirect(to: recognition_retention_policy_denied_path(reason))}
     end
   end
 
@@ -520,6 +582,115 @@ defmodule GrimoireWeb.AdminLive.Index do
                 </section>
               </div>
 
+              <section
+                id="admin-card-data-smart-signals"
+                class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm"
+              >
+                <div class="space-y-1">
+                  <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                    Smart signals
+                  </p>
+                  <h3 class="text-lg font-semibold text-base-content">Recent bounded evidence</h3>
+                </div>
+                <p class="mt-2 text-sm leading-6 text-base-content/70">
+                  Renders persisted daily smart-signal evaluations only. `/admin` never evaluates Scryfall signals on mount, and the weekly snapshot plus daily pricing cadences remain the safety net.
+                </p>
+
+                <div
+                  :if={@catalog_signal_degraded?}
+                  id="admin-card-data-smart-signals-degraded-state"
+                  class="mt-4 rounded-2xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
+                >
+                  Smart-signal evidence could not be loaded. Do not trust this subsection until the seam recovers. Snapshot controls and refresh-job history remain usable.
+                </div>
+
+                <div :if={!@catalog_signal_degraded?} class="mt-4 space-y-4">
+                  <div class="rounded-2xl bg-base-200/60 p-4">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="badge badge-secondary badge-outline">
+                        Daily cadence: {Operations.mtg_catalog_signal_cron()}
+                      </span>
+                      <span class="text-xs font-medium uppercase tracking-[0.18em] text-base-content/55">
+                        Existing snapshot path only
+                      </span>
+                    </div>
+                    <p class="mt-3 text-sm leading-6 text-base-content/72">
+                      Conservative Scryfall-first evaluations can queue, reuse, skip, or fail closed against the existing snapshot-refresh seam, and this console only renders the newest persisted evidence rows.
+                    </p>
+                  </div>
+
+                  <div
+                    :if={@recent_catalog_signal_evaluations == []}
+                    id="admin-card-data-smart-signals-empty-state"
+                    class="rounded-2xl bg-base-200/70 p-4 text-sm leading-6 text-base-content/72"
+                  >
+                    No smart-signal evaluations have been recorded yet. The daily worker and weekly snapshot cadence remain the current safety net.
+                  </div>
+
+                  <ul :if={@recent_catalog_signal_evaluations != []} class="space-y-3">
+                    <li
+                      :for={evaluation <- @recent_catalog_signal_evaluations}
+                      id={"admin-card-data-smart-signal-#{evaluation.id}"}
+                      class="rounded-2xl bg-base-200/50 p-4"
+                    >
+                      <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                        <div class="space-y-2">
+                          <div class="flex flex-wrap items-center gap-2">
+                            <span
+                              id={"admin-card-data-smart-signal-decision-#{evaluation.id}"}
+                              class={catalog_signal_decision_badge_classes(evaluation.decision)}
+                            >
+                              {catalog_signal_decision_label(evaluation.decision)}
+                            </span>
+                            <span class="text-xs font-medium uppercase tracking-[0.18em] text-base-content/55">
+                              {catalog_signal_signal_keys_copy(evaluation)}
+                            </span>
+                          </div>
+                          <p class="text-sm leading-6 text-base-content/78">
+                            {evaluation.reason_summary}
+                          </p>
+                        </div>
+                        <p class="text-xs text-base-content/60">
+                          {catalog_signal_evaluated_at_copy(evaluation, @locale)}
+                        </p>
+                      </div>
+
+                      <dl class="mt-4 grid gap-3 lg:grid-cols-2">
+                        <div class="rounded-2xl bg-base-100/80 p-3">
+                          <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                            Observed default_cards
+                          </dt>
+                          <dd class="mt-2 text-sm leading-6 text-base-content/78">
+                            {catalog_signal_observed_bulk_copy(evaluation, @locale)}
+                          </dd>
+                        </div>
+                        <div class="rounded-2xl bg-base-100/80 p-3">
+                          <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                            Observed released sets
+                          </dt>
+                          <dd class="mt-2 text-sm leading-6 text-base-content/78">
+                            {catalog_signal_observed_sets_copy(evaluation, @locale)}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <div class="mt-4 flex flex-wrap items-center gap-3">
+                        <p class="text-sm leading-6 text-base-content/72">
+                          {catalog_signal_linked_job_copy(evaluation, @locale)}
+                        </p>
+                        <.link
+                          :if={catalog_signal_linked_job_id(evaluation)}
+                          navigate={~p"/admin/jobs/#{catalog_signal_linked_job_id(evaluation)}"}
+                          class="btn btn-sm btn-outline"
+                        >
+                          Inspect linked job
+                        </.link>
+                      </div>
+                    </li>
+                  </ul>
+                </div>
+              </section>
+
               <div
                 :if={@recent_jobs == []}
                 class="rounded-2xl bg-base-200/70 p-4 text-sm text-base-content/72"
@@ -725,6 +896,192 @@ defmodule GrimoireWeb.AdminLive.Index do
                       Save product access
                     </.button>
                   </.form>
+                </div>
+              </section>
+            </div>
+          </article>
+
+          <article
+            id="admin-section-recognition-retention"
+            class="rounded-3xl border border-accent/20 bg-base-100 p-6 shadow-sm xl:col-span-2"
+          >
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-accent/80">
+                  Recognition retention
+                </p>
+                <h2 class="text-xl font-semibold text-base-content">
+                  Ephemeral default with a bounded 24-hour exception
+                </h2>
+              </div>
+
+              <span
+                id="admin-recognition-retention-policy-badge"
+                class={
+                  recognition_retention_policy_badge_classes(
+                    @recognition_retention_policy,
+                    @recognition_retention_degraded?
+                  )
+                }
+              >
+                {recognition_retention_policy_badge_label(
+                  @recognition_retention_policy,
+                  @recognition_retention_degraded?
+                )}
+              </span>
+            </div>
+
+            <p class="mt-3 text-sm leading-6 text-base-content/72">
+              {recognition_retention_intro_copy(
+                @recognition_retention_policy,
+                @recognition_retention_degraded?
+              )}
+            </p>
+
+            <div
+              :if={@recognition_retention_degraded?}
+              id="admin-recognition-retention-degraded-state"
+              class="mt-4 rounded-2xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
+            >
+              Recognition retention status could not be loaded. This section fails closed to the ephemeral default until the retention seam recovers. Retry the page and inspect the server logs before trusting or changing this policy.
+            </div>
+
+            <div :if={!@recognition_retention_degraded?} class="mt-4 space-y-4">
+              <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
+                  <div class="space-y-2">
+                    <h3 class="text-sm font-semibold text-base-content">Operator policy</h3>
+                    <p class="text-sm leading-6 text-base-content/70">
+                      {recognition_retention_policy_copy(@recognition_retention_policy)}
+                    </p>
+                    <p class="text-xs leading-5 text-base-content/60">
+                      /admin exposes metadata-only inspectability. Operators can review uploader, file metadata, outcome summaries, and purge status here, but the console never previews or downloads retained image bytes.
+                    </p>
+                  </div>
+
+                  <.form
+                    id="recognition-retention-policy-form"
+                    for={@recognition_retention_form}
+                    phx-change="validate_recognition_retention_policy"
+                    phx-submit="update_recognition_retention_policy"
+                    class="space-y-3"
+                  >
+                    <.input
+                      field={@recognition_retention_form[:mode]}
+                      id="recognition-retention-policy-mode"
+                      type="select"
+                      label="Retention mode"
+                      options={recognition_retention_policy_options()}
+                    />
+                    <p class="text-xs leading-5 text-base-content/65">
+                      Keep recognition ephemeral by default unless operators need a temporary 24-hour exception for investigation.
+                    </p>
+                    <.button id="recognition-retention-policy-save" phx-disable-with="Saving...">
+                      Save retention policy
+                    </.button>
+                  </.form>
+                </div>
+              </section>
+
+              <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                <div class="space-y-1">
+                  <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                    Recent retained artifacts
+                  </p>
+                  <h3 class="text-lg font-semibold text-base-content">
+                    Metadata-only inspectability
+                  </h3>
+                </div>
+                <p class="mt-2 text-sm leading-6 text-base-content/70">
+                  Rows stay recent and bounded so /admin remains an operator console, not a retained-artifact browser.
+                </p>
+
+                <div
+                  :if={@recent_retained_artifacts == []}
+                  id="admin-retained-artifacts-empty-state"
+                  class="mt-4 rounded-2xl bg-base-200/70 p-4 text-sm leading-6 text-base-content/72"
+                >
+                  {recognition_retained_artifacts_empty_copy(@recognition_retention_policy)}
+                </div>
+
+                <div :if={@recent_retained_artifacts != []} class="mt-4 overflow-x-auto">
+                  <table class="table table-zebra">
+                    <thead>
+                      <tr>
+                        <th>Uploader</th>
+                        <th>File</th>
+                        <th>Status</th>
+                        <th>Lifecycle</th>
+                        <th>Outcome</th>
+                        <th>Purge status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr
+                        :for={artifact <- @recent_retained_artifacts}
+                        id={"admin-retained-artifact-#{artifact.id}"}
+                      >
+                        <td>
+                          <div class="font-medium text-base-content">
+                            {recognition_retained_artifact_uploader_copy(artifact)}
+                          </div>
+                        </td>
+                        <td>
+                          <div class="font-medium text-base-content">
+                            {recognition_retained_artifact_filename_copy(artifact)}
+                          </div>
+                          <div class="text-xs text-base-content/60">
+                            {recognition_retained_artifact_file_copy(artifact)}
+                          </div>
+                        </td>
+                        <td>
+                          <span
+                            id={"admin-retained-artifact-status-#{artifact.id}"}
+                            class={recognition_retained_artifact_status_badge_classes(artifact)}
+                          >
+                            {recognition_retained_artifact_status_label(artifact)}
+                          </span>
+                        </td>
+                        <td>
+                          <dl class="space-y-1 text-xs leading-5 text-base-content/70">
+                            <div>
+                              <dt class="font-medium text-base-content/80">Retained</dt>
+                              <dd>
+                                {recognition_retained_artifact_timestamp_copy(
+                                  artifact.retained_at,
+                                  @locale
+                                )}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt class="font-medium text-base-content/80">Expires</dt>
+                              <dd>
+                                {recognition_retained_artifact_timestamp_copy(
+                                  artifact.expires_at,
+                                  @locale
+                                )}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt class="font-medium text-base-content/80">Purged</dt>
+                              <dd>
+                                {recognition_retained_artifact_timestamp_copy(
+                                  artifact.purged_at,
+                                  @locale
+                                )}
+                              </dd>
+                            </div>
+                          </dl>
+                        </td>
+                        <td class="text-sm leading-6 text-base-content/72">
+                          {recognition_retained_artifact_outcome_copy(artifact)}
+                        </td>
+                        <td class="text-sm leading-6 text-base-content/72">
+                          {recognition_retained_artifact_purge_copy(artifact)}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
               </section>
             </div>
@@ -966,6 +1323,7 @@ defmodule GrimoireWeb.AdminLive.Index do
     |> assign_refresh_health_state(load_refresh_health_state())
     |> assign_card_data_state(load_card_data_state())
     |> assign_pricing_state(load_pricing_state())
+    |> assign_recognition_retention_state(load_recognition_retention_state())
     |> assign_usage_state(load_usage_state())
   end
 
@@ -987,6 +1345,8 @@ defmodule GrimoireWeb.AdminLive.Index do
     |> assign(:recent_jobs, [])
     |> assign(:catalog_snapshot_freshness, default_catalog_snapshot_freshness())
     |> assign(:latest_snapshot_attempt, nil)
+    |> assign(:catalog_signal_degraded?, true)
+    |> assign(:recent_catalog_signal_evaluations, [])
   end
 
   defp assign_card_data_state(socket, card_data_state) do
@@ -995,6 +1355,11 @@ defmodule GrimoireWeb.AdminLive.Index do
     |> assign(:recent_jobs, card_data_state.recent_jobs)
     |> assign(:catalog_snapshot_freshness, card_data_state.catalog_snapshot_freshness)
     |> assign(:latest_snapshot_attempt, card_data_state.latest_snapshot_attempt)
+    |> assign(:catalog_signal_degraded?, card_data_state.catalog_signal_state.degraded?)
+    |> assign(
+      :recent_catalog_signal_evaluations,
+      card_data_state.catalog_signal_state.recent_evaluations
+    )
   end
 
   defp assign_pricing_state(socket, :error) do
@@ -1013,6 +1378,17 @@ defmodule GrimoireWeb.AdminLive.Index do
     |> assign(:pricing_freshness, pricing_state.pricing_freshness)
     |> assign(:latest_pricing_attempt, pricing_state.latest_pricing_attempt)
     |> assign(:recent_pricing_jobs, pricing_state.recent_pricing_jobs)
+  end
+
+  defp assign_recognition_retention_state(socket, retention_state) do
+    socket
+    |> assign(:recognition_retention_policy, retention_state.policy_summary)
+    |> assign(:recognition_retention_degraded?, retention_state.degraded?)
+    |> assign(
+      :recognition_retention_form,
+      to_form(retention_state.policy_changeset, as: :recognition_retention_policy)
+    )
+    |> assign(:recent_retained_artifacts, retention_state.recent_artifacts)
   end
 
   defp assign_usage_state(socket, usage_state) do
@@ -1215,10 +1591,266 @@ defmodule GrimoireWeb.AdminLive.Index do
     %{
       recent_jobs: recent_jobs,
       catalog_snapshot_freshness: Operations.mtg_catalog_snapshot_freshness(),
-      latest_snapshot_attempt: Enum.find(recent_jobs, &(&1.source_kind == "snapshot"))
+      latest_snapshot_attempt: Enum.find(recent_jobs, &(&1.source_kind == "snapshot")),
+      catalog_signal_state: load_catalog_signal_state()
     }
   rescue
     _error -> :error
+  end
+
+  defp load_catalog_signal_state do
+    case safe_list_catalog_signal_evaluation_summaries() do
+      {:ok, summaries} ->
+        %{
+          recent_evaluations: Enum.map(summaries, &normalize_catalog_signal_summary/1),
+          degraded?: false
+        }
+
+      {:error, reason} ->
+        log_catalog_signal_load_failure(reason)
+        default_catalog_signal_state(:error)
+    end
+  end
+
+  defp safe_list_catalog_signal_evaluation_summaries do
+    loader = catalog_signal_loader()
+
+    if is_function(loader, 1) do
+      task =
+        Task.async(fn ->
+          try do
+            {:ok, loader.(limit: @recent_signal_evaluation_limit)}
+          rescue
+            error -> {:error, {:raised, Exception.message(error)}}
+          catch
+            kind, reason -> {:error, {:crashed, kind, reason}}
+          end
+        end)
+
+      case Task.yield(task, catalog_signal_load_timeout_ms()) || Task.shutdown(task, :brutal_kill) do
+        {:ok, {:ok, summaries}} when is_list(summaries) -> {:ok, summaries}
+        {:ok, {:ok, other}} -> {:error, {:unexpected_return, other}}
+        {:ok, {:error, reason}} -> {:error, reason}
+        {:exit, reason} -> {:error, {:task_exit, reason}}
+        nil -> {:error, :timeout}
+      end
+    else
+      {:error, :invalid_loader}
+    end
+  end
+
+  defp default_catalog_signal_state(status) do
+    %{
+      recent_evaluations: [],
+      degraded?: status == :error
+    }
+  end
+
+  defp normalize_catalog_signal_summary(summary) when is_map(summary) do
+    linked_snapshot_job_id = normalize_catalog_signal_linked_job_id(summary)
+
+    linked_snapshot_job =
+      normalize_catalog_signal_linked_job(summary_field(summary, :snapshot_job))
+
+    linked_snapshot_job =
+      if linked_snapshot_job && linked_snapshot_job_id &&
+           linked_snapshot_job.id == linked_snapshot_job_id do
+        linked_snapshot_job
+      else
+        nil
+      end
+
+    %{
+      id: normalize_catalog_signal_summary_id(summary_field(summary, :id)),
+      decision: normalize_catalog_signal_decision(summary_field(summary, :decision)),
+      reason_summary:
+        normalize_catalog_signal_reason(
+          summary_field(summary, :reason_summary),
+          normalize_catalog_signal_decision(summary_field(summary, :decision))
+        ),
+      signal_keys: normalize_catalog_signal_keys(summary_field(summary, :signal_keys)),
+      observed_bulk_updated_at:
+        normalize_catalog_signal_datetime(summary_field(summary, :observed_bulk_updated_at)),
+      observed_bulk_size:
+        normalize_catalog_signal_non_negative_integer(summary_field(summary, :observed_bulk_size)),
+      observed_sets_updated_at:
+        normalize_catalog_signal_datetime(summary_field(summary, :observed_sets_updated_at)),
+      observed_set_codes:
+        normalize_catalog_signal_set_codes(summary_field(summary, :observed_set_codes)),
+      evaluated_at: normalize_catalog_signal_datetime(summary_field(summary, :evaluated_at)),
+      linked_snapshot_job_id: linked_snapshot_job_id,
+      linked_snapshot_job_label: linked_snapshot_job && linked_snapshot_job.operation_label,
+      linked_snapshot_job_state_label: linked_snapshot_job && linked_snapshot_job.state_label,
+      linked_snapshot_job_activity_at: linked_snapshot_job && linked_snapshot_job.activity_at
+    }
+  end
+
+  defp normalize_catalog_signal_summary(_summary) do
+    %{
+      id: unavailable_catalog_signal_id(),
+      decision: :unavailable,
+      reason_summary: "Stored smart-signal evidence was malformed for this row.",
+      signal_keys: [],
+      observed_bulk_updated_at: nil,
+      observed_bulk_size: nil,
+      observed_sets_updated_at: nil,
+      observed_set_codes: [],
+      evaluated_at: nil,
+      linked_snapshot_job_id: nil,
+      linked_snapshot_job_label: nil,
+      linked_snapshot_job_state_label: nil,
+      linked_snapshot_job_activity_at: nil
+    }
+  end
+
+  defp summary_field(summary, field) when is_atom(field) do
+    cond do
+      Map.has_key?(summary, field) -> Map.get(summary, field)
+      Map.has_key?(summary, Atom.to_string(field)) -> Map.get(summary, Atom.to_string(field))
+      true -> nil
+    end
+  end
+
+  defp normalize_catalog_signal_summary_id(value) when is_integer(value) and value > 0,
+    do: Integer.to_string(value)
+
+  defp normalize_catalog_signal_summary_id(value) when is_binary(value) do
+    value
+    |> String.trim()
+    |> case do
+      "" -> unavailable_catalog_signal_id()
+      trimmed -> Regex.replace(~r/[^a-zA-Z0-9_-]+/, trimmed, "-")
+    end
+  end
+
+  defp normalize_catalog_signal_summary_id(_value), do: unavailable_catalog_signal_id()
+
+  defp unavailable_catalog_signal_id do
+    "catalog-signal-unavailable-#{System.unique_integer([:positive])}"
+  end
+
+  defp normalize_catalog_signal_decision("queue"), do: :queue
+  defp normalize_catalog_signal_decision("reuse"), do: :reuse
+  defp normalize_catalog_signal_decision("skip"), do: :skip
+  defp normalize_catalog_signal_decision("failed"), do: :failed
+  defp normalize_catalog_signal_decision(:queue), do: :queue
+  defp normalize_catalog_signal_decision(:reuse), do: :reuse
+  defp normalize_catalog_signal_decision(:skip), do: :skip
+  defp normalize_catalog_signal_decision(:failed), do: :failed
+  defp normalize_catalog_signal_decision(_value), do: :unavailable
+
+  defp normalize_catalog_signal_reason(value, _decision) when is_binary(value) do
+    case String.trim(value) do
+      "" -> "Operator-safe reason text was unavailable for this evaluation."
+      reason_summary -> truncate_copy(reason_summary, 280)
+    end
+  end
+
+  defp normalize_catalog_signal_reason(_value, :unavailable),
+    do: "Stored smart-signal evidence was malformed for this row."
+
+  defp normalize_catalog_signal_reason(_value, _decision),
+    do: "Operator-safe reason text was unavailable for this evaluation."
+
+  defp normalize_catalog_signal_keys(values) when is_list(values) do
+    values
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.uniq()
+    |> Enum.take(4)
+  end
+
+  defp normalize_catalog_signal_keys(_values), do: []
+
+  defp normalize_catalog_signal_set_codes(values) when is_list(values) do
+    values
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.map(&String.upcase/1)
+    |> Enum.uniq()
+    |> Enum.take(5)
+  end
+
+  defp normalize_catalog_signal_set_codes(_values), do: []
+
+  defp normalize_catalog_signal_datetime(%DateTime{} = value), do: value
+  defp normalize_catalog_signal_datetime(_value), do: nil
+
+  defp normalize_catalog_signal_non_negative_integer(value)
+       when is_integer(value) and value >= 0,
+       do: value
+
+  defp normalize_catalog_signal_non_negative_integer(_value), do: nil
+
+  defp normalize_catalog_signal_linked_job_id(summary) when is_map(summary) do
+    linked_job_id =
+      summary_field(summary, :snapshot_job_id) ||
+        summary
+        |> summary_field(:snapshot_job)
+        |> normalize_catalog_signal_linked_job()
+        |> then(fn
+          %{id: id} -> id
+          _other -> nil
+        end)
+
+    normalize_catalog_signal_positive_integer(linked_job_id)
+  end
+
+  defp normalize_catalog_signal_linked_job_id(_summary), do: nil
+
+  defp normalize_catalog_signal_linked_job(%JobSummary{} = snapshot_job) do
+    %{
+      id: snapshot_job.id,
+      operation_label:
+        normalize_catalog_signal_text(snapshot_job.operation_label, "Snapshot refresh"),
+      state_label: normalize_catalog_signal_text(snapshot_job.state_label, nil),
+      activity_at: JobSummary.activity_at(snapshot_job)
+    }
+  end
+
+  defp normalize_catalog_signal_linked_job(snapshot_job) when is_map(snapshot_job) do
+    %{
+      id: normalize_catalog_signal_positive_integer(summary_field(snapshot_job, :id)),
+      operation_label:
+        normalize_catalog_signal_text(
+          summary_field(snapshot_job, :operation_label),
+          "Snapshot refresh"
+        ),
+      state_label: normalize_catalog_signal_text(summary_field(snapshot_job, :state_label), nil),
+      activity_at:
+        snapshot_job
+        |> summary_field(:activity_at)
+        |> normalize_catalog_signal_datetime()
+    }
+  end
+
+  defp normalize_catalog_signal_linked_job(_snapshot_job), do: nil
+
+  defp normalize_catalog_signal_positive_integer(value) when is_integer(value) and value > 0,
+    do: value
+
+  defp normalize_catalog_signal_positive_integer(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {normalized_value, ""} when normalized_value > 0 -> normalized_value
+      _other -> nil
+    end
+  end
+
+  defp normalize_catalog_signal_positive_integer(_value), do: nil
+
+  defp normalize_catalog_signal_text(value, default) when is_binary(value) do
+    case String.trim(value) do
+      "" -> default
+      trimmed -> truncate_copy(trimmed, 80)
+    end
+  end
+
+  defp normalize_catalog_signal_text(_value, default), do: default
+
+  defp log_catalog_signal_load_failure(reason) do
+    Logger.warning("admin catalog signal load failed reason=#{inspect(reason)}")
   end
 
   defp load_pricing_state do
@@ -1231,6 +1863,143 @@ defmodule GrimoireWeb.AdminLive.Index do
   rescue
     _error -> :error
   end
+
+  defp load_recognition_retention_state do
+    case safe_fetch_recognition_retention_summary() do
+      {:ok, %{policy_summary: policy_summary, recent_artifacts: recent_artifacts}} ->
+        %{
+          policy_summary: policy_summary,
+          policy_changeset:
+            recognition_retention_policy_changeset(%{"mode" => policy_summary.mode}),
+          recent_artifacts: recent_artifacts,
+          degraded?: false
+        }
+
+      {:error, reason} ->
+        log_recognition_retention_load_failure(reason)
+        default_recognition_retention_state(:error)
+    end
+  end
+
+  defp safe_fetch_recognition_retention_summary do
+    case retention_module().fetch_admin_summary(limit: @recent_retained_artifact_limit) do
+      {:ok, %{policy_summary: policy_summary, recent_artifacts: recent_artifacts}}
+      when is_list(recent_artifacts) ->
+        {:ok,
+         %{
+           policy_summary: Retention.normalize_policy_summary(policy_summary),
+           recent_artifacts: recent_artifacts
+         }}
+
+      {:error, reason} ->
+        {:error, reason}
+
+      other ->
+        {:error, {:unexpected_return, other}}
+    end
+  rescue
+    error ->
+      {:error, {:raised, Exception.message(error)}}
+  catch
+    kind, reason ->
+      {:error, {:crashed, kind, reason}}
+  end
+
+  defp default_recognition_retention_state(status) do
+    degraded? = status == :error
+    policy_summary = Map.put(Retention.normalize_policy_summary(nil), :degraded?, degraded?)
+
+    %{
+      policy_summary: policy_summary,
+      policy_changeset: recognition_retention_policy_changeset(%{"mode" => policy_summary.mode}),
+      recent_artifacts: [],
+      degraded?: degraded?
+    }
+  end
+
+  defp recognition_retention_policy_changeset(attrs) do
+    recognition_retention_policy_changeset(attrs, nil)
+  end
+
+  defp recognition_retention_policy_changeset(attrs, action) do
+    changeset = Retention.change_policy(attrs)
+
+    if action do
+      Map.put(changeset, :action, action)
+    else
+      changeset
+    end
+  end
+
+  defp assign_recognition_retention_form(socket, %Changeset{} = changeset) do
+    assign(
+      socket,
+      :recognition_retention_form,
+      to_form(changeset, as: :recognition_retention_policy)
+    )
+  end
+
+  defp normalize_recognition_retention_params(params) do
+    %{"mode" => normalize_text_input(params["mode"])}
+  end
+
+  defp update_recognition_retention_policy(params) do
+    case retention_module().update_policy(params) do
+      {:ok, policy} -> {:ok, policy}
+      {:error, %Changeset{} = changeset} -> {:error, changeset}
+      _other -> {:error, recognition_retention_policy_save_error_changeset(params)}
+    end
+  rescue
+    _error ->
+      {:error, recognition_retention_policy_save_error_changeset(params)}
+  catch
+    _kind, _reason ->
+      {:error, recognition_retention_policy_save_error_changeset(params)}
+  end
+
+  defp recognition_retention_policy_save_error_changeset(params) do
+    params
+    |> recognition_retention_policy_changeset(:validate)
+    |> Changeset.add_error(:mode, "could not be updated right now")
+  end
+
+  defp log_recognition_retention_load_failure(reason) do
+    Logger.warning("admin recognition retention load failed reason=#{inspect(reason)}")
+  end
+
+  defp log_recognition_retention_policy_update(level, actor_id, outcome, mode) do
+    Logger.log(
+      level,
+      "admin recognition retention update actor_id=#{actor_id} outcome=#{outcome} mode=#{mode || "unknown"}"
+    )
+  end
+
+  defp log_recognition_retention_policy_denied(actor_id, reason) do
+    Logger.warning(
+      "admin recognition retention update actor_id=#{actor_id} outcome=denied reason=#{reason}"
+    )
+  end
+
+  defp recognition_retention_policy_denied_copy(:unauthenticated),
+    do: "You must log in to access this page."
+
+  defp recognition_retention_policy_denied_copy(:forbidden),
+    do: "You must be an internal admin to manage recognition retention."
+
+  defp recognition_retention_policy_denied_copy(_reason),
+    do: "You must be an internal admin to manage recognition retention."
+
+  defp recognition_retention_policy_denied_path(:unauthenticated), do: ~p"/users/log-in"
+  defp recognition_retention_policy_denied_path(_reason), do: ~p"/cards"
+
+  defp recognition_retention_policy_updated_copy(:retain_for_24_hours),
+    do: "Recognition retention now keeps submitted uploads for up to 24 hours."
+
+  defp recognition_retention_policy_updated_copy("retain_for_24_hours"),
+    do: "Recognition retention now keeps submitted uploads for up to 24 hours."
+
+  defp recognition_retention_policy_updated_copy(_mode),
+    do: "Recognition retention now stays ephemeral by default."
 
   defp load_usage_state do
     product_events =
@@ -1625,6 +2394,132 @@ defmodule GrimoireWeb.AdminLive.Index do
   defp admin_state_badge_classes(true), do: "badge badge-secondary badge-outline"
   defp admin_state_badge_classes(false), do: "badge badge-ghost"
 
+  defp recognition_retention_policy_options do
+    [
+      {"Ephemeral only (default)", "ephemeral_only"},
+      {"Retain submitted uploads for 24 hours", "retain_for_24_hours"}
+    ]
+  end
+
+  defp recognition_retention_policy_badge_classes(_policy_summary, true),
+    do: "badge badge-warning badge-outline"
+
+  defp recognition_retention_policy_badge_classes(%{mode: "retain_for_24_hours"}, false),
+    do: "badge badge-secondary badge-outline"
+
+  defp recognition_retention_policy_badge_classes(_policy_summary, false),
+    do: "badge badge-ghost"
+
+  defp recognition_retention_policy_badge_label(_policy_summary, true), do: "Degraded"
+
+  defp recognition_retention_policy_badge_label(%{mode: "retain_for_24_hours"}, false),
+    do: "24-hour exception active"
+
+  defp recognition_retention_policy_badge_label(_policy_summary, false), do: "Ephemeral default"
+
+  defp recognition_retention_intro_copy(_policy_summary, true) do
+    "Recognition retention failed closed to the ephemeral default for this page load. Retry before trusting policy state or retained-artifact status below."
+  end
+
+  defp recognition_retention_intro_copy(%{mode: "retain_for_24_hours"}, false) do
+    "Recognition stays local until an operator submits the upload. After submit, the active 24-hour exception copies bytes into the app-owned retention root, exposes only bounded metadata here, and purges bytes asynchronously after expiry."
+  end
+
+  defp recognition_retention_intro_copy(_policy_summary, false) do
+    "Recognition is ephemeral by default. New submissions are not retained unless an internal admin explicitly enables the bounded 24-hour exception, and this console never serves retained image bytes."
+  end
+
+  defp recognition_retention_policy_copy(%{mode: "retain_for_24_hours"}) do
+    "The persisted 24-hour exception is active. Submitted uploads are copied before recognition runs, listed below as metadata-only rows, and purged asynchronously after expiry."
+  end
+
+  defp recognition_retention_policy_copy(%{configured?: false}) do
+    "No persisted retention override exists yet. Recognition stays ephemeral by default, so new submissions leave no retained image bytes or metadata rows behind."
+  end
+
+  defp recognition_retention_policy_copy(_policy_summary) do
+    "The persisted policy is ephemeral only. New submissions are not retained, and any rows shown below are historical metadata from an earlier temporary exception."
+  end
+
+  defp recognition_retained_artifacts_empty_copy(%{mode: "retain_for_24_hours"}) do
+    "The 24-hour exception is active, but no recognition uploads have been retained yet. Submitted attempts will appear here as metadata-only rows when they occur."
+  end
+
+  defp recognition_retained_artifacts_empty_copy(_policy_summary) do
+    "Ephemeral default is active. No retained recognition artifacts are currently inspectable because new submissions are not being kept."
+  end
+
+  defp recognition_retained_artifact_uploader_copy(%{uploader_email: uploader_email})
+       when is_binary(uploader_email),
+       do: uploader_email
+
+  defp recognition_retained_artifact_uploader_copy(_artifact), do: "Uploader unavailable"
+
+  defp recognition_retained_artifact_filename_copy(%{filename: filename})
+       when is_binary(filename),
+       do: filename
+
+  defp recognition_retained_artifact_filename_copy(_artifact), do: "Filename unavailable"
+
+  defp recognition_retained_artifact_file_copy(artifact) do
+    [
+      artifact[:content_type] || "Content type unavailable",
+      recognition_retained_artifact_byte_size_copy(artifact[:byte_size])
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join(" • ")
+  end
+
+  defp recognition_retained_artifact_byte_size_copy(byte_size)
+       when is_integer(byte_size) and byte_size == 1,
+       do: "1 byte"
+
+  defp recognition_retained_artifact_byte_size_copy(byte_size)
+       when is_integer(byte_size) and byte_size > 1,
+       do: "#{byte_size} bytes"
+
+  defp recognition_retained_artifact_byte_size_copy(_byte_size), do: "Size unavailable"
+
+  defp recognition_retained_artifact_status_badge_classes(%{status: :retained}),
+    do: "badge badge-info badge-outline"
+
+  defp recognition_retained_artifact_status_badge_classes(%{status: :expired}),
+    do: "badge badge-warning badge-outline"
+
+  defp recognition_retained_artifact_status_badge_classes(%{status: :purged}),
+    do: "badge badge-success badge-outline"
+
+  defp recognition_retained_artifact_status_badge_classes(%{status: :purge_failed}),
+    do: "badge badge-error badge-outline"
+
+  defp recognition_retained_artifact_status_badge_classes(_artifact), do: "badge badge-ghost"
+
+  defp recognition_retained_artifact_status_label(%{status: :retained}), do: "Retained"
+  defp recognition_retained_artifact_status_label(%{status: :expired}), do: "Expired"
+  defp recognition_retained_artifact_status_label(%{status: :purged}), do: "Purged"
+  defp recognition_retained_artifact_status_label(%{status: :purge_failed}), do: "Purge failed"
+  defp recognition_retained_artifact_status_label(_artifact), do: "Unknown"
+
+  defp recognition_retained_artifact_timestamp_copy(nil, _locale), do: "Not recorded"
+
+  defp recognition_retained_artifact_timestamp_copy(%DateTime{} = timestamp, locale),
+    do: format_datetime(timestamp, locale)
+
+  defp recognition_retained_artifact_outcome_copy(%{outcome_summary: outcome_summary})
+       when is_binary(outcome_summary),
+       do: outcome_summary
+
+  defp recognition_retained_artifact_outcome_copy(_artifact), do: "Not recorded yet."
+
+  defp recognition_retained_artifact_purge_copy(%{purge_error_summary: purge_error_summary})
+       when is_binary(purge_error_summary),
+       do: purge_error_summary
+
+  defp recognition_retained_artifact_purge_copy(%{purged_at: %DateTime{}}),
+    do: "Purged without a recorded failure."
+
+  defp recognition_retained_artifact_purge_copy(_artifact), do: "No purge failure recorded."
+
   defp usage_degraded_copy([]) do
     "Usage telemetry is degraded right now. Retry the page or inspect the server logs before trusting usage counts."
   end
@@ -2000,6 +2895,11 @@ defmodule GrimoireWeb.AdminLive.Index do
   defp usage_word(1, singular), do: singular
   defp usage_word(_count, singular), do: singular <> "s"
 
+  defp retention_module do
+    Application.get_env(:grimoire, __MODULE__, [])
+    |> Keyword.get(:retention_module, Retention)
+  end
+
   defp instrumentation_module do
     Application.get_env(:grimoire, __MODULE__, [])
     |> Keyword.get(:instrumentation_module, Instrumentation)
@@ -2008,6 +2908,19 @@ defmodule GrimoireWeb.AdminLive.Index do
   defp analytics_module do
     Application.get_env(:grimoire, __MODULE__, [])
     |> Keyword.get(:analytics_module, Analytics)
+  end
+
+  defp catalog_signal_loader do
+    Application.get_env(:grimoire, __MODULE__, [])
+    |> Keyword.get(
+      :catalog_signal_loader,
+      &Operations.list_recent_catalog_signal_evaluation_summaries/1
+    )
+  end
+
+  defp catalog_signal_load_timeout_ms do
+    Application.get_env(:grimoire, __MODULE__, [])
+    |> Keyword.get(:catalog_signal_load_timeout_ms, @catalog_signal_load_timeout_ms)
   end
 
   defp refresh_health_freshness_label(:fresh), do: "Fresh"
@@ -2121,6 +3034,145 @@ defmodule GrimoireWeb.AdminLive.Index do
       source_updated_at: nil
     }
   end
+
+  defp catalog_signal_decision_badge_classes(:queue), do: "badge badge-info badge-outline"
+
+  defp catalog_signal_decision_badge_classes(:reuse), do: "badge badge-secondary badge-outline"
+
+  defp catalog_signal_decision_badge_classes(:skip), do: "badge badge-ghost"
+
+  defp catalog_signal_decision_badge_classes(:failed), do: "badge badge-error badge-outline"
+
+  defp catalog_signal_decision_badge_classes(:unavailable),
+    do: "badge badge-warning badge-outline"
+
+  defp catalog_signal_decision_badge_classes(_decision), do: "badge badge-ghost"
+
+  defp catalog_signal_decision_label(:queue), do: "Queued"
+  defp catalog_signal_decision_label(:reuse), do: "Reused"
+  defp catalog_signal_decision_label(:skip), do: "Skipped"
+  defp catalog_signal_decision_label(:failed), do: "Failed"
+  defp catalog_signal_decision_label(:unavailable), do: "Unavailable"
+  defp catalog_signal_decision_label(_decision), do: "Unknown"
+
+  defp catalog_signal_signal_keys_copy(%{decision: :unavailable}), do: "Signal keys unavailable"
+
+  defp catalog_signal_signal_keys_copy(%{signal_keys: []}), do: "No queue-worthy signals"
+
+  defp catalog_signal_signal_keys_copy(%{signal_keys: signal_keys}) do
+    Enum.map_join(signal_keys, " • ", &catalog_signal_signal_key_label/1)
+  end
+
+  defp catalog_signal_signal_key_label("bulk_metadata_updated"), do: "default_cards metadata"
+
+  defp catalog_signal_signal_key_label("released_standard_family_delta"),
+    do: "released Standard-family /sets"
+
+  defp catalog_signal_signal_key_label(signal_key) when is_binary(signal_key),
+    do: humanize_reason(signal_key)
+
+  defp catalog_signal_signal_key_label(_signal_key), do: "signal"
+
+  defp catalog_signal_evaluated_at_copy(%{evaluated_at: %DateTime{} = evaluated_at}, locale),
+    do: "Evaluated #{format_datetime(evaluated_at, locale)}"
+
+  defp catalog_signal_evaluated_at_copy(_evaluation, _locale), do: "Evaluation time unavailable"
+
+  defp catalog_signal_observed_bulk_copy(evaluation, locale) do
+    [
+      evaluation.observed_bulk_updated_at &&
+        "Updated #{format_datetime(evaluation.observed_bulk_updated_at, locale)}",
+      evaluation.observed_bulk_size &&
+        catalog_signal_byte_size_copy(evaluation.observed_bulk_size)
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> case do
+      [] -> "No bulk metadata was recorded."
+      segments -> Enum.join(segments, " • ")
+    end
+  end
+
+  defp catalog_signal_observed_sets_copy(%{observed_set_codes: set_codes} = evaluation, locale) do
+    [
+      set_codes != [] && "Delta #{Enum.join(set_codes, ", ")}",
+      evaluation.observed_sets_updated_at &&
+        "Checked #{format_datetime(evaluation.observed_sets_updated_at, locale)}"
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> case do
+      [] ->
+        "No released Standard-family delta was recorded."
+
+      [_single_segment] = segments when set_codes == [] ->
+        Enum.join(segments, " • ") <> " • No released Standard-family delta recorded."
+
+      segments ->
+        Enum.join(segments, " • ")
+    end
+  end
+
+  defp catalog_signal_linked_job_copy(%{decision: :queue} = evaluation, locale) do
+    case catalog_signal_linked_job_id(evaluation) do
+      nil ->
+        "Queued plain snapshot work, but linked job evidence is unavailable."
+
+      job_id ->
+        "Queued plain snapshot work as #{catalog_signal_linked_job_title(evaluation, job_id, locale)}."
+    end
+  end
+
+  defp catalog_signal_linked_job_copy(%{decision: :reuse} = evaluation, locale) do
+    case catalog_signal_linked_job_id(evaluation) do
+      nil ->
+        "Reused existing snapshot work, but linked job evidence is unavailable."
+
+      job_id ->
+        "Reused existing snapshot work with #{catalog_signal_linked_job_title(evaluation, job_id, locale)}."
+    end
+  end
+
+  defp catalog_signal_linked_job_copy(%{decision: :skip}, _locale),
+    do: "Skipped queueing new snapshot work."
+
+  defp catalog_signal_linked_job_copy(%{decision: :failed}, _locale),
+    do: "Failed closed and did not queue snapshot work."
+
+  defp catalog_signal_linked_job_copy(%{decision: :unavailable}, _locale),
+    do: "This row was treated as unavailable because the stored evidence was malformed."
+
+  defp catalog_signal_linked_job_copy(_evaluation, _locale),
+    do: "Linked snapshot-job evidence is unavailable."
+
+  defp catalog_signal_linked_job_id(%{linked_snapshot_job_id: linked_snapshot_job_id})
+       when is_integer(linked_snapshot_job_id) and linked_snapshot_job_id > 0,
+       do: linked_snapshot_job_id
+
+  defp catalog_signal_linked_job_id(_evaluation), do: nil
+
+  defp catalog_signal_linked_job_title(evaluation, job_id, locale) do
+    label = evaluation.linked_snapshot_job_label || "Snapshot refresh"
+
+    state_copy =
+      case evaluation.linked_snapshot_job_state_label do
+        state_label when is_binary(state_label) -> " job ##{job_id} (#{state_label})"
+        _other -> " job ##{job_id}"
+      end
+
+    time_copy =
+      case evaluation.linked_snapshot_job_activity_at do
+        %DateTime{} = activity_at -> " as of #{format_datetime(activity_at, locale)}"
+        _other -> ""
+      end
+
+    "#{label}#{state_copy}#{time_copy}"
+  end
+
+  defp catalog_signal_byte_size_copy(1), do: "1 byte"
+
+  defp catalog_signal_byte_size_copy(byte_size) when is_integer(byte_size) and byte_size >= 0,
+    do: "#{byte_size} bytes"
+
+  defp catalog_signal_byte_size_copy(_byte_size), do: "Size unavailable"
 
   defp pricing_enqueue_copy(_catalog_ready?, true),
     do: "Pricing freshness state is unavailable right now. Retry after the admin page reloads."

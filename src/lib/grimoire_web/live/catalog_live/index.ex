@@ -12,6 +12,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
   alias Grimoire.Catalog.Symbology
   alias Grimoire.Instrumentation
   alias Grimoire.Recognition
+  alias Grimoire.Recognition.{RetainedArtifact, Retention}
   alias Phoenix.LiveView.Upload
 
   @recognition_upload :recognition_image
@@ -145,6 +146,9 @@ defmodule GrimoireWeb.CatalogLive.Index do
               data-recognition-coaching-state={
                 recognition_capture_coaching_state(@recognition_capture_coaching)
               }
+              data-recognition-retention-mode={
+                recognition_retention_mode(@recognition_retention_policy)
+              }
               class="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-4"
             >
               <div class="space-y-2">
@@ -153,7 +157,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
                 </p>
                 <h2 class="text-lg font-semibold text-base-content">Stage one card photo</h2>
                 <p class="text-sm text-base-content/72">
-                  Preview only. Nothing is saved, and recognition does not run until you explicitly continue.
+                  {recognition_intro_copy(@recognition_retention_policy)}
                 </p>
                 <p class="text-xs text-base-content/60">
                   Use one clear JPG, PNG, GIF, or WEBP image up to {recognition_size_label()}.
@@ -203,7 +207,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
                     <div class="flex-1 space-y-2">
                       <p class="font-medium text-base-content">Recognition photo staged</p>
                       <p class="text-sm text-base-content/70">
-                        Ephemeral preview only. This upload stays local to the browser session until you explicitly continue or remove it.
+                        {recognition_staged_copy(@recognition_retention_policy)}
                       </p>
                       <p class="text-xs text-base-content/60">Upload progress: {entry.progress}%</p>
 
@@ -308,6 +312,25 @@ defmodule GrimoireWeb.CatalogLive.Index do
                   Recognition consumes the staged upload once. Upload a fresh photo if you want to retry.
                 </p>
               </div>
+
+              <section
+                :if={@recognition_retention_feedback}
+                id="catalog-recognition-retention-feedback"
+                data-recognition-retention-feedback-state={@recognition_retention_feedback.state}
+                class={[
+                  "mt-4 rounded-2xl border p-4",
+                  recognition_retention_feedback_classes(@recognition_retention_feedback)
+                ]}
+              >
+                <div class="space-y-2">
+                  <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                    Upload handling
+                  </p>
+                  <p class="text-sm leading-6 text-base-content/75">
+                    {@recognition_retention_feedback.message}
+                  </p>
+                </div>
+              </section>
 
               <section
                 :if={@recognition_result || @recognition_error}
@@ -883,6 +906,8 @@ defmodule GrimoireWeb.CatalogLive.Index do
      |> assign(:recognition_result, nil)
      |> assign(:recognition_error, nil)
      |> assign(:recognition_candidate_query, nil)
+     |> assign(:recognition_retention_policy, default_recognition_retention_policy())
+     |> assign(:recognition_retention_feedback, nil)
      |> assign(:result, @empty_result)
      |> assign(:has_more, false)
      |> assign(:next_page, nil)
@@ -914,6 +939,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
      |> assign(:loading_more, false)
      |> assign(:loading_results, false)
      |> assign(:filter_options, filter_options)
+     |> assign(:recognition_retention_policy, load_recognition_retention_policy_summary())
      |> assign(:search_form, to_form(form_params(query_state), as: :search))
      |> maybe_reset_hidden_recognition_state(catalog_ready, query_state)}
   end
@@ -1252,6 +1278,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
     |> assign(:recognition_result, nil)
     |> assign(:recognition_error, nil)
     |> assign(:recognition_candidate_query, nil)
+    |> assign(:recognition_retention_feedback, nil)
   end
 
   defp clear_recognition_capture_coaching(socket) do
@@ -1267,36 +1294,37 @@ defmodule GrimoireWeb.CatalogLive.Index do
   end
 
   defp recognize_staged_card(socket) do
-    outcome =
+    attempt =
       socket
       |> consume_uploaded_entries(@recognition_upload, fn meta, entry ->
-        {:ok, recognize_uploaded_entry(meta, entry)}
+        {:ok, recognize_uploaded_entry(socket, meta, entry)}
       end)
       |> List.first()
 
-    case outcome do
-      {:match, result, oracle_card} ->
+    case attempt do
+      %{outcome: {:match, result, oracle_card}, policy_summary: policy_summary} = attempt ->
         socket
+        |> assign(:recognition_retention_policy, policy_summary)
         |> maybe_track_recognition_outcome({:match, result})
         |> clear_recognition_assigns()
         |> put_flash(
           :info,
-          "Recognized #{oracle_card.name}. Confirm the exact print before saving."
+          recognition_match_flash_message(oracle_card, attempt.retention_feedback)
         )
         |> push_navigate(to: detail_path(oracle_card, socket.assigns.query_state))
 
-      {:no_match, result} ->
+      %{outcome: {:no_match, result}, policy_summary: policy_summary} = attempt ->
         socket
+        |> apply_recognition_attempt_feedback(policy_summary, attempt.retention_feedback)
         |> maybe_track_recognition_outcome({:no_match, result})
-        |> clear_recognition_assigns()
         |> assign(:recognition_result, result)
         |> assign(:recognition_error, nil)
         |> assign(:recognition_candidate_query, recognition_candidate_query(result))
 
-      {:error, error} ->
+      %{outcome: {:error, error}, policy_summary: policy_summary} = attempt ->
         socket
+        |> apply_recognition_attempt_feedback(policy_summary, attempt.retention_feedback)
         |> maybe_track_recognition_outcome({:error, error})
-        |> clear_recognition_assigns()
         |> assign(:recognition_result, nil)
         |> assign(:recognition_error, error)
         |> assign(:recognition_candidate_query, nil)
@@ -1304,13 +1332,30 @@ defmodule GrimoireWeb.CatalogLive.Index do
       nil ->
         socket
         |> clear_recognition_assigns()
+        |> assign(:recognition_retention_policy, load_recognition_retention_policy_summary())
         |> assign(:recognition_result, nil)
         |> assign(:recognition_error, missing_recognition_upload_error())
         |> assign(:recognition_candidate_query, nil)
     end
   end
 
-  defp recognize_uploaded_entry(meta, entry) do
+  defp recognize_uploaded_entry(socket, meta, entry) do
+    policy_summary = load_recognition_retention_policy_summary()
+
+    {retained_artifact, retention_feedback} =
+      maybe_retain_uploaded_entry(socket, meta, entry, policy_summary)
+
+    outcome = perform_recognition_on_uploaded_entry(meta, entry)
+    _ = maybe_record_retained_artifact_outcome(retained_artifact, outcome)
+
+    %{
+      outcome: outcome,
+      policy_summary: policy_summary,
+      retention_feedback: retention_feedback
+    }
+  end
+
+  defp perform_recognition_on_uploaded_entry(meta, entry) do
     case Recognition.recognize(%{
            image_path: meta.path,
            mime_type: normalize_optional_value(entry.client_type),
@@ -1328,6 +1373,183 @@ defmodule GrimoireWeb.CatalogLive.Index do
       {:error, error} ->
         {:error, error}
     end
+  end
+
+  defp maybe_retain_uploaded_entry(_socket, _meta, _entry, %{retention_enabled?: false}) do
+    {:ephemeral, nil}
+  end
+
+  defp maybe_retain_uploaded_entry(socket, meta, entry, policy_summary) do
+    case safe_retain_uploaded_entry(recognition_retention_upload_attrs(socket, meta, entry)) do
+      {:ok, %RetainedArtifact{} = artifact} ->
+        {artifact, recognition_retention_feedback(:retained)}
+
+      {:ok, :ephemeral} ->
+        {:ephemeral, recognition_retention_feedback(:ephemeral_not_applied, policy_summary)}
+
+      {:error, reason} ->
+        _ = log_recognition_retention_fallback(reason)
+        {:ephemeral, recognition_retention_feedback(:ephemeral_fallback, policy_summary)}
+    end
+  end
+
+  defp safe_retain_uploaded_entry(attrs) do
+    case retention_module().retain_upload(attrs) do
+      {:ok, :ephemeral} = result -> result
+      {:ok, %RetainedArtifact{} = artifact} -> {:ok, artifact}
+      {:error, reason} -> {:error, reason}
+      _other -> {:error, {:copy_failed, "temporary retention is unavailable"}}
+    end
+  rescue
+    _error ->
+      Logger.warning("catalog recognition retention copy raised")
+      {:error, {:copy_failed, "temporary retention is unavailable"}}
+  catch
+    kind, _reason ->
+      Logger.warning("catalog recognition retention copy crashed kind=#{kind}")
+      {:error, {:copy_failed, "temporary retention is unavailable"}}
+  end
+
+  defp recognition_retention_upload_attrs(socket, meta, entry) do
+    %{
+      uploader_id: socket.assigns.current_scope.user.id,
+      source_path: meta.path,
+      filename: normalize_optional_value(entry.client_name) || "recognition-upload",
+      content_type: normalize_optional_value(entry.client_type)
+    }
+  end
+
+  defp maybe_record_retained_artifact_outcome(%RetainedArtifact{} = artifact, outcome) do
+    case safe_record_retained_artifact_outcome(artifact, retained_artifact_outcome(outcome)) do
+      {:ok, _updated_artifact} ->
+        :ok
+
+      {:error, reason} ->
+        _ = log_recognition_retention_fallback(reason)
+        :error
+    end
+  end
+
+  defp maybe_record_retained_artifact_outcome(_artifact, _outcome), do: :ok
+
+  defp safe_record_retained_artifact_outcome(artifact, outcome) do
+    case retention_module().record_artifact_outcome(artifact, outcome) do
+      {:ok, %RetainedArtifact{} = updated_artifact} -> {:ok, updated_artifact}
+      {:error, reason} -> {:error, reason}
+      _other -> {:error, {:persistence_failed, "retention outcome could not be recorded"}}
+    end
+  rescue
+    _error ->
+      Logger.warning("catalog recognition retention outcome recording raised")
+      {:error, {:persistence_failed, "retention outcome could not be recorded"}}
+  catch
+    kind, _reason ->
+      Logger.warning("catalog recognition retention outcome recording crashed kind=#{kind}")
+      {:error, {:persistence_failed, "retention outcome could not be recorded"}}
+  end
+
+  defp retained_artifact_outcome({:match, result, _oracle_card}), do: {:match, result}
+  defp retained_artifact_outcome({:no_match, result}), do: {:no_match, result}
+  defp retained_artifact_outcome({:error, error}), do: {:error, error}
+
+  defp apply_recognition_attempt_feedback(socket, policy_summary, retention_feedback) do
+    socket
+    |> assign(:recognition_retention_policy, policy_summary)
+    |> clear_recognition_assigns()
+    |> assign(:recognition_retention_feedback, retention_feedback)
+  end
+
+  defp recognition_match_flash_message(oracle_card, %{
+         state: "ephemeral_fallback",
+         message: message
+       }) do
+    "Recognized #{oracle_card.name}. Confirm the exact print before saving. #{message}"
+  end
+
+  defp recognition_match_flash_message(oracle_card, _retention_feedback) do
+    "Recognized #{oracle_card.name}. Confirm the exact print before saving."
+  end
+
+  defp recognition_retention_feedback(:retained) do
+    %{
+      state: "retained",
+      message:
+        "This submitted photo is temporarily retained for up to 24 hours under the current admin policy."
+    }
+  end
+
+  defp recognition_retention_feedback(kind, %{retention_enabled?: true})
+       when kind in [:ephemeral_fallback, :ephemeral_not_applied] do
+    %{
+      state: "ephemeral_fallback",
+      message: recognition_retention_fallback_message(kind)
+    }
+  end
+
+  defp recognition_retention_feedback(_kind, _policy_summary), do: nil
+
+  defp recognition_retention_fallback_message(:ephemeral_fallback) do
+    "Temporary 24-hour retention was unavailable for this attempt. Recognition continued without saving the photo."
+  end
+
+  defp recognition_retention_fallback_message(:ephemeral_not_applied) do
+    "Temporary 24-hour retention was not applied to this attempt. Recognition continued without saving the photo."
+  end
+
+  defp recognition_retention_fallback_message(_kind) do
+    "Recognition continued without saving the photo."
+  end
+
+  defp log_recognition_retention_fallback(reason) do
+    Logger.warning(
+      "catalog recognition retention fallback summary=#{recognition_retention_failure_summary(reason)}"
+    )
+
+    :error
+  end
+
+  defp recognition_retention_failure_summary({:copy_failed, summary}) when is_binary(summary),
+    do: summary
+
+  defp recognition_retention_failure_summary({:persistence_failed, summary})
+       when is_binary(summary),
+       do: summary
+
+  defp recognition_retention_failure_summary(%Ecto.Changeset{} = changeset) do
+    fields =
+      changeset.errors
+      |> Keyword.keys()
+      |> Enum.map(&to_string/1)
+      |> Enum.uniq()
+      |> Enum.sort()
+
+    case fields do
+      [] -> "retention request is invalid"
+      _other -> "retention request is invalid for #{Enum.join(fields, ", ")}"
+    end
+  end
+
+  defp recognition_retention_failure_summary(_reason),
+    do: "temporary retention is unavailable"
+
+  defp load_recognition_retention_policy_summary do
+    retention_module()
+    |> safe_effective_policy()
+    |> Retention.normalize_policy_summary()
+  end
+
+  defp safe_effective_policy(retention_module) do
+    retention_module.effective_policy()
+  rescue
+    _error ->
+      default_recognition_retention_policy()
+  catch
+    _kind, _reason ->
+      default_recognition_retention_policy()
+  end
+
+  defp default_recognition_retention_policy do
+    Retention.normalize_policy_summary(nil)
   end
 
   defp missing_recognition_upload_error do
@@ -1397,6 +1619,11 @@ defmodule GrimoireWeb.CatalogLive.Index do
   defp instrumentation_module do
     Application.get_env(:grimoire, __MODULE__, [])
     |> Keyword.get(:instrumentation_module, Instrumentation)
+  end
+
+  defp retention_module do
+    Application.get_env(:grimoire, __MODULE__, [])
+    |> Keyword.get(:retention_module, Retention)
   end
 
   defp recognition_candidate_query(%{status: :no_match, raw: raw}) when is_map(raw) do
@@ -1549,6 +1776,40 @@ defmodule GrimoireWeb.CatalogLive.Index do
       true -> "empty"
     end
   end
+
+  defp recognition_retention_mode(policy_summary) do
+    policy_summary
+    |> Retention.normalize_policy_summary()
+    |> Map.fetch!(:mode)
+  end
+
+  defp recognition_intro_copy(policy_summary) do
+    case recognition_retention_mode(policy_summary) do
+      "retain_for_24_hours" ->
+        "Preview stays local until you explicitly continue. If you continue, the submitted recognition photo may be retained for up to 24 hours under the current admin policy."
+
+      _other ->
+        "Preview only. Nothing is saved, and recognition does not run until you explicitly continue."
+    end
+  end
+
+  defp recognition_staged_copy(policy_summary) do
+    case recognition_retention_mode(policy_summary) do
+      "retain_for_24_hours" ->
+        "Preview stays local to this browser session until you explicitly continue or remove it. If you continue now, the submitted photo may be retained for up to 24 hours under the current admin policy."
+
+      _other ->
+        "Ephemeral preview only. This upload stays local to the browser session until you explicitly continue or remove it."
+    end
+  end
+
+  defp recognition_retention_feedback_classes(%{state: "retained"}),
+    do: "border-info/35 bg-info/10"
+
+  defp recognition_retention_feedback_classes(%{state: "ephemeral_fallback"}),
+    do: "border-warning/35 bg-warning/10"
+
+  defp recognition_retention_feedback_classes(_feedback), do: "border-base-300 bg-base-100"
 
   defp recognition_capture_coaching_state(%{state: state}) when is_binary(state), do: state
   defp recognition_capture_coaching_state(_coaching), do: "idle"

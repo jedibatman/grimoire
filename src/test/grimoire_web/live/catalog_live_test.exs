@@ -7,6 +7,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
   alias Grimoire.Catalog
   alias Grimoire.Catalog.{CatalogSet, Import, OracleCard, Print}
   alias Grimoire.Instrumentation
+  alias Grimoire.Recognition.{RetainedArtifact, Retention, RetentionPolicy}
   alias Grimoire.Repo
 
   import Grimoire.CatalogFixtures
@@ -153,12 +154,47 @@ defmodule GrimoireWeb.CatalogLiveTest do
     end
   end
 
+  defmodule MalformedPolicySummaryRetention do
+    def effective_policy do
+      %{mode: "retain_forever", configured?: "yes", degraded?: false}
+    end
+
+    def retain_upload(_attrs), do: {:ok, :ephemeral}
+    def record_artifact_outcome(_artifact, _outcome), do: {:ok, :ephemeral}
+  end
+
+  defmodule FailingCopyRetention do
+    def effective_policy do
+      %{
+        mode: "retain_for_24_hours",
+        configured?: true,
+        retention_enabled?: true,
+        degraded?: false
+      }
+    end
+
+    def retain_upload(_attrs), do: {:error, {:copy_failed, "temporary retention is unavailable"}}
+    def record_artifact_outcome(_artifact, _outcome), do: {:ok, :ephemeral}
+  end
+
   setup do
+    retention_root = temp_retention_root()
     previous_recognition_config = Application.get_env(:grimoire, Grimoire.Recognition, [])
+    previous_retention_config = Application.get_env(:grimoire, Retention, [])
 
     previous_catalog_live_config =
       Application.get_env(:grimoire, GrimoireWeb.CatalogLive.Index, [])
 
+    Application.put_env(
+      :grimoire,
+      Retention,
+      previous_retention_config
+      |> Keyword.put(:retention_root, retention_root)
+      |> Keyword.put(:retention_window_seconds, 24 * 60 * 60)
+    )
+
+    Repo.delete_all(RetainedArtifact)
+    Repo.delete_all(RetentionPolicy)
     Repo.delete_all(Print)
     Repo.delete_all(OracleCard)
     Repo.delete_all(CatalogSet)
@@ -166,10 +202,12 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     on_exit(fn ->
       Application.put_env(:grimoire, Grimoire.Recognition, previous_recognition_config)
+      Application.put_env(:grimoire, Retention, previous_retention_config)
       Application.put_env(:grimoire, GrimoireWeb.CatalogLive.Index, previous_catalog_live_config)
+      File.rm_rf(retention_root)
     end)
 
-    :ok
+    %{retention_root: retention_root}
   end
 
   setup :register_and_log_in_user
@@ -196,6 +234,257 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert html =~ ~s(data-recognition-coaching-state="idle")
     assert html =~ "Lightning Strike"
     assert html =~ "Lightning Bolt"
+  end
+
+  test "malformed retention summaries fail closed to ephemeral collector copy", %{conn: conn} do
+    synced_catalog_fixture()
+    put_catalog_live_retention(MalformedPolicySummaryRetention)
+
+    {:ok, _live, html} = live(conn, ~p"/catalog/mtg/cards")
+
+    assert html =~ ~s(data-recognition-retention-mode="ephemeral_only")
+
+    assert html =~
+             "Preview only. Nothing is saved, and recognition does not run until you explicitly continue."
+
+    refute html =~ "may be retained for up to 24 hours"
+  end
+
+  test "default ephemeral recognition leaves no retained artifacts behind", %{
+    conn: conn,
+    retention_root: retention_root
+  } do
+    synced_catalog_fixture()
+    put_recognition_adapter(DegradedQualityRecognitionRuntime)
+
+    {:ok, live_view, html} = live(conn, ~p"/catalog/mtg/cards")
+
+    assert html =~ ~s(data-recognition-retention-mode="ephemeral_only")
+
+    assert html =~
+             "Preview only. Nothing is saved, and recognition does not run until you explicitly continue."
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("glare-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "glare-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    html = render(live_view)
+
+    assert html =~ "Recognition needs a clearer photo"
+    refute has_element?(live_view, "#catalog-recognition-retention-feedback")
+    assert Repo.aggregate(RetainedArtifact, :count, :id) == 0
+    assert retention_root_files(retention_root) == []
+  end
+
+  test "retention-enabled collector copy stays honest and retains no-match attempts", %{
+    conn: conn
+  } do
+    synced_catalog_fixture()
+    put_recognition_adapter(DegradedQualityRecognitionRuntime)
+    assert {:ok, _policy} = Retention.update_policy(%{mode: "retain_for_24_hours"})
+
+    {:ok, live_view, html} = live(conn, ~p"/catalog/mtg/cards")
+
+    assert html =~ ~s(data-recognition-retention-mode="retain_for_24_hours")
+
+    assert html =~
+             "If you continue, the submitted recognition photo may be retained for up to 24 hours under the current admin policy."
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("glare-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "glare-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    html = render(live_view)
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-retention-feedback[data-recognition-retention-feedback-state='retained']"
+           )
+
+    assert html =~
+             "This submitted photo is temporarily retained for up to 24 hours under the current admin policy."
+
+    assert [%RetainedArtifact{} = artifact] = Repo.all(RetainedArtifact)
+
+    assert artifact.outcome_summary ==
+             "no_match failure_reason=degraded_quality oracle_card_id=10000000-0000-0000-0000-000000000001 confidence=0.62"
+
+    assert {:ok, retained_path} = Retention.artifact_path(artifact)
+    assert File.exists?(retained_path)
+    refute artifact.storage_key =~ "glare-lightning-bolt.png"
+  end
+
+  test "retention-enabled matches persist a bounded retained artifact before redirect", %{
+    conn: conn
+  } do
+    synced_catalog_fixture()
+    put_recognition_adapter(MatchRecognitionRuntime)
+    assert {:ok, _policy} = Retention.update_policy(%{mode: "retain_for_24_hours"})
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("clear-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "clear-lightning-bolt.png") =~ "Recognition photo staged"
+
+    assert {:ok, _detail_live, detail_html} =
+             live_view
+             |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+             |> render_click()
+             |> follow_redirect(
+               conn,
+               ~p"/catalog/mtg/cards/10000000-0000-0000-0000-000000000001"
+             )
+
+    assert detail_html =~ "Recognized Lightning Bolt. Confirm the exact print before saving."
+    assert [%RetainedArtifact{} = artifact] = Repo.all(RetainedArtifact)
+
+    assert artifact.outcome_summary ==
+             "match oracle_card_id=10000000-0000-0000-0000-000000000001 confidence=0.99"
+
+    assert {:ok, retained_path} = Retention.artifact_path(artifact)
+    assert File.exists?(retained_path)
+  end
+
+  test "retention-enabled runtime errors still retain a bounded artifact", %{conn: conn} do
+    synced_catalog_fixture()
+    put_recognition_adapter(RuntimeFailedRecognitionRuntime)
+    assert {:ok, _policy} = Retention.update_policy(%{mode: "retain_for_24_hours"})
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("clear-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "clear-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    html = render(live_view)
+
+    assert html =~ "Recognition runtime failed before returning a valid result."
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-retention-feedback[data-recognition-retention-feedback-state='retained']"
+           )
+
+    assert [%RetainedArtifact{} = artifact] = Repo.all(RetainedArtifact)
+    assert artifact.outcome_summary == "error reason=runtime_failed exit_code=9"
+
+    assert {:ok, retained_path} = Retention.artifact_path(artifact)
+    assert File.exists?(retained_path)
+  end
+
+  test "submit-time policy re-check updates stale collector copy after admin enables retention",
+       %{
+         conn: conn
+       } do
+    synced_catalog_fixture()
+    put_recognition_adapter(DegradedQualityRecognitionRuntime)
+
+    {:ok, live_view, html} = live(conn, ~p"/catalog/mtg/cards")
+
+    assert html =~ ~s(data-recognition-retention-mode="ephemeral_only")
+    assert {:ok, _policy} = Retention.update_policy(%{mode: "retain_for_24_hours"})
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("glare-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "glare-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    html = render(live_view)
+
+    assert html =~ ~s(data-recognition-retention-mode="retain_for_24_hours")
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-retention-feedback[data-recognition-retention-feedback-state='retained']"
+           )
+
+    assert Repo.aggregate(RetainedArtifact, :count, :id) == 1
+  end
+
+  test "retention copy failures stay fail-open and keep telemetry bounded", %{
+    conn: conn,
+    scope: scope,
+    retention_root: retention_root
+  } do
+    synced_catalog_fixture()
+    put_recognition_adapter(DegradedQualityRecognitionRuntime)
+    put_catalog_live_retention(FailingCopyRetention)
+
+    {:ok, live_view, html} = live(conn, ~p"/catalog/mtg/cards")
+
+    assert html =~ ~s(data-recognition-retention-mode="retain_for_24_hours")
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("glare-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "glare-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    html = render(live_view)
+
+    assert html =~ "Recognition needs a clearer photo"
+
+    assert has_element?(
+             live_view,
+             "#catalog-recognition-retention-feedback[data-recognition-retention-feedback-state='ephemeral_fallback']"
+           )
+
+    assert html =~
+             "Temporary 24-hour retention was unavailable for this attempt. Recognition continued without saving the photo."
+
+    assert Repo.aggregate(RetainedArtifact, :count, :id) == 0
+    assert retention_root_files(retention_root) == []
+
+    assert [%{event_name: :recognition_no_match, metadata: metadata}] =
+             Instrumentation.list_product_events(scope,
+               event_name: :recognition_no_match,
+               limit: 1
+             )
+
+    assert metadata == %{
+             "failure_reason" => "degraded_quality",
+             "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
+             "confidence" => 0.62
+           }
+
+    refute Map.has_key?(metadata, "retention_mode")
+    refute Map.has_key?(metadata, "retained_artifact_id")
   end
 
   test "hook payloads render bounded browser coaching states and clear malformed details",
@@ -1418,6 +1707,34 @@ defmodule GrimoireWeb.CatalogLiveTest do
       :grimoire,
       GrimoireWeb.CatalogLive.Index,
       Keyword.put(catalog_live_config, :instrumentation_module, module)
+    )
+  end
+
+  defp put_catalog_live_retention(module) do
+    catalog_live_config = Application.get_env(:grimoire, GrimoireWeb.CatalogLive.Index, [])
+
+    Application.put_env(
+      :grimoire,
+      GrimoireWeb.CatalogLive.Index,
+      Keyword.put(catalog_live_config, :retention_module, module)
+    )
+  end
+
+  defp retention_root_files(retention_root) do
+    if File.dir?(retention_root) do
+      retention_root
+      |> Path.join("**/*")
+      |> Path.wildcard()
+      |> Enum.filter(&File.regular?/1)
+    else
+      []
+    end
+  end
+
+  defp temp_retention_root do
+    Path.join(
+      System.tmp_dir!(),
+      "grimoire-catalog-live-retention-root-#{System.unique_integer([:positive])}"
     )
   end
 end

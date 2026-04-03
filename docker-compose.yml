@@ -27,11 +27,13 @@ services:
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
       GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
       GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
+      GRIMOIRE_RECOGNITION_RETENTION_DIR: /recognition-retention
       GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
     volumes:
       - .:/app
       - ${HOME}/.cache/grimoire/catalog:/catalog-cache
+      - recognition-retention:/recognition-retention
       - deps:/app/deps
       - build:/app/_build
     depends_on:
@@ -40,22 +42,7 @@ services:
     command:
       - sh
       - -lc
-      - |
-        set -eu
-        deps_hash="$$(cat mix.exs mix.lock | sha256sum | awk '{print $$1}')"
-        current_deps_hash="$$(cat deps/.mix-inputs.sha 2>/dev/null || true)"
-
-        if [ ! -d deps/phoenix ] || [ "$$current_deps_hash" != "$$deps_hash" ]; then
-          mix deps.get
-          printf '%s' "$$deps_hash" > deps/.mix-inputs.sha
-        fi
-
-        mix clean
-        mix compile
-        mix assets.setup
-        mix assets.build
-
-        mix ecto.setup
+      - ./scripts/prepare_mix_env.sh && mix assets.setup && mix assets.build && mix ecto.setup
 
   web:
     image: ${GRIMOIRE_WEB_IMAGE:-grimoire-web}
@@ -69,6 +56,7 @@ services:
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
       GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
       GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
+      GRIMOIRE_RECOGNITION_RETENTION_DIR: /recognition-retention
       GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
     ports:
@@ -76,11 +64,16 @@ services:
     volumes:
       - .:/app
       - ${HOME}/.cache/grimoire/catalog:/catalog-cache
+      - recognition-retention:/recognition-retention
       - deps:/app/deps
       - build:/app/_build
     depends_on:
       app-init:
         condition: service_completed_successfully
+    command:
+      - sh
+      - -lc
+      - ./scripts/prepare_mix_env.sh && exec mix phx.server
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:${PORT:-4000}/api/health >/dev/null || exit 1"]
       interval: 5s
@@ -101,21 +94,23 @@ services:
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
       GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
       GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
+      GRIMOIRE_RECOGNITION_RETENTION_DIR: /recognition-retention
       GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
       MIX_BUILD_PATH: /app/_catalog_build
     volumes:
       - .:/app
       - ${HOME}/.cache/grimoire/catalog:/catalog-cache
+      - recognition-retention:/recognition-retention
       - deps:/app/deps
       - catalog-build:/app/_catalog_build
     depends_on:
       web:
         condition: service_healthy
     command:
-      - mix
-      - catalog.bootstrap
-      - mtg
+      - sh
+      - -lc
+      - ./scripts/prepare_mix_env.sh && exec mix catalog.bootstrap mtg
 
   catalog-sync:
     profiles: ["catalog"]
@@ -130,21 +125,23 @@ services:
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
       GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
       GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
+      GRIMOIRE_RECOGNITION_RETENTION_DIR: /recognition-retention
       GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
       MIX_BUILD_PATH: /app/_catalog_sync_build
     volumes:
       - .:/app
       - ${HOME}/.cache/grimoire/catalog:/catalog-cache
+      - recognition-retention:/recognition-retention
       - deps:/app/deps
       - catalog-sync-build:/app/_catalog_sync_build
     depends_on:
       web:
         condition: service_healthy
     command:
-      - mix
-      - catalog.sync
-      - mtg
+      - sh
+      - -lc
+      - ./scripts/prepare_mix_env.sh && exec mix catalog.sync mtg
 
   oidc:
     image: quay.io/keycloak/keycloak:26.0.7
@@ -201,3 +198,4 @@ volumes:
   catalog-sync-build:
   e2e-node-modules:
   pnpm-store:
+  recognition-retention:

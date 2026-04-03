@@ -6,12 +6,14 @@ defmodule Grimoire.Operations do
   import Ecto.Changeset
   import Ecto.Query, warn: false
 
+  alias Ecto.Multi
   alias Grimoire.Catalog
-  alias Grimoire.Catalog.{Import, PricingRefresh}
+  alias Grimoire.Catalog.{Import, PricingRefresh, RefreshSignalEvaluation, RefreshSignals}
 
   alias Grimoire.Operations.{
     JobSummary,
     Workers.CatalogRefreshWorker,
+    Workers.CatalogSignalWorker,
     Workers.PricingRefreshWorker
   }
 
@@ -28,7 +30,12 @@ defmodule Grimoire.Operations do
   @catalog_refresh_worker CatalogRefreshWorker |> Module.split() |> Enum.join(".")
   @pricing_refresh_worker PricingRefreshWorker |> Module.split() |> Enum.join(".")
   @default_recent_job_limit 8
+  @default_recent_signal_evaluation_limit 8
   @default_refresh_failure_limit 2
+  @signal_queue_decision "queue"
+  @signal_reuse_decision "reuse"
+  @signal_skip_decision "skip"
+  @signal_failed_decision "failed"
   @active_job_states ~w(available scheduled executing)
   @retryable_job_states ~w(retryable discarded)
   @cancellable_job_states ~w(available scheduled)
@@ -84,6 +91,66 @@ defmodule Grimoire.Operations do
   end
 
   @doc """
+  Returns the configured cron expression used to enqueue the daily MTG catalog smart-signal evaluation.
+  """
+  def mtg_catalog_signal_cron do
+    catalog_signal_config()
+    |> Keyword.get(:cron, "@daily")
+  end
+
+  @doc """
+  Returns the Oban crontab entries used to schedule the daily MTG catalog smart-signal evaluation.
+  """
+  def mtg_catalog_signal_crontab do
+    [{mtg_catalog_signal_cron(), CatalogSignalWorker}]
+  end
+
+  @doc """
+  Evaluates conservative MTG catalog smart signals, persists the bounded evidence row,
+  and queues or reuses plain snapshot refresh work when needed.
+  """
+  def run_mtg_catalog_refresh_signals(opts \\ []) do
+    evaluation_attrs = evaluate_mtg_catalog_refresh_signals(opts)
+
+    Multi.new()
+    |> maybe_insert_snapshot_job(evaluation_attrs)
+    |> Multi.insert(:signal_evaluation, fn changes ->
+      finalized_attrs =
+        finalize_signal_evaluation_attrs(evaluation_attrs, Map.get(changes, :snapshot_job))
+
+      RefreshSignalEvaluation.changeset(%RefreshSignalEvaluation{}, finalized_attrs)
+    end)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{signal_evaluation: evaluation}} -> {:ok, evaluation}
+      {:error, _operation, reason, _changes_so_far} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  Lists bounded operator-facing summaries for recent MTG catalog smart-signal evaluations.
+  """
+  def list_recent_catalog_signal_evaluation_summaries(opts \\ []) do
+    limit = Keyword.get(opts, :limit, @default_recent_signal_evaluation_limit)
+
+    evaluations =
+      Repo.all(
+        from evaluation in RefreshSignalEvaluation,
+          order_by: [desc: evaluation.evaluated_at, desc: evaluation.inserted_at],
+          limit: ^limit
+      )
+
+    snapshot_jobs_by_id = snapshot_jobs_by_id(evaluations)
+
+    Enum.map(evaluations, fn evaluation ->
+      summarize_catalog_signal_evaluation(
+        evaluation,
+        Map.get(snapshot_jobs_by_id, evaluation.snapshot_job_id)
+      )
+    end)
+  end
+
+  @doc """
   Returns the configured cron expression used to enqueue the daily MTG pricing refresh.
   """
   def mtg_pricing_refresh_cron do
@@ -103,6 +170,19 @@ defmodule Grimoire.Operations do
     args
     |> catalog_refresh_changeset()
     |> apply_job_action()
+  end
+
+  @doc false
+  def normalize_mtg_catalog_signal_job_args(args) when is_map(args) do
+    changeset =
+      {%{}, %{}}
+      |> cast(%{}, [])
+      |> validate_catalog_signal_job_args(args)
+
+    case apply_action(changeset, :validate) do
+      {:ok, _normalized_args} -> {:ok, %{}}
+      {:error, changeset} -> {:error, changeset}
+    end
   end
 
   @doc false
@@ -290,6 +370,237 @@ defmodule Grimoire.Operations do
     end
   end
 
+  defp evaluate_mtg_catalog_refresh_signals(opts) do
+    now = signal_evaluation_now(opts)
+    evaluator = signal_evaluator(opts)
+    evaluator_opts = Keyword.drop(opts, [:signal_evaluator])
+
+    case safe_evaluate_mtg_catalog_refresh_signals(evaluator, evaluator_opts) do
+      {:ok, evaluation_attrs} ->
+        normalize_signal_evaluation_result(evaluation_attrs, now)
+
+      {:error, error_summary} ->
+        failed_signal_evaluation_attrs(
+          now,
+          "Smart-signal evaluation raised unexpectedly.",
+          error_summary
+        )
+    end
+  end
+
+  defp maybe_insert_snapshot_job(multi, %{decision: @signal_queue_decision}) do
+    Oban.insert(multi, :snapshot_job, catalog_snapshot_refresh_job_changeset())
+  end
+
+  defp maybe_insert_snapshot_job(multi, _evaluation_attrs) do
+    Multi.run(multi, :snapshot_job, fn _repo, _changes -> {:ok, nil} end)
+  end
+
+  defp finalize_signal_evaluation_attrs(
+         %{decision: @signal_queue_decision} = evaluation_attrs,
+         %Job{} = snapshot_job
+       ) do
+    evaluation_attrs
+    |> Map.put(:decision, snapshot_job_decision(snapshot_job))
+    |> Map.put(:snapshot_job_id, snapshot_job.id)
+  end
+
+  defp finalize_signal_evaluation_attrs(evaluation_attrs, _snapshot_job) do
+    Map.put(evaluation_attrs, :snapshot_job_id, nil)
+  end
+
+  defp catalog_snapshot_refresh_job_changeset do
+    {:ok, args} = normalize_mtg_catalog_refresh(:snapshot, [])
+    CatalogRefreshWorker.new(args)
+  end
+
+  defp snapshot_job_decision(%Job{conflict?: true}), do: @signal_reuse_decision
+  defp snapshot_job_decision(%Job{}), do: @signal_queue_decision
+
+  defp normalize_signal_evaluation_result(evaluation_attrs, now) when is_map(evaluation_attrs) do
+    normalized_attrs = %{
+      decision: fetch_param(evaluation_attrs, :decision),
+      signal_keys: fetch_param(evaluation_attrs, :signal_keys) || [],
+      reason_summary: fetch_param(evaluation_attrs, :reason_summary),
+      error_summary: fetch_param(evaluation_attrs, :error_summary),
+      observed_bulk_updated_at: fetch_param(evaluation_attrs, :observed_bulk_updated_at),
+      observed_bulk_size: fetch_param(evaluation_attrs, :observed_bulk_size),
+      observed_sets_updated_at: fetch_param(evaluation_attrs, :observed_sets_updated_at),
+      observed_set_codes: fetch_param(evaluation_attrs, :observed_set_codes) || [],
+      evaluated_at: fetch_param(evaluation_attrs, :evaluated_at),
+      snapshot_job_id: nil
+    }
+
+    case invalid_signal_evaluation_result_message(normalized_attrs) do
+      nil ->
+        normalized_attrs
+
+      message ->
+        failed_signal_evaluation_attrs(
+          now,
+          "Smart-signal evaluation returned an invalid result.",
+          message
+        )
+    end
+  end
+
+  defp normalize_signal_evaluation_result(_evaluation_attrs, now) do
+    failed_signal_evaluation_attrs(
+      now,
+      "Smart-signal evaluation returned an invalid result.",
+      "result must be a map"
+    )
+  end
+
+  defp invalid_signal_evaluation_result_message(evaluation_attrs) do
+    [
+      validate_signal_evaluation_decision(evaluation_attrs),
+      validate_signal_evaluation_reason_summary(evaluation_attrs),
+      validate_signal_evaluation_error_summary(evaluation_attrs),
+      validate_signal_evaluation_signal_keys(evaluation_attrs),
+      validate_signal_evaluation_bulk_updated_at(evaluation_attrs),
+      validate_signal_evaluation_bulk_size(evaluation_attrs),
+      validate_signal_evaluation_sets_updated_at(evaluation_attrs),
+      validate_signal_evaluation_set_codes(evaluation_attrs),
+      validate_signal_evaluation_evaluated_at(evaluation_attrs)
+    ]
+    |> Enum.find(& &1)
+  end
+
+  defp validate_signal_evaluation_decision(evaluation_attrs) do
+    if evaluation_attrs.decision in [
+         @signal_queue_decision,
+         @signal_skip_decision,
+         @signal_failed_decision
+       ] do
+      nil
+    else
+      "decision must be queue, skip, or failed"
+    end
+  end
+
+  defp validate_signal_evaluation_reason_summary(evaluation_attrs) do
+    if present_string?(evaluation_attrs.reason_summary) do
+      nil
+    else
+      "reason_summary must be a non-empty string"
+    end
+  end
+
+  defp validate_signal_evaluation_error_summary(evaluation_attrs) do
+    if valid_optional_string?(evaluation_attrs.error_summary) do
+      nil
+    else
+      "error_summary must be nil or a string"
+    end
+  end
+
+  defp validate_signal_evaluation_signal_keys(evaluation_attrs) do
+    if string_list?(evaluation_attrs.signal_keys) do
+      nil
+    else
+      "signal_keys must be a list of strings"
+    end
+  end
+
+  defp validate_signal_evaluation_bulk_updated_at(evaluation_attrs) do
+    if valid_optional_datetime?(evaluation_attrs.observed_bulk_updated_at) do
+      nil
+    else
+      "observed_bulk_updated_at must be nil or a DateTime"
+    end
+  end
+
+  defp validate_signal_evaluation_bulk_size(evaluation_attrs) do
+    if valid_optional_integer?(evaluation_attrs.observed_bulk_size) do
+      nil
+    else
+      "observed_bulk_size must be nil or an integer"
+    end
+  end
+
+  defp validate_signal_evaluation_sets_updated_at(evaluation_attrs) do
+    if valid_optional_datetime?(evaluation_attrs.observed_sets_updated_at) do
+      nil
+    else
+      "observed_sets_updated_at must be nil or a DateTime"
+    end
+  end
+
+  defp validate_signal_evaluation_set_codes(evaluation_attrs) do
+    if string_list?(evaluation_attrs.observed_set_codes) do
+      nil
+    else
+      "observed_set_codes must be a list of strings"
+    end
+  end
+
+  defp validate_signal_evaluation_evaluated_at(evaluation_attrs) do
+    if is_struct(evaluation_attrs.evaluated_at, DateTime) do
+      nil
+    else
+      "evaluated_at must be a DateTime"
+    end
+  end
+
+  defp failed_signal_evaluation_attrs(now, reason_summary, error_summary) do
+    %{
+      decision: @signal_failed_decision,
+      signal_keys: [],
+      reason_summary: reason_summary,
+      error_summary: error_summary,
+      observed_bulk_updated_at: nil,
+      observed_bulk_size: nil,
+      observed_sets_updated_at: nil,
+      observed_set_codes: [],
+      evaluated_at: now,
+      snapshot_job_id: nil
+    }
+  end
+
+  defp signal_evaluator(opts) do
+    Keyword.get_lazy(opts, :signal_evaluator, fn ->
+      catalog_signal_config()
+      |> Keyword.get(:evaluator, &RefreshSignals.evaluate/1)
+    end)
+  end
+
+  defp signal_evaluation_now(opts) do
+    opts
+    |> Keyword.get_lazy(:now, fn -> DateTime.utc_now() end)
+    |> DateTime.truncate(:second)
+  rescue
+    _error -> DateTime.utc_now() |> DateTime.truncate(:second)
+  end
+
+  defp safe_evaluate_mtg_catalog_refresh_signals(evaluator, opts)
+       when is_function(evaluator, 1) do
+    {:ok, evaluator.(opts)}
+  rescue
+    error -> {:error, Exception.message(error)}
+  catch
+    kind, reason -> {:error, "#{kind}: #{inspect(reason)}"}
+  end
+
+  defp safe_evaluate_mtg_catalog_refresh_signals(_evaluator, _opts) do
+    {:error, "signal_evaluator must be a single-arity function"}
+  end
+
+  defp validate_catalog_signal_job_args(changeset, args) when map_size(args) == 0, do: changeset
+
+  defp validate_catalog_signal_job_args(changeset, _args) do
+    add_error(changeset, :base, "must be empty")
+  end
+
+  defp valid_optional_string?(value), do: is_nil(value) or is_binary(value)
+  defp valid_optional_integer?(value), do: is_nil(value) or is_integer(value)
+  defp valid_optional_datetime?(value), do: is_nil(value) or is_struct(value, DateTime)
+
+  defp string_list?(values) when is_list(values), do: Enum.all?(values, &is_binary/1)
+  defp string_list?(_values), do: false
+
+  defp present_string?(value), do: is_binary(value) and String.trim(value) != ""
+
   defp catalog_refresh_changeset(params) do
     present_fields = present_fields(params, @catalog_refresh_arg_types)
 
@@ -474,6 +785,48 @@ defmodule Grimoire.Operations do
         Map.put_new(refreshes_by_job_id, refresh.oban_job_id, refresh)
       end)
     end
+  end
+
+  defp snapshot_jobs_by_id(evaluations) when is_list(evaluations) do
+    job_ids =
+      evaluations
+      |> Enum.map(& &1.snapshot_job_id)
+      |> Enum.filter(&is_integer/1)
+      |> Enum.uniq()
+
+    if job_ids == [] do
+      %{}
+    else
+      jobs =
+        Repo.all(
+          from job in Job,
+            where: job.id in ^job_ids and job.worker == ^@catalog_refresh_worker
+        )
+
+      imports_by_job_id = imports_by_job_id(jobs)
+
+      Map.new(jobs, fn job ->
+        {job.id, JobSummary.from_records(job, Map.get(imports_by_job_id, job.id))}
+      end)
+    end
+  end
+
+  defp summarize_catalog_signal_evaluation(evaluation, snapshot_job_summary) do
+    %{
+      id: evaluation.id,
+      decision: evaluation.decision,
+      signal_keys: evaluation.signal_keys,
+      reason_summary: evaluation.reason_summary,
+      error_summary: evaluation.error_summary,
+      observed_bulk_updated_at: evaluation.observed_bulk_updated_at,
+      observed_bulk_size: evaluation.observed_bulk_size,
+      observed_sets_updated_at: evaluation.observed_sets_updated_at,
+      observed_set_codes: evaluation.observed_set_codes,
+      snapshot_job_id: evaluation.snapshot_job_id,
+      snapshot_job: snapshot_job_summary,
+      evaluated_at: evaluation.evaluated_at,
+      inserted_at: evaluation.inserted_at
+    }
   end
 
   defp refresh_domain_configs do
@@ -682,6 +1035,10 @@ defmodule Grimoire.Operations do
 
   defp catalog_snapshot_refresh_config do
     Application.get_env(:grimoire, :catalog_snapshot_refresh, [])
+  end
+
+  defp catalog_signal_config do
+    Application.get_env(:grimoire, :catalog_signal, [])
   end
 
   defp pricing_refresh_config do

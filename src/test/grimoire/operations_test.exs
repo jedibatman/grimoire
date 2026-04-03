@@ -5,10 +5,16 @@ defmodule Grimoire.OperationsTest do
   import Grimoire.CatalogFixtures
 
   alias Grimoire.Catalog
-  alias Grimoire.Catalog.{Import, PricingRefresh, Print}
+  alias Grimoire.Catalog.{Import, PricingRefresh, Print, RefreshSignalEvaluation}
   alias Grimoire.Operations
   alias Grimoire.Operations.JobSummary
-  alias Grimoire.Operations.Workers.{CatalogRefreshWorker, PricingRefreshWorker}
+
+  alias Grimoire.Operations.Workers.{
+    CatalogRefreshWorker,
+    CatalogSignalWorker,
+    PricingRefreshWorker
+  }
+
   alias Oban.Job
   alias Oban.Plugins.Cron
 
@@ -293,6 +299,183 @@ defmodule Grimoire.OperationsTest do
     assert freshness.source_kind == nil
     assert freshness.last_refreshed_at == nil
     assert freshness.source_updated_at == nil
+  end
+
+  test "run_mtg_catalog_refresh_signals/1 persists a skipped evaluation when no snapshot baseline exists" do
+    now = ~U[2026-04-10 09:00:00Z]
+
+    assert {:ok, evaluation} = Operations.run_mtg_catalog_refresh_signals(now: now)
+
+    assert evaluation.decision == "skip"
+    assert evaluation.snapshot_job_id == nil
+    assert evaluation.reason_summary =~ "No successful snapshot baseline"
+    assert Repo.aggregate(Job, :count, :id) == 0
+
+    [summary] = Operations.list_recent_catalog_signal_evaluation_summaries(limit: 1)
+    assert summary.id == evaluation.id
+    assert summary.decision == "skip"
+    assert summary.snapshot_job == nil
+  end
+
+  test "run_mtg_catalog_refresh_signals/1 queues plain snapshot work and records linked job evidence" do
+    now = ~U[2026-04-10 10:00:00Z]
+
+    assert {:ok, evaluation} =
+             Operations.run_mtg_catalog_refresh_signals(
+               now: now,
+               signal_evaluator: fn _opts -> queue_signal_evaluation_attrs(now) end
+             )
+
+    assert evaluation.decision == "queue"
+    assert is_integer(evaluation.snapshot_job_id)
+
+    snapshot_job = Repo.get!(Job, evaluation.snapshot_job_id)
+    assert snapshot_job.queue == "catalog_refresh"
+    assert snapshot_job.state == "available"
+    assert snapshot_job.args["source_kind"] == "snapshot"
+    refute Map.has_key?(snapshot_job.args, "from_file")
+    refute Map.has_key?(snapshot_job.args, "sets_from_file")
+
+    [summary] = Operations.list_recent_catalog_signal_evaluation_summaries(limit: 1)
+    assert summary.id == evaluation.id
+    assert summary.snapshot_job_id == snapshot_job.id
+    assert summary.snapshot_job.id == snapshot_job.id
+    assert summary.snapshot_job.operation_label == "Snapshot refresh"
+    assert summary.snapshot_job.state == "available"
+  end
+
+  test "run_mtg_catalog_refresh_signals/1 records reuse without rewriting existing snapshot job args" do
+    now = ~U[2026-04-10 11:00:00Z]
+    expanded_cards_path = Path.expand(default_cards_fixture_path())
+    expanded_sets_path = Path.expand(sets_fixture_path())
+
+    assert {:ok, existing_job} =
+             Operations.enqueue_mtg_catalog_refresh(:snapshot,
+               from_file: default_cards_fixture_path(),
+               sets_from_file: sets_fixture_path(),
+               force: true
+             )
+
+    assert {:ok, evaluation} =
+             Operations.run_mtg_catalog_refresh_signals(
+               now: now,
+               signal_evaluator: fn _opts -> queue_signal_evaluation_attrs(now) end
+             )
+
+    assert evaluation.decision == "reuse"
+    assert evaluation.snapshot_job_id == existing_job.id
+    assert Repo.aggregate(Job, :count, :id) == 1
+
+    reused_job = Repo.get!(Job, existing_job.id)
+
+    assert reused_job.args == %{
+             "source_kind" => "snapshot",
+             "force" => true,
+             "from_file" => expanded_cards_path,
+             "sets_from_file" => expanded_sets_path
+           }
+  end
+
+  test "run_mtg_catalog_refresh_signals/1 persists failed evaluations when the evaluator raises" do
+    now = ~U[2026-04-10 12:00:00Z]
+
+    assert {:ok, evaluation} =
+             Operations.run_mtg_catalog_refresh_signals(
+               now: now,
+               signal_evaluator: fn _opts -> raise "signal boom" end
+             )
+
+    assert evaluation.decision == "failed"
+    assert evaluation.snapshot_job_id == nil
+    assert evaluation.reason_summary == "Smart-signal evaluation raised unexpectedly."
+    assert evaluation.error_summary == "signal boom"
+    assert Repo.aggregate(Job, :count, :id) == 0
+  end
+
+  test "run_mtg_catalog_refresh_signals/1 rejects malformed evaluation results before queueing snapshot work" do
+    now = ~U[2026-04-10 13:00:00Z]
+
+    assert {:ok, evaluation} =
+             Operations.run_mtg_catalog_refresh_signals(
+               now: now,
+               signal_evaluator: fn _opts -> %{decision: "queue", reason_summary: 123} end
+             )
+
+    assert evaluation.decision == "failed"
+    assert evaluation.snapshot_job_id == nil
+    assert evaluation.reason_summary == "Smart-signal evaluation returned an invalid result."
+    assert evaluation.error_summary == "reason_summary must be a non-empty string"
+    assert Repo.aggregate(Job, :count, :id) == 0
+  end
+
+  test "RefreshSignalEvaluation changeset rejects invalid decisions and missing linked snapshot jobs" do
+    now = ~U[2026-04-10 14:00:00Z]
+
+    assert {:error, changeset} =
+             %RefreshSignalEvaluation{}
+             |> RefreshSignalEvaluation.changeset(%{
+               decision: "bogus",
+               reason_summary: "bad decision",
+               evaluated_at: now
+             })
+             |> Repo.insert()
+
+    assert "is invalid" in errors_on(changeset).decision
+
+    assert {:error, changeset} =
+             %RefreshSignalEvaluation{}
+             |> RefreshSignalEvaluation.changeset(%{
+               decision: "queue",
+               reason_summary: "queue-worthy drift",
+               evaluated_at: now
+             })
+             |> Repo.insert()
+
+    assert "can't be blank" in errors_on(changeset).snapshot_job_id
+  end
+
+  test "mtg_catalog_signal_crontab/0 exposes the configured daily smart-signal cadence" do
+    assert Operations.mtg_catalog_signal_cron() == "@daily"
+    assert Operations.mtg_catalog_signal_crontab() == [{"@daily", CatalogSignalWorker}]
+    assert {:ok, _expression} = Cron.parse(Operations.mtg_catalog_signal_cron())
+    assert :ok = Cron.validate(crontab: Operations.mtg_catalog_signal_crontab())
+  end
+
+  test "CatalogSignalWorker drains directly in test mode and persists linked evaluation evidence" do
+    now = ~U[2026-04-10 15:00:00Z]
+
+    with_catalog_signal_evaluator(fn _opts -> queue_signal_evaluation_attrs(now) end, fn ->
+      assert {:ok, enqueued_job} = Oban.insert(CatalogSignalWorker.new(%{}))
+
+      assert %{success: 1, failure: 0, cancelled: 0} = Oban.drain_queue(queue: :catalog_signal)
+
+      assert Repo.get!(Job, enqueued_job.id).state == "completed"
+
+      evaluation =
+        Repo.one!(
+          from evaluation in RefreshSignalEvaluation,
+            order_by: [desc: evaluation.inserted_at],
+            limit: 1
+        )
+
+      assert evaluation.decision == "queue"
+      assert is_integer(evaluation.snapshot_job_id)
+
+      snapshot_job = Repo.get!(Job, evaluation.snapshot_job_id)
+      assert snapshot_job.queue == "catalog_refresh"
+      assert snapshot_job.args["source_kind"] == "snapshot"
+      refute Map.has_key?(snapshot_job.args, "from_file")
+      refute Map.has_key?(snapshot_job.args, "sets_from_file")
+    end)
+  end
+
+  test "CatalogSignalWorker cancels malformed job args" do
+    assert {:ok, enqueued_job} = Oban.insert(CatalogSignalWorker.new(%{"mode" => "bogus"}))
+
+    assert %{success: 0, failure: 0, cancelled: 1} = Oban.drain_queue(queue: :catalog_signal)
+
+    assert Repo.get!(Job, enqueued_job.id).state == "cancelled"
+    assert Repo.aggregate(RefreshSignalEvaluation, :count, :id) == 0
   end
 
   test "mtg_pricing_refresh_crontab/0 exposes the configured daily pricing cadence" do
@@ -750,6 +933,39 @@ defmodule Grimoire.OperationsTest do
     |> Repo.get!(job.id)
     |> Ecto.Changeset.change(attrs)
     |> Repo.update!()
+  end
+
+  defp with_catalog_signal_evaluator(evaluator, fun)
+       when is_function(evaluator, 1) and is_function(fun, 0) do
+    previous_config = Application.get_env(:grimoire, :catalog_signal, [])
+
+    Application.put_env(
+      :grimoire,
+      :catalog_signal,
+      Keyword.put(previous_config, :evaluator, evaluator)
+    )
+
+    try do
+      fun.()
+    after
+      Application.put_env(:grimoire, :catalog_signal, previous_config)
+    end
+  end
+
+  defp queue_signal_evaluation_attrs(now) do
+    %{
+      decision: "queue",
+      signal_keys: ["bulk_metadata_updated"],
+      reason_summary:
+        "Scryfall default_cards metadata changed since the latest successful snapshot import.",
+      error_summary: nil,
+      observed_bulk_updated_at: now,
+      observed_bulk_size: 2_048,
+      observed_sets_updated_at: now,
+      observed_set_codes: ["TDM"],
+      evaluated_at: now,
+      snapshot_job_id: nil
+    }
   end
 
   defp pricing_fixture_path! do

@@ -157,7 +157,10 @@ defmodule Grimoire.ProductEventsTest do
                   oracle_card_id: oracle_card_id,
                   confidence: 0.99,
                   image_path: "/tmp/leaked-upload.png",
-                  stderr: "should not persist"
+                  stderr: "should not persist",
+                  retention_mode: "retain_for_24_hours",
+                  retained_artifact_id: Ecto.UUID.generate(),
+                  storage_key: "2026/04/03/opaque-upload.jpg"
                 }},
                surface: :catalog_index,
                device_class: :mobile,
@@ -182,7 +185,9 @@ defmodule Grimoire.ProductEventsTest do
         "failure_reason" => "ambiguous_match",
         "confidence" => 0.62,
         "image_path" => "/tmp/leaked-upload.png",
-        "temp_path" => "/tmp/leaked-upload.png"
+        "temp_path" => "/tmp/leaked-upload.png",
+        "retained_artifact_id" => Ecto.UUID.generate(),
+        "storage_key" => "2026/04/03/opaque-upload.jpg"
       }
     }
 
@@ -211,7 +216,9 @@ defmodule Grimoire.ProductEventsTest do
       details: %{
         reason: :invalid_json,
         stderr: "panic: should not persist",
-        temp_path: "/tmp/leaked-upload.png"
+        temp_path: "/tmp/leaked-upload.png",
+        retention_mode: "retain_for_24_hours",
+        storage_key: "2026/04/03/opaque-upload.jpg"
       }
     }
 
@@ -239,7 +246,9 @@ defmodule Grimoire.ProductEventsTest do
       details: %{
         exit_code: 17,
         stderr: "panic: should not persist",
-        image_path: "/tmp/leaked-upload.png"
+        image_path: "/tmp/leaked-upload.png",
+        retained_artifact_id: Ecto.UUID.generate(),
+        retention_path: "/recognition-retention/opaque-upload.jpg"
       }
     }
 
@@ -460,11 +469,17 @@ defmodule Grimoire.ProductEventsTest do
     refute Map.has_key?(metadata, "image_path")
     refute Map.has_key?(metadata, "temp_path")
     refute Map.has_key?(metadata, "stderr")
+    refute Map.has_key?(metadata, "retention_mode")
+    refute Map.has_key?(metadata, "retained_artifact_id")
+    refute Map.has_key?(metadata, "storage_key")
+    refute Map.has_key?(metadata, "retention_path")
 
     refute Enum.any?(Map.values(metadata), fn value ->
              is_binary(value) and
                (String.contains?(value, "/tmp/") or
-                  String.contains?(String.downcase(value), "stderr"))
+                  String.contains?(String.downcase(value), "stderr") or
+                  String.contains?(value, "/recognition-retention/") or
+                  String.contains?(value, "opaque-upload"))
            end)
   end
 

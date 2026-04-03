@@ -108,8 +108,11 @@ The MTG catalog is intentionally local-first.
 - Print rows also store normalized price and finish-availability columns so catalog validation, browser pricing surfaces, and collection valuation can read stable fields instead of reparsing raw payload JSON.
 - Broader catalog freshness is intentionally separate from pricing freshness:
   - a weekly Oban `:catalog_refresh` snapshot cadence enqueues broader MTG catalog refresh work instead of piggybacking on the daily pricing path
+  - a separate daily Oban `:catalog_signal` worker evaluates only bounded Scryfall-first evidence (`default_cards` metadata and released Standard-family `/sets` deltas) and either queues, reuses, skips, or fails closed against that same snapshot path
   - catalog refresh attempts persist `started`, `completed`, `failed`, or `skipped` audit rows in `catalog_imports`, each linked back to the originating Oban job when present
+  - smart-signal evaluations persist bounded evidence rows in `catalog_refresh_signal_evaluations`, including queue/reuse/skip/failed decisions and any linked snapshot job id
   - signed-in admins can use `/admin` to queue snapshot refresh, validated local snapshot import, or committed-seed refresh against that same persisted seam
+  - `/admin` renders recent smart-signal evaluations with decision badges, reason summaries, timestamps, local degraded copy, and `/admin/jobs/:id` drill-down links when snapshot work was queued or reused
   - `/admin/jobs/:id` links each catalog-refresh job to import counts, source timestamps, warning summaries, and failure details so operators do not have to correlate Oban rows and `catalog_imports` manually
 - Pricing freshness is intentionally separate from broader catalog-import freshness:
   - a daily Oban `:pricing_refresh` worker reuses the `default_cards` dataset but updates only normalized price fields, finish availability, and the pricing slice of each stored print payload
@@ -198,12 +201,14 @@ Premium analytics build on top of those grouped collection summaries rather than
 
 The first in-app operator surface is now an assembled admin-only LiveView console at `/admin`.
 
-- the console is intentionally domain-grouped into Pricing, Card Data, Product Access, and Usage
+- the console is intentionally domain-grouped into Pricing, Card Data, Product Access, Recognition Retention, and Usage
 - pricing and card-data views both roll up into one bounded cross-domain refresh-health summary so operators can see latest success, open failures, and live queue state without inferring truth from separate tables
+- Card Data also renders a bounded Smart signals subsection sourced from persisted `catalog_refresh_signal_evaluations`; it never evaluates signals on page load, it degrades locally on loader failure or timeout, and queued/reused rows link back to `/admin/jobs/:id`
 - recent persisted refresh jobs expose safe retry/cancel controls only for eligible states, and `/admin/jobs/:id` is the drill-down truth surface for linked audit rows, counts, warnings, and failure detail
 - Product Access updates `users.product_tier` and `users.is_admin` from the browser while the older mix tasks remain recovery-only compatibility seams
+- Recognition Retention keeps the default ephemeral posture explicit, lets admins enable only the bounded `retain_for_24_hours` exception, and exposes recent retained uploads as metadata-only rows with uploader, file metadata, bounded outcome summaries, expiry, purge timestamps, and bounded purge status rather than preview/download routes
 - Usage reuses persisted product events and analytics snapshot rows for bounded summaries plus recent activity, and it degrades honestly when one telemetry seam fails closed instead of inventing a second admin-only event stream
-- explicit post-M002 follow-up remains: billing-backed plan sync and self-serve checkout, a public pricing-refresh API or mix task, and smarter external catalog-refresh triggers are still deferred future work
+- explicit post-M002 follow-up remains: billing-backed plan sync and self-serve checkout, a public pricing-refresh API or mix task, and broader smart-signal families are still deferred future work
 
 ## Deck Research Shape
 
@@ -247,8 +252,9 @@ Authorization is intentionally small in the foundation phase:
 - catalog reads are scope-checked with `catalog:read`
 - privileged catalog imports are scope-checked with `catalog:admin` and require `users.is_admin`
 - the browser operator console lives at `/admin` behind an authenticated admin-only LiveView session; signed-in non-admin users are redirected back to the normal app with a flash
-- on-demand pricing refresh is an admin-only browser control in `/admin`, broader catalog refresh has matching admin-only browser controls there for snapshot refresh, validated local snapshot import, and seed refresh, and eligible persisted refresh jobs can be safely retried or cancelled from `/admin` and `/admin/jobs/:id`
+- on-demand pricing refresh is an admin-only browser control in `/admin`, broader catalog refresh has matching admin-only browser controls there for snapshot refresh, validated local snapshot import, and seed refresh, bounded smart-signal evidence is inspectable in that same Card Data surface, and eligible persisted refresh jobs can be safely retried or cancelled from `/admin` and `/admin/jobs/:id`
 - `/admin` Product Access is the primary operator surface for current free-versus-premium and internal admin changes; mix tasks remain recovery surfaces
+- `/admin` Recognition Retention is the primary operator surface for the default ephemeral policy versus the explicit `retain_for_24_hours` exception; it exposes rows-only metadata inspectability and does not widen the browser or API surface with preview/download endpoints
 - `/admin` Usage reuses persisted product events and analytics snapshot rows for bounded summaries and recent activity instead of inventing a second operator-only telemetry stream
 - premium browser analytics require both session auth and the derived `:analytics` product capability
 - card ownership is per-user
@@ -283,8 +289,10 @@ Current envelope conventions:
 
 - The Docker image packages the local recognizer under `/opt/grimoire/recognition` instead of under `/app`, so the bind-mounted source tree cannot hide the shipped Linux binary or reference corpus.
 - `GRIMOIRE_RECOGNITION_COMMAND` defaults to `/opt/grimoire/recognition/bin/recognizer` and `GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH` defaults to `/opt/grimoire/recognition/assets/reference/manifest.json` in the Compose-managed app services.
+- `GRIMOIRE_RECOGNITION_RETENTION_DIR` points at the app-owned retention root used only when an admin explicitly enables the bounded `retain_for_24_hours` exception from `/admin`; ephemeral mode remains the default and keeps new submissions from creating retained image rows or files.
+- The retention root must be shared by every app instance that can write retained uploads or run the purge worker; otherwise `/admin` inspection and asynchronous purge drift across nodes.
 - `GET /api/health` stays the lightweight Phoenix readiness probe, while `GET /api/health/recognition` is the additive operator surface for the packaged recognizer and returns redacted `200`/`503` state.
-- The authenticated browser recognition flow stays trust-preserving: staging a photo on `/catalog/mtg/cards` may redirect to `/catalog/mtg/cards/:id`, but it never auto-creates a collection row or skips the explicit `Add this print` confirmation step.
+- The authenticated browser recognition flow stays trust-preserving: staging a photo on `/catalog/mtg/cards` may redirect to `/catalog/mtg/cards/:id`, but it never auto-creates a collection row or skips the explicit `Add this print` confirmation step. If retention is enabled, only submitted uploads are copied into the retention root, and `/admin` still exposes metadata-only rows rather than public file serving.
 - `e2e/recognition.spec.js` is the narrow Docker-backed browser proof for that boundary, and the Docker integration job runs it alongside the packaged-runtime path, health, and `mix recognition.eval --dataset smoke` checks.
 
 ## Seeded Defaults
