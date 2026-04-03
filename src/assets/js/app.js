@@ -24,6 +24,7 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/grimoire"
 import topbar from "../vendor/topbar"
+import RecognitionCaptureCoach from "./recognition_capture_coach"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 
@@ -48,6 +49,7 @@ syncDeviceClass()
 window.addEventListener("resize", syncDeviceClass)
 
 const hooks = {
+  RecognitionCaptureCoach,
   InfiniteScroll: {
     mounted() {
       this.inFlight = false

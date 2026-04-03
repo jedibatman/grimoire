@@ -184,10 +184,16 @@ defmodule GrimoireWeb.CatalogLive.Index do
                 <article
                   :for={entry <- @uploads.recognition_image.entries}
                   id={"catalog-recognition-entry-#{entry.ref}"}
+                  data-recognition-entry-ref={entry.ref}
+                  data-recognition-entry-valid={to_string(entry.valid?)}
+                  data-recognition-entry-done={to_string(entry.done?)}
                   class="rounded-2xl border border-base-300 bg-base-100 p-4"
                 >
                   <div :if={entry.valid?} class="flex flex-col gap-4 sm:flex-row sm:items-start">
-                    <div class="w-full shrink-0 overflow-hidden rounded-xl border border-base-300 bg-base-200 sm:w-36">
+                    <div
+                      data-recognition-preview-container="true"
+                      class="w-full shrink-0 overflow-hidden rounded-xl border border-base-300 bg-base-200 sm:w-36"
+                    >
                       <.live_img_preview
                         entry={entry}
                         class="aspect-[3/4] h-full w-full object-cover"

@@ -342,6 +342,12 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert render_upload(upload, "condition_assist_card.jpg") =~ "Recognition photo staged"
 
+    waiting_html = render(live_view)
+    assert waiting_html =~ "Browser capture coaching is waiting on the staged preview"
+    assert waiting_html =~ ~s(data-recognition-entry-valid="true")
+    assert waiting_html =~ ~s(data-recognition-entry-done="true")
+    assert waiting_html =~ ~s(data-recognition-preview-container="true")
+
     live_view
     |> element("#catalog-recognition-panel")
     |> render_hook("recognition-capture-feedback", %{
