@@ -193,7 +193,7 @@ pub fn recognize_with_settings(
                 .as_ref()
                 .map(|candidate| candidate.name.clone()),
             confidence: Some(round_metric(details.confidence)),
-            failure_reason: Some("low_confidence".to_string()),
+            failure_reason: Some(details.reason.code().to_string()),
             message: Some(details.message),
             runtime: Some(RUNTIME_NAME.to_string()),
             width: Some(width),

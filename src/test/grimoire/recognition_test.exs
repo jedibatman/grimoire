@@ -31,8 +31,8 @@ defmodule Grimoire.RecognitionTest do
       {:ok,
        %{
          "status" => "no_match",
-         "failure_reason" => "glare",
-         "message" => "Card image was obscured by glare.",
+         "failure_reason" => "degraded_quality",
+         "message" => "Need a clearer card image.",
          "confidence" => 0.24
        }}
     end
@@ -59,6 +59,24 @@ defmodule Grimoire.RecognitionTest do
 
     @impl true
     def health(_opts), do: {:error, {:invalid_response, :invalid_health_payload}}
+  end
+
+  defmodule UnknownFailureReasonRuntime do
+    @behaviour Grimoire.Recognition.Runtime
+
+    @impl true
+    def recognize(_request, _opts) do
+      {:ok,
+       %{
+         "status" => "no_match",
+         "failure_reason" => "glare",
+         "message" => "Card image was obscured by glare.",
+         "confidence" => 0.24
+       }}
+    end
+
+    @impl true
+    def health(_opts), do: :ok
   end
 
   defmodule CaptureRuntime do
@@ -159,7 +177,7 @@ defmodule Grimoire.RecognitionTest do
   test "recognize/2 keeps the public runtime payload stable while using configured runtime options" do
     image_path = temp_image_path()
 
-    assert {:ok, %Result{status: :no_match, failure_reason: "low_confidence"}} =
+    assert {:ok, %Result{status: :no_match, failure_reason: "degraded_quality"}} =
              Recognition.recognize(
                %{
                  image_path: image_path,
@@ -187,7 +205,7 @@ defmodule Grimoire.RecognitionTest do
     image_path = temp_image_path()
     override_manifest = temp_manifest_path()
 
-    assert {:ok, %Result{status: :no_match, failure_reason: "low_confidence"}} =
+    assert {:ok, %Result{status: :no_match, failure_reason: "degraded_quality"}} =
              Recognition.recognize(
                %{image_path: image_path, mime_type: "image/jpeg", source: :upload},
                adapter: CaptureRuntime,
@@ -358,13 +376,77 @@ defmodule Grimoire.RecognitionTest do
     assert {:ok,
             %Result{
               status: :no_match,
-              failure_reason: "glare",
-              message: "Card image was obscured by glare.",
+              failure_reason: "degraded_quality",
+              message: "Need a clearer card image.",
               confidence: 0.24
             }} =
              Recognition.recognize(
                %{image_path: image_path, mime_type: "image/jpeg", source: :upload},
                adapter: NoMatchRuntime
+             )
+  end
+
+  test "Result.from_runtime_payload/1 keeps ambiguous and framing reasons canonical" do
+    assert {:ok,
+            %Result{
+              status: :no_match,
+              oracle_card_id: "10000000-0000-0000-0000-000000000001",
+              name: "Lightning Bolt",
+              failure_reason: "ambiguous_match",
+              confidence: 0.8293
+            }} =
+             Result.from_runtime_payload(%{
+               "status" => "no_match",
+               "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
+               "name" => "Lightning Bolt",
+               "failure_reason" => "ambiguous_match",
+               "confidence" => 0.8293,
+               "message" => "runner-up was too close"
+             })
+
+    assert {:ok,
+            %Result{
+              status: :no_match,
+              failure_reason: "framing_failure",
+              message: "Need the full card frame.",
+              confidence: confidence,
+              oracle_card_id: nil,
+              name: nil
+            }} =
+             Result.from_runtime_payload(%{
+               "status" => "no_match",
+               "failure_reason" => "framing_failure",
+               "confidence" => 0.0,
+               "message" => "Need the full card frame."
+             })
+
+    assert confidence in [0.0, -0.0]
+  end
+
+  test "recognize/2 normalizes legacy low-confidence payloads to degraded-quality" do
+    image_path = temp_image_path()
+
+    assert {:ok,
+            %Result{
+              status: :no_match,
+              failure_reason: "degraded_quality",
+              message: "Need a clearer card image.",
+              confidence: 0.41
+            }} =
+             Recognition.recognize(
+               %{image_path: image_path, mime_type: "image/jpeg", source: :upload},
+               adapter: CaptureRuntime
+             )
+  end
+
+  test "recognize/2 rejects unknown no-match reason codes" do
+    image_path = temp_image_path()
+
+    assert {:error,
+            %Error{reason: :invalid_response, details: %{reason: :unknown_failure_reason}}} =
+             Recognition.recognize(
+               %{image_path: image_path, mime_type: "image/jpeg", source: :upload},
+               adapter: UnknownFailureReasonRuntime
              )
   end
 

@@ -53,10 +53,28 @@ pub enum RecognitionDecision {
     NoMatch(NoMatchDetails),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoMatchReason {
+    DegradedQuality,
+    AmbiguousMatch,
+    FramingFailure,
+}
+
+impl NoMatchReason {
+    pub fn code(self) -> &'static str {
+        match self {
+            NoMatchReason::DegradedQuality => "degraded_quality",
+            NoMatchReason::AmbiguousMatch => "ambiguous_match",
+            NoMatchReason::FramingFailure => "framing_failure",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoMatchDetails {
     pub best: Option<ScoredReference>,
     pub confidence: f32,
+    pub reason: NoMatchReason,
     pub message: String,
 }
 
@@ -73,6 +91,7 @@ pub fn decide(
         return RecognitionDecision::NoMatch(NoMatchDetails {
             best: None,
             confidence: 0.0,
+            reason: NoMatchReason::FramingFailure,
             message: format!(
                 "Image aspect ratio {:.3} does not look like a full card frame (expected about {:.3}).",
                 upload.aspect_ratio, expected_aspect_ratio
@@ -92,6 +111,7 @@ pub fn decide(
         return RecognitionDecision::NoMatch(NoMatchDetails {
             best: None,
             confidence: 0.0,
+            reason: NoMatchReason::DegradedQuality,
             message: "Reference corpus was empty after loading.".to_string(),
         });
     };
@@ -111,7 +131,8 @@ pub fn decide(
 
     RecognitionDecision::NoMatch(NoMatchDetails {
         confidence: best.confidence,
-        message: low_confidence_message(
+        reason: classify_no_match_reason(runner_up.as_ref(), observed_margin, runner_up_margin),
+        message: no_match_message(
             &best,
             runner_up.as_ref(),
             confidence_threshold,
@@ -180,7 +201,19 @@ fn descending(left: f32, right: f32) -> Ordering {
     right.partial_cmp(&left).unwrap_or(Ordering::Equal)
 }
 
-fn low_confidence_message(
+fn classify_no_match_reason(
+    runner_up: Option<&ScoredReference>,
+    observed_margin: f32,
+    runner_up_margin: f32,
+) -> NoMatchReason {
+    if runner_up.is_some() && observed_margin < runner_up_margin {
+        NoMatchReason::AmbiguousMatch
+    } else {
+        NoMatchReason::DegradedQuality
+    }
+}
+
+fn no_match_message(
     best: &ScoredReference,
     runner_up: Option<&ScoredReference>,
     confidence_threshold: f32,

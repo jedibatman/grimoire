@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use image::{DynamicImage, ImageBuffer, Rgba};
+use image::{ImageBuffer, Rgba};
 use recognizer::reference::ReferenceCorpus;
 use recognizer::{
     handle_health, parse_recognize_request, recognize_with_settings, RecognizeRequest,
@@ -64,11 +64,24 @@ fn recognize_matches_clear_lightning_strike_fixture_without_misreporting_bolt() 
 }
 
 #[test]
-fn degraded_bolt_returns_structured_low_confidence_no_match() {
+fn recognize_matches_clear_delver_fixture() {
+    let response = recognize_fixture("clear-delver-of-secrets.png", &default_runtime_settings());
+
+    assert_eq!(response.status, "match");
+    assert_eq!(
+        response.oracle_card_id.as_deref(),
+        Some("10000000-0000-0000-0000-000000000003")
+    );
+    assert_eq!(response.name.as_deref(), Some("Delver of Secrets"));
+    assert!(response.confidence.expect("confidence") >= 0.92);
+}
+
+#[test]
+fn degraded_bolt_returns_structured_degraded_quality_no_match() {
     let response = recognize_fixture("glare-lightning-bolt.png", &default_runtime_settings());
 
     assert_eq!(response.status, "no_match");
-    assert_eq!(response.failure_reason.as_deref(), Some("low_confidence"));
+    assert_eq!(response.failure_reason.as_deref(), Some("degraded_quality"));
     assert_eq!(response.name.as_deref(), Some("Lightning Bolt"));
     assert_eq!(
         response.oracle_card_id.as_deref(),
@@ -83,20 +96,38 @@ fn degraded_bolt_returns_structured_low_confidence_no_match() {
 }
 
 #[test]
-fn unexpected_aspect_ratio_returns_low_confidence_without_guessing() {
-    let dir = tempdir().expect("tempdir");
-    let source = image::open(smoke_fixture_path("clear-lightning-bolt.png")).expect("open fixture");
-    let square = crop_square(&source);
-    let image_path = dir.path().join("square-lightning-bolt.png");
-    square.save(&image_path).expect("save square fixture");
-
-    let response = recognize_image(&image_path, &default_runtime_settings());
+fn ambiguous_fixture_returns_structured_ambiguous_no_match() {
+    let response = recognize_fixture(
+        "ambiguous-lightning-bolt-strike.png",
+        &default_runtime_settings(),
+    );
 
     assert_eq!(response.status, "no_match");
-    assert_eq!(response.failure_reason.as_deref(), Some("low_confidence"));
+    assert_eq!(response.failure_reason.as_deref(), Some("ambiguous_match"));
+    assert_eq!(response.name.as_deref(), Some("Lightning Bolt"));
+    assert_eq!(
+        response.oracle_card_id.as_deref(),
+        Some("10000000-0000-0000-0000-000000000001")
+    );
+    assert!(response.confidence.expect("confidence") < 0.92);
+    assert!(response
+        .message
+        .as_deref()
+        .expect("message")
+        .contains("runner-up Lightning Strike was too close"));
+}
+
+#[test]
+fn framing_failure_returns_no_match_without_guessing() {
+    let response = recognize_fixture("cropped-lightning-bolt.png", &default_runtime_settings());
+
+    assert_eq!(response.status, "no_match");
+    assert_eq!(response.failure_reason.as_deref(), Some("framing_failure"));
     assert_eq!(response.name, None);
     assert_eq!(response.oracle_card_id, None);
     assert_eq!(response.confidence, Some(0.0));
+    assert_eq!(response.width, Some(488));
+    assert_eq!(response.height, Some(600));
     assert!(response
         .message
         .as_deref()
@@ -205,7 +236,7 @@ fn corrupt_reference_image_is_rejected() {
 }
 
 #[test]
-fn ambiguous_runner_up_returns_low_confidence_no_match() {
+fn ambiguous_runner_up_returns_structured_ambiguous_no_match() {
     let dir = tempdir().expect("tempdir");
     let manifest_path = dir.path().join("ambiguous-manifest.json");
     fs::write(
@@ -237,7 +268,7 @@ fn ambiguous_runner_up_returns_low_confidence_no_match() {
     let response = recognize_fixture("clear-lightning-bolt.png", &settings);
 
     assert_eq!(response.status, "no_match");
-    assert_eq!(response.failure_reason.as_deref(), Some("low_confidence"));
+    assert_eq!(response.failure_reason.as_deref(), Some("ambiguous_match"));
     assert_eq!(response.name.as_deref(), Some("Lightning Bolt A"));
     assert_eq!(
         response.oracle_card_id.as_deref(),
@@ -385,14 +416,6 @@ fn smoke_fixture_path(name: &str) -> PathBuf {
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn crop_square(source: &DynamicImage) -> DynamicImage {
-    source.resize_exact(
-        source.width(),
-        source.width(),
-        image::imageops::FilterType::Triangle,
-    )
 }
 
 fn write_test_png() -> PathBuf {

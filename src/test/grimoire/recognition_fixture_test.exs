@@ -52,7 +52,7 @@ defmodule Grimoire.RecognitionFixtureTest do
     end)
   end
 
-  test "smoke manifest encodes clear matches and a degraded low-confidence case with real assets" do
+  test "smoke manifest encodes broader match, degraded, ambiguous, and framing cases with real assets" do
     reference_cards =
       read_json!(@reference_manifest_path)
       |> Map.fetch!("cards")
@@ -63,31 +63,68 @@ defmodule Grimoire.RecognitionFixtureTest do
       |> get_in(["datasets", "smoke"])
 
     assert is_list(fixtures)
+    assert length(fixtures) == 6
     assert duplicates(Enum.map(fixtures, & &1["id"])) == []
 
     fixture_by_id = Map.new(fixtures, &{&1["id"], &1})
 
+    assert Map.keys(fixture_by_id) |> MapSet.new() ==
+             MapSet.new([
+               "clear-lightning-bolt",
+               "clear-lightning-strike",
+               "clear-delver-of-secrets",
+               "glare-lightning-bolt",
+               "ambiguous-lightning-bolt-strike",
+               "cropped-lightning-bolt"
+             ])
+
     assert_fixture!(fixture_by_id["clear-lightning-bolt"], reference_cards,
       type: "match",
       oracle_card_id: @bolt_oracle_id,
-      name: "Lightning Bolt"
+      name: "Lightning Bolt",
+      confidence_floor: 0.92
     )
 
     assert_fixture!(fixture_by_id["clear-lightning-strike"], reference_cards,
       type: "match",
       oracle_card_id: @strike_oracle_id,
-      name: "Lightning Strike"
+      name: "Lightning Strike",
+      confidence_floor: 0.92
+    )
+
+    assert_fixture!(fixture_by_id["clear-delver-of-secrets"], reference_cards,
+      type: "match",
+      oracle_card_id: @delver_oracle_id,
+      name: "Delver of Secrets",
+      confidence_floor: 0.92
     )
 
     assert_fixture!(fixture_by_id["glare-lightning-bolt"], reference_cards,
       type: "no_match",
       oracle_card_id: @bolt_oracle_id,
       name: "Lightning Bolt",
-      failure_reason: "low_confidence"
+      failure_reason: "degraded_quality",
+      confidence_ceiling: 0.92
     )
 
-    assert Enum.any?(fixtures, &(get_in(&1, ["expected", "type"]) == "match"))
-    assert Enum.any?(fixtures, &(get_in(&1, ["expected", "type"]) == "no_match"))
+    assert_fixture!(fixture_by_id["ambiguous-lightning-bolt-strike"], reference_cards,
+      type: "no_match",
+      oracle_card_id: @bolt_oracle_id,
+      name: "Lightning Bolt",
+      failure_reason: "ambiguous_match",
+      confidence_ceiling: 0.92
+    )
+
+    assert_fixture!(fixture_by_id["cropped-lightning-bolt"], reference_cards,
+      type: "no_match",
+      failure_reason: "framing_failure",
+      confidence_ceiling: 0.0,
+      width: 488,
+      height: 600
+    )
+
+    assert Enum.count(fixtures, &(get_in(&1, ["expected", "type"]) == "match")) == 3
+    assert Enum.count(fixtures, &(get_in(&1, ["expected", "type"]) == "no_match")) == 3
 
     refute same_file_contents?(
              @recognition_root,
@@ -99,6 +136,12 @@ defmodule Grimoire.RecognitionFixtureTest do
              @recognition_root,
              "smoke/clear-lightning-bolt.png",
              "smoke/glare-lightning-bolt.png"
+           )
+
+    refute same_file_contents?(
+             @recognition_root,
+             "smoke/clear-lightning-bolt.png",
+             "smoke/ambiguous-lightning-bolt-strike.png"
            )
   end
 
@@ -112,26 +155,71 @@ defmodule Grimoire.RecognitionFixtureTest do
 
     assert is_binary(id) and id != ""
     assert_local_relative_path!(relative_path)
-    assert_real_png!(@recognition_root, relative_path)
+    {width, height} = assert_real_png!(@recognition_root, relative_path)
 
-    assert %{
-             "type" => expected_type,
-             "oracle_card_id" => oracle_card_id,
-             "name" => expected_name
-           } = fixture_expectation
+    assert fixture_expectation["type"] == Keyword.fetch!(expected, :type)
+    assert_optional_expectation!(fixture_expectation, "oracle_card_id", expected, reference_cards)
+    assert_optional_expectation!(fixture_expectation, "name", expected, reference_cards)
+    assert_optional_expectation!(fixture_expectation, "failure_reason", expected, reference_cards)
+    assert_optional_number!(fixture_expectation, "confidence_floor", expected)
+    assert_optional_number!(fixture_expectation, "confidence_ceiling", expected)
 
-    assert expected_type == Keyword.fetch!(expected, :type)
-    assert oracle_card_id == Keyword.fetch!(expected, :oracle_card_id)
-    assert expected_name == Keyword.fetch!(expected, :name)
-    assert Map.has_key?(reference_cards, oracle_card_id)
-    assert get_in(reference_cards, [oracle_card_id, "name"]) == expected_name
+    if Keyword.fetch!(expected, :type) == "match" do
+      refute Map.has_key?(fixture_expectation, "failure_reason")
+      refute Map.has_key?(fixture_expectation, "confidence_ceiling")
+    else
+      refute Map.has_key?(fixture_expectation, "confidence_floor")
+    end
 
-    case expected_type do
-      "match" ->
-        refute Map.has_key?(fixture_expectation, "failure_reason")
+    if Keyword.has_key?(expected, :width) do
+      assert width == Keyword.fetch!(expected, :width)
+    end
 
-      "no_match" ->
-        assert fixture_expectation["failure_reason"] == Keyword.fetch!(expected, :failure_reason)
+    if Keyword.has_key?(expected, :height) do
+      assert height == Keyword.fetch!(expected, :height)
+    end
+  end
+
+  defp assert_optional_expectation!(fixture_expectation, key, expected, reference_cards) do
+    expected_key = String.to_atom(key)
+
+    if Keyword.has_key?(expected, expected_key) do
+      expected_value = Keyword.fetch!(expected, expected_key)
+      assert fixture_expectation[key] == expected_value
+      assert_reference_backing!(key, fixture_expectation, expected_value, reference_cards)
+    else
+      refute Map.has_key?(fixture_expectation, key)
+    end
+  end
+
+  defp assert_reference_backing!(
+         "oracle_card_id",
+         _fixture_expectation,
+         expected_value,
+         reference_cards
+       ) do
+    assert Map.has_key?(reference_cards, expected_value)
+  end
+
+  defp assert_reference_backing!("name", fixture_expectation, expected_value, reference_cards) do
+    oracle_card_id = fixture_expectation["oracle_card_id"]
+
+    if is_binary(oracle_card_id) do
+      assert get_in(reference_cards, [oracle_card_id, "name"]) == expected_value
+    end
+  end
+
+  defp assert_reference_backing!(_key, _fixture_expectation, _expected_value, _reference_cards),
+    do: :ok
+
+  defp assert_optional_number!(fixture_expectation, key, expected) do
+    expected_key = String.to_atom(key)
+
+    if Keyword.has_key?(expected, expected_key) do
+      expected_value = Keyword.fetch!(expected, expected_key)
+      assert fixture_expectation[key] == expected_value
+    else
+      refute Map.has_key?(fixture_expectation, key)
     end
   end
 
@@ -146,6 +234,8 @@ defmodule Grimoire.RecognitionFixtureTest do
     {width, height} = png_dimensions!(path)
     assert width > 1
     assert height > 1
+
+    {width, height}
   end
 
   defp assert_local_relative_path!(relative_path) do

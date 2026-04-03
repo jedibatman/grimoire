@@ -5,25 +5,27 @@ slice.
 
 ## Current shape
 
-S01 used two identical 1x1 PNG placeholders so the Elixir harness could exercise
-its request/response plumbing. T01 replaced that placeholder corpus with committed
-local PNGs built from the seeded card metadata in
-`src/test/support/fixtures/files/default_cards_fixture.json`.
+S01 started with a thin three-fixture corpus that only proved two clear matches
+and one generic no-match. T01 broadened the committed local dataset so the real
+Phoenix ↔ Rust boundary now covers:
 
-The smoke dataset now proves the real Phoenix ↔ Rust boundary across three honest
-cases:
+- `clear-lightning-bolt` — exact match for Lightning Bolt with
+  `confidence >= 0.92`
+- `clear-lightning-strike` — exact match for Lightning Strike with
+  `confidence >= 0.92`
+- `clear-delver-of-secrets` — exact match for Delver of Secrets with
+  `confidence >= 0.92`
+- `glare-lightning-bolt` — honest `no_match/degraded_quality` for a washed-out
+  Bolt upload with `confidence <= 0.92`
+- `ambiguous-lightning-bolt-strike` — honest `no_match/ambiguous_match` for a
+  near-match blend that leaves the runner-up margin too small
+- `cropped-lightning-bolt` — honest `no_match/framing_failure` when the upload
+  no longer looks like a full card frame
 
-- `clear-lightning-bolt` must return `match` for Lightning Bolt with the seeded
-  oracle id and `confidence >= 0.92`.
-- `clear-lightning-strike` must return `match` for Lightning Strike with the
-  seeded oracle id and `confidence >= 0.92`.
-- `glare-lightning-bolt` must stay an honest `no_match/low_confidence` result
-  for Lightning Bolt with `confidence <= 0.92`.
-
-`mix recognition.eval --dataset smoke` should now pass once the local recognizer
+`mix recognition.eval --dataset smoke` should pass once the local recognizer
 binary is built. Each report line prints the observed status, oracle id, card
-name, confidence, and expected contract so corpus regressions, scoring misses,
-and boundary failures are distinguishable.
+name when present, confidence, and expected contract so corpus regressions,
+scoring misses, and boundary failures are distinguishable.
 
 ## Layout
 

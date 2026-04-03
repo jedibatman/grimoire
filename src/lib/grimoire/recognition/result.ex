@@ -3,6 +3,13 @@ defmodule Grimoire.Recognition.Result do
   Structured recognition outcome returned from the local runtime.
   """
 
+  @canonical_failure_reasons %{
+    "degraded_quality" => "degraded_quality",
+    "ambiguous_match" => "ambiguous_match",
+    "framing_failure" => "framing_failure",
+    "low_confidence" => "degraded_quality"
+  }
+
   @enforce_keys [:status]
   defstruct [:status, :oracle_card_id, :name, :confidence, :failure_reason, :message, raw: %{}]
 
@@ -51,19 +58,38 @@ defmodule Grimoire.Recognition.Result do
   end
 
   defp decode_no_match(payload) do
-    failure_reason = fetch_string(payload, "failure_reason") || fetch_string(payload, "reason")
+    case fetch_failure_reason(payload) do
+      {:ok, failure_reason} ->
+        {:ok,
+         %__MODULE__{
+           status: :no_match,
+           oracle_card_id: fetch_string(payload, "oracle_card_id"),
+           name: fetch_string(payload, "name"),
+           failure_reason: failure_reason,
+           message: fetch_string(payload, "message"),
+           confidence: fetch_number(payload, "confidence"),
+           raw: payload
+         }}
 
-    if is_nil(failure_reason) do
-      {:error, {:invalid_response, :invalid_no_match_payload}}
-    else
-      {:ok,
-       %__MODULE__{
-         status: :no_match,
-         failure_reason: failure_reason,
-         message: fetch_string(payload, "message"),
-         confidence: fetch_number(payload, "confidence"),
-         raw: payload
-       }}
+      :error ->
+        {:error, {:invalid_response, :invalid_no_match_payload}}
+
+      {:error, reason} ->
+        {:error, {:invalid_response, reason}}
+    end
+  end
+
+  defp fetch_failure_reason(payload) do
+    case fetch_string(payload, "failure_reason") || fetch_string(payload, "reason") do
+      nil -> :error
+      failure_reason -> normalize_failure_reason(failure_reason)
+    end
+  end
+
+  defp normalize_failure_reason(failure_reason) do
+    case Map.fetch(@canonical_failure_reasons, failure_reason) do
+      {:ok, canonical_reason} -> {:ok, canonical_reason}
+      :error -> {:error, :unknown_failure_reason}
     end
   end
 
