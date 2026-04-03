@@ -301,6 +301,99 @@ defmodule Grimoire.ProductEventsTest do
     refute_unbounded_recognition_metadata!(metadata)
   end
 
+  test "operator_recognition_summary returns bounded counts and latest failure detail" do
+    now = ~U[2026-04-02 18:00:00Z]
+    outside_window_at = DateTime.add(now, -10 * 24 * 60 * 60, :second)
+    match_at = DateTime.add(now, -4 * 60 * 60, :second)
+    no_match_at = DateTime.add(now, -2 * 60 * 60, :second)
+    latest_failure_at = DateTime.add(now, -30 * 60, :second)
+
+    scope = user_scope_fixture()
+
+    assert {:ok, %ProductEvent{} = outside_window_event} =
+             Instrumentation.track_recognition_outcome(
+               scope,
+               {:match,
+                %{
+                  oracle_card_id: Ecto.UUID.generate(),
+                  confidence: 0.93,
+                  image_path: "/tmp/old.png"
+                }},
+               surface: :catalog_index,
+               device_class: :desktop,
+               acquisition_context: :single_card
+             )
+
+    assert {:ok, %ProductEvent{} = match_event} =
+             Instrumentation.track_recognition_outcome(
+               scope,
+               {:match,
+                %{
+                  oracle_card_id: Ecto.UUID.generate(),
+                  confidence: 0.99,
+                  temp_path: "/tmp/match.png"
+                }},
+               surface: :catalog_index,
+               device_class: :mobile,
+               acquisition_context: :single_card
+             )
+
+    assert {:ok, %ProductEvent{} = no_match_event} =
+             Instrumentation.track_recognition_outcome(
+               scope,
+               {:no_match,
+                %Result{
+                  status: :no_match,
+                  confidence: 0.62,
+                  failure_reason: "ambiguous_match",
+                  raw: %{"temp_path" => "/tmp/no-match.png"}
+                }},
+               surface: :catalog_index,
+               device_class: :mobile,
+               acquisition_context: :single_card
+             )
+
+    assert {:ok, %ProductEvent{} = latest_failure_event} =
+             Instrumentation.track_recognition_outcome(
+               scope,
+               {:error,
+                %Error{
+                  reason: :runtime_failed,
+                  message: "Recognition runtime failed before returning a valid result.",
+                  details: %{exit_code: 17, stderr: "panic: should not persist"}
+                }},
+               surface: :catalog_index,
+               device_class: :desktop,
+               acquisition_context: :single_card
+             )
+
+    set_product_event_inserted_at(outside_window_event, outside_window_at)
+    set_product_event_inserted_at(match_event, match_at)
+    set_product_event_inserted_at(no_match_event, no_match_at)
+    set_product_event_inserted_at(latest_failure_event, latest_failure_at)
+
+    summary = Instrumentation.operator_recognition_summary(now: now, window_days: 7)
+
+    assert summary.source == :recognition
+    assert summary.window_days == 7
+    assert summary.attempt_count == 3
+    assert summary.match_count == 1
+    assert summary.failure_count == 2
+    assert summary.last_seen_at == latest_failure_at
+
+    assert summary.latest_failure == %{
+             id: latest_failure_event.id,
+             event_name: :recognition_error,
+             occurred_at: latest_failure_at,
+             surface: :catalog_index,
+             device_class: :desktop,
+             acquisition_context: :single_card,
+             metadata: %{"error_reason" => "runtime_failed", "exit_code" => 17}
+           }
+
+    refute_unbounded_recognition_metadata!(summary.latest_failure.metadata)
+  end
+
   test "operator_usage_summary returns bounded counts and recent activity" do
     now = ~U[2026-04-02 18:00:00Z]
     outside_window_at = DateTime.add(now, -10 * 24 * 60 * 60, :second)

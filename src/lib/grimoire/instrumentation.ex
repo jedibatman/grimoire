@@ -14,6 +14,12 @@ defmodule Grimoire.Instrumentation do
 
   @default_operator_window_days 7
   @default_operator_recent_limit 6
+  @recognition_summary_event_names [
+    :recognition_match,
+    :recognition_no_match,
+    :recognition_error
+  ]
+  @recognition_failure_event_names [:recognition_no_match, :recognition_error]
 
   @doc """
   Persists a product event for the authenticated user scope.
@@ -201,6 +207,60 @@ defmodule Grimoire.Instrumentation do
   end
 
   @doc """
+  Returns a bounded operator-facing recognition summary from persisted product events.
+  """
+  def operator_recognition_summary(opts \\ []) do
+    window_days = normalize_operator_window_days(Keyword.get(opts, :window_days))
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+    window_started_at = DateTime.add(now, -window_days * 24 * 60 * 60, :second)
+
+    grouped_counts =
+      ProductEvent
+      |> where(
+        [event],
+        event.inserted_at >= ^window_started_at and
+          event.event_name in ^@recognition_summary_event_names
+      )
+      |> group_by([event], event.event_name)
+      |> select([event], %{
+        event_name: event.event_name,
+        count: count(event.id),
+        last_seen_at: max(event.inserted_at)
+      })
+      |> Repo.all()
+
+    latest_failure =
+      ProductEvent
+      |> where(
+        [event],
+        event.inserted_at >= ^window_started_at and
+          event.event_name in ^@recognition_failure_event_names
+      )
+      |> order_by([event], desc: event.inserted_at, desc: event.id)
+      |> limit(1)
+      |> Repo.one()
+      |> case do
+        %ProductEvent{} = event -> operator_recognition_failure_row(event)
+        nil -> nil
+      end
+
+    %{
+      source: :recognition,
+      window_days: window_days,
+      attempt_count: Enum.reduce(grouped_counts, 0, &(&1.count + &2)),
+      match_count: grouped_count(grouped_counts, :recognition_match),
+      failure_count:
+        grouped_count(grouped_counts, :recognition_no_match) +
+          grouped_count(grouped_counts, :recognition_error),
+      last_seen_at:
+        grouped_counts
+        |> Enum.map(& &1.last_seen_at)
+        |> latest_datetime(),
+      latest_failure: latest_failure
+    }
+  end
+
+  @doc """
   Returns recent product events for the authenticated user.
   """
   def list_product_events(%Scope{} = scope, opts \\ []) do
@@ -356,6 +416,38 @@ defmodule Grimoire.Instrumentation do
       value_intent: event.value_intent,
       metadata: event.metadata
     }
+  end
+
+  defp operator_recognition_failure_row(%ProductEvent{} = event) do
+    %{
+      id: event.id,
+      event_name: event.event_name,
+      occurred_at: event.inserted_at,
+      surface: event.surface,
+      device_class: event.device_class,
+      acquisition_context: event.acquisition_context,
+      metadata: event.metadata
+    }
+  end
+
+  defp grouped_count(grouped_counts, event_name) do
+    Enum.find_value(grouped_counts, 0, fn
+      %{event_name: ^event_name, count: count} -> count
+      _group -> false
+    end)
+  end
+
+  defp latest_datetime(datetimes) do
+    Enum.reduce(datetimes, nil, fn
+      %DateTime{} = datetime, nil ->
+        datetime
+
+      %DateTime{} = datetime, %DateTime{} = latest ->
+        if DateTime.compare(datetime, latest) == :gt, do: datetime, else: latest
+
+      _datetime, latest ->
+        latest
+    end)
   end
 
   defp normalize_operator_recent_limit(limit) when is_integer(limit) and limit > 0, do: limit

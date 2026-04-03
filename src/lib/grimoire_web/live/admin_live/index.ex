@@ -752,7 +752,7 @@ defmodule GrimoireWeb.AdminLive.Index do
               {usage_degraded_copy(@usage_error_sources)}
             </div>
 
-            <div class="mt-4 grid gap-4 xl:grid-cols-2">
+            <div class="mt-4 grid gap-4 xl:grid-cols-3">
               <article
                 id="admin-usage-card-product-events"
                 class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm"
@@ -843,6 +843,68 @@ defmodule GrimoireWeb.AdminLive.Index do
                 <p class="mt-4 text-sm leading-6 text-base-content/72">
                   {analytics_snapshots_usage_copy(@analytics_snapshots_usage)}
                 </p>
+              </article>
+
+              <article
+                id="admin-usage-card-recognition"
+                class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                      Recognition
+                    </p>
+                    <h3 class="text-lg font-semibold text-base-content">Attempt visibility</h3>
+                  </div>
+                  <span class={usage_status_badge_classes(@recognition_usage.status)}>
+                    {usage_status_label(@recognition_usage.status)}
+                  </span>
+                </div>
+
+                <dl class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                      Attempts
+                    </dt>
+                    <dd class="mt-2 text-sm font-medium text-base-content">
+                      {usage_count_copy(@recognition_usage, :attempt_count)}
+                    </dd>
+                  </div>
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">Matches</dt>
+                    <dd class="mt-2 text-sm font-medium text-base-content">
+                      {usage_count_copy(@recognition_usage, :match_count)}
+                    </dd>
+                  </div>
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">Failures</dt>
+                    <dd class="mt-2 text-sm font-medium text-base-content">
+                      {usage_count_copy(@recognition_usage, :failure_count)}
+                    </dd>
+                  </div>
+                  <div class="rounded-2xl bg-base-200/60 p-3">
+                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
+                      Latest attempt
+                    </dt>
+                    <dd class="mt-2 text-sm font-medium text-base-content">
+                      {usage_last_seen_copy(@recognition_usage, @locale)}
+                    </dd>
+                  </div>
+                </dl>
+
+                <p class="mt-4 text-sm leading-6 text-base-content/72">
+                  {recognition_usage_copy(@recognition_usage)}
+                </p>
+
+                <div
+                  id="admin-recognition-latest-failure"
+                  class="mt-4 rounded-2xl bg-base-200/60 p-3 text-sm leading-6 text-base-content/78"
+                >
+                  <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
+                    Latest failure
+                  </p>
+                  <p class="mt-2">{recognition_latest_failure_copy(@recognition_usage, @locale)}</p>
+                </div>
               </article>
             </div>
 
@@ -956,6 +1018,7 @@ defmodule GrimoireWeb.AdminLive.Index do
   defp assign_usage_state(socket, usage_state) do
     socket
     |> assign(:product_events_usage, usage_state.product_events)
+    |> assign(:recognition_usage, usage_state.recognition)
     |> assign(:analytics_snapshots_usage, usage_state.analytics_snapshots)
     |> assign(:recent_usage_activity, usage_state.recent_activity)
     |> assign(:usage_degraded?, usage_state.degraded?)
@@ -1178,6 +1241,13 @@ defmodule GrimoireWeb.AdminLive.Index do
         )
       end)
 
+    recognition =
+      load_usage_summary(:recognition, fn ->
+        instrumentation_module().operator_recognition_summary(
+          window_days: @usage_summary_window_days
+        )
+      end)
+
     analytics_snapshots =
       load_usage_summary(:analytics_snapshots, fn ->
         analytics_module().operator_usage_summary(
@@ -1188,15 +1258,21 @@ defmodule GrimoireWeb.AdminLive.Index do
 
     %{
       product_events: product_events,
+      recognition: recognition,
       analytics_snapshots: analytics_snapshots,
       recent_activity:
         [product_events.recent_activity, analytics_snapshots.recent_activity]
         |> List.flatten()
         |> Enum.sort_by(&usage_activity_sort_key/1, :desc)
         |> Enum.take(@usage_recent_activity_limit),
-      degraded?: Enum.any?([product_events, analytics_snapshots], &(&1.status == :error)),
+      degraded?:
+        Enum.any?([product_events, recognition, analytics_snapshots], &(&1.status == :error)),
       error_sources:
-        [usage_error_source(product_events), usage_error_source(analytics_snapshots)]
+        [
+          usage_error_source(product_events),
+          usage_error_source(recognition),
+          usage_error_source(analytics_snapshots)
+        ]
         |> Enum.reject(&is_nil/1)
     }
   end
@@ -1243,6 +1319,32 @@ defmodule GrimoireWeb.AdminLive.Index do
       default_analytics_snapshots_usage(:error)
   end
 
+  defp load_usage_summary(:recognition, loader) do
+    case loader.() do
+      %{latest_failure: latest_failure} = summary when is_map(summary) ->
+        if is_nil(latest_failure) or is_map(latest_failure) do
+          default_recognition_usage()
+          |> Map.merge(summary)
+          |> Map.put(:status, :ok)
+        else
+          log_usage_load_failure(:recognition, {:unexpected_latest_failure, latest_failure})
+          default_recognition_usage(:error)
+        end
+
+      {:error, reason} ->
+        log_usage_load_failure(:recognition, reason)
+        default_recognition_usage(:error)
+
+      other ->
+        log_usage_load_failure(:recognition, {:unexpected_return, other})
+        default_recognition_usage(:error)
+    end
+  rescue
+    error ->
+      log_usage_load_failure(:recognition, error)
+      default_recognition_usage(:error)
+  end
+
   defp default_product_events_usage(status \\ :ok) do
     %{
       source: :product_events,
@@ -1252,6 +1354,19 @@ defmodule GrimoireWeb.AdminLive.Index do
       active_user_count: 0,
       last_seen_at: nil,
       recent_activity: []
+    }
+  end
+
+  defp default_recognition_usage(status \\ :ok) do
+    %{
+      source: :recognition,
+      status: status,
+      window_days: @usage_summary_window_days,
+      attempt_count: 0,
+      match_count: 0,
+      failure_count: 0,
+      last_seen_at: nil,
+      latest_failure: nil
     }
   end
 
@@ -1519,6 +1634,7 @@ defmodule GrimoireWeb.AdminLive.Index do
   end
 
   defp usage_source_label(:product_events), do: "Product events"
+  defp usage_source_label(:recognition), do: "Recognition visibility"
   defp usage_source_label(:analytics_snapshots), do: "Analytics snapshots"
 
   defp usage_status_badge_classes(:ok), do: "badge badge-success badge-outline"
@@ -1570,6 +1686,54 @@ defmodule GrimoireWeb.AdminLive.Index do
     "#{total_count} daily #{usage_word(total_count, "snapshot row")} refreshed across #{active_user_count} #{usage_word(active_user_count, "user")} in the last #{window_days} days."
   end
 
+  defp recognition_usage_copy(%{status: :error}) do
+    "Recognition attempt visibility is unavailable right now. Inspect server logs before trusting this card."
+  end
+
+  defp recognition_usage_copy(%{attempt_count: 0, window_days: window_days}) do
+    "No recognition attempts were recorded in the last #{window_days} days."
+  end
+
+  defp recognition_usage_copy(%{
+         attempt_count: attempt_count,
+         match_count: match_count,
+         failure_count: failure_count,
+         window_days: window_days
+       }) do
+    "Recorded #{attempt_count} recognition #{usage_word(attempt_count, "attempt")} in the last #{window_days} days: #{match_count} #{match_word(match_count)} and #{failure_count} #{failure_word(failure_count)}."
+  end
+
+  defp recognition_latest_failure_copy(%{status: :error}, _locale) do
+    "Recognition attempt visibility is unavailable right now."
+  end
+
+  defp recognition_latest_failure_copy(
+         %{latest_failure: nil, attempt_count: 0, window_days: window_days},
+         _locale
+       ) do
+    "No recognition attempts were recorded in the last #{window_days} days."
+  end
+
+  defp recognition_latest_failure_copy(%{latest_failure: nil, window_days: window_days}, _locale) do
+    "No recognition failures were recorded in the last #{window_days} days."
+  end
+
+  defp recognition_latest_failure_copy(%{latest_failure: latest_failure}, locale) do
+    context_copy =
+      case recognition_failure_context_copy(latest_failure) do
+        nil -> ""
+        context -> " from #{context}"
+      end
+
+    detail_copy =
+      case recognition_failure_extra_detail_copy(latest_failure) do
+        nil -> "."
+        detail -> ". #{detail}."
+      end
+
+    "#{recognition_failure_title(latest_failure)} at #{format_datetime(latest_failure.occurred_at, locale)}#{context_copy}#{detail_copy}"
+  end
+
   defp usage_activity_id(%{source: :product_event, id: id}),
     do: "admin-usage-activity-product-event-#{id}"
 
@@ -1592,6 +1756,20 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp usage_activity_title(%{source: :analytics_snapshot}), do: "Analytics snapshot refreshed"
   defp usage_activity_title(_activity), do: "Usage activity"
+
+  defp usage_activity_detail(
+         %{source: :product_event, event_name: event_name} = activity,
+         _locale
+       )
+       when event_name in [:recognition_match, :recognition_no_match, :recognition_error] do
+    activity
+    |> recognition_activity_segments()
+    |> Enum.reject(&is_nil/1)
+    |> case do
+      [] -> "Recognition activity recorded."
+      segments -> Enum.join(segments, " • ")
+    end
+  end
 
   defp usage_activity_detail(%{source: :product_event} = activity, _locale) do
     [
@@ -1623,11 +1801,166 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp usage_activity_detail(_activity, _locale), do: "Usage activity recorded."
 
+  defp recognition_activity_segments(
+         %{event_name: :recognition_match, metadata: metadata} = activity
+       ) do
+    recognition_context_segments(activity) ++ [recognition_confidence_label(metadata)]
+  end
+
+  defp recognition_activity_segments(
+         %{event_name: :recognition_no_match, metadata: metadata} = activity
+       ) do
+    recognition_context_segments(activity) ++
+      [
+        recognition_failure_reason_label(Map.get(metadata, "failure_reason")),
+        recognition_confidence_label(metadata)
+      ]
+  end
+
+  defp recognition_activity_segments(
+         %{event_name: :recognition_error, metadata: metadata} = activity
+       ) do
+    recognition_context_segments(activity) ++
+      [
+        recognition_error_reason_label(Map.get(metadata, "error_reason")),
+        recognition_detail_reason_label(Map.get(metadata, "detail_reason")),
+        recognition_exit_code_label(metadata)
+      ]
+  end
+
+  defp recognition_activity_segments(_activity), do: []
+
+  defp recognition_context_segments(activity) do
+    [
+      usage_surface_label(activity.surface),
+      usage_acquisition_context_label(activity.acquisition_context),
+      usage_device_class_label(activity.device_class)
+    ]
+  end
+
+  defp recognition_failure_title(%{event_name: :recognition_no_match, metadata: metadata}) do
+    recognition_failure_reason_label(Map.get(metadata, "failure_reason")) ||
+      "Recognition no match"
+  end
+
+  defp recognition_failure_title(%{event_name: :recognition_error, metadata: metadata}) do
+    recognition_error_reason_label(Map.get(metadata, "error_reason")) || "Recognition error"
+  end
+
+  defp recognition_failure_title(_latest_failure), do: "Recognition failure"
+
+  defp recognition_failure_context_copy(latest_failure) do
+    latest_failure
+    |> recognition_context_segments()
+    |> Enum.reject(&is_nil/1)
+    |> case do
+      [] -> nil
+      segments -> Enum.join(segments, " • ")
+    end
+  end
+
+  defp recognition_failure_extra_detail_copy(%{
+         event_name: :recognition_no_match,
+         metadata: metadata
+       }) do
+    [recognition_confidence_label(metadata)]
+    |> Enum.reject(&is_nil/1)
+    |> case do
+      [] -> nil
+      segments -> Enum.join(segments, " • ")
+    end
+  end
+
+  defp recognition_failure_extra_detail_copy(%{
+         event_name: :recognition_error,
+         metadata: metadata
+       }) do
+    [
+      recognition_detail_reason_label(Map.get(metadata, "detail_reason")),
+      recognition_exit_code_label(metadata)
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> case do
+      [] -> nil
+      segments -> Enum.join(segments, " • ")
+    end
+  end
+
+  defp recognition_failure_extra_detail_copy(_latest_failure), do: nil
+
+  defp recognition_confidence_label(metadata) when is_map(metadata) do
+    case Map.get(metadata, "confidence") do
+      value when is_integer(value) or is_float(value) ->
+        "Confidence #{format_confidence(value)}"
+
+      _other ->
+        nil
+    end
+  end
+
+  defp recognition_confidence_label(_metadata), do: nil
+
+  defp recognition_exit_code_label(metadata) when is_map(metadata) do
+    case Map.get(metadata, "exit_code") do
+      value when is_integer(value) -> "Exit code #{value}"
+      _other -> nil
+    end
+  end
+
+  defp recognition_exit_code_label(_metadata), do: nil
+
+  defp recognition_failure_reason_label("degraded_quality"), do: "Degraded quality"
+  defp recognition_failure_reason_label("ambiguous_match"), do: "Ambiguous match"
+  defp recognition_failure_reason_label("framing_failure"), do: "Framing failure"
+  defp recognition_failure_reason_label("low_confidence"), do: "Degraded quality"
+
+  defp recognition_failure_reason_label(reason) when is_binary(reason),
+    do: humanize_reason(reason)
+
+  defp recognition_failure_reason_label(_reason), do: nil
+
+  defp recognition_error_reason_label("runtime_unavailable"), do: "Runtime unavailable"
+  defp recognition_error_reason_label("timeout"), do: "Timed out"
+  defp recognition_error_reason_label("invalid_response"), do: "Invalid response"
+  defp recognition_error_reason_label("runtime_failed"), do: "Runtime failed"
+  defp recognition_error_reason_label("catalog_oracle_card_not_found"), do: "Missing local card"
+
+  defp recognition_error_reason_label(reason) when is_binary(reason),
+    do: humanize_reason(reason)
+
+  defp recognition_error_reason_label(_reason), do: nil
+
+  defp recognition_detail_reason_label("invalid_json"), do: "Invalid JSON"
+  defp recognition_detail_reason_label("invalid_health_payload"), do: "Invalid health payload"
+
+  defp recognition_detail_reason_label(reason) when is_binary(reason),
+    do: humanize_reason(reason)
+
+  defp recognition_detail_reason_label(_reason), do: nil
+
+  defp format_confidence(value) when is_integer(value), do: format_confidence(value / 1)
+
+  defp format_confidence(value) when is_float(value),
+    do: :erlang.float_to_binary(value, decimals: 2)
+
+  defp humanize_reason(reason) do
+    reason
+    |> String.replace("_", " ")
+    |> String.split(" ", trim: true)
+    |> Enum.map_join(" ", &humanize_reason_segment/1)
+  end
+
+  defp humanize_reason_segment("json"), do: "JSON"
+  defp humanize_reason_segment(segment), do: String.capitalize(segment)
+
   defp product_event_label(:collection_add_context_selected), do: "Add context selected"
   defp product_event_label(:pack_set_selected), do: "Pack set selected"
   defp product_event_label(:collection_card_created), do: "Collection card saved"
   defp product_event_label(:repeat_maintenance_saved), do: "Repeat maintenance saved"
   defp product_event_label(:value_surface_engaged), do: "Value surface engaged"
+  defp product_event_label(:recognition_match), do: "Recognition matched"
+  defp product_event_label(:recognition_no_match), do: "Recognition no match"
+  defp product_event_label(:recognition_error), do: "Recognition failed"
   defp product_event_label(_event_name), do: "Collection interaction"
 
   defp usage_surface_label(:collection_index), do: "Collection index"
@@ -1744,6 +2077,9 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp failure_word(1), do: "failure"
   defp failure_word(_count), do: "failures"
+
+  defp match_word(1), do: "match"
+  defp match_word(_count), do: "matches"
 
   defp truncate_copy(nil, _max_length), do: nil
 

@@ -1,5 +1,15 @@
 defmodule GrimoireWeb.AdminLiveTest.FailingInstrumentation do
   def operator_usage_summary(_opts \\ []), do: {:error, :forced_failure}
+
+  def operator_recognition_summary(opts \\ []),
+    do: Grimoire.Instrumentation.operator_recognition_summary(opts)
+end
+
+defmodule GrimoireWeb.AdminLiveTest.FailingRecognitionInstrumentation do
+  def operator_usage_summary(opts \\ []),
+    do: Grimoire.Instrumentation.operator_usage_summary(opts)
+
+  def operator_recognition_summary(_opts \\ []), do: {:error, :forced_failure}
 end
 
 defmodule GrimoireWeb.AdminLiveTest do
@@ -19,6 +29,7 @@ defmodule GrimoireWeb.AdminLiveTest do
   alias Grimoire.Instrumentation
   alias Grimoire.Operations
   alias Grimoire.Operations.Workers.{CatalogRefreshWorker, PricingRefreshWorker}
+  alias Grimoire.Recognition.{Error, Result}
   alias Grimoire.Repo
   alias Oban.Job
 
@@ -66,6 +77,8 @@ defmodule GrimoireWeb.AdminLiveTest do
              "Daily value rows"
            )
 
+    assert has_element?(admin_live, "#admin-usage-card-recognition", "Attempt visibility")
+    assert admin_html =~ "No recognition attempts were recorded in the last 7 days."
     assert admin_html =~ "No daily analytics snapshot rows were refreshed in the last 7 days."
     assert admin_html =~ "No persisted catalog refresh jobs have been recorded yet."
     assert admin_html =~ "Complete a catalog refresh before queuing pricing-only work."
@@ -556,6 +569,79 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~ "$5.00"
   end
 
+  test "admins see bounded recognition attempts, failures, and recent failure activity", %{
+    conn: conn
+  } do
+    admin_user = user_fixture(%{is_admin: true})
+    recognition_scope = user_scope_fixture()
+    conn = log_in_user(conn, admin_user)
+    oracle_card_id = Ecto.UUID.generate()
+
+    assert {:ok, _match_event} =
+             Instrumentation.track_recognition_outcome(
+               recognition_scope,
+               {:match,
+                %{
+                  oracle_card_id: oracle_card_id,
+                  confidence: 0.99,
+                  image_path: "/tmp/leaked-upload.png"
+                }},
+               surface: :catalog_index,
+               device_class: :mobile,
+               acquisition_context: :single_card
+             )
+
+    assert {:ok, no_match_event} =
+             Instrumentation.track_recognition_outcome(
+               recognition_scope,
+               {:no_match,
+                %Result{
+                  status: :no_match,
+                  oracle_card_id: oracle_card_id,
+                  name: "Lightning Bolt",
+                  confidence: 0.62,
+                  failure_reason: "ambiguous_match",
+                  message: "Recognition found multiple close matches.",
+                  raw: %{"temp_path" => "/tmp/leaked-upload.png"}
+                }},
+               surface: :catalog_index,
+               device_class: :mobile,
+               acquisition_context: :single_card
+             )
+
+    assert {:ok, error_event} =
+             Instrumentation.track_recognition_outcome(
+               recognition_scope,
+               {:error,
+                %Error{
+                  reason: :invalid_response,
+                  message: "Recognition runtime returned an invalid response.",
+                  details: %{reason: :invalid_json, stderr: "panic: should not persist"}
+                }},
+               surface: :catalog_index,
+               device_class: :desktop,
+               acquisition_context: :single_card
+             )
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-usage-card-recognition", "Attempt visibility")
+
+    assert admin_html =~
+             "Recorded 3 recognition attempts in the last 7 days: 1 match and 2 failures."
+
+    assert has_element?(admin_live, "#admin-recognition-latest-failure")
+    assert admin_html =~ "Invalid response"
+    assert admin_html =~ "Invalid JSON"
+    assert has_element?(admin_live, "#admin-usage-activity-product-event-#{no_match_event.id}")
+    assert has_element?(admin_live, "#admin-usage-activity-product-event-#{error_event.id}")
+    assert admin_html =~ "Recognition no match"
+    assert admin_html =~ "Recognition failed"
+    assert admin_html =~ "Ambiguous match"
+    refute admin_html =~ "/tmp/leaked-upload.png"
+    refute admin_html =~ "panic: should not persist"
+  end
+
   test "usage section degrades honestly when one telemetry seam fails closed", %{conn: conn} do
     admin_user = user_fixture(%{is_admin: true})
     usage_user = user_fixture()
@@ -596,7 +682,76 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~
              "Collection-interaction telemetry is unavailable right now. Inspect server logs before trusting this card."
 
+    assert admin_html =~ "No recognition attempts were recorded in the last 7 days."
     assert admin_html =~ "1 daily snapshot row refreshed across 1 user in the last 7 days."
+    assert has_element?(admin_live, "#admin-usage-activity-analytics-snapshot-#{snapshot.id}")
+  end
+
+  test "usage section degrades honestly when recognition visibility fails closed", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    usage_scope = user_scope_fixture()
+    conn = log_in_user(conn, admin_user)
+
+    previous_config = Application.get_env(:grimoire, GrimoireWeb.AdminLive.Index, [])
+
+    Application.put_env(
+      :grimoire,
+      GrimoireWeb.AdminLive.Index,
+      Keyword.put(
+        previous_config,
+        :instrumentation_module,
+        GrimoireWeb.AdminLiveTest.FailingRecognitionInstrumentation
+      )
+    )
+
+    on_exit(fn ->
+      Application.put_env(:grimoire, GrimoireWeb.AdminLive.Index, previous_config)
+    end)
+
+    assert {:ok, product_event} =
+             Instrumentation.track_collection_card_created(usage_scope,
+               acquisition_context: :pack,
+               surface: :card_form,
+               device_class: :mobile,
+               card_id: Ecto.UUID.generate(),
+               catalog_print_id: Ecto.UUID.generate(),
+               quantity: 1
+             )
+
+    assert {:ok, _recognition_event} =
+             Instrumentation.track_recognition_outcome(
+               usage_scope,
+               {:error,
+                %Error{
+                  reason: :invalid_response,
+                  message: "Recognition runtime returned an invalid response.",
+                  details: %{reason: :invalid_json}
+                }},
+               surface: :catalog_index,
+               device_class: :desktop,
+               acquisition_context: :single_card
+             )
+
+    assert {:ok, %{snapshot: snapshot}} =
+             Analytics.capture_current_day(usage_scope,
+               snapshot_date: Date.utc_today(),
+               source: :analytics_page
+             )
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-usage-degraded-state")
+
+    assert admin_html =~
+             "Recognition visibility could not be loaded. The remaining usage data is still shown below."
+
+    assert admin_html =~
+             "Recognition attempt visibility is unavailable right now. Inspect server logs before trusting this card."
+
+    assert has_element?(admin_live, "#admin-usage-card-recognition", "Attempt visibility")
+    assert admin_html =~ "Recognition attempt visibility is unavailable right now."
+    assert admin_html =~ "2 product events across 1 user in the last 7 days."
+    assert has_element?(admin_live, "#admin-usage-activity-product-event-#{product_event.id}")
     assert has_element?(admin_live, "#admin-usage-activity-analytics-snapshot-#{snapshot.id}")
   end
 
