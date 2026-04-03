@@ -9,6 +9,7 @@ defmodule Grimoire.Instrumentation do
 
   alias Grimoire.Accounts.Scope
   alias Grimoire.Instrumentation.ProductEvent
+  alias Grimoire.Recognition.{Error, Result}
   alias Grimoire.Repo
 
   @default_operator_window_days 7
@@ -129,6 +130,41 @@ defmodule Grimoire.Instrumentation do
       acquisition_context: Keyword.get(opts, :acquisition_context),
       device_class: Keyword.get(opts, :device_class, :unknown),
       metadata: Map.new(Keyword.get(opts, :metadata, []))
+    })
+  end
+
+  @doc """
+  Tracks a bounded recognition outcome from the catalog recognition panel.
+  """
+  def track_recognition_outcome(scope, outcome, opts \\ [])
+
+  def track_recognition_outcome(%Scope{} = scope, {:match, attrs}, opts) when is_map(attrs) do
+    track_product_event(scope, %{
+      event_name: :recognition_match,
+      surface: Keyword.get(opts, :surface, :catalog_index),
+      acquisition_context: Keyword.get(opts, :acquisition_context, :single_card) || :single_card,
+      device_class: Keyword.get(opts, :device_class, :unknown),
+      metadata: recognition_match_metadata(attrs)
+    })
+  end
+
+  def track_recognition_outcome(%Scope{} = scope, {:no_match, %Result{} = result}, opts) do
+    track_product_event(scope, %{
+      event_name: :recognition_no_match,
+      surface: Keyword.get(opts, :surface, :catalog_index),
+      acquisition_context: Keyword.get(opts, :acquisition_context, :single_card) || :single_card,
+      device_class: Keyword.get(opts, :device_class, :unknown),
+      metadata: recognition_no_match_metadata(result)
+    })
+  end
+
+  def track_recognition_outcome(%Scope{} = scope, {:error, error}, opts) do
+    track_product_event(scope, %{
+      event_name: :recognition_error,
+      surface: Keyword.get(opts, :surface, :catalog_index),
+      acquisition_context: Keyword.get(opts, :acquisition_context, :single_card) || :single_card,
+      device_class: Keyword.get(opts, :device_class, :unknown),
+      metadata: recognition_error_metadata(error)
     })
   end
 
@@ -261,6 +297,53 @@ defmodule Grimoire.Instrumentation do
   def normalize_value_intent(""), do: nil
   def normalize_value_intent(_value), do: nil
 
+  defp recognition_match_metadata(attrs) do
+    %{}
+    |> maybe_put_metadata(
+      :oracle_card_id,
+      Map.get(attrs, :oracle_card_id) || Map.get(attrs, "oracle_card_id")
+    )
+    |> maybe_put_metadata(
+      :confidence,
+      Map.get(attrs, :confidence) || Map.get(attrs, "confidence")
+    )
+  end
+
+  defp recognition_no_match_metadata(%Result{} = result) do
+    %{}
+    |> maybe_put_metadata(:failure_reason, result.failure_reason)
+    |> maybe_put_metadata(:oracle_card_id, result.oracle_card_id)
+    |> maybe_put_metadata(:confidence, result.confidence)
+  end
+
+  defp recognition_error_metadata(%Error{} = error) do
+    recognition_error_metadata(%{reason: error.reason, details: error.details})
+  end
+
+  defp recognition_error_metadata(%{reason: reason, details: details}) do
+    %{}
+    |> maybe_put_metadata(:error_reason, reason)
+    |> maybe_put_metadata(:detail_reason, extract_recognition_detail_reason(details))
+    |> maybe_put_metadata(:exit_code, extract_recognition_exit_code(details))
+  end
+
+  defp recognition_error_metadata(_error), do: %{}
+
+  defp extract_recognition_detail_reason(details) when is_map(details) do
+    Map.get(details, :reason) || Map.get(details, "reason")
+  end
+
+  defp extract_recognition_detail_reason(_details), do: nil
+
+  defp extract_recognition_exit_code(details) when is_map(details) do
+    Map.get(details, :exit_code) || Map.get(details, "exit_code")
+  end
+
+  defp extract_recognition_exit_code(_details), do: nil
+
+  defp maybe_put_metadata(metadata, _key, nil), do: metadata
+  defp maybe_put_metadata(metadata, key, value), do: Map.put(metadata, key, value)
+
   defp operator_activity_row(%ProductEvent{} = event) do
     %{
       id: event.id,
@@ -270,7 +353,8 @@ defmodule Grimoire.Instrumentation do
       surface: event.surface,
       device_class: event.device_class,
       acquisition_context: event.acquisition_context,
-      value_intent: event.value_intent
+      value_intent: event.value_intent,
+      metadata: event.metadata
     }
   end
 

@@ -6,6 +6,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
   alias Grimoire.Catalog
   alias Grimoire.Catalog.{CatalogSet, Import, OracleCard, Print}
+  alias Grimoire.Instrumentation
   alias Grimoire.Repo
 
   import Grimoire.CatalogFixtures
@@ -28,7 +29,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
     def health(_opts), do: :ok
   end
 
-  defmodule LowConfidenceRecognitionRuntime do
+  defmodule DegradedQualityRecognitionRuntime do
     @behaviour Grimoire.Recognition.Runtime
 
     @impl true
@@ -38,7 +39,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
          "status" => "no_match",
          "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
          "name" => "Lightning Bolt",
-         "failure_reason" => "low_confidence",
+         "failure_reason" => "degraded_quality",
          "confidence" => 0.62,
          "message" =>
            "Best local reference was Lightning Bolt (score 0.620); best score 0.620 stayed below threshold 0.920."
@@ -49,7 +50,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
     def health(_opts), do: :ok
   end
 
-  defmodule NoCandidateRecognitionRuntime do
+  defmodule AmbiguousRecognitionRuntime do
     @behaviour Grimoire.Recognition.Runtime
 
     @impl true
@@ -57,9 +58,30 @@ defmodule GrimoireWeb.CatalogLiveTest do
       {:ok,
        %{
          "status" => "no_match",
-         "failure_reason" => "low_confidence",
+         "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
+         "name" => "Lightning Bolt",
+         "failure_reason" => "ambiguous_match",
+         "confidence" => 0.89,
+         "message" =>
+           "Lightning Bolt and Lightning Strike landed too close together to confirm a single card."
+       }}
+    end
+
+    @impl true
+    def health(_opts), do: :ok
+  end
+
+  defmodule FramingFailureRecognitionRuntime do
+    @behaviour Grimoire.Recognition.Runtime
+
+    @impl true
+    def recognize(_request, _opts) do
+      {:ok,
+       %{
+         "status" => "no_match",
+         "failure_reason" => "framing_failure",
          "confidence" => 0.31,
-         "message" => "Need a clearer card image."
+         "message" => "Recognition could not see the full card frame."
        }}
     end
 
@@ -125,8 +147,17 @@ defmodule GrimoireWeb.CatalogLiveTest do
     def health(_opts), do: :ok
   end
 
+  defmodule RaisingRecognitionInstrumentation do
+    def track_recognition_outcome(_scope, _outcome, _opts) do
+      raise "tracking is unavailable"
+    end
+  end
+
   setup do
     previous_recognition_config = Application.get_env(:grimoire, Grimoire.Recognition, [])
+
+    previous_catalog_live_config =
+      Application.get_env(:grimoire, GrimoireWeb.CatalogLive.Index, [])
 
     Repo.delete_all(Print)
     Repo.delete_all(OracleCard)
@@ -135,6 +166,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     on_exit(fn ->
       Application.put_env(:grimoire, Grimoire.Recognition, previous_recognition_config)
+      Application.put_env(:grimoire, GrimoireWeb.CatalogLive.Index, previous_catalog_live_config)
     end)
 
     :ok
@@ -315,7 +347,10 @@ defmodule GrimoireWeb.CatalogLiveTest do
     refute html =~ "Search for Lightning Bolt"
   end
 
-  test "high-confidence recognition redirects into the oracle confirmation flow", %{conn: conn} do
+  test "high-confidence recognition redirects into the oracle confirmation flow", %{
+    conn: conn,
+    scope: scope
+  } do
     synced_catalog_fixture()
     put_recognition_adapter(MatchRecognitionRuntime)
 
@@ -340,13 +375,26 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert detail_html =~ "Recognized Lightning Bolt. Confirm the exact print before saving."
     assert detail_html =~ "Lightning Bolt"
     assert detail_html =~ "Add this print"
+
+    assert [%{event_name: :recognition_match, metadata: metadata}] =
+             Instrumentation.list_product_events(scope,
+               event_name: :recognition_match,
+               limit: 1
+             )
+
+    assert metadata == %{
+             "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
+             "confidence" => 0.99
+           }
   end
 
-  test "low-confidence recognition stays on the index with candidate search fallback", %{
-    conn: conn
-  } do
+  test "degraded-quality recognition stays on the index with failure-specific recovery guidance",
+       %{
+         conn: conn,
+         scope: scope
+       } do
     synced_catalog_fixture()
-    put_recognition_adapter(LowConfidenceRecognitionRuntime)
+    put_recognition_adapter(DegradedQualityRecognitionRuntime)
 
     {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
 
@@ -366,7 +414,11 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert html =~
              "Best local reference was Lightning Bolt (score 0.620); best score 0.620 stayed below threshold 0.920."
 
-    assert html =~ ~s(data-recognition-upload-state="empty")
+    assert html =~ "Recognition needs a clearer photo"
+    assert html =~ "Retry with a brighter, glare-free photo that fills the frame."
+    assert html =~ "Use Search for Lightning Bolt if that looks like the right card."
+    assert html =~ "Continue with manual add if you want to skip recognition entirely."
+    assert html =~ ~s(data-recognition-upload-state=\"empty\")
 
     assert has_element?(
              live_view,
@@ -374,6 +426,18 @@ defmodule GrimoireWeb.CatalogLiveTest do
            )
 
     assert has_element?(live_view, "a[data-phx-link='patch']", "Search for Lightning Bolt")
+
+    assert [%{event_name: :recognition_no_match, metadata: metadata}] =
+             Instrumentation.list_product_events(scope,
+               event_name: :recognition_no_match,
+               limit: 1
+             )
+
+    assert metadata == %{
+             "failure_reason" => "degraded_quality",
+             "oracle_card_id" => "10000000-0000-0000-0000-000000000001",
+             "confidence" => 0.62
+           }
 
     live_view
     |> element("a[data-phx-link='patch']", "Search for Lightning Bolt")
@@ -383,9 +447,9 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert render(live_view) =~ "Lightning Bolt"
   end
 
-  test "no-match responses without candidate metadata keep manual fallback honest", %{conn: conn} do
+  test "ambiguous recognition explains how to search or retry", %{conn: conn} do
     synced_catalog_fixture()
-    put_recognition_adapter(NoCandidateRecognitionRuntime)
+    put_recognition_adapter(AmbiguousRecognitionRuntime)
 
     {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
 
@@ -402,24 +466,96 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     html = render(live_view)
 
-    assert html =~ "Need a clearer card image."
-    assert html =~ ~s(data-recognition-upload-state="empty")
+    assert html =~ "Recognition found more than one likely card"
+
+    assert html =~
+             "Lightning Bolt and Lightning Strike landed too close together to confirm a single card."
+
+    assert html =~
+             "Retry with the full card front square to the camera so recognition can separate similar cards."
+
+    assert has_element?(live_view, "a[data-phx-link='patch']", "Search for Lightning Bolt")
+  end
+
+  test "framing-failure responses keep manual fallback honest", %{conn: conn} do
+    synced_catalog_fixture()
+    put_recognition_adapter(FramingFailureRecognitionRuntime)
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("glare-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "glare-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    html = render(live_view)
+
+    assert html =~ "Recognition needs the whole card in frame"
+    assert html =~ "Recognition could not see the full card frame."
+    assert html =~ "Retry with the entire card frame visible against a simple background."
+    assert html =~ ~s(data-recognition-upload-state=\"empty\")
     assert has_element?(live_view, "a", "Manual add instead")
     refute html =~ "Search for"
+  end
+
+  test "recognition tracking failures never block no-match fallback actions", %{
+    conn: conn,
+    scope: scope
+  } do
+    synced_catalog_fixture()
+    put_recognition_adapter(DegradedQualityRecognitionRuntime)
+    put_catalog_live_instrumentation(RaisingRecognitionInstrumentation)
+
+    {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
+
+    upload =
+      file_input(live_view, "#catalog-recognition-panel", :recognition_image, [
+        recognition_upload_fixture("glare-lightning-bolt.png")
+      ])
+
+    assert render_upload(upload, "glare-lightning-bolt.png") =~ "Recognition photo staged"
+
+    live_view
+    |> element("button[phx-click='recognize-staged-card']", "Recognize staged photo")
+    |> render_click()
+
+    html = render(live_view)
+
+    assert html =~ "Retry with a brighter, glare-free photo that fills the frame."
+    assert has_element?(live_view, "a[data-phx-link='patch']", "Search for Lightning Bolt")
+    assert has_element?(live_view, "a", "Manual add instead")
+
+    live_view
+    |> element("a[data-phx-link='patch']", "Search for Lightning Bolt")
+    |> render_click()
+
+    assert_patch(live_view, ~p"/catalog/mtg/cards?#{%{q: "Lightning Bolt"}}")
+    assert render(live_view) =~ "Lightning Bolt"
+    assert [] == Instrumentation.list_product_events(scope, event_name: :recognition_no_match)
   end
 
   test "runtime degradation stays on the index with honest fallback copy", %{conn: conn} do
     synced_catalog_fixture()
 
     cases = [
-      {RuntimeUnavailableRecognitionRuntime, "Recognition runtime is unavailable."},
-      {TimeoutRecognitionRuntime, "Recognition runtime timed out."},
+      {RuntimeUnavailableRecognitionRuntime, "Recognition runtime is unavailable.",
+       "Retry again later after the recognition service recovers."},
+      {TimeoutRecognitionRuntime, "Recognition runtime timed out.",
+       "Retry with a fresh photo in case the upload or runtime stalled."},
       {RuntimeFailedRecognitionRuntime,
-       "Recognition runtime failed before returning a valid result."},
-      {InvalidResponseRecognitionRuntime, "Recognition runtime returned an invalid response."}
+       "Recognition runtime failed before returning a valid result.",
+       "Retry once with a fresh photo."},
+      {InvalidResponseRecognitionRuntime, "Recognition runtime returned an invalid response.",
+       "Retry once with a fresh photo."}
     ]
 
-    Enum.each(cases, fn {adapter, message} ->
+    Enum.each(cases, fn {adapter, message, guidance} ->
       put_recognition_adapter(adapter)
 
       {:ok, live_view, _html} = live(conn, ~p"/catalog/mtg/cards")
@@ -438,6 +574,8 @@ defmodule GrimoireWeb.CatalogLiveTest do
       html = render(live_view)
 
       assert html =~ message
+      assert html =~ guidance
+      assert html =~ "Continue with manual add if you want to skip recognition entirely."
       assert html =~ ~s(data-recognition-upload-state="empty")
 
       assert has_element?(
@@ -469,6 +607,11 @@ defmodule GrimoireWeb.CatalogLiveTest do
     html = render(live_view)
 
     assert html =~ "Recognition found a card, but it is missing from the local catalog."
+
+    assert html =~
+             "Retry once with a fresh photo in case recognition locked onto the wrong reference."
+
+    assert html =~ "Search the catalog manually to choose the correct local card."
     assert html =~ ~s(data-recognition-upload-state="empty")
 
     assert has_element?(
@@ -1004,6 +1147,16 @@ defmodule GrimoireWeb.CatalogLiveTest do
       :grimoire,
       Grimoire.Recognition,
       Keyword.put(recognition_config, :adapter, adapter)
+    )
+  end
+
+  defp put_catalog_live_instrumentation(module) do
+    catalog_live_config = Application.get_env(:grimoire, GrimoireWeb.CatalogLive.Index, [])
+
+    Application.put_env(
+      :grimoire,
+      GrimoireWeb.CatalogLive.Index,
+      Keyword.put(catalog_live_config, :instrumentation_module, module)
     )
   end
 end

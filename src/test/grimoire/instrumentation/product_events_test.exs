@@ -6,6 +6,7 @@ defmodule Grimoire.ProductEventsTest do
 
   alias Grimoire.Instrumentation
   alias Grimoire.Instrumentation.ProductEvent
+  alias Grimoire.Recognition.{Error, Result}
   alias Grimoire.Repo
 
   test "track_product_event persists normalized metadata and emits telemetry" do
@@ -144,6 +145,162 @@ defmodule Grimoire.ProductEventsTest do
     assert maintenance_event.metadata["quantity"] == 3
   end
 
+  test "track_recognition_outcome persists redacted metadata across recognition outcomes" do
+    scope = user_scope_fixture()
+    oracle_card_id = Ecto.UUID.generate()
+
+    assert {:ok, %ProductEvent{} = match_event} =
+             Instrumentation.track_recognition_outcome(
+               scope,
+               {:match,
+                %{
+                  oracle_card_id: oracle_card_id,
+                  confidence: 0.99,
+                  image_path: "/tmp/leaked-upload.png",
+                  stderr: "should not persist"
+                }},
+               surface: :catalog_index,
+               device_class: :mobile,
+               acquisition_context: :single_card
+             )
+
+    assert match_event.event_name == :recognition_match
+    assert match_event.metadata == %{"oracle_card_id" => oracle_card_id, "confidence" => 0.99}
+    refute_unbounded_recognition_metadata!(match_event.metadata)
+
+    no_match_result = %Result{
+      status: :no_match,
+      oracle_card_id: oracle_card_id,
+      name: "Lightning Bolt",
+      confidence: 0.62,
+      failure_reason: "ambiguous_match",
+      message: "Recognition found multiple close matches.",
+      raw: %{
+        "status" => "no_match",
+        "oracle_card_id" => oracle_card_id,
+        "name" => "Lightning Bolt",
+        "failure_reason" => "ambiguous_match",
+        "confidence" => 0.62,
+        "image_path" => "/tmp/leaked-upload.png",
+        "temp_path" => "/tmp/leaked-upload.png"
+      }
+    }
+
+    assert {:ok, %ProductEvent{} = no_match_event} =
+             Instrumentation.track_recognition_outcome(
+               scope,
+               {:no_match, no_match_result},
+               surface: :catalog_index,
+               device_class: :mobile,
+               acquisition_context: :single_card
+             )
+
+    assert no_match_event.event_name == :recognition_no_match
+
+    assert no_match_event.metadata == %{
+             "failure_reason" => "ambiguous_match",
+             "oracle_card_id" => oracle_card_id,
+             "confidence" => 0.62
+           }
+
+    refute_unbounded_recognition_metadata!(no_match_event.metadata)
+
+    invalid_response_error = %Error{
+      reason: :invalid_response,
+      message: "Recognition runtime returned an invalid response.",
+      details: %{
+        reason: :invalid_json,
+        stderr: "panic: should not persist",
+        temp_path: "/tmp/leaked-upload.png"
+      }
+    }
+
+    assert {:ok, %ProductEvent{} = invalid_response_event} =
+             Instrumentation.track_recognition_outcome(
+               scope,
+               {:error, invalid_response_error},
+               surface: :catalog_index,
+               device_class: :desktop,
+               acquisition_context: :single_card
+             )
+
+    assert invalid_response_event.event_name == :recognition_error
+
+    assert invalid_response_event.metadata == %{
+             "error_reason" => "invalid_response",
+             "detail_reason" => "invalid_json"
+           }
+
+    refute_unbounded_recognition_metadata!(invalid_response_event.metadata)
+
+    runtime_failed_error = %Error{
+      reason: :runtime_failed,
+      message: "Recognition runtime failed before returning a valid result.",
+      details: %{
+        exit_code: 17,
+        stderr: "panic: should not persist",
+        image_path: "/tmp/leaked-upload.png"
+      }
+    }
+
+    assert {:ok, %ProductEvent{} = runtime_failed_event} =
+             Instrumentation.track_recognition_outcome(
+               scope,
+               {:error, runtime_failed_error},
+               surface: :catalog_index,
+               device_class: :desktop,
+               acquisition_context: :single_card
+             )
+
+    assert runtime_failed_event.event_name == :recognition_error
+
+    assert runtime_failed_event.metadata == %{
+             "error_reason" => "runtime_failed",
+             "exit_code" => 17
+           }
+
+    refute_unbounded_recognition_metadata!(runtime_failed_event.metadata)
+
+    runtime_failed_event_id = runtime_failed_event.id
+    invalid_response_event_id = invalid_response_event.id
+
+    assert events =
+             Instrumentation.list_product_events(scope,
+               event_name: :recognition_error,
+               limit: 2
+             )
+
+    assert Enum.map(events, & &1.id) |> Enum.sort() ==
+             Enum.sort([runtime_failed_event_id, invalid_response_event_id])
+  end
+
+  test "operator_usage_summary keeps bounded recognition metadata on recent activity rows" do
+    now = ~U[2026-04-02 18:00:00Z]
+    scope = user_scope_fixture()
+
+    assert {:ok, %ProductEvent{} = recognition_event} =
+             Instrumentation.track_recognition_outcome(
+               scope,
+               {:error,
+                %Error{
+                  reason: :invalid_response,
+                  message: "Recognition runtime returned an invalid response.",
+                  details: %{reason: :invalid_json, stderr: "nope"}
+                }},
+               surface: :catalog_index,
+               device_class: :mobile,
+               acquisition_context: :single_card
+             )
+
+    set_product_event_inserted_at(recognition_event, now)
+
+    summary = Instrumentation.operator_usage_summary(now: now, window_days: 7, recent_limit: 1)
+
+    assert [%{event_name: :recognition_error, metadata: metadata}] = summary.recent_activity
+    assert metadata == %{"error_reason" => "invalid_response", "detail_reason" => "invalid_json"}
+    refute_unbounded_recognition_metadata!(metadata)
+  end
+
   test "operator_usage_summary returns bounded counts and recent activity" do
     now = ~U[2026-04-02 18:00:00Z]
     outside_window_at = DateTime.add(now, -10 * 24 * 60 * 60, :second)
@@ -204,6 +361,18 @@ defmodule Grimoire.ProductEventsTest do
     assert within_window_activity.acquisition_context == :pack
     assert within_window_activity.device_class == :mobile
     assert within_window_activity.occurred_at == within_window_at
+  end
+
+  defp refute_unbounded_recognition_metadata!(metadata) when is_map(metadata) do
+    refute Map.has_key?(metadata, "image_path")
+    refute Map.has_key?(metadata, "temp_path")
+    refute Map.has_key?(metadata, "stderr")
+
+    refute Enum.any?(Map.values(metadata), fn value ->
+             is_binary(value) and
+               (String.contains?(value, "/tmp/") or
+                  String.contains?(String.downcase(value), "stderr"))
+           end)
   end
 
   defp set_product_event_inserted_at(%ProductEvent{} = event, inserted_at) do

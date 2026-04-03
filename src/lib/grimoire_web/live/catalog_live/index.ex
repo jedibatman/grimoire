@@ -5,6 +5,8 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
   use GrimoireWeb, :live_view
 
+  require Logger
+
   alias Grimoire.Catalog
   alias Grimoire.Catalog.CardPresentation
   alias Grimoire.Catalog.Symbology
@@ -256,9 +258,19 @@ defmodule GrimoireWeb.CatalogLive.Index do
                   <p class="text-sm leading-6 text-base-content/75">
                     {recognition_feedback_message(@recognition_result, @recognition_error)}
                   </p>
-                  <p class="text-xs text-base-content/60">
-                    Upload a fresh photo to retry, search manually, or continue with manual add. Recognition never saves a card automatically.
-                  </p>
+
+                  <ul class="list-disc space-y-1 pl-5 text-xs text-base-content/60">
+                    <li :for={
+                      guidance <-
+                        recognition_recovery_guidance(
+                          @recognition_result,
+                          @recognition_error,
+                          @recognition_candidate_query
+                        )
+                    }>
+                      {guidance}
+                    </li>
+                  </ul>
                 </div>
 
                 <div class="mt-4 flex flex-wrap gap-2">
@@ -1155,8 +1167,9 @@ defmodule GrimoireWeb.CatalogLive.Index do
       |> List.first()
 
     case outcome do
-      {:match, oracle_card} ->
+      {:match, result, oracle_card} ->
         socket
+        |> maybe_track_recognition_outcome({:match, result})
         |> clear_recognition_assigns()
         |> put_flash(
           :info,
@@ -1166,12 +1179,14 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
       {:no_match, result} ->
         socket
+        |> maybe_track_recognition_outcome({:no_match, result})
         |> assign(:recognition_result, result)
         |> assign(:recognition_error, nil)
         |> assign(:recognition_candidate_query, recognition_candidate_query(result))
 
       {:error, error} ->
         socket
+        |> maybe_track_recognition_outcome({:error, error})
         |> assign(:recognition_result, nil)
         |> assign(:recognition_error, error)
         |> assign(:recognition_candidate_query, nil)
@@ -1190,9 +1205,9 @@ defmodule GrimoireWeb.CatalogLive.Index do
            mime_type: normalize_optional_value(entry.client_type),
            source: :upload
          }) do
-      {:ok, %{status: :match, oracle_card_id: oracle_card_id}} ->
-        case Catalog.fetch_mtg_oracle_card(oracle_card_id) do
-          {:ok, oracle_card} -> {:match, oracle_card}
+      {:ok, %{status: :match} = result} ->
+        case Catalog.fetch_mtg_oracle_card(result.oracle_card_id) do
+          {:ok, oracle_card} -> {:match, result, oracle_card}
           {:error, :not_found} -> {:error, missing_local_card_error()}
         end
 
@@ -1215,6 +1230,62 @@ defmodule GrimoireWeb.CatalogLive.Index do
       message: "Recognition found a card, but it is missing from the local catalog.",
       details: %{}
     }
+  end
+
+  defp maybe_track_recognition_outcome(socket, outcome) do
+    _ = safe_track_recognition_outcome(socket, outcome)
+    socket
+  end
+
+  defp safe_track_recognition_outcome(socket, outcome) do
+    case instrumentation_module().track_recognition_outcome(
+           socket.assigns.current_scope,
+           outcome,
+           recognition_tracking_opts(socket)
+         ) do
+      {:ok, _event} ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "catalog recognition outcome tracking failed outcome=#{recognition_outcome_name(outcome)} reason=#{inspect(reason)}"
+        )
+
+        :error
+    end
+  rescue
+    error ->
+      Logger.warning(
+        "catalog recognition outcome tracking raised outcome=#{recognition_outcome_name(outcome)} error=#{Exception.message(error)}"
+      )
+
+      :error
+  catch
+    kind, reason ->
+      Logger.warning(
+        "catalog recognition outcome tracking crashed outcome=#{recognition_outcome_name(outcome)} kind=#{kind} reason=#{inspect(reason)}"
+      )
+
+      :error
+  end
+
+  defp recognition_tracking_opts(socket) do
+    [
+      surface: :catalog_index,
+      device_class: socket.assigns.device_class,
+      acquisition_context: recognition_tracking_acquisition_context(socket.assigns.query_state)
+    ]
+  end
+
+  defp recognition_tracking_acquisition_context(%{acquisition_context: "pack"}), do: :pack
+  defp recognition_tracking_acquisition_context(_query_state), do: :single_card
+
+  defp recognition_outcome_name({outcome, _payload}), do: outcome
+  defp recognition_outcome_name(_outcome), do: :unknown
+
+  defp instrumentation_module do
+    Application.get_env(:grimoire, __MODULE__, [])
+    |> Keyword.get(:instrumentation_module, Instrumentation)
   end
 
   defp recognition_candidate_query(%{status: :no_match, raw: raw}) when is_map(raw) do
@@ -1382,8 +1453,35 @@ defmodule GrimoireWeb.CatalogLive.Index do
 
   defp recognition_feedback_classes(_result, _error), do: "border-base-300 bg-base-100"
 
+  defp recognition_feedback_title(
+         %{status: :no_match, failure_reason: "degraded_quality"},
+         _error
+       ),
+       do: "Recognition needs a clearer photo"
+
+  defp recognition_feedback_title(
+         %{status: :no_match, failure_reason: "ambiguous_match"},
+         _error
+       ),
+       do: "Recognition found more than one likely card"
+
+  defp recognition_feedback_title(
+         %{status: :no_match, failure_reason: "framing_failure"},
+         _error
+       ),
+       do: "Recognition needs the whole card in frame"
+
   defp recognition_feedback_title(%{status: :no_match}, _error),
     do: "Recognition could not confirm the card"
+
+  defp recognition_feedback_title(_result, %{reason: :runtime_unavailable}),
+    do: "Recognition is unavailable right now"
+
+  defp recognition_feedback_title(_result, %{reason: :timeout}),
+    do: "Recognition timed out"
+
+  defp recognition_feedback_title(_result, %{reason: :catalog_oracle_card_not_found}),
+    do: "Recognition found a card that is missing locally"
 
   defp recognition_feedback_title(_result, error) when not is_nil(error),
     do: "Recognition could not continue"
@@ -1404,8 +1502,115 @@ defmodule GrimoireWeb.CatalogLive.Index do
   defp recognition_feedback_message(_result, _error),
     do: "Recognition could not determine the card."
 
+  defp recognition_recovery_guidance(
+         %{status: :no_match, failure_reason: "degraded_quality"},
+         _error,
+         candidate_query
+       ) do
+    [
+      "Retry with a brighter, glare-free photo that fills the frame.",
+      recognition_search_guidance(candidate_query),
+      recognition_manual_add_guidance()
+    ]
+  end
+
+  defp recognition_recovery_guidance(
+         %{status: :no_match, failure_reason: "ambiguous_match"},
+         _error,
+         candidate_query
+       ) do
+    [
+      "Retry with the full card front square to the camera so recognition can separate similar cards.",
+      recognition_search_guidance(candidate_query),
+      recognition_manual_add_guidance()
+    ]
+  end
+
+  defp recognition_recovery_guidance(
+         %{status: :no_match, failure_reason: "framing_failure"},
+         _error,
+         candidate_query
+       ) do
+    [
+      "Retry with the entire card frame visible against a simple background.",
+      recognition_search_guidance(candidate_query),
+      recognition_manual_add_guidance()
+    ]
+  end
+
+  defp recognition_recovery_guidance(%{status: :no_match}, _error, candidate_query) do
+    [
+      "Retry with a fresh photo of a single card.",
+      recognition_search_guidance(candidate_query),
+      recognition_manual_add_guidance()
+    ]
+  end
+
+  defp recognition_recovery_guidance(_result, %{reason: :runtime_unavailable}, _candidate_query) do
+    [
+      "Retry again later after the recognition service recovers.",
+      "Search the catalog manually if you still want to add the card now.",
+      recognition_manual_add_guidance()
+    ]
+  end
+
+  defp recognition_recovery_guidance(_result, %{reason: :timeout}, _candidate_query) do
+    [
+      "Retry with a fresh photo in case the upload or runtime stalled.",
+      "Search the catalog manually if you already know the card name.",
+      recognition_manual_add_guidance()
+    ]
+  end
+
+  defp recognition_recovery_guidance(
+         _result,
+         %{reason: :catalog_oracle_card_not_found},
+         _candidate_query
+       ) do
+    [
+      "Retry once with a fresh photo in case recognition locked onto the wrong reference.",
+      "Search the catalog manually to choose the correct local card.",
+      recognition_manual_add_guidance()
+    ]
+  end
+
+  defp recognition_recovery_guidance(_result, error, _candidate_query) when not is_nil(error) do
+    [
+      "Retry once with a fresh photo.",
+      "Search the catalog manually instead while recognition is unstable.",
+      recognition_manual_add_guidance()
+    ]
+  end
+
+  defp recognition_recovery_guidance(_result, _error, _candidate_query), do: []
+
+  defp recognition_search_guidance(candidate_query)
+       when is_binary(candidate_query) and candidate_query != "" do
+    "Use Search for #{candidate_query} if that looks like the right card."
+  end
+
+  defp recognition_search_guidance(_candidate_query) do
+    "Search the catalog manually if you already know the card name."
+  end
+
+  defp recognition_manual_add_guidance do
+    "Continue with manual add if you want to skip recognition entirely."
+  end
+
+  defp recognition_failure_reason_to_string("degraded_quality") do
+    "Recognition could not get a confident match from this photo."
+  end
+
+  defp recognition_failure_reason_to_string("ambiguous_match") do
+    "Recognition found multiple close matches and could not separate them."
+  end
+
+  defp recognition_failure_reason_to_string("framing_failure") do
+    "Recognition could not see the full card frame."
+  end
+
   defp recognition_failure_reason_to_string("low_confidence") do
-    "Recognition could not confidently match this photo."
+    "Recognition could not get a confident match from this photo."
   end
 
   defp recognition_failure_reason_to_string(reason) when is_binary(reason) do
