@@ -183,17 +183,49 @@ defmodule Grimoire.RecognitionEvalTest do
     assert framing_confidence_ceiling in [0.0, -0.0]
   end
 
-  test "evaluate_dataset/2 proves exact matches plus degraded, ambiguous, and framing no-match cases" do
+  test "evaluate_dataset/2 turns smoke into a categorized hardening coverage report" do
     report = Eval.evaluate_dataset("smoke", adapter: FixtureRuntime)
 
     assert report.success?
-    assert report.passed == 6
+    assert report.passed == 12
     assert report.failed == 0
     assert Enum.all?(report.results, &(&1.verdict == :pass))
 
+    assert report.coverage == [
+             %{category: :match, label: "Match coverage", total: 3, passed: 3, failed: 0},
+             %{category: :degraded, label: "Degraded coverage", total: 1, passed: 1, failed: 0},
+             %{category: :ambiguous, label: "Ambiguous coverage", total: 1, passed: 1, failed: 0},
+             %{category: :framing, label: "Framing coverage", total: 1, passed: 1, failed: 0},
+             %{
+               category: :runtime_failure,
+               label: "Runtime-failure coverage",
+               total: 4,
+               passed: 4,
+               failed: 0
+             },
+             %{
+               category: :malformed_fixture,
+               label: "Malformed-fixture coverage",
+               total: 2,
+               passed: 2,
+               failed: 0
+             }
+           ]
+
+    assert report.report =~ "Recognition evaluation report"
     assert report.report =~ "Dataset: smoke"
-    assert report.report =~ "Passed: 6/6"
-    assert report.report =~ "Failed: 0/6"
+    assert report.report =~ "Passed: 12/12"
+    assert report.report =~ "Failed: 0/12"
+    assert report.report =~ "Coverage summary"
+    assert report.report =~ "- Match coverage: 3/3 passed, 0 failed"
+    assert report.report =~ "- Degraded coverage: 1/1 passed, 0 failed"
+    assert report.report =~ "- Ambiguous coverage: 1/1 passed, 0 failed"
+    assert report.report =~ "- Runtime-failure coverage: 4/4 passed, 0 failed"
+    assert report.report =~ "- Malformed-fixture coverage: 2/2 passed, 0 failed"
+
+    assert report.report =~ "\nMatch coverage\n"
+    assert report.report =~ "\nRuntime-failure coverage\n"
+    assert report.report =~ "\nMalformed-fixture coverage\n"
 
     assert report.report =~
              ~s(clear-lightning-bolt: match oracle=#{@bolt_oracle_id} name="Lightning Bolt" confidence=1.000)
@@ -217,6 +249,23 @@ defmodule Grimoire.RecognitionEvalTest do
              ~s(cropped-lightning-bolt: no_match/framing_failure confidence=0.000)
 
     assert report.report =~ ~s(expected no_match/framing_failure confidence<=0.000)
+
+    assert report.report =~
+             "synthetic-runtime-unavailable: runtime_unavailable — expected runtime_unavailable"
+
+    assert report.report =~ "synthetic-timeout: timeout — expected timeout"
+
+    assert report.report =~
+             "synthetic-runtime-failed: runtime_failed(exit_code=17) — expected runtime_failed(exit_code=17)"
+
+    assert report.report =~
+             "synthetic-invalid-json: invalid_response/invalid_json — expected invalid_response/invalid_json"
+
+    assert report.report =~
+             "synthetic-invalid-expectation: invalid_expectation — expected invalid_expectation with detail unknown expected.type \"surprise\""
+
+    assert report.report =~
+             "synthetic-missing-file: fixture_missing — expected fixture_missing with detail fixture file is missing: smoke/missing-fixture.png"
   end
 
   test "evaluate_dataset/2 surfaces runtime and invalid-envelope failures without crashing", %{
@@ -297,6 +346,16 @@ defmodule Grimoire.RecognitionEvalTest do
     assert report.failed == 4
     assert Enum.all?(report.results, &(&1.verdict == :fail))
 
+    assert report.coverage == [
+             %{
+               category: :malformed_fixture,
+               label: "Malformed-fixture coverage",
+               total: 4,
+               passed: 0,
+               failed: 4
+             }
+           ]
+
     assert report.report =~
              ~s(unknown-type: invalid_expectation — unknown expected.type "surprise")
 
@@ -310,11 +369,12 @@ defmodule Grimoire.RecognitionEvalTest do
              ~s(missing-file: fixture_missing — fixture file is missing: smoke/missing.png)
   end
 
-  test "render_report/2 prints pass and fail counts" do
+  test "render_report/2 prints grouped coverage totals and result sections" do
     rendered =
       Eval.render_report("demo", [
         %{
           id: "fixture-a",
+          category: :match,
           verdict: :pass,
           observed: ~s(match oracle=#{@bolt_oracle_id} name="Lightning Bolt" confidence=1.000),
           details:
@@ -322,15 +382,22 @@ defmodule Grimoire.RecognitionEvalTest do
         },
         %{
           id: "fixture-b",
+          category: :runtime_failure,
           verdict: :fail,
-          observed: "runtime_failed(exit_code=1)",
-          details: "Recognition runtime failed before returning a valid result."
+          observed: "runtime_failed(exit_code=17)",
+          details:
+            "expected timeout; mismatches: observed error expected timeout got runtime_failed(exit_code=17)"
         }
       ])
 
     assert rendered =~ "Recognition evaluation report"
     assert rendered =~ "Passed: 1/2"
     assert rendered =~ "Failed: 1/2"
+    assert rendered =~ "Coverage summary"
+    assert rendered =~ "- Match coverage: 1/1 passed, 0 failed"
+    assert rendered =~ "- Runtime-failure coverage: 0/1 passed, 1 failed"
+    assert rendered =~ "\nMatch coverage\n"
+    assert rendered =~ "\nRuntime-failure coverage\n"
     assert rendered =~ "- [PASS] fixture-a"
     assert rendered =~ "- [FAIL] fixture-b"
   end

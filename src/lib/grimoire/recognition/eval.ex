@@ -1,14 +1,61 @@
 defmodule Grimoire.Recognition.Eval do
   @moduledoc """
-  Deterministic fixture loading and smoke-report helpers for the recognition boundary.
+  Deterministic fixture loading and hardening-report helpers for the recognition boundary.
   """
 
   alias Grimoire.Recognition
   alias Grimoire.Recognition.{Error, Result}
 
   @fixture_root Path.expand("../../../test/support/fixtures/recognition", __DIR__)
+  @coverage_sections [
+    match: "Match coverage",
+    degraded: "Degraded coverage",
+    ambiguous: "Ambiguous coverage",
+    framing: "Framing coverage",
+    runtime_failure: "Runtime-failure coverage",
+    malformed_fixture: "Malformed-fixture coverage"
+  ]
+
+  @synthetic_runtime_seed_fallback "smoke/clear-lightning-bolt.png"
+  @synthetic_match_oracle_id "10000000-0000-0000-0000-000000000001"
+
+  defmodule SyntheticRuntimeAdapter do
+    @moduledoc false
+    @behaviour Grimoire.Recognition.Runtime
+
+    @impl true
+    def recognize(_request, opts) do
+      case Keyword.get(opts, :command) do
+        "synthetic:runtime_unavailable" ->
+          {:error, :runtime_unavailable}
+
+        "synthetic:timeout" ->
+          {:error, :timeout}
+
+        "synthetic:runtime_failed" ->
+          {:error, {:runtime_failed, 17}}
+
+        "synthetic:invalid_json" ->
+          {:error, {:invalid_response, :invalid_json}}
+
+        _other ->
+          {:error, {:invalid_response, :invalid_synthetic_runtime_case}}
+      end
+    end
+
+    @impl true
+    def health(_opts), do: :ok
+  end
 
   @type fixture :: map()
+
+  @type coverage_category ::
+          :match
+          | :degraded
+          | :ambiguous
+          | :framing
+          | :runtime_failure
+          | :malformed_fixture
 
   @type expectation :: %{
           type: :match | :no_match,
@@ -21,9 +68,18 @@ defmodule Grimoire.Recognition.Eval do
 
   @type evaluation :: %{
           id: String.t(),
+          category: coverage_category(),
           verdict: :pass | :fail,
           observed: String.t(),
           details: String.t()
+        }
+
+  @type coverage_summary :: %{
+          category: coverage_category(),
+          label: String.t(),
+          total: non_neg_integer(),
+          passed: non_neg_integer(),
+          failed: non_neg_integer()
         }
 
   @doc """
@@ -52,6 +108,7 @@ defmodule Grimoire.Recognition.Eval do
   @spec evaluate_dataset(String.t(), keyword()) :: %{
           dataset: String.t(),
           results: [evaluation()],
+          coverage: [coverage_summary()],
           passed: non_neg_integer(),
           failed: non_neg_integer(),
           success?: boolean(),
@@ -60,64 +117,374 @@ defmodule Grimoire.Recognition.Eval do
   def evaluate_dataset(dataset, opts \\ []) do
     fixtures = load_dataset(dataset, opts)
 
-    results = Enum.map(fixtures, &evaluate_fixture(&1, opts))
+    results =
+      Enum.map(fixtures, &evaluate_fixture(&1, opts)) ++
+        supplementary_results(dataset, fixtures, opts)
+
     total = length(results)
     passed = Enum.count(results, &(&1.verdict == :pass))
     failed = total - passed
+    coverage = summarize_coverage(results)
 
     %{
       dataset: dataset,
       results: results,
+      coverage: coverage,
       passed: passed,
       failed: failed,
       success?: failed == 0,
-      report: render_report(dataset, results)
+      report: render_report(dataset, results, coverage)
     }
   end
 
   @doc """
-  Renders a human-readable smoke report.
+  Renders a human-readable hardening report.
   """
   @spec render_report(String.t(), [evaluation()]) :: String.t()
   def render_report(dataset, results) do
+    render_report(dataset, results, summarize_coverage(results))
+  end
+
+  defp render_report(dataset, results, coverage) do
     total = length(results)
     passed = Enum.count(results, &(&1.verdict == :pass))
     failed = total - passed
 
     [
-      "Recognition evaluation report",
-      "Dataset: #{dataset}",
-      "Passed: #{passed}/#{total}",
-      "Failed: #{failed}/#{total}",
-      "",
-      Enum.map_join(results, "\n", fn result ->
-        marker = if result.verdict == :pass, do: "PASS", else: "FAIL"
-        "- [#{marker}] #{result.id}: #{result.observed} — #{result.details}"
-      end)
+      [
+        "Recognition evaluation report",
+        "Dataset: #{dataset}",
+        "Passed: #{passed}/#{total}",
+        "Failed: #{failed}/#{total}"
+      ]
+      |> Enum.join("\n"),
+      render_coverage_summary(coverage),
+      render_sections(results, coverage)
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join("\n\n")
+  end
+
+  defp supplementary_results("smoke", fixtures, opts) do
+    evaluate_runtime_failure_cases(fixtures, opts) ++ evaluate_malformed_fixture_cases(opts)
+  end
+
+  defp supplementary_results(_dataset, _fixtures, _opts), do: []
+
+  defp render_coverage_summary([]), do: nil
+
+  defp render_coverage_summary(coverage) do
+    [
+      "Coverage summary",
+      Enum.map_join(coverage, "\n", &format_coverage_summary/1)
     ]
     |> Enum.join("\n")
   end
 
+  defp render_sections(_results, []), do: nil
+
+  defp render_sections(results, coverage) do
+    Enum.map_join(coverage, "\n\n", fn %{category: category, label: label} ->
+      section_results = Enum.filter(results, &(&1.category == category))
+
+      [
+        label,
+        Enum.map_join(section_results, "\n", &format_result_line/1)
+      ]
+      |> Enum.join("\n")
+    end)
+  end
+
+  defp format_coverage_summary(%{label: label, passed: passed, total: total, failed: failed}) do
+    "- #{label}: #{passed}/#{total} passed, #{failed} failed"
+  end
+
+  defp format_result_line(result) do
+    marker = if result.verdict == :pass, do: "PASS", else: "FAIL"
+    "- [#{marker}] #{result.id}: #{result.observed} — #{result.details}"
+  end
+
+  defp summarize_coverage(results) do
+    Enum.flat_map(@coverage_sections, fn {category, label} ->
+      section_results = Enum.filter(results, &(&1.category == category))
+
+      if section_results == [] do
+        []
+      else
+        total = length(section_results)
+        passed = Enum.count(section_results, &(&1.verdict == :pass))
+
+        [
+          %{
+            category: category,
+            label: label,
+            total: total,
+            passed: passed,
+            failed: total - passed
+          }
+        ]
+      end
+    end)
+  end
+
   defp evaluate_fixture(fixture, opts) do
+    case build_fixture_case(fixture, opts) do
+      {:ok, prepared_fixture} -> run_fixture_case(prepared_fixture, opts)
+      {:error, evaluation} -> evaluation
+    end
+  end
+
+  defp build_fixture_case(fixture, opts) do
     fixture_id = fixture_id(fixture)
 
     with {:ok, expectation} <- normalize_expectation(fixture["expected"]),
          {:ok, path} <- normalize_fixture_path(fixture["path"], fixture_root(opts)) do
-      case Recognition.recognize(
-             %{
-               image_path: path,
-               mime_type: fixture["mime_type"],
-               source: "fixture"
-             },
-             opts
-           ) do
-        {:ok, %Result{} = result} -> compare_result(fixture_id, result, expectation)
-        {:error, %Error{} = error} -> error_result(fixture_id, error, expectation)
-      end
+      {:ok,
+       %{
+         id: fixture_id,
+         category: category_for_expectation(expectation),
+         expectation: expectation,
+         path: path,
+         mime_type: fixture["mime_type"]
+       }}
     else
       {:error, {observed, details}} ->
-        %{id: fixture_id, verdict: :fail, observed: observed, details: details}
+        {:error,
+         %{
+           id: fixture_id,
+           category: :malformed_fixture,
+           verdict: :fail,
+           observed: observed,
+           details: details
+         }}
     end
+  end
+
+  defp run_fixture_case(
+         %{id: fixture_id, category: category, expectation: expectation} = prepared,
+         opts
+       ) do
+    case Recognition.recognize(
+           %{
+             image_path: prepared.path,
+             mime_type: prepared.mime_type,
+             source: "fixture"
+           },
+           opts
+         ) do
+      {:ok, %Result{} = result} -> compare_result(fixture_id, category, result, expectation)
+      {:error, %Error{} = error} -> error_result(fixture_id, category, error, expectation)
+    end
+  end
+
+  defp category_for_expectation(%{type: :match}), do: :match
+
+  defp category_for_expectation(%{type: :no_match, failure_reason: "degraded_quality"}),
+    do: :degraded
+
+  defp category_for_expectation(%{type: :no_match, failure_reason: "ambiguous_match"}),
+    do: :ambiguous
+
+  defp category_for_expectation(%{type: :no_match, failure_reason: "framing_failure"}),
+    do: :framing
+
+  defp category_for_expectation(%{type: :no_match}), do: :malformed_fixture
+
+  defp evaluate_runtime_failure_cases(fixtures, opts) do
+    case runtime_failure_seed_path(fixtures, opts) do
+      nil ->
+        [
+          %{
+            id: "synthetic-runtime-seed",
+            category: :runtime_failure,
+            verdict: :fail,
+            observed: "fixture_missing",
+            details: "expected a valid smoke fixture path for synthetic runtime coverage"
+          }
+        ]
+
+      seed_path ->
+        Enum.map(runtime_failure_cases(), &evaluate_runtime_failure_case(&1, seed_path, opts))
+    end
+  end
+
+  defp evaluate_runtime_failure_case(runtime_case, seed_path, opts) do
+    runtime_opts =
+      opts
+      |> Keyword.put(:adapter, SyntheticRuntimeAdapter)
+      |> Keyword.put(:command, runtime_case.command)
+
+    case Recognition.recognize(
+           %{image_path: seed_path, mime_type: "image/png", source: "synthetic_runtime_failure"},
+           runtime_opts
+         ) do
+      {:error, %Error{} = error} ->
+        compare_runtime_error(runtime_case.id, error, runtime_case.expected_observed)
+
+      {:ok, %Result{} = result} ->
+        %{
+          id: runtime_case.id,
+          category: :runtime_failure,
+          verdict: :fail,
+          observed: format_result(result),
+          details:
+            format_expected_observation(
+              runtime_case.expected_observed,
+              ["expected a runtime error but got a successful recognition result"]
+            )
+        }
+    end
+  end
+
+  defp runtime_failure_seed_path(fixtures, opts) do
+    Enum.find_value(fixtures, fn fixture ->
+      case normalize_fixture_path(fixture["path"], fixture_root(opts)) do
+        {:ok, path} -> path
+        {:error, _reason} -> nil
+      end
+    end) || normalize_runtime_seed_fallback(opts)
+  end
+
+  defp normalize_runtime_seed_fallback(opts) do
+    case normalize_fixture_path(@synthetic_runtime_seed_fallback, fixture_root(opts)) do
+      {:ok, path} -> path
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp runtime_failure_cases do
+    [
+      %{
+        id: "synthetic-runtime-unavailable",
+        command: "synthetic:runtime_unavailable",
+        expected_observed: "runtime_unavailable"
+      },
+      %{id: "synthetic-timeout", command: "synthetic:timeout", expected_observed: "timeout"},
+      %{
+        id: "synthetic-runtime-failed",
+        command: "synthetic:runtime_failed",
+        expected_observed: "runtime_failed(exit_code=17)"
+      },
+      %{
+        id: "synthetic-invalid-json",
+        command: "synthetic:invalid_json",
+        expected_observed: "invalid_response/invalid_json"
+      }
+    ]
+  end
+
+  defp compare_runtime_error(case_id, %Error{} = error, expected_observed) do
+    observed = format_error(error)
+
+    mismatches =
+      if observed == expected_observed,
+        do: [],
+        else: ["observed error expected #{expected_observed} got #{observed}"]
+
+    %{
+      id: case_id,
+      category: :runtime_failure,
+      verdict: if(mismatches == [], do: :pass, else: :fail),
+      observed: observed,
+      details: format_expected_observation(expected_observed, mismatches)
+    }
+  end
+
+  defp evaluate_malformed_fixture_cases(opts) do
+    Enum.map(malformed_fixture_cases(), &evaluate_malformed_fixture_case(&1, opts))
+  end
+
+  defp evaluate_malformed_fixture_case(fixture_case, opts) do
+    case build_fixture_case(fixture_case.fixture, opts) do
+      {:error, %{observed: observed, details: details}} ->
+        mismatches =
+          [
+            observed_mismatch(fixture_case.expected_observed, observed),
+            detail_mismatch(fixture_case.expected_details, details)
+          ]
+          |> Enum.reject(&is_nil/1)
+
+        %{
+          id: fixture_case.id,
+          category: :malformed_fixture,
+          verdict: if(mismatches == [], do: :pass, else: :fail),
+          observed: observed,
+          details:
+            format_expected_fixture_failure(
+              fixture_case.expected_observed,
+              fixture_case.expected_details,
+              mismatches
+            )
+        }
+
+      {:ok, prepared_fixture} ->
+        %{
+          id: fixture_case.id,
+          category: :malformed_fixture,
+          verdict: :fail,
+          observed: "valid_fixture",
+          details:
+            format_expected_fixture_failure(
+              fixture_case.expected_observed,
+              fixture_case.expected_details,
+              [
+                "fixture unexpectedly passed validation as #{prepared_fixture.category} coverage"
+              ]
+            )
+        }
+    end
+  end
+
+  defp malformed_fixture_cases do
+    [
+      %{
+        id: "synthetic-invalid-expectation",
+        expected_observed: "invalid_expectation",
+        expected_details: ~s(unknown expected.type "surprise"),
+        fixture: %{
+          "id" => "synthetic-invalid-expectation",
+          "path" => @synthetic_runtime_seed_fallback,
+          "mime_type" => "image/png",
+          "expected" => %{"type" => "surprise"}
+        }
+      },
+      %{
+        id: "synthetic-missing-file",
+        expected_observed: "fixture_missing",
+        expected_details: "fixture file is missing: smoke/missing-fixture.png",
+        fixture: %{
+          "id" => "synthetic-missing-file",
+          "path" => "smoke/missing-fixture.png",
+          "mime_type" => "image/png",
+          "expected" => %{
+            "type" => "match",
+            "oracle_card_id" => @synthetic_match_oracle_id
+          }
+        }
+      }
+    ]
+  end
+
+  defp observed_mismatch(expected, actual) when expected == actual, do: nil
+  defp observed_mismatch(expected, actual), do: "observed expected #{expected} got #{actual}"
+
+  defp detail_mismatch(expected, actual) when expected == actual, do: nil
+
+  defp detail_mismatch(expected, actual),
+    do: "detail expected #{inspect(expected)} got #{inspect(actual)}"
+
+  defp format_expected_observation(expected_observed, []), do: "expected #{expected_observed}"
+
+  defp format_expected_observation(expected_observed, mismatches) do
+    "expected #{expected_observed}; mismatches: #{Enum.join(mismatches, "; ")}"
+  end
+
+  defp format_expected_fixture_failure(expected_observed, expected_details, []) do
+    "expected #{expected_observed} with detail #{expected_details}"
+  end
+
+  defp format_expected_fixture_failure(expected_observed, expected_details, mismatches) do
+    "expected #{expected_observed} with detail #{expected_details}; mismatches: #{Enum.join(mismatches, "; ")}"
   end
 
   defp fixture_root(opts), do: Keyword.get(opts, :fixture_root, @fixture_root)
@@ -280,7 +647,7 @@ defmodule Grimoire.Recognition.Eval do
     end
   end
 
-  defp compare_result(fixture_id, %Result{} = result, expectation) do
+  defp compare_result(fixture_id, category, %Result{} = result, expectation) do
     mismatches =
       case expectation.type do
         :match -> match_mismatches(result, expectation)
@@ -289,15 +656,17 @@ defmodule Grimoire.Recognition.Eval do
 
     %{
       id: fixture_id,
+      category: category,
       verdict: if(mismatches == [], do: :pass, else: :fail),
       observed: format_result(result),
       details: format_details(expectation, mismatches)
     }
   end
 
-  defp error_result(fixture_id, %Error{} = error, expectation) do
+  defp error_result(fixture_id, category, %Error{} = error, expectation) do
     %{
       id: fixture_id,
+      category: category,
       verdict: :fail,
       observed: format_error(error),
       details: "#{error.message}; expected #{format_expectation(expectation)}"

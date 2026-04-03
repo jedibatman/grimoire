@@ -1,6 +1,6 @@
 defmodule Mix.Tasks.Recognition.Eval do
   @moduledoc """
-  Runs the local recognition smoke corpus through the Elixir boundary.
+  Runs the local recognition smoke corpus plus synthetic hardening checks through the Elixir boundary.
   """
 
   use Mix.Task
@@ -8,7 +8,7 @@ defmodule Mix.Tasks.Recognition.Eval do
   alias Grimoire.Recognition.Eval
   alias Grimoire.Recognition.Runtime.SystemAdapter
 
-  @shortdoc "Runs the recognition smoke evaluation harness"
+  @shortdoc "Runs the recognition hardening coverage report"
 
   @impl Mix.Task
   def run(args) do

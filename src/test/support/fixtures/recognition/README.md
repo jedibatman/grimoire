@@ -23,9 +23,14 @@ Phoenix ↔ Rust boundary now covers:
   no longer looks like a full card frame
 
 `mix recognition.eval --dataset smoke` should pass once the local recognizer
-binary is built. Each report line prints the observed status, oracle id, card
-name when present, confidence, and expected contract so corpus regressions,
-scoring misses, and boundary failures are distinguishable.
+binary is built. The smoke report now prints per-category coverage totals for
+match, degraded, ambiguous, framing, runtime-failure, and malformed-fixture
+checks. Runtime-failure and malformed-fixture rows are synthetic contract cases
+layered alongside the real image corpus, so the CLI stays honest without
+pretending timeout or invalid-response failures are image fixtures. Each report
+line prints the observed status, oracle id, card name when present, confidence,
+and expected contract so corpus regressions, scoring misses, and boundary
+failures are distinguishable.
 
 ## Layout
 
