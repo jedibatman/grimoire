@@ -400,7 +400,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
                     type="text"
                     placeholder="Search cards, leave blank to browse, or use * for everything"
                     autocomplete="off"
-                    phx-debounce="250"
+                    phx-debounce="650"
                     class="h-13 w-full rounded-lg border-base-300 bg-base-200 pl-12 pr-4 text-base"
                   />
                 </div>

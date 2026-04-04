@@ -94,34 +94,30 @@ defmodule GrimoireWeb.CardMobileFlowTest do
 
     assert detail_html =~ "Add this pack card"
 
-    assert {:ok, form_live, form_html} =
-             detail_live
-             |> element("a", "Add this pack card")
-             |> render_click()
-             |> follow_redirect(
-               conn,
-               ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146", acquisition_context: "pack", sets: ["M11"], q: "lightning bolt"}}"
-             )
+    detail_live
+    |> element("a", "Add this pack card")
+    |> render_click()
 
+    assert_patch(
+      detail_live,
+      ~p"/catalog/mtg/cards/10000000-0000-0000-0000-000000000001?#{%{acquisition_context: "pack", sets: ["M11"], q: "lightning bolt", add_print: "true", catalog_print_id: "00000000-0000-0000-0000-000000000146"}}"
+    )
+
+    form_html = render(detail_live)
     assert form_html =~ "Pack add"
     assert form_html =~ "Catalog print"
     assert form_html =~ "Finish"
     assert form_html =~ "Condition"
     assert form_html =~ "Quantity"
     assert form_html =~ "Save and add another"
-    assert_quantity_value(form_live, 1)
-    assert_selected_finish(form_live, "unknown", "Select a finish")
-    assert_selected_condition(form_live, "near_mint", "Near Mint")
+    assert has_element?(detail_live, "#add-print-modal")
+    assert_quantity_value(detail_live, 1)
+    assert_selected_finish(detail_live, "nonfoil", "Nonfoil")
+    assert_selected_condition(detail_live, "near_mint", "Near Mint")
 
     assert has_element?(
-             form_live,
-             "a[href='#{~p"/catalog/mtg/cards?#{%{acquisition_context: "pack", sets: ["M11"], q: "lightning bolt"}}"}']",
-             "Change printing"
-           )
-
-    assert has_element?(
-             form_live,
-             "a[href='#{~p"/catalog/mtg/cards?#{%{acquisition_context: "pack", sets: ["M11"], q: "lightning bolt"}}"}']",
+             detail_live,
+             "a[data-phx-link='patch']",
              "Cancel"
            )
 
@@ -279,9 +275,16 @@ defmodule GrimoireWeb.CardMobileFlowTest do
       |> render_submit(%{"save_mode" => "forged-mode"})
 
     assert {:error, {:live_redirect, %{to: path}}} = submit_result
-    assert path == ~p"/cards"
 
-    assert {:ok, _index_live, index_html} = follow_redirect(submit_result, conn, ~p"/cards")
+    assert path == ~p"/catalog/mtg/cards?#{%{acquisition_context: "pack"}}"
+
+    assert {:ok, _detail_live, index_html} =
+             follow_redirect(
+               submit_result,
+               conn,
+               ~p"/catalog/mtg/cards?#{%{acquisition_context: "pack"}}"
+             )
+
     assert index_html =~ "Card created successfully"
 
     assert %ProductEvent{} =
@@ -315,7 +318,11 @@ defmodule GrimoireWeb.CardMobileFlowTest do
              "Change printing"
            )
 
-    assert has_element?(form_live, "a[href='#{~p"/cards"}']", "Cancel")
+    assert has_element?(
+             form_live,
+             "a[href='#{~p"/catalog/mtg/prints/00000000-0000-0000-0000-000000000146?#{%{acquisition_context: "single_card"}}"}']",
+             "Cancel"
+           )
   end
 
   test "mobile collection maintenance records value engagement and repeat maintenance saves", %{
@@ -458,7 +465,16 @@ defmodule GrimoireWeb.CardMobileFlowTest do
   end
 
   defp assert_selected_finish(live_view, value, label) do
-    assert render(live_view) =~ ~s(<option selected="" value="#{value}">#{label}</option>)
+    html = render(live_view)
+
+    assert has_element?(live_view, ~s(option[selected][value="#{value}"])) or
+             has_element?(
+               live_view,
+               ~s(input[name="card[finish]"][value="#{value}"][type="hidden"])
+             ) or
+             has_element?(live_view, ~s(input[name="card[finish]"][value="#{value}"][checked]))
+
+    assert html =~ label
   end
 
   defp assert_selected_condition(live_view, value, label) do

@@ -8,7 +8,24 @@ defmodule GrimoireWeb.CatalogLive.Show do
   alias Grimoire.Catalog
   alias Grimoire.Catalog.CardPresentation
   alias Grimoire.Catalog.Print
+  alias Grimoire.Collection
+  alias Grimoire.Collection.Card
+  alias Grimoire.Instrumentation
   alias Grimoire.Localization
+  alias GrimoireWeb.CardLive.CatalogEntryForm
+
+  @conditions [
+    {"Mint", :mint},
+    {"Near Mint", :near_mint},
+    {"Light Played", :light_played},
+    {"Moderately Played", :moderately_played},
+    {"Heavily Played", :heavily_played},
+    {"Damaged", :damaged}
+  ]
+
+  @condition_assist_upload :condition_assist
+  @condition_assist_accept ~w(.jpg .jpeg .png .gif .webp)
+  @condition_assist_max_file_size 2_000_000
 
   @impl true
   def render(assigns) do
@@ -100,7 +117,22 @@ defmodule GrimoireWeb.CatalogLive.Show do
                 <p>{format_release_date(@featured_print.released_at, @locale)}</p>
 
                 <.button
-                  :if={@action_print}
+                  :if={@action_print && open_add_print_with_modal?(@query_state)}
+                  patch={
+                    open_add_print_path(
+                      @action_print.id,
+                      @detail_mode,
+                      @oracle_card,
+                      @selected_print,
+                      @query_state
+                    )
+                  }
+                  class="btn btn-primary w-full sm:w-auto"
+                >
+                  {collection_action_label(@query_state)}
+                </.button>
+                <.button
+                  :if={@action_print && !open_add_print_with_modal?(@query_state)}
                   navigate={collection_path(@action_print.id, @query_state)}
                   class="btn btn-primary w-full sm:w-auto"
                 >
@@ -110,7 +142,7 @@ defmodule GrimoireWeb.CatalogLive.Show do
                   :if={@query_state.acquisition_context == "pack"}
                   class="text-xs leading-6 text-base-content/60"
                 >
-                  Pack add stays in the normal print-confirmation flow. Choose the print here, then finish the collection details on the full form.
+                  Save and add another returns to the filtered pack search with the opened set preserved and the typed card query cleared.
                 </p>
               </div>
             </div>
@@ -400,6 +432,71 @@ defmodule GrimoireWeb.CatalogLive.Show do
       </div>
 
       <div
+        :if={@add_print_modal_open?}
+        id="add-print-modal"
+        class="fixed inset-0 z-[65] flex items-center justify-center p-4 sm:p-6"
+        phx-window-keydown="close_add_print_modal"
+        phx-key="escape"
+      >
+        <button
+          type="button"
+          class="absolute inset-0 bg-slate-950/72 backdrop-blur-[2px]"
+          phx-click="close_add_print_modal"
+          aria-label="Close add print form"
+        />
+
+        <div
+          id="add-print-modal-panel"
+          class="relative z-10 w-full max-w-3xl rounded-xl border border-base-300 bg-base-100 p-5 text-base-content shadow-2xl sm:p-6"
+          tabindex="0"
+        >
+          <div class="mb-5 flex items-start justify-between gap-4">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-[0.25em] text-base-content/45">
+                {collection_action_label(@query_state)}
+              </p>
+              <h2 class="mt-2 text-xl font-semibold">
+                {selected_face_name(@detail_record, @selected_face_index)}
+              </h2>
+              <p :if={@add_print_catalog_print} class="text-sm text-base-content/60">
+                {@add_print_catalog_print.set_name} • {String.upcase(
+                  @add_print_catalog_print.set_code
+                )} • #{@add_print_catalog_print.collector_number}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              phx-click="close_add_print_modal"
+              class="btn btn-ghost btn-sm rounded-md"
+              aria-label="Close add print form"
+            >
+              <.icon name="hero-x-mark-mini" class="size-5" />
+            </button>
+          </div>
+
+          <CatalogEntryForm.catalog_entry_form
+            :if={@add_print_form && @add_print_catalog_print}
+            form={@add_print_form}
+            catalog_print={@add_print_catalog_print}
+            conditions={@conditions}
+            acquisition_context={
+              Instrumentation.normalize_acquisition_context(@query_state.acquisition_context)
+            }
+            upload={@uploads.condition_assist}
+            show_save_and_add_another?={
+              show_save_and_add_another?(@query_state, @add_print_catalog_print)
+            }
+            save_event="save_add_print"
+            validate_event="validate_add_print"
+            cancel_patch={
+              close_add_print_path(@detail_mode, @oracle_card, @selected_print, @query_state)
+            }
+          />
+        </div>
+      </div>
+
+      <div
         :if={@featured_modal_open?}
         id="featured-print-modal"
         class="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6"
@@ -556,6 +653,12 @@ defmodule GrimoireWeb.CatalogLive.Show do
   def mount(_params, _session, socket) do
     {:ok,
      socket
+     |> allow_upload(@condition_assist_upload,
+       accept: @condition_assist_accept,
+       auto_upload: true,
+       max_entries: 1,
+       max_file_size: @condition_assist_max_file_size
+     )
      |> assign(:page_title, "MTG Catalog")
      |> assign(:detail_mode, :oracle)
      |> assign(:oracle_card, nil)
@@ -564,6 +667,12 @@ defmodule GrimoireWeb.CatalogLive.Show do
      |> assign(:faces, [])
      |> assign(:selected_face_index, 0)
      |> assign(:featured_modal_open?, false)
+     |> assign(:add_print_modal_open?, false)
+     |> assign(:add_print_card, nil)
+     |> assign(:add_print_catalog_print, nil)
+     |> assign(:add_print_form, nil)
+     |> assign(:conditions, @conditions)
+     |> assign(:device_class, Instrumentation.device_class_from_socket(socket))
      |> assign(:grouped_prints, %{
        print_families: [],
        special_prints: []
@@ -581,7 +690,8 @@ defmodule GrimoireWeb.CatalogLive.Show do
        |> assign(:query_state, query_state)
        |> assign(:featured_modal_open?, false)
        |> assign(:selected_face_index, 0)
-       |> load_detail_page(id, query_state)}
+       |> load_detail_page(id, query_state)
+       |> apply_add_print_modal(params)}
     else
       {:noreply,
        socket
@@ -598,6 +708,66 @@ defmodule GrimoireWeb.CatalogLive.Show do
   @impl true
   def handle_event("close_featured_modal", _params, socket) do
     {:noreply, assign(socket, :featured_modal_open?, false)}
+  end
+
+  @impl true
+  def handle_event("close_add_print_modal", _params, socket) do
+    {:noreply,
+     socket
+     |> discard_condition_assist()
+     |> push_patch(to: close_add_print_path(socket))}
+  end
+
+  @impl true
+  def handle_event("validate_add_print", %{"card" => card_params}, socket) do
+    changeset =
+      Collection.change_card(
+        socket.assigns.current_scope,
+        socket.assigns.add_print_card,
+        card_params
+      )
+
+    {:noreply, assign(socket, :add_print_form, to_form(changeset, action: :validate))}
+  end
+
+  @impl true
+  def handle_event("remove-condition-assist", %{"ref" => ref}, socket) do
+    {:noreply, cancel_upload(socket, @condition_assist_upload, ref)}
+  end
+
+  @impl true
+  def handle_event("save_add_print", %{"card" => card_params} = params, socket) do
+    case Collection.create_card(socket.assigns.current_scope, card_params) do
+      {:ok, card} ->
+        save_mode = submitted_save_mode(socket, params)
+        condition_assist_used? = condition_assist_used?(socket)
+
+        _ =
+          Instrumentation.track_collection_card_created(
+            socket.assigns.current_scope,
+            surface: :catalog_show,
+            acquisition_context:
+              Instrumentation.normalize_acquisition_context(
+                socket.assigns.query_state.acquisition_context
+              ),
+            device_class: socket.assigns.device_class,
+            card_id: card.id,
+            catalog_print_id: card.catalog_print_id,
+            quantity: card.quantity,
+            save_mode: save_mode,
+            condition_assist_used: condition_assist_used?
+          )
+
+        next_socket =
+          socket
+          |> discard_condition_assist()
+          |> put_flash(:info, "Card created successfully")
+
+        {:noreply, post_save_add_print(next_socket, save_mode)}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign(socket, :add_print_form, to_form(changeset))}
+    end
   end
 
   @impl true
@@ -645,6 +815,154 @@ defmodule GrimoireWeb.CatalogLive.Show do
     |> assign(:query_state, query_state)
   end
 
+  defp apply_add_print_modal(socket, params) do
+    if open_add_print_modal?(params) do
+      case add_print_catalog_print(socket, params) do
+        %Print{} = catalog_print ->
+          assign_add_print_form(socket, catalog_print, add_print_form_attrs(catalog_print))
+
+        nil ->
+          clear_add_print_modal(socket)
+      end
+    else
+      clear_add_print_modal(socket)
+    end
+  end
+
+  defp open_add_print_modal?(params) do
+    normalize_value(params["add_print"]) in [true, "true", "1"]
+  end
+
+  defp add_print_catalog_print(socket, params) do
+    case normalize_value(params["catalog_print_id"]) do
+      nil -> socket.assigns.selected_print || socket.assigns.featured_print
+      catalog_print_id -> Catalog.fetch_mtg_print(catalog_print_id) |> unwrap_catalog_print()
+    end
+  end
+
+  defp unwrap_catalog_print({:ok, %Print{} = catalog_print}), do: catalog_print
+  defp unwrap_catalog_print(_other), do: nil
+
+  defp assign_add_print_form(socket, %Print{} = catalog_print, attrs) do
+    card = %Card{user_id: socket.assigns.current_scope.user.id}
+    changeset = Collection.change_card(socket.assigns.current_scope, card, attrs)
+
+    socket
+    |> assign(:add_print_modal_open?, true)
+    |> assign(:add_print_card, card)
+    |> assign(:add_print_catalog_print, catalog_print)
+    |> assign(:add_print_form, to_form(changeset))
+  end
+
+  defp clear_add_print_modal(socket) do
+    socket
+    |> assign(:add_print_modal_open?, false)
+    |> assign(:add_print_card, nil)
+    |> assign(:add_print_catalog_print, nil)
+    |> assign(:add_print_form, nil)
+  end
+
+  defp add_print_form_attrs(catalog_print) do
+    %{
+      "catalog_print_id" => catalog_print.id,
+      "game" => "mtg",
+      "quantity" => 1,
+      "finish" => CatalogEntryForm.default_finish(catalog_print),
+      "condition" => "near_mint",
+      "notes" => nil
+    }
+  end
+
+  defp discard_condition_assist(socket) do
+    {_completed_entries, in_progress_entries} = uploaded_entries(socket, @condition_assist_upload)
+
+    socket =
+      Enum.reduce(in_progress_entries, socket, fn entry, acc ->
+        cancel_upload(acc, @condition_assist_upload, entry.ref)
+      end)
+
+    consume_uploaded_entries(socket, @condition_assist_upload, fn _meta, _entry ->
+      {:ok, :discarded}
+    end)
+
+    socket
+  end
+
+  defp condition_assist_used?(socket) do
+    {completed_entries, in_progress_entries} = uploaded_entries(socket, @condition_assist_upload)
+    completed_entries != [] or in_progress_entries != []
+  end
+
+  defp submitted_save_mode(socket, params) do
+    submitted_mode = Instrumentation.normalize_save_mode(params["save_mode"])
+
+    if submitted_mode == :save_and_add_another and show_save_and_add_another?(socket) do
+      :save_and_add_another
+    else
+      :save
+    end
+  end
+
+  defp show_save_and_add_another?(socket) do
+    show_save_and_add_another?(socket.assigns.query_state, socket.assigns.add_print_catalog_print)
+  end
+
+  defp show_save_and_add_another?(query_state, catalog_print) do
+    query_state.acquisition_context == "pack" and not is_nil(catalog_print) and
+      match?([_ | _], query_state.sets)
+  end
+
+  defp post_save_add_print(socket, :save_and_add_another) do
+    if show_save_and_add_another?(socket) do
+      next_query_state = Map.put(socket.assigns.query_state, :q, nil)
+      push_navigate(socket, to: ~p"/catalog/mtg/cards?#{query_state_params(next_query_state)}")
+    else
+      push_patch(socket, to: close_add_print_path(socket))
+    end
+  end
+
+  defp post_save_add_print(socket, _save_mode),
+    do: push_patch(socket, to: close_add_print_path(socket))
+
+  defp close_add_print_path(socket) do
+    close_add_print_path(
+      socket.assigns.detail_mode,
+      socket.assigns.oracle_card,
+      socket.assigns.selected_print,
+      socket.assigns.query_state
+    )
+  end
+
+  defp close_add_print_path(detail_mode, oracle_card, selected_print, query_state) do
+    detail_path(detail_mode, oracle_card, selected_print, query_state)
+  end
+
+  defp detail_path(:oracle, oracle_card, _selected_print, query_state) do
+    ~p"/catalog/mtg/cards/#{oracle_card.id}?#{query_state_params(query_state)}"
+  end
+
+  defp detail_path(:print, _oracle_card, selected_print, query_state) do
+    ~p"/catalog/mtg/prints/#{selected_print.id}?#{query_state_params(query_state)}"
+  end
+
+  defp open_add_print_path(catalog_print_id, :oracle, oracle_card, _selected_print, query_state) do
+    params =
+      query_state
+      |> query_state_params()
+      |> Map.merge(%{add_print: "true", catalog_print_id: catalog_print_id})
+
+    ~p"/catalog/mtg/cards/#{oracle_card.id}?#{params}"
+  end
+
+  defp open_add_print_path(catalog_print_id, :print, _oracle_card, selected_print, query_state) do
+    params =
+      query_state
+      |> query_state_params()
+      |> Map.merge(%{add_print: "true", catalog_print_id: catalog_print_id})
+
+    ~p"/catalog/mtg/prints/#{selected_print.id}?#{params}"
+  end
+
   defp oracle_page_print(oracle_card, grouped_prints, query_state) do
     if print_scope_filters_active?(query_state) do
       Catalog.display_print_for_mtg_oracle_card(oracle_card,
@@ -676,6 +994,9 @@ defmodule GrimoireWeb.CatalogLive.Show do
 
   defp collection_action_label(%{acquisition_context: "pack"}), do: "Add this pack card"
   defp collection_action_label(_query_state), do: "Add this print"
+
+  defp open_add_print_with_modal?(%{return_to_card_id: nil}), do: true
+  defp open_add_print_with_modal?(_query_state), do: false
 
   defp collection_path(catalog_print_id, %{return_to_card_id: nil} = query_state) do
     params =

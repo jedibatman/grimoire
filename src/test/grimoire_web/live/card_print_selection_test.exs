@@ -298,7 +298,16 @@ defmodule GrimoireWeb.CardPrintSelectionTest do
   end
 
   defp assert_selected_finish(live_view, value, label) do
-    assert render(live_view) =~ ~s(<option selected="" value="#{value}">#{label}</option>)
+    html = render(live_view)
+
+    assert has_element?(live_view, ~s(option[selected][value="#{value}"])) or
+             has_element?(
+               live_view,
+               ~s(input[name="card[finish]"][value="#{value}"][type="hidden"])
+             ) or
+             has_element?(live_view, ~s(input[name="card[finish]"][value="#{value}"][checked]))
+
+    assert html =~ label
   end
 
   defp assert_selected_condition(live_view, value, label) do

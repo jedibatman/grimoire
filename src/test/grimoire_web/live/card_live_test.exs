@@ -46,6 +46,7 @@ defmodule GrimoireWeb.CardLiveTest do
     test "lists all cards", %{conn: conn, card: card} do
       {:ok, _index_live, html} = live(conn, ~p"/cards")
 
+      assert html =~ "Catalog"
       assert html =~ "Collection"
       assert html =~ card.name
       assert html =~ "Nonfoil"
@@ -115,9 +116,10 @@ defmodule GrimoireWeb.CardLiveTest do
       assert_selected_finish(foil_live, "foil", "Foil")
     end
 
-    test "catalog-backed new forms keep multi-finish and unknown-finish prints explicit", %{
-      conn: conn
-    } do
+    test "catalog-backed new forms default to nonfoil for multi-finish and unknown-finish prints",
+         %{
+           conn: conn
+         } do
       multi_finish_print =
         catalog_print_fixture(%{
           id: "83000000-0000-0000-0000-000000000811",
@@ -147,13 +149,13 @@ defmodule GrimoireWeb.CardLiveTest do
         live(conn, ~p"/cards/new?catalog_print_id=#{multi_finish_print.id}")
 
       assert_quantity_value(multi_finish_live, 1)
-      assert_selected_finish(multi_finish_live, "unknown", "Select a finish")
+      assert_selected_finish(multi_finish_live, "nonfoil", "Nonfoil")
 
       {:ok, unknown_finish_live, _html} =
         live(conn, ~p"/cards/new?catalog_print_id=#{unknown_finish_print.id}")
 
       assert_quantity_value(unknown_finish_live, 1)
-      assert_selected_finish(unknown_finish_live, "unknown", "Select a finish")
+      assert_selected_finish(unknown_finish_live, "nonfoil", "Nonfoil")
     end
 
     test "edit forms keep saved quantity and finish selections", %{conn: conn, scope: scope} do
@@ -295,11 +297,7 @@ defmodule GrimoireWeb.CardLiveTest do
         |> render_submit()
 
       assert {:error, {:live_redirect, %{to: path}}} = submit_result
-      assert path == ~p"/cards"
-
-      assert {:ok, _index_live, index_html} = follow_redirect(submit_result, conn, ~p"/cards")
-      assert index_html =~ "Card created successfully"
-      assert index_html =~ catalog_print.name
+      assert path == ~p"/catalog/mtg/prints/#{catalog_print.id}"
     end
 
     test "staged condition-assist photos survive validation rerenders and save only the manual condition choice",
@@ -358,11 +356,7 @@ defmodule GrimoireWeb.CardLiveTest do
         |> render_submit()
 
       assert {:error, {:live_redirect, %{to: path}}} = submit_result
-      assert path == ~p"/cards"
-
-      assert {:ok, _index_live, index_html} = follow_redirect(submit_result, conn, ~p"/cards")
-      assert index_html =~ "Card created successfully"
-      assert index_html =~ catalog_print.name
+      assert path == ~p"/catalog/mtg/prints/#{catalog_print.id}"
 
       assert %Card{} =
                saved_card =
@@ -430,11 +424,7 @@ defmodule GrimoireWeb.CardLiveTest do
         |> render_submit()
 
       assert {:error, {:live_redirect, %{to: path}}} = submit_result
-      assert path == ~p"/cards"
-
-      assert {:ok, _index_live, index_html} = follow_redirect(submit_result, conn, ~p"/cards")
-      assert index_html =~ "Card created successfully"
-      assert index_html =~ catalog_print.name
+      assert path == ~p"/catalog/mtg/prints/#{catalog_print.id}"
     end
 
     test "oversized condition-assist uploads surface inline size errors", %{conn: conn} do
@@ -786,7 +776,16 @@ defmodule GrimoireWeb.CardLiveTest do
   end
 
   defp assert_selected_finish(live_view, value, label) do
-    assert render(live_view) =~ ~s(<option selected="" value="#{value}">#{label}</option>)
+    html = render(live_view)
+
+    assert has_element?(live_view, ~s(option[selected][value="#{value}"])) or
+             has_element?(
+               live_view,
+               ~s(input[name="card[finish]"][value="#{value}"][type="hidden"])
+             ) or
+             has_element?(live_view, ~s(input[name="card[finish]"][value="#{value}"][checked]))
+
+    assert html =~ label
   end
 
   defp upload_fixture(filename, type) do

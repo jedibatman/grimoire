@@ -1218,43 +1218,51 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert print_html =~ "Add this print"
     refute print_html =~ "Print image"
 
-    assert {:ok, form_live, form_html} =
-             print_live
-             |> element(
-               "a[href*='catalog_print_id=00000000-0000-0000-0000-000000000146']",
-               "Add this print"
-             )
-             |> render_click()
-             |> follow_redirect(
-               conn,
-               ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146"}}"
-             )
+    print_live
+    |> element(
+      "a[data-phx-link='patch'][href*='add_print=true'][href*='catalog_print_id=00000000-0000-0000-0000-000000000146']",
+      "Add this print"
+    )
+    |> render_click()
 
+    assert_patch(
+      print_live,
+      ~p"/catalog/mtg/prints/00000000-0000-0000-0000-000000000146?#{%{q: "lightning bolt", add_print: "true", catalog_print_id: "00000000-0000-0000-0000-000000000146"}}"
+    )
+
+    form_html = render(print_live)
     assert form_html =~ "Catalog print"
+    assert has_element?(print_live, "#add-print-modal")
 
-    assert {:ok, collection_live, collection_html} =
-             form_live
-             |> form("#card-form",
-               card: %{
-                 catalog_print_id: "00000000-0000-0000-0000-000000000146",
-                 quantity: 3,
-                 finish: "nonfoil",
-                 condition: "near_mint",
-                 notes: "binder row 2"
-               }
-             )
-             |> render_submit()
-             |> follow_redirect(conn, ~p"/cards")
+    print_live
+    |> form("#card-form",
+      card: %{
+        catalog_print_id: "00000000-0000-0000-0000-000000000146",
+        quantity: 3,
+        finish: "nonfoil",
+        condition: "near_mint",
+        notes: "binder row 2"
+      }
+    )
+    |> render_submit()
 
+    assert_patch(
+      print_live,
+      ~p"/catalog/mtg/prints/00000000-0000-0000-0000-000000000146?#{%{q: "lightning bolt"}}"
+    )
+
+    collection_html = render(print_live)
     assert collection_html =~ "Card created successfully"
     assert collection_html =~ "Lightning Bolt"
-    assert has_element?(collection_live, "#cards")
+    refute has_element?(print_live, "#add-print-modal")
   end
 
   test "updates search results as the query changes", %{conn: conn} do
     synced_catalog_fixture()
 
-    {:ok, search_live, _html} = live(conn, ~p"/catalog/mtg/cards")
+    {:ok, search_live, html} = live(conn, ~p"/catalog/mtg/cards")
+
+    assert html =~ ~s(phx-debounce="650")
 
     search_live
     |> form("#catalog-search-form", search: %{q: "lighning bolt"})
@@ -1324,7 +1332,7 @@ defmodule GrimoireWeb.CatalogLiveTest do
     assert html =~ "Jumpstart"
 
     assert html =~
-             ~s(href="/cards/new?catalog_print_id=#{oracle_card.featured_print_id}")
+             ~s(href="/catalog/mtg/cards/#{oracle_card.id}?add_print=true&amp;catalog_print_id=#{oracle_card.featured_print_id}")
   end
 
   test "multi-face Oracle-card detail supports switching faces", %{conn: conn} do
@@ -1484,16 +1492,18 @@ defmodule GrimoireWeb.CatalogLiveTest do
 
     assert detail_html =~ "Add this pack card"
 
-    assert {:ok, _form_live, form_html} =
-             detail_live
-             |> element("a", "Add this pack card")
-             |> render_click()
-             |> follow_redirect(
-               conn,
-               ~p"/cards/new?#{%{catalog_print_id: "00000000-0000-0000-0000-000000000146", acquisition_context: "pack", sets: ["M11"], q: "lightning bolt"}}"
-             )
+    detail_live
+    |> element("a", "Add this pack card")
+    |> render_click()
 
+    assert_patch(
+      detail_live,
+      ~p"/catalog/mtg/prints/00000000-0000-0000-0000-000000000146?#{%{acquisition_context: "pack", sets: ["M11"], q: "lightning bolt", add_print: "true", catalog_print_id: "00000000-0000-0000-0000-000000000146"}}"
+    )
+
+    form_html = render(detail_live)
     assert form_html =~ "Catalog print"
+    assert has_element?(detail_live, "#add-print-modal")
   end
 
   test "print detail shows a flavor-name line when the active print uses one", %{conn: conn} do

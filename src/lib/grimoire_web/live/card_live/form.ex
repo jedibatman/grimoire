@@ -5,6 +5,7 @@ defmodule GrimoireWeb.CardLive.Form do
   alias Grimoire.Collection
   alias Grimoire.Collection.Card
   alias Grimoire.Instrumentation
+  alias GrimoireWeb.CardLive.CatalogEntryForm
 
   @manual_games [
     {"Pokemon", :pokemon},
@@ -42,13 +43,38 @@ defmodule GrimoireWeb.CardLive.Form do
         <.header>
           {@page_title}
           <:subtitle>
-            {subtitle(@card, @catalog_print, @acquisition_context)}
+            {CatalogEntryForm.subtitle(@card, @catalog_print, @acquisition_context)}
           </:subtitle>
         </.header>
 
         <section class="rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
+          <CatalogEntryForm.catalog_entry_form
+            :if={catalog_backed_new_form?(@live_action, @catalog_print)}
+            form={@form}
+            catalog_print={@catalog_print}
+            conditions={@conditions}
+            acquisition_context={@acquisition_context}
+            upload={@uploads.condition_assist}
+            show_save_and_add_another?={@show_save_and_add_another?}
+            change_print_navigate={
+              catalog_change_path(
+                @card,
+                @return_to,
+                @acquisition_context,
+                @catalog_return_state
+              )
+            }
+            cancel_navigate={
+              catalog_backed_page_return_path(
+                @catalog_print,
+                @acquisition_context,
+                @catalog_return_state
+              )
+            }
+          />
+
           <div
-            :if={@acquisition_context}
+            :if={!catalog_backed_new_form?(@live_action, @catalog_print) and @acquisition_context}
             id="collection-entry-context"
             class="mb-6 rounded-2xl border border-primary/20 bg-primary/5 p-5"
           >
@@ -63,7 +89,13 @@ defmodule GrimoireWeb.CardLive.Form do
             </p>
           </div>
 
-          <.form for={@form} id="card-form" phx-change="validate" phx-submit="save">
+          <.form
+            :if={!catalog_backed_new_form?(@live_action, @catalog_print)}
+            for={@form}
+            id="card-form"
+            phx-change="validate"
+            phx-submit="save"
+          >
             <.input :if={@catalog_print} field={@form[:catalog_print_id]} type="hidden" />
 
             <div
@@ -430,7 +462,15 @@ defmodule GrimoireWeb.CardLive.Form do
   end
 
   defp post_save_path(socket, card, _save_mode) do
-    return_path(socket.assigns.current_scope, socket.assigns.return_to, card)
+    if catalog_backed_new_form?(socket.assigns.live_action, socket.assigns.catalog_print) do
+      catalog_backed_page_return_path(
+        socket.assigns.catalog_print,
+        socket.assigns.acquisition_context,
+        socket.assigns.catalog_return_state
+      )
+    else
+      return_path(socket.assigns.current_scope, socket.assigns.return_to, card)
+    end
   end
 
   defp assign_form(socket, page_title, card, attrs) do
@@ -504,10 +544,7 @@ defmodule GrimoireWeb.CardLive.Form do
   defp default_finish(nil), do: "unknown"
 
   defp default_finish(catalog_print) do
-    case available_catalog_finishes(catalog_print) do
-      [finish] -> Atom.to_string(finish)
-      _other -> "unknown"
-    end
+    CatalogEntryForm.default_finish(catalog_print)
   end
 
   defp submitted_save_mode(socket, params) do
@@ -647,25 +684,6 @@ defmodule GrimoireWeb.CardLive.Form do
     ~p"/catalog/mtg/cards?#{params}"
   end
 
-  defp subtitle(card, catalog_card, acquisition_context) do
-    cond do
-      acquisition_context == :pack ->
-        "Pack add keeps the exact print locked while you capture quantity, finish, condition, and notes."
-
-      acquisition_context == :single_card ->
-        "Single-card add keeps the exact print locked while you finish the collection details."
-
-      catalog_card ->
-        "The print identity is derived from the local MTG catalog. Only collection-specific fields stay editable."
-
-      card.id ->
-        "Manual entries remain available for unsupported games and fallback records."
-
-      true ->
-        "Use the MTG catalog for Magic cards, or capture a manual fallback entry for other games."
-    end
-  end
-
   defp catalog_summary(catalog_card) do
     "#{catalog_card.set_name} • #{catalog_card.set_code} ##{catalog_card.collector_number}"
   end
@@ -688,6 +706,24 @@ defmodule GrimoireWeb.CardLive.Form do
 
     ~p"/catalog/mtg/cards?#{params}"
   end
+
+  defp catalog_backed_page_return_path(nil, _acquisition_context, catalog_return_state) do
+    catalog_return_path(catalog_return_state) || ~p"/cards"
+  end
+
+  defp catalog_backed_page_return_path(catalog_print, acquisition_context, catalog_return_state) do
+    catalog_return_path(catalog_return_state) ||
+      ~p"/catalog/mtg/prints/#{catalog_print.id}?#{catalog_backed_page_return_params(acquisition_context)}"
+  end
+
+  defp catalog_backed_page_return_params(nil), do: %{}
+
+  defp catalog_backed_page_return_params(acquisition_context) do
+    %{acquisition_context: Atom.to_string(acquisition_context)}
+  end
+
+  defp catalog_backed_new_form?(:new, catalog_print), do: not is_nil(catalog_print)
+  defp catalog_backed_new_form?(_live_action, _catalog_print), do: false
 
   defp acquisition_context_title(:pack), do: "Pack add"
   defp acquisition_context_title(:single_card), do: "Single-card add"
