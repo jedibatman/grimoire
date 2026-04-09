@@ -208,7 +208,7 @@ milestones:
     status: in_progress
     gate_status: in_progress
     last_updated: 2026-04-09
-    progress_note: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype is now control-only. The active cohort is now concretely m15_frame / single_face_physical / normal, and the repo can prepare normalized part-localization artifacts for that scope. Milestone acceptance still depends on actual landmark detection and region quality before OCR is reintroduced.
+    progress_note: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype is now control-only. The active cohort is now concretely m15_frame / single_face_physical / normal, and the repo can prepare normalized images, detect bounded landmarks, and emit localized card-part crops for that scope. Milestone acceptance still depends on region-quality evidence across the cohort before OCR is reintroduced.
     depends_on: [M1]
     gate: "Milestone 2 geometry-first part-localization layer ready"
     parallelizable: true
@@ -231,13 +231,13 @@ milestones:
         parallelizable: true
         owner_scope:
           - supported release cohorts
-          - supported family templates
+          - canonical normal-frame family templates
           - fail-closed unsupported layouts and older frame eras
         tasks:
           - id: define-release-cohort-scope
             subagent_recommended: true
             parallelizable: true
-            owner_scope: [single_face_physical, recent_release_cohort, fail_closed_scope]
+            owner_scope: [single_face_physical, normal_frame_canonical_scope, recent_release_cohort, fail_closed_scope]
             handoff_artifacts: [release-cohort-and-layout-contract-spec]
       - id: geometry-first-part-localization
         status: in_progress

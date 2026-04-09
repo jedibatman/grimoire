@@ -97,6 +97,9 @@ defmodule Mix.Tasks.Recognition.Ml.PreparePartLocalization do
           "layout_family" => label["layout_family"],
           "layout" => label["layout"],
           "normalized_image_path" => prepared.normalized_image_path,
+          "landmarks_path" => prepared.landmarks_path,
+          "localized_regions" => prepared.localized_regions,
+          "localized_part_paths" => prepared.localized_part_paths,
           "planned_parts" => prepared.planned_parts,
           "status" => prepared.status
         }

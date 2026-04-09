@@ -15,8 +15,8 @@ templates.
 - `last_updated`: 2026-04-09
 - `owner`: lead integrator
 - `blocked_by`: clean card-part localization is not yet implemented for the active recent-format cohort, so OCR and lookup remain downstream work rather than milestone evidence
-- `next_checkpoint`: promote the active recent release cohort from normalized-input preparation to actual landmark detection for recent `single_face_physical` / `normal`, then evaluate localized region quality before reintroducing OCR
-- `progress_note`: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype remains a control and diagnostic path only. The active cohort is now concretely `m15_frame` / `single_face_physical` / `normal`, and the repo can prepare normalized part-localization artifacts for that scope. Milestone acceptance still depends on replacing rough preparation-only output with clean geometry and region quality evidence before OCR is reintroduced.
+- `next_checkpoint`: evaluate localized region quality across a larger recent-format sample, tighten any loose crops such as the active type-line bound, and only then reintroduce OCR on the stabilized localized parts
+- `progress_note`: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype remains a control and diagnostic path only. The active cohort is now concretely `m15_frame` / `single_face_physical` / `normal`, and the repo can prepare normalized images, detect bounded landmarks, and emit localized card-part crops for that scope. Milestone acceptance still depends on region-quality evidence across the cohort before OCR is reintroduced.
 
 ## Current Execution Note
 The current execution path for this milestone starts from Tier A
@@ -28,10 +28,12 @@ remain in Milestone 3 and OCR is intentionally downstream of localization.
 
 At the current checkpoint, execution has moved past pure planning and into
 active cohort preparation: recent `m15_frame` `single_face_physical` /
-`normal` reference images can now be normalized into artifact bundles that are
-ready for landmark-localization work. Metadata lookup and supporting visual
-signals remain downstream slices and are not considered active implementation
-work again until the localized-part contract is stable.
+`normal` reference images can now be normalized, landmarked inside bounded
+search windows, and emitted as localized artifact bundles for title, mana
+cost, type line, and lower metadata inspection. Metadata lookup and supporting
+visual signals remain downstream slices and are not considered active
+implementation work again until the localized-part contract is stable across a
+larger recent-format sample.
 
 ## Exit Gate
 This milestone is complete only when the anatomy-first recognizer plan is
@@ -61,6 +63,9 @@ architecture questions, and when the plan makes it explicit that:
 - Plan the first supported physical layout families for geometry-first
   extraction, starting with recent `single_face_physical` on already-card
   inputs.
+- Treat normal-frame cards as the canonical landmark-learning cohort for that
+  family, and defer extended-art handling until the normal-frame geometry is
+  stable enough to project onto partially hidden frame variants.
 - Plan release-date-scoped cohorts that work newest-first and expand backward.
 - Plan geometry-first part localization, landmarking, and region-quality
   evaluation before OCR is reintroduced.
@@ -75,6 +80,8 @@ architecture questions, and when the plan makes it explicit that:
 - No detector, tracker, or scene-rectification implementation in this
   milestone.
 - No assumption that the model knows every card image verbatim.
+- No attempt to learn geometry primarily from extended-art variants whose
+  visible frame landmarks are intentionally suppressed.
 - No print-ranker work.
 - No browser or API contract changes.
 - No Core ML export or serving-runner work yet.
@@ -112,6 +119,9 @@ architecture questions, and when the plan makes it explicit that:
 #### Tasks
 - Define the first supported physical families and release cohorts, starting
   with recent `single_face_physical`.
+- Define normal-frame cards as the canonical geometry source for the active
+  family and document how later extended-art variants inherit that geometry
+  rather than redefining it.
 - Define the stable card parts that must be localized cleanly before OCR is
   attempted.
 - Define how unsupported or ambiguous layouts fail closed instead of being
