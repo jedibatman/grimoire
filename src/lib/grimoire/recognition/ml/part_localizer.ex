@@ -244,6 +244,57 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
     clamp_region(region)
   end
 
+  defp detect_region(grid, :mana_cost, spec) do
+    window = scale_window(spec)
+
+    row_scores =
+      Enum.map(window.y0..window.y1, fn y ->
+        count_dark_pixels(grid, y, window.x0, window.x1, spec.pixel_threshold)
+      end)
+
+    rows =
+      select_indices(row_scores, spec.row_ratio)
+      |> maybe_fallback_rows(window)
+      |> pick_densest_cluster()
+
+    row_start = Enum.min(rows)
+    row_end = Enum.max(rows)
+
+    col_scores =
+      Enum.map(window.x0..window.x1, fn x ->
+        count_dark_pixels_in_col(grid, x, row_start, row_end, spec.pixel_threshold)
+      end)
+
+    cols =
+      select_indices(col_scores, spec.col_ratio)
+      |> maybe_fallback_cols(window)
+      |> pick_rightmost_cluster()
+
+    col_start = Enum.min(cols)
+    col_end = Enum.max(cols)
+
+    region =
+      %{
+        x: max(0, scale_x(col_start) - spec.pad_x),
+        y: max(0, scale_y(row_start) - spec.pad_y),
+        width:
+          min(@target_width - 1, scale_x(col_end + 1) + spec.pad_x) -
+            max(0, scale_x(col_start) - spec.pad_x),
+        height:
+          min(@target_height - 1, scale_y(row_end + 1) + spec.pad_y) -
+            max(0, scale_y(row_start) - spec.pad_y),
+        search_window: full_res_window(spec),
+        detected_bbox: %{
+          x: scale_x(col_start),
+          y: scale_y(row_start),
+          width: max(scale_x(col_end + 1) - scale_x(col_start), 1),
+          height: max(scale_y(row_end + 1) - scale_y(row_start), 1)
+        }
+      }
+
+    clamp_region(region)
+  end
+
   defp detect_region(grid, _part_name, spec) do
     window = scale_window(spec)
 
@@ -252,7 +303,11 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
         count_dark_pixels(grid, y, window.x0, window.x1, spec.pixel_threshold)
       end)
 
-    rows = select_indices(row_scores, spec.row_ratio) |> maybe_fallback_rows(window)
+    rows =
+      select_indices(row_scores, spec.row_ratio)
+      |> maybe_fallback_rows(window)
+      |> pick_densest_cluster()
+
     row_start = Enum.min(rows)
     row_end = Enum.max(rows)
 
@@ -304,6 +359,33 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
 
   defp maybe_fallback_cols([], window), do: Enum.to_list(window.x0..window.x1)
   defp maybe_fallback_cols(cols, window), do: Enum.map(cols, &(&1 + window.x0))
+
+  defp pick_rightmost_cluster(indices),
+    do: pick_cluster(indices, fn cluster -> Enum.max(cluster) end)
+
+  defp pick_densest_cluster(indices), do: pick_cluster(indices, fn cluster -> length(cluster) end)
+
+  defp pick_cluster([], _score_fun), do: []
+
+  defp pick_cluster(indices, score_fun) do
+    indices
+    |> Enum.sort()
+    |> Enum.chunk_while([], &chunk_contiguous/2, &after_chunk/1)
+    |> Enum.max_by(fn cluster -> {score_fun.(cluster), length(cluster)} end)
+  end
+
+  defp chunk_contiguous(value, []), do: {:cont, [value]}
+
+  defp chunk_contiguous(value, acc) do
+    if value == List.last(acc) + 1 do
+      {:cont, acc ++ [value]}
+    else
+      {:cont, acc, [value]}
+    end
+  end
+
+  defp after_chunk([]), do: {:cont, []}
+  defp after_chunk(acc), do: {:cont, acc, []}
 
   defp count_dark_pixels(grid, y, x0, x1, pixel_threshold) do
     row = Enum.at(grid, y)

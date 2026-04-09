@@ -73,6 +73,8 @@ defmodule Grimoire.RecognitionMLPartLocalizationEvalTest do
     assert summary["total_localized"] == 2
     assert summary["ordering_pass_count"] == 1
     assert summary["tightening_by_part"]["title"]["loose_count"] == 1
+    assert summary["tightening_by_part"]["type_line"]["loose_count"] == 1
+    assert summary["tightening_by_part"]["mana_cost"]["loose_count"] == 1
 
     assert [
              %{
@@ -84,8 +86,10 @@ defmodule Grimoire.RecognitionMLPartLocalizationEvalTest do
     assert "title_not_before_type_line" in issues
     assert "type_line_not_before_lower_metadata" in issues
     assert "mana_cost_not_right_of_title" in issues
-    assert "title_width_not_tightened" in issues
     assert "title_height_not_tightened" in issues
+    assert "type_line_height_not_tightened" in issues
+    assert "mana_cost_width_not_tightened" in issues
+    assert "mana_cost_height_not_tightened" in issues
     assert "lower_metadata_not_tightened" in issues
   end
 end

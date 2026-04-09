@@ -7,7 +7,7 @@ defmodule Grimoire.Recognition.ML.PartLocalizationEval do
   their bounded search windows.
   """
 
-  @ordered_parts ~w(title type_line lower_metadata)
+  @ordered_parts ~w(title type_line lower_metadata mana_cost)
   @tightening_threshold 0.95
 
   @doc """
@@ -68,6 +68,18 @@ defmodule Grimoire.Recognition.ML.PartLocalizationEval do
     end)
   end
 
+  defp tightening_issues("title", region) do
+    height_ratio = band_height_ratio(region)
+
+    if height_ratio >= @tightening_threshold, do: ["title_height_not_tightened"], else: []
+  end
+
+  defp tightening_issues("type_line", region) do
+    height_ratio = band_height_ratio(region)
+
+    if height_ratio >= @tightening_threshold, do: ["type_line_height_not_tightened"], else: []
+  end
+
   defp tightening_issues("lower_metadata", region) do
     search_height = get_in(region, ["search_window", "height"]) || 1
     detected_rows = Map.get(region, "detected_rows", [region_y(region), region_y(region)])
@@ -92,9 +104,17 @@ defmodule Grimoire.Recognition.ML.PartLocalizationEval do
   end
 
   defp summarize_tightening(results) do
-    Enum.into(@ordered_parts ++ ["mana_cost"], %{}, fn part_name ->
+    Enum.into(@ordered_parts, %{}, fn part_name ->
       {part_name, part_tightening_summary(results, part_name)}
     end)
+  end
+
+  defp part_tightening_summary(results, "title" = part_name) do
+    summarize_band_heights(results, part_name)
+  end
+
+  defp part_tightening_summary(results, "type_line" = part_name) do
+    summarize_band_heights(results, part_name)
   end
 
   defp part_tightening_summary(results, "lower_metadata" = part_name) do
@@ -140,6 +160,19 @@ defmodule Grimoire.Recognition.ML.PartLocalizationEval do
     }
   end
 
+  defp summarize_band_heights(results, part_name) do
+    ratios =
+      Enum.map(results, fn result ->
+        region = get_in(result, ["localized_regions", part_name]) || %{}
+        band_height_ratio(region)
+      end)
+
+    %{
+      "height_ratio_avg" => average(ratios),
+      "loose_count" => Enum.count(ratios, &(&1 >= @tightening_threshold))
+    }
+  end
+
   defp ordering_pass?(result), do: detect_ordering_issues(result) == []
 
   defp average([]), do: 0.0
@@ -147,6 +180,14 @@ defmodule Grimoire.Recognition.ML.PartLocalizationEval do
 
   defp safe_ratio(_num, 0), do: 0.0
   defp safe_ratio(num, den), do: Float.round(num / den, 4)
+  defp band_height_ratio(region), do: height_ratio(region)
+  defp height_ratio(region), do: detected_dimension_ratio(region, "height", "height")
+
+  defp detected_dimension_ratio(region, detected_key, window_key) do
+    search_dimension = get_in(region, ["search_window", window_key]) || 1
+    detected_bbox = Map.get(region, "detected_bbox", %{})
+    safe_ratio(Map.get(detected_bbox, detected_key, search_dimension), search_dimension)
+  end
 
   defp region_x(region), do: Map.get(region || %{}, "x", 0)
   defp region_y(region), do: Map.get(region || %{}, "y", 0)

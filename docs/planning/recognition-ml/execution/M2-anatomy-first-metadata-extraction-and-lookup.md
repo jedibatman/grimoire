@@ -15,8 +15,8 @@ templates.
 - `last_updated`: 2026-04-09
 - `owner`: lead integrator
 - `blocked_by`: clean card-part localization is not yet implemented for the active recent-format cohort, so OCR and lookup remain downstream work rather than milestone evidence
-- `next_checkpoint`: evaluate localized region quality across a larger recent-format sample, tighten any loose crops such as the active type-line bound, and only then reintroduce OCR on the stabilized localized parts
-- `progress_note`: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype remains a control and diagnostic path only. The active cohort is now concretely `m15_frame` / `single_face_physical` / `normal`, and the repo can prepare normalized images, detect bounded landmarks, and emit localized card-part crops for that scope. Milestone acceptance still depends on region-quality evidence across the cohort before OCR is reintroduced.
+- `next_checkpoint`: tighten the remaining geometry issues on the active recent-format cohort, especially compact `mana_cost` localization and vertical band height for title and type line, then rerun the cohort-level quality gate before reintroducing OCR
+- `progress_note`: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype remains a control and diagnostic path only. The active cohort is now concretely `m15_frame` / `single_face_physical` / `normal`, and the repo can prepare normalized images, detect bounded landmarks, emit localized card-part crops, and evaluate region quality across a larger recent-format sample. Ordering is currently stable across the 23-card cohort; the remaining work is mostly compaction of `mana_cost` and vertical tightening of title and type-line bands before OCR is reintroduced.
 
 ## Current Execution Note
 The current execution path for this milestone starts from Tier A
@@ -33,7 +33,11 @@ search windows, and emitted as localized artifact bundles for title, mana
 cost, type line, and lower metadata inspection. Metadata lookup and supporting
 visual signals remain downstream slices and are not considered active
 implementation work again until the localized-part contract is stable across a
-larger recent-format sample.
+larger recent-format sample. The first larger `m15_frame` evaluation now shows
+stable part ordering across `23` localized cards, which is enough to keep
+moving on the geometry layer without reopening the milestone direction. The
+main unresolved geometry work is now compacting `mana_cost` and further
+tightening the vertical bounds for the title and type-line bands.
 
 ## Exit Gate
 This milestone is complete only when the anatomy-first recognizer plan is
