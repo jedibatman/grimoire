@@ -143,6 +143,11 @@ config :logger, :default_formatter,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+config :grimoire, Grimoire.Recognition.ML,
+  workspace_root: Path.expand("../../tmp/recognition-ml", __DIR__),
+  annotation_tool: :cvat,
+  layout_family_map_path: Path.expand("../priv/recognition_ml/layout_family_map.v1.json", __DIR__)
+
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"
