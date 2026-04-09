@@ -10,6 +10,7 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
   alias Grimoire.Catalog.Print
   alias Grimoire.Recognition.ML
   alias Grimoire.Recognition.ML.Manifest
+  alias Grimoire.Recognition.ML.ReleaseCohort
   alias Grimoire.Repo
 
   @shortdoc "Bootstraps a Tier A reference capture manifest from the catalog"
@@ -22,7 +23,12 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
           output: :string,
           limit: :integer,
           set_code: :keep,
-          oracle_card_id: :keep
+          oracle_card_id: :keep,
+          frame_epoch: :string,
+          released_after: :string,
+          released_before: :string,
+          recent_first: :boolean,
+          oldest_first: :boolean
         ]
       )
 
@@ -56,16 +62,22 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
   defp reference_query(opts) do
     set_codes = Keyword.get_values(opts, :set_code) |> Enum.map(&String.downcase/1)
     oracle_card_ids = Keyword.get_values(opts, :oracle_card_id)
+    frame_epoch = Keyword.get(opts, :frame_epoch)
+    released_after = parse_optional_date!(Keyword.get(opts, :released_after), :released_after)
+    released_before = parse_optional_date!(Keyword.get(opts, :released_before), :released_before)
 
     base_query =
       from(print in Print,
         where: print.game == "mtg" and not is_nil(print.image_uri),
-        order_by: [asc: print.set_code, asc: print.collector_number, asc: print.id]
+        order_by: ^order_by_clauses(opts)
       )
 
     base_query
     |> maybe_filter_set_codes(set_codes)
     |> maybe_filter_oracle_card_ids(oracle_card_ids)
+    |> maybe_filter_frame_epoch(frame_epoch)
+    |> maybe_filter_released_after(released_after)
+    |> maybe_filter_released_before(released_before)
     |> maybe_limit(Keyword.get(opts, :limit))
   end
 
@@ -79,6 +91,38 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
 
   defp maybe_filter_oracle_card_ids(query, oracle_card_ids) do
     from(print in query, where: print.oracle_card_id in ^oracle_card_ids)
+  end
+
+  defp maybe_filter_frame_epoch(query, nil), do: query
+
+  defp maybe_filter_frame_epoch(query, frame_epoch) do
+    case ReleaseCohort.date_bounds(frame_epoch) do
+      %{released_after_or_on: after_date, released_before_or_on: before_date} ->
+        query
+        |> maybe_filter_released_after(after_date)
+        |> maybe_filter_released_before(before_date)
+
+      nil ->
+        Mix.raise(
+          "Unsupported frame_epoch=#{inspect(frame_epoch)} expected one of #{inspect(ReleaseCohort.known_frame_epochs())}"
+        )
+    end
+  end
+
+  defp maybe_filter_released_after(query, nil), do: query
+
+  defp maybe_filter_released_after(query, %Date{} = released_after) do
+    from(print in query,
+      where: not is_nil(print.released_at) and print.released_at >= ^released_after
+    )
+  end
+
+  defp maybe_filter_released_before(query, nil), do: query
+
+  defp maybe_filter_released_before(query, %Date{} = released_before) do
+    from(print in query,
+      where: not is_nil(print.released_at) and print.released_at <= ^released_before
+    )
   end
 
   defp maybe_limit(query, nil), do: query
@@ -97,6 +141,8 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
       "oracle_card_id" => print.oracle_card_id,
       "print_id" => print.id,
       "set_code" => print.set_code,
+      "released_at" => iso_date(print.released_at),
+      "frame_epoch" => ReleaseCohort.frame_epoch(print.released_at),
       "collector_number" => print.collector_number,
       "art_variant_key" => art_variant_key(print),
       "capture_device" => nil,
@@ -140,4 +186,39 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
 
   defp created_at(_print),
     do: DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+
+  defp order_by_clauses(opts) do
+    case {Keyword.get(opts, :oldest_first, false), Keyword.get(opts, :recent_first, true)} do
+      {true, true} ->
+        Mix.raise("Specify at most one of --recent-first or --oldest-first")
+
+      {true, false} ->
+        [
+          asc_nulls_last: dynamic([print], print.released_at),
+          asc: dynamic([print], print.set_code),
+          asc: dynamic([print], print.collector_number),
+          asc: dynamic([print], print.id)
+        ]
+
+      _other ->
+        [
+          desc_nulls_last: dynamic([print], print.released_at),
+          desc: dynamic([print], print.set_code),
+          asc: dynamic([print], print.collector_number),
+          asc: dynamic([print], print.id)
+        ]
+    end
+  end
+
+  defp parse_optional_date!(nil, _field), do: nil
+
+  defp parse_optional_date!(value, field) when is_binary(value) do
+    case Date.from_iso8601(value) do
+      {:ok, date} -> date
+      {:error, _reason} -> Mix.raise("#{field} must be an ISO-8601 date, got #{inspect(value)}")
+    end
+  end
+
+  defp iso_date(%Date{} = date), do: Date.to_iso8601(date)
+  defp iso_date(_date), do: nil
 end

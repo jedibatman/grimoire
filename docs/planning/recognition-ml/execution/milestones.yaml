@@ -204,72 +204,73 @@ milestones:
             owner_scope: [partition-exclusivity, synthetic-child-inheritance, held-out-disjointness]
             handoff_artifacts: [leakage-check-spec]
   - id: M2
-    title: Anatomy First Metadata Extraction And Lookup
+    title: Geometry First Card Part Localization And Lookup Preparation
     status: in_progress
     gate_status: in_progress
     last_updated: 2026-04-09
-    progress_note: This is the single active execution milestone under the explicit M1 bootstrap concession. A working anatomy-first prototype exists on Tier A inputs, but layout coverage and OCR robustness are still too narrow for milestone acceptance.
+    progress_note: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype is now control-only. Active execution has shifted to recent-format-first card-part localization, working backward by released_at, so milestone acceptance now depends on clean geometry and region quality before OCR is reintroduced.
     depends_on: [M1]
-    gate: "Milestone 2 anatomy-first identity layer ready"
+    gate: "Milestone 2 geometry-first part-localization layer ready"
     parallelizable: true
     subagent_recommended: true
     owner_scope:
-      - region templates
-      - OCR extraction and normalization
-      - metadata indexing and lookup
+      - release cohort scope
+      - geometry-first part localization
+      - downstream metadata indexing and lookup contracts
       - supporting visual features
     handoff_artifacts:
-      - region-template spec
-      - OCR extraction spec
+      - localization-contract spec
+      - part-localization spec
       - metadata lookup spec
       - supporting-feature spec
     slices:
-      - id: layout-family-region-templates
+      - id: recent-format-scope-and-layout-contracts
         status: in_progress
         subagent_recommended: true
         depends_on: []
         parallelizable: true
         owner_scope:
+          - supported release cohorts
           - supported family templates
-          - fail-closed unsupported layouts
+          - fail-closed unsupported layouts and older frame eras
         tasks:
-          - id: define-region-templates
+          - id: define-release-cohort-scope
             subagent_recommended: true
             parallelizable: true
-            owner_scope: [single_face_physical, template-regions, versioning]
-            handoff_artifacts: [region-template-spec]
-      - id: ocr-extraction-and-normalization
+            owner_scope: [single_face_physical, recent_release_cohort, fail_closed_scope]
+            handoff_artifacts: [release-cohort-and-layout-contract-spec]
+      - id: geometry-first-part-localization
         status: in_progress
         subagent_recommended: true
         depends_on: []
         parallelizable: true
         owner_scope:
-          - OCR engine path
-          - normalization rules
-          - field confidence
+          - frame landmarks
+          - localized card parts
+          - region-quality metrics
         tasks:
-          - id: define-ocr-contract
+          - id: define-part-localization-contract
             subagent_recommended: true
             parallelizable: true
-            owner_scope: [title, mana_cost, type_line, collector_strip, normalization]
-            handoff_artifacts: [ocr-normalization-spec]
+            owner_scope: [title_region, mana_region, type_region, lower_band, geometry]
+            handoff_artifacts: [part-localization-spec]
       - id: metadata-index-and-candidate-lookup
         status: in_progress
         subagent_recommended: true
-        depends_on: [ocr-extraction-and-normalization]
+        depends_on: [geometry-first-part-localization]
         parallelizable: true
         owner_scope:
-          - metadata index
+          - downstream metadata index
           - candidate prefiltering
           - Oracle lookup
         tasks:
           - id: define-metadata-lookup
             subagent_recommended: true
             parallelizable: true
-            owner_scope: [title_lookup, layout_prefilter, Oracle-first-semantics, control-baseline]
+            owner_scope: [localized_part_contract, layout_prefilter, Oracle-first-semantics, control-baseline]
             handoff_artifacts: [metadata-lookup-spec]
       - id: supporting-visual-features-and-attribute-heads
-        status: planned
+        status: in_progress
         subagent_recommended: true
         depends_on: [metadata-index-and-candidate-lookup]
         parallelizable: true

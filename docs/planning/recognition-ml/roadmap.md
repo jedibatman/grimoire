@@ -67,45 +67,50 @@ Mitigation:
   explicit bootstrap concession until more real captures can be collected from
   the operator's own collection
 
-## Phase 2: Anatomy-first per-card metadata extraction and lookup
+## Phase 2: Geometry-first card-part localization on normalized card images
 
 Deliverables:
 
-- layout-family-aware region templates over already-card inputs, starting with
-  `single_face_physical` / `normal`
-- OCR extraction and normalization for title, mana cost, type line, and
-  collector strip
-- metadata-first candidate lookup over the full catalog-derived label corpus
-- non-art supporting features and attribute signals that remain auxiliary to
-  OCR and structure
+- release-date-scoped bootstrap corpora that work from the newest supported
+  frame cohort backward
+- geometry-first localization of stable card parts on already-card inputs,
+  starting with recent `single_face_physical` / `normal`
+- part-localization evaluation artifacts and region-quality metrics for title,
+  mana-cost, type-line, and bottom metadata bands
+- layout-family-aware localization contracts that later OCR and lookup stages
+  can consume without reopening geometry assumptions
 - whole-image corpus matching retained only as a control baseline, not the
   production direction
 
 Exit criteria:
 
-- the anatomy-first lookup path works on rectified or catalog-linked card
-  images without assuming the model knows every card image verbatim
-- current execution proves metadata-first candidate lookup on Tier A bootstrap
-  inputs
+- the recognizer can localize stable card parts on rectified or catalog-linked
+  card images without assuming the model knows every card image verbatim
+- current execution proves part localization on the active recent-format Tier A
+  bootstrap cohort before expanding backward by release date
 - supported physical layout families are explicit, starting with
   `single_face_physical` and failing closed elsewhere
+- OCR and metadata lookup are explicitly downstream of clean part localization,
+  not peers of rough template crops
 - this phase is ready to feed later scene and photo handling rather than being
   blocked on it
 
 Primary risks:
 
-- the implementation drifts back into whole-image corpus matching instead of
-  learning card anatomy
-- OCR noise dominates early candidate generation on visually similar cards
+- the implementation drifts back into rough fixed crops or whole-image corpus
+  matching instead of learning stable card geometry
+- release-era differences are mixed too early, hiding whether failures are due
+  to formatting drift or weak localization
 - layout-specific region definitions become brittle across card families
 
 Mitigation:
 
-- keep title, type, mana, collector strip, and layout structure primary for
-  identity
+- keep geometry and stable frame landmarks primary until the localized parts
+  are clean enough for OCR
 - keep the whole-image matcher as comparison-only control, never as the product
   target
-- expand support by physical layout family, not by memorizing every card image
+- expand support by physical layout family and release cohort, newest first,
+  rather than by memorizing every card image
 
 ## Phase 3: Scene detector, tracker, rectifier, and layout routing
 
@@ -115,8 +120,8 @@ Deliverables:
 - short-track association module
 - corner refinement and rectification
 - layout-family router
-- integration that feeds scene or photo inputs into the Phase 2 anatomy-first
-  recognizer
+- integration that feeds scene or photo inputs into the Phase 2 part localizer
+  before any OCR or metadata lookup stage
 - reproducible detection training scripts on the M4 Pro
 
 Exit criteria:
@@ -125,7 +130,7 @@ Exit criteria:
 - detector outputs can represent more than one card without architectural
   rewrite
 - supported physical layout families have explicit pass/fail behavior
-- scene and photo handling feed the anatomy-first recognizer instead of
+- scene and photo handling feed the geometry-first part localizer instead of
   bypassing it
 
 Primary risks:

@@ -6,7 +6,7 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
   import Ecto.Query
 
   alias Grimoire.Catalog.{CardPresentation, OracleCard, Print}
-  alias Grimoire.Recognition.ML.LayoutFamilyMap
+  alias Grimoire.Recognition.ML.{LayoutFamilyMap, ReleaseCohort}
   alias Grimoire.Repo
 
   @top_level_type_allowlist ~w(artifact battle creature enchantment instant land planeswalker sorcery)
@@ -14,9 +14,9 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
   @doc """
   Returns a layout inventory derived from local non-digital catalog prints.
   """
-  def layout_inventory do
+  def layout_inventory(opts \\ []) do
     from(print in Print,
-      where: print.game == "paper",
+      where: print.game == "mtg",
       group_by: print.layout,
       order_by: [asc: print.layout],
       select: %{
@@ -26,6 +26,9 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
         set_count: count(print.set_code, :distinct)
       }
     )
+    |> maybe_filter_frame_epoch(Keyword.get(opts, :frame_epoch))
+    |> maybe_filter_released_after(Keyword.get(opts, :released_after))
+    |> maybe_filter_released_before(Keyword.get(opts, :released_before))
     |> Repo.all()
     |> Enum.map(fn row ->
       Map.put(row, :layout_family, LayoutFamilyMap.classify(row.layout))
@@ -102,6 +105,8 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
       "top_level_types" => top_level_types(type_line_text),
       "layout" => layout,
       "layout_family" => LayoutFamilyMap.classify(layout),
+      "released_at" => iso_date(print && print.released_at),
+      "frame_epoch" => frame_epoch_for(print),
       "face_count" => card_field(label_source, &CardPresentation.face_count/1, 1),
       "title_text" => title_text,
       "mana_cost_text" => blank_to_nil(mana_cost_text),
@@ -140,6 +145,42 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
     do: Map.get(payload || %{}, "layout", "unknown")
 
   defp layout_for(_print, _oracle), do: "unknown"
+
+  defp frame_epoch_for(%Print{released_at: %Date{} = released_at}),
+    do: ReleaseCohort.frame_epoch(released_at)
+
+  defp frame_epoch_for(_print), do: "unknown"
+
+  defp maybe_filter_frame_epoch(query, nil), do: query
+
+  defp maybe_filter_frame_epoch(query, frame_epoch) do
+    case ReleaseCohort.date_bounds(frame_epoch) do
+      %{released_after_or_on: after_date, released_before_or_on: before_date} ->
+        query
+        |> maybe_filter_released_after(after_date)
+        |> maybe_filter_released_before(before_date)
+
+      nil ->
+        raise ArgumentError,
+              "unsupported frame_epoch=#{inspect(frame_epoch)} expected one of #{inspect(ReleaseCohort.known_frame_epochs())}"
+    end
+  end
+
+  defp maybe_filter_released_after(query, nil), do: query
+
+  defp maybe_filter_released_after(query, %Date{} = released_after) do
+    from(print in query,
+      where: not is_nil(print.released_at) and print.released_at >= ^released_after
+    )
+  end
+
+  defp maybe_filter_released_before(query, nil), do: query
+
+  defp maybe_filter_released_before(query, %Date{} = released_before) do
+    from(print in query,
+      where: not is_nil(print.released_at) and print.released_at <= ^released_before
+    )
+  end
 
   defp top_level_types(type_line) do
     type_line
@@ -192,4 +233,7 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
   defp blank_to_nil(value) when is_binary(value) do
     if String.trim(value) == "", do: nil, else: value
   end
+
+  defp iso_date(%Date{} = date), do: Date.to_iso8601(date)
+  defp iso_date(_date), do: nil
 end

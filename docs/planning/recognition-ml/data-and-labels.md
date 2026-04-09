@@ -44,6 +44,9 @@ Rules:
 - Any Tier A or Tier C bootstrap results must be reported separately from
   launch-gate metrics and must not be presented as evidence that the real-data
   gates are satisfied.
+- Bootstrap execution may scope Tier A first by the newest supported release
+  cohort and then work backward by `released_at` as additional frame styles are
+  admitted.
 
 ### Tier B: Curated real single-card captures
 
@@ -129,6 +132,8 @@ One row per raw image.
   "oracle_card_id": "uuid|null",
   "print_id": "uuid|null",
   "set_code": "string|null",
+  "released_at": "YYYY-MM-DD|null",
+  "frame_epoch": "m15_frame|post_8ed_frame|pre_8ed_frame|unknown|null",
   "collector_number": "string|null",
   "art_variant_key": "string|null",
   "capture_device": "string|null",
@@ -191,6 +196,8 @@ One row per capture with labels derived from local MTG metadata.
   "top_level_types": ["instant"],
   "layout": "normal",
   "layout_family": "single_face_physical",
+  "released_at": "YYYY-MM-DD|null",
+  "frame_epoch": "m15_frame|post_8ed_frame|pre_8ed_frame|unknown|null",
   "face_count": 1,
   "title_text": "Lightning Bolt",
   "mana_cost_text": "{R}",
@@ -300,6 +307,15 @@ One row per Oracle prototype entry used by the retriever.
   - stratify evaluation
   - keep future support for new raw layout values explicit
 
+### Release-era metadata
+
+- `released_at`: print release date copied from the local catalog when known.
+- `frame_epoch`: model-facing release cohort derived from `released_at`.
+- Initial bootstrap policy:
+  - start with the newest supported frame cohort
+  - prove clean card-part localization there first
+  - then expand backward by release date instead of mixing all eras at once
+
 ### OCR targets
 
 - `title_text`: canonical visible front-face card title.
@@ -310,9 +326,10 @@ One row per Oracle prototype entry used by the retriever.
 - `collector_number_text`: print-level collector number when visible.
 - `set_code_text`: lowercase print set code when visible.
 
-Use these as training or evaluation targets only after rectification.
-Prefer title, mana cost, type line, and text-box fingerprints over artwork for
-Oracle-card matching.
+Treat these as training or evaluation targets only after card-part localization
+is stable. `ocr_regions` are geometric supervision first and OCR targets
+second. Prefer title, mana cost, type line, and text-box fingerprints over
+artwork for Oracle-card matching once the localized parts are clean.
 
 ## Annotation Policy
 

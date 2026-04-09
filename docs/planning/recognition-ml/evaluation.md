@@ -91,9 +91,34 @@ Launch gate:
 - normalized corner error p95 <= `0.03`
 - rectification success rate >= `99%` on usable-card captures
 
+### Card-part localization
+
+Evaluate on normalized already-card inputs before OCR or retrieval.
+
+Metrics:
+
+- title-region overlap or boundary error
+- mana-cost-region overlap or boundary error
+- type-line-region overlap or boundary error
+- bottom-metadata-band overlap or boundary error
+- localization success rate on the active release cohort
+
+Required reporting:
+
+- by layout family
+- by release-date bucket or `frame_epoch`
+
+Phase-2 gate:
+
+- card-part localization clears the active recent-format cohort before older
+  release cohorts are admitted
+- OCR metrics are not treated as M2 pass criteria until the localized regions
+  are stable on that cohort
+
 ### OCR
 
-Evaluate on the rectified crop only.
+Evaluate only after card-part localization is stable on the active release
+cohort. OCR consumes the localized parts, not rough frame-percentage crops.
 
 Metrics:
 
@@ -291,7 +316,8 @@ Threshold semantics:
 ### Gate 2: Baseline learned recognizer ready
 
 - detector, tracker, and rectifier meet scene-detection gates
-- OCR title exact-match rate >= `88%`
+- active-cohort card-part localization gate passes
+- OCR title exact-match rate >= `88%` after localized-part gating
 - `oracle_seen_print` top-5 >= `97%`
 - art-masked top-1 drop <= `3` points in early ablation
 

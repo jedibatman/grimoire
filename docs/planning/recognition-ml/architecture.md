@@ -102,11 +102,18 @@ flowchart LR
   - type line
   - rules-text box
   - collector strip
+- Before OCR is attempted, localize these card parts geometrically from the
+  normalized card frame. OCR must consume those localized parts rather than
+  rough percentage-based crops.
+- The initial part-localization target is the newest supported
+  `single_face_physical` frame cohort, then older cohorts are added by
+  `released_at` working backward.
 - Persist OCR outputs as structured auxiliary features:
   - normalized text
   - confidence
   - region source
-- OCR is primary evidence for the Oracle decision whenever it is readable.
+- OCR is not an M2 entry criterion. It becomes primary Oracle evidence only
+  after the localized parts are stable on the active release cohort.
 - Treat OCR features with this priority:
   - title and mana cost are primary
   - type line and text-box fingerprints are secondary
@@ -138,9 +145,10 @@ raw layout values into these model-facing families:
 Routing rules:
 
 - `single_face_physical`
-  - use the default region slicer and OCR targets
+  - use the default geometry-first part localizer and OCR targets after part
+    localization is stable
 - `multi_panel_front_physical`
-  - use panel-aware slicing before OCR and ranking
+  - use panel-aware part localization before OCR and ranking
   - compare title, mana-cost, and type-line features against the primary visible
     panel first
 - `double_faced_physical`

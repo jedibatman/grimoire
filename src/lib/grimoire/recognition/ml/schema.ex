@@ -13,6 +13,7 @@ defmodule Grimoire.Recognition.ML.Schema do
     physical_but_out_of_scope
     unsupported_layout
   )
+  @frame_epochs ~w(m15_frame post_8ed_frame pre_8ed_frame unknown)
   @ocr_regions ~w(title mana_cost type_line text_box art_box collector_strip)
   @top_level_type_allowlist ~w(artifact battle creature enchantment instant land planeswalker sorcery)
 
@@ -44,6 +45,8 @@ defmodule Grimoire.Recognition.ML.Schema do
     |> require_nullable_uuid(row, "print_id")
     |> require_optional_uuid(row, "parent_capture_id")
     |> require_nullable_string(row, "set_code")
+    |> require_nullable_date(row, "released_at")
+    |> require_optional_enum(row, "frame_epoch", @frame_epochs)
     |> require_nullable_string(row, "collector_number")
     |> require_nullable_string(row, "art_variant_key")
     |> require_nullable_string(row, "capture_device")
@@ -83,6 +86,8 @@ defmodule Grimoire.Recognition.ML.Schema do
     |> require_top_level_types(row, "top_level_types")
     |> require_string(row, "layout")
     |> require_enum(row, "layout_family", @supported_layout_families)
+    |> require_nullable_date(row, "released_at")
+    |> require_optional_enum(row, "frame_epoch", @frame_epochs)
     |> require_positive_integer(row, "face_count")
     |> require_string(row, "title_text")
     |> require_nullable_string(row, "mana_cost_text")
@@ -257,6 +262,45 @@ defmodule Grimoire.Recognition.ML.Schema do
       {:ok, nil} -> errors
       {:ok, value} when is_binary(value) -> errors
       {:ok, _value} -> ["#{key} must be a string when present" | errors]
+    end
+  end
+
+  defp require_nullable_date(errors, row, key) do
+    case Map.fetch(row, key) do
+      {:ok, nil} ->
+        errors
+
+      {:ok, value} when is_binary(value) ->
+        case Date.from_iso8601(value) do
+          {:ok, _date} -> errors
+          {:error, _reason} -> ["#{key} must be an ISO-8601 date or null" | errors]
+        end
+
+      {:ok, _value} ->
+        ["#{key} must be an ISO-8601 date or null" | errors]
+
+      :error ->
+        errors
+    end
+  end
+
+  defp require_optional_enum(errors, row, key, allowed_values) do
+    case Map.fetch(row, key) do
+      :error ->
+        errors
+
+      {:ok, nil} ->
+        errors
+
+      {:ok, value} when is_binary(value) ->
+        if value in allowed_values do
+          errors
+        else
+          ["#{key} must be one of #{Enum.join(allowed_values, ", ")} when present" | errors]
+        end
+
+      {:ok, _value} ->
+        ["#{key} must be one of #{Enum.join(allowed_values, ", ")} when present" | errors]
     end
   end
 

@@ -2,8 +2,8 @@
 
 ## Goal
 Define the execution plan for the scene and photo handling layer that locates
-visible card faces, rectifies them, and feeds them into the anatomy-first
-recognizer from Milestone 2. This milestone is about the plan for detector
+visible card faces, rectifies them, and feeds them into the geometry-first
+part localizer from Milestone 2. This milestone is about the plan for detector
 selection, geometry, track association, and layout-family routing, not about
 redefining how card identity is determined.
 
@@ -13,8 +13,8 @@ redefining how card identity is determined.
 - `last_updated`: 2026-04-09
 - `owner`: lead integrator
 - `blocked_by`: Milestone 2 identity-layer stabilization
-- `next_checkpoint`: start only after the anatomy-first recognizer is stable enough to serve as the fixed downstream contract
-- `progress_note`: This milestone is intentionally queued behind M2 so scene and photo handling feed a stable anatomy-first identity layer instead of forcing identity decisions into the detector stack.
+- `next_checkpoint`: start only after the Milestone 2 part-localization contract is stable enough to serve as the fixed downstream contract
+- `progress_note`: This milestone is intentionally queued behind M2 so scene and photo handling feed a stable geometry-first part-localization layer instead of forcing identity decisions into the detector stack.
 
 ## Exit Gate
 This milestone is complete only when the scene-handling plan is detailed enough
@@ -29,8 +29,9 @@ taxonomy, or the browser trust boundary.
   conventions, and subagent workflow.
 - Milestone 1 must define dataset schemas, curation workflow, layout inventory,
   and leakage checks.
-- Milestone 2 must define the anatomy-first identity layer, supported layout
-  families, and the handoff contract for already-card inputs.
+- Milestone 2 must define the geometry-first part-localization layer,
+  supported layout families, release-cohort scope, and the handoff contract
+  for already-card inputs.
 - The seeded architecture decisions must remain locked:
   - Oracle-first recognition
   - detection and rectification before segmentation
@@ -65,7 +66,8 @@ taxonomy, or the browser trust boundary.
 - The current control matcher remains the fallback path until the learned
   runner is ready later in the roadmap.
 - The scene stack may produce candidate card crops, but Oracle identity still
-  comes from the anatomy-first recognizer defined in Milestone 2.
+  comes from the part-localization and downstream lookup path defined in
+  Milestone 2.
 
 ## Slice Breakdown
 

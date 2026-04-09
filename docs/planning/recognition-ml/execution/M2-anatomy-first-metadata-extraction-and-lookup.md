@@ -1,40 +1,41 @@
-# Milestone 2: Anatomy-First Per-Card Metadata Extraction And Lookup
+# Milestone 2: Geometry-First Card-Part Localization And Lookup Preparation
 
 ## Goal
-Define the execution plan for the anatomy-first recognizer that operates on
+Define the execution plan for the geometry-first recognizer that operates on
 already-card inputs such as catalog-linked reference images and later
-rectified card crops. This milestone is about extracting the stable parts of a
-Magic card, normalizing that metadata, and using it to look up Oracle cards.
-It is intentionally sequenced before scene and photo handling so the identity
-layer does not collapse back into whole-image corpus matching.
+rectified card crops. This milestone is about localizing the stable parts of a
+Magic card cleanly before OCR or lookup is trusted. It is intentionally
+sequenced before scene and photo handling so the identity layer does not
+collapse back into whole-image corpus matching or rough percentage-based crop
+templates.
 
 ## Execution State
 - `status`: in_progress
 - `gate_status`: in_progress
 - `last_updated`: 2026-04-09
 - `owner`: lead integrator
-- `blocked_by`: layout-family coverage and OCR robustness are still too narrow for milestone acceptance
-- `next_checkpoint`: harden `single_face_physical` extraction on a larger Tier A slice, then promote metadata indexing and auxiliary-signal reporting
-- `progress_note`: This is the single active execution milestone under the explicit M1 bootstrap concession. A working anatomy-first prototype exists for `single_face_physical` / `normal` on Tier A inputs, but the milestone is still open because the identity layer is not yet broad or robust enough to serve as the stable base for scene and photo handling.
+- `blocked_by`: clean card-part localization is not yet implemented for the active recent-format cohort, so OCR and lookup remain downstream work rather than milestone evidence
+- `next_checkpoint`: define the active recent release cohort, add geometry-first part-localization scaffolding for recent `single_face_physical` / `normal`, and evaluate localized region quality before reintroducing OCR
+- `progress_note`: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype remains a control and diagnostic path only. Active execution has shifted to recent-format-first card-part localization, working backward by `released_at`, so milestone acceptance now depends on clean geometry and region quality rather than title-OCR tuning.
 
 ## Current Execution Note
 The current execution path for this milestone starts from Tier A
 catalog-linked images and later Tier C synthetic children. This is an explicit
 bootstrap concession while the real photo corpus grows. It is valid for
-standing up the identity layer and evaluating anatomy-first lookup behavior,
-but it does not close the seeded Gate 2 by itself because scene and photo
-handling remain in Milestone 3.
+standing up geometry-first part localization on normalized card images, but it
+does not close the seeded Gate 2 by itself because scene and photo handling
+remain in Milestone 3 and OCR is intentionally downstream of localization.
 
 ## Exit Gate
 This milestone is complete only when the anatomy-first recognizer plan is
 detailed enough that an implementation team can keep moving without reopening
 architecture questions, and when the plan makes it explicit that:
 
-- the recognizer identifies cards from extracted metadata and card structure,
-  not from memorizing every card image
+- the recognizer identifies cards from localized card parts and later extracted
+  metadata, not from memorizing every card image
 - whole-image corpus matching is comparison-only control logic
-- support expands by physical layout family, starting with
-  `single_face_physical`
+- support expands by physical layout family and release cohort, starting with
+  recent `single_face_physical`
 - this milestone prepares the identity-layer portion of Gate 2, but full Gate
   2 admission stays in Milestone 3 once scene and photo handling are added
 
@@ -45,16 +46,19 @@ architecture questions, and when the plan makes it explicit that:
   inventory, bootstrap ingestion, and leakage policy.
 - The seeded architecture decisions must remain locked:
   - Oracle-first recognition
-  - OCR and structure outrank artwork for identity
+  - geometry and structure come before OCR for the active release cohort
   - the current single-card seam is a compatibility adapter, not the model
     design center
 
 ## In-Scope Work
-- Plan the first supported physical layout families for anatomy-first
-  extraction, starting with `single_face_physical` on already-card inputs.
-- Plan OCR region extraction, normalization, and field-level confidence.
-- Plan metadata indexing, candidate prefiltering, and Oracle lookup over the
-  catalog-derived label corpus.
+- Plan the first supported physical layout families for geometry-first
+  extraction, starting with recent `single_face_physical` on already-card
+  inputs.
+- Plan release-date-scoped cohorts that work newest-first and expand backward.
+- Plan geometry-first part localization, landmarking, and region-quality
+  evaluation before OCR is reintroduced.
+- Plan the downstream OCR, metadata indexing, candidate prefiltering, and
+  Oracle lookup contracts over the catalog-derived label corpus.
 - Plan supporting non-art visual features and auxiliary attribute signals that
   help ranking without becoming the primary identity path.
 - Define the artifacts, evaluation inputs, and handoff points required to
@@ -84,28 +88,28 @@ architecture questions, and when the plan makes it explicit that:
 
 ## Slice Breakdown
 
-### Slice 2.1: Layout-Family Region Templates
+### Slice 2.1: Recent-Format Scope And Layout Contracts
 - `subagent-friendly: yes`
 - Prerequisites: Milestone 1 layout-family inventory and derived-label rules.
-- Owned scope: supported physical families, per-family stable regions, and
-  fail-closed routing for unsupported layouts.
-- Required inputs: raw layout values, layout-family map, OCR target fields, and
-  supported-family policy.
-- Required outputs: per-family region-template spec, routing rules, and
-  unsupported-layout handling notes.
+- Owned scope: supported release cohorts, supported physical families, and
+  fail-closed routing for unsupported layouts or older frame eras.
+- Required inputs: raw layout values, layout-family map, local release dates,
+  and supported-family policy.
+- Required outputs: active release-cohort definition, per-family localization
+  contract, and unsupported-layout handling notes.
 - Merge point back to the lead integrator: one versioned region-template and
   layout-support policy.
 - Validation responsibility: the lead integrator confirms the supported-family
   list stays explicit and fail-closed.
 
 #### Tasks
-- Define the first supported physical families, starting with
-  `single_face_physical`.
-- Define the stable card regions used for title, mana cost, type line,
-  collector strip, and any auxiliary text fields.
+- Define the first supported physical families and release cohorts, starting
+  with recent `single_face_physical`.
+- Define the stable card parts that must be localized cleanly before OCR is
+  attempted.
 - Define how unsupported or ambiguous layouts fail closed instead of being
   silently coerced into supported ones.
-- Define the versioning rules for region-template updates.
+- Define the versioning rules for localization-contract updates.
 
 Task defaults for every task in this slice unless explicitly overridden:
 - `can_delegate_to_subagent: yes`
@@ -113,45 +117,43 @@ Task defaults for every task in this slice unless explicitly overridden:
 - `parallel_with_siblings: yes`
 - `centralized_with_lead: supported-family list and fail-closed policy`
 
-### Slice 2.2: OCR Extraction And Normalization
+### Slice 2.2: Geometry-First Card-Part Localization
 - `subagent-friendly: yes`
-- Prerequisites: region-template contract from Slice 2.1 and OCR target fields
+- Prerequisites: release-cohort contract from Slice 2.1 and annotation targets
   from Milestone 1.
-- Owned scope: OCR engine strategy, field extraction, normalization, and
-  confidence handling for anatomy regions.
-- Required inputs: region templates, target text fields, OCR ground truth, and
-  bootstrap evaluation data.
-- Required outputs: OCR integration plan, normalization rules, and field-level
-  confidence contract.
-- Merge point back to the lead integrator: one OCR contract that candidate
-  lookup can consume consistently.
-- Validation responsibility: the lead integrator confirms OCR remains primary
-  identity evidence when readable.
+- Owned scope: frame landmarks, part localization, region geometry, and
+  localization-quality evaluation for anatomy regions.
+- Required inputs: localized-part targets, OCR-region polygons as geometric
+  supervision, and bootstrap evaluation data.
+- Required outputs: part-localization contract, landmark rules, and
+  localization-quality metrics.
+- Merge point back to the lead integrator: one geometry-first contract that
+  downstream OCR and lookup can consume consistently.
+- Validation responsibility: the lead integrator confirms localized card parts
+  are clean enough before OCR is reintroduced.
 
 #### Tasks
-- Define the bootstrap OCR path over already-card inputs and the later native
-  OCR handoff path.
-- Define how title, mana cost, type line, and collector strip are extracted and
-  normalized.
-- Define field-level confidence and fallback behavior when OCR is weak or
-  absent.
-- Define how OCR artifacts are logged for evaluation without leaking into the
-  user-facing response shape.
+- Define how title, mana cost, type line, and bottom metadata regions are
+  localized geometrically on the active release cohort.
+- Define the landmark or geometry signals that anchor those parts without
+  relying on rough percentage crops.
+- Define localization-quality metrics and artifact logging for evaluation.
+- Define the gate that must pass before OCR is reintroduced.
 
 Task defaults for every task in this slice unless explicitly overridden:
 - `can_delegate_to_subagent: yes`
-- `expected_handoff_artifact: ocr-extraction-and-normalization-spec`
+- `expected_handoff_artifact: part-localization-spec`
 - `parallel_with_siblings: yes`
-- `centralized_with_lead: OCR priority ordering and normalization rules`
+- `centralized_with_lead: active release cohort and localization gate`
 
 ### Slice 2.3: Metadata Index And Candidate Lookup
 - `subagent-friendly: yes`
-- Prerequisites: Milestone 1 derived-label corpus and OCR contract from Slice
-  2.2.
+- Prerequisites: Milestone 1 derived-label corpus and localized-part contract
+  from Slice 2.2.
 - Owned scope: metadata indexing, candidate prefiltering, and Oracle lookup
   behavior over the full catalog-derived label set.
-- Required inputs: derived labels, layout-family metadata, OCR outputs, and
-  Oracle/print relationships.
+- Required inputs: derived labels, layout-family metadata, localized-part
+  outputs, and Oracle/print relationships.
 - Required outputs: metadata-index build plan, lookup contract, and candidate
   prefilter policy.
 - Merge point back to the lead integrator: one metadata-first lookup
@@ -160,8 +162,8 @@ Task defaults for every task in this slice unless explicitly overridden:
   semantics stay primary and print-level disambiguation remains out of scope.
 
 #### Tasks
-- Define the metadata index keyed by title, mana cost, type line, collector
-  strip, and auxiliary attributes.
+- Define the metadata index keyed by the localized parts once OCR and other
+  downstream readers are ready.
 - Define candidate prefiltering by layout family and coarse attributes before
   any supporting visual signals are applied.
 - Define the lookup contract and top-k candidate handoff to downstream ranking.
@@ -205,61 +207,62 @@ Task defaults for every task in this slice unless explicitly overridden:
 - `centralized_with_lead: art-invariance guardrails and override rules`
 
 ## Expected Artifacts And Deliverables
-- Anatomy-first recognizer implementation brief for already-card inputs.
-- Layout-family region-template specification.
-- OCR extraction and normalization specification.
-- Metadata index and candidate-lookup specification.
+- Geometry-first part-localization implementation brief for already-card inputs.
+- Release-cohort and layout-contract specification.
+- Card-part localization and region-quality specification.
+- Downstream metadata index and candidate-lookup specification.
 - Supporting visual feature and auxiliary-attribute specification.
 
 ## Acceptance Criteria
 - The milestone doc is sufficient for implementation without reopening
   architecture questions.
-- The plan explicitly says the identity layer is anatomy-first and
-  metadata-first, not corpus-match-first.
+- The plan explicitly says the identity layer is geometry-first first and
+  metadata-first later, not corpus-match-first.
 - The plan explicitly states that the whole-image matcher is control-only.
-- The plan expands support by physical layout family and keeps unsupported
-  families fail-closed.
+- The plan expands support by physical layout family and release cohort and
+  keeps unsupported families fail-closed.
 - The plan explicitly states which parts can be delegated to subagents and
   which must be reconciled centrally.
 
 ## Test And Evaluation Requirements
-- The plan must reference the seeded OCR and Oracle-ranking portions of
-  `docs/planning/recognition-ml/evaluation.md`.
+- The plan must reference the seeded part-localization, OCR, and Oracle-ranking
+  portions of `docs/planning/recognition-ml/evaluation.md`.
 - Bootstrap evaluation on Tier A and Tier C inputs must be reported separately
   from later real-photo launch evidence.
 - Identity-layer promotion checks prepared in this milestone:
-  - OCR title exact-match rate >= `88%`
+  - active-cohort card-part localization gate passes
+  - OCR title exact-match rate >= `88%` after localized-part gating
   - `oracle_seen_print` top-5 >= `97%`
-  - art-masked top-1 drop <= `3` points in early ablation
 - The plan must state explicitly that full Gate 2 admission occurs in
   Milestone 3 after scene and photo handling are integrated.
 - The plan must preserve the existing browser proof and smoke checks as
   compatibility tests.
 
 ## Rollback Or Fallback Plan
-- If anatomy-first lookup quality is weak, keep the pipeline conservative and
-  reject rather than guessing.
-- If OCR quality is not yet strong enough, keep candidate prefiltering broad and
-  improve extraction before leaning on supporting visual signals.
+- If geometry-first localization quality is weak, keep the pipeline
+  conservative and do not promote OCR or lookup as milestone evidence.
+- If OCR quality is not yet strong enough after localization stabilizes, keep
+  candidate prefiltering broad and improve extraction before leaning on
+  supporting visual signals.
 - If supporting visual features appear to dominate metadata, keep them auxiliary
   and preserve the control matcher as comparison-only evidence.
 
 ## Risks And Stop-And-Replan Triggers
 - The work may drift back into whole-image corpus matching instead of card-part
   understanding.
-- OCR quality may be too brittle on some layouts to support narrow candidate
-  lookup.
+- Part localization may be too brittle across release eras if recent and old
+  frames are mixed too early.
 - The supported layout-family surface may sprawl without clear fail-closed
   boundaries.
 - Stop and replan if a proposed lookup path depends on knowing every card image,
-  weakens Oracle-first semantics, or silently broadens unsupported layouts.
+  weakens geometry-first semantics, or silently broadens unsupported layouts.
 
 ## Parallelization Plan
 - This milestone is intended for parallel drafting across the four slices once
   Milestone 1 outputs are fixed.
-- Region-template planning and OCR planning can proceed in parallel.
+- Release-cohort planning and geometry planning can proceed in parallel.
 - Metadata indexing and supporting-feature planning can proceed in parallel once
-  OCR and derived-label assumptions are frozen.
+  localized-part and derived-label assumptions are frozen.
 - The lead integrator must reconcile the final identity-layer wording, control
   baseline language, and compatibility boundaries before this milestone is
   considered complete.
@@ -267,8 +270,8 @@ Task defaults for every task in this slice unless explicitly overridden:
 ## Subagent Delegation Guidance
 - Use subagents for isolated slice drafting whenever the slice does not require
   the final wording from another slice.
-- Keep the lead integrator responsible for final Oracle-first language,
-  metadata-first identity rules, art-invariance guardrails, and any sentence
-  that affects the user-visible failure behavior.
+- Keep the lead integrator responsible for final geometry-first and Oracle-first
+  language, downstream metadata rules, art-invariance guardrails, and any
+  sentence that affects the user-visible failure behavior.
 - When subagents are used, they should return a handoff artifact for each
   slice, not a merged milestone doc.
