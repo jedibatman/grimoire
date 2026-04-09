@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use image::imageops::FilterType;
 use image::DynamicImage;
@@ -35,6 +36,37 @@ impl Fingerprint {
             normalized_pixels,
             aspect_ratio,
         }
+    }
+
+    pub fn from_parts(
+        difference_hash: u64,
+        normalized_pixels: Vec<u8>,
+        aspect_ratio: f32,
+    ) -> Result<Self, String> {
+        if normalized_pixels.len() != (NORMALIZED_WIDTH * NORMALIZED_HEIGHT) as usize {
+            return Err(format!(
+                "normalized_pixels must contain exactly {} bytes",
+                NORMALIZED_WIDTH * NORMALIZED_HEIGHT
+            ));
+        }
+
+        if !aspect_ratio.is_finite() || aspect_ratio <= 0.0 {
+            return Err("aspect_ratio must be a finite positive number".to_string());
+        }
+
+        Ok(Self {
+            difference_hash,
+            normalized_pixels,
+            aspect_ratio,
+        })
+    }
+
+    pub fn difference_hash(&self) -> u64 {
+        self.difference_hash
+    }
+
+    pub fn normalized_pixels(&self) -> &[u8] {
+        &self.normalized_pixels
     }
 }
 
@@ -99,11 +131,21 @@ pub fn decide(
         });
     }
 
-    let mut scores = corpus
-        .cards()
-        .iter()
-        .map(|reference| score_reference(reference, &upload))
-        .collect::<Vec<_>>();
+    let mut scores_by_oracle = HashMap::new();
+
+    for reference in corpus.cards().iter() {
+        let scored = score_reference(reference, &upload);
+        let oracle_card_id = scored.oracle_card_id.clone();
+
+        match scores_by_oracle.get(&oracle_card_id) {
+            Some(existing) if !candidate_precedes(&scored, existing) => {}
+            _other => {
+                scores_by_oracle.insert(oracle_card_id, scored);
+            }
+        }
+    }
+
+    let mut scores = scores_by_oracle.into_values().collect::<Vec<_>>();
 
     scores.sort_by(compare_scored_references);
 
@@ -195,6 +237,10 @@ fn compare_scored_references(left: &ScoredReference, right: &ScoredReference) ->
         .then_with(|| descending(left.hash_similarity, right.hash_similarity))
         .then_with(|| descending(left.pixel_similarity, right.pixel_similarity))
         .then_with(|| left.oracle_card_id.cmp(&right.oracle_card_id))
+}
+
+fn candidate_precedes(left: &ScoredReference, right: &ScoredReference) -> bool {
+    matches!(compare_scored_references(left, right), Ordering::Less)
 }
 
 fn descending(left: f32, right: f32) -> Ordering {

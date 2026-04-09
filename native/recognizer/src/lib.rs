@@ -8,6 +8,7 @@ use image::GenericImageView;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::reference::compile_reference_manifest;
 use crate::reference::ReferenceCorpus;
 use crate::scoring::RecognitionDecision;
 
@@ -96,6 +97,14 @@ pub struct RecognizeResponse {
 pub struct HealthResponse {
     pub status: &'static str,
     pub runtime: &'static str,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct CompileCorpusResponse {
+    pub status: &'static str,
+    pub runtime: &'static str,
+    pub compiled_cards: usize,
+    pub output_path: String,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -211,6 +220,23 @@ pub fn handle_health() -> Result<String, RecognizerError> {
 pub fn handle_recognize(input: &str) -> Result<String, RecognizerError> {
     let request = parse_recognize_request(input)?;
     let response = recognize(&request)?;
+    serde_json::to_string(&response).map_err(RecognizerError::JsonSerialize)
+}
+
+pub fn handle_compile_corpus(
+    source_manifest_path: impl AsRef<Path>,
+    output_path: impl AsRef<Path>,
+) -> Result<String, RecognizerError> {
+    let output_path = output_path.as_ref().to_path_buf();
+    let compiled_cards = compile_reference_manifest(source_manifest_path, &output_path)?;
+
+    let response = CompileCorpusResponse {
+        status: "ok",
+        runtime: RUNTIME_NAME,
+        compiled_cards,
+        output_path: output_path.display().to_string(),
+    };
+
     serde_json::to_string(&response).map_err(RecognizerError::JsonSerialize)
 }
 

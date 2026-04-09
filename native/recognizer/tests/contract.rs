@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use image::{ImageBuffer, Rgba};
-use recognizer::reference::ReferenceCorpus;
+use recognizer::reference::{compile_reference_manifest, ReferenceCorpus};
 use recognizer::{
     handle_health, parse_recognize_request, recognize_with_settings, RecognizeRequest,
     RecognizeResponse, RecognizerError, RuntimeSettings, CONFIDENCE_THRESHOLD_ENV,
@@ -233,6 +233,81 @@ fn corrupt_reference_image_is_rejected() {
     assert!(
         matches!(err, RecognizerError::InvalidCorpus(message) if message.contains("could not be decoded"))
     );
+}
+
+#[test]
+fn duplicate_oracle_references_are_collapsed_to_one_candidate() {
+    let dir = tempdir().expect("tempdir");
+    let manifest_path = dir.path().join("duplicate-oracle-manifest.json");
+    fs::write(
+        &manifest_path,
+        json!({
+            "cards": [
+                {
+                    "oracle_card_id": "10000000-0000-0000-0000-000000000010",
+                    "name": "Lightning Bolt Alpha",
+                    "image_path": bolt_reference_path()
+                },
+                {
+                    "oracle_card_id": "10000000-0000-0000-0000-000000000010",
+                    "name": "Lightning Bolt Beta",
+                    "image_path": bolt_reference_path()
+                },
+                {
+                    "oracle_card_id": "10000000-0000-0000-0000-000000000012",
+                    "name": "Lightning Strike",
+                    "image_path": strike_reference_path()
+                }
+            ]
+        })
+        .to_string(),
+    )
+    .expect("write manifest");
+
+    let settings = RuntimeSettings::new(&manifest_path, 0.92, 0.05).expect("runtime settings");
+    let response = recognize_fixture("clear-lightning-bolt.png", &settings);
+
+    assert_eq!(response.status, "match");
+    assert_eq!(
+        response.oracle_card_id.as_deref(),
+        Some("10000000-0000-0000-0000-000000000010")
+    );
+    assert_eq!(response.name.as_deref(), Some("Lightning Bolt Alpha"));
+    assert!(response.confidence.expect("confidence") >= 0.92);
+}
+
+#[test]
+fn compiled_reference_manifest_loads_without_redecoding_source_images() {
+    let dir = tempdir().expect("tempdir");
+    let source_manifest_path = dir.path().join("source-manifest.json");
+    let compiled_manifest_path = dir.path().join("compiled-manifest.json");
+    let copied_reference_path = dir.path().join("bolt-copy.png");
+
+    fs::copy(bolt_reference_path(), &copied_reference_path).expect("copy reference image");
+
+    fs::write(
+        &source_manifest_path,
+        json!({
+            "cards": [
+                {
+                    "oracle_card_id": "10000000-0000-0000-0000-000000000001",
+                    "name": "Lightning Bolt",
+                    "image_path": "bolt-copy.png"
+                }
+            ]
+        })
+        .to_string(),
+    )
+    .expect("write manifest");
+
+    let compiled_cards = compile_reference_manifest(&source_manifest_path, &compiled_manifest_path)
+        .expect("compile manifest");
+
+    assert_eq!(compiled_cards, 1);
+    fs::remove_file(&copied_reference_path).expect("remove copied reference image");
+
+    let corpus = ReferenceCorpus::load(&compiled_manifest_path).expect("load compiled corpus");
+    assert_eq!(corpus.cards().len(), 1);
 }
 
 #[test]
