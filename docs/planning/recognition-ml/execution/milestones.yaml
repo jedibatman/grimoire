@@ -258,7 +258,7 @@ milestones:
             owner_scope: [title_region, mana_region, type_region, text_box_region, lower_band, geometry_gate, optional_type_conditioned_second_look]
             handoff_artifacts: [normal-localization-spec]
       - id: saga-layout-localization
-        status: planned
+        status: in_progress
         subagent_recommended: true
         depends_on: [top-level-layout-registry-and-routing-contracts]
         parallelizable: true

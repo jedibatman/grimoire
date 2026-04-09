@@ -8,16 +8,35 @@ defmodule Grimoire.RecognitionMLPartLocalizerTest do
                          __DIR__
                        )
 
-  test "active_scope defaults to the recent single-face cohort" do
+  test "active_scope defaults to the current top-level layout slice" do
     assert PartLocalizer.active_scope() == %{
              frame_epoch: "m15_frame",
              layout_family: "single_face_physical",
-             layout: "normal",
+             layout: "saga",
              canonical_card_frame: true
            }
   end
 
-  test "supported_scope? matches only the active release cohort and top-level layout" do
+  test "part_names varies by top-level layout" do
+    assert PartLocalizer.part_names("normal") == [
+             :title,
+             :mana_cost,
+             :type_line,
+             :text_box,
+             :lower_metadata
+           ]
+
+    assert PartLocalizer.part_names("saga") == [
+             :title,
+             :mana_cost,
+             :chapter_marker_gutter,
+             :text_box,
+             :type_line,
+             :lower_metadata
+           ]
+  end
+
+  test "supported_scope? matches only the requested release cohort and top-level layout" do
     capture = %{"frame_epoch" => "m15_frame", "canonical_card_frame" => true}
 
     matching_label = %{
@@ -35,18 +54,20 @@ defmodule Grimoire.RecognitionMLPartLocalizerTest do
       "layout" => "saga"
     }
 
-    assert PartLocalizer.supported_scope?(capture, matching_label)
-    refute PartLocalizer.supported_scope?(capture, non_matching_label)
-    refute PartLocalizer.supported_scope?(capture, non_matching_layout)
+    assert PartLocalizer.supported_scope?(capture, matching_label, layout: "normal")
+    refute PartLocalizer.supported_scope?(capture, non_matching_label, layout: "normal")
+    refute PartLocalizer.supported_scope?(capture, non_matching_layout, layout: "normal")
 
     refute PartLocalizer.supported_scope?(
              %{"frame_epoch" => "post_8ed_frame", "canonical_card_frame" => true},
-             matching_label
+             matching_label,
+             layout: "normal"
            )
 
     refute PartLocalizer.supported_scope?(
              %{"frame_epoch" => "m15_frame", "canonical_card_frame" => false},
-             matching_label
+             matching_label,
+             layout: "normal"
            )
   end
 
@@ -56,13 +77,14 @@ defmodule Grimoire.RecognitionMLPartLocalizerTest do
         System.tmp_dir!()
         |> Path.join("recognition-ml-part-localizer-#{System.unique_integer([:positive])}")
 
-      result = PartLocalizer.prepare_input!(@lightning_bolt_path, artifact_dir)
+      result = PartLocalizer.prepare_input!(@lightning_bolt_path, artifact_dir, layout: "normal")
 
       assert result.status == "localized_parts_ready"
       assert File.regular?(Path.join(artifact_dir, "normalized.png"))
       assert File.regular?(Path.join(artifact_dir, "landmarks.json"))
 
-      expected_parts = Enum.map(PartLocalizer.part_names(), &Atom.to_string/1) |> Enum.sort()
+      expected_parts =
+        Enum.map(PartLocalizer.part_names("normal"), &Atom.to_string/1) |> Enum.sort()
 
       assert result.localized_regions |> Map.keys() |> Enum.sort() == expected_parts
       assert result.localized_part_paths |> Map.keys() |> Enum.sort() == expected_parts

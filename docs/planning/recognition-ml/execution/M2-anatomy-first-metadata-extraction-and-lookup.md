@@ -13,17 +13,25 @@ be active for implementation and gating at a time.
 - `owner`: lead integrator
 - `blocked_by`: remaining top-level layout slices are still planned, so the
   milestone stays active even though the `normal` slice has cleared its
-  current geometry checkpoint
-- `next_checkpoint`: activate `saga` as the next top-level layout slice and
-  define its localization contract on a recent canonical cohort
+  current geometry checkpoint and the `saga` slice has now reached an initial
+  geometry checkpoint
+- `next_checkpoint`: decide whether the current canonical raw-`saga` slice is
+  stable enough to mark completed and then activate `transform` as the next
+  top-level layout slice
 - `progress_note`: Milestone 2 is now explicitly organized around top-level
   Scryfall layouts plus one slice per layout. Only one layout slice may be
   `in_progress` at a time. The recent plain-frame `normal` slice now has a
   stable geometry checkpoint on a 23-card canonical sample with zero flagged
   artifact results across `title`, `mana_cost`, `type_line`, `text_box`, and
-  `lower_metadata`. `full_art`, `borderless`, and special-frame treatments are
-  out of scope for this first geometry pass. Type-based secondary looks within
-  `normal` are downstream anatomy refinements, not separate milestone slices.
+  `lower_metadata`. The active `saga` slice is now constrained to raw
+  `layout = "saga"` plus canonical expansion-frame cards from the recent M15
+  era, and its first 20-card checkpoint currently clears ordering and
+  tightening with zero flagged artifact results across `title`, `mana_cost`,
+  `chapter_marker_gutter`, `text_box`, `type_line`, and `lower_metadata`.
+  `full_art`, `borderless`, comic-panel treatments, and non-raw Saga pockets
+  in `normal` or `transform` stay out of scope for this first `saga` pass.
+  Type-based secondary looks within `normal` are downstream anatomy
+  refinements, not separate milestone slices.
 
 ## Current Execution Note
 This milestone starts from Tier A catalog-linked images and later Tier C
@@ -179,7 +187,7 @@ Current checkpoint:
   and `lower_metadata`
 
 ### Slice 2.3: `saga`
-- `status`: planned
+- `status`: in_progress
 - `subagent-friendly: yes`
 - Prerequisites: Slice 2.1 top-level layout registry and completion of Slice
   2.2.
@@ -201,6 +209,15 @@ Task defaults for every task in this slice unless explicitly overridden:
 - `expected_handoff_artifact: saga-localization-spec`
 - `parallel_with_siblings: no`
 - `centralized_with_lead: activation order and per-layout gate`
+
+Current checkpoint:
+- active cohort is raw `layout = "saga"` only, canonical-frame only, and
+  bounded to recent expansion-print references rather than promo or special
+  treatments
+- current localized regions: `title`, `mana_cost`, `chapter_marker_gutter`,
+  `text_box`, `type_line`, and `lower_metadata`
+- current artifact gate: `20/20` ordering passes and `0` flagged results on
+  the first canonical `saga` sample
 
 ### Slice 2.4: `adventure`
 - `status`: planned

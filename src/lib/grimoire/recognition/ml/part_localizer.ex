@@ -15,9 +15,12 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
   @analysis_height 510
   @default_frame_epoch "m15_frame"
   @default_layout_family "single_face_physical"
-  @default_layout "normal"
-  @part_names [:title, :mana_cost, :type_line, :text_box, :lower_metadata]
-  @search_windows %{
+  @default_layout "saga"
+  @layout_part_names %{
+    "normal" => [:title, :mana_cost, :type_line, :text_box, :lower_metadata],
+    "saga" => [:title, :mana_cost, :chapter_marker_gutter, :text_box, :type_line, :lower_metadata]
+  }
+  @normal_search_windows %{
     title: %{
       x: 52,
       y: 20,
@@ -77,6 +80,88 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
       pad_y: 4
     }
   }
+  @saga_search_windows %{
+    title: %{
+      x: 40,
+      y: 18,
+      width: 1384,
+      height: 225,
+      panel_threshold: 160,
+      panel_row_ratio: 0.42,
+      panel_col_ratio: 0.40,
+      panel_center_ratio: 0.42,
+      panel_height_ratio: 0.30,
+      panel_target_height: 104,
+      pixel_threshold: 50,
+      row_ratio: 0.55,
+      col_ratio: 0.55,
+      pad_x: 24,
+      pad_y: 14,
+      interior_pad_x: 24,
+      interior_pad_y: 12
+    },
+    mana_cost: %{
+      x: 1030,
+      y: 12,
+      width: 320,
+      height: 160,
+      pixel_threshold: 45,
+      row_ratio: 0.45,
+      col_ratio: 0.55,
+      pad_x: 18,
+      pad_y: 12
+    },
+    type_line: %{
+      x: 44,
+      y: 1740,
+      width: 1376,
+      height: 180,
+      panel_threshold: 160,
+      panel_row_ratio: 0.40,
+      panel_col_ratio: 0.40,
+      panel_center_ratio: 0.50,
+      panel_height_ratio: 0.32,
+      panel_target_height: 92,
+      pixel_threshold: 50,
+      row_ratio: 0.50,
+      col_ratio: 0.40,
+      pad_x: 22,
+      pad_y: 12,
+      interior_pad_x: 22,
+      interior_pad_y: 10
+    },
+    lower_metadata: %{
+      x: 20,
+      y: 1888,
+      width: 1424,
+      height: 135,
+      pixel_threshold: 70,
+      row_ratio: 0.48,
+      pad_y: 3
+    },
+    chapter_marker_gutter: %{
+      x: 18,
+      y: 235,
+      width: 190,
+      height: 1455,
+      pixel_threshold: 85,
+      row_ratio: 0.28,
+      col_ratio: 0.52,
+      pad_x: 10,
+      pad_y: 8
+    },
+    art_boundary: %{
+      x: 610,
+      y: 220,
+      width: 250,
+      height: 1465,
+      pixel_threshold: 82,
+      row_ratio: 0.55,
+      col_ratio: 0.62,
+      pad_x: 10,
+      pad_y: 16
+    }
+  }
 
   @doc """
   Returns the default active scope for the current part-localization milestone.
@@ -93,7 +178,9 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
   @doc """
   Returns the current part names that later geometry work must localize.
   """
-  def part_names, do: @part_names
+  def part_names(layout \\ active_scope().layout) when is_binary(layout) do
+    Map.get(@layout_part_names, layout, Map.fetch!(@layout_part_names, "normal"))
+  end
 
   @doc """
   Returns the normalization size for geometry-first artifact preparation.
@@ -126,7 +213,7 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
     normalize_image!(image_path, normalized_path)
 
     scope = scope_from_opts(opts)
-    localized = localize_parts!(normalized_path, artifact_dir)
+    localized = localize_parts!(normalized_path, artifact_dir, scope.layout)
 
     %{
       status: "localized_parts_ready",
@@ -134,7 +221,7 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
       layout_family: scope.layout_family,
       layout: scope.layout,
       normalized_image_path: Path.relative_to_cwd(normalized_path),
-      planned_parts: Enum.map(@part_names, &Atom.to_string/1),
+      planned_parts: Enum.map(part_names(scope.layout), &Atom.to_string/1),
       landmarks_path: Path.relative_to_cwd(localized.landmarks_path),
       localized_regions: localized.localized_regions,
       localized_part_paths: localized.localized_part_paths
@@ -168,19 +255,113 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
     )
   end
 
-  defp localize_parts!(normalized_path, artifact_dir) do
+  defp localize_parts!(normalized_path, artifact_dir, "normal") do
     gray_grid = build_gray_grid!(normalized_path)
     darkness_grid = Enum.map(gray_grid, fn row -> Enum.map(row, &darkness/1) end)
 
-    localized_regions =
-      [:title, :mana_cost, :type_line, :lower_metadata]
-      |> Enum.map(fn part_name ->
-        spec = Map.fetch!(@search_windows, part_name)
-        {Atom.to_string(part_name), detect_region(gray_grid, darkness_grid, part_name, spec)}
-      end)
-      |> Enum.into(%{})
-      |> then(fn regions -> Map.put(regions, "text_box", derive_text_box_region(regions)) end)
+    title =
+      detect_title_region(
+        gray_grid,
+        darkness_grid,
+        Map.fetch!(@normal_search_windows, :title),
+        Map.fetch!(@normal_search_windows, :mana_cost)
+      )
 
+    mana_cost =
+      detect_mana_cost_region(
+        gray_grid,
+        darkness_grid,
+        Map.fetch!(@normal_search_windows, :title),
+        Map.fetch!(@normal_search_windows, :mana_cost)
+      )
+
+    type_line = detect_type_line_region(gray_grid, Map.fetch!(@normal_search_windows, :type_line))
+
+    lower_metadata =
+      detect_lower_metadata_region(
+        darkness_grid,
+        Map.fetch!(@normal_search_windows, :lower_metadata)
+      )
+
+    localized_regions =
+      %{
+        "title" => title,
+        "mana_cost" => mana_cost,
+        "type_line" => type_line,
+        "lower_metadata" => lower_metadata
+      }
+      |> Map.put(
+        "text_box",
+        derive_text_box_region(%{"type_line" => type_line, "lower_metadata" => lower_metadata})
+      )
+
+    finalize_localized_regions(normalized_path, artifact_dir, localized_regions)
+  end
+
+  defp localize_parts!(normalized_path, artifact_dir, "saga") do
+    gray_grid = build_gray_grid!(normalized_path)
+    darkness_grid = Enum.map(gray_grid, fn row -> Enum.map(row, &darkness/1) end)
+
+    title =
+      detect_title_region(
+        gray_grid,
+        darkness_grid,
+        Map.fetch!(@saga_search_windows, :title),
+        Map.fetch!(@saga_search_windows, :mana_cost)
+      )
+
+    mana_cost =
+      detect_mana_cost_region(
+        gray_grid,
+        darkness_grid,
+        Map.fetch!(@saga_search_windows, :title),
+        Map.fetch!(@saga_search_windows, :mana_cost)
+      )
+
+    type_line = detect_type_line_region(gray_grid, Map.fetch!(@saga_search_windows, :type_line))
+
+    lower_metadata =
+      detect_lower_metadata_region(
+        darkness_grid,
+        Map.fetch!(@saga_search_windows, :lower_metadata)
+      )
+
+    chapter_marker_gutter =
+      detect_vertical_band_region(
+        darkness_grid,
+        Map.fetch!(@saga_search_windows, :chapter_marker_gutter)
+      )
+      |> tighten_saga_chapter_marker_gutter()
+
+    art_boundary =
+      detect_vertical_band_region(darkness_grid, Map.fetch!(@saga_search_windows, :art_boundary))
+
+    text_box =
+      derive_saga_text_box_region(
+        title,
+        type_line,
+        chapter_marker_gutter,
+        art_boundary,
+        Map.fetch!(@saga_search_windows, :art_boundary)
+      )
+
+    localized_regions = %{
+      "title" => title,
+      "mana_cost" => mana_cost,
+      "chapter_marker_gutter" => chapter_marker_gutter,
+      "text_box" => text_box,
+      "type_line" => type_line,
+      "lower_metadata" => lower_metadata
+    }
+
+    finalize_localized_regions(normalized_path, artifact_dir, localized_regions)
+  end
+
+  defp localize_parts!(_normalized_path, _artifact_dir, layout) do
+    raise ArgumentError, "unsupported top-level layout for part localization: #{inspect(layout)}"
+  end
+
+  defp finalize_localized_regions(normalized_path, artifact_dir, localized_regions) do
     crop_dir = Path.join(artifact_dir, "parts")
     File.mkdir_p!(crop_dir)
 
@@ -237,7 +418,7 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
     |> Enum.chunk_every(@analysis_width)
   end
 
-  defp detect_region(_gray_grid, darkness_grid, :lower_metadata, spec) do
+  defp detect_lower_metadata_region(darkness_grid, spec) do
     window = scale_window(spec)
 
     row_scores =
@@ -265,42 +446,41 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
     clamp_region(region)
   end
 
-  defp detect_region(gray_grid, darkness_grid, :title, spec) do
-    panel = detect_panel_region(gray_grid, spec)
+  defp detect_title_region(gray_grid, darkness_grid, title_spec, mana_spec) do
+    panel = detect_panel_region(gray_grid, title_spec)
     default_mana_start = panel.x + round(panel.width * 0.84)
 
-    mana_region =
-      detect_mana_region_in_panel(darkness_grid, panel, Map.fetch!(@search_windows, :mana_cost))
+    mana_region = detect_mana_region_in_panel(darkness_grid, panel, mana_spec)
 
     effective_mana_start = max(mana_region.x, panel.x + round(panel.width * 0.82))
 
     title_right =
       min(
-        max(default_mana_start - spec.interior_pad_x, panel.x + round(panel.width * 0.65)),
-        effective_mana_start - spec.interior_pad_x
+        max(default_mana_start - title_spec.interior_pad_x, panel.x + round(panel.width * 0.65)),
+        effective_mana_start - title_spec.interior_pad_x
       )
 
     region = %{
-      x: panel.x + spec.interior_pad_x,
-      y: panel.y + spec.interior_pad_y,
-      width: max(title_right - (panel.x + spec.interior_pad_x), div(panel.width, 2)),
-      height: max(panel.height - spec.interior_pad_y * 2, 1),
-      search_window: full_res_window(spec),
+      x: panel.x + title_spec.interior_pad_x,
+      y: panel.y + title_spec.interior_pad_y,
+      width: max(title_right - (panel.x + title_spec.interior_pad_x), div(panel.width, 2)),
+      height: max(panel.height - title_spec.interior_pad_y * 2, 1),
+      search_window: full_res_window(title_spec),
       panel_bbox: panel
     }
 
     clamp_region(region)
   end
 
-  defp detect_region(gray_grid, darkness_grid, :mana_cost, spec) do
-    panel = detect_panel_region(gray_grid, Map.fetch!(@search_windows, :title))
-    detected = detect_mana_region_in_panel(darkness_grid, panel, spec)
+  defp detect_mana_cost_region(gray_grid, darkness_grid, title_spec, mana_spec) do
+    panel = detect_panel_region(gray_grid, title_spec)
+    detected = detect_mana_region_in_panel(darkness_grid, panel, mana_spec)
 
     default_region = %{
       x: panel.x + round(panel.width * 0.82),
-      y: panel.y + spec.pad_y,
+      y: panel.y + mana_spec.pad_y,
       width: max(round(panel.width * 0.16), 1),
-      height: max(panel.height - spec.pad_y * 2, 1),
+      height: max(panel.height - mana_spec.pad_y * 2, 1),
       search_window: detected.search_window,
       panel_bbox: panel,
       detected_bbox: detected.detected_bbox
@@ -325,7 +505,7 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
     clamp_region(region)
   end
 
-  defp detect_region(gray_grid, _darkness_grid, :type_line, spec) do
+  defp detect_type_line_region(gray_grid, spec) do
     panel = detect_panel_region(gray_grid, spec)
     symbol_region = detect_right_side_symbol_in_panel(gray_grid, panel)
     default_right_bound = panel.x + panel.width - spec.interior_pad_x
@@ -352,12 +532,25 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
     clamp_region(region)
   end
 
-  defp detect_region(_gray_grid, darkness_grid, _part_name, spec) do
+  defp detect_vertical_band_region(darkness_grid, spec) do
     window = scale_window(spec)
+
+    col_scores =
+      Enum.map(window.x0..window.x1, fn x ->
+        count_dark_pixels_in_col(darkness_grid, x, window.y0, window.y1, spec.pixel_threshold)
+      end)
+
+    cols =
+      select_indices(col_scores, spec.col_ratio)
+      |> maybe_fallback_cols(window)
+      |> pick_densest_cluster()
+
+    col_start = Enum.min(cols)
+    col_end = Enum.max(cols)
 
     row_scores =
       Enum.map(window.y0..window.y1, fn y ->
-        count_dark_pixels(darkness_grid, y, window.x0, window.x1, spec.pixel_threshold)
+        count_dark_pixels(darkness_grid, y, col_start, col_end, spec.pixel_threshold)
       end)
 
     rows =
@@ -367,15 +560,6 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
 
     row_start = Enum.min(rows)
     row_end = Enum.max(rows)
-
-    col_scores =
-      Enum.map(window.x0..window.x1, fn x ->
-        count_dark_pixels_in_col(darkness_grid, x, row_start, row_end, spec.pixel_threshold)
-      end)
-
-    cols = select_indices(col_scores, spec.col_ratio) |> maybe_fallback_cols(window)
-    col_start = Enum.min(cols)
-    col_end = Enum.max(cols)
 
     region =
       %{
@@ -397,6 +581,67 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
       }
 
     clamp_region(region)
+  end
+
+  defp derive_saga_text_box_region(
+         title,
+         type_line,
+         chapter_marker_gutter,
+         art_boundary,
+         art_spec
+       ) do
+    search_window = full_res_window(art_spec)
+    x = chapter_marker_gutter.x + chapter_marker_gutter.width + 14
+    y = title.y + title.height + 16
+    right_bound = max(art_boundary.x - 16, x + 120)
+    bottom = max(type_line.y - 14, y + 120)
+
+    %{
+      x: x,
+      y: y,
+      width: max(right_bound - x, 1),
+      height: max(bottom - y, 1),
+      search_window: %{
+        x: x,
+        y: y,
+        width: max(search_window.x + search_window.width - x, right_bound - x),
+        height: max(type_line.y - y, bottom - y)
+      },
+      derived_from: %{
+        chapter_marker_gutter_right: chapter_marker_gutter.x + chapter_marker_gutter.width,
+        art_boundary_x: art_boundary.x,
+        type_line_y: type_line.y
+      }
+    }
+    |> clamp_region()
+  end
+
+  defp tighten_saga_chapter_marker_gutter(region) do
+    trim_left = round(region.width * 0.18)
+    trim_right = round(region.width * 0.12)
+    x = region.x + trim_left
+    width = max(region.width - trim_left - trim_right, 1)
+
+    detected_bbox =
+      region
+      |> Map.get("detected_bbox") ||
+        Map.get(region, :detected_bbox)
+
+    refined =
+      case detected_bbox do
+        nil ->
+          region
+
+        bbox ->
+          Map.put(region, :detected_bbox, %{
+            bbox
+            | x: bbox.x + trim_left,
+              width: max(bbox.width - trim_left - trim_right, 1)
+          })
+      end
+
+    %{refined | x: x, width: width}
+    |> clamp_region()
   end
 
   defp derive_text_box_region(regions) do
