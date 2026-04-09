@@ -3,6 +3,15 @@
 ## Goal
 {{goal}}
 
+## Execution State
+- `status`: {{status}}
+- `gate_status`: {{gate_status}}
+- `last_updated`: {{last_updated}}
+- `owner`: {{owner}}
+- `blocked_by`: {{blocked_by}}
+- `next_checkpoint`: {{next_checkpoint}}
+- `progress_note`: {{progress_note}}
+
 ## Exit Gate
 {{exit_gate}}
 

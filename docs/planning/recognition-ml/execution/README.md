@@ -17,6 +17,46 @@ doc explicitly allows it.
 4. Close each milestone before starting the next one. A milestone is not
    complete until its gate is met and the closeout doc is filled in.
 
+## Progress Tracking
+
+Progress tracking is part of the execution package, not a separate artifact.
+
+Use these sources together:
+
+- `milestones.yaml` is the machine-readable source of truth for milestone and
+  slice status.
+- each milestone doc should include an `Execution State` section near the top
+  with current status, gate status, blockers, and next checkpoint.
+- the closeout template records the terminal evidence when a milestone is
+  actually complete.
+
+Status values should stay simple and explicit:
+
+- `planned`
+- `in_progress`
+- `blocked`
+- `completed`
+- `deferred`
+
+Gate status values should stay explicit too:
+
+- `not_started`
+- `in_progress`
+- `not_met`
+- `met`
+
+Update the milestone doc and `milestones.yaml` together whenever milestone or
+slice state changes. Do not bury the current state only in commentary, commit
+messages, or ad hoc notes.
+
+Only one milestone should be marked `in_progress` at a time.
+
+If an earlier milestone still has an unmet gate but an explicit bootstrap or
+concession path allows downstream work to continue, mark the earlier milestone
+`blocked` with `gate_status: not_met`, document the blocker and re-entry
+condition, and keep only the currently executing downstream milestone marked
+`in_progress`.
+
 ## Subagent Guidance
 
 This package is designed to be drafted and executed with subagents when that is
@@ -68,8 +108,8 @@ The execution docs must stay aligned to these seeded planning files:
 
 1. Contract and scaffolding
 2. Data pipeline and curation
-3. Detector, tracker, and rectifier
-4. OCR and Oracle recognizer
+3. Anatomy-first metadata extraction and lookup
+4. Scene detector, tracker, rectifier, and layout routing
 5. Calibration, fusion, and rejection
 6. Native macOS runner and integration
 7. Print-ranker follow-up
@@ -78,3 +118,9 @@ The execution docs must stay aligned to these seeded planning files:
 Milestones are sequential. Slices inside a milestone may run in parallel only
 after prerequisites are satisfied and only when the milestone doc marks them
 subagent-friendly.
+
+The current execution focus after Milestone 1 is Milestone 2 over already-card
+inputs such as catalog-linked reference images and later rectified card crops.
+Scene and photo handling stay behind Milestone 2 so the identity layer is built
+around card anatomy and metadata extraction instead of whole-image corpus
+matching.

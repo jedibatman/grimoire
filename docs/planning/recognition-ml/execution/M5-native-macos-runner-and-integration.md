@@ -3,6 +3,15 @@
 ## Goal
 Package the learned recognizer into a native macOS serving path, wire it behind the existing Elixir compatibility shell, and preserve a safe fallback to the current Rust control runner during rollout.
 
+## Execution State
+- `status`: planned
+- `gate_status`: not_started
+- `last_updated`: 2026-04-09
+- `owner`: lead integrator
+- `blocked_by`: Milestone 4 is not complete
+- `next_checkpoint`: wait for a calibrated learned recognizer before packaging or rollout work begins
+- `progress_note`: The compatibility shell and durable `compare` mode are already locked, but native runner work should stay downstream of the learned recognition milestones rather than dragging serving concerns into model definition.
+
 ## Exit Gate
 This milestone is complete when all of the following are true:
 
@@ -16,13 +25,16 @@ This milestone is complete when all of the following are true:
 
 ## Dependencies
 - Milestone 0 has fixed the compatibility shell and runtime contract.
-- Milestone 3 has produced a promotable learned recognizer.
+- Milestone 2 has produced a promotable anatomy-first identity layer.
+- Milestone 3 has added the scene and photo handling path that feeds the identity layer.
 - Milestone 4 has frozen calibration, fusion, and rejection behavior.
 
 ## In-Scope Work
 - Export the trained model to Core ML and package the runtime bundle.
 - Implement the learned Swift CLI runner for health and recognize.
 - Add config-only integration so the Elixir boundary can target legacy, learned, or compare mode.
+- Keep `compare` available after rollout as a durable operator mode for future
+  parity checks and model promotion work.
 - Document and test the rollout sequence, rollback path, and platform split.
 
 ## Explicit Non-Goals
@@ -124,6 +136,8 @@ Task defaults for every task in this slice unless explicitly overridden:
 - The bundle format is versioned, validated, and reproducible.
 - The current Rust matcher remains available as the fallback path.
 - The compare mode produces bounded diff summaries without affecting normal operation.
+- The compare mode remains available after initial rollout and does not expire
+  when learned mode becomes the default on supported macOS environments.
 
 ## Test And Evaluation Requirements
 - Verify the native runner preserves the stable `recognizer health` and `recognizer recognize` contract.

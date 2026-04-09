@@ -3,6 +3,15 @@
 ## Goal
 Add a print-level follow-up plan that sits strictly behind Oracle-first recognition. This milestone is planning-only and must not widen the current user trust boundary, automation behavior, or recognition runtime contract.
 
+## Execution State
+- `status`: planned
+- `gate_status`: not_started
+- `last_updated`: 2026-04-09
+- `owner`: lead integrator
+- `blocked_by`: Milestone 5 is not complete
+- `next_checkpoint`: revisit only after Oracle-first recognition is stable and calibrated in the learned runner
+- `progress_note`: Print ranking remains intentionally downstream so it cannot distort the Oracle-first identity boundary or create pressure to overfit tiny print-only cues too early.
+
 ## Exit Gate
 - Oracle baseline metrics remain intact relative to the Milestone 5 learned runner.
 - Print-level metrics are reported separately from Oracle metrics.

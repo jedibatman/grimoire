@@ -1,5 +1,6 @@
 # {{slice_id}}
 
+- `status`: {{status}}
 - `subagent-friendly`: {{subagent_friendly}}
 - `depends_on`: {{depends_on}}
 - `owned_scope`: {{owned_scope}}
@@ -7,6 +8,8 @@
 - `required_outputs`: {{required_outputs}}
 - `merge_point`: {{merge_point}}
 - `validation_responsibility`: {{validation_responsibility}}
+- `next_action`: {{next_action}}
+- `completion_evidence`: {{completion_evidence}}
 
 ## Tasks
 {{tasks}}

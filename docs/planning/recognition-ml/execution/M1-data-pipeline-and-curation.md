@@ -3,6 +3,23 @@
 ## Goal
 Define the data pipeline and curation execution package for the learned recognizer. This milestone turns the seeded dataset plan into an execution-ready package for manifests, labels, annotations, split materialization, and leakage checks, while preserving the current recognition runtime and browser boundaries.
 
+## Execution State
+- `status`: blocked
+- `gate_status`: not_met
+- `last_updated`: 2026-04-09
+- `owner`: lead integrator
+- `blocked_by`: real Tier B, Tier D, and Tier E corpus growth is still incomplete
+- `next_checkpoint`: re-enter M1 when real-capture acquisition and approval work resumes so Gate 1 evidence can be assembled
+- `progress_note`: The repo-side M1 plumbing is in place and sufficient to unblock bootstrap-driven M2 work, but M1 itself remains open and blocked because the real approved corpora do not exist at the required scale yet.
+
+## Current Execution Note
+The current execution path for this milestone intentionally starts from
+catalog-linked Tier A reference images plus Tier C synthetic children. This is
+an explicit concession to bootstrap the program before a larger real corpus can
+be curated from the operator's own collection. It is valid for standing up the
+pipeline and early evaluation, but it does not satisfy Gate 1 by itself and it
+does not replace the later Tier B, Tier D, and Tier E corpus work.
+
 ## Exit Gate
 This milestone is complete when Gate 1 from `docs/planning/recognition-ml/evaluation.md` is encoded exactly and the execution plan for the data layer is ready to execute:
 - schemas implemented
@@ -21,6 +38,8 @@ This milestone is complete when Gate 1 from `docs/planning/recognition-ml/evalua
 - Define the layout inventory and derived-label workflow from local catalog metadata
 - Define the annotation workflow and QA rules, including the chosen annotation system
 - Define benchmark suite materialization and leakage detection
+- Define an explicit Tier A plus Tier C bootstrap path so the program can start
+  before a large Tier B corpus exists
 - Encode explicit subagent guidance for parallel drafting and later implementation work
 
 ## Explicit Non-Goals
@@ -29,6 +48,8 @@ This milestone is complete when Gate 1 from `docs/planning/recognition-ml/evalua
 - Do not change the current `match|no_match` envelope
 - Do not build the learned serving runner
 - Do not relax the current control matcher or its fallback role
+- Do not treat Tier A or Tier C bootstrap metrics as a substitute for Gate 1
+  real-capture requirements
 
 ## Preserved Product And Runtime Invariants
 - The current browser workflow remains staged upload -> recognize -> explicit print confirmation or manual fallback
@@ -37,6 +58,8 @@ This milestone is complete when Gate 1 from `docs/planning/recognition-ml/evalua
 - The current Rust matcher remains the control and fallback path until Milestone 5 completes
 - Dataset curation must not be conflated with temporary retention artifacts
 - The training corpus must come from explicit operator curation or explicit consent flows, not from the retention store
+- Tier A plus Tier C bootstrap work is allowed, but it must stay explicitly
+  separated from launch-gate evidence
 
 ## Slice Breakdown
 
@@ -58,6 +81,10 @@ Tasks:
   - Define manifest validation and hashing rules.
   - Handoff artifact: a validation checklist that can be reused by all later milestone reports.
   - Keep centralized with the lead engineer: the canonical hash inputs and output naming.
+- Task 1.1.3 `delegable: yes`, `parallelizable: yes`
+  - Define the Tier A bootstrap manifest and reference-image ingestion path.
+  - Handoff artifact: a bootstrap ingestion contract that maps local catalog prints to Tier A captures without weakening later real-capture gates.
+  - Keep centralized with the lead engineer: the line between bootstrap data and launch-gate evidence.
 
 ### Slice 1.2: Layout Inventory And Derived Labels
 - `subagent-friendly: yes`
@@ -119,6 +146,7 @@ Tasks:
 ## Expected Artifacts And Deliverables
 - Execution-ready data-pipeline planning doc for later implementation
 - Schema and manifest plan for the ML workspace
+- Tier A bootstrap manifest and reference-image ingestion plan
 - Layout inventory and derived-label plan
 - Annotation workflow and QA plan
 - Split materialization and leakage-check plan
@@ -136,6 +164,7 @@ Tasks:
   - `docs/planning/recognition-ml/runtime-integration.md`
 - Confirm the doc does not imply any learned-model training or runner integration yet
 - Confirm the plan keeps the training corpus separate from retention artifacts
+- Confirm the bootstrap path is explicit and does not weaken Gate 1
 
 ## Rollback Or Fallback Plan
 - If any data-layer assumption proves too broad, narrow it in the execution plan before implementation starts.
@@ -146,6 +175,7 @@ Tasks:
 - Risk: the data plan drifts into model design or implementation detail too early.
 - Risk: layout support gets silently broadened instead of being explicitly routed or failed closed.
 - Risk: split policy and suite definitions become inconsistent across docs.
+- Risk: bootstrap-only metrics are mistaken for real-capture readiness.
 - Stop and replan if:
   - Gate 1 wording cannot be encoded exactly
   - the plan conflates retention artifacts with training data

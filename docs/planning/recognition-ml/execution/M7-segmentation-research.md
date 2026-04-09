@@ -3,6 +3,15 @@
 ## Goal
 Define an opt-in segmentation research plan that is evidence-driven and only activates if post-launch error analysis shows the seeded triggers from `architecture.md`. This milestone is planning-only and must not become the default production path.
 
+## Execution State
+- `status`: planned
+- `gate_status`: not_started
+- `last_updated`: 2026-04-09
+- `owner`: lead integrator
+- `blocked_by`: post-launch trigger evidence does not exist yet
+- `next_checkpoint`: leave deferred unless measured residual failures justify entering the milestone later
+- `progress_note`: Segmentation remains explicitly out of the default path and should only be activated if production evidence shows the detector-plus-rectification approach has a persistent residual gap.
+
 ## Exit Gate
 - This milestone is entered only if post-launch error analysis shows one of the seeded segmentation triggers.
 - The plan clearly distinguishes R&D from production scope.

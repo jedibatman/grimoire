@@ -39,6 +39,11 @@ Rules:
 - Tier A cannot be the only evaluation source for launch gates.
 - Tier A samples from multiple printings of the same Oracle card should be
   grouped and tagged so art-invariance tests can be constructed explicitly.
+- Tier A plus Tier C is the allowed bootstrap path when a large Tier B corpus
+  does not exist yet.
+- Any Tier A or Tier C bootstrap results must be reported separately from
+  launch-gate metrics and must not be presented as evidence that the real-data
+  gates are satisfied.
 
 ### Tier B: Curated real single-card captures
 

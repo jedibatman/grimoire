@@ -35,6 +35,7 @@ Deliverables:
 
 - dataset workspace layout
 - manifest generators
+- Tier A bootstrap manifest and reference-image ingestion path
 - annotation tooling choice
 - first approved Tier B and Tier D corpora
 - first approved Tier E scene/video corpus bootstrap
@@ -61,55 +62,86 @@ Mitigation:
 
 - require explicit operator curation or explicit future consent
 - allow Tier A plus Tier C bootstrapping while Tier B grows
+- keep bootstrap metrics explicitly separate from launch-gate evidence
+- current execution may begin from catalog-linked reference imagery as an
+  explicit bootstrap concession until more real captures can be collected from
+  the operator's own collection
 
-## Phase 2: Scene detector, tracker, and rectifier
+## Phase 2: Anatomy-first per-card metadata extraction and lookup
+
+Deliverables:
+
+- layout-family-aware region templates over already-card inputs, starting with
+  `single_face_physical` / `normal`
+- OCR extraction and normalization for title, mana cost, type line, and
+  collector strip
+- metadata-first candidate lookup over the full catalog-derived label corpus
+- non-art supporting features and attribute signals that remain auxiliary to
+  OCR and structure
+- whole-image corpus matching retained only as a control baseline, not the
+  production direction
+
+Exit criteria:
+
+- the anatomy-first lookup path works on rectified or catalog-linked card
+  images without assuming the model knows every card image verbatim
+- current execution proves metadata-first candidate lookup on Tier A bootstrap
+  inputs
+- supported physical layout families are explicit, starting with
+  `single_face_physical` and failing closed elsewhere
+- this phase is ready to feed later scene and photo handling rather than being
+  blocked on it
+
+Primary risks:
+
+- the implementation drifts back into whole-image corpus matching instead of
+  learning card anatomy
+- OCR noise dominates early candidate generation on visually similar cards
+- layout-specific region definitions become brittle across card families
+
+Mitigation:
+
+- keep title, type, mana, collector strip, and layout structure primary for
+  identity
+- keep the whole-image matcher as comparison-only control, never as the product
+  target
+- expand support by physical layout family, not by memorizing every card image
+
+## Phase 3: Scene detector, tracker, rectifier, and layout routing
 
 Deliverables:
 
 - scene detector
-- track proposal or short-track association module
+- short-track association module
 - corner refinement and rectification
 - layout-family router
+- integration that feeds scene or photo inputs into the Phase 2 anatomy-first
+  recognizer
 - reproducible detection training scripts on the M4 Pro
 
 Exit criteria:
 
-- scene-detection gate from `evaluation.md` passes
+- Gate 2 from `evaluation.md` passes
 - detector outputs can represent more than one card without architectural
   rewrite
 - supported physical layout families have explicit pass/fail behavior
+- scene and photo handling feed the anatomy-first recognizer instead of
+  bypassing it
 
 Primary risks:
 
 - detector quality is good enough on isolated cards but weak in clutter
 - rectification is unstable on angled or overlapping cards
+- the scene stack absorbs identity logic that belongs in the anatomy-first
+  recognizer
 
 Mitigation:
 
-- keep oriented geometry in the detector output contract
-- preserve lightweight geometry refinement after detector proposals
-
-## Phase 3: Per-card Oracle recognizer
-
-Deliverables:
-
-- OCR extraction pass
-- baseline image encoder and Oracle retriever
-
-Exit criteria:
-
-- Gate 2 from `evaluation.md` passes
-- native local training loop is reproducible end to end
-
-Primary risks:
-
-- OCR adds noise instead of signal
-- non-art encoder underperforms on visually degraded captures
-
-Mitigation:
-
-- keep OCR and text structure primary, with non-art visual regions as support
-- keep art-invariance checks in the promotion loop
+- keep the scene stack responsible for locating and rectifying candidate card
+  faces only
+- preserve oriented geometry in the detector output contract
+- keep the Phase 2 recognizer as the only identity layer and keep its
+  OCR-and-structure-first guardrails intact
 
 ## Phase 4: Temporal fusion, calibration, and rejection hardening
 

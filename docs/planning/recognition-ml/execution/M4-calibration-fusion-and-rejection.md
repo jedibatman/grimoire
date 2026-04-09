@@ -3,6 +3,15 @@
 ## Goal
 Turn the learned recognizer into a calibrated decision system that can reject honestly, fuse evidence across short tracks, and report failure behavior with stable taxonomy and reproducible metrics.
 
+## Execution State
+- `status`: planned
+- `gate_status`: not_started
+- `last_updated`: 2026-04-09
+- `owner`: lead integrator
+- `blocked_by`: Milestone 3 is not complete
+- `next_checkpoint`: wait for a promotable detector-plus-identity path before freezing calibration and fusion work
+- `progress_note`: Calibration and rejection hardening remain downstream of the anatomy-first recognizer and the scene pipeline, so this milestone should not move until both upstream contracts are stable.
+
 ## Exit Gate
 This milestone is complete only when Gate 3 from `docs/planning/recognition-ml/evaluation.md` is satisfied:
 
@@ -14,8 +23,8 @@ This milestone is complete only when Gate 3 from `docs/planning/recognition-ml/e
 ## Dependencies
 - Milestone 0 has locked the compatibility shell and execution-package conventions.
 - Milestone 1 has materialized the benchmark suites and leakage checks.
-- Milestone 2 has produced the detector, track, and rectification contract.
-- Milestone 3 has produced OCR, retrieval, and reranker outputs that can be calibrated and fused.
+- Milestone 2 has produced the anatomy-first OCR, metadata lookup, and supporting-signal identity layer.
+- Milestone 3 has produced the detector, track, rectification, and layout-routing contract that feeds Milestone 2.
 
 ## In-Scope Work
 - Define and freeze calibration on validation data only.

@@ -206,6 +206,8 @@ Deprecation plan:
 
 - compare learned-runner outputs against the current matcher and curated eval
   manifests
+- keep `compare` as a durable operator mode after rollout so future model
+  revisions can be evaluated against the current production control path
 - do not widen browser or API behavior yet
 
 ### Stage 4: Feature-flagged local adoption

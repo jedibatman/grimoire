@@ -47,6 +47,25 @@ Use the same suites defined in `data-and-labels.md`.
   - at least `200` short sequences
   - at least `1,500` labeled visible card instances
 
+## Bootstrap Evaluation Staging
+
+Before a meaningful Tier B corpus exists, the project may run bootstrap
+evaluations using Tier A reference imagery, Tier C synthetic children, and a
+small curated Tier B seed set.
+
+Bootstrap-stage evaluations are allowed to validate:
+
+- manifest and split tooling
+- Oracle-index generation
+- synthetic-scene generation
+- early detector, rectifier, OCR, and retrieval experiments
+
+Bootstrap-stage evaluations must not:
+
+- replace the required real-capture suite sizes below
+- be reported as launch-gate evidence
+- weaken the requirement that Tier C stays out of final test metrics
+
 ## Evaluation Stages
 
 ### Scene detection, tracking, and rectification

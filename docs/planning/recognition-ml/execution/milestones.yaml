@@ -2,6 +2,11 @@ version: 1
 package: recognition-ml-execution-plan
 status: planning-only
 execution_rule: milestone-by-milestone
+tracking:
+  milestone_status_values: [planned, in_progress, blocked, completed, deferred]
+  gate_status_values: [not_started, in_progress, not_met, met]
+  slice_status_values: [planned, in_progress, blocked, completed, deferred]
+  note: Update milestone docs and this manifest together whenever milestone or slice state changes. Only one milestone may be in_progress at a time; upstream unmet milestones should be marked blocked if a documented bootstrap path allows downstream work.
 subagent_policy:
   creation:
     recommended: true
@@ -18,7 +23,10 @@ shared_constraints:
 milestones:
   - id: M0
     title: Contract And Scaffolding
-    status: planned
+    status: completed
+    gate_status: met
+    last_updated: 2026-04-09
+    progress_note: Execution package, compatibility shell, and durable compare-mode decision are locked.
     depends_on: []
     gate: "Milestone 0 contract lock"
     parallelizable: true
@@ -36,6 +44,7 @@ milestones:
       - milestone closeout template
     slices:
       - id: runtime-compatibility-shell
+        status: completed
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -54,6 +63,7 @@ milestones:
             owner_scope: [legacy, learned, compare]
             handoff_artifacts: [runner-mode-spec]
       - id: ml-workspace-scaffolding
+        status: completed
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -72,6 +82,7 @@ milestones:
             owner_scope: [bundle-version, report-version, schema-version]
             handoff_artifacts: [artifact-versioning-spec]
       - id: evaluation-and-report-scaffolding
+        status: completed
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -91,7 +102,10 @@ milestones:
             handoff_artifacts: [hash-policy-spec]
   - id: M1
     title: Data Pipeline And Curation
-    status: planned
+    status: blocked
+    gate_status: not_met
+    last_updated: 2026-04-09
+    progress_note: Bootstrap ingestion and repo-side data tooling exist and are sufficient to unblock bootstrap-driven M2 work, but Gate 1 remains open because the real approved corpora are still missing.
     depends_on: [M0]
     gate: "Gate 1: Data pipeline ready"
     parallelizable: true
@@ -109,6 +123,7 @@ milestones:
       - oracle index schema
     slices:
       - id: schema-and-manifest-tooling
+        status: completed
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -126,7 +141,13 @@ milestones:
             parallelizable: true
             owner_scope: [required-fields, type-checks, hash-checks]
             handoff_artifacts: [validation-rule-spec]
+          - id: bootstrap-reference-manifest-path
+            subagent_recommended: true
+            parallelizable: true
+            owner_scope: [tier-a-bootstrap, reference-image-ingestion, bootstrap-vs-launch-gate-separation]
+            handoff_artifacts: [bootstrap-reference-ingestion-spec]
       - id: layout-inventory-and-derived-labels
+        status: completed
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -145,6 +166,7 @@ milestones:
             owner_scope: [supported-families, fail-closed-buckets]
             handoff_artifacts: [layout-family-map-spec]
       - id: annotation-workflow
+        status: blocked
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -163,6 +185,7 @@ milestones:
             owner_scope: [reviewed, approved, test-sample-separation]
             handoff_artifacts: [qa-policy-spec]
       - id: split-materialization-and-leakage-checks
+        status: blocked
         subagent_recommended: false
         depends_on: [schema-and-manifest-tooling, layout-inventory-and-derived-labels]
         parallelizable: false
@@ -181,9 +204,92 @@ milestones:
             owner_scope: [partition-exclusivity, synthetic-child-inheritance, held-out-disjointness]
             handoff_artifacts: [leakage-check-spec]
   - id: M2
-    title: Detector Tracker And Rectifier
-    status: planned
+    title: Anatomy First Metadata Extraction And Lookup
+    status: in_progress
+    gate_status: in_progress
+    last_updated: 2026-04-09
+    progress_note: This is the single active execution milestone under the explicit M1 bootstrap concession. A working anatomy-first prototype exists on Tier A inputs, but layout coverage and OCR robustness are still too narrow for milestone acceptance.
     depends_on: [M1]
+    gate: "Milestone 2 anatomy-first identity layer ready"
+    parallelizable: true
+    subagent_recommended: true
+    owner_scope:
+      - region templates
+      - OCR extraction and normalization
+      - metadata indexing and lookup
+      - supporting visual features
+    handoff_artifacts:
+      - region-template spec
+      - OCR extraction spec
+      - metadata lookup spec
+      - supporting-feature spec
+    slices:
+      - id: layout-family-region-templates
+        status: in_progress
+        subagent_recommended: true
+        depends_on: []
+        parallelizable: true
+        owner_scope:
+          - supported family templates
+          - fail-closed unsupported layouts
+        tasks:
+          - id: define-region-templates
+            subagent_recommended: true
+            parallelizable: true
+            owner_scope: [single_face_physical, template-regions, versioning]
+            handoff_artifacts: [region-template-spec]
+      - id: ocr-extraction-and-normalization
+        status: in_progress
+        subagent_recommended: true
+        depends_on: []
+        parallelizable: true
+        owner_scope:
+          - OCR engine path
+          - normalization rules
+          - field confidence
+        tasks:
+          - id: define-ocr-contract
+            subagent_recommended: true
+            parallelizable: true
+            owner_scope: [title, mana_cost, type_line, collector_strip, normalization]
+            handoff_artifacts: [ocr-normalization-spec]
+      - id: metadata-index-and-candidate-lookup
+        status: in_progress
+        subagent_recommended: true
+        depends_on: [ocr-extraction-and-normalization]
+        parallelizable: true
+        owner_scope:
+          - metadata index
+          - candidate prefiltering
+          - Oracle lookup
+        tasks:
+          - id: define-metadata-lookup
+            subagent_recommended: true
+            parallelizable: true
+            owner_scope: [title_lookup, layout_prefilter, Oracle-first-semantics, control-baseline]
+            handoff_artifacts: [metadata-lookup-spec]
+      - id: supporting-visual-features-and-attribute-heads
+        status: planned
+        subagent_recommended: true
+        depends_on: [metadata-index-and-candidate-lookup]
+        parallelizable: true
+        owner_scope:
+          - non-art inputs
+          - auxiliary attributes
+          - art-invariance rules
+        tasks:
+          - id: define-supporting-feature-contract
+            subagent_recommended: true
+            parallelizable: true
+            owner_scope: [non_art_regions, color_identity, top_level_type, art_mask_ablation]
+            handoff_artifacts: [supporting-feature-spec]
+  - id: M3
+    title: Scene Detector Tracker Rectifier And Layout Routing
+    status: planned
+    gate_status: not_started
+    last_updated: 2026-04-09
+    progress_note: Waiting on a stable Milestone 2 identity-layer contract.
+    depends_on: [M2]
     gate: "Gate 2: Baseline learned recognizer ready"
     parallelizable: true
     subagent_recommended: true
@@ -198,6 +304,7 @@ milestones:
       - adapter contract spec
     slices:
       - id: detector-benchmarking
+        status: planned
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -211,6 +318,7 @@ milestones:
             owner_scope: [yolo-style, detr-style, control-baseline]
             handoff_artifacts: [detector-comparison-spec]
       - id: geometry-refinement-and-rectification
+        status: planned
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -225,6 +333,7 @@ milestones:
             owner_scope: [corner-order, homography, normalized-crop]
             handoff_artifacts: [rectification-spec]
       - id: track-association-and-single-card-adapter
+        status: planned
         subagent_recommended: false
         depends_on: [detector-benchmarking, geometry-refinement-and-rectification]
         parallelizable: false
@@ -238,6 +347,7 @@ milestones:
             owner_scope: [track-id, single-frame-grouping, evidence-accumulation]
             handoff_artifacts: [track-contract-spec]
       - id: layout-family-router
+        status: planned
         subagent_recommended: true
         depends_on: [geometry-refinement-and-rectification]
         parallelizable: true
@@ -250,89 +360,12 @@ milestones:
             parallelizable: true
             owner_scope: [single_face_physical, multi_panel_front_physical, double_faced_physical]
             handoff_artifacts: [layout-router-spec]
-  - id: M3
-    title: Ocr And Oracle Recognizer
-    status: planned
-    depends_on: [M2]
-    gate: "Gate 2: Baseline learned recognizer ready"
-    parallelizable: true
-    subagent_recommended: true
-    owner_scope:
-      - OCR extraction
-      - encoder and attribute heads
-      - Oracle retrieval
-      - reranking
-    handoff_artifacts:
-      - OCR integration spec
-      - encoder input spec
-      - oracle prototype index spec
-      - reranker spec
-    slices:
-      - id: ocr-extraction
-        subagent_recommended: true
-        depends_on: []
-        parallelizable: true
-        owner_scope:
-          - Vision OCR path
-          - structured OCR outputs
-        tasks:
-          - id: define-ocr-regions
-            subagent_recommended: true
-            parallelizable: true
-            owner_scope: [title, mana_cost, type_line, text_box, collector_strip]
-            handoff_artifacts: [ocr-region-spec]
-      - id: non-art-encoder-and-attribute-heads
-        subagent_recommended: true
-        depends_on: []
-        parallelizable: true
-        owner_scope:
-          - non-art inputs
-          - augmentation policy
-        tasks:
-          - id: define-non-art-inputs
-            subagent_recommended: true
-            parallelizable: true
-            owner_scope: [title-band, mana-cost-band, type-line-band, text-box, context-crop]
-            handoff_artifacts: [encoder-input-spec]
-          - id: define-attribute-heads
-            subagent_recommended: true
-            parallelizable: true
-            owner_scope: [color_identity, top_level_type, layout, layout_family]
-            handoff_artifacts: [attribute-head-spec]
-      - id: oracle-retrieval-index
-        subagent_recommended: true
-        depends_on: [non-art-encoder-and-attribute-heads]
-        parallelizable: true
-        owner_scope:
-          - prototype build process
-          - layout-family indexed retrieval
-        tasks:
-          - id: define-prototype-build
-            subagent_recommended: true
-            parallelizable: true
-            owner_scope: [oracle-prototypes, tier-a, tier-b, tier-c]
-            handoff_artifacts: [prototype-build-spec]
-      - id: reranker-and-ablation-reporting
-        subagent_recommended: false
-        depends_on: [ocr-extraction, oracle-retrieval-index]
-        parallelizable: false
-        owner_scope:
-          - reranker inputs and weights
-          - ablation output rules
-        tasks:
-          - id: define-reranker-features
-            subagent_recommended: false
-            parallelizable: false
-            owner_scope: [ocr-similarity, embedding-similarity, attribute-agreement, layout-agreement]
-            handoff_artifacts: [reranker-spec]
-          - id: define-ablation-reporting
-            subagent_recommended: false
-            parallelizable: false
-            owner_scope: [art-mask, art-blur, top-k, error-clusters]
-            handoff_artifacts: [ablation-report-spec]
   - id: M4
     title: Calibration Fusion And Rejection
     status: planned
+    gate_status: not_started
+    last_updated: 2026-04-09
+    progress_note: Waiting on Milestone 3 completion before calibration and fusion work begins.
     depends_on: [M3]
     gate: "Gate 3: Calibrated rejection ready"
     parallelizable: true
@@ -348,6 +381,7 @@ milestones:
       - report schema
     slices:
       - id: threshold-calibration
+        status: planned
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -361,6 +395,7 @@ milestones:
             owner_scope: [match_threshold, ambiguity_margin, frozen-validation]
             handoff_artifacts: [calibration-workflow-spec]
       - id: temporal-fusion
+        status: planned
         subagent_recommended: true
         depends_on: [threshold-calibration]
         parallelizable: true
@@ -374,6 +409,7 @@ milestones:
             owner_scope: [best-frame-score, mean-score, ocr-agreement, quality-weighting]
             handoff_artifacts: [fusion-policy-spec]
       - id: hard-negative-mining
+        status: planned
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -387,6 +423,7 @@ milestones:
             owner_scope: [hard-negatives, cluster-inputs, taxonomy-buckets]
             handoff_artifacts: [mining-loop-spec]
       - id: reporting-harness
+        status: planned
         subagent_recommended: false
         depends_on: [threshold-calibration, temporal-fusion, hard-negative-mining]
         parallelizable: false
@@ -402,6 +439,9 @@ milestones:
   - id: M5
     title: Native Macos Runner And Integration
     status: planned
+    gate_status: not_started
+    last_updated: 2026-04-09
+    progress_note: Compatibility-shell groundwork is ready, but native serving remains downstream of the learned recognizer milestones.
     depends_on: [M4]
     gate: "Milestone 5 native runner readiness"
     parallelizable: true
@@ -417,6 +457,7 @@ milestones:
       - compare-mode spec
     slices:
       - id: core-ml-export-and-bundle-packaging
+        status: planned
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -430,6 +471,7 @@ milestones:
             owner_scope: [model.mlpackage, oracle-index, calibration.json, label-vocab.json, layout-family-map.json, runtime-config.json]
             handoff_artifacts: [bundle-layout-spec]
       - id: swift-runner
+        status: planned
         subagent_recommended: true
         depends_on: [core-ml-export-and-bundle-packaging]
         parallelizable: true
@@ -443,6 +485,7 @@ milestones:
             owner_scope: [health, recognize, stdout-json, stderr-errors]
             handoff_artifacts: [swift-cli-spec]
       - id: elixir-integration-and-compare-mode
+        status: planned
         subagent_recommended: false
         depends_on: [swift-runner]
         parallelizable: false
@@ -456,6 +499,7 @@ milestones:
             owner_scope: [legacy, learned, compare, diff-summaries]
             handoff_artifacts: [compare-mode-spec]
       - id: ci-and-rollout
+        status: planned
         subagent_recommended: true
         depends_on: [elixir-integration-and-compare-mode]
         parallelizable: true
@@ -471,6 +515,9 @@ milestones:
   - id: M6
     title: Print Ranker Follow-up
     status: planned
+    gate_status: not_started
+    last_updated: 2026-04-09
+    progress_note: Deferred until Oracle-first recognition is stable in the learned runner.
     depends_on: [M5]
     gate: "Gate 4: Print-ranker follow-up ready"
     parallelizable: true
@@ -484,6 +531,7 @@ milestones:
       - UI presentation spec
     slices:
       - id: print-level-data-additions
+        status: planned
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -497,6 +545,7 @@ milestones:
             owner_scope: [set_code, collector_number, face-aware-metadata]
             handoff_artifacts: [print-label-spec]
       - id: print-reranker
+        status: planned
         subagent_recommended: true
         depends_on: [print-level-data-additions]
         parallelizable: true
@@ -510,6 +559,7 @@ milestones:
             owner_scope: [print-candidate-scoring, separate-metrics]
             handoff_artifacts: [print-ranker-spec]
       - id: confirmation-ui-presentation
+        status: planned
         subagent_recommended: false
         depends_on: [print-reranker]
         parallelizable: false
@@ -525,6 +575,9 @@ milestones:
   - id: M7
     title: Segmentation Research
     status: planned
+    gate_status: not_started
+    last_updated: 2026-04-09
+    progress_note: Deferred unless later production evidence justifies entering the milestone.
     depends_on: [M6]
     gate: "Gate 5: Segmentation research justified"
     parallelizable: true
@@ -539,6 +592,7 @@ milestones:
       - adopt-or-reject memo
     slices:
       - id: trigger-validation
+        status: planned
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -551,6 +605,7 @@ milestones:
             owner_scope: [clutter-trigger, overlap-trigger, corner-dominance-trigger]
             handoff_artifacts: [trigger-check-spec]
       - id: rd-dataset-subset
+        status: planned
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -564,6 +619,7 @@ milestones:
             owner_scope: [segmentation-subset, residual-failure-clusters]
             handoff_artifacts: [rd-subset-spec]
       - id: prototype-and-decision-memo
+        status: planned
         subagent_recommended: false
         depends_on: [trigger-validation, rd-dataset-subset]
         parallelizable: false

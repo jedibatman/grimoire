@@ -3,6 +3,15 @@
 ## Goal
 Create the execution scaffolding for the learned recognition program without changing the current recognition system. This milestone exists to lock the compatibility shell, define the ML workspace and reporting structure, and make later milestone execution explicit and bounded.
 
+## Execution State
+- `status`: completed
+- `gate_status`: met
+- `last_updated`: 2026-04-09
+- `owner`: lead integrator
+- `blocked_by`: none
+- `next_checkpoint`: none
+- `progress_note`: The execution package, compatibility shell, durable `compare` mode decision, and milestone scaffolding are locked well enough to start Milestone 1 without reopening product direction.
+
 ## Exit Gate
 This milestone is complete when:
 - the execution-plan package exists and is internally consistent
@@ -24,6 +33,8 @@ This milestone is complete when:
 - Define the ML workspace layout, artifact naming, and versioning rules
 - Define reporting conventions for milestone closeout and evaluation outputs
 - Encode explicit subagent delegation guidance for later milestone execution
+- Lock `compare` as a durable operator mode for ongoing regression detection and
+  model improvement, not only as a migration aid
 
 ## Explicit Non-Goals
 - Do not build the learned model stack
@@ -60,6 +71,8 @@ Tasks:
   - Define runner modes `legacy`, `learned`, and `compare` as planning-time execution modes.
   - Handoff artifact: a mode matrix showing intent, allowed environments, and rollback behavior.
   - Keep centralized with the lead engineer: any policy that would widen the public runtime contract.
+  - Lead-owned clarification: `compare` remains available after rollout as a
+    stable operator and evaluation mode.
 
 ### Slice 0.2: ML Workspace Scaffolding
 - `subagent-friendly: yes`
