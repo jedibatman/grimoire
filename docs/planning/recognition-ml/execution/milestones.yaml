@@ -208,7 +208,7 @@ milestones:
     status: in_progress
     gate_status: in_progress
     last_updated: 2026-04-09
-    progress_note: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype is now control-only. Active execution has shifted to recent-format-first card-part localization, working backward by released_at, so milestone acceptance now depends on clean geometry and region quality before OCR is reintroduced.
+    progress_note: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype is now control-only. The active cohort is now concretely m15_frame / single_face_physical / normal, and the repo can prepare normalized part-localization artifacts for that scope. Milestone acceptance still depends on actual landmark detection and region quality before OCR is reintroduced.
     depends_on: [M1]
     gate: "Milestone 2 geometry-first part-localization layer ready"
     parallelizable: true
@@ -225,7 +225,7 @@ milestones:
       - supporting-feature spec
     slices:
       - id: recent-format-scope-and-layout-contracts
-        status: in_progress
+        status: completed
         subagent_recommended: true
         depends_on: []
         parallelizable: true
@@ -255,7 +255,7 @@ milestones:
             owner_scope: [title_region, mana_region, type_region, lower_band, geometry]
             handoff_artifacts: [part-localization-spec]
       - id: metadata-index-and-candidate-lookup
-        status: in_progress
+        status: planned
         subagent_recommended: true
         depends_on: [geometry-first-part-localization]
         parallelizable: true
@@ -270,7 +270,7 @@ milestones:
             owner_scope: [localized_part_contract, layout_prefilter, Oracle-first-semantics, control-baseline]
             handoff_artifacts: [metadata-lookup-spec]
       - id: supporting-visual-features-and-attribute-heads
-        status: in_progress
+        status: planned
         subagent_recommended: true
         depends_on: [metadata-index-and-candidate-lookup]
         parallelizable: true

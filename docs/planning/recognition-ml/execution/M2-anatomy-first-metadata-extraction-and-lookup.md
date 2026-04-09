@@ -15,8 +15,8 @@ templates.
 - `last_updated`: 2026-04-09
 - `owner`: lead integrator
 - `blocked_by`: clean card-part localization is not yet implemented for the active recent-format cohort, so OCR and lookup remain downstream work rather than milestone evidence
-- `next_checkpoint`: define the active recent release cohort, add geometry-first part-localization scaffolding for recent `single_face_physical` / `normal`, and evaluate localized region quality before reintroducing OCR
-- `progress_note`: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype remains a control and diagnostic path only. Active execution has shifted to recent-format-first card-part localization, working backward by `released_at`, so milestone acceptance now depends on clean geometry and region quality rather than title-OCR tuning.
+- `next_checkpoint`: promote the active recent release cohort from normalized-input preparation to actual landmark detection for recent `single_face_physical` / `normal`, then evaluate localized region quality before reintroducing OCR
+- `progress_note`: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype remains a control and diagnostic path only. The active cohort is now concretely `m15_frame` / `single_face_physical` / `normal`, and the repo can prepare normalized part-localization artifacts for that scope. Milestone acceptance still depends on replacing rough preparation-only output with clean geometry and region quality evidence before OCR is reintroduced.
 
 ## Current Execution Note
 The current execution path for this milestone starts from Tier A
@@ -25,6 +25,13 @@ bootstrap concession while the real photo corpus grows. It is valid for
 standing up geometry-first part localization on normalized card images, but it
 does not close the seeded Gate 2 by itself because scene and photo handling
 remain in Milestone 3 and OCR is intentionally downstream of localization.
+
+At the current checkpoint, execution has moved past pure planning and into
+active cohort preparation: recent `m15_frame` `single_face_physical` /
+`normal` reference images can now be normalized into artifact bundles that are
+ready for landmark-localization work. Metadata lookup and supporting visual
+signals remain downstream slices and are not considered active implementation
+work again until the localized-part contract is stable.
 
 ## Exit Gate
 This milestone is complete only when the anatomy-first recognizer plan is
