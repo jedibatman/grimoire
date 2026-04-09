@@ -47,6 +47,7 @@ defmodule Grimoire.Recognition.ML.Schema do
     |> require_nullable_string(row, "set_code")
     |> require_nullable_date(row, "released_at")
     |> require_optional_enum(row, "frame_epoch", @frame_epochs)
+    |> require_optional_boolean(row, "canonical_card_frame")
     |> require_nullable_string(row, "collector_number")
     |> require_nullable_string(row, "art_variant_key")
     |> require_nullable_string(row, "capture_device")
@@ -84,6 +85,7 @@ defmodule Grimoire.Recognition.ML.Schema do
     |> require_nullable_uuid(row, "print_id")
     |> require_color_identity(row, "color_identity")
     |> require_top_level_types(row, "top_level_types")
+    |> require_optional_string(row, "raw_layout")
     |> require_string(row, "layout")
     |> require_enum(row, "layout_family", @supported_layout_families)
     |> require_nullable_date(row, "released_at")
@@ -323,6 +325,15 @@ defmodule Grimoire.Recognition.ML.Schema do
       {:ok, value} when is_boolean(value) -> errors
       {:ok, _value} -> ["#{key} must be a boolean" | errors]
       :error -> ["#{key} is required" | errors]
+    end
+  end
+
+  defp require_optional_boolean(errors, row, key) do
+    case Map.fetch(row, key) do
+      :error -> errors
+      {:ok, nil} -> errors
+      {:ok, value} when is_boolean(value) -> errors
+      {:ok, _value} -> ["#{key} must be a boolean when present" | errors]
     end
   end
 

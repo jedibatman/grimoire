@@ -12,12 +12,13 @@ defmodule Grimoire.RecognitionMLPartLocalizerTest do
     assert PartLocalizer.active_scope() == %{
              frame_epoch: "m15_frame",
              layout_family: "single_face_physical",
-             layout: "normal"
+             layout: "normal",
+             canonical_card_frame: true
            }
   end
 
-  test "supported_scope? matches only the active release cohort and layout" do
-    capture = %{"frame_epoch" => "m15_frame"}
+  test "supported_scope? matches only the active release cohort and top-level layout" do
+    capture = %{"frame_epoch" => "m15_frame", "canonical_card_frame" => true}
 
     matching_label = %{
       "layout_family" => "single_face_physical",
@@ -29,9 +30,24 @@ defmodule Grimoire.RecognitionMLPartLocalizerTest do
       "layout" => "adventure"
     }
 
+    non_matching_layout = %{
+      "layout_family" => "single_face_physical",
+      "layout" => "saga"
+    }
+
     assert PartLocalizer.supported_scope?(capture, matching_label)
     refute PartLocalizer.supported_scope?(capture, non_matching_label)
-    refute PartLocalizer.supported_scope?(%{"frame_epoch" => "post_8ed_frame"}, matching_label)
+    refute PartLocalizer.supported_scope?(capture, non_matching_layout)
+
+    refute PartLocalizer.supported_scope?(
+             %{"frame_epoch" => "post_8ed_frame", "canonical_card_frame" => true},
+             matching_label
+           )
+
+    refute PartLocalizer.supported_scope?(
+             %{"frame_epoch" => "m15_frame", "canonical_card_frame" => false},
+             matching_label
+           )
   end
 
   test "prepare_input! localizes bounded parts on a normalized recent-format card image" do
@@ -54,9 +70,12 @@ defmodule Grimoire.RecognitionMLPartLocalizerTest do
       title = result.localized_regions["title"]
       mana_cost = result.localized_regions["mana_cost"]
       type_line = result.localized_regions["type_line"]
+      text_box = result.localized_regions["text_box"]
       lower_metadata = result.localized_regions["lower_metadata"]
 
       assert title.y < type_line.y
+      assert type_line.y < text_box.y
+      assert text_box.y < lower_metadata.y
       assert type_line.y < lower_metadata.y
       assert mana_cost.x > title.x
 

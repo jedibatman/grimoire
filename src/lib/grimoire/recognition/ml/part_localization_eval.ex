@@ -7,7 +7,7 @@ defmodule Grimoire.Recognition.ML.PartLocalizationEval do
   their bounded search windows.
   """
 
-  @ordered_parts ~w(title type_line lower_metadata mana_cost)
+  @ordered_parts ~w(title type_line text_box lower_metadata mana_cost)
   @tightening_threshold 0.95
 
   @doc """
@@ -53,6 +53,16 @@ defmodule Grimoire.Recognition.ML.PartLocalizationEval do
         else: issues
 
     issues =
+      if region_y(regions["type_line"]) >= region_y(regions["text_box"]),
+        do: ["type_line_not_before_text_box" | issues],
+        else: issues
+
+    issues =
+      if region_y(regions["text_box"]) >= region_y(regions["lower_metadata"]),
+        do: ["text_box_not_before_lower_metadata" | issues],
+        else: issues
+
+    issues =
       if region_x(regions["mana_cost"]) <= region_x(regions["title"]),
         do: ["mana_cost_not_right_of_title" | issues],
         else: issues
@@ -80,13 +90,20 @@ defmodule Grimoire.Recognition.ML.PartLocalizationEval do
     if height_ratio >= @tightening_threshold, do: ["type_line_height_not_tightened"], else: []
   end
 
-  defp tightening_issues("lower_metadata", region) do
+  defp tightening_issues("mana_cost", region) do
     search_height = get_in(region, ["search_window", "height"]) || 1
-    detected_rows = Map.get(region, "detected_rows", [region_y(region), region_y(region)])
-    detected_height = Enum.at(detected_rows, 1, 0) - Enum.at(detected_rows, 0, 0)
-    ratio = safe_ratio(detected_height, search_height)
+    detected_bbox = Map.get(region, "detected_bbox", %{})
+    height_ratio = safe_ratio(Map.get(detected_bbox, "height", search_height), search_height)
 
-    if ratio >= @tightening_threshold, do: ["lower_metadata_not_tightened"], else: []
+    if height_ratio >= @tightening_threshold, do: ["mana_cost_height_not_tightened"], else: []
+  end
+
+  defp tightening_issues("text_box", _region), do: []
+
+  defp tightening_issues("lower_metadata", region) do
+    if lower_metadata_overflow_ratio(region) > 0.04,
+      do: ["lower_metadata_not_tightened"],
+      else: []
   end
 
   defp tightening_issues(part_name, region) do
@@ -117,19 +134,35 @@ defmodule Grimoire.Recognition.ML.PartLocalizationEval do
     summarize_band_heights(results, part_name)
   end
 
-  defp part_tightening_summary(results, "lower_metadata" = part_name) do
+  defp part_tightening_summary(results, "mana_cost" = part_name) do
     ratios =
       Enum.map(results, fn result ->
         region = get_in(result, ["localized_regions", part_name]) || %{}
         search_height = get_in(region, ["search_window", "height"]) || 1
-        detected_rows = Map.get(region, "detected_rows", [region_y(region), region_y(region)])
-        detected_height = Enum.at(detected_rows, 1, 0) - Enum.at(detected_rows, 0, 0)
-        safe_ratio(detected_height, search_height)
+        detected_bbox = Map.get(region, "detected_bbox", %{})
+        safe_ratio(Map.get(detected_bbox, "height", search_height), search_height)
       end)
 
     %{
       "height_ratio_avg" => average(ratios),
       "loose_count" => Enum.count(ratios, &(&1 >= @tightening_threshold))
+    }
+  end
+
+  defp part_tightening_summary(_results, "text_box") do
+    %{"loose_count" => 0}
+  end
+
+  defp part_tightening_summary(results, "lower_metadata" = part_name) do
+    ratios =
+      Enum.map(results, fn result ->
+        region = get_in(result, ["localized_regions", part_name]) || %{}
+        lower_metadata_overflow_ratio(region)
+      end)
+
+    %{
+      "overflow_ratio_avg" => average(ratios),
+      "loose_count" => Enum.count(ratios, &(&1 > 0.04))
     }
   end
 
@@ -180,15 +213,29 @@ defmodule Grimoire.Recognition.ML.PartLocalizationEval do
 
   defp safe_ratio(_num, 0), do: 0.0
   defp safe_ratio(num, den), do: Float.round(num / den, 4)
-  defp band_height_ratio(region), do: height_ratio(region)
-  defp height_ratio(region), do: detected_dimension_ratio(region, "height", "height")
 
-  defp detected_dimension_ratio(region, detected_key, window_key) do
-    search_dimension = get_in(region, ["search_window", window_key]) || 1
-    detected_bbox = Map.get(region, "detected_bbox", %{})
-    safe_ratio(Map.get(detected_bbox, detected_key, search_dimension), search_dimension)
+  defp band_height_ratio(region) do
+    search_height = get_in(region, ["search_window", "height"]) || 1
+
+    detected_height =
+      get_in(region, ["panel_bbox", "detected_panel_bbox", "height"]) ||
+        Map.get(Map.get(region, "detected_bbox", %{}), "height", search_height)
+
+    safe_ratio(detected_height, search_height)
   end
 
   defp region_x(region), do: Map.get(region || %{}, "x", 0)
   defp region_y(region), do: Map.get(region || %{}, "y", 0)
+
+  defp lower_metadata_overflow_ratio(region) do
+    search_y = get_in(region, ["search_window", "y"]) || region_y(region)
+    search_height = get_in(region, ["search_window", "height"]) || 1
+    search_bottom = search_y + search_height
+    region_top = region_y(region)
+    region_bottom = region_top + Map.get(region, "height", search_height)
+    top_overflow = max(search_y - region_top, 0)
+    bottom_overflow = max(region_bottom - search_bottom, 0)
+
+    safe_ratio(max(top_overflow, bottom_overflow), search_height)
+  end
 end

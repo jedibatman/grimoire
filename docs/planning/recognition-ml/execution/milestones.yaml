@@ -208,56 +208,150 @@ milestones:
     status: in_progress
     gate_status: in_progress
     last_updated: 2026-04-09
-    progress_note: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype is now control-only. The active cohort is now concretely m15_frame / single_face_physical / normal, and the repo can prepare normalized images, detect bounded landmarks, emit localized card-part crops, and evaluate region quality across a larger recent-format sample. Ordering is stable across the 23-card cohort; the remaining geometry work is mainly mana-cost compaction and vertical tightening of title and type-line bands before OCR is reintroduced.
+    progress_note: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype is now control-only. Milestone 2 is organized around top-level Scryfall layouts plus one slice per layout. Subagents may draft planned layout slices in parallel, but only one layout slice may be active for implementation and gating at a time. The plain-frame normal slice now has a stable 23-card canonical checkpoint with zero flagged artifact results, so the next active slice should move to saga.
     depends_on: [M1]
     gate: "Milestone 2 geometry-first part-localization layer ready"
     parallelizable: true
     subagent_recommended: true
     owner_scope:
-      - release cohort scope
-      - geometry-first part localization
+      - top-level layout registry
+      - per-layout geometry-first part localization
       - downstream metadata indexing and lookup contracts
       - supporting visual features
     handoff_artifacts:
-      - localization-contract spec
-      - part-localization spec
+      - top-level-layout-registry spec
+      - per-layout localization specs
       - metadata lookup spec
       - supporting-feature spec
     slices:
-      - id: recent-format-scope-and-layout-contracts
+      - id: top-level-layout-registry-and-routing-contracts
         status: completed
         subagent_recommended: true
         depends_on: []
         parallelizable: true
         owner_scope:
-          - supported release cohorts
-          - canonical normal-frame family templates
-          - fail-closed unsupported layouts and older frame eras
+          - top-level layout ids
+          - rollout order
+          - fail-closed routing
         tasks:
-          - id: define-release-cohort-scope
+          - id: define-top-level-layout-registry
             subagent_recommended: true
             parallelizable: true
-            owner_scope: [single_face_physical, normal_frame_canonical_scope, recent_release_cohort, fail_closed_scope]
-            handoff_artifacts: [release-cohort-and-layout-contract-spec]
-      - id: geometry-first-part-localization
-        status: in_progress
+            owner_scope: [top_level_layout_ids, rollout_order, fail_closed_scope]
+            handoff_artifacts: [top-level-layout-registry-spec]
+      - id: normal-layout-localization
+        status: completed
         subagent_recommended: true
-        depends_on: []
+        depends_on: [top-level-layout-registry-and-routing-contracts]
         parallelizable: true
         owner_scope:
-          - frame landmarks
-          - localized card parts
+          - title bar
+          - mana area
+          - type line
+          - text box
+          - lower metadata
           - region-quality metrics
         tasks:
-          - id: define-part-localization-contract
+          - id: define-normal-localizer
+            subagent_recommended: true
+            parallelizable: false
+            owner_scope: [title_region, mana_region, type_region, text_box_region, lower_band, geometry_gate, optional_type_conditioned_second_look]
+            handoff_artifacts: [normal-localization-spec]
+      - id: saga-layout-localization
+        status: planned
+        subagent_recommended: true
+        depends_on: [top-level-layout-registry-and-routing-contracts]
+        parallelizable: true
+        owner_scope:
+          - title bar
+          - type line
+          - lore text region
+          - chapter marker region
+          - lower metadata
+        tasks:
+          - id: define-saga-localizer
             subagent_recommended: true
             parallelizable: true
-            owner_scope: [title_region, mana_region, type_region, lower_band, geometry]
-            handoff_artifacts: [part-localization-spec]
+            owner_scope: [title_region, type_region, lore_region, chapter_region, lower_band, geometry_gate]
+            handoff_artifacts: [saga-localization-spec]
+      - id: adventure-layout-localization
+        status: planned
+        subagent_recommended: true
+        depends_on: [top-level-layout-registry-and-routing-contracts]
+        parallelizable: true
+        owner_scope:
+          - main panel boundaries
+          - adventure panel boundaries
+          - per-panel title mana type text regions
+        tasks:
+          - id: define-adventure-localizer
+            subagent_recommended: true
+            parallelizable: true
+            owner_scope: [main_panel_regions, adventure_panel_regions, panel_boundary_semantics, geometry_gate]
+            handoff_artifacts: [adventure-localization-spec]
+      - id: split-layout-localization
+        status: planned
+        subagent_recommended: true
+        depends_on: [top-level-layout-registry-and-routing-contracts]
+        parallelizable: true
+        owner_scope:
+          - orientation handling
+          - panel order
+          - per-panel title mana type text regions
+        tasks:
+          - id: define-split-localizer
+            subagent_recommended: true
+            parallelizable: true
+            owner_scope: [orientation_semantics, panel_order, per_panel_regions, geometry_gate]
+            handoff_artifacts: [split-localization-spec]
+      - id: transform-layout-localization
+        status: planned
+        subagent_recommended: true
+        depends_on: [top-level-layout-registry-and-routing-contracts]
+        parallelizable: true
+        owner_scope:
+          - face-aware geometry
+          - per-face title mana type text regions
+          - lower metadata
+        tasks:
+          - id: define-transform-localizer
+            subagent_recommended: true
+            parallelizable: true
+            owner_scope: [front_face_regions, back_face_regions, face_semantics, geometry_gate]
+            handoff_artifacts: [transform-localization-spec]
+      - id: modal-dfc-layout-localization
+        status: planned
+        subagent_recommended: true
+        depends_on: [top-level-layout-registry-and-routing-contracts]
+        parallelizable: true
+        owner_scope:
+          - face-aware geometry
+          - per-face title mana type text regions
+          - lower metadata
+        tasks:
+          - id: define-modal-dfc-localizer
+            subagent_recommended: true
+            parallelizable: true
+            owner_scope: [front_face_regions, back_face_regions, face_semantics, geometry_gate]
+            handoff_artifacts: [modal-dfc-localization-spec]
+      - id: meld-layout-localization
+        status: planned
+        subagent_recommended: true
+        depends_on: [top-level-layout-registry-and-routing-contracts]
+        parallelizable: true
+        owner_scope:
+          - meld piece geometry
+          - combined-card semantics
+        tasks:
+          - id: define-meld-localizer
+            subagent_recommended: true
+            parallelizable: true
+            owner_scope: [meld_piece_regions, combined_card_semantics, geometry_gate]
+            handoff_artifacts: [meld-localization-spec]
       - id: metadata-index-and-candidate-lookup
         status: planned
         subagent_recommended: true
-        depends_on: [geometry-first-part-localization]
+        depends_on: [top-level-layout-registry-and-routing-contracts, normal-layout-localization]
         parallelizable: true
         owner_scope:
           - downstream metadata index
@@ -267,7 +361,7 @@ milestones:
           - id: define-metadata-lookup
             subagent_recommended: true
             parallelizable: true
-            owner_scope: [localized_part_contract, layout_prefilter, Oracle-first-semantics, control-baseline]
+            owner_scope: [localized_part_contract, top_level_layout_prefilter, Oracle-first-semantics, control-baseline]
             handoff_artifacts: [metadata-lookup-spec]
       - id: supporting-visual-features-and-attribute-heads
         status: planned

@@ -95,7 +95,8 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
     title_text = card_field(label_source, &CardPresentation.face_name/1, "")
     mana_cost_text = card_field(label_source, &CardPresentation.mana_cost/1, nil)
     type_line_text = card_field(label_source, &CardPresentation.type_line/1, "")
-    layout = layout_for(print, oracle)
+    raw_layout = raw_layout_for(print, oracle)
+    layout = normalized_layout(raw_layout, type_line_text)
 
     %{
       "capture_id" => Map.fetch!(capture, "capture_id"),
@@ -103,6 +104,7 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
       "print_id" => capture_print_id(capture, print),
       "color_identity" => color_identity_for(oracle),
       "top_level_types" => top_level_types(type_line_text),
+      "raw_layout" => raw_layout,
       "layout" => layout,
       "layout_family" => LayoutFamilyMap.classify(layout),
       "released_at" => iso_date(print && print.released_at),
@@ -139,12 +141,18 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
   defp text_box_fingerprint_for(nil), do: []
   defp text_box_fingerprint_for(record), do: text_box_fingerprint(record)
 
-  defp layout_for(%Print{layout: layout}, _oracle) when is_binary(layout), do: layout
+  defp raw_layout_for(%Print{layout: layout}, _oracle) when is_binary(layout), do: layout
 
-  defp layout_for(_print, %OracleCard{payload: payload}),
+  defp raw_layout_for(_print, %OracleCard{payload: payload}),
     do: Map.get(payload || %{}, "layout", "unknown")
 
-  defp layout_for(_print, _oracle), do: "unknown"
+  defp raw_layout_for(_print, _oracle), do: "unknown"
+
+  defp normalized_layout("normal", type_line_text) do
+    if saga_type_line?(type_line_text), do: "saga", else: "normal"
+  end
+
+  defp normalized_layout(layout, _type_line_text), do: layout
 
   defp frame_epoch_for(%Print{released_at: %Date{} = released_at}),
     do: ReleaseCohort.frame_epoch(released_at)
@@ -193,6 +201,13 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
     |> Enum.filter(&(&1 in @top_level_type_allowlist))
     |> Enum.uniq()
     |> Enum.sort()
+  end
+
+  defp saga_type_line?(type_line_text) do
+    type_line_text
+    |> to_string()
+    |> String.downcase()
+    |> String.contains?("saga")
   end
 
   defp text_box_fingerprint(record) do

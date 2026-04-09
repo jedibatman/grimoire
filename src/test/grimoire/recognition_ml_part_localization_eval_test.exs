@@ -28,10 +28,17 @@ defmodule Grimoire.RecognitionMLPartLocalizationEvalTest do
               "search_window" => %{"width" => 110, "height" => 35},
               "detected_bbox" => %{"width" => 70, "height" => 18}
             },
+            "text_box" => %{
+              "x" => 40,
+              "y" => 240,
+              "height" => 90,
+              "search_window" => %{"y" => 240, "width" => 110, "height" => 90}
+            },
             "lower_metadata" => %{
               "x" => 20,
               "y" => 340,
-              "search_window" => %{"width" => 140, "height" => 50},
+              "height" => 45,
+              "search_window" => %{"y" => 340, "width" => 140, "height" => 50},
               "detected_rows" => [345, 370]
             }
           }
@@ -57,10 +64,17 @@ defmodule Grimoire.RecognitionMLPartLocalizationEvalTest do
               "search_window" => %{"width" => 110, "height" => 35},
               "detected_bbox" => %{"width" => 110, "height" => 35}
             },
+            "text_box" => %{
+              "x" => 40,
+              "y" => 150,
+              "height" => 70,
+              "search_window" => %{"y" => 150, "width" => 110, "height" => 70}
+            },
             "lower_metadata" => %{
               "x" => 20,
-              "y" => 160,
-              "search_window" => %{"width" => 140, "height" => 50},
+              "y" => 150,
+              "height" => 72,
+              "search_window" => %{"y" => 160, "width" => 140, "height" => 50},
               "detected_rows" => [160, 208]
             }
           }
@@ -84,11 +98,12 @@ defmodule Grimoire.RecognitionMLPartLocalizationEvalTest do
            ] = summary["flagged_results"]
 
     assert "title_not_before_type_line" in issues
+    assert "type_line_not_before_text_box" in issues
     assert "type_line_not_before_lower_metadata" in issues
+    assert "text_box_not_before_lower_metadata" in issues
     assert "mana_cost_not_right_of_title" in issues
     assert "title_height_not_tightened" in issues
     assert "type_line_height_not_tightened" in issues
-    assert "mana_cost_width_not_tightened" in issues
     assert "mana_cost_height_not_tightened" in issues
     assert "lower_metadata_not_tightened" in issues
   end

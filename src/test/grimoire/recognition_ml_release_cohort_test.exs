@@ -27,4 +27,27 @@ defmodule Grimoire.RecognitionMLReleaseCohortTest do
              released_before_or_on: ~D[2003-07-27]
            }
   end
+
+  test "canonical_card_frame? rejects full-art, borderless, and noncanonical frame effects" do
+    assert ReleaseCohort.canonical_card_frame?(%{"full_art" => false, "border_color" => "black"})
+
+    assert ReleaseCohort.canonical_card_frame?(%{
+             "full_art" => false,
+             "border_color" => "black",
+             "frame_effects" => ["legendary"]
+           })
+
+    refute ReleaseCohort.canonical_card_frame?(%{"full_art" => true, "border_color" => "black"})
+
+    refute ReleaseCohort.canonical_card_frame?(%{
+             "full_art" => false,
+             "border_color" => "borderless"
+           })
+
+    refute ReleaseCohort.canonical_card_frame?(%{
+             "full_art" => false,
+             "border_color" => "black",
+             "frame_effects" => ["showcase", "legendary"]
+           })
+  end
 end

@@ -53,7 +53,8 @@ defmodule Mix.Tasks.Recognition.Ml.PreparePartLocalization do
       frame_epoch: Keyword.get(opts, :frame_epoch, PartLocalizer.active_scope().frame_epoch),
       layout_family:
         Keyword.get(opts, :layout_family, PartLocalizer.active_scope().layout_family),
-      layout: Keyword.get(opts, :layout, PartLocalizer.active_scope().layout)
+      layout: Keyword.get(opts, :layout, PartLocalizer.active_scope().layout),
+      canonical_card_frame: PartLocalizer.active_scope().canonical_card_frame
     }
 
     labels_by_capture_id =
@@ -94,6 +95,7 @@ defmodule Mix.Tasks.Recognition.Ml.PreparePartLocalization do
           "image_path" => capture["image_path"],
           "released_at" => capture["released_at"],
           "frame_epoch" => capture["frame_epoch"],
+          "canonical_card_frame" => capture["canonical_card_frame"],
           "layout_family" => label["layout_family"],
           "layout" => label["layout"],
           "normalized_image_path" => prepared.normalized_image_path,

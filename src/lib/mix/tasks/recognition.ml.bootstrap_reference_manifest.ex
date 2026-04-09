@@ -24,6 +24,7 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
           limit: :integer,
           set_code: :keep,
           oracle_card_id: :keep,
+          canonical_only: :boolean,
           frame_epoch: :string,
           released_after: :string,
           released_before: :string,
@@ -75,6 +76,7 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
     base_query
     |> maybe_filter_set_codes(set_codes)
     |> maybe_filter_oracle_card_ids(oracle_card_ids)
+    |> maybe_filter_canonical_only(Keyword.get(opts, :canonical_only, false))
     |> maybe_filter_frame_epoch(frame_epoch)
     |> maybe_filter_released_after(released_after)
     |> maybe_filter_released_before(released_before)
@@ -91,6 +93,20 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
 
   defp maybe_filter_oracle_card_ids(query, oracle_card_ids) do
     from(print in query, where: print.oracle_card_id in ^oracle_card_ids)
+  end
+
+  defp maybe_filter_canonical_only(query, false), do: query
+
+  defp maybe_filter_canonical_only(query, true) do
+    from(print in query,
+      where:
+        fragment("coalesce(?->>'full_art', 'false') = 'false'", print.payload) and
+          fragment("coalesce(?->>'border_color', '') <> 'borderless'", print.payload) and
+          fragment(
+            "coalesce(?->'frame_effects', '[]'::jsonb) <@ '[\"legendary\"]'::jsonb",
+            print.payload
+          )
+    )
   end
 
   defp maybe_filter_frame_epoch(query, nil), do: query
@@ -143,6 +159,7 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
       "set_code" => print.set_code,
       "released_at" => iso_date(print.released_at),
       "frame_epoch" => ReleaseCohort.frame_epoch(print.released_at),
+      "canonical_card_frame" => ReleaseCohort.canonical_card_frame?(print),
       "collector_number" => print.collector_number,
       "art_variant_key" => art_variant_key(print),
       "capture_device" => nil,

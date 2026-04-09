@@ -11,6 +11,7 @@ defmodule Grimoire.Recognition.ML.ReleaseCohort do
   @m15_frame_start ~D[2014-07-18]
   @eighth_edition_start ~D[2003-07-28]
   @known_frame_epochs ~w(m15_frame post_8ed_frame pre_8ed_frame)
+  @canonical_frame_effect_allowlist MapSet.new(~w(legendary))
 
   @doc """
   Returns the known frame-epoch identifiers in newest-to-oldest order.
@@ -54,4 +55,29 @@ defmodule Grimoire.Recognition.ML.ReleaseCohort do
   end
 
   def date_bounds(_epoch), do: nil
+
+  @doc """
+  Returns true when the given print or payload belongs to the canonical
+  fully-framed cohort for geometry learning.
+
+  The active M2 cohort excludes borderless/full-art treatments so landmark
+  learning stays anchored on visible card-frame geometry before later template
+  projection onto special treatments.
+  """
+  def canonical_card_frame?(%{payload: payload}), do: canonical_card_frame?(payload)
+
+  def canonical_card_frame?(payload) when is_map(payload) do
+    full_art? = Map.get(payload, "full_art") == true
+    borderless? = Map.get(payload, "border_color") == "borderless"
+
+    canonical_frame_effects? =
+      payload
+      |> Map.get("frame_effects", [])
+      |> List.wrap()
+      |> Enum.all?(&MapSet.member?(@canonical_frame_effect_allowlist, &1))
+
+    not (full_art? or borderless?) and canonical_frame_effects?
+  end
+
+  def canonical_card_frame?(_payload), do: true
 end
