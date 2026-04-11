@@ -13,7 +13,7 @@ defmodule Grimoire.Recognition.ML.Schema do
     physical_but_out_of_scope
     unsupported_layout
   )
-  @frame_epochs ~w(m15_frame post_8ed_frame pre_8ed_frame unknown)
+  @frame_families ~w(magic_15 post_8th_edition pre_8th_edition future unknown)
   @ocr_regions ~w(title mana_cost type_line text_box art_box collector_strip)
   @top_level_type_allowlist ~w(artifact battle creature enchantment instant land planeswalker sorcery)
 
@@ -46,7 +46,7 @@ defmodule Grimoire.Recognition.ML.Schema do
     |> require_optional_uuid(row, "parent_capture_id")
     |> require_nullable_string(row, "set_code")
     |> require_nullable_date(row, "released_at")
-    |> require_optional_enum(row, "frame_epoch", @frame_epochs)
+    |> require_optional_enum(row, "frame_family", @frame_families)
     |> require_optional_boolean(row, "canonical_card_frame")
     |> require_nullable_string(row, "collector_number")
     |> require_nullable_string(row, "art_variant_key")
@@ -89,7 +89,7 @@ defmodule Grimoire.Recognition.ML.Schema do
     |> require_string(row, "layout")
     |> require_enum(row, "layout_family", @supported_layout_families)
     |> require_nullable_date(row, "released_at")
-    |> require_optional_enum(row, "frame_epoch", @frame_epochs)
+    |> require_optional_enum(row, "frame_family", @frame_families)
     |> require_positive_integer(row, "face_count")
     |> require_string(row, "title_text")
     |> require_nullable_string(row, "mana_cost_text")

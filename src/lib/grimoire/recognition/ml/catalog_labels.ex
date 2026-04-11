@@ -26,7 +26,7 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
         set_count: count(print.set_code, :distinct)
       }
     )
-    |> maybe_filter_frame_epoch(Keyword.get(opts, :frame_epoch))
+    |> maybe_filter_frame_family(Keyword.get(opts, :frame_family))
     |> maybe_filter_released_after(Keyword.get(opts, :released_after))
     |> maybe_filter_released_before(Keyword.get(opts, :released_before))
     |> Repo.all()
@@ -108,7 +108,7 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
       "layout" => layout,
       "layout_family" => LayoutFamilyMap.classify(layout),
       "released_at" => iso_date(print && print.released_at),
-      "frame_epoch" => frame_epoch_for(print),
+      "frame_family" => frame_family_for(print),
       "face_count" => card_field(label_source, &CardPresentation.face_count/1, 1),
       "title_text" => title_text,
       "mana_cost_text" => blank_to_nil(mana_cost_text),
@@ -154,23 +154,37 @@ defmodule Grimoire.Recognition.ML.CatalogLabels do
 
   defp normalized_layout(layout, _type_line_text), do: layout
 
-  defp frame_epoch_for(%Print{released_at: %Date{} = released_at}),
-    do: ReleaseCohort.frame_epoch(released_at)
+  defp frame_family_for(%Print{} = print), do: ReleaseCohort.frame_family(print)
 
-  defp frame_epoch_for(_print), do: "unknown"
+  defp frame_family_for(_print), do: "unknown"
 
-  defp maybe_filter_frame_epoch(query, nil), do: query
+  defp maybe_filter_frame_family(query, nil), do: query
 
-  defp maybe_filter_frame_epoch(query, frame_epoch) do
-    case ReleaseCohort.date_bounds(frame_epoch) do
-      %{released_after_or_on: after_date, released_before_or_on: before_date} ->
-        query
-        |> maybe_filter_released_after(after_date)
-        |> maybe_filter_released_before(before_date)
+  defp maybe_filter_frame_family(query, frame_family) do
+    case ReleaseCohort.frame_values(frame_family) do
+      values when is_list(values) and values != [] ->
+        from(print in query,
+          where:
+            fragment(
+              "?->>'frame' = ANY(?)",
+              print.payload,
+              type(^values, {:array, :string})
+            )
+        )
+
+      [] ->
+        from(print in query,
+          where:
+            fragment(
+              "coalesce(?->>'frame', '') <> ALL(?)",
+              print.payload,
+              type(^~w(1993 1997 2003 2015 future), {:array, :string})
+            )
+        )
 
       nil ->
         raise ArgumentError,
-              "unsupported frame_epoch=#{inspect(frame_epoch)} expected one of #{inspect(ReleaseCohort.known_frame_epochs())}"
+              "unsupported frame_family=#{inspect(frame_family)} expected one of #{inspect(ReleaseCohort.known_frame_families() ++ ["unknown"])}"
     end
   end
 

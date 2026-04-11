@@ -263,8 +263,9 @@ defmodule Grimoire.Operations do
     failure_limit = Keyword.get(opts, :failure_limit, @default_refresh_failure_limit)
     queue_counts_by_worker = active_queue_counts_by_worker()
     open_failure_counts_by_worker = open_failure_counts_by_worker()
+    freshness_opts = Keyword.take(opts, [:now])
 
-    Enum.map(refresh_domain_configs(), fn config ->
+    Enum.map(refresh_domain_configs(freshness_opts), fn config ->
       freshness = config.freshness.()
       queue_counts = Map.get(queue_counts_by_worker, config.worker, %{})
 
@@ -829,21 +830,21 @@ defmodule Grimoire.Operations do
     }
   end
 
-  defp refresh_domain_configs do
+  defp refresh_domain_configs(freshness_opts \\ []) do
     [
       %{
         domain: "card_data",
         domain_label: "Card Data",
         refresh_label: "Snapshot refresh",
         worker: @catalog_refresh_worker,
-        freshness: fn -> mtg_catalog_snapshot_freshness() end
+        freshness: fn -> mtg_catalog_snapshot_freshness(freshness_opts) end
       },
       %{
         domain: "pricing",
         domain_label: "Pricing",
         refresh_label: "Pricing refresh",
         worker: @pricing_refresh_worker,
-        freshness: fn -> Catalog.mtg_pricing_freshness() end
+        freshness: fn -> Catalog.mtg_pricing_freshness(freshness_opts) end
       }
     ]
   end

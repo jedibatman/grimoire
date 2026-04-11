@@ -15,22 +15,20 @@ be active for implementation and gating at a time.
   milestone stays active even though the `normal` slice has cleared its
   current geometry checkpoint and the `saga` slice has now reached an initial
   geometry checkpoint
-- `next_checkpoint`: decide whether the current canonical raw-`saga` slice is
-  stable enough to mark completed and then activate `transform` as the next
-  top-level layout slice
+- `next_checkpoint`: finish the deterministic multi-panel slices that still
+  need explicit primary-mask work, especially `adventure`, `split`, and
+  `flip`, before claiming broader M2 completion
 - `progress_note`: Milestone 2 is now explicitly organized around top-level
   Scryfall layouts plus one slice per layout. Only one layout slice may be
-  `in_progress` at a time. The recent plain-frame `normal` slice now has a
-  stable geometry checkpoint on a 23-card canonical sample with zero flagged
-  artifact results across `title`, `mana_cost`, `type_line`, `text_box`, and
-  `lower_metadata`. The active `saga` slice is now constrained to raw
-  `layout = "saga"` plus canonical expansion-frame cards from the recent M15
-  era, and its first 20-card checkpoint currently clears ordering and
-  tightening with zero flagged artifact results across `title`, `mana_cost`,
-  `chapter_marker_gutter`, `text_box`, `type_line`, and `lower_metadata`.
-  `full_art`, `borderless`, comic-panel treatments, and non-raw Saga pockets
-  in `normal` or `transform` stay out of scope for this first `saga` pass.
-  Type-based secondary looks within `normal` are downstream anatomy
+  `in_progress` at a time. The current contract is deterministic fixed primary
+  masks, not heuristic text-band extraction. The plain-frame `normal`,
+  `class`, `case`, and canonical `saga` slices now emit fixed
+  `card_name_plate`, `card_type_plate`, `card_body`, `card_art`, and
+  `card_footer` regions on fresh artifact folders. `full_art`, `borderless`,
+  comic-panel treatments, and other special-frame variants stay out of scope
+  for these first-pass masks. `adventure`, `split`, and `flip` still need more
+  explicit multi-panel fixed-mask work before the milestone can be called
+  complete. Type-based secondary looks within `normal` are downstream anatomy
   refinements, not separate milestone slices.
 
 ## Current Execution Note
@@ -161,10 +159,11 @@ Task defaults for every task in this slice unless explicitly overridden:
   are clean enough before OCR is reintroduced for this layout.
 
 #### Tasks
-- Define and implement the baseline `normal` geometry for title, mana, type
-  line, text box, lower metadata, and any other stable shared regions.
-- Anchor those regions on frame and panel shapes, not on OCR or loose text
-- pixels.
+- Define and implement the baseline `normal` geometry for
+  `card_name_plate`, `card_type_plate`, `card_body`, `card_art`, and
+  `card_footer`.
+- Anchor those regions on exact fixed masks for the normalized layout, not on
+  OCR or loose text pixels.
 - Define when a second type-conditioned look inside `normal` is allowed, such
   as checking for a power/toughness box only after type extraction indicates a
   creature.
@@ -183,8 +182,8 @@ Current checkpoint:
   special-frame treatments are excluded from the active cohort
 - current artifact gate: `23/23` ordering passes and `0` flagged results on
   the latest canonical sample
-- current localized regions: `title`, `mana_cost`, `type_line`, `text_box`,
-  and `lower_metadata`
+- current localized regions: `card_name_plate`, `card_type_plate`,
+  `card_body`, `card_art`, and `card_footer`
 
 ### Slice 2.3: `saga`
 - `status`: in_progress
@@ -200,8 +199,8 @@ Current checkpoint:
   never silently routed through `normal`.
 
 #### Tasks
-- Define the `saga`-specific title, type, lore/text, chapter-marker, and lower
-  metadata geometry.
+- Define the `saga`-specific `card_name_plate`, `card_type_plate`,
+  `card_body`, `card_art`, and `card_footer` geometry.
 - Define the per-layout evaluation gate before OCR is reintroduced.
 
 Task defaults for every task in this slice unless explicitly overridden:
@@ -214,8 +213,8 @@ Current checkpoint:
 - active cohort is raw `layout = "saga"` only, canonical-frame only, and
   bounded to recent expansion-print references rather than promo or special
   treatments
-- current localized regions: `title`, `mana_cost`, `chapter_marker_gutter`,
-  `text_box`, `type_line`, and `lower_metadata`
+- current localized regions: `card_name_plate`, `card_type_plate`,
+  `card_body`, `card_art`, and `card_footer`
 - current artifact gate: `20/20` ordering passes and `0` flagged results on
   the first canonical `saga` sample
 
@@ -234,8 +233,7 @@ Current checkpoint:
   is explicit and not backported into `normal`.
 
 #### Tasks
-- Define panel boundaries and the per-panel title, mana, type, and text
-  regions.
+- Define panel boundaries and the per-panel fixed primary masks.
 - Define the per-layout evaluation gate before OCR is reintroduced.
 
 Task defaults for every task in this slice unless explicitly overridden:

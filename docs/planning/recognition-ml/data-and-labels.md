@@ -133,7 +133,7 @@ One row per raw image.
   "print_id": "uuid|null",
   "set_code": "string|null",
   "released_at": "YYYY-MM-DD|null",
-  "frame_epoch": "m15_frame|post_8ed_frame|pre_8ed_frame|unknown|null",
+  "frame_family": "magic_15|post_8th_edition|pre_8th_edition|future|unknown|null",
   "collector_number": "string|null",
   "art_variant_key": "string|null",
   "capture_device": "string|null",
@@ -197,7 +197,7 @@ One row per capture with labels derived from local MTG metadata.
   "layout": "normal",
   "layout_family": "single_face_physical",
   "released_at": "YYYY-MM-DD|null",
-  "frame_epoch": "m15_frame|post_8ed_frame|pre_8ed_frame|unknown|null",
+  "frame_family": "magic_15|post_8th_edition|pre_8th_edition|future|unknown|null",
   "face_count": 1,
   "title_text": "Lightning Bolt",
   "mana_cost_text": "{R}",
@@ -310,7 +310,7 @@ One row per Oracle prototype entry used by the retriever.
 ### Release-era metadata
 
 - `released_at`: print release date copied from the local catalog when known.
-- `frame_epoch`: model-facing release cohort derived from `released_at`.
+- `frame_family`: model-facing mask-routing family derived from the raw Scryfall `frame` field.
 - Initial bootstrap policy:
   - start with the newest supported frame cohort
   - prove clean card-part localization there first

@@ -106,7 +106,7 @@ Metrics:
 Required reporting:
 
 - by layout family
-- by release-date bucket or `frame_epoch`
+- by release-date bucket or `frame_family`
 
 Phase-2 gate:
 

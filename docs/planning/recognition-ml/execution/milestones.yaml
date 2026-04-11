@@ -208,7 +208,7 @@ milestones:
     status: in_progress
     gate_status: in_progress
     last_updated: 2026-04-09
-    progress_note: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype is now control-only. Milestone 2 is organized around top-level Scryfall layouts plus one slice per layout. Subagents may draft planned layout slices in parallel, but only one layout slice may be active for implementation and gating at a time. The plain-frame normal slice now has a stable 23-card canonical checkpoint with zero flagged artifact results, so the next active slice should move to saga.
+    progress_note: This is the single active execution milestone under the explicit M1 bootstrap concession. The prior OCR-first prototype is now control-only. Milestone 2 is organized around top-level Scryfall layouts plus one slice per layout. Subagents may draft planned layout slices in parallel, but only one layout slice may be active for implementation and gating at a time. The current contract is deterministic fixed primary masks. The plain-frame normal, class, case, and canonical saga slices now emit fixed card_name_plate, card_type_plate, card_body, card_art, and card_footer regions on fresh artifact folders. Adventure, split, and flip still need more explicit multi-panel fixed-mask work before broader completion is honest.
     depends_on: [M1]
     gate: "Milestone 2 geometry-first part-localization layer ready"
     parallelizable: true
@@ -245,17 +245,17 @@ milestones:
         depends_on: [top-level-layout-registry-and-routing-contracts]
         parallelizable: true
         owner_scope:
-          - title bar
-          - mana area
-          - type line
-          - text box
-          - lower metadata
+          - card name plate
+          - card type plate
+          - card body
+          - card art
+          - card footer
           - region-quality metrics
         tasks:
           - id: define-normal-localizer
             subagent_recommended: true
             parallelizable: false
-            owner_scope: [title_region, mana_region, type_region, text_box_region, lower_band, geometry_gate, optional_type_conditioned_second_look]
+            owner_scope: [card_name_plate, card_type_plate, card_body, card_art, card_footer, geometry_gate, optional_type_conditioned_second_look]
             handoff_artifacts: [normal-localization-spec]
       - id: saga-layout-localization
         status: in_progress
@@ -263,16 +263,16 @@ milestones:
         depends_on: [top-level-layout-registry-and-routing-contracts]
         parallelizable: true
         owner_scope:
-          - title bar
-          - type line
-          - lore text region
-          - chapter marker region
-          - lower metadata
+          - card name plate
+          - card type plate
+          - card body
+          - card art
+          - card footer
         tasks:
           - id: define-saga-localizer
             subagent_recommended: true
             parallelizable: true
-            owner_scope: [title_region, type_region, lore_region, chapter_region, lower_band, geometry_gate]
+            owner_scope: [card_name_plate, card_type_plate, card_body, card_art, card_footer, geometry_gate]
             handoff_artifacts: [saga-localization-spec]
       - id: adventure-layout-localization
         status: planned

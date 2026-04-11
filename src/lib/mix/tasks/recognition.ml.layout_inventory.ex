@@ -16,7 +16,7 @@ defmodule Mix.Tasks.Recognition.Ml.LayoutInventory do
       OptionParser.parse(args,
         strict: [
           output: :string,
-          frame_epoch: :string,
+          frame_family: :string,
           released_after: :string,
           released_before: :string
         ]
@@ -33,13 +33,13 @@ defmodule Mix.Tasks.Recognition.Ml.LayoutInventory do
       layout_family_map_version: LayoutFamilyMap.version!(),
       annotation_tool: ML.annotation_tool(),
       filters: %{
-        frame_epoch: Keyword.get(opts, :frame_epoch),
+        frame_family: Keyword.get(opts, :frame_family),
         released_after: Keyword.get(opts, :released_after),
         released_before: Keyword.get(opts, :released_before)
       },
       layouts:
         CatalogLabels.layout_inventory(
-          frame_epoch: Keyword.get(opts, :frame_epoch),
+          frame_family: Keyword.get(opts, :frame_family),
           released_after:
             parse_optional_date!(Keyword.get(opts, :released_after), :released_after),
           released_before:

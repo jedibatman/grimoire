@@ -737,7 +737,10 @@ defmodule Grimoire.OperationsTest do
     })
 
     [card_data_summary, pricing_summary] =
-      Operations.list_refresh_domain_summaries(failure_limit: 1)
+      Operations.list_refresh_domain_summaries(
+        failure_limit: 1,
+        now: ~U[2026-04-09 16:00:00Z]
+      )
 
     assert card_data_summary.domain == "card_data"
     assert card_data_summary.domain_label == "Card Data"

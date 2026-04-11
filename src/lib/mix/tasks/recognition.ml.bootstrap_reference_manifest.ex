@@ -25,7 +25,7 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
           set_code: :keep,
           oracle_card_id: :keep,
           canonical_only: :boolean,
-          frame_epoch: :string,
+          frame_family: :string,
           released_after: :string,
           released_before: :string,
           recent_first: :boolean,
@@ -63,7 +63,7 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
   defp reference_query(opts) do
     set_codes = Keyword.get_values(opts, :set_code) |> Enum.map(&String.downcase/1)
     oracle_card_ids = Keyword.get_values(opts, :oracle_card_id)
-    frame_epoch = Keyword.get(opts, :frame_epoch)
+    frame_family = Keyword.get(opts, :frame_family)
     released_after = parse_optional_date!(Keyword.get(opts, :released_after), :released_after)
     released_before = parse_optional_date!(Keyword.get(opts, :released_before), :released_before)
 
@@ -77,7 +77,7 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
     |> maybe_filter_set_codes(set_codes)
     |> maybe_filter_oracle_card_ids(oracle_card_ids)
     |> maybe_filter_canonical_only(Keyword.get(opts, :canonical_only, false))
-    |> maybe_filter_frame_epoch(frame_epoch)
+    |> maybe_filter_frame_family(frame_family)
     |> maybe_filter_released_after(released_after)
     |> maybe_filter_released_before(released_before)
     |> maybe_limit(Keyword.get(opts, :limit))
@@ -109,18 +109,33 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
     )
   end
 
-  defp maybe_filter_frame_epoch(query, nil), do: query
+  defp maybe_filter_frame_family(query, nil), do: query
 
-  defp maybe_filter_frame_epoch(query, frame_epoch) do
-    case ReleaseCohort.date_bounds(frame_epoch) do
-      %{released_after_or_on: after_date, released_before_or_on: before_date} ->
-        query
-        |> maybe_filter_released_after(after_date)
-        |> maybe_filter_released_before(before_date)
+  defp maybe_filter_frame_family(query, frame_family) do
+    case ReleaseCohort.frame_values(frame_family) do
+      values when is_list(values) and values != [] ->
+        from(print in query,
+          where:
+            fragment(
+              "?->>'frame' = ANY(?)",
+              print.payload,
+              type(^values, {:array, :string})
+            )
+        )
+
+      [] ->
+        from(print in query,
+          where:
+            fragment(
+              "coalesce(?->>'frame', '') <> ALL(?)",
+              print.payload,
+              type(^~w(1993 1997 2003 2015 future), {:array, :string})
+            )
+        )
 
       nil ->
         Mix.raise(
-          "Unsupported frame_epoch=#{inspect(frame_epoch)} expected one of #{inspect(ReleaseCohort.known_frame_epochs())}"
+          "Unsupported frame_family=#{inspect(frame_family)} expected one of #{inspect(ReleaseCohort.known_frame_families() ++ ["unknown"])}"
         )
     end
   end
@@ -158,7 +173,7 @@ defmodule Mix.Tasks.Recognition.Ml.BootstrapReferenceManifest do
       "print_id" => print.id,
       "set_code" => print.set_code,
       "released_at" => iso_date(print.released_at),
-      "frame_epoch" => ReleaseCohort.frame_epoch(print.released_at),
+      "frame_family" => ReleaseCohort.frame_family(print),
       "canonical_card_frame" => ReleaseCohort.canonical_card_frame?(print),
       "collector_number" => print.collector_number,
       "art_variant_key" => art_variant_key(print),

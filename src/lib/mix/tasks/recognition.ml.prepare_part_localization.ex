@@ -21,7 +21,7 @@ defmodule Mix.Tasks.Recognition.Ml.PreparePartLocalization do
           output: :string,
           artifacts_dir: :string,
           limit: :integer,
-          frame_epoch: :string,
+          frame_family: :string,
           layout_family: :string,
           layout: :string
         ]
@@ -50,7 +50,7 @@ defmodule Mix.Tasks.Recognition.Ml.PreparePartLocalization do
         ML.workspace_path(["reports", "part-localization-inputs"])
 
     scope = %{
-      frame_epoch: Keyword.get(opts, :frame_epoch, PartLocalizer.active_scope().frame_epoch),
+      frame_family: Keyword.get(opts, :frame_family, PartLocalizer.active_scope().frame_family),
       layout_family:
         Keyword.get(opts, :layout_family, PartLocalizer.active_scope().layout_family),
       layout: Keyword.get(opts, :layout, PartLocalizer.active_scope().layout),
@@ -71,7 +71,7 @@ defmodule Mix.Tasks.Recognition.Ml.PreparePartLocalization do
         label &&
           File.regular?(ML.workspace_path([capture["image_path"]])) &&
           PartLocalizer.supported_scope?(capture, label,
-            frame_epoch: scope.frame_epoch,
+            frame_family: scope.frame_family,
             layout_family: scope.layout_family,
             layout: scope.layout
           )
@@ -85,7 +85,7 @@ defmodule Mix.Tasks.Recognition.Ml.PreparePartLocalization do
           PartLocalizer.prepare_input!(
             ML.workspace_path([capture["image_path"]]),
             artifact_dir,
-            frame_epoch: scope.frame_epoch,
+            frame_family: scope.frame_family,
             layout_family: scope.layout_family,
             layout: scope.layout
           )
@@ -94,7 +94,7 @@ defmodule Mix.Tasks.Recognition.Ml.PreparePartLocalization do
           "capture_id" => capture["capture_id"],
           "image_path" => capture["image_path"],
           "released_at" => capture["released_at"],
-          "frame_epoch" => capture["frame_epoch"],
+          "frame_family" => capture["frame_family"],
           "canonical_card_frame" => capture["canonical_card_frame"],
           "layout_family" => label["layout_family"],
           "layout" => label["layout"],

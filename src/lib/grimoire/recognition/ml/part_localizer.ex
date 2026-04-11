@@ -1,174 +1,101 @@
 defmodule Grimoire.Recognition.ML.PartLocalizer do
   @moduledoc """
-  Geometry-first part-localization scaffolding for recent normalized card
-  images.
+  Deterministic fixed-mask part localization for normalized card image assets.
 
-  This module intentionally stops before OCR. Its job is to make the active
-  release cohort explicit, normalize candidate images into a stable working
-  size, detect bounded part landmarks for that cohort, and emit artifact
-  bundles for region-localization work.
+  This module treats card assets as a layout-extraction problem. It normalizes
+  a card image to a fixed size, selects a fixed mask template for the requested
+  top-level Scryfall layout, and emits the static primary parts for that layout.
+
+  Any secondary look, such as splitting the lifted `card_name_plate` into title
+  and mana-cost regions, belongs downstream of this primary deterministic pass.
   """
 
   @target_width 1464
   @target_height 2040
-  @analysis_width 366
-  @analysis_height 510
-  @default_frame_epoch "m15_frame"
+  @default_frame_family "magic_15"
   @default_layout_family "single_face_physical"
-  @default_layout "saga"
-  @layout_part_names %{
-    "normal" => [:title, :mana_cost, :type_line, :text_box, :lower_metadata],
-    "saga" => [:title, :mana_cost, :chapter_marker_gutter, :text_box, :type_line, :lower_metadata]
-  }
-  @normal_search_windows %{
-    title: %{
-      x: 52,
-      y: 20,
-      width: 1350,
-      height: 270,
-      panel_threshold: 165,
-      panel_row_ratio: 0.40,
-      panel_col_ratio: 0.40,
-      panel_center_ratio: 0.42,
-      panel_height_ratio: 0.36,
-      panel_target_height: 108,
-      pixel_threshold: 55,
-      row_ratio: 0.60,
-      col_ratio: 0.55,
-      pad_x: 30,
-      pad_y: 18,
-      interior_pad_x: 24,
-      interior_pad_y: 14
-    },
-    mana_cost: %{
-      x: 1030,
-      y: 15,
-      width: 320,
-      height: 190,
-      pixel_threshold: 50,
-      row_ratio: 0.50,
-      col_ratio: 0.60,
-      pad_x: 20,
-      pad_y: 18
-    },
-    type_line: %{
-      x: 64,
-      y: 1080,
-      width: 1300,
-      height: 260,
-      panel_threshold: 165,
-      panel_row_ratio: 0.45,
-      panel_col_ratio: 0.45,
-      panel_center_ratio: 0.52,
-      panel_height_ratio: 0.18,
-      panel_target_height: 72,
-      pixel_threshold: 55,
-      row_ratio: 0.55,
-      col_ratio: 0.45,
-      pad_x: 25,
-      pad_y: 18,
-      interior_pad_x: 18,
-      interior_pad_y: 12
-    },
-    lower_metadata: %{
-      x: 25,
-      y: 1790,
-      width: 1410,
-      height: 235,
-      pixel_threshold: 70,
-      row_ratio: 0.50,
-      pad_y: 4
-    }
-  }
-  @saga_search_windows %{
-    title: %{
-      x: 40,
-      y: 18,
-      width: 1384,
-      height: 225,
-      panel_threshold: 160,
-      panel_row_ratio: 0.42,
-      panel_col_ratio: 0.40,
-      panel_center_ratio: 0.42,
-      panel_height_ratio: 0.30,
-      panel_target_height: 104,
-      pixel_threshold: 50,
-      row_ratio: 0.55,
-      col_ratio: 0.55,
-      pad_x: 24,
-      pad_y: 14,
-      interior_pad_x: 24,
-      interior_pad_y: 12
-    },
-    mana_cost: %{
-      x: 1030,
-      y: 12,
-      width: 320,
-      height: 160,
-      pixel_threshold: 45,
-      row_ratio: 0.45,
-      col_ratio: 0.55,
-      pad_x: 18,
-      pad_y: 12
-    },
-    type_line: %{
-      x: 44,
-      y: 1740,
-      width: 1376,
-      height: 180,
-      panel_threshold: 160,
-      panel_row_ratio: 0.40,
-      panel_col_ratio: 0.40,
-      panel_center_ratio: 0.50,
-      panel_height_ratio: 0.32,
-      panel_target_height: 92,
-      pixel_threshold: 50,
-      row_ratio: 0.50,
-      col_ratio: 0.40,
-      pad_x: 22,
-      pad_y: 12,
-      interior_pad_x: 22,
-      interior_pad_y: 10
-    },
-    lower_metadata: %{
-      x: 20,
-      y: 1888,
-      width: 1424,
-      height: 135,
-      pixel_threshold: 70,
-      row_ratio: 0.48,
-      pad_y: 3
-    },
-    chapter_marker_gutter: %{
-      x: 18,
-      y: 235,
-      width: 190,
-      height: 1455,
-      pixel_threshold: 85,
-      row_ratio: 0.28,
-      col_ratio: 0.52,
-      pad_x: 10,
-      pad_y: 8
-    },
-    art_boundary: %{
-      x: 610,
-      y: 220,
-      width: 250,
-      height: 1465,
-      pixel_threshold: 82,
-      row_ratio: 0.55,
-      col_ratio: 0.62,
-      pad_x: 10,
-      pad_y: 16
-    }
+  @default_layout "normal"
+
+  @supported_layout_families %{
+    "normal" => "single_face_physical",
+    "leveler" => "single_face_physical",
+    "class" => "single_face_physical",
+    "saga" => "single_face_physical",
+    "case" => "single_face_physical",
+    "adventure" => "multi_panel_front_physical",
+    "split" => "multi_panel_front_physical",
+    "flip" => "multi_panel_front_physical",
+    "prototype" => "multi_panel_front_physical",
+    "mutate" => "multi_panel_front_physical",
+    "transform" => "double_faced_physical",
+    "modal_dfc" => "double_faced_physical",
+    "meld" => "double_faced_physical"
   }
 
+  @stacked_primary_parts [
+    :card_name_plate,
+    :card_art,
+    :card_type_plate,
+    :card_body,
+    :card_footer
+  ]
+
+  @columnar_primary_parts [
+    :card_name_plate,
+    :card_art,
+    :card_body,
+    :card_type_plate,
+    :card_footer
+  ]
+
+  @saga_primary_parts [
+    :card_name_plate,
+    :card_body,
+    :card_art,
+    :card_type_plate,
+    :card_footer
+  ]
+
+  @adventure_primary_parts [
+    :card_name_plate,
+    :card_art,
+    :card_type_plate,
+    :adventure_name_plate,
+    :card_body,
+    :adventure_body,
+    :card_footer
+  ]
+
+  @split_primary_parts [
+    :top_face_card_name_plate,
+    :top_face_card_art,
+    :top_face_card_type_plate,
+    :top_face_card_body,
+    :bottom_face_card_name_plate,
+    :bottom_face_card_art,
+    :bottom_face_card_type_plate,
+    :bottom_face_card_body,
+    :card_footer
+  ]
+
+  @flip_primary_parts [
+    :front_face_card_name_plate,
+    :front_face_card_body,
+    :front_face_card_type_plate,
+    :front_face_card_art,
+    :back_face_card_name_plate,
+    :back_face_card_body,
+    :back_face_card_type_plate,
+    :back_face_card_art,
+    :card_footer
+  ]
+
   @doc """
-  Returns the default active scope for the current part-localization milestone.
+  Returns the default active scope for fixed-mask localization.
   """
   def active_scope do
     %{
-      frame_epoch: @default_frame_epoch,
+      frame_family: @default_frame_family,
       layout_family: @default_layout_family,
       layout: @default_layout,
       canonical_card_frame: true
@@ -176,33 +103,50 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
   end
 
   @doc """
-  Returns the current part names that later geometry work must localize.
+  Returns the deterministic primary part names for the requested layout.
   """
-  def part_names(layout \\ active_scope().layout) when is_binary(layout) do
-    Map.get(@layout_part_names, layout, Map.fetch!(@layout_part_names, "normal"))
+  def part_names("normal"), do: @stacked_primary_parts
+  def part_names("leveler"), do: @stacked_primary_parts
+  def part_names("prototype"), do: @stacked_primary_parts
+  def part_names("mutate"), do: @stacked_primary_parts
+  def part_names("transform"), do: @stacked_primary_parts
+  def part_names("modal_dfc"), do: @stacked_primary_parts
+  def part_names("meld"), do: @stacked_primary_parts
+  def part_names("class"), do: @columnar_primary_parts
+  def part_names("case"), do: @columnar_primary_parts
+  def part_names("saga"), do: @saga_primary_parts
+  def part_names("adventure"), do: @adventure_primary_parts
+  def part_names("split"), do: @split_primary_parts
+  def part_names("flip"), do: @flip_primary_parts
+
+  def part_names(layout) when is_binary(layout) do
+    raise ArgumentError,
+          "unsupported top-level layout for fixed-mask localization: #{inspect(layout)}"
   end
 
   @doc """
-  Returns the normalization size for geometry-first artifact preparation.
+  Returns the normalization size for deterministic mask extraction.
   """
   def target_size, do: {@target_width, @target_height}
 
   @doc """
-  Returns true when a capture plus derived label row is in the active scope.
+  Returns true when a capture plus derived label row matches the requested
+  deterministic fixed-mask scope.
   """
   def supported_scope?(capture, label, opts \\ [])
       when is_map(capture) and is_map(label) and is_list(opts) do
     scope = scope_from_opts(opts)
 
-    capture["frame_epoch"] == scope.frame_epoch and
+    capture["frame_family"] == scope.frame_family and
       capture["canonical_card_frame"] == scope.canonical_card_frame and
       label["layout_family"] == scope.layout_family and
-      label["layout"] == scope.layout
+      label["layout"] == scope.layout and
+      layout_scope_filters_match?(scope.layout, label)
   end
 
   @doc """
-  Normalizes one candidate image, detects bounded part landmarks, and emits a
-  simple artifact bundle for downstream localization-quality inspection.
+  Normalizes one image asset and emits deterministic primary-part crops for the
+  requested layout.
   """
   def prepare_input!(image_path, artifact_dir, opts \\ [])
       when is_binary(image_path) and is_binary(artifact_dir) and is_list(opts) do
@@ -217,7 +161,7 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
 
     %{
       status: "localized_parts_ready",
-      frame_epoch: scope.frame_epoch,
+      frame_family: scope.frame_family,
       layout_family: scope.layout_family,
       layout: scope.layout,
       normalized_image_path: Path.relative_to_cwd(normalized_path),
@@ -230,138 +174,135 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
 
   defp scope_from_opts(opts) do
     defaults = active_scope()
+    layout = Keyword.get(opts, :layout, defaults.layout)
 
     %{
-      frame_epoch: Keyword.get(opts, :frame_epoch, defaults.frame_epoch),
-      layout_family: Keyword.get(opts, :layout_family, defaults.layout_family),
-      layout: Keyword.get(opts, :layout, defaults.layout),
+      frame_family: Keyword.get(opts, :frame_family, defaults.frame_family),
+      layout_family:
+        Keyword.get(opts, :layout_family, Map.fetch!(@supported_layout_families, layout)),
+      layout: layout,
       canonical_card_frame:
         Keyword.get(opts, :canonical_card_frame, defaults.canonical_card_frame)
     }
   end
 
-  defp normalize_image!(input_path, output_path) do
-    {width, height} = target_size()
+  defp layout_scope_filters_match?("meld", label), do: meld_component_front?(label)
 
-    run_cmd!(
-      magick_path(),
-      [
-        input_path,
-        "-resize",
-        "#{width}x#{height}!",
-        output_path
-      ],
-      "normalize part-localization input"
-    )
+  defp layout_scope_filters_match?("split", label) do
+    String.contains?(label["type_line_text"] || "", "Room")
   end
 
-  defp localize_parts!(normalized_path, artifact_dir, "normal") do
-    gray_grid = build_gray_grid!(normalized_path)
-    darkness_grid = Enum.map(gray_grid, fn row -> Enum.map(row, &darkness/1) end)
+  defp layout_scope_filters_match?(_layout, _label), do: true
 
-    title =
-      detect_title_region(
-        gray_grid,
-        darkness_grid,
-        Map.fetch!(@normal_search_windows, :title),
-        Map.fetch!(@normal_search_windows, :mana_cost)
-      )
-
-    mana_cost =
-      detect_mana_cost_region(
-        gray_grid,
-        darkness_grid,
-        Map.fetch!(@normal_search_windows, :title),
-        Map.fetch!(@normal_search_windows, :mana_cost)
-      )
-
-    type_line = detect_type_line_region(gray_grid, Map.fetch!(@normal_search_windows, :type_line))
-
-    lower_metadata =
-      detect_lower_metadata_region(
-        darkness_grid,
-        Map.fetch!(@normal_search_windows, :lower_metadata)
-      )
-
+  defp localize_parts!(normalized_path, artifact_dir, layout) do
     localized_regions =
-      %{
-        "title" => title,
-        "mana_cost" => mana_cost,
-        "type_line" => type_line,
-        "lower_metadata" => lower_metadata
-      }
-      |> Map.put(
-        "text_box",
-        derive_text_box_region(%{"type_line" => type_line, "lower_metadata" => lower_metadata})
-      )
+      layout
+      |> layout_template()
+      |> Enum.map(fn {part_name, spec} ->
+        {Atom.to_string(part_name), localized_region(spec)}
+      end)
+      |> Enum.into(%{})
 
-    finalize_localized_regions(normalized_path, artifact_dir, localized_regions)
+    finalize_localized_regions(localized_regions, normalized_path, artifact_dir)
   end
 
-  defp localize_parts!(normalized_path, artifact_dir, "saga") do
-    gray_grid = build_gray_grid!(normalized_path)
-    darkness_grid = Enum.map(gray_grid, fn row -> Enum.map(row, &darkness/1) end)
+  defp layout_template("normal"), do: stacked_template()
+  defp layout_template("leveler"), do: stacked_template()
+  defp layout_template("prototype"), do: stacked_template()
+  defp layout_template("mutate"), do: stacked_template()
+  defp layout_template("transform"), do: stacked_template()
+  defp layout_template("modal_dfc"), do: stacked_template()
+  defp layout_template("meld"), do: stacked_template()
 
-    title =
-      detect_title_region(
-        gray_grid,
-        darkness_grid,
-        Map.fetch!(@saga_search_windows, :title),
-        Map.fetch!(@saga_search_windows, :mana_cost)
-      )
-
-    mana_cost =
-      detect_mana_cost_region(
-        gray_grid,
-        darkness_grid,
-        Map.fetch!(@saga_search_windows, :title),
-        Map.fetch!(@saga_search_windows, :mana_cost)
-      )
-
-    type_line = detect_type_line_region(gray_grid, Map.fetch!(@saga_search_windows, :type_line))
-
-    lower_metadata =
-      detect_lower_metadata_region(
-        darkness_grid,
-        Map.fetch!(@saga_search_windows, :lower_metadata)
-      )
-
-    chapter_marker_gutter =
-      detect_vertical_band_region(
-        darkness_grid,
-        Map.fetch!(@saga_search_windows, :chapter_marker_gutter)
-      )
-      |> tighten_saga_chapter_marker_gutter()
-
-    art_boundary =
-      detect_vertical_band_region(darkness_grid, Map.fetch!(@saga_search_windows, :art_boundary))
-
-    text_box =
-      derive_saga_text_box_region(
-        title,
-        type_line,
-        chapter_marker_gutter,
-        art_boundary,
-        Map.fetch!(@saga_search_windows, :art_boundary)
-      )
-
-    localized_regions = %{
-      "title" => title,
-      "mana_cost" => mana_cost,
-      "chapter_marker_gutter" => chapter_marker_gutter,
-      "text_box" => text_box,
-      "type_line" => type_line,
-      "lower_metadata" => lower_metadata
+  defp layout_template("class") do
+    %{
+      card_name_plate: round_rect(31, 39, 1394, 128, 34),
+      card_art: rect(40, 188, 657, 1559),
+      card_body: rect(711, 188, 673, 1559),
+      card_type_plate: round_rect(31, 1747, 1394, 125, 28),
+      card_footer: rect(20, 1885, 1424, 142)
     }
-
-    finalize_localized_regions(normalized_path, artifact_dir, localized_regions)
   end
 
-  defp localize_parts!(_normalized_path, _artifact_dir, layout) do
-    raise ArgumentError, "unsupported top-level layout for part localization: #{inspect(layout)}"
+  defp layout_template("case") do
+    %{
+      card_name_plate: round_rect(31, 39, 1394, 128, 34),
+      card_art: rect(40, 188, 657, 1561),
+      card_body: rect(711, 188, 673, 1561),
+      card_type_plate: round_rect(31, 1749, 1394, 125, 28),
+      card_footer: rect(20, 1885, 1424, 142)
+    }
   end
 
-  defp finalize_localized_regions(normalized_path, artifact_dir, localized_regions) do
+  defp layout_template("saga") do
+    %{
+      card_name_plate: round_rect(31, 39, 1394, 128, 34),
+      card_body: rect(40, 188, 657, 1561),
+      card_art: rect(711, 188, 673, 1561),
+      card_type_plate: round_rect(31, 1749, 1394, 125, 28),
+      card_footer: rect(20, 1885, 1424, 142)
+    }
+  end
+
+  defp layout_template("adventure") do
+    %{
+      card_name_plate: round_rect(40, 28, 1380, 124, 34),
+      card_art: rect(65, 190, 1334, 728),
+      card_type_plate: round_rect(65, 930, 1334, 118, 28),
+      adventure_name_plate: rect(46, 1178, 560, 96),
+      card_body: rect(620, 1180, 760, 690),
+      adventure_body: rect(46, 1370, 560, 490),
+      card_footer: rect(20, 1885, 1424, 142)
+    }
+  end
+
+  defp layout_template("split") do
+    %{
+      top_face_card_name_plate: rect(18, 28, 190, 760),
+      top_face_card_art: rect(210, 28, 470, 760),
+      top_face_card_type_plate: rect(682, 28, 160, 760),
+      top_face_card_body: rect(844, 28, 560, 760),
+      bottom_face_card_name_plate: rect(18, 820, 190, 760),
+      bottom_face_card_art: rect(210, 820, 470, 760),
+      bottom_face_card_type_plate: rect(682, 820, 160, 760),
+      bottom_face_card_body: rect(844, 820, 560, 760),
+      card_footer: rect(20, 1885, 1424, 138)
+    }
+  end
+
+  defp layout_template("flip") do
+    %{
+      front_face_card_name_plate: round_rect(31, 39, 1394, 128, 34),
+      front_face_card_body: rect(59, 181, 1348, 342),
+      front_face_card_type_plate: round_rect(61, 527, 1346, 110, 24),
+      front_face_card_art: rect(66, 646, 1332, 430),
+      back_face_card_name_plate: round_rect(66, 1110, 1332, 110, 24),
+      back_face_card_body: rect(59, 1236, 1348, 314),
+      back_face_card_type_plate: round_rect(61, 1558, 1346, 108, 24),
+      back_face_card_art: rect(66, 1676, 1332, 295),
+      card_footer: rect(20, 1884, 1424, 143)
+    }
+  end
+
+  defp layout_template(layout) do
+    raise ArgumentError,
+          "unsupported top-level layout for fixed-mask localization: #{inspect(layout)}"
+  end
+
+  defp stacked_template do
+    %{
+      card_name_plate: round_rect(31, 48, 1394, 128, 34),
+      card_art: rect(66, 193, 1331, 933),
+      card_type_plate: round_rect(65, 1153, 1332, 118, 28),
+      card_body:
+        rect_with_cutouts(78, 1278, 1316, 582, [
+          %{x: 1088, y: 372, width: 228, height: 210, mask_shape: :round_rect, corner_radius: 22}
+        ]),
+      card_footer: rect(20, 1884, 1424, 143)
+    }
+  end
+
+  defp finalize_localized_regions(localized_regions, normalized_path, artifact_dir) do
     crop_dir = Path.join(artifact_dir, "parts")
     File.mkdir_p!(crop_dir)
 
@@ -382,7 +323,6 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
         %{
           generated_at: DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601(),
           target_size: %{width: @target_width, height: @target_height},
-          analysis_size: %{width: @analysis_width, height: @analysis_height},
           localized_regions: localized_regions
         },
         pretty: true
@@ -396,632 +336,45 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
     }
   end
 
-  defp build_gray_grid!(normalized_path) do
-    {output, 0} =
-      System.cmd(
-        magick_path(),
-        [
-          normalized_path,
-          "-colorspace",
-          "Gray",
-          "-alpha",
-          "off",
-          "-resize",
-          "#{@analysis_width}x#{@analysis_height}!",
-          "gray:-"
-        ],
-        stderr_to_stdout: true
-      )
-
-    output
-    |> :binary.bin_to_list()
-    |> Enum.chunk_every(@analysis_width)
-  end
-
-  defp detect_lower_metadata_region(darkness_grid, spec) do
-    window = scale_window(spec)
-
-    row_scores =
-      Enum.map(window.y0..window.y1, &row_darkness_score(darkness_grid, &1, window.x0, window.x1))
-
-    rows =
-      select_indices(row_scores, spec.row_ratio, fn score ->
-        score >= spec.pixel_threshold
-      end)
-      |> maybe_fallback_rows(window)
-
-    y0 = Enum.min(rows)
-    y1 = Enum.max(rows)
-
-    region = %{
+  defp localized_region(spec) do
+    %{
       x: spec.x,
-      y: max(0, scale_y(y0) - spec.pad_y),
+      y: spec.y,
       width: spec.width,
-      height:
-        min(@target_height - 1, scale_y(y1 + 1) + spec.pad_y) - max(0, scale_y(y0) - spec.pad_y),
-      search_window: full_res_window(spec),
-      detected_rows: [scale_y(y0), scale_y(y1)]
+      height: spec.height,
+      search_window: %{x: spec.x, y: spec.y, width: spec.width, height: spec.height},
+      template_region: true,
+      mask_shape: Map.get(spec, :mask_shape, :rect),
+      corner_radius: Map.get(spec, :corner_radius),
+      cutouts: Map.get(spec, :cutouts, [])
     }
-
-    clamp_region(region)
   end
 
-  defp detect_title_region(gray_grid, darkness_grid, title_spec, mana_spec) do
-    panel = detect_panel_region(gray_grid, title_spec)
-    default_mana_start = panel.x + round(panel.width * 0.84)
-
-    mana_region = detect_mana_region_in_panel(darkness_grid, panel, mana_spec)
-
-    effective_mana_start = max(mana_region.x, panel.x + round(panel.width * 0.82))
-
-    title_right =
-      min(
-        max(default_mana_start - title_spec.interior_pad_x, panel.x + round(panel.width * 0.65)),
-        effective_mana_start - title_spec.interior_pad_x
-      )
-
-    region = %{
-      x: panel.x + title_spec.interior_pad_x,
-      y: panel.y + title_spec.interior_pad_y,
-      width: max(title_right - (panel.x + title_spec.interior_pad_x), div(panel.width, 2)),
-      height: max(panel.height - title_spec.interior_pad_y * 2, 1),
-      search_window: full_res_window(title_spec),
-      panel_bbox: panel
-    }
-
-    clamp_region(region)
+  defp rect(x, y, width, height) do
+    %{x: x, y: y, width: width, height: height}
   end
 
-  defp detect_mana_cost_region(gray_grid, darkness_grid, title_spec, mana_spec) do
-    panel = detect_panel_region(gray_grid, title_spec)
-    detected = detect_mana_region_in_panel(darkness_grid, panel, mana_spec)
-
-    default_region = %{
-      x: panel.x + round(panel.width * 0.82),
-      y: panel.y + mana_spec.pad_y,
-      width: max(round(panel.width * 0.16), 1),
-      height: max(panel.height - mana_spec.pad_y * 2, 1),
-      search_window: detected.search_window,
-      panel_bbox: panel,
-      detected_bbox: detected.detected_bbox
-    }
-
-    region = %{
-      default_region
-      | x: max(default_region.x, detected.x - 10),
-        width:
-          min(
-            max(default_region.width, detected.width + 20),
-            panel.x + panel.width - max(default_region.x, detected.x - 10)
-          ),
-        y: max(default_region.y, detected.y - 8),
-        height:
-          min(
-            max(default_region.height, detected.height + 16),
-            panel.y + panel.height - max(default_region.y, detected.y - 8)
-          )
-    }
-
-    clamp_region(region)
+  defp rect_with_cutouts(x, y, width, height, cutouts) do
+    %{x: x, y: y, width: width, height: height, cutouts: cutouts}
   end
 
-  defp detect_type_line_region(gray_grid, spec) do
-    panel = detect_panel_region(gray_grid, spec)
-    symbol_region = detect_right_side_symbol_in_panel(gray_grid, panel)
-    default_right_bound = panel.x + panel.width - spec.interior_pad_x
-
-    right_bound =
-      case symbol_region do
-        %{x: x} when x > panel.x + round(panel.width * 0.82) ->
-          min(x - spec.interior_pad_x, default_right_bound)
-
-        _other ->
-          default_right_bound
-      end
-
-    region = %{
-      x: panel.x + spec.interior_pad_x,
-      y: panel.y + spec.interior_pad_y,
-      width: max(right_bound - (panel.x + spec.interior_pad_x), round(panel.width * 0.78)),
-      height: max(panel.height - spec.interior_pad_y * 2, 1),
-      search_window: full_res_window(spec),
-      panel_bbox: panel,
-      excluded_symbol_bbox: symbol_region
-    }
-
-    clamp_region(region)
-  end
-
-  defp detect_vertical_band_region(darkness_grid, spec) do
-    window = scale_window(spec)
-
-    col_scores =
-      Enum.map(window.x0..window.x1, fn x ->
-        count_dark_pixels_in_col(darkness_grid, x, window.y0, window.y1, spec.pixel_threshold)
-      end)
-
-    cols =
-      select_indices(col_scores, spec.col_ratio)
-      |> maybe_fallback_cols(window)
-      |> pick_densest_cluster()
-
-    col_start = Enum.min(cols)
-    col_end = Enum.max(cols)
-
-    row_scores =
-      Enum.map(window.y0..window.y1, fn y ->
-        count_dark_pixels(darkness_grid, y, col_start, col_end, spec.pixel_threshold)
-      end)
-
-    rows =
-      select_indices(row_scores, spec.row_ratio)
-      |> maybe_fallback_rows(window)
-      |> pick_densest_cluster()
-
-    row_start = Enum.min(rows)
-    row_end = Enum.max(rows)
-
-    region =
-      %{
-        x: max(0, scale_x(col_start) - spec.pad_x),
-        y: max(0, scale_y(row_start) - spec.pad_y),
-        width:
-          min(@target_width - 1, scale_x(col_end + 1) + spec.pad_x) -
-            max(0, scale_x(col_start) - spec.pad_x),
-        height:
-          min(@target_height - 1, scale_y(row_end + 1) + spec.pad_y) -
-            max(0, scale_y(row_start) - spec.pad_y),
-        search_window: full_res_window(spec),
-        detected_bbox: %{
-          x: scale_x(col_start),
-          y: scale_y(row_start),
-          width: max(scale_x(col_end + 1) - scale_x(col_start), 1),
-          height: max(scale_y(row_end + 1) - scale_y(row_start), 1)
-        }
-      }
-
-    clamp_region(region)
-  end
-
-  defp derive_saga_text_box_region(
-         title,
-         type_line,
-         chapter_marker_gutter,
-         art_boundary,
-         art_spec
-       ) do
-    search_window = full_res_window(art_spec)
-    x = chapter_marker_gutter.x + chapter_marker_gutter.width + 14
-    y = title.y + title.height + 16
-    right_bound = max(art_boundary.x - 16, x + 120)
-    bottom = max(type_line.y - 14, y + 120)
-
+  defp round_rect(x, y, width, height, corner_radius) do
     %{
       x: x,
       y: y,
-      width: max(right_bound - x, 1),
-      height: max(bottom - y, 1),
-      search_window: %{
-        x: x,
-        y: y,
-        width: max(search_window.x + search_window.width - x, right_bound - x),
-        height: max(type_line.y - y, bottom - y)
-      },
-      derived_from: %{
-        chapter_marker_gutter_right: chapter_marker_gutter.x + chapter_marker_gutter.width,
-        art_boundary_x: art_boundary.x,
-        type_line_y: type_line.y
-      }
-    }
-    |> clamp_region()
-  end
-
-  defp tighten_saga_chapter_marker_gutter(region) do
-    trim_left = round(region.width * 0.18)
-    trim_right = round(region.width * 0.12)
-    x = region.x + trim_left
-    width = max(region.width - trim_left - trim_right, 1)
-
-    detected_bbox =
-      region
-      |> Map.get("detected_bbox") ||
-        Map.get(region, :detected_bbox)
-
-    refined =
-      case detected_bbox do
-        nil ->
-          region
-
-        bbox ->
-          Map.put(region, :detected_bbox, %{
-            bbox
-            | x: bbox.x + trim_left,
-              width: max(bbox.width - trim_left - trim_right, 1)
-          })
-      end
-
-    %{refined | x: x, width: width}
-    |> clamp_region()
-  end
-
-  defp derive_text_box_region(regions) do
-    type_line = Map.fetch!(regions, "type_line")
-    lower_metadata = Map.fetch!(regions, "lower_metadata")
-    x = type_line.x
-    y = type_line.y + type_line.height + 10
-    lower_top = lower_metadata.y
-    height = max(lower_top - y - 10, 1)
-
-    %{
-      x: x,
-      y: y,
-      width: type_line.width,
+      width: width,
       height: height,
-      search_window: %{
-        x: x,
-        y: y,
-        width: type_line.width,
-        height: height
-      }
+      mask_shape: :round_rect,
+      corner_radius: corner_radius
     }
   end
 
-  defp detect_panel_region(gray_grid, spec) do
-    window = scale_window(spec)
+  defp present?(value) when is_binary(value), do: String.trim(value) != ""
+  defp present?(_value), do: false
 
-    row_scores =
-      Enum.map(window.y0..window.y1, fn y ->
-        count_bright_pixels(gray_grid, y, window.x0, window.x1, spec.panel_threshold)
-      end)
-
-    rows =
-      select_indices(row_scores, spec.panel_row_ratio)
-      |> maybe_fallback_rows(window)
-      |> pick_target_cluster(
-        row_scores,
-        window.y0,
-        spec.panel_center_ratio,
-        spec.panel_height_ratio
-      )
-
-    row_start = Enum.min(rows)
-    row_end = Enum.max(rows)
-    row_center = round((row_start + row_end) / 2)
-
-    panel_height =
-      Map.get(spec, :panel_target_height, max(scale_y(row_end + 1) - scale_y(row_start), 1))
-
-    panel_y = clamp(scale_y(row_center) - div(panel_height, 2), 0, @target_height - panel_height)
-
-    region = %{
-      x: spec.x,
-      y: max(0, panel_y - spec.pad_y),
-      width: spec.width,
-      height: min(panel_height + spec.pad_y * 2, @target_height - max(0, panel_y - spec.pad_y)),
-      search_window: full_res_window(spec),
-      detected_panel_bbox: %{
-        x: spec.x,
-        y: panel_y,
-        width: spec.width,
-        height: panel_height
-      }
-    }
-
-    clamp_region(region)
+  defp meld_component_front?(label) do
+    present?(label["title_text"]) and present?(label["mana_cost_text"])
   end
-
-  defp detect_mana_region_in_panel(darkness_grid, panel, spec) do
-    subwindow = %{
-      x0:
-        min(
-          round((panel.x + div(panel.width * 74, 100)) / @target_width * @analysis_width),
-          @analysis_width - 1
-        ),
-      y0: max(round(panel.y / @target_height * @analysis_height), 0),
-      x1:
-        min(
-          round((panel.x + panel.width) / @target_width * @analysis_width) - 1,
-          @analysis_width - 1
-        ),
-      y1:
-        min(
-          round((panel.y + panel.height) / @target_height * @analysis_height) - 1,
-          @analysis_height - 1
-        )
-    }
-
-    row_scores =
-      Enum.map(subwindow.y0..subwindow.y1, fn y ->
-        count_dark_pixels(darkness_grid, y, subwindow.x0, subwindow.x1, spec.pixel_threshold)
-      end)
-
-    rows =
-      select_indices(row_scores, spec.row_ratio)
-      |> maybe_fallback_rows(subwindow)
-      |> pick_densest_cluster()
-
-    row_start = Enum.min(rows)
-    row_end = Enum.max(rows)
-    row_margin = max(div(max(row_end - row_start, 1), 5), 1)
-    inner_row_start = min(row_end, row_start + row_margin)
-    inner_row_end = max(inner_row_start, row_end - row_margin)
-
-    col_scores =
-      Enum.map(subwindow.x0..subwindow.x1, fn x ->
-        count_dark_pixels_in_col(
-          darkness_grid,
-          x,
-          inner_row_start,
-          inner_row_end,
-          spec.pixel_threshold
-        )
-      end)
-
-    cols =
-      select_indices(col_scores, spec.col_ratio)
-      |> maybe_fallback_cols(subwindow)
-      |> pick_rightmost_cluster_with_gap(6)
-
-    col_start = Enum.min(cols)
-    col_end = Enum.max(cols)
-
-    region = %{
-      x: max(0, scale_x(col_start) - spec.pad_x),
-      y: max(0, scale_y(row_start) - spec.pad_y),
-      width:
-        min(@target_width - 1, scale_x(col_end + 1) + spec.pad_x) -
-          max(0, scale_x(col_start) - spec.pad_x),
-      height:
-        min(@target_height - 1, scale_y(row_end + 1) + spec.pad_y) -
-          max(0, scale_y(row_start) - spec.pad_y),
-      search_window: full_res_window(subwindow),
-      panel_bbox: panel,
-      detected_bbox: %{
-        x: scale_x(col_start),
-        y: scale_y(row_start),
-        width: max(scale_x(col_end + 1) - scale_x(col_start), 1),
-        height: max(scale_y(row_end + 1) - scale_y(row_start), 1)
-      }
-    }
-
-    clamp_region(region)
-  end
-
-  defp detect_right_side_symbol_in_panel(gray_grid, panel) do
-    x0 =
-      min(
-        round((panel.x + div(panel.width * 78, 100)) / @target_width * @analysis_width),
-        @analysis_width - 1
-      )
-
-    y0 = max(round(panel.y / @target_height * @analysis_height), 0)
-
-    x1 =
-      min(
-        round((panel.x + panel.width) / @target_width * @analysis_width) - 1,
-        @analysis_width - 1
-      )
-
-    y1 =
-      min(
-        round((panel.y + panel.height) / @target_height * @analysis_height) - 1,
-        @analysis_height - 1
-      )
-
-    row_scores =
-      Enum.map(y0..y1, fn y ->
-        count_darkish_pixels(gray_grid, y, x0, x1, 150)
-      end)
-
-    rows =
-      select_indices(row_scores, 0.35)
-      |> maybe_fallback_rows(%{y0: y0, y1: y1})
-      |> pick_densest_cluster()
-
-    row_start = Enum.min(rows)
-    row_end = Enum.max(rows)
-
-    col_scores =
-      Enum.map(x0..x1, fn x ->
-        count_darkish_pixels_in_col(gray_grid, x, row_start, row_end, 150)
-      end)
-
-    cols =
-      select_indices(col_scores, 0.35)
-      |> maybe_fallback_cols(%{x0: x0, x1: x1})
-      |> pick_rightmost_cluster()
-
-    col_start = Enum.min(cols)
-    col_end = Enum.max(cols)
-
-    if col_end - col_start >= 3 do
-      %{
-        x: scale_x(col_start),
-        y: scale_y(row_start),
-        width: max(scale_x(col_end + 1) - scale_x(col_start), 1),
-        height: max(scale_y(row_end + 1) - scale_y(row_start), 1)
-      }
-    else
-      nil
-    end
-  end
-
-  defp select_indices(scores, ratio, keep_if \\ fn _score -> true end) do
-    max_score = Enum.max(scores, fn -> 0 end)
-    threshold = max(1, round(max_score * ratio))
-
-    scores
-    |> Enum.with_index()
-    |> Enum.filter(fn {score, _index} ->
-      score >= threshold and keep_if.(score)
-    end)
-    |> Enum.map(fn {_score, index} -> index end)
-  end
-
-  defp maybe_fallback_rows([], window), do: Enum.to_list(window.y0..window.y1)
-  defp maybe_fallback_rows(rows, window), do: Enum.map(rows, &(&1 + window.y0))
-
-  defp maybe_fallback_cols([], window), do: Enum.to_list(window.x0..window.x1)
-  defp maybe_fallback_cols(cols, window), do: Enum.map(cols, &(&1 + window.x0))
-
-  defp pick_rightmost_cluster(indices),
-    do: pick_cluster(indices, fn cluster -> Enum.max(cluster) end)
-
-  defp pick_rightmost_cluster_with_gap(indices, max_gap),
-    do: pick_cluster_with_gap(indices, max_gap, fn cluster -> Enum.max(cluster) end)
-
-  defp pick_densest_cluster(indices), do: pick_cluster(indices, fn cluster -> length(cluster) end)
-
-  defp pick_target_cluster([], _scores, _offset, _center_ratio, _height_ratio), do: []
-
-  defp pick_target_cluster(indices, scores, offset, center_ratio, height_ratio) do
-    max_index = max(length(scores) - 1, 0)
-    target_center = offset + max_index * center_ratio
-    target_height = max(round((max_index + 1) * height_ratio), 1)
-
-    indices
-    |> contiguous_clusters()
-    |> Enum.max_by(fn cluster ->
-      center = (Enum.min(cluster) + Enum.max(cluster)) / 2
-      height = length(cluster)
-      avg_score = cluster_average_score(cluster, scores, offset)
-
-      {
-        -abs(center - target_center),
-        -abs(height - target_height),
-        avg_score,
-        height
-      }
-    end)
-  end
-
-  defp pick_cluster([], _score_fun), do: []
-
-  defp pick_cluster(indices, score_fun) do
-    indices
-    |> contiguous_clusters()
-    |> Enum.max_by(fn cluster -> {score_fun.(cluster), length(cluster)} end)
-  end
-
-  defp pick_cluster_with_gap([], _max_gap, _score_fun), do: []
-
-  defp pick_cluster_with_gap(indices, max_gap, score_fun) do
-    indices
-    |> contiguous_clusters(max_gap)
-    |> Enum.max_by(fn cluster -> {score_fun.(cluster), length(cluster)} end)
-  end
-
-  defp contiguous_clusters(indices) do
-    contiguous_clusters(indices, 1)
-  end
-
-  defp contiguous_clusters(indices, max_gap) do
-    indices
-    |> Enum.sort()
-    |> Enum.chunk_while([], &chunk_contiguous(&1, &2, max_gap), &after_chunk/1)
-  end
-
-  defp chunk_contiguous(value, [], _max_gap), do: {:cont, [value]}
-
-  defp chunk_contiguous(value, acc, max_gap) do
-    if value <= List.last(acc) + max_gap do
-      {:cont, acc ++ [value]}
-    else
-      {:cont, acc, [value]}
-    end
-  end
-
-  defp after_chunk([]), do: {:cont, []}
-  defp after_chunk(acc), do: {:cont, acc, []}
-
-  defp count_dark_pixels(grid, y, x0, x1, pixel_threshold) do
-    row = Enum.at(grid, y)
-
-    row
-    |> Enum.slice(x0, x1 - x0 + 1)
-    |> Enum.count(&(&1 >= pixel_threshold))
-  end
-
-  defp count_dark_pixels_in_col(grid, x, y0, y1, pixel_threshold) do
-    y0..y1
-    |> Enum.count(fn y ->
-      grid |> Enum.at(y) |> Enum.at(x) >= pixel_threshold
-    end)
-  end
-
-  defp count_bright_pixels(grid, y, x0, x1, pixel_threshold) do
-    row = Enum.at(grid, y)
-
-    row
-    |> Enum.slice(x0, x1 - x0 + 1)
-    |> Enum.count(&(&1 >= pixel_threshold))
-  end
-
-  defp count_darkish_pixels(grid, y, x0, x1, pixel_threshold) do
-    row = Enum.at(grid, y)
-
-    row
-    |> Enum.slice(x0, x1 - x0 + 1)
-    |> Enum.count(&(&1 <= pixel_threshold))
-  end
-
-  defp count_darkish_pixels_in_col(grid, x, y0, y1, pixel_threshold) do
-    y0..y1
-    |> Enum.count(fn y ->
-      grid |> Enum.at(y) |> Enum.at(x) <= pixel_threshold
-    end)
-  end
-
-  defp row_darkness_score(grid, y, x0, x1) do
-    row = Enum.at(grid, y)
-    slice = Enum.slice(row, x0, x1 - x0 + 1)
-    round(Enum.sum(slice) / max(length(slice), 1))
-  end
-
-  defp cluster_average_score(cluster, scores, offset) do
-    values =
-      Enum.map(cluster, fn absolute_index ->
-        Enum.at(scores, absolute_index - offset, 0)
-      end)
-
-    Enum.sum(values) / max(length(values), 1)
-  end
-
-  defp scale_window(spec) do
-    %{
-      x0: round(spec.x / @target_width * @analysis_width),
-      y0: round(spec.y / @target_height * @analysis_height),
-      x1: round((spec.x + spec.width) / @target_width * @analysis_width) - 1,
-      y1: round((spec.y + spec.height) / @target_height * @analysis_height) - 1
-    }
-  end
-
-  defp full_res_window(%{x0: x0, y0: y0, x1: x1, y1: y1}) do
-    %{
-      x: scale_x(x0),
-      y: scale_y(y0),
-      width: max(scale_x(x1 + 1) - scale_x(x0), 1),
-      height: max(scale_y(y1 + 1) - scale_y(y0), 1)
-    }
-  end
-
-  defp full_res_window(spec) do
-    %{x: spec.x, y: spec.y, width: spec.width, height: spec.height}
-  end
-
-  defp scale_x(index), do: round(index / @analysis_width * @target_width)
-  defp scale_y(index), do: round(index / @analysis_height * @target_height)
-
-  defp clamp_region(region) do
-    x = clamp(region.x, 0, @target_width - 1)
-    y = clamp(region.y, 0, @target_height - 1)
-    width = clamp(region.width, 1, @target_width - x)
-    height = clamp(region.height, 1, @target_height - y)
-
-    %{region | x: x, y: y, width: width, height: height}
-  end
-
-  defp clamp(value, min, max), do: value |> max(min) |> min(max)
 
   defp crop_region!(normalized_path, cropped_path, region) do
     run_cmd!(
@@ -1031,13 +384,76 @@ defmodule Grimoire.Recognition.ML.PartLocalizer do
         "-crop",
         "#{region.width}x#{region.height}+#{region.x}+#{region.y}",
         "+repage",
-        cropped_path
-      ],
-      "crop localized part"
+        "(",
+        "-size",
+        "#{region.width}x#{region.height}",
+        "xc:none",
+        "-fill",
+        "white"
+      ] ++
+        mask_draw_args(region) ++
+        cutout_draw_args(Map.get(region, :cutouts, [])) ++
+        [
+          ")",
+          "-alpha",
+          "off",
+          "-compose",
+          "copy_opacity",
+          "-composite",
+          cropped_path
+        ],
+      "crop fixed masked part"
     )
   end
 
-  defp darkness(gray_byte), do: 255 - gray_byte
+  defp mask_draw_args(region) do
+    case Map.get(region, :mask_shape, :rect) do
+      :rect ->
+        ["-draw", "rectangle 0,0,#{region.width - 1},#{region.height - 1}"]
+
+      :round_rect ->
+        radius = Map.get(region, :corner_radius, 24)
+
+        [
+          "-draw",
+          "roundrectangle 0,0,#{region.width - 1},#{region.height - 1},#{radius},#{radius}"
+        ]
+    end
+  end
+
+  defp cutout_draw_args([]), do: []
+
+  defp cutout_draw_args(cutouts) do
+    Enum.flat_map(cutouts, fn cutout ->
+      draw =
+        case Map.get(cutout, :mask_shape, :rect) do
+          :rect ->
+            "rectangle #{cutout.x},#{cutout.y},#{cutout.x + cutout.width - 1},#{cutout.y + cutout.height - 1}"
+
+          :round_rect ->
+            radius = Map.get(cutout, :corner_radius, 16)
+
+            "roundrectangle #{cutout.x},#{cutout.y},#{cutout.x + cutout.width - 1},#{cutout.y + cutout.height - 1},#{radius},#{radius}"
+        end
+
+      ["-fill", "black", "-draw", draw]
+    end)
+  end
+
+  defp normalize_image!(input_path, output_path) do
+    {width, height} = target_size()
+
+    run_cmd!(
+      magick_path(),
+      [
+        input_path,
+        "-resize",
+        "#{width}x#{height}!",
+        output_path
+      ],
+      "normalize part-localization input"
+    )
+  end
 
   defp ensure_magick! do
     unless magick_path() do
