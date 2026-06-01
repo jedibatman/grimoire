@@ -1,6 +1,6 @@
 defmodule Grimoire.Decks.Entry do
   @moduledoc """
-  A concept-level Oracle-card entry inside a persisted deck shell.
+  A concept-level Oracle-card entry inside a persisted deck.
   """
 
   use Ecto.Schema

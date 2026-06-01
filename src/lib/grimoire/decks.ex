@@ -5,11 +5,13 @@ defmodule Grimoire.Decks do
 
   import Ecto.Query, warn: false
 
-  alias Ecto.Changeset
+  alias Ecto.{Changeset, Multi}
   alias Grimoire.Accounts.Scope
+  alias Grimoire.Catalog
   alias Grimoire.Catalog.Print, as: CatalogPrint
   alias Grimoire.Collection.Card
-  alias Grimoire.Decks.{Deck, Entry, Report, Simulation}
+  alias Grimoire.Decks.{Commander, CommanderValidationReport, Deck, Entry, Report, Simulation}
+  alias Grimoire.Mtg
   alias Grimoire.Repo
 
   @doc """
@@ -31,6 +33,18 @@ defmodule Grimoire.Decks do
   """
   def entry_section_options do
     Entry.section_options()
+  end
+
+  @doc """
+  Returns supported commander designation roles.
+  """
+  def commander_roles do
+    [
+      {"Commander", "commander"},
+      {"Partner", "partner"},
+      {"Background", "background"},
+      {"Special", "special"}
+    ]
   end
 
   @doc """
@@ -200,8 +214,54 @@ defmodule Grimoire.Decks do
     end
   end
 
+  @doc """
+  Adds an explicit commander designation for a scoped deck.
+
+  Commander-designated cards are removed from regular deck entries in the same
+  transaction so construction data never duplicates command-zone cards.
+  """
+  def add_commander(%Scope{} = scope, %Deck{} = deck, attrs) do
+    with :ok <- ensure_owned_deck(scope, deck) do
+      attrs = Map.new(attrs)
+
+      deck
+      |> commander_attrs(attrs)
+      |> insert_commander_with_entry_cleanup(deck)
+    end
+  end
+
+  @doc """
+  Removes an explicit commander designation from a scoped deck.
+  """
+  def remove_commander(%Scope{} = scope, %Deck{} = deck, commander_id) do
+    with :ok <- ensure_owned_deck(scope, deck),
+         {:ok, %Commander{} = commander} <- fetch_commander(scope, deck, commander_id) do
+      Repo.delete(commander)
+    end
+  end
+
+  @doc """
+  Builds a Commander validation report for a scoped deck.
+  """
+  def validate_commander_deck(%Scope{} = scope, id) do
+    case fetch_deck_with_entries(scope, id) do
+      {:ok, %Deck{} = deck} ->
+        {:ok,
+         CommanderValidationReport.build(deck,
+           banlist_snapshot: Mtg.latest_banlist_snapshot("commander"),
+           catalog_ready?: Catalog.catalog_ready?()
+         )}
+
+      {:error, :not_found} ->
+        {:error, :not_found}
+    end
+  end
+
   defp preload_deck_entries(%Deck{} = deck) do
-    Repo.preload(deck, entries: {ordered_entry_preload_query(), [:oracle_card]})
+    Repo.preload(deck,
+      entries: {ordered_entry_preload_query(), [:oracle_card]},
+      commanders: {ordered_commander_preload_query(), [:oracle_card]}
+    )
   end
 
   defp load_owned_quantities_by_oracle_id(%Scope{} = scope, %Deck{} = deck) do
@@ -289,6 +349,16 @@ defmodule Grimoire.Decks do
     |> Map.new()
     |> put_scoped_deck_id(deck.id)
     |> then(&Entry.changeset(%Entry{}, &1))
+    |> reject_commander_entry(deck)
+  end
+
+  defp reject_commander_entry(%Ecto.Changeset{} = changeset, %Deck{} = deck) do
+    if changeset.valid? and
+         commander_oracle_id?(deck.id, Changeset.get_field(changeset, :oracle_card_id)) do
+      Changeset.add_error(changeset, :oracle_card_id, "is already selected as a commander")
+    else
+      changeset
+    end
   end
 
   defp put_scoped_deck_id(attrs, deck_id) do
@@ -314,6 +384,17 @@ defmodule Grimoire.Decks do
     end
   end
 
+  defp fetch_commander(%Scope{} = scope, %Deck{} = deck, commander_id) do
+    with {:ok, normalized_id} <- normalize_binary_id(commander_id),
+         %Commander{} = commander <-
+           Repo.one(scoped_commander_query(scope, deck.id, normalized_id)) do
+      {:ok, commander}
+    else
+      {:error, :invalid_id} -> {:error, :not_found}
+      nil -> {:error, :not_found}
+    end
+  end
+
   defp scoped_deck_query(%Scope{} = scope, id) do
     from(deck in Deck, where: deck.id == ^id and deck.user_id == ^scope.user.id)
   end
@@ -325,6 +406,80 @@ defmodule Grimoire.Decks do
       where:
         entry.id == ^entry_id and entry.deck_id == ^deck_id and deck.user_id == ^scope.user.id
     )
+  end
+
+  defp scoped_commander_query(%Scope{} = scope, deck_id, commander_id) do
+    from(commander in Commander,
+      join: deck in Deck,
+      on: deck.id == commander.deck_id,
+      where:
+        commander.id == ^commander_id and commander.deck_id == ^deck_id and
+          deck.user_id == ^scope.user.id
+    )
+  end
+
+  defp ordered_commander_preload_query do
+    from(commander in Commander, order_by: [asc: commander.position, asc: commander.inserted_at])
+  end
+
+  defp commander_position(%Deck{} = deck, attrs) do
+    position = Map.get(attrs, :position) || Map.get(attrs, "position")
+
+    case Ecto.Type.cast(:integer, position) do
+      {:ok, position} when is_integer(position) and position >= 0 ->
+        position
+
+      _ ->
+        from(commander in Commander,
+          where: commander.deck_id == ^deck.id,
+          select: max(commander.position)
+        )
+        |> Repo.one()
+        |> case do
+          nil -> 0
+          position -> position + 1
+        end
+    end
+  end
+
+  defp commander_attrs(%Deck{} = deck, attrs) do
+    %{
+      "deck_id" => deck.id,
+      "oracle_card_id" => Map.get(attrs, :oracle_card_id) || Map.get(attrs, "oracle_card_id"),
+      "position" => commander_position(deck, attrs),
+      "role" => Map.get(attrs, :role) || Map.get(attrs, "role") || "commander",
+      "commander_designation_id" =>
+        Map.get(attrs, :commander_designation_id) || Map.get(attrs, "commander_designation_id")
+    }
+  end
+
+  defp insert_commander_with_entry_cleanup(commander_attrs, %Deck{} = deck) do
+    Multi.new()
+    |> Multi.insert(:commander, Commander.changeset(%Commander{}, commander_attrs))
+    |> Multi.delete_all(:matching_entries, fn %{commander: commander} ->
+      matching_deck_entries_query(deck.id, commander.oracle_card_id)
+    end)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{commander: commander}} -> {:ok, Repo.preload(commander, :oracle_card)}
+      {:error, :commander, %Ecto.Changeset{} = changeset, _changes} -> {:error, changeset}
+      {:error, _step, reason, _changes} -> {:error, reason}
+    end
+  end
+
+  defp matching_deck_entries_query(deck_id, oracle_card_id) do
+    from(entry in Entry,
+      where: entry.deck_id == ^deck_id and entry.oracle_card_id == ^oracle_card_id
+    )
+  end
+
+  defp commander_oracle_id?(deck_id, oracle_card_id) do
+    from(commander in Commander,
+      where: commander.deck_id == ^deck_id and commander.oracle_card_id == ^oracle_card_id,
+      select: 1,
+      limit: 1
+    )
+    |> Repo.exists?()
   end
 
   defp normalize_binary_id(id) do

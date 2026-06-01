@@ -57,7 +57,7 @@ defmodule GrimoireWeb.Layouts do
                   Grimoire
                 </p>
                 <p class="text-[0.68rem] uppercase tracking-[0.32em] text-base-content/55">
-                  Card collection control
+                  Collection and deck lab
                 </p>
               </div>
             </.link>

@@ -1,6 +1,6 @@
 defmodule GrimoireWeb.DeckLive.Show do
   @moduledoc """
-  Authenticated deck-shell detail page.
+  Authenticated deck detail page with collection-aware deck lab surfaces.
   """
 
   use GrimoireWeb, :live_view
@@ -8,10 +8,17 @@ defmodule GrimoireWeb.DeckLive.Show do
   alias Decimal, as: D
   alias Grimoire.Catalog
   alias Grimoire.Decks
-  alias Grimoire.Decks.{Entry, Report, Simulation}
+  alias Grimoire.Decks.{CommanderValidationReport, Entry, Report, Simulation}
   alias Grimoire.Localization
 
   @default_search_params %{"q" => "", "section" => "mainboard", "quantity" => "1"}
+  @rules_engine_blocking_warning_codes [
+    :catalog_readiness_unverified,
+    :unsupported_card_capabilities,
+    :banlist_snapshot_missing,
+    :banlist_unresolved_entries,
+    :commander_legality_unavailable
+  ]
 
   @impl true
   def render(assigns) do
@@ -21,7 +28,7 @@ defmodule GrimoireWeb.DeckLive.Show do
         <.header>
           {@deck.name}
           <:subtitle>
-            {format_label(@deck.format)} deck shell owned by your Grimoire account.
+            {format_label(@deck.format)} deck owned by your Grimoire account.
           </:subtitle>
           <:actions>
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -42,6 +49,104 @@ defmodule GrimoireWeb.DeckLive.Show do
             <:card title="Owner">{@current_scope.user.email}</:card>
             <:card title="Deck ID"><code>{@deck.id}</code></:card>
           </.list>
+        </section>
+
+        <section
+          :if={commander_deck?(@deck)}
+          id="deck-commanders"
+          class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm"
+        >
+          <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div class="space-y-2">
+              <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
+                Commander
+              </p>
+              <h2 class="text-2xl font-semibold text-base-content">Command zone choices</h2>
+              <p class="text-sm leading-6 text-base-content/70">
+                Commander-designated cards are stored separately from deck entries and are excluded from the modeled library.
+              </p>
+            </div>
+
+            <span class="badge badge-outline rounded-full px-3 py-3 text-xs font-medium">
+              {pluralize(length(@deck.commanders || []), "commander", "commanders")}
+            </span>
+          </div>
+
+          <div
+            :if={@deck.commanders == []}
+            class="mt-6 rounded-2xl border border-dashed border-base-300 bg-base-50 px-4 py-8 text-center"
+          >
+            <p class="font-medium text-base-content">No commander selected</p>
+            <p class="mt-1 text-sm leading-6 text-base-content/65">
+              Search below and choose Set as commander to move a card into the deck's commander designation list.
+            </p>
+          </div>
+
+          <div :if={@deck.commanders != []} class="mt-6 grid gap-4 md:grid-cols-2">
+            <article
+              :for={commander <- @deck.commanders}
+              id={"deck-commander-#{commander.id}"}
+              class="rounded-2xl border border-base-300 bg-base-50 p-4"
+            >
+              <div class="flex items-start justify-between gap-4">
+                <div class="space-y-1">
+                  <p class="text-base font-semibold text-base-content">
+                    {commander.oracle_card.name}
+                  </p>
+                  <p
+                    :if={oracle_card_type_line(commander.oracle_card)}
+                    class="text-sm text-base-content/70"
+                  >
+                    {oracle_card_type_line(commander.oracle_card)}
+                  </p>
+                  <p class="text-xs text-base-content/55">
+                    Designation {commander.commander_designation_id}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  class="btn btn-outline btn-error btn-sm"
+                  phx-click="remove_commander"
+                  phx-value-commander-id={commander.id}
+                >
+                  Remove
+                </button>
+              </div>
+            </article>
+          </div>
+
+          <div
+            :if={@commander_validation && @commander_validation.errors != []}
+            id="commander-validation-errors"
+            class="mt-6 space-y-3"
+          >
+            <article
+              :for={issue <- @commander_validation.errors}
+              class="rounded-2xl border border-error/40 bg-error/10 px-4 py-4"
+            >
+              <p class="text-sm font-semibold text-base-content">
+                {validation_issue_label(issue.code)}
+              </p>
+              <p class="mt-1 text-sm leading-6 text-base-content/70">{issue.message}</p>
+            </article>
+          </div>
+
+          <div
+            :if={@commander_validation && @commander_validation.warnings != []}
+            id="commander-validation-warnings"
+            class="mt-6 space-y-3"
+          >
+            <article
+              :for={issue <- @commander_validation.warnings}
+              class="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-4"
+            >
+              <p class="text-sm font-semibold text-base-content">
+                {validation_issue_label(issue.code)}
+              </p>
+              <p class="mt-1 text-sm leading-6 text-base-content/70">{issue.message}</p>
+            </article>
+          </div>
         </section>
 
         <section
@@ -207,9 +312,9 @@ defmodule GrimoireWeb.DeckLive.Show do
             <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
               Deck lab
             </p>
-            <h2 class="text-2xl font-semibold text-base-content">Research-only deck lab</h2>
+            <h2 class="text-2xl font-semibold text-base-content">Playtest deck lab</h2>
             <p class="text-sm leading-6 text-base-content/70">
-              This panel stays intentionally bounded: it studies only the current deck composition, does not execute gameplay rules, does not persist anything, and does not expose a separate API surface.
+              This panel models the current deck composition for opening-hand and early-turn planning. It stays bounded: no full gameplay rules, no persistence, and no separate API surface.
             </p>
           </div>
 
@@ -219,7 +324,7 @@ defmodule GrimoireWeb.DeckLive.Show do
                 Mainboard only
               </p>
               <p class="mt-2 text-sm leading-6 text-base-content/70">
-                Sideboard and maybeboard copies stay outside the simulated library on purpose.
+                Sideboard and maybeboard copies stay outside the playtest library on purpose.
               </p>
             </article>
 
@@ -237,19 +342,103 @@ defmodule GrimoireWeb.DeckLive.Show do
                 Mana-value proxy only
               </p>
               <p class="mt-2 text-sm leading-6 text-base-content/70">
-                Mana-value access is a draw proxy, not castability, color fixing, or rules text execution.
+                Mana-value access is a draw proxy, not castability, color fixing, or full rules execution.
               </p>
             </article>
 
             <article class="rounded-2xl border border-base-300 bg-base-50 p-4">
               <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                Commander rules not modeled
+                Rules engine boundary
               </p>
               <p class="mt-2 text-sm leading-6 text-base-content/70">
-                Command zones, commander-specific mulligans, and other special setup rules stay out of scope.
+                Commander runs require construction, catalog, banlist, and capability readiness.
               </p>
             </article>
           </div>
+
+          <section
+            :if={@rules_engine_readiness}
+            id="rules-engine-readiness"
+            class="mt-6 rounded-2xl border border-base-300 bg-base-50 p-5"
+          >
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
+                  Rules engine
+                </p>
+                <h3 class="text-lg font-semibold text-base-content">
+                  {@rules_engine_readiness.title}
+                </h3>
+                <p class="text-sm leading-6 text-base-content/65">
+                  {@rules_engine_readiness.summary}
+                </p>
+              </div>
+
+              <span class={rules_engine_status_class(@rules_engine_readiness.status)}>
+                {rules_engine_status_label(@rules_engine_readiness.status)}
+              </span>
+            </div>
+
+            <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div class="rounded-xl border border-base-300 bg-base-100 px-3 py-3">
+                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/45">
+                  Target
+                </p>
+                <p class="mt-1 text-sm font-medium text-base-content">
+                  {@rules_engine_readiness.target}
+                </p>
+              </div>
+
+              <div class="rounded-xl border border-base-300 bg-base-100 px-3 py-3">
+                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/45">
+                  Validation
+                </p>
+                <p class="mt-1 text-sm font-medium text-base-content">
+                  {@rules_engine_readiness.validation}
+                </p>
+              </div>
+
+              <div class="rounded-xl border border-base-300 bg-base-100 px-3 py-3">
+                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/45">
+                  Catalog
+                </p>
+                <p class="mt-1 text-sm font-medium text-base-content">
+                  {@rules_engine_readiness.catalog}
+                </p>
+              </div>
+
+              <div class="rounded-xl border border-base-300 bg-base-100 px-3 py-3">
+                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/45">
+                  Capabilities
+                </p>
+                <p class="mt-1 text-sm font-medium text-base-content">
+                  {@rules_engine_readiness.capabilities}
+                </p>
+              </div>
+            </div>
+
+            <div :if={@rules_engine_readiness.reasons != []} class="mt-4 space-y-3">
+              <article
+                :for={reason <- @rules_engine_readiness.reasons}
+                id={"rules-engine-readiness-#{reason.dom_id}"}
+                class="rounded-xl border border-warning/40 bg-warning/10 px-3 py-3"
+              >
+                <p class="text-sm font-semibold text-base-content">{reason.label}</p>
+                <p class="mt-1 text-sm leading-6 text-base-content/70">{reason.message}</p>
+              </article>
+
+              <p
+                :if={@rules_engine_readiness.hidden_reason_count > 0}
+                class="text-sm leading-6 text-base-content/65"
+              >
+                {pluralize(
+                  @rules_engine_readiness.hidden_reason_count,
+                  "additional blocker",
+                  "additional blockers"
+                )} hidden from this summary.
+              </p>
+            </div>
+          </section>
 
           <div
             :if={is_nil(@deck_simulation)}
@@ -258,7 +447,7 @@ defmodule GrimoireWeb.DeckLive.Show do
           >
             <p class="font-medium text-base-content">Deck lab is unavailable right now</p>
             <p class="mt-1 text-sm leading-6 text-base-content/65">
-              The current deck payload is incomplete, so Grimoire keeps the research surface explicit instead of inventing probabilities.
+              The current deck payload is incomplete, so Grimoire keeps the playtest surface explicit instead of inventing probabilities.
             </p>
           </div>
 
@@ -305,7 +494,7 @@ defmodule GrimoireWeb.DeckLive.Show do
               class="rounded-2xl border border-dashed border-base-300 bg-base-50 px-4 py-8 text-center"
             >
               <p class="font-medium text-base-content">
-                No mainboard copies are available to simulate
+                No mainboard copies are available to playtest
               </p>
               <p class="mt-1 text-sm leading-6 text-base-content/65">
                 Add mainboard cards to unlock opening-hand and mana-value heuristics. Sideboard and maybeboard entries remain excluded on purpose.
@@ -536,6 +725,16 @@ defmodule GrimoireWeb.DeckLive.Show do
                   value={oracle_card.id}
                 >
                   Add to {Entry.section_label(@search_params["section"])}
+                </button>
+
+                <button
+                  :if={commander_deck?(@deck)}
+                  type="button"
+                  class="btn btn-outline btn-sm w-full lg:w-auto"
+                  phx-click="set_commander"
+                  phx-value-oracle-card-id={oracle_card.id}
+                >
+                  Set as commander
                 </button>
               </article>
             </div>
@@ -775,7 +974,7 @@ defmodule GrimoireWeb.DeckLive.Show do
   end
 
   defp deck_lab_opening_hand_empty_text(%Simulation{library_size: 0}) do
-    "No mainboard copies are available to simulate."
+    "No mainboard copies are available to playtest."
   end
 
   defp deck_lab_opening_hand_empty_text(%Simulation{type_line_unavailable_quantity: quantity})
@@ -815,13 +1014,153 @@ defmodule GrimoireWeb.DeckLive.Show do
     "No nonland mainboard copies with usable mana values are available yet."
   end
 
+  defp build_rules_engine_readiness(%{format: :commander}, %CommanderValidationReport{} = report) do
+    blocking_warnings = Enum.filter(report.warnings, &rules_engine_blocking_warning?/1)
+    issue_count = length(report.errors) + length(blocking_warnings)
+
+    status =
+      cond do
+        report.errors != [] ->
+          :blocked
+
+        Enum.any?(blocking_warnings, &(&1.code == :catalog_readiness_unverified)) ->
+          :catalog_insufficient
+
+        blocking_warnings != [] ->
+          :blocked
+
+        true ->
+          :ready
+      end
+
+    reasons = rules_engine_reasons(report.errors ++ blocking_warnings)
+
+    %{
+      status: status,
+      title: rules_engine_readiness_title(status),
+      summary: rules_engine_readiness_summary(status),
+      target: "Commander free-for-all",
+      validation: if(report.status == :valid, do: "Passed", else: "Blocked"),
+      catalog:
+        if(Map.get(report.facts, :catalog_ready?, false), do: "Ready", else: "Insufficient"),
+      capabilities: rules_engine_capability_status(report),
+      reasons: reasons,
+      hidden_reason_count: max(issue_count - length(reasons), 0)
+    }
+  end
+
+  defp build_rules_engine_readiness(%{format: format}, _commander_validation) do
+    %{
+      status: :deferred,
+      title: rules_engine_readiness_title(:deferred),
+      summary: rules_engine_readiness_summary(:deferred),
+      target: format_label(format),
+      validation: "Not checked",
+      catalog: "Not checked",
+      capabilities: "Not checked",
+      reasons: [],
+      hidden_reason_count: 0
+    }
+  end
+
+  defp rules_engine_blocking_warning?(%{code: code}),
+    do: code in @rules_engine_blocking_warning_codes
+
+  defp rules_engine_reasons(issues) do
+    issues
+    |> Enum.take(6)
+    |> Enum.map_reduce(%{}, fn issue, counts ->
+      occurrence = Map.get(counts, issue.code, 0) + 1
+
+      reason = %{
+        code: issue.code,
+        dom_id: "#{issue.code}-#{occurrence}",
+        label: validation_issue_label(issue.code),
+        message: issue.message
+      }
+
+      {reason, Map.put(counts, issue.code, occurrence)}
+    end)
+    |> elem(0)
+  end
+
+  defp rules_engine_readiness_title(:ready), do: "Commander scenario inputs are ready"
+
+  defp rules_engine_readiness_title(:catalog_insufficient),
+    do: "Commander scenario waiting on catalog data"
+
+  defp rules_engine_readiness_title(:blocked), do: "Commander scenario blocked"
+  defp rules_engine_readiness_title(:deferred), do: "Rules engine target not selected"
+
+  defp rules_engine_readiness_summary(:ready) do
+    "The deck passes current construction and readiness checks; scripted scenario execution remains inside the library contract."
+  end
+
+  defp rules_engine_readiness_summary(:catalog_insufficient) do
+    "Seed-only or partial catalog data is not enough for an honest Commander simulation."
+  end
+
+  defp rules_engine_readiness_summary(:blocked) do
+    "Construction errors or missing versioned inputs block Commander simulation for this deck."
+  end
+
+  defp rules_engine_readiness_summary(:deferred) do
+    "Commander is the first rules-engine runtime target; this format remains on composition heuristics."
+  end
+
+  defp rules_engine_capability_status(%CommanderValidationReport{} = report) do
+    unsupported_count =
+      Enum.count(report.warnings, &(&1.code == :unsupported_card_capabilities))
+
+    case unsupported_count do
+      0 -> "Covered"
+      count -> pluralize(count, "unsupported card", "unsupported cards")
+    end
+  end
+
+  defp rules_engine_status_label(:ready), do: "Ready"
+  defp rules_engine_status_label(:catalog_insufficient), do: "Catalog insufficient"
+  defp rules_engine_status_label(:blocked), do: "Blocked"
+  defp rules_engine_status_label(:deferred), do: "Deferred"
+
+  defp rules_engine_status_class(:ready),
+    do: "badge badge-success rounded-full px-3 py-3 text-xs font-medium"
+
+  defp rules_engine_status_class(:catalog_insufficient),
+    do: "badge badge-warning rounded-full px-3 py-3 text-xs font-medium"
+
+  defp rules_engine_status_class(:blocked),
+    do: "badge badge-error rounded-full px-3 py-3 text-xs font-medium"
+
+  defp rules_engine_status_class(:deferred),
+    do: "badge badge-outline rounded-full px-3 py-3 text-xs font-medium"
+
   defp warning_label(:excluded_sections), do: "Mainboard-only boundary"
-  defp warning_label(:commander_rules_not_modeled), do: "Commander limitation"
+  defp warning_label(:commander_rules_not_modeled), do: "Commander readiness"
   defp warning_label(:undersized_library), do: "Undersized library"
   defp warning_label(:empty_library), do: "Empty library"
   defp warning_label(:type_line_unavailable), do: "Missing type lines"
   defp warning_label(:mana_value_unavailable), do: "Missing mana values"
   defp warning_label(_code), do: "Deck lab warning"
+
+  defp validation_issue_label(:commander_missing), do: "Commander missing"
+  defp validation_issue_label(:invalid_deck_size), do: "Deck size"
+  defp validation_issue_label(:sideboard_not_allowed), do: "Sideboard"
+  defp validation_issue_label(:commander_not_eligible), do: "Commander eligibility"
+  defp validation_issue_label(:commander_catalog_missing), do: "Commander catalog"
+  defp validation_issue_label(:commander_pair_not_supported), do: "Commander pairing"
+  defp validation_issue_label(:commander_in_deck_entries), do: "Commander entry"
+  defp validation_issue_label(:singleton_violation), do: "Singleton"
+  defp validation_issue_label(:color_identity_violation), do: "Color identity"
+  defp validation_issue_label(:basic_land_color_violation), do: "Basic land color"
+  defp validation_issue_label(:commander_legality_violation), do: "Commander legality"
+  defp validation_issue_label(:commander_legality_unavailable), do: "Commander legality"
+  defp validation_issue_label(:banlist_violation), do: "Banlist"
+  defp validation_issue_label(:banlist_snapshot_missing), do: "Banlist snapshot"
+  defp validation_issue_label(:banlist_unresolved_entries), do: "Banlist resolution"
+  defp validation_issue_label(:unsupported_card_capabilities), do: "Unsupported card"
+  defp validation_issue_label(:catalog_readiness_unverified), do: "Catalog readiness"
+  defp validation_issue_label(_code), do: "Commander validation"
 
   defp probability_text(%D{} = probability) do
     probability
@@ -842,6 +1181,8 @@ defmodule GrimoireWeb.DeckLive.Show do
      |> assign(:search_state, :idle)
      |> assign(:entry_errors, [])
      |> assign(:entry_update_errors, %{})
+     |> assign(:commander_validation, nil)
+     |> assign(:rules_engine_readiness, nil)
      |> assign_deck(id)}
   end
 
@@ -927,6 +1268,45 @@ defmodule GrimoireWeb.DeckLive.Show do
     end
   end
 
+  @impl true
+  def handle_event("set_commander", %{"oracle-card-id" => oracle_card_id}, socket) do
+    case Decks.add_commander(socket.assigns.current_scope, socket.assigns.deck, %{
+           "oracle_card_id" => oracle_card_id
+         }) do
+      {:ok, _commander} ->
+        {:noreply,
+         socket
+         |> assign(:entry_errors, [])
+         |> assign_search(reset_search_params(socket.assigns.search_params["section"]))
+         |> clear_update_errors()
+         |> assign_deck(socket.assigns.deck.id)
+         |> put_flash(:info, "Commander saved.")}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply,
+         socket
+         |> assign(:entry_errors, changeset.errors)
+         |> put_flash(:error, "Commander could not be saved.")}
+
+      {:error, :not_found} ->
+        {:noreply, missing_deck_redirect(socket)}
+    end
+  end
+
+  @impl true
+  def handle_event("remove_commander", %{"commander-id" => commander_id}, socket) do
+    case Decks.remove_commander(socket.assigns.current_scope, socket.assigns.deck, commander_id) do
+      {:ok, _commander} ->
+        {:noreply,
+         socket
+         |> assign_deck(socket.assigns.deck.id)
+         |> put_flash(:info, "Commander removed.")}
+
+      {:error, :not_found} ->
+        {:noreply, missing_deck_redirect(socket)}
+    end
+  end
+
   defp assign_deck(socket, id) do
     case Decks.fetch_deck_report(socket.assigns.current_scope, id) do
       {:ok, %Report{} = deck_report} ->
@@ -934,6 +1314,7 @@ defmodule GrimoireWeb.DeckLive.Show do
         |> assign(:deck, deck_report.deck)
         |> assign(:deck_report, deck_report)
         |> assign(:deck_simulation, build_deck_simulation(deck_report.deck))
+        |> assign_commander_validation_and_readiness(deck_report.deck)
         |> assign(:page_title, deck_report.deck.name)
 
       {:error, :not_found} ->
@@ -947,6 +1328,23 @@ defmodule GrimoireWeb.DeckLive.Show do
       {:error, :unavailable_input} -> nil
     end
   end
+
+  defp assign_commander_validation_and_readiness(socket, deck) do
+    commander_validation = build_commander_validation(socket, deck)
+
+    socket
+    |> assign(:commander_validation, commander_validation)
+    |> assign(:rules_engine_readiness, build_rules_engine_readiness(deck, commander_validation))
+  end
+
+  defp build_commander_validation(socket, %{format: :commander, id: id}) do
+    case Decks.validate_commander_deck(socket.assigns.current_scope, id) do
+      {:ok, %CommanderValidationReport{} = report} -> report
+      {:error, :not_found} -> nil
+    end
+  end
+
+  defp build_commander_validation(_socket, _deck), do: nil
 
   defp assign_search(socket, search_params) do
     {search_state, search_results} = search_catalog(search_params["q"])
@@ -1227,6 +1625,9 @@ defmodule GrimoireWeb.DeckLive.Show do
     |> String.replace("_", " ")
     |> String.capitalize()
   end
+
+  defp commander_deck?(%{format: :commander}), do: true
+  defp commander_deck?(_deck), do: false
 
   defp normalize_optional_value(value) when is_binary(value) do
     value

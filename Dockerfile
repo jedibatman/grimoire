@@ -1,13 +1,3 @@
-FROM rust:1.88-bookworm AS recognizer-builder
-
-WORKDIR /src/native/recognizer
-
-COPY native/recognizer/Cargo.toml native/recognizer/Cargo.lock ./
-COPY native/recognizer/src ./src
-COPY native/recognizer/assets/reference ./assets/reference
-
-RUN cargo build --release --locked
-
 FROM hexpm/elixir:1.19.5-erlang-26.2.5.2-debian-bookworm-20260316 AS dev
 
 RUN apt-get update \
@@ -34,9 +24,6 @@ RUN mix deps.get
 
 COPY . .
 RUN mix compile
-
-COPY --from=recognizer-builder /src/native/recognizer/target/release/recognizer /opt/grimoire/recognition/bin/recognizer
-COPY --from=recognizer-builder /src/native/recognizer/assets/reference /opt/grimoire/recognition/assets/reference
 
 EXPOSE 4000
 

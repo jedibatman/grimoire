@@ -159,35 +159,6 @@ jobs:
       - name: Start Docker stack
         run: docker compose up -d --no-build --wait --wait-timeout 180 db app-init web oidc
 
-      - name: Assert packaged recognizer paths inside web
-        run: |
-          docker compose exec -T web sh -lc '
-            set -eu
-            echo "GRIMOIRE_RECOGNITION_COMMAND=$GRIMOIRE_RECOGNITION_COMMAND"
-            echo "GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH=$GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH"
-            test -x "$GRIMOIRE_RECOGNITION_COMMAND"
-            test -f "$GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH"
-          '
-
-      - name: Assert recognition health inside web
-        run: |
-          docker compose exec -T web mix run -e '
-            case Grimoire.Recognition.health() do
-              :ok ->
-                IO.puts("recognition_health=ok")
-
-              {:error, error} ->
-                IO.inspect(error, label: "recognition_health")
-                System.halt(1)
-            end
-          '
-
-      - name: Run recognition smoke dataset inside web
-        run: docker compose exec -T web mix recognition.eval --dataset smoke
-
-      - name: Probe recognition health endpoint
-        run: curl -fsS http://127.0.0.1:4000/api/health/recognition >/dev/null
-
       - name: Run Playwright integration tests
         run: docker compose --profile e2e run --rm e2e
 

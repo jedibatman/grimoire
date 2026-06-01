@@ -62,19 +62,6 @@ config :grimoire, :catalog_snapshot_refresh,
 
 config :grimoire, :catalog_signal, cron: catalog_signal_cron
 
-config :grimoire, Grimoire.Recognition,
-  adapter: Grimoire.Recognition.Runtime.SystemAdapter,
-  command: Path.expand("../../native/recognizer/target/debug/recognizer", __DIR__),
-  timeout_ms: 5_000,
-  reference_manifest_path:
-    Path.expand("../../native/recognizer/assets/reference/manifest.json", __DIR__),
-  confidence_threshold: 0.92,
-  runner_up_margin: 0.05
-
-config :grimoire, Grimoire.Recognition.Retention,
-  retention_window_seconds: 24 * 60 * 60,
-  list_limit: 25
-
 config :boruta, Boruta.Oauth,
   repo: Grimoire.Repo,
   issuer: "http://localhost:4000",
@@ -82,7 +69,7 @@ config :boruta, Boruta.Oauth,
 
 config :grimoire, Oban,
   repo: Grimoire.Repo,
-  queues: [catalog_refresh: 1, catalog_signal: 1, pricing_refresh: 2, recognition_retention: 1],
+  queues: [catalog_refresh: 1, catalog_signal: 1, pricing_refresh: 2],
   plugins: [
     {Oban.Plugins.Pruner, max_age: 7 * 24 * 60 * 60},
     {Oban.Plugins.Cron,
@@ -142,11 +129,6 @@ config :logger, :default_formatter,
 
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
-
-config :grimoire, Grimoire.Recognition.ML,
-  workspace_root: Path.expand("../../tmp/recognition-ml", __DIR__),
-  annotation_tool: :cvat,
-  layout_family_map_path: Path.expand("../priv/recognition_ml/layout_family_map.v1.json", __DIR__)
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

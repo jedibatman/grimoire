@@ -111,7 +111,7 @@ defmodule GrimoireWeb.CardPrintSelectionTest do
     assert_selected_condition(restarted_live, "near_mint", "Near Mint")
   end
 
-  test "changing the selected print while creating clears staged condition-assist state",
+  test "changing the selected print while creating restarts from the new print defaults",
        %{conn: conn} do
     import = catalog_import_fixture(%{set_count: 1})
 
@@ -152,13 +152,6 @@ defmodule GrimoireWeb.CardPrintSelectionTest do
 
     {:ok, live_view, _html} = live(conn, ~p"/cards/new?catalog_print_id=#{first_print.id}")
 
-    upload =
-      file_input(live_view, "#card-form", :condition_assist, [
-        upload_fixture("condition_assist_card.jpg", "image/jpeg")
-      ])
-
-    assert render_upload(upload, "condition_assist_card.jpg") =~ "Research photo staged"
-
     live_view
     |> render_change("validate", %{
       "card" => %{
@@ -173,8 +166,6 @@ defmodule GrimoireWeb.CardPrintSelectionTest do
     reset_html = render(live_view)
     assert reset_html =~ "Jumpstart"
     refute reset_html =~ "stale note"
-    refute reset_html =~ "Research photo staged"
-    refute reset_html =~ "Upload progress: 100%"
     assert_quantity_value(live_view, 1)
     assert_selected_finish(live_view, "foil", "Foil")
     assert_selected_condition(live_view, "near_mint", "Near Mint")
@@ -279,18 +270,6 @@ defmodule GrimoireWeb.CardPrintSelectionTest do
     assert_quantity_value(restarted_live, 1)
     assert_selected_finish(restarted_live, "foil", "Foil")
     assert_selected_condition(restarted_live, "near_mint", "Near Mint")
-  end
-
-  defp upload_fixture(filename, type) do
-    path = Path.expand("../../support/fixtures/files/#{filename}", __DIR__)
-
-    %{
-      last_modified: 1_726_000_000_000,
-      name: filename,
-      content: File.read!(path),
-      size: File.stat!(path).size,
-      type: type
-    }
   end
 
   defp assert_quantity_value(live_view, quantity) do

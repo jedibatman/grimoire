@@ -31,9 +31,6 @@ defmodule GrimoireWeb.CardLive.Form do
 
   @select_finish_placeholder {"Select a finish", :unknown}
   @legacy_unknown_finish {"Unknown (legacy)", :unknown}
-  @condition_assist_upload :condition_assist
-  @condition_assist_accept ~w(.jpg .jpeg .png .gif .webp)
-  @condition_assist_max_file_size 2_000_000
 
   @impl true
   def render(assigns) do
@@ -54,7 +51,6 @@ defmodule GrimoireWeb.CardLive.Form do
             catalog_print={@catalog_print}
             conditions={@conditions}
             acquisition_context={@acquisition_context}
-            upload={@uploads.condition_assist}
             show_save_and_add_another?={@show_save_and_add_another?}
             change_print_navigate={
               catalog_change_path(
@@ -170,88 +166,6 @@ defmodule GrimoireWeb.CardLive.Form do
               />
             </div>
 
-            <section
-              :if={condition_assist_available?(@catalog_print)}
-              id="condition-assist-section"
-              class="mt-6 rounded-2xl border border-base-300 bg-base-200/40 p-5"
-            >
-              <div class="space-y-2">
-                <h2 class="text-base font-semibold text-base-content">Condition-assist research</h2>
-                <p class="text-sm text-base-content/72">
-                  Stage one card photo for research only. The
-                  <span class="font-medium">Condition</span>
-                  field remains the saved source of truth.
-                </p>
-                <p class="text-xs text-base-content/60">
-                  Nothing from this photo is stored or used to infer condition. JPG, PNG, GIF,
-                  or WEBP up to {condition_assist_size_label()}.
-                </p>
-              </div>
-
-              <div class="mt-4 space-y-4" phx-drop-target={@uploads.condition_assist.ref}>
-                <label class="fieldset mb-0" for={@uploads.condition_assist.ref}>
-                  <span class="label mb-1">Condition research photo</span>
-                  <.live_file_input
-                    upload={@uploads.condition_assist}
-                    class="file-input file-input-bordered w-full"
-                    capture="environment"
-                  />
-                </label>
-
-                <p class="text-xs text-base-content/60">
-                  Camera capture is only a browser hint. If it is unsupported, the file picker stays available.
-                </p>
-
-                <article
-                  :for={entry <- @uploads.condition_assist.entries}
-                  id={"condition-assist-entry-#{entry.ref}"}
-                  class="rounded-2xl border border-base-300 bg-base-100 p-4"
-                >
-                  <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
-                    <div class="w-full shrink-0 overflow-hidden rounded-xl border border-base-300 bg-base-200 sm:w-36">
-                      <.live_img_preview
-                        entry={entry}
-                        class="aspect-[3/4] h-full w-full object-cover"
-                      />
-                    </div>
-
-                    <div class="flex-1 space-y-2">
-                      <p class="font-medium text-base-content">Research photo staged</p>
-                      <p class="text-sm text-base-content/70">
-                        Preview only. Saving the card does not store this image or change the selected condition.
-                      </p>
-                      <p class="text-xs text-base-content/60">Upload progress: {entry.progress}%</p>
-
-                      <button
-                        type="button"
-                        class="btn btn-sm btn-soft"
-                        phx-click="remove-condition-assist"
-                        phx-value-ref={entry.ref}
-                      >
-                        Remove photo
-                      </button>
-                    </div>
-                  </div>
-
-                  <p
-                    :for={err <- upload_errors(@uploads.condition_assist, entry)}
-                    class="mt-3 flex items-center gap-2 text-sm text-error"
-                  >
-                    <.icon name="hero-exclamation-circle" class="size-5" />
-                    {condition_assist_error_to_string(err)}
-                  </p>
-                </article>
-
-                <p
-                  :for={err <- upload_errors(@uploads.condition_assist)}
-                  class="flex items-center gap-2 text-sm text-error"
-                >
-                  <.icon name="hero-exclamation-circle" class="size-5" />
-                  {condition_assist_error_to_string(err)}
-                </p>
-              </div>
-            </section>
-
             <div class="mt-6">
               <.input
                 field={@form[:notes]}
@@ -288,12 +202,6 @@ defmodule GrimoireWeb.CardLive.Form do
   def mount(params, _session, socket) do
     {:ok,
      socket
-     |> allow_upload(@condition_assist_upload,
-       accept: @condition_assist_accept,
-       auto_upload: true,
-       max_entries: 1,
-       max_file_size: @condition_assist_max_file_size
-     )
      |> assign(:return_to, return_to(params["return_to"]))
      |> assign(
        :acquisition_context,
@@ -343,10 +251,6 @@ defmodule GrimoireWeb.CardLive.Form do
     end
   end
 
-  def handle_event("remove-condition-assist", %{"ref" => ref}, socket) do
-    {:noreply, cancel_upload(socket, @condition_assist_upload, ref)}
-  end
-
   def handle_event("save", %{"card" => card_params} = params, socket) do
     case maybe_reset_form_for_print_change(socket, card_params) do
       {:reset, reset_attrs} ->
@@ -357,39 +261,16 @@ defmodule GrimoireWeb.CardLive.Form do
           socket,
           socket.assigns.live_action,
           card_params,
-          submitted_save_mode(socket, params),
-          condition_assist_used?(socket)
+          submitted_save_mode(socket, params)
         )
     end
   end
 
-  defp discard_condition_assist(socket) do
-    {_completed_entries, in_progress_entries} = uploaded_entries(socket, @condition_assist_upload)
-
-    socket =
-      Enum.reduce(in_progress_entries, socket, fn entry, acc ->
-        cancel_upload(acc, @condition_assist_upload, entry.ref)
-      end)
-
-    consume_uploaded_entries(socket, @condition_assist_upload, fn _meta, _entry ->
-      {:ok, :discarded}
-    end)
-
-    socket
-  end
-
-  defp condition_assist_used?(socket) do
-    {completed_entries, in_progress_entries} = uploaded_entries(socket, @condition_assist_upload)
-    completed_entries != [] or in_progress_entries != []
-  end
-
   defp reset_form_for_print_change(socket, reset_attrs) do
-    socket
-    |> discard_condition_assist()
-    |> assign_form(socket.assigns.page_title, socket.assigns.card, reset_attrs)
+    assign_form(socket, socket.assigns.page_title, socket.assigns.card, reset_attrs)
   end
 
-  defp save_card(socket, :edit, card_params, _save_mode, condition_assist_used?) do
+  defp save_card(socket, :edit, card_params, _save_mode) do
     case Collection.update_card(socket.assigns.current_scope, socket.assigns.card, card_params) do
       {:ok, card} ->
         _ =
@@ -400,13 +281,11 @@ defmodule GrimoireWeb.CardLive.Form do
             device_class: socket.assigns.device_class,
             card_id: card.id,
             catalog_print_id: card.catalog_print_id,
-            quantity: event_quantity(card),
-            condition_assist_used: condition_assist_used?
+            quantity: event_quantity(card)
           )
 
         {:noreply,
          socket
-         |> discard_condition_assist()
          |> put_flash(:info, "Card updated successfully")
          |> push_navigate(
            to: return_path(socket.assigns.current_scope, socket.assigns.return_to, card)
@@ -417,7 +296,7 @@ defmodule GrimoireWeb.CardLive.Form do
     end
   end
 
-  defp save_card(socket, :new, card_params, save_mode, condition_assist_used?) do
+  defp save_card(socket, :new, card_params, save_mode) do
     case Collection.create_card(socket.assigns.current_scope, card_params) do
       {:ok, card} ->
         _ =
@@ -429,13 +308,11 @@ defmodule GrimoireWeb.CardLive.Form do
             card_id: card.id,
             catalog_print_id: card.catalog_print_id,
             quantity: event_quantity(card),
-            save_mode: save_mode,
-            condition_assist_used: condition_assist_used?
+            save_mode: save_mode
           )
 
         {:noreply,
          socket
-         |> discard_condition_assist()
          |> put_flash(:info, "Card created successfully")
          |> push_navigate(to: post_save_path(socket, card, save_mode))}
 
@@ -784,28 +661,6 @@ defmodule GrimoireWeb.CardLive.Form do
 
   defp maybe_append_finish(options, true, finish), do: options ++ [finish]
   defp maybe_append_finish(options, false, _finish), do: options
-
-  defp condition_assist_available?(catalog_print), do: not is_nil(catalog_print)
-
-  defp condition_assist_size_label do
-    "2 MB"
-  end
-
-  defp condition_assist_error_to_string(:not_accepted) do
-    "Condition research photo must be a JPG, PNG, GIF, or WEBP image."
-  end
-
-  defp condition_assist_error_to_string(:too_large) do
-    "Condition research photo must be 2 MB or smaller."
-  end
-
-  defp condition_assist_error_to_string(:too_many_files) do
-    "Stage only one condition research photo at a time."
-  end
-
-  defp condition_assist_error_to_string(_error) do
-    "Condition research photo could not be staged."
-  end
 
   defp event_quantity(card), do: Map.get(card, :copy_count) || Map.get(card, :quantity) || 1
 end

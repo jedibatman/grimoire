@@ -15,12 +15,10 @@ defmodule GrimoireWeb.CardLive.CatalogEntryForm do
   attr :catalog_print, :map, required: true
   attr :conditions, :list, required: true
   attr :acquisition_context, :atom, default: nil
-  attr :upload, :any, default: nil
   attr :show_save_and_add_another?, :boolean, default: false
   attr :form_id, :string, default: "card-form"
   attr :validate_event, :string, default: "validate"
   attr :save_event, :string, default: "save"
-  attr :remove_condition_assist_event, :string, default: "remove-condition-assist"
   attr :cancel_patch, :string, default: nil
   attr :cancel_navigate, :string, default: nil
   attr :change_print_patch, :string, default: nil
@@ -168,88 +166,6 @@ defmodule GrimoireWeb.CardLive.CatalogEntryForm do
         <.input field={@form[:condition]} type="select" label="Condition" options={@conditions} />
       </div>
 
-      <section
-        :if={@upload}
-        id="condition-assist-section"
-        class="rounded-2xl border border-base-300 bg-base-200/40 p-5"
-      >
-        <div class="space-y-2">
-          <h2 class="text-base font-semibold text-base-content">Condition-assist research</h2>
-          <p class="text-sm text-base-content/72">
-            Stage one card photo for research only. The <span class="font-medium">Condition</span>
-            field remains the saved source of truth.
-          </p>
-          <p class="text-xs text-base-content/60">
-            Nothing from this photo is stored or used to infer condition. JPG, PNG, GIF, or WEBP
-            up to {condition_assist_size_label()}.
-          </p>
-        </div>
-
-        <div class="mt-4 space-y-4" phx-drop-target={@upload.ref}>
-          <label class="fieldset mb-0" for={@upload.ref}>
-            <span class="label mb-1">Condition research photo</span>
-            <.live_file_input
-              upload={@upload}
-              class="file-input file-input-bordered w-full"
-              capture="environment"
-            />
-          </label>
-
-          <p class="text-xs text-base-content/60">
-            Camera capture is only a browser hint. If it is unsupported, the file picker stays available.
-          </p>
-
-          <article
-            :for={entry <- @upload.entries}
-            id={"condition-assist-entry-#{entry.ref}"}
-            class="rounded-2xl border border-base-300 bg-base-100 p-4"
-          >
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
-              <div class="w-full shrink-0 overflow-hidden rounded-xl border border-base-300 bg-base-200 sm:w-36">
-                <.live_img_preview
-                  entry={entry}
-                  class="aspect-[3/4] h-full w-full object-cover"
-                />
-              </div>
-
-              <div class="flex-1 space-y-2">
-                <p class="font-medium text-base-content">Research photo staged</p>
-                <p class="text-sm text-base-content/70">
-                  Preview only. Saving the card does not store this image or change the selected
-                  condition.
-                </p>
-                <p class="text-xs text-base-content/60">Upload progress: {entry.progress}%</p>
-
-                <button
-                  type="button"
-                  class="btn btn-sm btn-soft"
-                  phx-click={@remove_condition_assist_event}
-                  phx-value-ref={entry.ref}
-                >
-                  Remove photo
-                </button>
-              </div>
-            </div>
-
-            <p
-              :for={err <- upload_errors(@upload, entry)}
-              class="mt-3 flex items-center gap-2 text-sm text-error"
-            >
-              <.icon name="hero-exclamation-circle" class="size-5" />
-              {condition_assist_error_to_string(err)}
-            </p>
-          </article>
-
-          <p
-            :for={err <- upload_errors(@upload)}
-            class="flex items-center gap-2 text-sm text-error"
-          >
-            <.icon name="hero-exclamation-circle" class="size-5" />
-            {condition_assist_error_to_string(err)}
-          </p>
-        </div>
-      </section>
-
       <div>
         <.input
           field={@form[:notes]}
@@ -333,24 +249,6 @@ defmodule GrimoireWeb.CardLive.CatalogEntryForm do
 
   def acquisition_context_copy(:manual) do
     "Use the manual form for fallback records and non-MTG entries that do not come from the catalog flow."
-  end
-
-  def condition_assist_size_label, do: "2 MB"
-
-  def condition_assist_error_to_string(:not_accepted) do
-    "Condition research photo must be a JPG, PNG, GIF, or WEBP image."
-  end
-
-  def condition_assist_error_to_string(:too_large) do
-    "Condition research photo must be 2 MB or smaller."
-  end
-
-  def condition_assist_error_to_string(:too_many_files) do
-    "Stage only one condition research photo at a time."
-  end
-
-  def condition_assist_error_to_string(_error) do
-    "Condition research photo could not be staged."
   end
 
   defp selected_finish(form, catalog_print) do

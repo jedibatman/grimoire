@@ -1,13 +1,13 @@
 defmodule Grimoire.Decks.Simulation do
   @moduledoc """
-  Research-only, deterministic mainboard composition read model for a deck.
+  Deterministic mainboard composition model for bounded deck playtesting.
 
-  The simulation stays intentionally bounded:
+  The playtest model stays intentionally bounded:
 
   * only `mainboard` entries are included
   * opening hands assume seven cards on the play with no mulligans
   * mana-value access is a draw proxy, not castability or rules execution
-  * commander-style zones and special rules are not modeled
+  * Commander rules-engine execution is reported separately by the deck page
   """
 
   alias Decimal, as: D
@@ -56,7 +56,7 @@ defmodule Grimoire.Decks.Simulation do
   end
 
   @doc """
-  Builds the deterministic, mainboard-only simulation read model for a preloaded deck.
+  Builds the deterministic, mainboard-only playtest read model for a preloaded deck.
   """
   def build(%Deck{} = deck) do
     with :ok <- ensure_entries_loaded(deck),
@@ -259,7 +259,7 @@ defmodule Grimoire.Decks.Simulation do
       quantity: quantity,
       sections: excluded_sections,
       message:
-        "Excluded #{pluralize(quantity, "copy", "copies")} from #{sections} because deck simulation stays mainboard only."
+        "Excluded #{pluralize(quantity, "copy", "copies")} from #{sections} because deck playtesting stays mainboard only."
     }
 
     warnings ++ [warning]
@@ -274,7 +274,7 @@ defmodule Grimoire.Decks.Simulation do
       quantity: 1,
       format: format,
       message:
-        "#{format_label(format)} rules, command zones, and commander-specific mulligans are not modeled in this simulation."
+        "#{format_label(format)} rules-engine runs require construction validation, catalog readiness, banlist provenance, and explicit card capabilities before this deck can be simulated."
     }
 
     warnings ++ [warning]
@@ -308,7 +308,7 @@ defmodule Grimoire.Decks.Simulation do
     warning = %{
       code: :empty_library,
       quantity: 0,
-      message: "No mainboard copies are available to simulate."
+      message: "No mainboard copies are available to playtest."
     }
 
     warnings ++ [warning]
@@ -357,7 +357,7 @@ defmodule Grimoire.Decks.Simulation do
       land_drop_window: Enum.to_list(@early_turns),
       mana_value_access: :draw_proxy_only,
       castability: :not_modeled,
-      commander_rules: :not_modeled,
+      commander_rules: :readiness_checked_separately,
       rules_text: :ignored
     }
   end

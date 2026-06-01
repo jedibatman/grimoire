@@ -25,15 +25,11 @@ services:
       PHX_HOST: ${PHX_HOST:-localhost}
       GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
-      GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
-      GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
-      GRIMOIRE_RECOGNITION_RETENTION_DIR: /recognition-retention
       GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
     volumes:
       - .:/app
       - ${HOME}/.cache/grimoire/catalog:/catalog-cache
-      - recognition-retention:/recognition-retention
       - deps:/app/deps
       - build:/app/_build
     depends_on:
@@ -54,9 +50,6 @@ services:
       PHX_HOST: ${PHX_HOST:-localhost}
       GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
-      GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
-      GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
-      GRIMOIRE_RECOGNITION_RETENTION_DIR: /recognition-retention
       GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
     ports:
@@ -64,7 +57,6 @@ services:
     volumes:
       - .:/app
       - ${HOME}/.cache/grimoire/catalog:/catalog-cache
-      - recognition-retention:/recognition-retention
       - deps:/app/deps
       - build:/app/_build
     depends_on:
@@ -92,16 +84,12 @@ services:
       PHX_HOST: ${PHX_HOST:-localhost}
       GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
-      GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
-      GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
-      GRIMOIRE_RECOGNITION_RETENTION_DIR: /recognition-retention
       GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
       MIX_BUILD_PATH: /app/_catalog_build
     volumes:
       - .:/app
       - ${HOME}/.cache/grimoire/catalog:/catalog-cache
-      - recognition-retention:/recognition-retention
       - deps:/app/deps
       - catalog-build:/app/_catalog_build
     depends_on:
@@ -123,16 +111,12 @@ services:
       PHX_HOST: ${PHX_HOST:-localhost}
       GRIMOIRE_HTTP_IP: ${GRIMOIRE_HTTP_IP:-0.0.0.0}
       GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache
-      GRIMOIRE_RECOGNITION_COMMAND: ${GRIMOIRE_RECOGNITION_COMMAND:-/opt/grimoire/recognition/bin/recognizer}
-      GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH: ${GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH:-/opt/grimoire/recognition/assets/reference/manifest.json}
-      GRIMOIRE_RECOGNITION_RETENTION_DIR: /recognition-retention
       GRIMOIRE_CODE_RELOADER: ${GRIMOIRE_CODE_RELOADER:-false}
       PORT: ${PORT:-4000}
       MIX_BUILD_PATH: /app/_catalog_sync_build
     volumes:
       - .:/app
       - ${HOME}/.cache/grimoire/catalog:/catalog-cache
-      - recognition-retention:/recognition-retention
       - deps:/app/deps
       - catalog-sync-build:/app/_catalog_sync_build
     depends_on:
@@ -198,4 +182,3 @@ volumes:
   catalog-sync-build:
   e2e-node-modules:
   pnpm-store:
-  recognition-retention:

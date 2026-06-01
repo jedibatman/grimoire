@@ -12,11 +12,9 @@ defmodule GrimoireWeb.AdminLive.Index do
   alias Grimoire.Accounts.Scope
   alias Grimoire.{Analytics, Catalog, Instrumentation, Localization, Operations}
   alias Grimoire.Operations.JobSummary
-  alias Grimoire.Recognition.Retention
 
   @recent_job_limit 8
   @recent_signal_evaluation_limit 8
-  @recent_retained_artifact_limit 8
   @refresh_health_failure_limit 2
   @catalog_signal_load_timeout_ms 250
   @usage_summary_window_days 7
@@ -142,64 +140,6 @@ defmodule GrimoireWeb.AdminLive.Index do
          socket
          |> clear_product_access_subject()
          |> put_flash(:error, "Load a user before saving product access changes.")}
-    end
-  end
-
-  def handle_event(
-        "validate_recognition_retention_policy",
-        %{"recognition_retention_policy" => params},
-        socket
-      ) do
-    {:noreply,
-     socket
-     |> assign_recognition_retention_form(
-       recognition_retention_policy_changeset(params, :validate)
-     )}
-  end
-
-  def handle_event(
-        "update_recognition_retention_policy",
-        %{"recognition_retention_policy" => params},
-        socket
-      ) do
-    retention_params = normalize_recognition_retention_params(params)
-    actor_id = current_scope_user_id(socket) || "anonymous"
-
-    case load_current_admin(socket) do
-      {:ok, %Accounts.User{} = _admin_user} ->
-        case update_recognition_retention_policy(retention_params) do
-          {:ok, policy} ->
-            log_recognition_retention_policy_update(:info, actor_id, :success, policy.mode)
-
-            {:noreply,
-             socket
-             |> put_flash(
-               :info,
-               recognition_retention_policy_updated_copy(policy.mode)
-             )
-             |> assign_console_state()}
-
-          {:error, %Changeset{} = changeset} ->
-            attempted_mode = Changeset.get_field(changeset, :mode) || retention_params["mode"]
-
-            log_recognition_retention_policy_update(:warning, actor_id, :failed, attempted_mode)
-
-            {:noreply,
-             socket
-             |> assign_recognition_retention_form(Map.put(changeset, :action, :validate))
-             |> put_flash(
-               :error,
-               "Recognition retention policy could not be updated. Fix the highlighted field and try again."
-             )}
-        end
-
-      {:error, reason} ->
-        log_recognition_retention_policy_denied(actor_id, reason)
-
-        {:noreply,
-         socket
-         |> put_flash(:error, recognition_retention_policy_denied_copy(reason))
-         |> redirect(to: recognition_retention_policy_denied_path(reason))}
     end
   end
 
@@ -902,192 +842,6 @@ defmodule GrimoireWeb.AdminLive.Index do
           </article>
 
           <article
-            id="admin-section-recognition-retention"
-            class="rounded-3xl border border-accent/20 bg-base-100 p-6 shadow-sm xl:col-span-2"
-          >
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-              <div class="space-y-1">
-                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-accent/80">
-                  Recognition retention
-                </p>
-                <h2 class="text-xl font-semibold text-base-content">
-                  Ephemeral default with a bounded 24-hour exception
-                </h2>
-              </div>
-
-              <span
-                id="admin-recognition-retention-policy-badge"
-                class={
-                  recognition_retention_policy_badge_classes(
-                    @recognition_retention_policy,
-                    @recognition_retention_degraded?
-                  )
-                }
-              >
-                {recognition_retention_policy_badge_label(
-                  @recognition_retention_policy,
-                  @recognition_retention_degraded?
-                )}
-              </span>
-            </div>
-
-            <p class="mt-3 text-sm leading-6 text-base-content/72">
-              {recognition_retention_intro_copy(
-                @recognition_retention_policy,
-                @recognition_retention_degraded?
-              )}
-            </p>
-
-            <div
-              :if={@recognition_retention_degraded?}
-              id="admin-recognition-retention-degraded-state"
-              class="mt-4 rounded-2xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
-            >
-              Recognition retention status could not be loaded. This section fails closed to the ephemeral default until the retention seam recovers. Retry the page and inspect the server logs before trusting or changing this policy.
-            </div>
-
-            <div :if={!@recognition_retention_degraded?} class="mt-4 space-y-4">
-              <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
-                <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
-                  <div class="space-y-2">
-                    <h3 class="text-sm font-semibold text-base-content">Operator policy</h3>
-                    <p class="text-sm leading-6 text-base-content/70">
-                      {recognition_retention_policy_copy(@recognition_retention_policy)}
-                    </p>
-                    <p class="text-xs leading-5 text-base-content/60">
-                      /admin exposes metadata-only inspectability. Operators can review uploader, file metadata, outcome summaries, and purge status here, but the console never previews or downloads retained image bytes.
-                    </p>
-                  </div>
-
-                  <.form
-                    id="recognition-retention-policy-form"
-                    for={@recognition_retention_form}
-                    phx-change="validate_recognition_retention_policy"
-                    phx-submit="update_recognition_retention_policy"
-                    class="space-y-3"
-                  >
-                    <.input
-                      field={@recognition_retention_form[:mode]}
-                      id="recognition-retention-policy-mode"
-                      type="select"
-                      label="Retention mode"
-                      options={recognition_retention_policy_options()}
-                    />
-                    <p class="text-xs leading-5 text-base-content/65">
-                      Keep recognition ephemeral by default unless operators need a temporary 24-hour exception for investigation.
-                    </p>
-                    <.button id="recognition-retention-policy-save" phx-disable-with="Saving...">
-                      Save retention policy
-                    </.button>
-                  </.form>
-                </div>
-              </section>
-
-              <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
-                <div class="space-y-1">
-                  <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
-                    Recent retained artifacts
-                  </p>
-                  <h3 class="text-lg font-semibold text-base-content">
-                    Metadata-only inspectability
-                  </h3>
-                </div>
-                <p class="mt-2 text-sm leading-6 text-base-content/70">
-                  Rows stay recent and bounded so /admin remains an operator console, not a retained-artifact browser.
-                </p>
-
-                <div
-                  :if={@recent_retained_artifacts == []}
-                  id="admin-retained-artifacts-empty-state"
-                  class="mt-4 rounded-2xl bg-base-200/70 p-4 text-sm leading-6 text-base-content/72"
-                >
-                  {recognition_retained_artifacts_empty_copy(@recognition_retention_policy)}
-                </div>
-
-                <div :if={@recent_retained_artifacts != []} class="mt-4 overflow-x-auto">
-                  <table class="table table-zebra">
-                    <thead>
-                      <tr>
-                        <th>Uploader</th>
-                        <th>File</th>
-                        <th>Status</th>
-                        <th>Lifecycle</th>
-                        <th>Outcome</th>
-                        <th>Purge status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr
-                        :for={artifact <- @recent_retained_artifacts}
-                        id={"admin-retained-artifact-#{artifact.id}"}
-                      >
-                        <td>
-                          <div class="font-medium text-base-content">
-                            {recognition_retained_artifact_uploader_copy(artifact)}
-                          </div>
-                        </td>
-                        <td>
-                          <div class="font-medium text-base-content">
-                            {recognition_retained_artifact_filename_copy(artifact)}
-                          </div>
-                          <div class="text-xs text-base-content/60">
-                            {recognition_retained_artifact_file_copy(artifact)}
-                          </div>
-                        </td>
-                        <td>
-                          <span
-                            id={"admin-retained-artifact-status-#{artifact.id}"}
-                            class={recognition_retained_artifact_status_badge_classes(artifact)}
-                          >
-                            {recognition_retained_artifact_status_label(artifact)}
-                          </span>
-                        </td>
-                        <td>
-                          <dl class="space-y-1 text-xs leading-5 text-base-content/70">
-                            <div>
-                              <dt class="font-medium text-base-content/80">Retained</dt>
-                              <dd>
-                                {recognition_retained_artifact_timestamp_copy(
-                                  artifact.retained_at,
-                                  @locale
-                                )}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt class="font-medium text-base-content/80">Expires</dt>
-                              <dd>
-                                {recognition_retained_artifact_timestamp_copy(
-                                  artifact.expires_at,
-                                  @locale
-                                )}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt class="font-medium text-base-content/80">Purged</dt>
-                              <dd>
-                                {recognition_retained_artifact_timestamp_copy(
-                                  artifact.purged_at,
-                                  @locale
-                                )}
-                              </dd>
-                            </div>
-                          </dl>
-                        </td>
-                        <td class="text-sm leading-6 text-base-content/72">
-                          {recognition_retained_artifact_outcome_copy(artifact)}
-                        </td>
-                        <td class="text-sm leading-6 text-base-content/72">
-                          {recognition_retained_artifact_purge_copy(artifact)}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            </div>
-          </article>
-
-          <article
             id="admin-section-usage"
             class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm xl:col-span-2"
           >
@@ -1109,7 +863,7 @@ defmodule GrimoireWeb.AdminLive.Index do
               {usage_degraded_copy(@usage_error_sources)}
             </div>
 
-            <div class="mt-4 grid gap-4 xl:grid-cols-3">
+            <div class="mt-4 grid gap-4 xl:grid-cols-2">
               <article
                 id="admin-usage-card-product-events"
                 class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm"
@@ -1201,68 +955,6 @@ defmodule GrimoireWeb.AdminLive.Index do
                   {analytics_snapshots_usage_copy(@analytics_snapshots_usage)}
                 </p>
               </article>
-
-              <article
-                id="admin-usage-card-recognition"
-                class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm"
-              >
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
-                      Recognition
-                    </p>
-                    <h3 class="text-lg font-semibold text-base-content">Attempt visibility</h3>
-                  </div>
-                  <span class={usage_status_badge_classes(@recognition_usage.status)}>
-                    {usage_status_label(@recognition_usage.status)}
-                  </span>
-                </div>
-
-                <dl class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  <div class="rounded-2xl bg-base-200/60 p-3">
-                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
-                      Attempts
-                    </dt>
-                    <dd class="mt-2 text-sm font-medium text-base-content">
-                      {usage_count_copy(@recognition_usage, :attempt_count)}
-                    </dd>
-                  </div>
-                  <div class="rounded-2xl bg-base-200/60 p-3">
-                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">Matches</dt>
-                    <dd class="mt-2 text-sm font-medium text-base-content">
-                      {usage_count_copy(@recognition_usage, :match_count)}
-                    </dd>
-                  </div>
-                  <div class="rounded-2xl bg-base-200/60 p-3">
-                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">Failures</dt>
-                    <dd class="mt-2 text-sm font-medium text-base-content">
-                      {usage_count_copy(@recognition_usage, :failure_count)}
-                    </dd>
-                  </div>
-                  <div class="rounded-2xl bg-base-200/60 p-3">
-                    <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
-                      Latest attempt
-                    </dt>
-                    <dd class="mt-2 text-sm font-medium text-base-content">
-                      {usage_last_seen_copy(@recognition_usage, @locale)}
-                    </dd>
-                  </div>
-                </dl>
-
-                <p class="mt-4 text-sm leading-6 text-base-content/72">
-                  {recognition_usage_copy(@recognition_usage)}
-                </p>
-
-                <div
-                  id="admin-recognition-latest-failure"
-                  class="mt-4 rounded-2xl bg-base-200/60 p-3 text-sm leading-6 text-base-content/78"
-                >
-                  <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
-                    Latest failure
-                  </p>
-                  <p class="mt-2">{recognition_latest_failure_copy(@recognition_usage, @locale)}</p>
-                </div>
-              </article>
             </div>
 
             <section class="mt-4 rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
@@ -1323,7 +1015,6 @@ defmodule GrimoireWeb.AdminLive.Index do
     |> assign_refresh_health_state(load_refresh_health_state())
     |> assign_card_data_state(load_card_data_state())
     |> assign_pricing_state(load_pricing_state())
-    |> assign_recognition_retention_state(load_recognition_retention_state())
     |> assign_usage_state(load_usage_state())
   end
 
@@ -1380,21 +1071,9 @@ defmodule GrimoireWeb.AdminLive.Index do
     |> assign(:recent_pricing_jobs, pricing_state.recent_pricing_jobs)
   end
 
-  defp assign_recognition_retention_state(socket, retention_state) do
-    socket
-    |> assign(:recognition_retention_policy, retention_state.policy_summary)
-    |> assign(:recognition_retention_degraded?, retention_state.degraded?)
-    |> assign(
-      :recognition_retention_form,
-      to_form(retention_state.policy_changeset, as: :recognition_retention_policy)
-    )
-    |> assign(:recent_retained_artifacts, retention_state.recent_artifacts)
-  end
-
   defp assign_usage_state(socket, usage_state) do
     socket
     |> assign(:product_events_usage, usage_state.product_events)
-    |> assign(:recognition_usage, usage_state.recognition)
     |> assign(:analytics_snapshots_usage, usage_state.analytics_snapshots)
     |> assign(:recent_usage_activity, usage_state.recent_activity)
     |> assign(:usage_degraded?, usage_state.degraded?)
@@ -1864,156 +1543,12 @@ defmodule GrimoireWeb.AdminLive.Index do
     _error -> :error
   end
 
-  defp load_recognition_retention_state do
-    case safe_fetch_recognition_retention_summary() do
-      {:ok, %{policy_summary: policy_summary, recent_artifacts: recent_artifacts}} ->
-        %{
-          policy_summary: policy_summary,
-          policy_changeset:
-            recognition_retention_policy_changeset(%{"mode" => policy_summary.mode}),
-          recent_artifacts: recent_artifacts,
-          degraded?: false
-        }
-
-      {:error, reason} ->
-        log_recognition_retention_load_failure(reason)
-        default_recognition_retention_state(:error)
-    end
-  end
-
-  defp safe_fetch_recognition_retention_summary do
-    case retention_module().fetch_admin_summary(limit: @recent_retained_artifact_limit) do
-      {:ok, %{policy_summary: policy_summary, recent_artifacts: recent_artifacts}}
-      when is_list(recent_artifacts) ->
-        {:ok,
-         %{
-           policy_summary: Retention.normalize_policy_summary(policy_summary),
-           recent_artifacts: recent_artifacts
-         }}
-
-      {:error, reason} ->
-        {:error, reason}
-
-      other ->
-        {:error, {:unexpected_return, other}}
-    end
-  rescue
-    error ->
-      {:error, {:raised, Exception.message(error)}}
-  catch
-    kind, reason ->
-      {:error, {:crashed, kind, reason}}
-  end
-
-  defp default_recognition_retention_state(status) do
-    degraded? = status == :error
-    policy_summary = Map.put(Retention.normalize_policy_summary(nil), :degraded?, degraded?)
-
-    %{
-      policy_summary: policy_summary,
-      policy_changeset: recognition_retention_policy_changeset(%{"mode" => policy_summary.mode}),
-      recent_artifacts: [],
-      degraded?: degraded?
-    }
-  end
-
-  defp recognition_retention_policy_changeset(attrs) do
-    recognition_retention_policy_changeset(attrs, nil)
-  end
-
-  defp recognition_retention_policy_changeset(attrs, action) do
-    changeset = Retention.change_policy(attrs)
-
-    if action do
-      Map.put(changeset, :action, action)
-    else
-      changeset
-    end
-  end
-
-  defp assign_recognition_retention_form(socket, %Changeset{} = changeset) do
-    assign(
-      socket,
-      :recognition_retention_form,
-      to_form(changeset, as: :recognition_retention_policy)
-    )
-  end
-
-  defp normalize_recognition_retention_params(params) do
-    %{"mode" => normalize_text_input(params["mode"])}
-  end
-
-  defp update_recognition_retention_policy(params) do
-    case retention_module().update_policy(params) do
-      {:ok, policy} -> {:ok, policy}
-      {:error, %Changeset{} = changeset} -> {:error, changeset}
-      _other -> {:error, recognition_retention_policy_save_error_changeset(params)}
-    end
-  rescue
-    _error ->
-      {:error, recognition_retention_policy_save_error_changeset(params)}
-  catch
-    _kind, _reason ->
-      {:error, recognition_retention_policy_save_error_changeset(params)}
-  end
-
-  defp recognition_retention_policy_save_error_changeset(params) do
-    params
-    |> recognition_retention_policy_changeset(:validate)
-    |> Changeset.add_error(:mode, "could not be updated right now")
-  end
-
-  defp log_recognition_retention_load_failure(reason) do
-    Logger.warning("admin recognition retention load failed reason=#{inspect(reason)}")
-  end
-
-  defp log_recognition_retention_policy_update(level, actor_id, outcome, mode) do
-    Logger.log(
-      level,
-      "admin recognition retention update actor_id=#{actor_id} outcome=#{outcome} mode=#{mode || "unknown"}"
-    )
-  end
-
-  defp log_recognition_retention_policy_denied(actor_id, reason) do
-    Logger.warning(
-      "admin recognition retention update actor_id=#{actor_id} outcome=denied reason=#{reason}"
-    )
-  end
-
-  defp recognition_retention_policy_denied_copy(:unauthenticated),
-    do: "You must log in to access this page."
-
-  defp recognition_retention_policy_denied_copy(:forbidden),
-    do: "You must be an internal admin to manage recognition retention."
-
-  defp recognition_retention_policy_denied_copy(_reason),
-    do: "You must be an internal admin to manage recognition retention."
-
-  defp recognition_retention_policy_denied_path(:unauthenticated), do: ~p"/users/log-in"
-  defp recognition_retention_policy_denied_path(_reason), do: ~p"/cards"
-
-  defp recognition_retention_policy_updated_copy(:retain_for_24_hours),
-    do: "Recognition retention now keeps submitted uploads for up to 24 hours."
-
-  defp recognition_retention_policy_updated_copy("retain_for_24_hours"),
-    do: "Recognition retention now keeps submitted uploads for up to 24 hours."
-
-  defp recognition_retention_policy_updated_copy(_mode),
-    do: "Recognition retention now stays ephemeral by default."
-
   defp load_usage_state do
     product_events =
       load_usage_summary(:product_events, fn ->
         instrumentation_module().operator_usage_summary(
           window_days: @usage_summary_window_days,
           recent_limit: @usage_recent_activity_limit
-        )
-      end)
-
-    recognition =
-      load_usage_summary(:recognition, fn ->
-        instrumentation_module().operator_recognition_summary(
-          window_days: @usage_summary_window_days
         )
       end)
 
@@ -2027,19 +1562,16 @@ defmodule GrimoireWeb.AdminLive.Index do
 
     %{
       product_events: product_events,
-      recognition: recognition,
       analytics_snapshots: analytics_snapshots,
       recent_activity:
         [product_events.recent_activity, analytics_snapshots.recent_activity]
         |> List.flatten()
         |> Enum.sort_by(&usage_activity_sort_key/1, :desc)
         |> Enum.take(@usage_recent_activity_limit),
-      degraded?:
-        Enum.any?([product_events, recognition, analytics_snapshots], &(&1.status == :error)),
+      degraded?: Enum.any?([product_events, analytics_snapshots], &(&1.status == :error)),
       error_sources:
         [
           usage_error_source(product_events),
-          usage_error_source(recognition),
           usage_error_source(analytics_snapshots)
         ]
         |> Enum.reject(&is_nil/1)
@@ -2088,32 +1620,6 @@ defmodule GrimoireWeb.AdminLive.Index do
       default_analytics_snapshots_usage(:error)
   end
 
-  defp load_usage_summary(:recognition, loader) do
-    case loader.() do
-      %{latest_failure: latest_failure} = summary when is_map(summary) ->
-        if is_nil(latest_failure) or is_map(latest_failure) do
-          default_recognition_usage()
-          |> Map.merge(summary)
-          |> Map.put(:status, :ok)
-        else
-          log_usage_load_failure(:recognition, {:unexpected_latest_failure, latest_failure})
-          default_recognition_usage(:error)
-        end
-
-      {:error, reason} ->
-        log_usage_load_failure(:recognition, reason)
-        default_recognition_usage(:error)
-
-      other ->
-        log_usage_load_failure(:recognition, {:unexpected_return, other})
-        default_recognition_usage(:error)
-    end
-  rescue
-    error ->
-      log_usage_load_failure(:recognition, error)
-      default_recognition_usage(:error)
-  end
-
   defp default_product_events_usage(status \\ :ok) do
     %{
       source: :product_events,
@@ -2123,19 +1629,6 @@ defmodule GrimoireWeb.AdminLive.Index do
       active_user_count: 0,
       last_seen_at: nil,
       recent_activity: []
-    }
-  end
-
-  defp default_recognition_usage(status \\ :ok) do
-    %{
-      source: :recognition,
-      status: status,
-      window_days: @usage_summary_window_days,
-      attempt_count: 0,
-      match_count: 0,
-      failure_count: 0,
-      last_seen_at: nil,
-      latest_failure: nil
     }
   end
 
@@ -2394,132 +1887,6 @@ defmodule GrimoireWeb.AdminLive.Index do
   defp admin_state_badge_classes(true), do: "badge badge-secondary badge-outline"
   defp admin_state_badge_classes(false), do: "badge badge-ghost"
 
-  defp recognition_retention_policy_options do
-    [
-      {"Ephemeral only (default)", "ephemeral_only"},
-      {"Retain submitted uploads for 24 hours", "retain_for_24_hours"}
-    ]
-  end
-
-  defp recognition_retention_policy_badge_classes(_policy_summary, true),
-    do: "badge badge-warning badge-outline"
-
-  defp recognition_retention_policy_badge_classes(%{mode: "retain_for_24_hours"}, false),
-    do: "badge badge-secondary badge-outline"
-
-  defp recognition_retention_policy_badge_classes(_policy_summary, false),
-    do: "badge badge-ghost"
-
-  defp recognition_retention_policy_badge_label(_policy_summary, true), do: "Degraded"
-
-  defp recognition_retention_policy_badge_label(%{mode: "retain_for_24_hours"}, false),
-    do: "24-hour exception active"
-
-  defp recognition_retention_policy_badge_label(_policy_summary, false), do: "Ephemeral default"
-
-  defp recognition_retention_intro_copy(_policy_summary, true) do
-    "Recognition retention failed closed to the ephemeral default for this page load. Retry before trusting policy state or retained-artifact status below."
-  end
-
-  defp recognition_retention_intro_copy(%{mode: "retain_for_24_hours"}, false) do
-    "Recognition stays local until an operator submits the upload. After submit, the active 24-hour exception copies bytes into the app-owned retention root, exposes only bounded metadata here, and purges bytes asynchronously after expiry."
-  end
-
-  defp recognition_retention_intro_copy(_policy_summary, false) do
-    "Recognition is ephemeral by default. New submissions are not retained unless an internal admin explicitly enables the bounded 24-hour exception, and this console never serves retained image bytes."
-  end
-
-  defp recognition_retention_policy_copy(%{mode: "retain_for_24_hours"}) do
-    "The persisted 24-hour exception is active. Submitted uploads are copied before recognition runs, listed below as metadata-only rows, and purged asynchronously after expiry."
-  end
-
-  defp recognition_retention_policy_copy(%{configured?: false}) do
-    "No persisted retention override exists yet. Recognition stays ephemeral by default, so new submissions leave no retained image bytes or metadata rows behind."
-  end
-
-  defp recognition_retention_policy_copy(_policy_summary) do
-    "The persisted policy is ephemeral only. New submissions are not retained, and any rows shown below are historical metadata from an earlier temporary exception."
-  end
-
-  defp recognition_retained_artifacts_empty_copy(%{mode: "retain_for_24_hours"}) do
-    "The 24-hour exception is active, but no recognition uploads have been retained yet. Submitted attempts will appear here as metadata-only rows when they occur."
-  end
-
-  defp recognition_retained_artifacts_empty_copy(_policy_summary) do
-    "Ephemeral default is active. No retained recognition artifacts are currently inspectable because new submissions are not being kept."
-  end
-
-  defp recognition_retained_artifact_uploader_copy(%{uploader_email: uploader_email})
-       when is_binary(uploader_email),
-       do: uploader_email
-
-  defp recognition_retained_artifact_uploader_copy(_artifact), do: "Uploader unavailable"
-
-  defp recognition_retained_artifact_filename_copy(%{filename: filename})
-       when is_binary(filename),
-       do: filename
-
-  defp recognition_retained_artifact_filename_copy(_artifact), do: "Filename unavailable"
-
-  defp recognition_retained_artifact_file_copy(artifact) do
-    [
-      artifact[:content_type] || "Content type unavailable",
-      recognition_retained_artifact_byte_size_copy(artifact[:byte_size])
-    ]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.join(" • ")
-  end
-
-  defp recognition_retained_artifact_byte_size_copy(byte_size)
-       when is_integer(byte_size) and byte_size == 1,
-       do: "1 byte"
-
-  defp recognition_retained_artifact_byte_size_copy(byte_size)
-       when is_integer(byte_size) and byte_size > 1,
-       do: "#{byte_size} bytes"
-
-  defp recognition_retained_artifact_byte_size_copy(_byte_size), do: "Size unavailable"
-
-  defp recognition_retained_artifact_status_badge_classes(%{status: :retained}),
-    do: "badge badge-info badge-outline"
-
-  defp recognition_retained_artifact_status_badge_classes(%{status: :expired}),
-    do: "badge badge-warning badge-outline"
-
-  defp recognition_retained_artifact_status_badge_classes(%{status: :purged}),
-    do: "badge badge-success badge-outline"
-
-  defp recognition_retained_artifact_status_badge_classes(%{status: :purge_failed}),
-    do: "badge badge-error badge-outline"
-
-  defp recognition_retained_artifact_status_badge_classes(_artifact), do: "badge badge-ghost"
-
-  defp recognition_retained_artifact_status_label(%{status: :retained}), do: "Retained"
-  defp recognition_retained_artifact_status_label(%{status: :expired}), do: "Expired"
-  defp recognition_retained_artifact_status_label(%{status: :purged}), do: "Purged"
-  defp recognition_retained_artifact_status_label(%{status: :purge_failed}), do: "Purge failed"
-  defp recognition_retained_artifact_status_label(_artifact), do: "Unknown"
-
-  defp recognition_retained_artifact_timestamp_copy(nil, _locale), do: "Not recorded"
-
-  defp recognition_retained_artifact_timestamp_copy(%DateTime{} = timestamp, locale),
-    do: format_datetime(timestamp, locale)
-
-  defp recognition_retained_artifact_outcome_copy(%{outcome_summary: outcome_summary})
-       when is_binary(outcome_summary),
-       do: outcome_summary
-
-  defp recognition_retained_artifact_outcome_copy(_artifact), do: "Not recorded yet."
-
-  defp recognition_retained_artifact_purge_copy(%{purge_error_summary: purge_error_summary})
-       when is_binary(purge_error_summary),
-       do: purge_error_summary
-
-  defp recognition_retained_artifact_purge_copy(%{purged_at: %DateTime{}}),
-    do: "Purged without a recorded failure."
-
-  defp recognition_retained_artifact_purge_copy(_artifact), do: "No purge failure recorded."
-
   defp usage_degraded_copy([]) do
     "Usage telemetry is degraded right now. Retry the page or inspect the server logs before trusting usage counts."
   end
@@ -2529,7 +1896,6 @@ defmodule GrimoireWeb.AdminLive.Index do
   end
 
   defp usage_source_label(:product_events), do: "Product events"
-  defp usage_source_label(:recognition), do: "Recognition visibility"
   defp usage_source_label(:analytics_snapshots), do: "Analytics snapshots"
 
   defp usage_status_badge_classes(:ok), do: "badge badge-success badge-outline"
@@ -2581,54 +1947,6 @@ defmodule GrimoireWeb.AdminLive.Index do
     "#{total_count} daily #{usage_word(total_count, "snapshot row")} refreshed across #{active_user_count} #{usage_word(active_user_count, "user")} in the last #{window_days} days."
   end
 
-  defp recognition_usage_copy(%{status: :error}) do
-    "Recognition attempt visibility is unavailable right now. Inspect server logs before trusting this card."
-  end
-
-  defp recognition_usage_copy(%{attempt_count: 0, window_days: window_days}) do
-    "No recognition attempts were recorded in the last #{window_days} days."
-  end
-
-  defp recognition_usage_copy(%{
-         attempt_count: attempt_count,
-         match_count: match_count,
-         failure_count: failure_count,
-         window_days: window_days
-       }) do
-    "Recorded #{attempt_count} recognition #{usage_word(attempt_count, "attempt")} in the last #{window_days} days: #{match_count} #{match_word(match_count)} and #{failure_count} #{failure_word(failure_count)}."
-  end
-
-  defp recognition_latest_failure_copy(%{status: :error}, _locale) do
-    "Recognition attempt visibility is unavailable right now."
-  end
-
-  defp recognition_latest_failure_copy(
-         %{latest_failure: nil, attempt_count: 0, window_days: window_days},
-         _locale
-       ) do
-    "No recognition attempts were recorded in the last #{window_days} days."
-  end
-
-  defp recognition_latest_failure_copy(%{latest_failure: nil, window_days: window_days}, _locale) do
-    "No recognition failures were recorded in the last #{window_days} days."
-  end
-
-  defp recognition_latest_failure_copy(%{latest_failure: latest_failure}, locale) do
-    context_copy =
-      case recognition_failure_context_copy(latest_failure) do
-        nil -> ""
-        context -> " from #{context}"
-      end
-
-    detail_copy =
-      case recognition_failure_extra_detail_copy(latest_failure) do
-        nil -> "."
-        detail -> ". #{detail}."
-      end
-
-    "#{recognition_failure_title(latest_failure)} at #{format_datetime(latest_failure.occurred_at, locale)}#{context_copy}#{detail_copy}"
-  end
-
   defp usage_activity_id(%{source: :product_event, id: id}),
     do: "admin-usage-activity-product-event-#{id}"
 
@@ -2651,20 +1969,6 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp usage_activity_title(%{source: :analytics_snapshot}), do: "Analytics snapshot refreshed"
   defp usage_activity_title(_activity), do: "Usage activity"
-
-  defp usage_activity_detail(
-         %{source: :product_event, event_name: event_name} = activity,
-         _locale
-       )
-       when event_name in [:recognition_match, :recognition_no_match, :recognition_error] do
-    activity
-    |> recognition_activity_segments()
-    |> Enum.reject(&is_nil/1)
-    |> case do
-      [] -> "Recognition activity recorded."
-      segments -> Enum.join(segments, " • ")
-    end
-  end
 
   defp usage_activity_detail(%{source: :product_event} = activity, _locale) do
     [
@@ -2696,166 +2000,11 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp usage_activity_detail(_activity, _locale), do: "Usage activity recorded."
 
-  defp recognition_activity_segments(
-         %{event_name: :recognition_match, metadata: metadata} = activity
-       ) do
-    recognition_context_segments(activity) ++ [recognition_confidence_label(metadata)]
-  end
-
-  defp recognition_activity_segments(
-         %{event_name: :recognition_no_match, metadata: metadata} = activity
-       ) do
-    recognition_context_segments(activity) ++
-      [
-        recognition_failure_reason_label(Map.get(metadata, "failure_reason")),
-        recognition_confidence_label(metadata)
-      ]
-  end
-
-  defp recognition_activity_segments(
-         %{event_name: :recognition_error, metadata: metadata} = activity
-       ) do
-    recognition_context_segments(activity) ++
-      [
-        recognition_error_reason_label(Map.get(metadata, "error_reason")),
-        recognition_detail_reason_label(Map.get(metadata, "detail_reason")),
-        recognition_exit_code_label(metadata)
-      ]
-  end
-
-  defp recognition_activity_segments(_activity), do: []
-
-  defp recognition_context_segments(activity) do
-    [
-      usage_surface_label(activity.surface),
-      usage_acquisition_context_label(activity.acquisition_context),
-      usage_device_class_label(activity.device_class)
-    ]
-  end
-
-  defp recognition_failure_title(%{event_name: :recognition_no_match, metadata: metadata}) do
-    recognition_failure_reason_label(Map.get(metadata, "failure_reason")) ||
-      "Recognition no match"
-  end
-
-  defp recognition_failure_title(%{event_name: :recognition_error, metadata: metadata}) do
-    recognition_error_reason_label(Map.get(metadata, "error_reason")) || "Recognition error"
-  end
-
-  defp recognition_failure_title(_latest_failure), do: "Recognition failure"
-
-  defp recognition_failure_context_copy(latest_failure) do
-    latest_failure
-    |> recognition_context_segments()
-    |> Enum.reject(&is_nil/1)
-    |> case do
-      [] -> nil
-      segments -> Enum.join(segments, " • ")
-    end
-  end
-
-  defp recognition_failure_extra_detail_copy(%{
-         event_name: :recognition_no_match,
-         metadata: metadata
-       }) do
-    [recognition_confidence_label(metadata)]
-    |> Enum.reject(&is_nil/1)
-    |> case do
-      [] -> nil
-      segments -> Enum.join(segments, " • ")
-    end
-  end
-
-  defp recognition_failure_extra_detail_copy(%{
-         event_name: :recognition_error,
-         metadata: metadata
-       }) do
-    [
-      recognition_detail_reason_label(Map.get(metadata, "detail_reason")),
-      recognition_exit_code_label(metadata)
-    ]
-    |> Enum.reject(&is_nil/1)
-    |> case do
-      [] -> nil
-      segments -> Enum.join(segments, " • ")
-    end
-  end
-
-  defp recognition_failure_extra_detail_copy(_latest_failure), do: nil
-
-  defp recognition_confidence_label(metadata) when is_map(metadata) do
-    case Map.get(metadata, "confidence") do
-      value when is_integer(value) or is_float(value) ->
-        "Confidence #{format_confidence(value)}"
-
-      _other ->
-        nil
-    end
-  end
-
-  defp recognition_confidence_label(_metadata), do: nil
-
-  defp recognition_exit_code_label(metadata) when is_map(metadata) do
-    case Map.get(metadata, "exit_code") do
-      value when is_integer(value) -> "Exit code #{value}"
-      _other -> nil
-    end
-  end
-
-  defp recognition_exit_code_label(_metadata), do: nil
-
-  defp recognition_failure_reason_label("degraded_quality"), do: "Degraded quality"
-  defp recognition_failure_reason_label("ambiguous_match"), do: "Ambiguous match"
-  defp recognition_failure_reason_label("framing_failure"), do: "Framing failure"
-  defp recognition_failure_reason_label("low_confidence"), do: "Degraded quality"
-
-  defp recognition_failure_reason_label(reason) when is_binary(reason),
-    do: humanize_reason(reason)
-
-  defp recognition_failure_reason_label(_reason), do: nil
-
-  defp recognition_error_reason_label("runtime_unavailable"), do: "Runtime unavailable"
-  defp recognition_error_reason_label("timeout"), do: "Timed out"
-  defp recognition_error_reason_label("invalid_response"), do: "Invalid response"
-  defp recognition_error_reason_label("runtime_failed"), do: "Runtime failed"
-  defp recognition_error_reason_label("catalog_oracle_card_not_found"), do: "Missing local card"
-
-  defp recognition_error_reason_label(reason) when is_binary(reason),
-    do: humanize_reason(reason)
-
-  defp recognition_error_reason_label(_reason), do: nil
-
-  defp recognition_detail_reason_label("invalid_json"), do: "Invalid JSON"
-  defp recognition_detail_reason_label("invalid_health_payload"), do: "Invalid health payload"
-
-  defp recognition_detail_reason_label(reason) when is_binary(reason),
-    do: humanize_reason(reason)
-
-  defp recognition_detail_reason_label(_reason), do: nil
-
-  defp format_confidence(value) when is_integer(value), do: format_confidence(value / 1)
-
-  defp format_confidence(value) when is_float(value),
-    do: :erlang.float_to_binary(value, decimals: 2)
-
-  defp humanize_reason(reason) do
-    reason
-    |> String.replace("_", " ")
-    |> String.split(" ", trim: true)
-    |> Enum.map_join(" ", &humanize_reason_segment/1)
-  end
-
-  defp humanize_reason_segment("json"), do: "JSON"
-  defp humanize_reason_segment(segment), do: String.capitalize(segment)
-
   defp product_event_label(:collection_add_context_selected), do: "Add context selected"
   defp product_event_label(:pack_set_selected), do: "Pack set selected"
   defp product_event_label(:collection_card_created), do: "Collection card saved"
   defp product_event_label(:repeat_maintenance_saved), do: "Repeat maintenance saved"
   defp product_event_label(:value_surface_engaged), do: "Value surface engaged"
-  defp product_event_label(:recognition_match), do: "Recognition matched"
-  defp product_event_label(:recognition_no_match), do: "Recognition no match"
-  defp product_event_label(:recognition_error), do: "Recognition failed"
   defp product_event_label(_event_name), do: "Collection interaction"
 
   defp usage_surface_label(:collection_index), do: "Collection index"
@@ -2894,11 +2043,6 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp usage_word(1, singular), do: singular
   defp usage_word(_count, singular), do: singular <> "s"
-
-  defp retention_module do
-    Application.get_env(:grimoire, __MODULE__, [])
-    |> Keyword.get(:retention_module, Retention)
-  end
 
   defp instrumentation_module do
     Application.get_env(:grimoire, __MODULE__, [])
@@ -2991,9 +2135,6 @@ defmodule GrimoireWeb.AdminLive.Index do
   defp failure_word(1), do: "failure"
   defp failure_word(_count), do: "failures"
 
-  defp match_word(1), do: "match"
-  defp match_word(_count), do: "matches"
-
   defp truncate_copy(nil, _max_length), do: nil
 
   defp truncate_copy(copy, max_length) when is_binary(copy) and max_length > 3 do
@@ -3004,6 +2145,13 @@ defmodule GrimoireWeb.AdminLive.Index do
     else
       normalized_copy
     end
+  end
+
+  defp humanize_reason(reason) do
+    reason
+    |> String.replace("_", " ")
+    |> String.split(" ", trim: true)
+    |> Enum.map_join(" ", &String.capitalize/1)
   end
 
   defp default_catalog_snapshot_freshness do

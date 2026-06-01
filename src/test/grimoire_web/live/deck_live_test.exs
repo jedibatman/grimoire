@@ -112,18 +112,23 @@ defmodule GrimoireWeb.DeckLiveTest do
       assert html =~ deck.name
       assert html =~ "No cards added yet"
       assert html =~ "Add cards to unlock deck analytics"
-      assert html =~ "Research-only deck lab"
+      assert html =~ "Playtest deck lab"
       assert html =~ "Mainboard only"
       assert html =~ "No mulligans"
       assert html =~ "Mana-value proxy only"
-      assert html =~ "Commander rules not modeled"
-      assert html =~ "No mainboard copies are available to simulate"
+      assert html =~ "Rules engine boundary"
+      assert html =~ "Commander scenario blocked"
+      assert html =~ "Catalog readiness"
+      assert html =~ "No mainboard copies are available to playtest"
       assert html =~ scope.user.email
       assert html =~ "0 cards • 0 copies"
       assert has_element?(show_live, "#deck-analytics")
       assert has_element?(show_live, "#deck-analytics-empty")
       assert has_element?(show_live, "#deck-lab")
       assert has_element?(show_live, "#deck-lab-assumptions")
+      assert has_element?(show_live, "#rules-engine-readiness")
+      assert has_element?(show_live, "#rules-engine-readiness-commander_missing-1")
+      assert has_element?(show_live, "#rules-engine-readiness-catalog_readiness_unverified-1")
       assert has_element?(show_live, "#deck-lab-overview")
       assert has_element?(show_live, "#deck-lab-warning-commander_rules_not_modeled")
       assert has_element?(show_live, "#deck-lab-warning-empty_library")
@@ -314,7 +319,50 @@ defmodule GrimoireWeb.DeckLiveTest do
       assert forged_oracle_html =~ "does not exist"
     end
 
-    test "renders research-only deck lab heuristics alongside the existing analytics shell", %{
+    test "sets and removes an explicit commander from catalog search results", %{
+      conn: conn,
+      scope: scope
+    } do
+      synced_catalog_fixture()
+      deck = deck_fixture(scope)
+      {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
+
+      assert html =~ "Command zone choices"
+      assert html =~ "No commander selected"
+      assert has_element?(show_live, "#commander-validation-errors")
+
+      assert {:ok, %{entries: [lightning_bolt | _]}} =
+               Catalog.search_mtg_oracle_cards(%{"q" => "lightning bolt"})
+
+      render_change(show_live, "search_cards", %{
+        "search" => %{"q" => "lightning bolt", "section" => "mainboard", "quantity" => "1"}
+      })
+
+      commander_html =
+        show_live
+        |> element("#search-result-#{lightning_bolt.id} button", "Set as commander")
+        |> render_click()
+
+      assert commander_html =~ "Commander saved."
+      assert commander_html =~ "Lightning Bolt"
+      assert commander_html =~ "is not currently recognized as commander-eligible"
+      assert has_element?(show_live, "[id^='deck-commander-']")
+
+      assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(scope, deck.id)
+      assert [commander] = loaded_deck.commanders
+      assert commander.oracle_card_id == lightning_bolt.id
+      assert loaded_deck.entries == []
+
+      remove_html =
+        show_live
+        |> element("#deck-commander-#{commander.id} button", "Remove")
+        |> render_click()
+
+      assert remove_html =~ "Commander removed."
+      assert remove_html =~ "No commander selected"
+    end
+
+    test "renders playtest deck lab heuristics alongside the existing analytics surface", %{
       conn: conn,
       scope: scope
     } do
@@ -410,19 +458,21 @@ defmodule GrimoireWeb.DeckLiveTest do
 
       assert has_element?(show_live, "#deck-analytics-overview")
       assert has_element?(show_live, "#deck-lab")
+      assert has_element?(show_live, "#rules-engine-readiness")
       assert has_element?(show_live, "#deck-lab-overview")
       assert has_element?(show_live, "#deck-lab-opening-hand")
       assert has_element?(show_live, "#deck-lab-land-drops")
       assert has_element?(show_live, "#deck-lab-mana-value-access")
       assert has_element?(show_live, "#deck-lab-warning-excluded_sections")
 
-      assert html =~ "Research-only deck lab"
+      assert html =~ "Playtest deck lab"
+      assert html =~ "Rules engine target not selected"
       assert html =~ "60 / 60"
       assert html =~ "24 lands • 36 nonlands"
       assert html =~ "Mainboard matches the expected 60-card library for this format."
 
       assert html =~
-               "Excluded 5 copies from Sideboard, Maybeboard because deck simulation stays mainboard only."
+               "Excluded 5 copies from Sideboard, Maybeboard because deck playtesting stays mainboard only."
 
       assert html =~ "3 lands"
       assert html =~ "30.9%"
@@ -537,7 +587,7 @@ defmodule GrimoireWeb.DeckLiveTest do
       assert html =~ "By turn four 100.0%"
     end
 
-    test "renders a sideboard-only commander deck as explicit research-only empty state", %{
+    test "renders a sideboard-only commander deck as explicit playtest empty state", %{
       conn: conn,
       scope: scope
     } do
@@ -583,8 +633,10 @@ defmodule GrimoireWeb.DeckLiveTest do
 
       assert has_element?(show_live, "#deck-analytics-overview")
       assert has_element?(show_live, "#deck-lab")
+      assert has_element?(show_live, "#rules-engine-readiness")
       assert has_element?(show_live, "#deck-lab-warning-excluded_sections")
       assert has_element?(show_live, "#deck-lab-warning-commander_rules_not_modeled")
+      assert has_element?(show_live, "#rules-engine-readiness-catalog_readiness_unverified-1")
       assert has_element?(show_live, "#deck-lab-warning-undersized_library")
       assert has_element?(show_live, "#deck-lab-warning-empty_library")
       assert has_element?(show_live, "#deck-lab-empty")
@@ -592,15 +644,93 @@ defmodule GrimoireWeb.DeckLiveTest do
       assert html =~ "0 / 100"
 
       assert html =~
-               "Excluded 12 copies from Sideboard, Maybeboard because deck simulation stays mainboard only."
+               "Excluded 12 copies from Sideboard, Maybeboard because deck playtesting stays mainboard only."
 
       assert html =~
-               "Commander rules, command zones, and commander-specific mulligans are not modeled in this simulation."
+               "Commander rules-engine runs require construction validation, catalog readiness, banlist provenance, and explicit card capabilities before this deck can be simulated."
 
       assert html =~
                "Mainboard has 0 copies, leaving a 100-card gap against the expected 100-card library."
 
-      assert html =~ "No mainboard copies are available to simulate"
+      assert html =~ "No mainboard copies are available to playtest"
+    end
+
+    test "renders unsupported rules-engine card blockers with unique readiness ids", %{
+      conn: conn,
+      scope: scope
+    } do
+      deck = deck_fixture(scope)
+      catalog_import = catalog_import_fixture(set_count: 1)
+
+      commander =
+        catalog_oracle_card_fixture(%{
+          catalog_import: catalog_import,
+          name: "Talrand, Sky Summoner",
+          payload: %{
+            "name" => "Talrand, Sky Summoner",
+            "type_line" => "Legendary Creature — Merfolk Wizard",
+            "color_identity" => ["U"],
+            "legalities" => %{"commander" => "legal"},
+            "power" => "2",
+            "toughness" => "2"
+          }
+        })
+
+      island =
+        catalog_oracle_card_fixture(%{
+          catalog_import: catalog_import,
+          name: "Island",
+          payload: %{
+            "name" => "Island",
+            "type_line" => "Basic Land — Island",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      brainstorm =
+        catalog_oracle_card_fixture(%{
+          catalog_import: catalog_import,
+          name: "Brainstorm",
+          payload: %{
+            "name" => "Brainstorm",
+            "type_line" => "Instant",
+            "cmc" => 1,
+            "color_identity" => ["U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      ponder =
+        catalog_oracle_card_fixture(%{
+          catalog_import: catalog_import,
+          name: "Ponder",
+          payload: %{
+            "name" => "Ponder",
+            "type_line" => "Sorcery",
+            "cmc" => 1,
+            "color_identity" => ["U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      assert {:ok, _commander} = Decks.add_commander(scope, deck, %{oracle_card_id: commander.id})
+
+      deck_entry_fixture(scope, deck: deck, oracle_card: island, quantity: 97)
+      deck_entry_fixture(scope, deck: deck, oracle_card: brainstorm, quantity: 1)
+      deck_entry_fixture(scope, deck: deck, oracle_card: ponder, quantity: 1)
+
+      {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
+
+      assert has_element?(show_live, "#rules-engine-readiness")
+      assert has_element?(show_live, "#rules-engine-readiness-unsupported_card_capabilities-1")
+      assert has_element?(show_live, "#rules-engine-readiness-unsupported_card_capabilities-2")
+      assert has_element?(show_live, "#rules-engine-readiness-unsupported_card_capabilities-3")
+      assert html =~ "Commander scenario blocked"
+      assert html =~ "Passed"
+      assert html =~ "Ready"
+      assert html =~ "3 unsupported cards"
+      refute html =~ "Catalog insufficient"
     end
 
     test "renders ownership coverage, explicit price anchors, and legality analytics", %{

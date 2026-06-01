@@ -1,6 +1,6 @@
 defmodule GrimoireWeb.DeckLive.Index do
   @moduledoc """
-  Authenticated deck-shell index for per-user MTG deck metadata.
+  Authenticated deck index for per-user MTG deck building and playtesting.
   """
 
   use GrimoireWeb, :live_view
@@ -15,7 +15,7 @@ defmodule GrimoireWeb.DeckLive.Index do
         <.header>
           Decks
           <:subtitle>
-            Create and manage MTG deck shells before card-entry editing lands.
+            Build MTG decks, compare them against your collection, and open the deck lab for bounded playtesting.
           </:subtitle>
           <:actions>
             <.button navigate={~p"/decks/new"}>
@@ -35,7 +35,7 @@ defmodule GrimoireWeb.DeckLive.Index do
             </p>
             <h2 class="text-2xl font-semibold text-base-content">No decks yet</h2>
             <p class="text-sm leading-6 text-base-content/70">
-              Create your first deck shell now so future deck-entry and analytics work has a real place to land.
+              Create your first deck to start tracking entries, collection coverage, and playtest-readiness signals.
             </p>
             <div class="pt-2">
               <.button navigate={~p"/decks/new"}>Create your first deck</.button>
@@ -65,7 +65,7 @@ defmodule GrimoireWeb.DeckLive.Index do
 
                 <p class="text-sm leading-6 text-base-content/70">
                   {deck.notes ||
-                    "No notes yet. This shell is ready for mainboard, sideboard, and maybeboard entries."}
+                    "No notes yet. This deck is ready for mainboard, sideboard, maybeboard, and deck-lab work."}
                 </p>
               </div>
 

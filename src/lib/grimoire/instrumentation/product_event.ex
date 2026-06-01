@@ -13,10 +13,7 @@ defmodule Grimoire.Instrumentation.ProductEvent do
     :pack_set_selected,
     :collection_card_created,
     :repeat_maintenance_saved,
-    :value_surface_engaged,
-    :recognition_match,
-    :recognition_no_match,
-    :recognition_error
+    :value_surface_engaged
   ]
 
   @surfaces [:collection_index, :catalog_index, :catalog_show, :card_form, :card_show]

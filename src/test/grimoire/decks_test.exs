@@ -8,7 +8,8 @@ defmodule Grimoire.DecksTest do
 
   alias Decimal, as: D
   alias Grimoire.Decks
-  alias Grimoire.Decks.Entry
+  alias Grimoire.Decks.{Commander, CommanderValidationReport, Entry}
+  alias Grimoire.Mtg
   alias Grimoire.Repo
 
   describe "deck entries" do
@@ -193,6 +194,609 @@ defmodule Grimoire.DecksTest do
       assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(other_scope, other_deck.id)
       assert [%Entry{id: id, quantity: 2}] = loaded_deck.entries
       assert id == existing_entry.id
+    end
+  end
+
+  describe "deck commanders" do
+    test "add_commander/3 stores commander cards outside deck entries" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope)
+
+      commander =
+        catalog_oracle_card_fixture(%{
+          name: "Niv-Mizzet, Parun",
+          payload: %{
+            "name" => "Niv-Mizzet, Parun",
+            "type_line" => "Legendary Creature — Dragon Wizard",
+            "color_identity" => ["U", "R"]
+          }
+        })
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: commander,
+        section: "mainboard",
+        quantity: 1
+      )
+
+      assert {:ok, %Commander{} = deck_commander} =
+               Decks.add_commander(scope, deck, %{oracle_card_id: commander.id})
+
+      assert deck_commander.deck_id == deck.id
+      assert deck_commander.oracle_card_id == commander.id
+      assert deck_commander.position == 0
+      assert deck_commander.role == "commander"
+      assert is_binary(deck_commander.commander_designation_id)
+
+      assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(scope, deck.id)
+      assert loaded_deck.entries == []
+      assert [loaded_commander] = loaded_deck.commanders
+      assert loaded_commander.oracle_card.name == "Niv-Mizzet, Parun"
+
+      assert {:error, duplicate_entry_changeset} =
+               Decks.add_or_update_entry(scope, loaded_deck, %{
+                 oracle_card_id: commander.id,
+                 section: "mainboard",
+                 quantity: 1
+               })
+
+      assert "is already selected as a commander" in errors_on(duplicate_entry_changeset).oracle_card_id
+    end
+
+    test "commander helpers stay scoped to the owning user" do
+      scope = user_scope_fixture()
+      other_scope = user_scope_fixture()
+      other_deck = deck_fixture(other_scope, name: "Private Commander")
+      oracle_card = catalog_oracle_card_fixture(%{name: "Atraxa, Praetors' Voice"})
+
+      assert {:ok, commander} =
+               Decks.add_commander(other_scope, other_deck, %{oracle_card_id: oracle_card.id})
+
+      assert {:error, :not_found} =
+               Decks.add_commander(scope, other_deck, %{oracle_card_id: oracle_card.id})
+
+      assert {:error, :not_found} = Decks.remove_commander(scope, other_deck, commander.id)
+      assert {:ok, _removed} = Decks.remove_commander(other_scope, other_deck, commander.id)
+    end
+
+    test "validate_commander_deck/2 accepts a basic-land-heavy commander shell" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope)
+
+      commander =
+        catalog_oracle_card_fixture(%{
+          name: "Niv-Mizzet, Parun",
+          payload: %{
+            "name" => "Niv-Mizzet, Parun",
+            "type_line" => "Legendary Creature — Dragon Wizard",
+            "color_identity" => ["U", "R"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      island =
+        catalog_oracle_card_fixture(%{
+          name: "Island",
+          payload: %{
+            "name" => "Island",
+            "type_line" => "Basic Land — Island",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      mountain =
+        catalog_oracle_card_fixture(%{
+          name: "Mountain",
+          payload: %{
+            "name" => "Mountain",
+            "type_line" => "Basic Land — Mountain",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      assert {:ok, _commander} = Decks.add_commander(scope, deck, %{oracle_card_id: commander.id})
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: island,
+        section: "mainboard",
+        quantity: 50
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: mountain,
+        section: "mainboard",
+        quantity: 49
+      )
+
+      assert {:ok, %CommanderValidationReport{} = report} =
+               Decks.validate_commander_deck(scope, deck.id)
+
+      assert report.status == :valid
+      assert report.errors == []
+      assert report.facts.total_playable_quantity == 100
+      assert report.facts.commander_count == 1
+      assert report.facts.mainboard_quantity == 99
+      assert report.facts.combined_color_identity == ["U", "R"]
+      assert Enum.any?(report.warnings, &(&1.code == :banlist_snapshot_missing))
+    end
+
+    test "validate_commander_deck/2 uses authored capabilities for readiness warnings" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope)
+      catalog_import = catalog_import_fixture(set_count: 1)
+
+      commander =
+        catalog_oracle_card_fixture(%{
+          catalog_import: catalog_import,
+          name: "Kefnet the Mindful",
+          payload: %{
+            "name" => "Kefnet the Mindful",
+            "type_line" => "Legendary Creature — God",
+            "color_identity" => ["U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      island =
+        catalog_oracle_card_fixture(%{
+          catalog_import: catalog_import,
+          name: "Island",
+          payload: %{
+            "name" => "Island",
+            "type_line" => "Basic Land — Island",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      sol_ring =
+        catalog_oracle_card_fixture(%{
+          catalog_import: catalog_import,
+          name: "Sol Ring",
+          payload: %{
+            "name" => "Sol Ring",
+            "type_line" => "Artifact",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      counterspell =
+        catalog_oracle_card_fixture(%{
+          catalog_import: catalog_import,
+          name: "Counterspell",
+          payload: %{
+            "name" => "Counterspell",
+            "type_line" => "Instant",
+            "color_identity" => ["U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      assert {:ok, _commander} = Decks.add_commander(scope, deck, %{oracle_card_id: commander.id})
+      deck_entry_fixture(scope, deck: deck, oracle_card: island, quantity: 97)
+      deck_entry_fixture(scope, deck: deck, oracle_card: sol_ring, quantity: 1)
+      deck_entry_fixture(scope, deck: deck, oracle_card: counterspell, quantity: 1)
+
+      assert {:ok, report} = Decks.validate_commander_deck(scope, deck.id)
+
+      unsupported_warnings =
+        Enum.filter(report.warnings, &(&1.code == :unsupported_card_capabilities))
+
+      refute Enum.any?(unsupported_warnings, &(&1.oracle_card_id == sol_ring.id))
+      assert Enum.any?(unsupported_warnings, &(&1.oracle_card_id == counterspell.id))
+      assert Enum.any?(unsupported_warnings, &(&1.oracle_card_id == commander.id))
+      assert report.facts.capability_bundle_version == "initial-capabilities-v1"
+    end
+
+    test "validate_commander_deck/2 surfaces construction errors and banlist matches" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope)
+
+      commander =
+        catalog_oracle_card_fixture(%{
+          name: "Karn, Silver Golem",
+          payload: %{
+            "name" => "Karn, Silver Golem",
+            "type_line" => "Legendary Artifact Creature — Golem",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      island =
+        catalog_oracle_card_fixture(%{
+          name: "Island",
+          payload: %{
+            "name" => "Island",
+            "type_line" => "Basic Land — Island",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      flash =
+        catalog_oracle_card_fixture(%{
+          name: "Flash",
+          payload: %{
+            "name" => "Flash",
+            "type_line" => "Instant",
+            "color_identity" => ["U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      assert {:ok, _snapshot} =
+               Mtg.ingest_banlist_snapshot(
+                 [
+                   format: "commander",
+                   source_kind: "manual",
+                   source_uri: "fixture://commander-banlist",
+                   source_version: "synthetic"
+                 ],
+                 [%{source_name: "Flash", restriction_kind: "banned"}]
+               )
+
+      assert {:ok, _commander} = Decks.add_commander(scope, deck, %{oracle_card_id: commander.id})
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: island,
+        section: "mainboard",
+        quantity: 98
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: flash,
+        section: "mainboard",
+        quantity: 2
+      )
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: flash,
+        section: "sideboard",
+        quantity: 1
+      )
+
+      assert {:ok, %CommanderValidationReport{} = report} =
+               Decks.validate_commander_deck(scope, deck.id)
+
+      assert report.status == :invalid
+
+      assert [
+               :invalid_deck_size,
+               :sideboard_not_allowed,
+               :singleton_violation,
+               :color_identity_violation,
+               :basic_land_color_violation,
+               :banlist_violation
+             ] -- Enum.map(report.errors, & &1.code) == []
+    end
+
+    test "validate_commander_deck/2 rejects unsupported two-commander pairs" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope)
+
+      first_commander =
+        catalog_oracle_card_fixture(%{
+          name: "Adrix and Nev, Twincasters",
+          payload: %{
+            "name" => "Adrix and Nev, Twincasters",
+            "type_line" => "Legendary Creature — Merfolk Wizard",
+            "color_identity" => ["G", "U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      second_commander =
+        catalog_oracle_card_fixture(%{
+          name: "Esix, Fractal Bloom",
+          payload: %{
+            "name" => "Esix, Fractal Bloom",
+            "type_line" => "Legendary Creature — Fractal",
+            "color_identity" => ["G", "U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      island =
+        catalog_oracle_card_fixture(%{
+          name: "Island",
+          payload: %{
+            "name" => "Island",
+            "type_line" => "Basic Land — Island",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      forest =
+        catalog_oracle_card_fixture(%{
+          name: "Forest",
+          payload: %{
+            "name" => "Forest",
+            "type_line" => "Basic Land — Forest",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      assert {:ok, _commander} =
+               Decks.add_commander(scope, deck, %{oracle_card_id: first_commander.id})
+
+      assert {:ok, _commander} =
+               Decks.add_commander(scope, deck, %{oracle_card_id: second_commander.id})
+
+      deck_entry_fixture(scope, deck: deck, oracle_card: island, quantity: 49)
+      deck_entry_fixture(scope, deck: deck, oracle_card: forest, quantity: 49)
+
+      assert {:ok, report} = Decks.validate_commander_deck(scope, deck.id)
+      assert report.status == :invalid
+      assert :commander_pair_not_supported in Enum.map(report.errors, & &1.code)
+    end
+
+    test "validate_commander_deck/2 allows explicitly supported two-commander roles" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope)
+
+      first_commander =
+        catalog_oracle_card_fixture(%{
+          name: "Tymna the Weaver",
+          payload: %{
+            "name" => "Tymna the Weaver",
+            "type_line" => "Legendary Creature — Human Cleric",
+            "oracle_text" => "Partner (You can have two commanders if both have partner.)",
+            "color_identity" => ["W", "B"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      second_commander =
+        catalog_oracle_card_fixture(%{
+          name: "Thrasios, Triton Hero",
+          payload: %{
+            "name" => "Thrasios, Triton Hero",
+            "type_line" => "Legendary Creature — Merfolk Wizard",
+            "oracle_text" => "Partner (You can have two commanders if both have partner.)",
+            "color_identity" => ["G", "U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      plains =
+        catalog_oracle_card_fixture(%{
+          name: "Plains",
+          payload: %{
+            "name" => "Plains",
+            "type_line" => "Basic Land — Plains",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      island =
+        catalog_oracle_card_fixture(%{
+          name: "Island",
+          payload: %{
+            "name" => "Island",
+            "type_line" => "Basic Land — Island",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      assert {:ok, _commander} =
+               Decks.add_commander(scope, deck, %{
+                 oracle_card_id: first_commander.id,
+                 role: "partner"
+               })
+
+      assert {:ok, _commander} =
+               Decks.add_commander(scope, deck, %{
+                 oracle_card_id: second_commander.id,
+                 role: "partner"
+               })
+
+      deck_entry_fixture(scope, deck: deck, oracle_card: plains, quantity: 49)
+      deck_entry_fixture(scope, deck: deck, oracle_card: island, quantity: 49)
+
+      assert {:ok, report} = Decks.validate_commander_deck(scope, deck.id)
+      refute :commander_pair_not_supported in Enum.map(report.errors, & &1.code)
+    end
+
+    test "validate_commander_deck/2 rejects unsupported cards marked with partner roles" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope)
+
+      first_commander =
+        catalog_oracle_card_fixture(%{
+          name: "Adrix and Nev, Twincasters",
+          payload: %{
+            "name" => "Adrix and Nev, Twincasters",
+            "type_line" => "Legendary Creature — Merfolk Wizard",
+            "oracle_text" => "Ward 2",
+            "color_identity" => ["G", "U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      second_commander =
+        catalog_oracle_card_fixture(%{
+          name: "Esix, Fractal Bloom",
+          payload: %{
+            "name" => "Esix, Fractal Bloom",
+            "type_line" => "Legendary Creature — Fractal",
+            "oracle_text" => "Flying",
+            "color_identity" => ["G", "U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      island =
+        catalog_oracle_card_fixture(%{
+          name: "Island",
+          payload: %{
+            "name" => "Island",
+            "type_line" => "Basic Land — Island",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      forest =
+        catalog_oracle_card_fixture(%{
+          name: "Forest",
+          payload: %{
+            "name" => "Forest",
+            "type_line" => "Basic Land — Forest",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      assert {:ok, _commander} =
+               Decks.add_commander(scope, deck, %{
+                 oracle_card_id: first_commander.id,
+                 role: "partner"
+               })
+
+      assert {:ok, _commander} =
+               Decks.add_commander(scope, deck, %{
+                 oracle_card_id: second_commander.id,
+                 role: "partner"
+               })
+
+      deck_entry_fixture(scope, deck: deck, oracle_card: island, quantity: 49)
+      deck_entry_fixture(scope, deck: deck, oracle_card: forest, quantity: 49)
+
+      assert {:ok, report} = Decks.validate_commander_deck(scope, deck.id)
+      assert :commander_pair_not_supported in Enum.map(report.errors, & &1.code)
+    end
+
+    test "validate_commander_deck/2 rejects named partner mechanics until pair compatibility is modeled" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope)
+
+      first_commander =
+        catalog_oracle_card_fixture(%{
+          name: "Proud Mentor",
+          payload: %{
+            "name" => "Proud Mentor",
+            "type_line" => "Legendary Creature — Human",
+            "oracle_text" => "Partner with Specific Student",
+            "color_identity" => ["W"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      second_commander =
+        catalog_oracle_card_fixture(%{
+          name: "Wrong Student",
+          payload: %{
+            "name" => "Wrong Student",
+            "type_line" => "Legendary Creature — Human",
+            "oracle_text" => "Partner with Other Mentor",
+            "color_identity" => ["W"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      plains =
+        catalog_oracle_card_fixture(%{
+          name: "Plains",
+          payload: %{
+            "name" => "Plains",
+            "type_line" => "Basic Land — Plains",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      assert {:ok, _commander} =
+               Decks.add_commander(scope, deck, %{
+                 oracle_card_id: first_commander.id,
+                 role: "partner"
+               })
+
+      assert {:ok, _commander} =
+               Decks.add_commander(scope, deck, %{
+                 oracle_card_id: second_commander.id,
+                 role: "partner"
+               })
+
+      deck_entry_fixture(scope, deck: deck, oracle_card: plains, quantity: 98)
+
+      assert {:ok, report} = Decks.validate_commander_deck(scope, deck.id)
+      assert :commander_pair_not_supported in Enum.map(report.errors, & &1.code)
+    end
+
+    test "validate_commander_deck/2 does not treat companion-only banlist entries as normal bans" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope)
+
+      commander =
+        catalog_oracle_card_fixture(%{
+          name: "Kinnan, Bonder Prodigy",
+          payload: %{
+            "name" => "Kinnan, Bonder Prodigy",
+            "type_line" => "Legendary Creature — Human Druid",
+            "color_identity" => ["G", "U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      lutri =
+        catalog_oracle_card_fixture(%{
+          name: "Lutri, the Spellchaser",
+          payload: %{
+            "name" => "Lutri, the Spellchaser",
+            "type_line" => "Legendary Creature — Elemental Otter",
+            "color_identity" => ["U", "R"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      forest =
+        catalog_oracle_card_fixture(%{
+          name: "Forest",
+          payload: %{
+            "name" => "Forest",
+            "type_line" => "Basic Land — Forest",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      assert {:ok, _snapshot} =
+               Mtg.ingest_banlist_snapshot(
+                 [
+                   format: "commander",
+                   source_kind: "manual",
+                   source_uri: "fixture://companion-banlist",
+                   source_version: "synthetic-companion"
+                 ],
+                 [
+                   %{
+                     source_name: "Lutri, the Spellchaser",
+                     restriction_kind: "companion_only",
+                     condition_text: "Banned as companion."
+                   }
+                 ]
+               )
+
+      assert {:ok, _commander} = Decks.add_commander(scope, deck, %{oracle_card_id: commander.id})
+
+      deck_entry_fixture(scope, deck: deck, oracle_card: lutri, quantity: 1)
+      deck_entry_fixture(scope, deck: deck, oracle_card: forest, quantity: 98)
+
+      assert {:ok, report} = Decks.validate_commander_deck(scope, deck.id)
+      refute :banlist_violation in Enum.map(report.errors, & &1.code)
     end
   end
 

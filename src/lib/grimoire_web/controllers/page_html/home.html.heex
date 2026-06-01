@@ -14,10 +14,10 @@
           Grimoire
         </p>
         <h1 class="font-serif text-5xl font-semibold tracking-tight text-base-content sm:text-6xl">
-          Keep your card catalog calm.
+          Build from the cards you own.
         </h1>
         <p class="mx-auto max-w-2xl text-base leading-8 text-base-content/70 sm:text-lg">
-          A personal Magic collection manager with a local MTG catalog, LiveView-first UI, and first-party OIDC for the API.
+          A personal Magic collection manager with deck building, collection-aware playtest heuristics, a local MTG catalog, and first-party OIDC for the API.
         </p>
       </div>
 
@@ -25,12 +25,12 @@
         <.link
           navigate={
             if @current_scope && @current_scope.user,
-              do: ~p"/catalog/mtg/cards",
+              do: ~p"/decks",
               else: ~p"/users/log-in"
           }
           class="btn btn-primary btn-lg rounded-md"
         >
-          {if @current_scope && @current_scope.user, do: "Browse catalog", else: "Access account"}
+          {if @current_scope && @current_scope.user, do: "Open decks", else: "Access account"}
         </.link>
         <.link
           navigate={if @current_scope && @current_scope.user, do: ~p"/cards", else: ~p"/api/docs"}

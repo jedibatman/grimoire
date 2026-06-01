@@ -35,33 +35,6 @@ defmodule GrimoireWeb.ApiSpec do
             }
           }
         },
-        "/api/health/recognition" => %{
-          "get" => %{
-            "summary" => "Recognition runtime health check",
-            "responses" => %{
-              "200" => %{
-                "description" => "Recognition runtime is healthy",
-                "content" => %{
-                  "application/json" => %{
-                    "schema" => %{
-                      "$ref" => "#/components/schemas/RecognitionHealthResponse"
-                    }
-                  }
-                }
-              },
-              "503" => %{
-                "description" => "Recognition runtime is degraded or unavailable",
-                "content" => %{
-                  "application/json" => %{
-                    "schema" => %{
-                      "$ref" => "#/components/schemas/RecognitionHealthResponse"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
         "/api/v1/cards" => %{
           "get" => %{
             "summary" => "List collection cards",
@@ -399,23 +372,6 @@ defmodule GrimoireWeb.ApiSpec do
             "properties" => %{
               "status" => %{"type" => "string", "enum" => ["ok"]},
               "service" => %{"type" => "string"}
-            }
-          },
-          "RecognitionHealthResponse" => %{
-            "type" => "object",
-            "required" => ["status", "service"],
-            "properties" => %{
-              "status" => %{"type" => "string", "enum" => ["ok", "degraded"]},
-              "service" => %{"type" => "string", "enum" => ["grimoire-recognition"]},
-              "reason" => %{
-                "type" => "string",
-                "enum" => [
-                  "runtime_unavailable",
-                  "timeout",
-                  "runtime_failed",
-                  "invalid_response"
-                ]
-              }
             }
           },
           "Card" => card_schema(),

@@ -116,14 +116,15 @@ Premium analytics are currently operator-gated rather than self-serve:
 
 ## Deck lab
 
-Deck shells now include a signed-in, research-only deck lab on `/decks/:id`:
+Decks now include a signed-in playtest deck lab on `/decks/:id`:
 
 - the page stays in the authenticated browser pipeline and the existing `live_session :require_authenticated_user` because it is a signed-in LiveView surface, not a versioned API endpoint
-- the deck lab is not a rules engine and not a gameplay simulator; it is a bounded composition-research panel layered onto the existing deck detail page
+- the deck lab is not a rules engine; it is a bounded playtest panel for opening-hand, land-drop, and mana-value access heuristics layered onto the existing deck detail page
 - only the current mainboard is modeled; sideboard and maybeboard entries stay excluded on purpose
 - opening hands assume seven cards on the play with no mulligans
 - mana-value access is a draw proxy only, not castability, mana fixing, or rules-text execution
-- commander rules, command zones, and commander-specific mulligans are not modeled
+- a rules-engine readiness panel reports the current Commander target state from deck construction, catalog readiness, banlist provenance, and explicit card capability coverage
+- seed-only or partial-catalog environments show catalog-insufficient and unsupported-card states instead of claiming full Commander simulation
 - incomplete `type_line` or `cmc` payloads stay visible as warnings or empty states instead of fabricated certainty
 - the current surface adds no new API or telemetry contract; inspection stays in the LiveView UI and focused tests
 
@@ -197,7 +198,6 @@ The public API is versioned under `/api/v1`.
 Current endpoints:
 
 - `GET /api/health`
-- `GET /api/health/recognition`
 - `GET /api/openapi`
 - `GET /api/v1/catalog/mtg/cards`
 - `GET /api/v1/catalog/mtg/cards/:id`
@@ -281,7 +281,7 @@ Authenticated MTG browser routes now live under the signed-in LiveView session:
 
 The premium analytics dashboard at `/analytics` follows the same browser/auth boundary: it stays inside the authenticated browser pipeline plus the existing `live_session :require_authenticated_user` because it is a signed-in LiveView feature, not part of the versioned API surface.
 
-The assembled operator console now lives at `/admin` under a dedicated admin-only LiveView session. It is intentionally domain-grouped (Pricing, Card Data, Product Access, Recognition Retention, Usage). Pricing is live with daily freshness state, recent persisted pricing jobs, cross-domain refresh health, and safe retry/cancel controls for eligible jobs once catalog data exists. Card Data shows weekly snapshot freshness, recent catalog-refresh history, browser power tools for snapshot refresh, local snapshot import, and seed refresh, plus a bounded Smart signals subsection with decision badges, reason summaries, timestamps, honest degraded copy, and linked `/admin/jobs/:id` evidence when snapshot work was queued or reused. Product Access is live with user lookup, current tier/capability display, and browser-managed free-versus-premium plus internal admin updates. Recognition Retention is live with the default ephemeral policy badge, the explicit 24-hour exception form, and metadata-only retained-artifact rows that expose uploader, file metadata, outcome summaries, expiry, purge timestamps, and bounded purge status without previewing or downloading image bytes. Usage is live with bounded summaries and recent activity merged from persisted product events and analytics snapshots, plus honest degraded-state messaging when one telemetry seam fails closed.
+The assembled operator console now lives at `/admin` under a dedicated admin-only LiveView session. It is intentionally domain-grouped (Pricing, Card Data, Product Access, Usage). Pricing is live with daily freshness state, recent persisted pricing jobs, cross-domain refresh health, and safe retry/cancel controls for eligible jobs once catalog data exists. Card Data shows weekly snapshot freshness, recent catalog-refresh history, browser power tools for snapshot refresh, local snapshot import, and seed refresh, plus a bounded Smart signals subsection with decision badges, reason summaries, timestamps, honest degraded copy, and linked `/admin/jobs/:id` evidence when snapshot work was queued or reused. Product Access is live with user lookup, current tier/capability display, and browser-managed free-versus-premium plus internal admin updates. Usage is live with bounded summaries and recent activity merged from persisted product events and analytics snapshots, plus honest degraded-state messaging when one telemetry seam fails closed.
 
 Localization is currently formatting-focused rather than translation-focused:
 
@@ -331,48 +331,6 @@ shuts it down together with the app stack.
 
 If you already have something bound to Postgres on your host, override
 `POSTGRES_PORT` in `.env` before starting the stack.
-
-### Recognition runtime packaging and smoke checks
-
-The Docker stack keeps the packaged recognizer outside `/app` so the bind-mounted
-repository cannot shadow it:
-
-- `GRIMOIRE_RECOGNITION_COMMAND=/opt/grimoire/recognition/bin/recognizer`
-- `GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH=/opt/grimoire/recognition/assets/reference/manifest.json`
-- `GRIMOIRE_RECOGNITION_RETENTION_DIR=/recognition-retention`
-
-Recognition stays ephemeral by default. If an internal admin enables the bounded 24-hour exception from `/admin` -> Recognition Retention, only submitted uploads are copied into the app-owned retention root at `GRIMOIRE_RECOGNITION_RETENTION_DIR`; staged previews still stay local until explicit continue, and `/admin` exposes rows-only metadata inspectability rather than preview or download routes. In Docker and any future multi-node deployment, every app instance plus the purge worker must share that same retention root or retained-artifact inspection and purge will drift.
-
-Operationally, treat the health endpoints differently:
-
-- `GET /api/health` is the app-readiness probe for Phoenix itself.
-- `GET /api/health/recognition` is the additive operator probe for the packaged
-  recognizer and returns redacted `200`/`503` recognition state.
-
-Use this Docker smoke sequence when you need to prove the packaged runtime and
-its browser path locally:
-
-```bash
-docker compose up -d --build db app-init web oidc
-
-docker compose exec -T web sh -lc 'test -x "$GRIMOIRE_RECOGNITION_COMMAND" && test -f "$GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH"'
-
-docker compose exec -T web mix run -e 'IO.inspect(Grimoire.Recognition.health())'
-
-docker compose exec -T web mix recognition.eval --dataset smoke
-
-curl -fsS http://127.0.0.1:4000/api/health/recognition >/dev/null
-
-docker compose --profile e2e run --rm e2e sh -lc 'pnpm install --frozen-lockfile && pnpm exec playwright test e2e/recognition.spec.js'
-
-docker compose down --volumes --remove-orphans
-```
-
-The focused Playwright smoke signs in, stages
-`src/test/support/fixtures/recognition/smoke/clear-lightning-bolt.png`, runs the
-real packaged recognizer through the authenticated `/catalog/mtg/cards` flow,
-and proves recognition still stops at explicit Oracle-card confirmation instead
-of quick-saving a collection entry.
 
 ### Local OIDC interoperability sidecar
 
@@ -429,7 +387,7 @@ It does not create admin users. Bootstrap the first internal admin, or recover a
 mix users.promote_admin user@example.com
 ```
 
-Once an admin can sign in, `/admin` -> Product Access is the primary workflow for ongoing free-versus-premium and internal admin changes. Admin users can then open `/admin` to inspect cross-domain refresh health, review daily pricing freshness, queue pricing-only refresh once a catalog import exists, run broader card-data power tools for snapshot refresh, validated local snapshot import, or seed refresh, inspect bounded smart-signal evaluations that queue, reuse, skip, or fail closed against the existing snapshot path, safely retry or cancel eligible persisted refresh jobs, review the Recognition Retention badge/form plus metadata-only retained-artifact rows, review bounded usage summaries and recent activity from product events plus analytics snapshots, and manage product access from the browser. Recognition remains ephemeral by default; the only browser override is the explicit 24-hour retention exception in `/admin`, and that exception still exposes rows-only inspectability rather than public file serving. The browser drill-down at `/admin/jobs/:id` links each catalog refresh job back to its import audit counts, source timestamps, warnings, and failures, and queued or reused smart-signal rows in `/admin` link back to that same drill-down. The CLI and admin API remain compatibility surfaces for the same broader-catalog seam: `mix catalog.sync mtg` enqueues a persisted snapshot-refresh job, and OAuth clients with the `catalog:admin` scope can call `POST /api/v1/admin/catalog/mtg/import` to enqueue seed or snapshot refresh work through the versioned API. Pricing refresh does not yet have a parallel public API or mix task; the manual operator control lives in the admin UI. Billing-backed plan catalog, self-serve checkout, subscription synchronization, and broader smart-signal families remain explicit future work rather than hidden gaps in the current console.
+Once an admin can sign in, `/admin` -> Product Access is the primary workflow for ongoing free-versus-premium and internal admin changes. Admin users can then open `/admin` to inspect cross-domain refresh health, review daily pricing freshness, queue pricing-only refresh once a catalog import exists, run broader card-data power tools for snapshot refresh, validated local snapshot import, or seed refresh, inspect bounded smart-signal evaluations that queue, reuse, skip, or fail closed against the existing snapshot path, safely retry or cancel eligible persisted refresh jobs, review bounded usage summaries and recent activity from product events plus analytics snapshots, and manage product access from the browser. The browser drill-down at `/admin/jobs/:id` links each catalog refresh job back to its import audit counts, source timestamps, warnings, and failures, and queued or reused smart-signal rows in `/admin` link back to that same drill-down. The CLI and admin API remain compatibility surfaces for the same broader-catalog seam: `mix catalog.sync mtg` enqueues a persisted snapshot-refresh job, and OAuth clients with the `catalog:admin` scope can call `POST /api/v1/admin/catalog/mtg/import` to enqueue seed or snapshot refresh work through the versioned API. Pricing refresh does not yet have a parallel public API or mix task; the manual operator control lives in the admin UI. Billing-backed plan catalog, self-serve checkout, subscription synchronization, and broader smart-signal families remain explicit future work rather than hidden gaps in the current console.
 
 Premium analytics currently map to the premium product tier. Manage that from `/admin` -> Product Access during normal operations. Use the CLI command only as a compatibility and recovery surface when the browser workflow is unavailable:
 
@@ -465,15 +423,7 @@ pnpm test:e2e
 
 That command starts the app dependencies through Docker Compose and runs the
 browser checks from the Playwright container against `http://web:4000` on the
-compose network. The full suite now includes `e2e/recognition.spec.js`, which is
-the focused proof that the packaged recognizer can stage a real upload and still
-land on the explicit Oracle-card confirmation step.
-
-To run only that browser proof against the Docker stack, use:
-
-```bash
-docker compose --profile e2e run --rm e2e sh -lc 'pnpm install --frozen-lockfile && pnpm exec playwright test e2e/recognition.spec.js'
-```
+compose network.
 
 ## CI
 
@@ -484,7 +434,7 @@ GitHub Actions verifies:
 - Credo
 - docs generation
 - migrations and tests against Postgres
-- Playwright integration coverage, including the recognition upload confirmation smoke
+- Playwright integration coverage
 - Docker image build
 - a local OIDC interoperability smoke check
 
@@ -521,7 +471,7 @@ Not part of the current foundation pass:
 
 - pricing and market intelligence beyond the current daily pricing-refresh substrate and freshness surfaces
 - billing-backed plan catalog, self-serve checkout, and subscription-provider synchronization that would replace today's operator-managed free/premium updates
-- full deckbuilding rules engine
+- full deckbuilding rules-engine coverage beyond the current library-first Commander foundation
 - marketplace integrations
 - organizations and team-level authorization
 - dynamic client registration

@@ -37,11 +37,6 @@ config :swoosh, :api_client, false
 # Print only warnings and errors during test
 config :logger, level: :warning
 
-config :grimoire, Grimoire.Recognition,
-  adapter: Grimoire.Recognition.Runtime.Stub,
-  command: nil,
-  timeout_ms: 50
-
 # Initialize plugs at runtime for faster test compilation
 config :phoenix, :plug_init_mode, :runtime
 

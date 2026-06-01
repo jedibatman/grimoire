@@ -23,10 +23,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
     {"Damaged", :damaged}
   ]
 
-  @condition_assist_upload :condition_assist
-  @condition_assist_accept ~w(.jpg .jpeg .png .gif .webp)
-  @condition_assist_max_file_size 2_000_000
-
   @impl true
   def render(assigns) do
     detail_record =
@@ -483,7 +479,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
             acquisition_context={
               Instrumentation.normalize_acquisition_context(@query_state.acquisition_context)
             }
-            upload={@uploads.condition_assist}
             show_save_and_add_another?={
               show_save_and_add_another?(@query_state, @add_print_catalog_print)
             }
@@ -653,12 +648,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> allow_upload(@condition_assist_upload,
-       accept: @condition_assist_accept,
-       auto_upload: true,
-       max_entries: 1,
-       max_file_size: @condition_assist_max_file_size
-     )
      |> assign(:page_title, "MTG Catalog")
      |> assign(:detail_mode, :oracle)
      |> assign(:oracle_card, nil)
@@ -714,7 +703,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
   def handle_event("close_add_print_modal", _params, socket) do
     {:noreply,
      socket
-     |> discard_condition_assist()
      |> push_patch(to: close_add_print_path(socket))}
   end
 
@@ -731,16 +719,10 @@ defmodule GrimoireWeb.CatalogLive.Show do
   end
 
   @impl true
-  def handle_event("remove-condition-assist", %{"ref" => ref}, socket) do
-    {:noreply, cancel_upload(socket, @condition_assist_upload, ref)}
-  end
-
-  @impl true
   def handle_event("save_add_print", %{"card" => card_params} = params, socket) do
     case Collection.create_card(socket.assigns.current_scope, card_params) do
       {:ok, card} ->
         save_mode = submitted_save_mode(socket, params)
-        condition_assist_used? = condition_assist_used?(socket)
 
         _ =
           Instrumentation.track_collection_card_created(
@@ -754,13 +736,11 @@ defmodule GrimoireWeb.CatalogLive.Show do
             card_id: card.id,
             catalog_print_id: card.catalog_print_id,
             quantity: card.quantity,
-            save_mode: save_mode,
-            condition_assist_used: condition_assist_used?
+            save_mode: save_mode
           )
 
         next_socket =
           socket
-          |> discard_condition_assist()
           |> put_flash(:info, "Card created successfully")
 
         {:noreply, post_save_add_print(next_socket, save_mode)}
@@ -871,26 +851,6 @@ defmodule GrimoireWeb.CatalogLive.Show do
       "condition" => "near_mint",
       "notes" => nil
     }
-  end
-
-  defp discard_condition_assist(socket) do
-    {_completed_entries, in_progress_entries} = uploaded_entries(socket, @condition_assist_upload)
-
-    socket =
-      Enum.reduce(in_progress_entries, socket, fn entry, acc ->
-        cancel_upload(acc, @condition_assist_upload, entry.ref)
-      end)
-
-    consume_uploaded_entries(socket, @condition_assist_upload, fn _meta, _entry ->
-      {:ok, :discarded}
-    end)
-
-    socket
-  end
-
-  defp condition_assist_used?(socket) do
-    {completed_entries, in_progress_entries} = uploaded_entries(socket, @condition_assist_upload)
-    completed_entries != [] or in_progress_entries != []
   end
 
   defp submitted_save_mode(socket, params) do

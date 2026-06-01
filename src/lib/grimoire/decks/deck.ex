@@ -1,13 +1,13 @@
 defmodule Grimoire.Decks.Deck do
   @moduledoc """
-  A persisted MTG deck shell owned by a single authenticated user.
+  A persisted MTG deck owned by a single authenticated user.
   """
 
   use Ecto.Schema
   import Ecto.Changeset
 
   alias Grimoire.Accounts.{Scope, User}
-  alias Grimoire.Decks.Entry
+  alias Grimoire.Decks.{Commander, Entry}
 
   @formats [
     :commander,
@@ -34,6 +34,7 @@ defmodule Grimoire.Decks.Deck do
 
     belongs_to :user, User
     has_many :entries, Entry
+    has_many :commanders, Commander
 
     timestamps(type: :utc_datetime)
   end

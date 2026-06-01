@@ -6,7 +6,7 @@ defmodule GrimoireWeb.PageControllerTest do
 
     html = html_response(conn, 200)
 
-    assert html =~ "Keep your card catalog calm."
-    assert html =~ "A personal Magic collection manager"
+    assert html =~ "Build from the cards you own."
+    assert html =~ "deck building, collection-aware playtest heuristics"
   end
 end

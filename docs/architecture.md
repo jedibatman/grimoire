@@ -88,7 +88,7 @@ Grimoire acts in two identity roles:
 - `cards` stores one owned physical copy per row, including finish and condition, and may reference `catalog_prints` through `catalog_print_id`.
 - `collection_value_snapshots` stores one persisted per-user daily collection value header row.
 - `collection_value_snapshot_positions` stores the bounded per-position history used for movers, losers, and concentration queries.
-- `decks` stores user-owned deck shells, format selection, and notes for signed-in deck research.
+- `decks` stores user-owned deck metadata, format selection, and notes for signed-in deck building and playtesting.
 - `deck_entries` stores scoped Oracle-card composition rows by section (`mainboard`, `sideboard`, `maybeboard`) and quantity.
 - OIDC provider tables store client registration, scopes, and tokens in Postgres.
 
@@ -201,25 +201,25 @@ Premium analytics build on top of those grouped collection summaries rather than
 
 The first in-app operator surface is now an assembled admin-only LiveView console at `/admin`.
 
-- the console is intentionally domain-grouped into Pricing, Card Data, Product Access, Recognition Retention, and Usage
+- the console is intentionally domain-grouped into Pricing, Card Data, Product Access, and Usage
 - pricing and card-data views both roll up into one bounded cross-domain refresh-health summary so operators can see latest success, open failures, and live queue state without inferring truth from separate tables
 - Card Data also renders a bounded Smart signals subsection sourced from persisted `catalog_refresh_signal_evaluations`; it never evaluates signals on page load, it degrades locally on loader failure or timeout, and queued/reused rows link back to `/admin/jobs/:id`
 - recent persisted refresh jobs expose safe retry/cancel controls only for eligible states, and `/admin/jobs/:id` is the drill-down truth surface for linked audit rows, counts, warnings, and failure detail
 - Product Access updates `users.product_tier` and `users.is_admin` from the browser while the older mix tasks remain recovery-only compatibility seams
-- Recognition Retention keeps the default ephemeral posture explicit, lets admins enable only the bounded `retain_for_24_hours` exception, and exposes recent retained uploads as metadata-only rows with uploader, file metadata, bounded outcome summaries, expiry, purge timestamps, and bounded purge status rather than preview/download routes
 - Usage reuses persisted product events and analytics snapshot rows for bounded summaries plus recent activity, and it degrades honestly when one telemetry seam fails closed instead of inventing a second admin-only event stream
 - explicit post-M002 follow-up remains: billing-backed plan sync and self-serve checkout, a public pricing-refresh API or mix task, and broader smart-signal families are still deferred future work
 
-## Deck Research Shape
+## Deck Building And Playtest Shape
 
-Deck shells now have a browser-only, research-only deck lab layered onto the existing signed-in deck detail LiveView.
+Decks now have a browser-only deck lab layered onto the existing signed-in deck detail LiveView so collection management can support deck building and early playtesting decisions.
 
 - `/decks/:id` stays inside the authenticated browser pipeline and the existing `live_session :require_authenticated_user`; there is no matching `/api/v1` deck-lab endpoint
-- the deck lab renders a deterministic composition read model from the current deck shell and does not persist results or promise a telemetry stream
-- only `mainboard` entries participate in the modeled library; `sideboard` and `maybeboard` stay visible but explicitly excluded from simulation
+- the deck lab renders deterministic composition and draw-proxy read models from the current deck list and does not persist results or promise a telemetry stream
+- only `mainboard` entries participate in the modeled library; `sideboard` and `maybeboard` stay visible but explicitly excluded from playtest calculations
 - opening hands assume seven cards on the play with no mulligans
 - mana-value access is a draw proxy only, not castability, mana production, or full rules execution
-- commander rules, command zones, and commander-specific mulligans are not modeled
+- `/decks/:id` also renders a rules-engine readiness panel for the first Commander runtime target; it reports construction, catalog, banlist, and explicit capability blockers without adding a public simulation API
+- seed-only and partial-catalog states remain blocked or catalog-insufficient in the browser instead of implying full Commander simulation support
 - incomplete `type_line` or `cmc` catalog payloads surface warnings or empty states instead of fabricated certainty
 
 ## Catalog Source Strategy
@@ -254,7 +254,6 @@ Authorization is intentionally small in the foundation phase:
 - the browser operator console lives at `/admin` behind an authenticated admin-only LiveView session; signed-in non-admin users are redirected back to the normal app with a flash
 - on-demand pricing refresh is an admin-only browser control in `/admin`, broader catalog refresh has matching admin-only browser controls there for snapshot refresh, validated local snapshot import, and seed refresh, bounded smart-signal evidence is inspectable in that same Card Data surface, and eligible persisted refresh jobs can be safely retried or cancelled from `/admin` and `/admin/jobs/:id`
 - `/admin` Product Access is the primary operator surface for current free-versus-premium and internal admin changes; mix tasks remain recovery surfaces
-- `/admin` Recognition Retention is the primary operator surface for the default ephemeral policy versus the explicit `retain_for_24_hours` exception; it exposes rows-only metadata inspectability and does not widen the browser or API surface with preview/download endpoints
 - `/admin` Usage reuses persisted product events and analytics snapshot rows for bounded summaries and recent activity instead of inventing a second operator-only telemetry stream
 - premium browser analytics require both session auth and the derived `:analytics` product capability
 - card ownership is per-user
@@ -285,16 +284,6 @@ Current envelope conventions:
 - An optional `oidc` profile starts a local external OIDC provider for interoperability testing.
 - Phoenix source, config, tests, assets, and `priv` contents live under `src/` to keep the repository root focused on repo-level tooling and documentation.
 
-## Recognition Runtime Topology
-
-- The Docker image packages the local recognizer under `/opt/grimoire/recognition` instead of under `/app`, so the bind-mounted source tree cannot hide the shipped Linux binary or reference corpus.
-- `GRIMOIRE_RECOGNITION_COMMAND` defaults to `/opt/grimoire/recognition/bin/recognizer` and `GRIMOIRE_RECOGNITION_REFERENCE_MANIFEST_PATH` defaults to `/opt/grimoire/recognition/assets/reference/manifest.json` in the Compose-managed app services.
-- `GRIMOIRE_RECOGNITION_RETENTION_DIR` points at the app-owned retention root used only when an admin explicitly enables the bounded `retain_for_24_hours` exception from `/admin`; ephemeral mode remains the default and keeps new submissions from creating retained image rows or files.
-- The retention root must be shared by every app instance that can write retained uploads or run the purge worker; otherwise `/admin` inspection and asynchronous purge drift across nodes.
-- `GET /api/health` stays the lightweight Phoenix readiness probe, while `GET /api/health/recognition` is the additive operator surface for the packaged recognizer and returns redacted `200`/`503` state.
-- The authenticated browser recognition flow stays trust-preserving: staging a photo on `/catalog/mtg/cards` may redirect to `/catalog/mtg/cards/:id`, but it never auto-creates a collection row or skips the explicit `Add this print` confirmation step. If retention is enabled, only submitted uploads are copied into the retention root, and `/admin` still exposes metadata-only rows rather than public file serving.
-- `e2e/recognition.spec.js` is the narrow Docker-backed browser proof for that boundary, and the Docker integration job runs it alongside the packaged-runtime path, health, and `mix recognition.eval --dataset smoke` checks.
-
 ## Seeded Defaults
 
 The seed script establishes the first OAuth foundation:
@@ -309,7 +298,6 @@ The seed script establishes the first OAuth foundation:
 - Tests
 - Docs generation
 - Docker image build verification
-- Recognition-runtime packaging, health, smoke-dataset, and browser-proof verification inside Docker
 - OIDC interoperability smoke check
 
 ## Deferred Work

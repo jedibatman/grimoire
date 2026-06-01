@@ -1,36 +1,5 @@
 defmodule GrimoireWeb.AdminLiveTest.FailingInstrumentation do
   def operator_usage_summary(_opts \\ []), do: {:error, :forced_failure}
-
-  def operator_recognition_summary(opts \\ []),
-    do: Grimoire.Instrumentation.operator_recognition_summary(opts)
-end
-
-defmodule GrimoireWeb.AdminLiveTest.FailingRecognitionInstrumentation do
-  def operator_usage_summary(opts \\ []),
-    do: Grimoire.Instrumentation.operator_usage_summary(opts)
-
-  def operator_recognition_summary(_opts \\ []), do: {:error, :forced_failure}
-end
-
-defmodule GrimoireWeb.AdminLiveTest.FailingRetentionLoader do
-  alias Grimoire.Recognition.Retention
-
-  def fetch_admin_summary(_opts \\ []), do: {:error, :forced_failure}
-  def update_policy(attrs), do: Retention.update_policy(attrs)
-end
-
-defmodule GrimoireWeb.AdminLiveTest.RejectingRetentionUpdate do
-  alias Ecto.Changeset
-  alias Grimoire.Recognition.Retention
-
-  def fetch_admin_summary(opts \\ []), do: Retention.fetch_admin_summary(opts)
-
-  def update_policy(attrs) do
-    {:error,
-     attrs
-     |> Retention.change_policy()
-     |> Changeset.add_error(:mode, "could not be updated right now")}
-  end
 end
 
 defmodule GrimoireWeb.AdminLiveTest do
@@ -50,39 +19,17 @@ defmodule GrimoireWeb.AdminLiveTest do
   alias Grimoire.Instrumentation
   alias Grimoire.Operations
   alias Grimoire.Operations.Workers.{CatalogRefreshWorker, PricingRefreshWorker}
-  alias Grimoire.Recognition.{Error, Result, RetainedArtifact, Retention, RetentionPolicy}
   alias Grimoire.Repo
   alias Oban.Job
 
   setup do
-    retention_root = temp_retention_root()
-    previous_retention_config = Application.get_env(:grimoire, Retention, [])
     previous_admin_live_config = Application.get_env(:grimoire, GrimoireWeb.AdminLive.Index, [])
 
-    Application.put_env(
-      :grimoire,
-      Retention,
-      previous_retention_config
-      |> Keyword.put(:retention_root, retention_root)
-      |> Keyword.put(:retention_window_seconds, 24 * 60 * 60)
-    )
-
-    Application.put_env(
-      :grimoire,
-      GrimoireWeb.AdminLive.Index,
-      Keyword.put(previous_admin_live_config, :retention_module, Retention)
-    )
-
-    Repo.delete_all(RetainedArtifact)
-    Repo.delete_all(RetentionPolicy)
-
     on_exit(fn ->
-      Application.put_env(:grimoire, Retention, previous_retention_config)
       Application.put_env(:grimoire, GrimoireWeb.AdminLive.Index, previous_admin_live_config)
-      File.rm_rf(retention_root)
     end)
 
-    %{retention_root: retention_root}
+    :ok
   end
 
   test "admin users see the Admin navigation entry and can open the operator console", %{
@@ -127,20 +74,6 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~
              "Load a user to inspect their current tier, capabilities, and internal admin state."
 
-    assert has_element?(
-             admin_live,
-             "#admin-section-recognition-retention",
-             "Ephemeral default with a bounded 24-hour exception"
-           )
-
-    assert admin_html =~ "Ephemeral default"
-
-    assert admin_html =~
-             "No persisted retention override exists yet. Recognition stays ephemeral by default, so new submissions leave no retained image bytes or metadata rows behind."
-
-    assert admin_html =~
-             "Ephemeral default is active. No retained recognition artifacts are currently inspectable because new submissions are not being kept."
-
     assert admin_html =~ "Operator visibility"
     assert has_element?(admin_live, "#admin-usage-card-product-events", "Collection interactions")
 
@@ -150,8 +83,6 @@ defmodule GrimoireWeb.AdminLiveTest do
              "Daily value rows"
            )
 
-    assert has_element?(admin_live, "#admin-usage-card-recognition", "Attempt visibility")
-    assert admin_html =~ "No recognition attempts were recorded in the last 7 days."
     assert admin_html =~ "No daily analytics snapshot rows were refreshed in the last 7 days."
     assert admin_html =~ "No persisted catalog refresh jobs have been recorded yet."
     assert admin_html =~ "Complete a catalog refresh before queuing pricing-only work."
@@ -294,169 +225,6 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert last_admin_html =~ "Product access could not be updated."
     assert last_admin_html =~ "must leave at least one internal admin in the system"
     assert Accounts.get_user!(admin_user.id).is_admin
-  end
-
-  test "admins can enable the 24-hour retention exception from /admin", %{conn: conn} do
-    admin_user = user_fixture(%{is_admin: true})
-    conn = log_in_user(conn, admin_user)
-
-    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
-
-    update_html =
-      admin_live
-      |> form("#recognition-retention-policy-form",
-        recognition_retention_policy: %{mode: "retain_for_24_hours"}
-      )
-      |> render_submit()
-
-    assert update_html =~ "Recognition retention now keeps submitted uploads for up to 24 hours."
-    assert update_html =~ "24-hour exception active"
-
-    assert update_html =~
-             "The persisted 24-hour exception is active. Submitted uploads are copied before recognition runs, listed below as metadata-only rows, and purged asynchronously after expiry."
-
-    assert update_html =~
-             "The 24-hour exception is active, but no recognition uploads have been retained yet. Submitted attempts will appear here as metadata-only rows when they occur."
-
-    assert Repo.aggregate(RetentionPolicy, :count, :id) == 1
-    assert Retention.effective_policy().mode == "retain_for_24_hours"
-  end
-
-  test "unknown recognition retention modes are rejected inline and keep the current policy visible",
-       %{
-         conn: conn
-       } do
-    admin_user = user_fixture(%{is_admin: true})
-    conn = log_in_user(conn, admin_user)
-
-    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
-
-    invalid_html =
-      render_submit(admin_live, "update_recognition_retention_policy", %{
-        "recognition_retention_policy" => %{"mode" => "forever"}
-      })
-
-    assert invalid_html =~ "Recognition retention policy could not be updated."
-    assert invalid_html =~ "is invalid"
-    assert invalid_html =~ "Ephemeral default"
-    assert Repo.aggregate(RetentionPolicy, :count, :id) == 0
-    assert Retention.effective_policy().mode == "ephemeral_only"
-  end
-
-  test "retained artifacts stay metadata-only and show retained, expired, and purged statuses", %{
-    conn: conn
-  } do
-    admin_user = user_fixture(%{is_admin: true})
-    uploader = user_fixture()
-    conn = log_in_user(conn, admin_user)
-
-    active_artifact =
-      retained_artifact_fixture!(uploader,
-        filename: "capture-active.jpg",
-        content_type: "image/jpeg"
-      )
-
-    assert {:ok, _updated_active_artifact} =
-             Retention.record_artifact_outcome(active_artifact, {
-               :no_match,
-               %Result{
-                 status: :no_match,
-                 oracle_card_id: Ecto.UUID.generate(),
-                 name: "Lightning Bolt",
-                 confidence: 0.62,
-                 failure_reason: "ambiguous_match",
-                 message: "Recognition found multiple close matches.",
-                 raw: %{}
-               }
-             })
-
-    expired_retained_at = DateTime.add(DateTime.utc_now(:second), -120, :second)
-    expired_expires_at = DateTime.add(expired_retained_at, 60, :second)
-
-    expired_artifact =
-      retained_artifact_fixture!(uploader,
-        filename: "capture-expired.png",
-        content_type: "image/png"
-      )
-      |> Ecto.Changeset.change(retained_at: expired_retained_at, expires_at: expired_expires_at)
-      |> Repo.update!()
-
-    purged_artifact =
-      retained_artifact_fixture!(uploader,
-        filename: "capture-purged.webp",
-        content_type: "image/webp"
-      )
-
-    assert {:ok, retained_path} = Retention.artifact_path(purged_artifact)
-    File.rm!(retained_path)
-    assert {:ok, purged_artifact} = Retention.purge_artifact(purged_artifact)
-
-    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
-
-    assert has_element?(admin_live, "#admin-retained-artifact-#{active_artifact.id}")
-    assert has_element?(admin_live, "#admin-retained-artifact-#{expired_artifact.id}")
-    assert has_element?(admin_live, "#admin-retained-artifact-#{purged_artifact.id}")
-    assert admin_html =~ uploader.email
-    assert admin_html =~ "capture-active.jpg"
-    assert admin_html =~ "capture-expired.png"
-    assert admin_html =~ "capture-purged.webp"
-    assert admin_html =~ "image/jpeg"
-    assert admin_html =~ "image/png"
-    assert admin_html =~ "image/webp"
-    assert admin_html =~ "ambiguous_match"
-    assert admin_html =~ "Retained"
-    assert admin_html =~ "Expired"
-    assert admin_html =~ "Purged"
-    assert admin_html =~ "Not recorded yet."
-    assert admin_html =~ "Purged without a recorded failure."
-    refute admin_html =~ active_artifact.storage_key
-    refute admin_html =~ expired_artifact.storage_key
-    refute admin_html =~ purged_artifact.storage_key
-    refute admin_html =~ retained_path
-  end
-
-  test "retention save rejection keeps the current policy visible and shows errors", %{conn: conn} do
-    admin_user = user_fixture(%{is_admin: true})
-    conn = log_in_user(conn, admin_user)
-
-    assert {:ok, _policy} = Retention.update_policy(%{mode: "retain_for_24_hours"})
-    put_admin_live_retention(GrimoireWeb.AdminLiveTest.RejectingRetentionUpdate)
-
-    {:ok, admin_live, _admin_html} = live(conn, ~p"/admin")
-
-    log =
-      capture_log(fn ->
-        rejected_html =
-          admin_live
-          |> form("#recognition-retention-policy-form",
-            recognition_retention_policy: %{mode: "ephemeral_only"}
-          )
-          |> render_submit()
-
-        assert rejected_html =~ "Recognition retention policy could not be updated."
-        assert rejected_html =~ "could not be updated right now"
-        assert rejected_html =~ "24-hour exception active"
-      end)
-
-    assert log =~ "admin recognition retention update actor_id=#{admin_user.id} outcome=failed"
-    assert Retention.effective_policy().mode == "retain_for_24_hours"
-  end
-
-  test "retention section degrades honestly when the loader fails closed", %{conn: conn} do
-    admin_user = user_fixture(%{is_admin: true})
-    conn = log_in_user(conn, admin_user)
-    put_admin_live_retention(GrimoireWeb.AdminLiveTest.FailingRetentionLoader)
-
-    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
-
-    assert has_element?(admin_live, "#admin-recognition-retention-degraded-state")
-
-    assert admin_html =~
-             "Recognition retention status could not be loaded. This section fails closed to the ephemeral default until the retention seam recovers. Retry the page and inspect the server logs before trusting or changing this policy."
-
-    assert admin_html =~ "Degraded"
-    assert admin_html =~ "Capabilities and tiers"
-    assert admin_html =~ "Operator visibility"
   end
 
   test "admins can enqueue a snapshot refresh from /admin and duplicate attempts reuse the queued job",
@@ -1006,79 +774,6 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~ "$5.00"
   end
 
-  test "admins see bounded recognition attempts, failures, and recent failure activity", %{
-    conn: conn
-  } do
-    admin_user = user_fixture(%{is_admin: true})
-    recognition_scope = user_scope_fixture()
-    conn = log_in_user(conn, admin_user)
-    oracle_card_id = Ecto.UUID.generate()
-
-    assert {:ok, _match_event} =
-             Instrumentation.track_recognition_outcome(
-               recognition_scope,
-               {:match,
-                %{
-                  oracle_card_id: oracle_card_id,
-                  confidence: 0.99,
-                  image_path: "/tmp/leaked-upload.png"
-                }},
-               surface: :catalog_index,
-               device_class: :mobile,
-               acquisition_context: :single_card
-             )
-
-    assert {:ok, no_match_event} =
-             Instrumentation.track_recognition_outcome(
-               recognition_scope,
-               {:no_match,
-                %Result{
-                  status: :no_match,
-                  oracle_card_id: oracle_card_id,
-                  name: "Lightning Bolt",
-                  confidence: 0.62,
-                  failure_reason: "ambiguous_match",
-                  message: "Recognition found multiple close matches.",
-                  raw: %{"temp_path" => "/tmp/leaked-upload.png"}
-                }},
-               surface: :catalog_index,
-               device_class: :mobile,
-               acquisition_context: :single_card
-             )
-
-    assert {:ok, error_event} =
-             Instrumentation.track_recognition_outcome(
-               recognition_scope,
-               {:error,
-                %Error{
-                  reason: :invalid_response,
-                  message: "Recognition runtime returned an invalid response.",
-                  details: %{reason: :invalid_json, stderr: "panic: should not persist"}
-                }},
-               surface: :catalog_index,
-               device_class: :desktop,
-               acquisition_context: :single_card
-             )
-
-    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
-
-    assert has_element?(admin_live, "#admin-usage-card-recognition", "Attempt visibility")
-
-    assert admin_html =~
-             "Recorded 3 recognition attempts in the last 7 days: 1 match and 2 failures."
-
-    assert has_element?(admin_live, "#admin-recognition-latest-failure")
-    assert admin_html =~ "Invalid response"
-    assert admin_html =~ "Invalid JSON"
-    assert has_element?(admin_live, "#admin-usage-activity-product-event-#{no_match_event.id}")
-    assert has_element?(admin_live, "#admin-usage-activity-product-event-#{error_event.id}")
-    assert admin_html =~ "Recognition no match"
-    assert admin_html =~ "Recognition failed"
-    assert admin_html =~ "Ambiguous match"
-    refute admin_html =~ "/tmp/leaked-upload.png"
-    refute admin_html =~ "panic: should not persist"
-  end
-
   test "usage section degrades honestly when one telemetry seam fails closed", %{conn: conn} do
     admin_user = user_fixture(%{is_admin: true})
     usage_user = user_fixture()
@@ -1119,76 +814,7 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~
              "Collection-interaction telemetry is unavailable right now. Inspect server logs before trusting this card."
 
-    assert admin_html =~ "No recognition attempts were recorded in the last 7 days."
     assert admin_html =~ "1 daily snapshot row refreshed across 1 user in the last 7 days."
-    assert has_element?(admin_live, "#admin-usage-activity-analytics-snapshot-#{snapshot.id}")
-  end
-
-  test "usage section degrades honestly when recognition visibility fails closed", %{conn: conn} do
-    admin_user = user_fixture(%{is_admin: true})
-    usage_scope = user_scope_fixture()
-    conn = log_in_user(conn, admin_user)
-
-    previous_config = Application.get_env(:grimoire, GrimoireWeb.AdminLive.Index, [])
-
-    Application.put_env(
-      :grimoire,
-      GrimoireWeb.AdminLive.Index,
-      Keyword.put(
-        previous_config,
-        :instrumentation_module,
-        GrimoireWeb.AdminLiveTest.FailingRecognitionInstrumentation
-      )
-    )
-
-    on_exit(fn ->
-      Application.put_env(:grimoire, GrimoireWeb.AdminLive.Index, previous_config)
-    end)
-
-    assert {:ok, product_event} =
-             Instrumentation.track_collection_card_created(usage_scope,
-               acquisition_context: :pack,
-               surface: :card_form,
-               device_class: :mobile,
-               card_id: Ecto.UUID.generate(),
-               catalog_print_id: Ecto.UUID.generate(),
-               quantity: 1
-             )
-
-    assert {:ok, _recognition_event} =
-             Instrumentation.track_recognition_outcome(
-               usage_scope,
-               {:error,
-                %Error{
-                  reason: :invalid_response,
-                  message: "Recognition runtime returned an invalid response.",
-                  details: %{reason: :invalid_json}
-                }},
-               surface: :catalog_index,
-               device_class: :desktop,
-               acquisition_context: :single_card
-             )
-
-    assert {:ok, %{snapshot: snapshot}} =
-             Analytics.capture_current_day(usage_scope,
-               snapshot_date: Date.utc_today(),
-               source: :analytics_page
-             )
-
-    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
-
-    assert has_element?(admin_live, "#admin-usage-degraded-state")
-
-    assert admin_html =~
-             "Recognition visibility could not be loaded. The remaining usage data is still shown below."
-
-    assert admin_html =~
-             "Recognition attempt visibility is unavailable right now. Inspect server logs before trusting this card."
-
-    assert has_element?(admin_live, "#admin-usage-card-recognition", "Attempt visibility")
-    assert admin_html =~ "Recognition attempt visibility is unavailable right now."
-    assert admin_html =~ "2 product events across 1 user in the last 7 days."
-    assert has_element?(admin_live, "#admin-usage-activity-product-event-#{product_event.id}")
     assert has_element?(admin_live, "#admin-usage-activity-analytics-snapshot-#{snapshot.id}")
   end
 
@@ -1460,13 +1086,13 @@ defmodule GrimoireWeb.AdminLiveTest do
     |> Repo.delete_all()
   end
 
-  defp put_admin_live_retention(module) do
+  defp put_admin_live_config(key, value) do
     admin_live_config = Application.get_env(:grimoire, GrimoireWeb.AdminLive.Index, [])
 
     Application.put_env(
       :grimoire,
       GrimoireWeb.AdminLive.Index,
-      Keyword.put(admin_live_config, :retention_module, module)
+      Keyword.put(admin_live_config, key, value)
     )
   end
 
@@ -1476,16 +1102,6 @@ defmodule GrimoireWeb.AdminLiveTest do
 
   defp put_admin_live_catalog_signal_timeout(timeout_ms) when is_integer(timeout_ms) do
     put_admin_live_config(:catalog_signal_load_timeout_ms, timeout_ms)
-  end
-
-  defp put_admin_live_config(key, value) do
-    admin_live_config = Application.get_env(:grimoire, GrimoireWeb.AdminLive.Index, [])
-
-    Application.put_env(
-      :grimoire,
-      GrimoireWeb.AdminLive.Index,
-      Keyword.put(admin_live_config, key, value)
-    )
   end
 
   defp catalog_signal_evaluation_attrs(decision, now, overrides) do
@@ -1503,43 +1119,6 @@ defmodule GrimoireWeb.AdminLiveTest do
     }
 
     Enum.into(overrides, defaults)
-  end
-
-  defp retained_artifact_fixture!(uploader, attrs) do
-    attrs = if is_list(attrs), do: Enum.into(attrs, %{}), else: attrs
-
-    assert {:ok, _policy} = Retention.update_policy(%{mode: "retain_for_24_hours"})
-
-    filename = Map.get(attrs, :filename, "capture.jpg")
-    content_type = Map.get(attrs, :content_type, "image/jpeg")
-
-    assert {:ok, %RetainedArtifact{} = artifact} =
-             Retention.retain_upload(%{
-               uploader_id: uploader.id,
-               source_path: temp_image_path(filename),
-               filename: filename,
-               content_type: content_type
-             })
-
-    artifact
-  end
-
-  defp temp_image_path(filename) do
-    path =
-      Path.join(
-        System.tmp_dir!(),
-        "grimoire-admin-live-#{System.unique_integer([:positive])}-#{filename}"
-      )
-
-    File.write!(path, <<137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4, 5, 6, 7, 8>>)
-    path
-  end
-
-  defp temp_retention_root do
-    Path.join(
-      System.tmp_dir!(),
-      "grimoire-admin-live-retention-root-#{System.unique_integer([:positive])}"
-    )
   end
 
   defp transition_job!(job, attrs) do
