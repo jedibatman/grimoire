@@ -7,6 +7,7 @@ defmodule Grimoire.DecksTest do
   import Grimoire.DeckFixtures
 
   alias Decimal, as: D
+  alias Grimoire.Catalog
   alias Grimoire.Decks
   alias Grimoire.Decks.{Commander, CommanderValidationReport, Entry}
   alias Grimoire.Mtg
@@ -327,7 +328,9 @@ defmodule Grimoire.DecksTest do
     test "validate_commander_deck/2 uses authored capabilities for readiness warnings" do
       scope = user_scope_fixture()
       deck = deck_fixture(scope)
-      catalog_import = catalog_import_fixture(set_count: 1)
+
+      catalog_import =
+        catalog_import_fixture(set_count: 1, selection: Catalog.full_catalog_selection())
 
       commander =
         catalog_oracle_card_fixture(%{
@@ -391,6 +394,46 @@ defmodule Grimoire.DecksTest do
       assert Enum.any?(unsupported_warnings, &(&1.oracle_card_id == counterspell.id))
       assert Enum.any?(unsupported_warnings, &(&1.oracle_card_id == commander.id))
       assert report.facts.capability_bundle_version == "initial-capabilities-v1"
+      assert report.facts.catalog_ready?
+      refute Enum.any?(report.warnings, &(&1.code == :catalog_readiness_unverified))
+    end
+
+    test "validate_commander_deck/2 requires full-catalog import selection for Commander readiness" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope)
+      catalog_import = catalog_import_fixture(set_count: 1)
+
+      commander =
+        catalog_oracle_card_fixture(%{
+          catalog_import: catalog_import,
+          name: "Kefnet the Mindful",
+          payload: %{
+            "name" => "Kefnet the Mindful",
+            "type_line" => "Legendary Creature — God",
+            "color_identity" => ["U"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      island =
+        catalog_oracle_card_fixture(%{
+          catalog_import: catalog_import,
+          name: "Island",
+          payload: %{
+            "name" => "Island",
+            "type_line" => "Basic Land — Island",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      assert {:ok, _commander} = Decks.add_commander(scope, deck, %{oracle_card_id: commander.id})
+      deck_entry_fixture(scope, deck: deck, oracle_card: island, quantity: 99)
+
+      assert {:ok, report} = Decks.validate_commander_deck(scope, deck.id)
+
+      refute report.facts.catalog_ready?
+      assert Enum.any?(report.warnings, &(&1.code == :catalog_readiness_unverified))
     end
 
     test "validate_commander_deck/2 surfaces construction errors and banlist matches" do

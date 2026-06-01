@@ -75,10 +75,9 @@ defmodule GrimoireWeb.CatalogControllerTest do
 
       conn = get(conn, ~p"/api/v1/catalog/mtg/cards")
 
-      assert %{
-               "data" => [%{"name" => "Lightning Strike"} | _rest],
-               "meta" => %{"mode" => "browse"}
-             } = json_response(conn, 200)
+      assert %{"data" => cards, "meta" => %{"mode" => "browse"}} = json_response(conn, 200)
+      assert "Lightning Strike" in Enum.map(cards, & &1["name"])
+      assert "Command Tower" in Enum.map(cards, & &1["name"])
     end
 
     test "filters by sets, colors, and card types", %{conn: conn} do

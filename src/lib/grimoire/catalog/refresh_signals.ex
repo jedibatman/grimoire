@@ -6,7 +6,7 @@ defmodule Grimoire.Catalog.RefreshSignals do
 
   * Scryfall `default_cards` metadata may trigger work when it differs from the
     latest successful snapshot baseline.
-  * Released Standard-family `/sets` deltas may trigger work when they differ
+  * Released `/sets` deltas may trigger work when they differ
     from the current local `catalog_sets` state.
   * Missing baselines, malformed upstream responses, and irrelevant `/sets`
     drift never become an implicit refresh recommendation.
@@ -20,7 +20,7 @@ defmodule Grimoire.Catalog.RefreshSignals do
 
   @dataset_type "default_cards"
   @bulk_signal_key "bulk_metadata_updated"
-  @sets_signal_key "released_standard_family_delta"
+  @sets_signal_key "released_set_delta"
   @max_reason_length 280
   @max_error_length 500
   @max_observed_set_codes 64
@@ -148,7 +148,7 @@ defmodule Grimoire.Catalog.RefreshSignals do
   end
 
   defp evaluate_changes(baseline_import, local_sets, bulk_metadata, remote_sets, today, now) do
-    delta_set_codes = released_standard_family_delta_codes(remote_sets.rows, local_sets, today)
+    delta_set_codes = released_set_delta_codes(remote_sets.rows, local_sets, today)
 
     signal_keys =
       []
@@ -276,13 +276,13 @@ defmodule Grimoire.Catalog.RefreshSignals do
 
   defp dataset_updated_at(_dataset), do: nil
 
-  defp released_standard_family_delta_codes(remote_rows, local_sets, today) do
+  defp released_set_delta_codes(remote_rows, local_sets, today) do
     local_sets_by_code = local_sets_by_code(local_sets)
 
     remote_rows
-    |> Enum.filter(&released_standard_family_row?(&1, today))
+    |> Enum.filter(&released_set_row?(&1, today))
     |> Enum.reduce([], fn remote_row, delta_codes ->
-      if released_standard_family_delta_for_row?(
+      if released_set_delta_for_row?(
            remote_row,
            Map.get(local_sets_by_code, remote_row.code)
          ) do
@@ -324,14 +324,13 @@ defmodule Grimoire.Catalog.RefreshSignals do
 
   defp normalize_local_set(_local_set), do: nil
 
-  defp released_standard_family_row?(row, today) do
-    row.is_standard_release_member == true and is_struct(row.released_at, Date) and
-      Date.compare(row.released_at, today) != :gt
+  defp released_set_row?(row, today) do
+    is_struct(row.released_at, Date) and Date.compare(row.released_at, today) != :gt
   end
 
-  defp released_standard_family_delta_for_row?(_remote_row, nil), do: true
+  defp released_set_delta_for_row?(_remote_row, nil), do: true
 
-  defp released_standard_family_delta_for_row?(remote_row, local_row) do
+  defp released_set_delta_for_row?(remote_row, local_row) do
     remote_row.released_at != local_row.released_at or
       remote_row.set_type != local_row.set_type or
       remote_row.parent_set_code != local_row.parent_set_code or
@@ -368,14 +367,14 @@ defmodule Grimoire.Catalog.RefreshSignals do
   end
 
   defp released_sets_reason([]) do
-    "Released Standard-family set metadata changed."
+    "Released set metadata changed."
   end
 
   defp released_sets_reason(delta_set_codes) do
     displayed_codes = delta_set_codes |> Enum.take(5) |> Enum.join(", ")
     hidden_count = max(length(delta_set_codes) - 5, 0)
 
-    base = "Released Standard-family set metadata changed for #{displayed_codes}"
+    base = "Released set metadata changed for #{displayed_codes}"
 
     if hidden_count > 0 do
       base <> ", and #{hidden_count} more set codes."

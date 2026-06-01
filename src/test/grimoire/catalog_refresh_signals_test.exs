@@ -62,7 +62,7 @@ defmodule Grimoire.CatalogRefreshSignalsTest do
     assert evaluation.snapshot_job_id == nil
   end
 
-  test "evaluate/1 queues when released Standard-family set metadata drifts", %{bypass: bypass} do
+  test "evaluate/1 queues when released set metadata drifts", %{bypass: bypass} do
     source_updated_at = parse_datetime!("2026-04-02T12:00:00Z")
 
     baseline_import =
@@ -72,7 +72,7 @@ defmodule Grimoire.CatalogRefreshSignalsTest do
         size: 528_734_484
       })
 
-    local_rows = Enum.reject(load_sets_fixture_rows(), &(&1["code"] == "dmc"))
+    local_rows = Enum.reject(load_sets_fixture_rows(), &(&1["code"] == "cmm"))
     insert_catalog_sets!(baseline_import, local_rows)
 
     Bypass.expect_once(bypass, "GET", "/bulk-data", fn conn ->
@@ -95,11 +95,11 @@ defmodule Grimoire.CatalogRefreshSignalsTest do
     evaluation = RefreshSignals.evaluate()
 
     assert evaluation.decision == "queue"
-    assert evaluation.signal_keys == ["released_standard_family_delta"]
-    assert evaluation.reason_summary =~ "Released Standard-family set metadata changed"
-    assert evaluation.reason_summary =~ "DMC"
+    assert evaluation.signal_keys == ["released_set_delta"]
+    assert evaluation.reason_summary =~ "Released set metadata changed"
+    assert evaluation.reason_summary =~ "CMM"
     assert evaluation.error_summary == nil
-    assert evaluation.observed_set_codes == ["DMC"]
+    assert evaluation.observed_set_codes == ["CMM"]
   end
 
   test "evaluate/1 skips without a successful snapshot baseline" do

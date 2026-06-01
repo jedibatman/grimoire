@@ -390,7 +390,7 @@ defmodule Grimoire.Decks.CommanderValidationReport do
     add_warning(
       report,
       :catalog_readiness_unverified,
-      "Commander validation is running without a full catalog-ready snapshot."
+      "Commander validation is running without a full local card catalog."
     )
   end
 

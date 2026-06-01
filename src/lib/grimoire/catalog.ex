@@ -25,6 +25,7 @@ defmodule Grimoire.Catalog do
   @mtg "mtg"
   @provider "scryfall"
   @dataset_type "default_cards"
+  @full_catalog_selection "full_default_cards"
   @page_size 20
   @strong_query_similarity_threshold 0.72
   @weak_query_similarity_threshold 0.6
@@ -51,6 +52,20 @@ defmodule Grimoire.Catalog do
     case latest_successful_import(game) do
       %Import{set_count: set_count} when is_integer(set_count) and set_count > 0 -> true
       _ -> false
+    end
+  end
+
+  @doc """
+  Returns true when Commander validation can rely on a full local MTG card catalog.
+  """
+  def mtg_commander_catalog_ready? do
+    case latest_successful_import(@mtg) do
+      %Import{selection: @full_catalog_selection, set_count: set_count}
+      when is_integer(set_count) and set_count > 0 ->
+        true
+
+      _ ->
+        false
     end
   end
 
@@ -409,6 +424,11 @@ defmodule Grimoire.Catalog do
   def refresh_mtg_seed(opts \\ []) do
     SeedBuilder.refresh_mtg_seed(opts)
   end
+
+  @doc """
+  Returns the import selection token used for complete Scryfall `default_cards` imports.
+  """
+  def full_catalog_selection, do: @full_catalog_selection
 
   @doc """
   Runs an MTG catalog import from either the committed seed or the full snapshot path.
@@ -1654,6 +1674,7 @@ defmodule Grimoire.Catalog do
       provider: @provider,
       dataset_type: @dataset_type,
       source_kind: source_kind,
+      selection: import_selection(source_kind, dataset),
       download_uri: dataset["download_uri"],
       source_updated_at: parse_datetime(dataset["updated_at"]),
       size: dataset["size"],
@@ -1685,11 +1706,16 @@ defmodule Grimoire.Catalog do
     import.download_uri == dataset["download_uri"] and
       DateTime.compare(import.source_updated_at, parse_datetime(dataset["updated_at"])) == :eq and
       import.size == dataset["size"] and import.sets_source_uri == sets_dataset["download_uri"] and
-      import.sets_digest == sets_dataset["digest"]
+      import.sets_digest == sets_dataset["digest"] and
+      import.selection == import_selection(import.source_kind, dataset)
   end
 
-  defp bootstrap_current?(%Import{source_kind: "snapshot"}, _cards_dataset, _sets_dataset),
-    do: true
+  defp bootstrap_current?(
+         %Import{source_kind: "snapshot", selection: @full_catalog_selection},
+         _cards_dataset,
+         _sets_dataset
+       ),
+       do: true
 
   defp bootstrap_current?(%Import{source_kind: "seed"} = import, cards_dataset, sets_dataset) do
     import_current?(import, cards_dataset, sets_dataset)
@@ -1731,7 +1757,8 @@ defmodule Grimoire.Catalog do
     cards_dataset = %{
       "download_uri" => manifest["source_download_uri"] || manifest["download_uri"],
       "updated_at" => manifest["source_updated_at"],
-      "size" => File.stat!(seed_file_path()).size
+      "size" => File.stat!(seed_file_path()).size,
+      "selection" => manifest["selection"]
     }
 
     sets_dataset = %{
@@ -1742,6 +1769,14 @@ defmodule Grimoire.Catalog do
     }
 
     {cards_dataset, sets_dataset}
+  end
+
+  defp import_selection(source_kind, dataset) when source_kind in [:seed, "seed"] do
+    dataset["selection"]
+  end
+
+  defp import_selection(source_kind, _dataset) when source_kind in [:snapshot, "snapshot"] do
+    @full_catalog_selection
   end
 
   defp config_seed_path(key, default) do

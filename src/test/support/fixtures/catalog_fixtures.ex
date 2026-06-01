@@ -101,6 +101,7 @@ defmodule Grimoire.CatalogFixtures do
         provider: "scryfall",
         dataset_type: "default_cards",
         source_kind: "snapshot",
+        selection: nil,
         download_uri: "file://" <> default_cards_fixture_path(),
         source_updated_at: now,
         size: 2_048,

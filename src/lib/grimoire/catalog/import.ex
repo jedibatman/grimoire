@@ -16,6 +16,7 @@ defmodule Grimoire.Catalog.Import do
     field :provider, :string
     field :dataset_type, :string
     field :source_kind, :string
+    field :selection, :string
     field :download_uri, :string
     field :source_updated_at, :utc_datetime
     field :size, :integer
@@ -48,6 +49,7 @@ defmodule Grimoire.Catalog.Import do
       :provider,
       :dataset_type,
       :source_kind,
+      :selection,
       :download_uri,
       :source_updated_at,
       :size,

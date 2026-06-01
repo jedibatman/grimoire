@@ -387,7 +387,7 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~ "Pricing refresh"
     assert admin_html =~ "Completed"
     assert admin_html =~ "1 updated"
-    assert admin_html =~ "4 matched"
+    assert admin_html =~ "5 matched"
   end
 
   test "admins see snapshot freshness after a successful snapshot import", %{conn: conn} do
@@ -443,9 +443,9 @@ defmodule GrimoireWeb.AdminLiveTest do
                  catalog_signal_evaluation_attrs(
                    "queue",
                    reuse_now,
-                   signal_keys: ["released_standard_family_delta"],
+                   signal_keys: ["released_set_delta"],
                    reason_summary:
-                     "Released Standard-family /sets changed since the latest successful snapshot import.",
+                     "Released /sets changed since the latest successful snapshot import.",
                    observed_set_codes: ["TDM"]
                  )
                end
@@ -484,7 +484,7 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert has_element?(admin_live, "#admin-card-data-smart-signal-#{queued_evaluation.id}")
     assert has_element?(admin_live, "#admin-card-data-smart-signal-#{reused_evaluation.id}")
     assert admin_html =~ "default_cards metadata"
-    assert admin_html =~ "released Standard-family /sets"
+    assert admin_html =~ "released /sets"
     assert admin_html =~ "No queue-worthy signals"
     assert admin_html =~ "Queued plain snapshot work as Snapshot refresh job"
     assert admin_html =~ "Reused existing snapshot work with Snapshot refresh job"
@@ -564,9 +564,8 @@ defmodule GrimoireWeb.AdminLiveTest do
         %{
           id: "reuse-without-job",
           decision: "reuse",
-          reason_summary:
-            "Released Standard-family /sets changed since the latest successful snapshot import.",
-          signal_keys: ["released_standard_family_delta"],
+          reason_summary: "Released /sets changed since the latest successful snapshot import.",
+          signal_keys: ["released_set_delta"],
           observed_sets_updated_at: ~U[2026-04-10 11:05:00Z],
           observed_set_codes: ["tdm"],
           snapshot_job_id: "-1",

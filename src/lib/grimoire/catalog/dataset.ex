@@ -33,18 +33,13 @@ defmodule Grimoire.Catalog.Dataset do
   end
 
   @doc """
-  Returns true when the payload belongs to the selected oracle-card baseline.
+  Returns true when the payload belongs to the imported card baseline.
   """
   def selection_candidate?(payload, source_kind, set_rows_by_code \\ %{})
 
   def selection_candidate?(payload, source_kind, _set_rows_by_code)
-      when source_kind in [:seed, "seed"] do
+      when source_kind in [:seed, "seed", :snapshot, "snapshot"] do
     payload_valid?(payload)
-  end
-
-  def selection_candidate?(payload, source_kind, set_rows_by_code)
-      when source_kind in [:snapshot, "snapshot"] do
-    payload_valid?(payload) and standard_family_print?(payload, set_rows_by_code)
   end
 
   @doc """

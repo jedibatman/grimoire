@@ -249,7 +249,7 @@ defmodule Grimoire.Decks do
         {:ok,
          CommanderValidationReport.build(deck,
            banlist_snapshot: Mtg.latest_banlist_snapshot("commander"),
-           catalog_ready?: Catalog.catalog_ready?()
+           catalog_ready?: Catalog.mtg_commander_catalog_ready?()
          )}
 
       {:error, :not_found} ->

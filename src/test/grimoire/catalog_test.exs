@@ -1,11 +1,15 @@
 defmodule Grimoire.CatalogTest do
   use Grimoire.DataCase
 
+  import Grimoire.AccountsFixtures, only: [user_scope_fixture: 0]
   import Grimoire.CatalogFixtures
 
   alias Grimoire.Catalog
   alias Grimoire.Catalog.Import
   alias Grimoire.Catalog.Scryfall
+  alias Grimoire.Catalog.Symbology
+  alias Grimoire.Collection
+  alias Grimoire.Collection.Card
   alias Grimoire.Repo
 
   test "sync_mtg/1 imports default_cards from fixture data into Oracle cards and prints" do
@@ -18,16 +22,22 @@ defmodule Grimoire.CatalogTest do
 
     assert import.status == "completed"
     assert import.source_kind == "snapshot"
-    assert import.oracle_count == 3
-    assert import.print_count == 4
-    assert import.card_count == 4
-    assert import.set_count == 9
+    assert import.selection == Catalog.full_catalog_selection()
+    assert import.oracle_count == 4
+    assert import.print_count == 5
+    assert import.card_count == 5
+    assert import.set_count == 10
     assert import.skipped_count == 0
     assert Catalog.catalog_ready?()
 
     assert {:ok, result} = Catalog.search_mtg_oracle_cards(%{"q" => "lightning bolt"})
 
     assert [%{id: "10000000-0000-0000-0000-000000000001", name: "Lightning Bolt"}] =
+             result.entries
+
+    assert {:ok, result} = Catalog.search_mtg_oracle_cards(%{"q" => "command tower"})
+
+    assert [%{id: "10000000-0000-0000-0000-000000000004", name: "Command Tower"}] =
              result.entries
   end
 
@@ -51,6 +61,7 @@ defmodule Grimoire.CatalogTest do
       download_uri: "https://data.scryfall.io/default-cards/default-cards.json",
       source_updated_at: source_updated_at,
       size: 528_734_484,
+      selection: Catalog.full_catalog_selection(),
       sets_source_uri: "http://127.0.0.1:#{bypass.port}/sets",
       sets_updated_at: source_updated_at,
       sets_digest: sets_digest!()
@@ -85,6 +96,74 @@ defmodule Grimoire.CatalogTest do
 
     assert {:ok, import} = Catalog.sync_mtg()
     assert import.status == "skipped"
+    assert import.selection == Catalog.full_catalog_selection()
+  end
+
+  test "sync_mtg/1 reimports matching legacy snapshots without full selection" do
+    bypass = Bypass.open()
+    previous_config = Application.get_env(:grimoire, Scryfall, [])
+
+    cache_dir =
+      Path.join(System.tmp_dir!(), "grimoire-legacy-snapshot-#{System.unique_integer()}")
+
+    File.mkdir_p!(cache_dir)
+
+    cache_path = Path.join(cache_dir, "default-cards.json")
+    File.cp!(default_cards_fixture_path(), cache_path)
+
+    updated_at = "2026-03-26T15:00:00Z"
+    source_updated_at = parse_datetime!(updated_at)
+    size = File.stat!(cache_path).size
+
+    Application.put_env(
+      :grimoire,
+      Scryfall,
+      Keyword.merge(previous_config,
+        api_base_url: "http://127.0.0.1:#{bypass.port}",
+        cache_dir: cache_dir
+      )
+    )
+
+    on_exit(fn ->
+      Application.put_env(:grimoire, Scryfall, previous_config)
+      File.rm_rf(cache_dir)
+    end)
+
+    legacy_import =
+      catalog_import_fixture(%{
+        download_uri: "https://data.scryfall.io/default-cards/default-cards.json",
+        source_updated_at: source_updated_at,
+        size: size,
+        selection: nil,
+        sets_source_uri: "http://127.0.0.1:#{bypass.port}/sets",
+        sets_updated_at: source_updated_at,
+        sets_digest: sets_digest!()
+      })
+
+    Bypass.expect_once(bypass, "GET", "/bulk-data", fn conn ->
+      json(conn, 200, %{
+        "data" => [
+          %{
+            "type" => "default_cards",
+            "download_uri" => "https://data.scryfall.io/default-cards/default-cards.json",
+            "updated_at" => updated_at,
+            "size" => size
+          }
+        ]
+      })
+    end)
+
+    Bypass.expect_once(bypass, "GET", "/sets", fn conn ->
+      json(conn, 200, Jason.decode!(File.read!(sets_fixture_path())) |> then(&%{"data" => &1}))
+    end)
+
+    assert {:ok, import} = Catalog.sync_mtg()
+
+    assert import.id != legacy_import.id
+    assert import.status == "completed"
+    assert import.selection == Catalog.full_catalog_selection()
+    assert import.oracle_count == 4
+    assert import.print_count == 5
   end
 
   test "sync_mtg/1 records a failed import when the source file is invalid" do
@@ -114,9 +193,10 @@ defmodule Grimoire.CatalogTest do
     assert {:ok, result} = Catalog.search_mtg_oracle_cards(%{})
 
     assert result.mode == :browse
-    assert result.total_entries == 3
+    assert result.total_entries == 4
 
     assert Enum.map(result.entries, & &1.name) == [
+             "Command Tower",
              "Lightning Strike",
              "Delver of Secrets // Insectile Aberration",
              "Lightning Bolt"
@@ -428,8 +508,8 @@ defmodule Grimoire.CatalogTest do
              )
 
     assert import.status == "completed"
-    assert import.oracle_count == 3
-    assert import.print_count == 4
+    assert import.oracle_count == 4
+    assert import.print_count == 5
   end
 
   test "bootstrap_mtg/1 imports the committed development seed and no-ops when already ready" do
@@ -438,10 +518,65 @@ defmodule Grimoire.CatalogTest do
 
       assert import.status == "completed"
       assert import.source_kind == "seed"
-      assert import.oracle_count == 3
-      assert import.print_count == 4
+      assert import.selection == Catalog.full_catalog_selection()
+      assert import.oracle_count == 4
+      assert import.print_count == 5
       assert {:ok, :noop} = Catalog.bootstrap_mtg()
     end)
+  end
+
+  test "bootstrap_mtg/1 preserves legacy seed selection and withholds Commander readiness" do
+    previous_config = Application.get_env(:grimoire, Catalog, [])
+    seed_dir = Path.join(System.tmp_dir!(), "grimoire-legacy-seed-#{System.unique_integer()}")
+    File.mkdir_p!(seed_dir)
+
+    seed_path = Path.join(seed_dir, "default_cards_seed.json.gz")
+    manifest_path = Path.join(seed_dir, "default_cards_seed_manifest.json")
+
+    File.write!(seed_path, :zlib.gzip(File.read!(default_cards_fixture_path())))
+
+    File.write!(
+      manifest_path,
+      Jason.encode!(%{
+        "game" => "mtg",
+        "provider" => "scryfall",
+        "dataset_type" => "default_cards",
+        "selection" => "all_prints_for_standard_family_oracle_cards",
+        "oracle_count" => 3,
+        "print_count" => 4,
+        "standard_family_print_count" => 3,
+        "set_count" => 10,
+        "generated_at" => "2026-03-26T17:10:48Z",
+        "source_download_uri" =>
+          "https://data.scryfall.io/default-cards/default-cards-20260326090745.json",
+        "source_updated_at" => "2026-03-26T09:07:45.763+00:00",
+        "sets_source_uri" => "https://api.scryfall.com/sets",
+        "sets_updated_at" => "2026-03-26T20:39:12Z",
+        "sets_digest" => sets_digest!()
+      })
+    )
+
+    Application.put_env(
+      :grimoire,
+      Catalog,
+      Keyword.merge(previous_config,
+        seed_file_path: seed_path,
+        seed_manifest_path: manifest_path,
+        sets_seed_path: sets_fixture_path()
+      )
+    )
+
+    on_exit(fn ->
+      Application.put_env(:grimoire, Catalog, previous_config)
+      File.rm_rf(seed_dir)
+    end)
+
+    assert {:ok, import} = Catalog.bootstrap_mtg()
+
+    assert import.status == "completed"
+    assert import.source_kind == "seed"
+    assert import.selection == "all_prints_for_standard_family_oracle_cards"
+    refute Catalog.mtg_commander_catalog_ready?()
   end
 
   test "bootstrap_mtg/1 refreshes stale committed seed imports when the seed metadata changes" do
@@ -468,12 +603,97 @@ defmodule Grimoire.CatalogTest do
       assert import.id != stale_import.id
       assert import.status == "completed"
       assert import.source_kind == "seed"
-      assert import.oracle_count == 3
-      assert import.print_count == 4
+      assert import.selection == Catalog.full_catalog_selection()
+      assert import.oracle_count == 4
+      assert import.print_count == 5
     end)
   end
 
-  test "snapshot selection includes all prints for Oracle cards that appear in a Standard-family set" do
+  test "refresh_mtg_seed/1 writes full default_cards seed files" do
+    bypass = Bypass.open()
+    previous_catalog_config = Application.get_env(:grimoire, Catalog, [])
+    previous_scryfall_config = Application.get_env(:grimoire, Scryfall, [])
+    previous_symbology_config = Application.get_env(:grimoire, Symbology, [])
+
+    seed_dir = Path.join(System.tmp_dir!(), "grimoire-seed-builder-#{System.unique_integer()}")
+    seed_path = Path.join(seed_dir, "default_cards_seed.json.gz")
+    manifest_path = Path.join(seed_dir, "default_cards_seed_manifest.json")
+    sets_path = Path.join(seed_dir, "sets_seed.json")
+    symbology_path = Path.join(seed_dir, "symbology_seed.json")
+
+    Application.put_env(
+      :grimoire,
+      Catalog,
+      Keyword.merge(previous_catalog_config,
+        seed_file_path: seed_path,
+        seed_manifest_path: manifest_path,
+        sets_seed_path: sets_path
+      )
+    )
+
+    Application.put_env(
+      :grimoire,
+      Scryfall,
+      Keyword.merge(previous_scryfall_config, api_base_url: "http://127.0.0.1:#{bypass.port}")
+    )
+
+    Application.put_env(
+      :grimoire,
+      Symbology,
+      Keyword.merge(previous_symbology_config, seed_path: symbology_path)
+    )
+
+    on_exit(fn ->
+      Application.put_env(:grimoire, Catalog, previous_catalog_config)
+      Application.put_env(:grimoire, Scryfall, previous_scryfall_config)
+      Application.put_env(:grimoire, Symbology, previous_symbology_config)
+      Symbology.reload!()
+      File.rm_rf(seed_dir)
+    end)
+
+    Bypass.expect_once(bypass, "GET", "/sets", fn conn ->
+      json(conn, 200, %{"data" => Jason.decode!(File.read!(sets_fixture_path()))})
+    end)
+
+    Bypass.expect_once(bypass, "GET", "/symbology", fn conn ->
+      json(conn, 200, %{
+        "data" => [
+          %{
+            "symbol" => "{R}",
+            "english" => "red",
+            "represents_mana" => true,
+            "cmc" => 1,
+            "svg_uri" => "https://svgs.scryfall.io/card-symbols/R.svg"
+          }
+        ]
+      })
+    end)
+
+    assert {:ok, result} =
+             Catalog.refresh_mtg_seed(from_file: default_cards_fixture_path())
+
+    assert result.oracle_count == 4
+    assert result.print_count == 5
+    assert result.standard_family_print_count == 3
+    assert result.set_count == 10
+    assert result.symbol_count == 1
+
+    manifest = manifest_path |> File.read!() |> Jason.decode!()
+    assert manifest["selection"] == Catalog.full_catalog_selection()
+    assert manifest["oracle_count"] == 4
+    assert manifest["print_count"] == 5
+    assert manifest["standard_family_print_count"] == 3
+
+    cards = seed_path |> File.read!() |> :zlib.gunzip() |> Jason.decode!()
+
+    assert Enum.any?(
+             cards,
+             &(&1["oracle_id"] == "10000000-0000-0000-0000-000000000004" and
+                 &1["name"] == "Command Tower")
+           )
+  end
+
+  test "snapshot imports all valid default_cards rows and preserves Standard-family counters" do
     oracle_id = "d98b4250-3492-4864-9c4c-42db09b3ccd4"
 
     cards =
@@ -619,8 +839,8 @@ defmodule Grimoire.CatalogTest do
     assert {:ok, import} =
              Catalog.sync_mtg(from_file: path, sets_from_file: sets_path, force: true)
 
-    assert import.oracle_count == 1
-    assert import.print_count == 10
+    assert import.oracle_count == 2
+    assert import.print_count == 11
     assert import.standard_family_print_count == 3
 
     assert {:ok, oracle_card} = Catalog.fetch_mtg_oracle_card(oracle_id)
@@ -630,6 +850,73 @@ defmodule Grimoire.CatalogTest do
              oracle_card
              |> Catalog.list_mtg_oracle_card_prints()
              |> length()
+
+    assert {:ok, supplemental_only} =
+             Catalog.fetch_mtg_oracle_card("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+
+    assert supplemental_only.name == "Supplement Only"
+    assert supplemental_only.standard_family_print_count == 0
+  end
+
+  test "sync_mtg/1 replaces stale catalog rows while preserving retained print references" do
+    retained_print_id = "40000000-0000-0000-0000-000000000001"
+    removed_print_id = "40000000-0000-0000-0000-000000000002"
+    added_print_id = "40000000-0000-0000-0000-000000000003"
+    retained_oracle_id = "40000000-0000-0000-0000-000000000101"
+    removed_oracle_id = "40000000-0000-0000-0000-000000000102"
+
+    first_path =
+      temp_fixture_path!(
+        Jason.encode!([
+          build_print(retained_print_id, retained_oracle_id, "Retained Tower", "m11", "core"),
+          build_print(removed_print_id, removed_oracle_id, "Removed Spell", "dmu", "expansion")
+        ])
+      )
+
+    assert {:ok, first_import} =
+             Catalog.sync_mtg(
+               from_file: first_path,
+               sets_from_file: sets_fixture_path(),
+               force: true
+             )
+
+    scope = user_scope_fixture()
+
+    assert {:ok, card} =
+             Collection.create_card(scope, %{
+               catalog_print_id: retained_print_id,
+               quantity: 1,
+               finish: "nonfoil",
+               condition: "near_mint"
+             })
+
+    second_path =
+      temp_fixture_path!(
+        Jason.encode!([
+          build_print(retained_print_id, retained_oracle_id, "Retained Tower", "m11", "core"),
+          build_print(
+            added_print_id,
+            "40000000-0000-0000-0000-000000000103",
+            "Added Tower",
+            "cmm",
+            "commander"
+          )
+        ])
+      )
+
+    assert {:ok, second_import} =
+             Catalog.sync_mtg(
+               from_file: second_path,
+               sets_from_file: sets_fixture_path(),
+               force: true
+             )
+
+    assert second_import.id != first_import.id
+    assert {:ok, retained_print} = Catalog.fetch_mtg_print(retained_print_id)
+    assert retained_print.catalog_import_id == second_import.id
+    assert {:error, :not_found} = Catalog.fetch_mtg_print(removed_print_id)
+    assert {:error, :not_found} = Catalog.fetch_mtg_oracle_card(removed_oracle_id)
+    assert Repo.get!(Card, card.id).catalog_print_id == retained_print_id
   end
 
   test "concept search returns one Oracle card concept for multiple exact-name prints" do

@@ -98,17 +98,18 @@ The MTG catalog is intentionally local-first.
 
 - Scryfall `default_cards` is the only imported dataset in this phase.
 - Scryfall `/sets` is imported in full and used to resolve parent-aware Standard release families plus future set icon usage.
-- The committed development seed selects Oracle cards that have at least one print in a Standard release family, then includes all printings for those Oracle cards from `default_cards`.
-- Standard release families are rooted in `core` and `expansion` sets, then extended through `parent_set_code` links so bonus-sheet and child products like `EOS` can stay attached to their parent Standard release.
-- The current committed baseline from the pinned March 26, 2026 snapshot is `30,592` Oracle cards, `99,901` prints, and `1,029` imported sets.
-- Full snapshot imports keep using `default_cards`, but the downloaded bulk file stays outside git in a shared host cache.
+- The committed development seed includes every valid print row from Scryfall's `default_cards` dataset so Commander-only, supplemental, and older cards are locally available.
+- The refreshed June 1, 2026 seed manifest records `37,474` Oracle cards, `114,166` prints, `61,400` Standard-family prints, `1,041` sets, and `84` mana symbols.
+- Standard release families are rooted in `core` and `expansion` sets, then extended through `parent_set_code` links so bonus-sheet and child products like `EOS` can stay attached to their parent Standard release for metadata and featured-print preference.
+- Catalog imports record `selection: full_default_cards` when they satisfy the full local Commander catalog-readiness contract. Older curated imports remain browseable but do not satisfy Commander readiness.
+- Full snapshot imports keep using the same full `default_cards` selection, but the downloaded bulk file stays outside git in a shared host cache.
 - The downloaded `/sets` payload is also cached outside git for full refreshes, while a committed `sets_seed.json` keeps local bootstrap offline.
 - A committed `symbology_seed.json` keeps MTG mana-symbol rendering local and reproducible during normal browsing.
 - The app stores a normalized Oracle-card search surface for local query performance and the full Scryfall print payload for rich detail rendering.
 - Print rows also store normalized price and finish-availability columns so catalog validation, browser pricing surfaces, and collection valuation can read stable fields instead of reparsing raw payload JSON.
 - Broader catalog freshness is intentionally separate from pricing freshness:
   - a weekly Oban `:catalog_refresh` snapshot cadence enqueues broader MTG catalog refresh work instead of piggybacking on the daily pricing path
-  - a separate daily Oban `:catalog_signal` worker evaluates only bounded Scryfall-first evidence (`default_cards` metadata and released Standard-family `/sets` deltas) and either queues, reuses, skips, or fails closed against that same snapshot path
+  - a separate daily Oban `:catalog_signal` worker evaluates only bounded Scryfall-first evidence (`default_cards` metadata and released `/sets` deltas) and either queues, reuses, skips, or fails closed against that same snapshot path
   - catalog refresh attempts persist `started`, `completed`, `failed`, or `skipped` audit rows in `catalog_imports`, each linked back to the originating Oban job when present
   - smart-signal evaluations persist bounded evidence rows in `catalog_refresh_signal_evaluations`, including queue/reuse/skip/failed decisions and any linked snapshot job id
   - signed-in admins can use `/admin` to queue snapshot refresh, validated local snapshot import, or committed-seed refresh against that same persisted seam
@@ -219,7 +220,7 @@ Decks now have a browser-only deck lab layered onto the existing signed-in deck 
 - opening hands assume seven cards on the play with no mulligans
 - mana-value access is a draw proxy only, not castability, mana production, or full rules execution
 - `/decks/:id` also renders a rules-engine readiness panel for the first Commander runtime target; it reports construction, catalog, banlist, and explicit capability blockers without adding a public simulation API
-- seed-only and partial-catalog states remain blocked or catalog-insufficient in the browser instead of implying full Commander simulation support
+- old curated and partial-catalog states remain blocked or catalog-insufficient in the browser instead of implying full Commander simulation support; full `default_cards` seed or snapshot imports can satisfy the catalog-readiness portion
 - incomplete `type_line` or `cmc` catalog payloads surface warnings or empty states instead of fabricated certainty
 
 ## Catalog Source Strategy

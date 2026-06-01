@@ -660,7 +660,9 @@ defmodule GrimoireWeb.DeckLiveTest do
       scope: scope
     } do
       deck = deck_fixture(scope)
-      catalog_import = catalog_import_fixture(set_count: 1)
+
+      catalog_import =
+        catalog_import_fixture(set_count: 1, selection: Catalog.full_catalog_selection())
 
       commander =
         catalog_oracle_card_fixture(%{

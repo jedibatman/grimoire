@@ -8,6 +8,7 @@ defmodule Grimoire.Catalog.SeedBuilder do
 
   @mtg "mtg"
   @dataset_type "default_cards"
+  @full_catalog_selection "full_default_cards"
 
   @doc """
   Refreshes the committed MTG development seed from a cached or provided snapshot file.
@@ -61,7 +62,7 @@ defmodule Grimoire.Catalog.SeedBuilder do
   end
 
   defp build_seed_cards(source_path, resolved_sets) do
-    selected_oracle_ids = Dataset.selected_oracle_ids(source_path, :snapshot, resolved_sets)
+    selected_oracle_ids = Dataset.selected_oracle_ids(source_path, :seed, resolved_sets)
 
     source_path
     |> Dataset.payload_stream()
@@ -141,7 +142,7 @@ defmodule Grimoire.Catalog.SeedBuilder do
         "game" => @mtg,
         "provider" => "scryfall",
         "dataset_type" => @dataset_type,
-        "selection" => "all_prints_for_standard_family_oracle_cards",
+        "selection" => @full_catalog_selection,
         "oracle_count" => oracle_count,
         "print_count" => print_count,
         "standard_family_print_count" => standard_family_print_count,

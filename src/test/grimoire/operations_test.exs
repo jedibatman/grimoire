@@ -82,10 +82,11 @@ defmodule Grimoire.OperationsTest do
 
     assert import.status == "completed"
     assert import.source_kind == "snapshot"
-    assert import.card_count == 4
-    assert import.oracle_count == 3
-    assert import.print_count == 4
-    assert import.set_count == 9
+    assert import.selection == Catalog.full_catalog_selection()
+    assert import.card_count == 5
+    assert import.oracle_count == 4
+    assert import.print_count == 5
+    assert import.set_count == 10
     assert import.oban_job_id == job.id
   end
 
@@ -199,10 +200,10 @@ defmodule Grimoire.OperationsTest do
     assert completed_summary.state == "completed"
     assert completed_summary.state_label == "Completed"
     assert completed_summary.import_status == "completed"
-    assert completed_summary.import_card_count == 4
-    assert completed_summary.import_oracle_count == 3
-    assert completed_summary.import_print_count == 4
-    assert completed_summary.import_set_count == 9
+    assert completed_summary.import_card_count == 5
+    assert completed_summary.import_oracle_count == 4
+    assert completed_summary.import_print_count == 5
+    assert completed_summary.import_set_count == 10
     assert completed_summary.import_skipped_count == 0
     assert %DateTime{} = completed_summary.import_source_updated_at
     assert %DateTime{} = completed_summary.import_sets_updated_at
@@ -534,7 +535,7 @@ defmodule Grimoire.OperationsTest do
       )
 
     assert refresh.status == "completed"
-    assert refresh.matched_print_count == 4
+    assert refresh.matched_print_count == 5
     assert refresh.updated_print_count == 1
     assert refresh.missing_print_count == 0
     assert refresh.oban_job_id == job.id
@@ -622,7 +623,7 @@ defmodule Grimoire.OperationsTest do
     assert completed_summary.state == "completed"
     assert completed_summary.state_label == "Completed"
     assert completed_summary.pricing_refresh_status == "completed"
-    assert completed_summary.pricing_refresh_matched_print_count == 4
+    assert completed_summary.pricing_refresh_matched_print_count == 5
     assert completed_summary.pricing_refresh_updated_print_count == 1
     assert completed_summary.pricing_refresh_missing_print_count == 0
 

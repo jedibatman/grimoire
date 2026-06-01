@@ -2213,8 +2213,11 @@ defmodule GrimoireWeb.AdminLive.Index do
 
   defp catalog_signal_signal_key_label("bulk_metadata_updated"), do: "default_cards metadata"
 
+  defp catalog_signal_signal_key_label("released_set_delta"),
+    do: "released /sets"
+
   defp catalog_signal_signal_key_label("released_standard_family_delta"),
-    do: "released Standard-family /sets"
+    do: "released /sets"
 
   defp catalog_signal_signal_key_label(signal_key) when is_binary(signal_key),
     do: humanize_reason(signal_key)
@@ -2249,10 +2252,10 @@ defmodule GrimoireWeb.AdminLive.Index do
     |> Enum.reject(&is_nil/1)
     |> case do
       [] ->
-        "No released Standard-family delta was recorded."
+        "No released set delta was recorded."
 
       [_single_segment] = segments when set_codes == [] ->
-        Enum.join(segments, " • ") <> " • No released Standard-family delta recorded."
+        Enum.join(segments, " • ") <> " • No released set delta recorded."
 
       segments ->
         Enum.join(segments, " • ")

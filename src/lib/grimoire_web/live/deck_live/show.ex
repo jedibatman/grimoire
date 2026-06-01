@@ -1097,7 +1097,7 @@ defmodule GrimoireWeb.DeckLive.Show do
   end
 
   defp rules_engine_readiness_summary(:catalog_insufficient) do
-    "Seed-only or partial catalog data is not enough for an honest Commander simulation."
+    "A full local card catalog is required for an honest Commander simulation."
   end
 
   defp rules_engine_readiness_summary(:blocked) do

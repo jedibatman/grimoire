@@ -106,5 +106,17 @@
     "search_uri": "https://api.scryfall.com/cards/search?q=e%3Admc",
     "card_count": 38,
     "digital": false
+  },
+  {
+    "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa10",
+    "code": "cmm",
+    "name": "Commander Masters",
+    "set_type": "commander",
+    "released_at": "2023-08-04",
+    "parent_set_code": null,
+    "icon_svg_uri": "https://svgs.scryfall.io/sets/cmm.svg",
+    "search_uri": "https://api.scryfall.com/cards/search?q=e%3Acmm",
+    "card_count": 1067,
+    "digital": false
   }
 ]

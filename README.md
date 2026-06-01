@@ -64,14 +64,14 @@ The collection layer now sits on top of a local MTG catalog:
 
 - `OracleCard`
   - canonical MTG card concept keyed by the Scryfall `oracle_id`
-  - stores concept-level search fields, counts, and a featured print payload chosen from the newest Standard-family member
+  - stores concept-level search fields, counts, and a featured print payload chosen from the newest Standard-family member when available
 - `Print`
   - canonical MTG printing row keyed by the Scryfall print UUID
   - stores printing-specific identity, set metadata, and the full Scryfall print payload
 - `CatalogImport`
   - tracks local Scryfall bulk-data imports and no-op syncs
   - records whether the source was the committed development seed or a full snapshot import
-  - records Oracle-card counts, print counts, skipped-row counts, and warning summaries for partial imports
+  - records the import selection, Oracle-card counts, print counts, skipped-row counts, and warning summaries for import provenance
 - `Card`
   - one persisted row per owned physical copy
   - `catalog_print_id`
@@ -124,7 +124,7 @@ Decks now include a signed-in playtest deck lab on `/decks/:id`:
 - opening hands assume seven cards on the play with no mulligans
 - mana-value access is a draw proxy only, not castability, mana fixing, or rules-text execution
 - a rules-engine readiness panel reports the current Commander target state from deck construction, catalog readiness, banlist provenance, and explicit card capability coverage
-- seed-only or partial-catalog environments show catalog-insufficient and unsupported-card states instead of claiming full Commander simulation
+- old curated or partial-catalog environments show catalog-insufficient and unsupported-card states instead of claiming full Commander simulation; a full `default_cards` seed or snapshot can satisfy the catalog-readiness portion
 - incomplete `type_line` or `cmc` payloads stay visible as warnings or empty states instead of fabricated certainty
 - the current surface adds no new API or telemetry contract; inspection stays in the LiveView UI and focused tests
 
@@ -143,20 +143,21 @@ Gatherer remains a permission-gated future option rather than an active plan.
 - End-user MTG search and detail views read from the local Postgres catalog, not from live per-request Scryfall search traffic.
 - The first implementation imports Scryfall's `default_cards` dataset only.
 - Local development starts from committed MTG seeds under `src/priv/catalog/mtg`, including both card-print data and the full Scryfall `/sets` payload.
-- The committed card seed now includes all Oracle cards that appear in a parent-aware Standard release family, plus all local printings for those Oracle cards across every set type in `default_cards`.
-- Standard release families are rooted in `core` and `expansion` sets, then extended through `parent_set_code` links so child products like `EOS` stay attached to their parent release family for grouping and featured-print selection.
-- The current committed baseline is `30,592` Oracle cards, `99,901` prints, and `1,029` imported sets derived from the pinned March 26, 2026 snapshot.
-- Full snapshot refreshes use the same `default_cards` dataset, but keep the downloaded file outside git in a host cache shared by native and Docker workflows.
+- The committed card seed now includes every valid print row from Scryfall's `default_cards` dataset so Commander-only, supplemental, and older cards are locally available for deck building.
+- The refreshed June 1, 2026 seed manifest records `37,474` Oracle cards, `114,166` prints, `61,400` Standard-family prints, `1,041` sets, and `84` mana symbols.
+- Standard release families are still resolved from `core` and `expansion` sets plus `parent_set_code` links, but they are metadata for ranking, counters, grouping, and featured-print preference rather than an inclusion gate.
+- Catalog imports record `selection: full_default_cards` when they satisfy the full local Commander catalog-readiness contract. Older curated imports remain browseable but do not satisfy Commander readiness.
+- Snapshot refreshes use the same full `default_cards` selection, but keep the downloaded file outside git in a host cache shared by native and Docker workflows.
 - The full `/sets` payload is cached alongside `default_cards`, and the committed `sets_seed.json` keeps bootstrap offline.
 - The full Scryfall print payload is stored as JSONB so the app keeps print-level detail without over-normalizing the first slice.
 - `catalog_prints` also stores normalized finish availability and market-price fields (`price_usd`, `price_usd_foil`, `price_usd_etched`, `price_eur`, `price_eur_foil`, `price_tix`) so collection validation and valuation do not need to parse raw payload JSON at read time.
 - Bulk metadata and downloads use `Req` with an explicit `User-Agent` and `Accept` header.
 
-Planning size reference from Scryfall's bulk metadata on March 26, 2026:
+Planning size reference from Scryfall's bulk metadata on June 1, 2026:
 
-- `default_cards`: `528,734,484` bytes
-- `oracle_cards`: `169,899,038` bytes
-- `all_cards`: `2,479,692,213` bytes
+- `default_cards`: `539,053,847` bytes
+- `oracle_cards`: `173,123,891` bytes
+- `all_cards`: `2,510,039,178` bytes
 - `rulings`: `24,961,398` bytes
 
 The local MTG browser/API flow uses only `default_cards` in this phase. That gives print-level identity and detail without paying the `all_cards` storage and import cost.
@@ -172,7 +173,7 @@ mix catalog.seed.refresh mtg
 mix catalog.seed.refresh mtg --from-file /path/to/default-cards.json[.gz]
 ```
 
-Use `mix catalog.bootstrap mtg` for the committed development seed and `mix catalog.sync mtg` for the full snapshot path. `mix catalog.sync mtg` now queues a persisted catalog-refresh job instead of running the import inline. Broader MTG catalog work keeps its own weekly `@weekly` snapshot cadence, while a separate daily `@daily` smart-signal worker conservatively evaluates persisted Scryfall-first evidence and either queues, reuses, skips, or fails closed against that same snapshot path. Signed-in admins can use the browser operator console at `/admin` to queue three card-data power tools against that seam: snapshot refresh, local snapshot import from validated server-local file paths, and committed-seed refresh. `/admin` also renders the newest persisted smart-signal evaluations without evaluating signals on page load. Bootstrap reimports the committed seed automatically when the checked-in card or set seed metadata changes. Downloaded full snapshot files are cached outside git under `~/.cache/grimoire/catalog` by default. Override that with `GRIMOIRE_CATALOG_CACHE_DIR` if needed.
+Use `mix catalog.bootstrap mtg` for the committed full development seed and `mix catalog.sync mtg` for the full snapshot path. `mix catalog.sync mtg` now queues a persisted catalog-refresh job instead of running the import inline. Broader MTG catalog work keeps its own weekly `@weekly` snapshot cadence, while a separate daily `@daily` smart-signal worker conservatively evaluates persisted Scryfall-first evidence, including `default_cards` metadata and released `/sets` deltas, and either queues, reuses, skips, or fails closed against that same snapshot path. Signed-in admins can use the browser operator console at `/admin` to queue three card-data power tools against that seam: snapshot refresh, local snapshot import from validated server-local file paths, and committed-seed refresh. `/admin` also renders the newest persisted smart-signal evaluations without evaluating signals on page load. Bootstrap reimports the committed seed automatically when the checked-in card or set seed metadata changes. Downloaded full snapshot files are cached outside git under `~/.cache/grimoire/catalog` by default. Override that with `GRIMOIRE_CATALOG_CACHE_DIR` if needed.
 
 MTG pricing refresh is now a separate persisted path. Oban schedules the `:pricing_refresh` worker on a daily `@daily` cadence, and signed-in admins can queue the same pricing-only job from `/admin` when they need an on-demand refresh. That worker updates normalized price and finish-availability columns plus the pricing slice of the stored Scryfall payload; it does not rerun the broader catalog import path. Catalog refresh drill-down now lives at `/admin/jobs/:id`, where operators can inspect linked import counts, source timestamps, warning summaries, and failure details without correlating Oban rows and `catalog_imports` by hand. When a smart-signal evaluation queued or reused snapshot work, the Card Data subsection links that decision back to the same `/admin/jobs/:id` drill-down.
 
