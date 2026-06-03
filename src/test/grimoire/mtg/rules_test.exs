@@ -6,6 +6,7 @@ defmodule Grimoire.Mtg.RulesTest do
   alias Grimoire.Mtg.Rules.{
     Action,
     ActionInput,
+    ActivationCostRequest,
     CapabilityBundle,
     CatalogCardSnapshot,
     Cost,
@@ -595,6 +596,29 @@ defmodule Grimoire.Mtg.RulesTest do
              Cost.pay(%Cost{blue: 1}, %ManaPool{white: 1})
   end
 
+  test "restricted mana payment requires a matching spend context" do
+    pool =
+      ManaPool.add(%ManaPool{}, %{
+        colorless: 1,
+        restricted: [
+          %{
+            color: "C",
+            amount: 1,
+            restriction: %{type: :cast_card_type, card_types: ["Artifact"]}
+          }
+        ]
+      })
+
+    cost = %Cost{generic: 2}
+
+    assert {:error, {:insufficient_mana, :generic}} =
+             Cost.pay(cost, pool, %{action: :cast, card_types: ["Creature"]})
+
+    assert {:ok, paid_pool} = Cost.pay(cost, pool, %{action: :cast, card_types: ["Artifact"]})
+    assert ManaPool.total(paid_pool) == 0
+    assert paid_pool.restricted == []
+  end
+
   test "main phase land play and mana activation feed payable casting" do
     assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-mana")
 
@@ -684,6 +708,235 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert game.mana_pools["p1"].blue == 0
     assert [%{source_object_id: "p1:hand:1"}] = game.stack
+  end
+
+  test "mana ability activation costs gate legal actions and spend before production" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-activation-cost")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-filter-rock",
+          name: "Test Filter Rock",
+          metadata: %{
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true, mana: %{generic: 1}},
+                produces: [%{color: :choice, choices: ["W", "U"], amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+
+    refute Enum.any?(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :activate_mana_ability))
+
+    assert {:error, {:insufficient_mana, :generic}} =
+             Rules.apply_action(game, %Action{
+               id: "activate_mana:p1:battlefield:0:0",
+               player_id: "p1",
+               type: :activate_mana_ability,
+               args: %{object_id: "p1:battlefield:0", ability_index: 0, color: "U"}
+             })
+
+    assert [%{tapped?: false}] = game.players["p1"].zones.battlefield
+    assert ManaPool.total(game.mana_pools["p1"]) == 0
+
+    game =
+      game
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 1})
+      |> refresh_state_hash()
+
+    assert %Action{
+             input_keys: [:color],
+             costs: [
+               %ActivationCostRequest{
+                 type: :activation_cost,
+                 object_id: "p1:battlefield:0",
+                 ability_index: 0,
+                 tap?: true,
+                 mana: %Cost{generic: 1},
+                 life: 0,
+                 payment: :mana_pool,
+                 payable?: true
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.type == :activate_mana_ability)
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash,
+               %{"color" => "U"}
+             )
+
+    assert [%{tapped?: true}] = game.players["p1"].zones.battlefield
+    assert game.mana_pools["p1"].colorless == 0
+    assert game.mana_pools["p1"].blue == 1
+  end
+
+  test "life-cost mana abilities apply life payment and state-based loss" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-pain-source")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-pain-source",
+          name: "Test Pain Source",
+          metadata: %{
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "C", amount: 1}]
+              },
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true, life: 1},
+                produces: [%{color: :choice, choices: ["W", "B"], amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+
+    assert {:ok, colorless_game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash
+             )
+
+    assert colorless_game.players["p1"].life == 40
+    assert colorless_game.mana_pools["p1"].colorless == 1
+    refute Enum.any?(colorless_game.events, &(&1.type == :life_paid))
+
+    assert {:ok, colored_game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:1",
+               game.state_hash,
+               %{color: "W"}
+             )
+
+    assert colored_game.players["p1"].life == 39
+    assert colored_game.mana_pools["p1"].white == 1
+    assert Enum.any?(colored_game.events, &(&1.type == :life_paid and &1.metadata.amount == 1))
+
+    game =
+      game
+      |> put_in([Access.key!(:players), "p1", Access.key!(:life)], 1)
+      |> refresh_state_hash()
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:1",
+               game.state_hash,
+               %{color: "B"}
+             )
+
+    assert game.players["p1"].lost?
+    assert %{type: :player_lost, player_id: "p1"} in game.state_based_actions
+    assert Rules.legal_actions(game, "p1", "p1") == []
+  end
+
+  test "restricted produced mana gates cast legality and payment" do
+    assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-restricted")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-restricted-source",
+          name: "Test Restricted Source",
+          metadata: %{
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [
+                  %{
+                    color: "C",
+                    amount: 1,
+                    restriction: %{type: :cast_card_type, card_types: ["Artifact"]}
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ])
+      |> put_test_hand("p1", [
+        %{
+          card_id: "test-artifact",
+          name: "Test Artifact",
+          metadata: %{castable?: true, mana_cost: "{1}", card_types: ["Artifact"]}
+        },
+        %{
+          card_id: "test-creature",
+          name: "Test Creature",
+          metadata: %{castable?: true, mana_cost: "{1}", card_types: ["Creature"]}
+        }
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash
+             )
+
+    assert ManaPool.total(game.mana_pools["p1"]) == 1
+
+    legal_action_ids = Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id)
+    assert "cast:p1:hand:0" in legal_action_ids
+    refute "cast:p1:hand:1" in legal_action_ids
+
+    artifact = Enum.find(game.players["p1"].zones.hand, &(&1.id == "p1:hand:0"))
+    creature = Enum.find(game.players["p1"].zones.hand, &(&1.id == "p1:hand:1"))
+
+    assert {:ok, %CostRequest{payable?: true}} =
+             Game.casting_cost_request(game, "p1", artifact, :hand)
+
+    assert {:ok, %CostRequest{payable?: false}} =
+             Game.casting_cost_request(game, "p1", creature, :hand)
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "cast:p1:hand:0", game.state_hash)
+
+    assert ManaPool.total(game.mana_pools["p1"]) == 0
+    assert [%{source_object_id: "p1:hand:0"}] = game.stack
   end
 
   test "mana pools clear on step advancement" do

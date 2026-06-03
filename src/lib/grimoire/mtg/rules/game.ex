@@ -5,6 +5,7 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   alias Grimoire.Mtg.Rules.{
     ActionInput,
+    ActivationCostRequest,
     CapabilityBundle,
     CardCapability,
     Cost,
@@ -664,9 +665,10 @@ defmodule Grimoire.Mtg.Rules.Game do
 
         with {:ok, object, battlefield} <- take_object(player.zones.battlefield, object_id),
              {:ok, ability} <- mana_ability(object, ability_index),
-             :ok <- pay_mana_ability_cost(object, ability),
+             {:ok, game} <- pay_mana_ability_cost(game, player_id, object, ability),
              {:ok, produced_mana} <- produced_mana_for_ability(game, player_id, ability, args) do
           object = %{object | tapped?: taps_for_cost?(ability)}
+          player = Map.fetch!(game.players, player_id)
           player = put_in(player.zones.battlefield, [object | battlefield])
 
           game =
@@ -683,7 +685,7 @@ defmodule Grimoire.Mtg.Rules.Game do
               produced: produced_mana
             })
 
-          {:ok, game}
+          check_state_based_actions(game)
         end
     end
   end
@@ -772,9 +774,17 @@ defmodule Grimoire.Mtg.Rules.Game do
   """
   def payable_cast?(%__MODULE__{} = game, player_id, %Object{} = object, source_zone \\ :hand) do
     case casting_cost_for_source(game, source_zone, object) do
-      {:ok, nil} -> true
-      {:ok, %Cost{} = cost} -> match?({:ok, _pool}, Cost.pay(cost, mana_pool(game, player_id)))
-      {:error, _reason} -> false
+      {:ok, nil} ->
+        true
+
+      {:ok, %Cost{} = cost} ->
+        match?(
+          {:ok, _pool},
+          Cost.pay(cost, mana_pool(game, player_id), cast_spend_context(object))
+        )
+
+      {:error, _reason} ->
+        false
     end
   end
 
@@ -795,7 +805,7 @@ defmodule Grimoire.Mtg.Rules.Game do
       {:ok,
        CostRequest.casting!(source_zone, base_cost, total_cost,
          commander_tax: commander_tax,
-         payable?: payable_cost?(total_cost, mana_pool(game, player_id))
+         payable?: payable_cast_cost?(total_cost, mana_pool(game, player_id), object)
        )}
     end
   end
@@ -2377,7 +2387,9 @@ defmodule Grimoire.Mtg.Rules.Game do
       object
       |> mana_abilities()
       |> Enum.with_index()
-      |> Enum.filter(fn {ability, _index} -> mana_ability_activatable?(object, ability) end)
+      |> Enum.filter(fn {ability, _index} ->
+        mana_ability_activatable?(game, player_id, object, ability)
+      end)
       |> Enum.map(fn {ability, index} ->
         %Grimoire.Mtg.Rules.Action{
           id: "activate_mana:#{object.id}:#{index}",
@@ -2385,7 +2397,8 @@ defmodule Grimoire.Mtg.Rules.Game do
           type: :activate_mana_ability,
           args: %{object_id: object.id, ability_index: index},
           input_keys: mana_ability_input_keys(ability),
-          inputs: mana_ability_inputs(game, player_id, ability)
+          inputs: mana_ability_inputs(game, player_id, ability),
+          costs: [mana_ability_cost_request(object, ability, index)]
         }
       end)
     end)
@@ -2406,22 +2419,96 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp mana_ability(_object, _ability_index), do: {:error, :unknown_mana_ability}
 
-  defp mana_ability_activatable?(%Object{} = object, ability) do
-    not (taps_for_cost?(ability) and object.tapped?)
+  defp mana_ability_activatable?(%__MODULE__{} = game, player_id, %Object{} = object, ability) do
+    match?({:ok, _game}, pay_mana_ability_cost(game, player_id, object, ability))
   end
 
-  defp pay_mana_ability_cost(%Object{} = object, ability) do
-    if taps_for_cost?(ability) and object.tapped? do
-      {:error, :object_tapped}
-    else
-      :ok
+  defp pay_mana_ability_cost(%__MODULE__{} = game, player_id, %Object{} = object, ability) do
+    with :ok <- pay_tap_mana_ability_cost(object, ability),
+         {:ok, game} <- pay_pool_mana_ability_cost(game, player_id, object, ability) do
+      pay_life_mana_ability_cost(game, player_id, ability)
+    end
+  end
+
+  defp pay_tap_mana_ability_cost(%Object{} = object, ability) do
+    if taps_for_cost?(ability) and object.tapped?, do: {:error, :object_tapped}, else: :ok
+  end
+
+  defp pay_pool_mana_ability_cost(%__MODULE__{} = game, player_id, %Object{} = object, ability) do
+    case mana_ability_mana_cost(ability) do
+      {:ok, nil} ->
+        {:ok, game}
+
+      {:ok, %Cost{} = cost} ->
+        with {:ok, pool} <-
+               Cost.pay(
+                 cost,
+                 mana_pool(game, player_id),
+                 activation_spend_context(object)
+               ) do
+          {:ok, put_in(game.mana_pools[player_id], pool)}
+        end
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp pay_life_mana_ability_cost(%__MODULE__{} = game, player_id, ability) do
+    life_cost = mana_ability_life_cost(ability)
+    player = Map.fetch!(game.players, player_id)
+
+    cond do
+      life_cost == 0 ->
+        {:ok, game}
+
+      player.life < life_cost ->
+        {:error, :insufficient_life}
+
+      true ->
+        game =
+          game
+          |> put_in(
+            [Access.key!(:players), player_id, Access.key!(:life)],
+            player.life - life_cost
+          )
+          |> emit(:life_paid, player_id, nil, nil, %{amount: life_cost})
+
+        {:ok, game}
     end
   end
 
   defp taps_for_cost?(ability) do
-    cost = Map.get(ability, :cost) || Map.get(ability, "cost") || %{}
+    cost = mana_ability_cost(ability)
     Map.get(cost, :tap) || Map.get(cost, "tap") || false
   end
+
+  defp mana_ability_cost_request(%Object{} = object, ability, ability_index) do
+    {:ok, mana_cost} = mana_ability_mana_cost(ability)
+
+    ActivationCostRequest.activation!(object.id, ability_index,
+      tap?: taps_for_cost?(ability),
+      mana: mana_cost,
+      life: mana_ability_life_cost(ability),
+      payable?: true
+    )
+  end
+
+  defp mana_ability_mana_cost(ability) do
+    ability
+    |> mana_ability_cost()
+    |> Map.get(:mana, Map.get(mana_ability_cost(ability), "mana"))
+    |> normalize_casting_cost()
+  end
+
+  defp mana_ability_life_cost(ability) do
+    ability
+    |> mana_ability_cost()
+    |> then(&(Map.get(&1, :life) || Map.get(&1, "life") || 0))
+    |> normalize_mana_amount()
+  end
+
+  defp mana_ability_cost(ability), do: Map.get(ability, :cost) || Map.get(ability, "cost") || %{}
 
   defp mana_ability_input_keys(ability) do
     if mana_color_choice_required?(ability), do: [:color], else: []
@@ -2484,8 +2571,11 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> produced_mana_entries()
     |> Enum.reduce_while({:ok, %{}}, fn entry, {:ok, mana} ->
       case produced_mana_entry(entry, args, commander_colors) do
-        {:ok, color, amount} -> {:cont, {:ok, Map.update(mana, color, amount, &(&1 + amount))}}
-        {:error, reason} -> {:halt, {:error, reason}}
+        {:ok, color, amount, restriction} ->
+          {:cont, {:ok, add_produced_mana(mana, color, amount, restriction)}}
+
+        {:error, reason} ->
+          {:halt, {:error, reason}}
       end
     end)
   end
@@ -2506,32 +2596,53 @@ defmodule Grimoire.Mtg.Rules.Game do
           |> Enum.reject(&is_nil/1)
           |> MapSet.new()
 
-        validate_mana_choice(args, amount, choices, :mana_color_not_in_choices)
+        validate_mana_choice(
+          args,
+          amount,
+          choices,
+          :mana_color_not_in_choices,
+          mana_entry_restriction(entry)
+        )
 
       _color ->
-        produced_mana_entry_for_color(color, amount, args, commander_colors)
+        produced_mana_entry_for_color(color, amount, args, commander_colors, entry)
     end
   end
 
-  defp produced_mana_entry_for_color(:commander_identity_choice, amount, args, commander_colors) do
-    validate_mana_choice(args, amount, commander_colors, :mana_color_not_in_commander_identity)
+  defp produced_mana_entry_for_color(
+         :commander_identity_choice,
+         amount,
+         args,
+         commander_colors,
+         entry
+       ) do
+    validate_mana_choice(
+      args,
+      amount,
+      commander_colors,
+      :mana_color_not_in_commander_identity,
+      mana_entry_restriction(entry)
+    )
   end
 
-  defp produced_mana_entry_for_color(color, amount, _args, _commander_colors) do
+  defp produced_mana_entry_for_color(color, amount, _args, _commander_colors, entry) do
     case normalize_mana_color(color) do
       nil -> {:error, :invalid_mana_color}
-      color -> {:ok, color, normalize_mana_amount(amount)}
+      color -> {:ok, color, normalize_mana_amount(amount), mana_entry_restriction(entry)}
     end
   end
 
-  defp validate_mana_choice(args, amount, allowed_colors, disallowed_reason) do
+  defp validate_mana_choice(args, amount, allowed_colors, disallowed_reason, restriction) do
     case Map.get(args, :color) || Map.get(args, "color") do
-      nil -> {:error, :mana_color_choice_required}
-      color -> validate_mana_color_choice(color, amount, allowed_colors, disallowed_reason)
+      nil ->
+        {:error, :mana_color_choice_required}
+
+      color ->
+        validate_mana_color_choice(color, amount, allowed_colors, disallowed_reason, restriction)
     end
   end
 
-  defp validate_mana_color_choice(color, amount, allowed_colors, disallowed_reason) do
+  defp validate_mana_color_choice(color, amount, allowed_colors, disallowed_reason, restriction) do
     case normalize_mana_color(color) do
       nil ->
         {:error, :invalid_mana_color}
@@ -2541,7 +2652,7 @@ defmodule Grimoire.Mtg.Rules.Game do
 
       color ->
         if MapSet.member?(allowed_colors, color) do
-          {:ok, color, normalize_mana_amount(amount)}
+          {:ok, color, normalize_mana_amount(amount), restriction}
         else
           {:error, disallowed_reason}
         end
@@ -2614,6 +2725,17 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp normalize_mana_amount(amount) when is_integer(amount) and amount > 0, do: amount
   defp normalize_mana_amount(_amount), do: 0
 
+  defp add_produced_mana(mana, color, amount, nil),
+    do: Map.update(mana, color, amount, &(&1 + amount))
+
+  defp add_produced_mana(mana, color, amount, restriction) do
+    entry = %{color: color, amount: amount, restriction: restriction}
+    Map.update(mana, :restricted, [entry], &(&1 ++ [entry]))
+  end
+
+  defp mana_entry_restriction(entry),
+    do: Map.get(entry, :restriction, Map.get(entry, "restriction"))
+
   defp mana_pool(%__MODULE__{} = game, player_id),
     do: Map.get(game.mana_pools || %{}, player_id, %ManaPool{})
 
@@ -2627,7 +2749,7 @@ defmodule Grimoire.Mtg.Rules.Game do
         {:ok, game}
 
       {:ok, %Cost{} = cost} ->
-        with {:ok, pool} <- Cost.pay(cost, mana_pool(game, player_id)) do
+        with {:ok, pool} <- Cost.pay(cost, mana_pool(game, player_id), cast_spend_context(object)) do
           {:ok, put_in(game.mana_pools[player_id], pool)}
         end
 
@@ -2645,10 +2767,16 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp apply_commander_tax_to_cost(cost, tax), do: Cost.add_generic(cost, tax)
 
-  defp payable_cost?(nil, %ManaPool{}), do: true
+  defp payable_cast_cost?(nil, %ManaPool{}, %Object{}), do: true
 
-  defp payable_cost?(%Cost{} = cost, %ManaPool{} = pool),
-    do: match?({:ok, _pool}, Cost.pay(cost, pool))
+  defp payable_cast_cost?(%Cost{} = cost, %ManaPool{} = pool, %Object{} = object),
+    do: match?({:ok, _pool}, Cost.pay(cost, pool, cast_spend_context(object)))
+
+  defp cast_spend_context(%Object{} = object),
+    do: %{action: :cast, card_types: card_types(object.metadata)}
+
+  defp activation_spend_context(%Object{} = object),
+    do: %{action: :activate_mana_ability, card_types: card_types(object.metadata)}
 
   defp commander_tax_amount(%__MODULE__{} = game, :command, %Object{
          commander_designation_id: commander_designation_id

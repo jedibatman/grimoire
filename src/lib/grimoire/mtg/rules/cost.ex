@@ -30,9 +30,9 @@ defmodule Grimoire.Mtg.Rules.Cost do
   @doc """
   Attempts to pay a cost from a mana pool.
   """
-  def pay(%__MODULE__{} = cost, %ManaPool{} = pool) do
-    case pay_specific(cost, pool) do
-      {:ok, pool} -> pay_generic(cost.generic, pool)
+  def pay(%__MODULE__{} = cost, %ManaPool{} = pool, spend_context \\ %{}) do
+    case pay_specific(cost, pool, spend_context) do
+      {:ok, pool} -> pay_generic(cost.generic, pool, spend_context)
       {:error, reason} -> {:error, reason}
     end
   end
@@ -66,45 +66,53 @@ defmodule Grimoire.Mtg.Rules.Cost do
     }
   end
 
-  defp pay_specific(%__MODULE__{} = cost, %ManaPool{} = pool) do
+  defp pay_specific(%__MODULE__{} = cost, %ManaPool{} = pool, spend_context) do
     [:white, :blue, :black, :red, :green, :colorless]
     |> Enum.reduce_while({:ok, pool}, fn color, {:ok, pool} ->
-      case spend_many(pool, color, Map.fetch!(cost, color)) do
+      case spend_many(pool, color, Map.fetch!(cost, color), spend_context) do
         {:ok, pool} -> {:cont, {:ok, pool}}
         {:error, reason} -> {:halt, {:error, reason}}
       end
     end)
   end
 
-  defp spend_many(%ManaPool{} = pool, _color, amount) when amount <= 0, do: {:ok, pool}
+  defp spend_many(%ManaPool{} = pool, _color, amount, _spend_context) when amount <= 0,
+    do: {:ok, pool}
 
-  defp spend_many(%ManaPool{} = pool, color, amount) do
+  defp spend_many(%ManaPool{} = pool, color, amount, spend_context) do
     Enum.reduce_while(1..amount, {:ok, pool}, fn _index, {:ok, pool} ->
-      case ManaPool.spend(pool, color) do
+      case ManaPool.spend(pool, color, spend_context) do
         {:ok, pool} -> {:cont, {:ok, pool}}
         {:error, reason} -> {:halt, {:error, reason}}
       end
     end)
   end
 
-  defp pay_generic(amount, %ManaPool{} = pool) when amount <= 0, do: {:ok, pool}
+  defp pay_generic(amount, %ManaPool{} = pool, _spend_context) when amount <= 0, do: {:ok, pool}
 
-  defp pay_generic(amount, %ManaPool{} = pool) do
-    if ManaPool.total(pool) < amount do
+  defp pay_generic(amount, %ManaPool{} = pool, spend_context) do
+    if ManaPool.payable_total(pool, spend_context) < amount do
       {:error, {:insufficient_mana, :generic}}
     else
-      {:ok, spend_generic(pool, amount)}
+      {:ok, spend_generic(pool, amount, spend_context)}
     end
   end
 
-  defp spend_generic(%ManaPool{} = pool, 0), do: pool
+  defp spend_generic(%ManaPool{} = pool, 0, _spend_context), do: pool
 
-  defp spend_generic(%ManaPool{} = pool, amount) do
+  defp spend_generic(%ManaPool{} = pool, amount, spend_context) do
     color =
       [:generic, :colorless, :white, :blue, :black, :red, :green]
-      |> Enum.find(&(Map.fetch!(pool, &1) > 0))
+      |> Enum.find(&generic_spend_color_available?(pool, &1, spend_context))
 
-    {:ok, pool} = ManaPool.spend(pool, color)
-    spend_generic(pool, amount - 1)
+    {:ok, pool} = ManaPool.spend(pool, color, spend_context)
+    spend_generic(pool, amount - 1, spend_context)
+  end
+
+  defp generic_spend_color_available?(%ManaPool{} = pool, color, spend_context) do
+    case ManaPool.spend(pool, color, spend_context) do
+      {:ok, _pool} -> true
+      {:error, _reason} -> false
+    end
   end
 end

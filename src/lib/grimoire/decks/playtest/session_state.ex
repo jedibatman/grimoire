@@ -12,7 +12,15 @@ defmodule Grimoire.Decks.Playtest.SessionState do
   alias Grimoire.Decks.Playtest.OpponentPolicy.Decision
   alias Grimoire.Decks.PlaytestSession
   alias Grimoire.Mtg.Rules
-  alias Grimoire.Mtg.Rules.{Action, ActionInput, CostRequest, Game, SnapshotBundle}
+
+  alias Grimoire.Mtg.Rules.{
+    Action,
+    ActionInput,
+    ActivationCostRequest,
+    CostRequest,
+    Game,
+    SnapshotBundle
+  }
 
   @enforce_keys [:session, :game]
   defstruct [:session, :game, status: :waiting, action_log: []]
@@ -360,10 +368,15 @@ defmodule Grimoire.Decks.Playtest.SessionState do
       args: action.args,
       input_keys: action.input_keys,
       inputs: Enum.map(action.inputs, &ActionInput.to_map/1),
-      costs: Enum.map(action.costs, &CostRequest.to_map/1),
+      costs: Enum.map(action.costs, &action_cost_view/1),
       object_name: action_object_name(action, game)
     }
   end
+
+  defp action_cost_view(%CostRequest{} = request), do: CostRequest.to_map(request)
+
+  defp action_cost_view(%ActivationCostRequest{} = request),
+    do: ActivationCostRequest.to_map(request)
 
   defp action_object_name(%Action{} = action, %Game{} = game) do
     action

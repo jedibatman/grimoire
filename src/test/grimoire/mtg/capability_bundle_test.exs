@@ -32,13 +32,16 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     snapshots = [
       snapshot("ancient-den", "Ancient Den"),
       snapshot("command-tower", "Command Tower"),
+      snapshot("desolate-mire", "Desolate Mire"),
+      snapshot("izzet-signet", "Izzet Signet"),
       snapshot("thought-vessel", "Thought Vessel"),
-      snapshot("adarkar-wastes", "Adarkar Wastes")
+      snapshot("adarkar-wastes", "Adarkar Wastes"),
+      snapshot("fetid-heath", "Fetid Heath")
     ]
 
     bundle = CapabilityBundle.build(snapshots, version: "mana-v1", initial_capabilities?: true)
 
-    assert bundle.unsupported_card_ids == ["adarkar-wastes", "thought-vessel"]
+    assert bundle.unsupported_card_ids == ["adarkar-wastes", "fetid-heath", "thought-vessel"]
 
     assert [%{type: :mana_ability, produces: [%{color: "W", amount: 1}]}] =
              bundle.cards_by_oracle_id["ancient-den"].abilities
@@ -50,8 +53,25 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              }
            ] = bundle.cards_by_oracle_id["command-tower"].abilities
 
+    assert [
+             %{
+               type: :mana_ability,
+               cost: %{tap: true, mana: %{generic: 1}},
+               produces: [%{color: "W", amount: 1}, %{color: "B", amount: 1}]
+             }
+           ] = bundle.cards_by_oracle_id["desolate-mire"].abilities
+
+    assert [
+             %{
+               type: :mana_ability,
+               cost: %{tap: true, mana: %{generic: 1}},
+               produces: [%{color: "U", amount: 1}, %{color: "R", amount: 1}]
+             }
+           ] = bundle.cards_by_oracle_id["izzet-signet"].abilities
+
     assert bundle.cards_by_oracle_id["thought-vessel"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["adarkar-wastes"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["fetid-heath"].support_status == :unsupported
   end
 
   test "build/2 includes target-required authored effects when target choices exist" do
@@ -208,6 +228,18 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           produces: [
             %{color: :choice, choices: ["W", "U"], amount: 1}
           ]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true, mana: %{generic: 1}, life: 1},
+          produces: [
+            %{
+              color: "C",
+              amount: 1,
+              restriction: %{type: :cast_card_type, card_types: ["Artifact"]}
+            }
+          ]
         }
       ],
       effects: [
@@ -281,6 +313,18 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           type: :mana_ability,
           timing: :mana,
           cost: %{tap: true},
+          produces: [
+            %{
+              color: "C",
+              amount: 1,
+              restriction: %{type: :cast_card_type, card_types: []}
+            }
+          ]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
           produces: [%{color: :choice, choices: ["W", "W"], amount: 1}]
         },
         %{
@@ -309,7 +353,8 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :abilities, index: 3, reason: :invalid_mana_production} in errors
     assert %{field: :abilities, index: 4, reason: :invalid_mana_production} in errors
     assert %{field: :abilities, index: 5, reason: :invalid_mana_production} in errors
-    assert %{field: :abilities, index: 6, reason: :unsupported_mana_choice_shape} in errors
+    assert %{field: :abilities, index: 6, reason: :invalid_mana_production} in errors
+    assert %{field: :abilities, index: 7, reason: :unsupported_mana_choice_shape} in errors
   end
 
   test "validates supported effects as closed executable shapes" do

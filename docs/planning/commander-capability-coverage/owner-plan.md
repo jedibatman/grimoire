@@ -1,6 +1,6 @@
 # Commander Capability Coverage
 
-Status: in_progress
+Status: complete
 Owner: Codex
 Last updated: 2026-06-03
 
@@ -1179,7 +1179,7 @@ Ledger:
 
 ##### Task M3.S1.T3: Activation Costs And Restricted Mana
 
-Status: pending
+Status: in_progress
 Write scope: capability schema, `Cost`, `ManaPool`, `Game`, provider modules,
 and rules/playtester tests.
 Expected files/surfaces: mana ability costs beyond tap and restricted mana
@@ -1194,7 +1194,27 @@ Steps:
   and similar partial sources.
 Validation required: payment, life-loss, restriction, and hidden-info tests.
 Implementation review gate: task-level.
-Completion evidence: pending.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`
+  passed: 94 tests, 0 failures.
+- Selected-table coverage command exited 0 and moved from 331 to 328
+  unsupported cards, matching the exact `{1}, {T}` mana-source provider wave.
+- `rtk mix precommit` passed: Credo clean, 595 tests, 0 failures.
+Review notes:
+- Initial implementation review found missing exact signet provider enablement
+  and missing activation-cost read-model metadata.
+- Fixed by adding exact guild signet support behind the same activation-cost
+  primitive and introducing `ActivationCostRequest` serialization for
+  legal-action/read-model consumers.
+- Targeted rereview returned no material findings.
+Ledger:
+- 2026-06-03: Started after commit `c7df45b`. Scope is executable
+  activation-cost payment and restricted-mana accounting. Provider enablement
+  remains exact-card only; sources with unmodeled non-mana text remain blocked.
+- 2026-06-03: Added activation mana/life costs, restricted mana payment
+  context, activation-cost read-model metadata, exact `{1}, {T}` signet and
+  two-color land providers, focused behavior tests, selected coverage evidence,
+  and clean implementation rereview.
 
 #### Slice M3.S2: Static Characteristics, State-Based Actions, And Permanent Baseline
 
@@ -1428,6 +1448,7 @@ Status: pending.
 | 2026-06-03 | M3.S0.T3 | Heisenberg and Linnaeus implementation review | cost request contract, read-model serialization, hidden-info risk, forged payment input risk | Material: Heisenberg found `Rules.legal_actions/3` ignored `viewer`, so direct cross-viewer calls could expose another player's hand cost metadata. Linnaeus found no read-model material issue and noted the new module must be staged. | Added viewer authorization to `Rules.legal_actions/3`, preserving `{:player, player_id}` compatibility, and added a cross-viewer regression plus forged `costs`/`payment` arg rejection. | Targeted rereview returned no further material findings. |
 | 2026-06-03 | M3.S1.T0-T1 | Beauvoir implementation review | JSON caller input binding, finite mana choice schema/runtime fit, exact mana-source provider, validation evidence | Material: schema accepted colorless finite choices that runtime rejected, and schema allowed multiple selectable production entries although runtime exposes one `:color` input. | Disallowed colorless finite choices for now, added single-selectable-entry validation with `:unsupported_mana_choice_shape`, and added focused invalid-shape tests. | Targeted rereview returned no further findings. |
 | 2026-06-03 | M3.S1.T2 | Singer implementation review | entered-tapped schema, land/permanent battlefield entry, turn-boundary untap, validation evidence | No material findings. Residual: add direct assertion that old active-player tapped permanents remain tapped when the new active player untaps. | Added old-active-player tapped permanent assertion in the turn-untap regression test. | No rereview required; residual was test hardening only. |
+| 2026-06-03 | M3.S1.T3 | Rawls implementation review | activation mana/life costs, restricted mana payment, provider enablement, legal-action/read-model costs, validation evidence | Material: exact signets were not enabled despite the new `{1}, {T}` primitive, and mana-ability legal actions omitted activation-cost metadata. | Added exact guild signet provider entries and `ActivationCostRequest` metadata serialized through playtester session action views. | Newton targeted rereview returned no material findings. |
 
 ## Work Ledger
 
@@ -1457,11 +1478,12 @@ Status: pending.
 | 2026-06-03 | M3.S1 decomposition | Decomposed M3.S1 after mana-source discovery review. | Subagents identified additive multi-color production risk, missing JSON input normalization, absent tapped-entry/untap, and absent restricted mana support; plan now splits M3.S1.T0-T3 before code edits. | Implement M3.S1.T0-T1 with focused tests and implementation peer review. |
 | 2026-06-03 | M3.S1.T0-T1 | Completed JSON-safe caller input binding and first exact safe mana-source provider wave. | Focused validation passed 60 capability/rules tests and 27 deck/playtester tests; selected coverage command dropped unsupported card count from 338 to 331; implementation review and targeted rereview closed. | Run `mix precommit`, commit M3.S1.T0-T1 checkpoint, then continue with M3.S1.T2 tapped-entry and untap behavior. |
 | 2026-06-03 | M3.S1.T2 | Completed tapped-entry and active-player untap primitive. | Focused validation passed 63 capability/rules tests and 27 deck/playtester tests; selected coverage stayed at 331 unsupported cards; implementation review found no material issues. | Run `mix precommit`, commit M3.S1.T2 checkpoint, then continue with M3.S1.T3 activation costs and restricted mana. |
+| 2026-06-03 | M3.S1.T3 | Completed activation costs and restricted mana primitive. | Focused validation passed 94 capability/rules/playtester tests; selected coverage dropped from 331 to 328 unsupported cards; `rtk mix precommit` passed with 595 tests; targeted rereview returned no material findings. | Commit M3.S1.T3 checkpoint, then continue with M3.S2 static characteristics and permanent baseline. |
 
 ## Execution Handoff
 
-- First executable task: run M3.S1.T2 precommit and commit the checkpoint, then
-  continue with M3.S1.T3 activation costs and restricted mana.
+- First executable task: commit M3.S1.T3 checkpoint, then continue with M3.S2
+  static characteristics and permanent baseline.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;

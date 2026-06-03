@@ -589,13 +589,36 @@ defmodule Grimoire.DecksPlaytestTest do
         metadata: %{castable?: true, mana_cost: "{U}"}
       }
 
+      mana_source = %Object{
+        id: "p1:battlefield:0",
+        card_id: "test-filter-rock",
+        owner_id: "p1",
+        controller_id: "p1",
+        name: "Test Filter Rock",
+        zone: :battlefield,
+        metadata: %{
+          abilities: [
+            %{
+              type: :mana_ability,
+              timing: :mana,
+              cost: %{tap: true, mana: %{generic: 1}, life: 1},
+              produces: [%{color: "U", amount: 1}]
+            }
+          ]
+        }
+      }
+
       game =
         state.game
         |> put_in([Access.key!(:setup), :phase], :complete)
         |> put_in([Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:hand)], [
           spell
         ])
-        |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{blue: 1})
+        |> put_in(
+          [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+          [mana_source]
+        )
+        |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{blue: 1, colorless: 1})
         |> Map.merge(%{
           active_player_id: "p1",
           priority_player_id: "p1",
@@ -606,25 +629,39 @@ defmodule Grimoire.DecksPlaytestTest do
         |> refresh_game_state_hash()
 
       state = %{state | game: game, status: :waiting}
+      legal_actions = SessionState.player_view(state, "p1").legal_actions
 
-      assert [
-               %{
-                 id: "cast:p1:hand:0",
-                 costs: [
-                   %{
-                     type: :casting_cost,
-                     source_zone: :hand,
-                     base: %{blue: 1, generic: 0},
-                     additions: [],
-                     reductions: [],
-                     total: %{blue: 1, generic: 0},
-                     payment: :mana_pool,
-                     payable?: true
-                   }
-                 ]
-               },
-               %{id: "pass_priority"}
-             ] = SessionState.player_view(state, "p1").legal_actions
+      assert %{
+               id: "cast:p1:hand:0",
+               costs: [
+                 %{
+                   type: :casting_cost,
+                   source_zone: :hand,
+                   base: %{blue: 1, generic: 0},
+                   additions: [],
+                   reductions: [],
+                   total: %{blue: 1, generic: 0},
+                   payment: :mana_pool,
+                   payable?: true
+                 }
+               ]
+             } = Enum.find(legal_actions, &(&1.id == "cast:p1:hand:0"))
+
+      assert %{
+               id: "activate_mana:p1:battlefield:0:0",
+               costs: [
+                 %{
+                   type: :activation_cost,
+                   object_id: "p1:battlefield:0",
+                   ability_index: 0,
+                   tap?: true,
+                   mana: %{generic: 1, colorless: 0},
+                   life: 1,
+                   payment: :mana_pool,
+                   payable?: true
+                 }
+               ]
+             } = Enum.find(legal_actions, &(&1.id == "activate_mana:p1:battlefield:0:0"))
     end
 
     test "apply_human_action/6 rejects non-human seats and forged or stale action input" do

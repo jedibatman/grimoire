@@ -4,9 +4,9 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
   This provider intentionally only claims cards whose current rules text is
   fully represented by the executable mana-ability schema. Sources with
-  entered-tapped text, pay-life costs, spend restrictions, conditional mana,
-  additional activated abilities, or currently unmodeled static text remain
-  unsupported until the matching engine primitive exists.
+  entered-tapped text, damage/life-loss costs, spend restrictions, conditional
+  mana, additional activated abilities, or currently unmodeled static text
+  remain unsupported until the matching engine primitive exists.
   """
 
   @behaviour Grimoire.Mtg.Rules.CapabilityProvider
@@ -25,6 +25,22 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     "Command Tower" => [%{color: :commander_identity_choice, amount: 1}]
   }
 
+  @generic_cost_tap_sources %{
+    "Azorius Signet" => [%{color: "W", amount: 1}, %{color: "U", amount: 1}],
+    "Boros Signet" => [%{color: "R", amount: 1}, %{color: "W", amount: 1}],
+    "Desolate Mire" => [%{color: "W", amount: 1}, %{color: "B", amount: 1}],
+    "Dimir Signet" => [%{color: "U", amount: 1}, %{color: "B", amount: 1}],
+    "Golgari Signet" => [%{color: "B", amount: 1}, %{color: "G", amount: 1}],
+    "Gruul Signet" => [%{color: "R", amount: 1}, %{color: "G", amount: 1}],
+    "Izzet Signet" => [%{color: "U", amount: 1}, %{color: "R", amount: 1}],
+    "Orzhov Signet" => [%{color: "W", amount: 1}, %{color: "B", amount: 1}],
+    "Overflowing Basin" => [%{color: "G", amount: 1}, %{color: "U", amount: 1}],
+    "Rakdos Signet" => [%{color: "B", amount: 1}, %{color: "R", amount: 1}],
+    "Selesnya Signet" => [%{color: "G", amount: 1}, %{color: "W", amount: 1}],
+    "Simic Signet" => [%{color: "G", amount: 1}, %{color: "U", amount: 1}],
+    "Viridescent Bog" => [%{color: "B", amount: 1}, %{color: "G", amount: 1}]
+  }
+
   @doc """
   Returns a supported capability for exact mana sources the engine can execute.
   """
@@ -38,6 +54,9 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
       produces = Map.get(@commander_identity_sources, snapshot.name) ->
         supported_mana_source(snapshot, produces)
+
+      produces = Map.get(@generic_cost_tap_sources, snapshot.name) ->
+        supported_mana_source(snapshot, produces, %{tap: true, mana: %{generic: 1}})
 
       true ->
         nil
@@ -54,7 +73,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp structurally_authored?(%CatalogCardSnapshot{support_status: :supported}), do: true
   defp structurally_authored?(_snapshot), do: false
 
-  defp supported_mana_source(%CatalogCardSnapshot{} = snapshot, produces) do
+  defp supported_mana_source(%CatalogCardSnapshot{} = snapshot, produces, cost \\ %{tap: true}) do
     %CardCapability{
       oracle_card_id: snapshot.oracle_card_id,
       name: snapshot.name,
@@ -68,7 +87,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
         %{
           type: :mana_ability,
           timing: :mana,
-          cost: %{tap: true},
+          cost: cost,
           produces: produces
         }
       ],

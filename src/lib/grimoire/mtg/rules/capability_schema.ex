@@ -12,9 +12,12 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @mana_colors ["W", "U", "B", "R", "G", "C"]
   @colored_mana_colors ["W", "U", "B", "R", "G"]
   @mana_ability_keys [:cost, :produces, :timing, :type]
-  @mana_cost_keys [:tap]
+  @mana_cost_keys [:life, :mana, :tap]
   @mana_entry_keys [:amount, :color]
+  @mana_restricted_entry_keys [:amount, :color, :restriction]
   @mana_choice_entry_keys [:amount, :choices, :color]
+  @mana_choice_restricted_entry_keys [:amount, :choices, :color, :restriction]
+  @mana_restriction_keys [:card_types, :type]
   @creature_characteristics_keys [:power, :toughness, :type]
   @enters_tapped_keys [:type]
   @draw_cards_keys [:amount, :recipient, :type]
@@ -170,8 +173,26 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp validate_effect(_effect), do: {:error, :invalid_effect_shape}
 
-  defp valid_cost?(%{tap: true} = cost), do: exact_keys?(cost, @mana_cost_keys)
+  defp valid_cost?(%{tap: true} = cost) do
+    valid_keys_subset?(cost, @mana_cost_keys) and
+      valid_activation_mana_cost?(Map.get(cost, :mana)) and
+      valid_life_cost?(Map.get(cost, :life))
+  end
+
   defp valid_cost?(_cost), do: false
+
+  defp valid_activation_mana_cost?(nil), do: true
+
+  defp valid_activation_mana_cost?(cost) when is_map(cost) do
+    valid_keys_subset?(cost, [:white, :blue, :black, :red, :green, :colorless, :generic]) and
+      Enum.all?(cost, fn {_key, amount} -> non_negative_integer?(amount) end) and
+      Enum.any?(cost, fn {_key, amount} -> amount > 0 end)
+  end
+
+  defp valid_activation_mana_cost?(_cost), do: false
+
+  defp valid_life_cost?(nil), do: true
+  defp valid_life_cost?(amount), do: positive_integer?(amount)
 
   defp valid_mana_entries?([_entry | _rest] = entries),
     do: Enum.all?(entries, &valid_mana_entry?/1)
@@ -179,19 +200,41 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp valid_mana_entries?(_entries), do: false
 
   defp valid_mana_entry?(%{color: :commander_identity_choice, amount: amount} = entry) do
-    exact_keys?(entry, @mana_entry_keys) and positive_integer?(amount)
+    valid_mana_entry_keys?(entry) and positive_integer?(amount) and
+      valid_mana_restriction?(Map.get(entry, :restriction))
   end
 
   defp valid_mana_entry?(%{color: :choice, amount: amount, choices: choices} = entry) do
-    exact_keys?(entry, @mana_choice_entry_keys) and positive_integer?(amount) and
-      valid_mana_choices?(choices)
+    valid_mana_choice_entry_keys?(entry) and positive_integer?(amount) and
+      valid_mana_choices?(choices) and valid_mana_restriction?(Map.get(entry, :restriction))
   end
 
   defp valid_mana_entry?(%{color: color, amount: amount} = entry) do
-    exact_keys?(entry, @mana_entry_keys) and color in @mana_colors and positive_integer?(amount)
+    valid_mana_entry_keys?(entry) and color in @mana_colors and positive_integer?(amount) and
+      valid_mana_restriction?(Map.get(entry, :restriction))
   end
 
   defp valid_mana_entry?(_entry), do: false
+
+  defp valid_mana_entry_keys?(entry) do
+    exact_keys?(entry, @mana_entry_keys) or exact_keys?(entry, @mana_restricted_entry_keys)
+  end
+
+  defp valid_mana_choice_entry_keys?(entry) do
+    exact_keys?(entry, @mana_choice_entry_keys) or
+      exact_keys?(entry, @mana_choice_restricted_entry_keys)
+  end
+
+  defp valid_mana_restriction?(nil), do: true
+
+  defp valid_mana_restriction?(
+         %{type: :cast_card_type, card_types: [_ | _] = card_types} = restriction
+       ) do
+    exact_keys?(restriction, @mana_restriction_keys) and
+      Enum.all?(card_types, &valid_card_type?/1)
+  end
+
+  defp valid_mana_restriction?(_restriction), do: false
 
   defp valid_mana_choices?([_choice | _rest] = choices) do
     Enum.all?(choices, &(&1 in @colored_mana_colors)) and choices == Enum.uniq(choices)
@@ -216,6 +259,15 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp exact_keys?(_map, _expected_keys), do: false
 
+  defp valid_keys_subset?(map, expected_keys) when is_map(map) do
+    map
+    |> Map.keys()
+    |> MapSet.new()
+    |> MapSet.subset?(MapSet.new(expected_keys))
+  end
+
+  defp valid_keys_subset?(_map, _expected_keys), do: false
+
   defp integer_stat?(value) when is_binary(value) do
     case Integer.parse(value) do
       {_integer, ""} -> true
@@ -225,5 +277,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp integer_stat?(_value), do: false
 
+  defp valid_card_type?(value), do: is_binary(value) and value != ""
+  defp non_negative_integer?(value), do: is_integer(value) and value >= 0
   defp positive_integer?(value), do: is_integer(value) and value > 0
 end
