@@ -195,8 +195,8 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M3.S0.T2; pending for future tasks | Subagents | none for current task | Review Ledger |
-| Full handoff | User handoff | pending | AGENTS.md | `mix precommit` not run/passing | Validation Matrix |
+| Implementation peer review | Task/slice completion | complete through M3.S2.T1; pending for future tasks | Subagents | none for current task | Review Ledger |
+| Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
 
@@ -1179,7 +1179,7 @@ Ledger:
 
 ##### Task M3.S1.T3: Activation Costs And Restricted Mana
 
-Status: in_progress
+Status: complete
 Write scope: capability schema, `Cost`, `ManaPool`, `Game`, provider modules,
 and rules/playtester tests.
 Expected files/surfaces: mana ability costs beyond tap and restricted mana
@@ -1224,7 +1224,90 @@ Dependencies: M3.S0-M3.S1.
 Validation: rules, capability, state cleanup, combat, redacted-view, and
 playtest adapter tests.
 Peer review gate: task-level.
-Status: pending.
+Status: in_progress.
+
+##### Task M3.S2.T1: Ordinary No-Text Permanents
+
+Status: complete
+Write scope:
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/lib/grimoire/mtg/rules/capabilities/ordinary_permanents.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+Expected files/surfaces: conservative provider support for cards whose full
+rules text is empty and current engine behavior fully covers battlefield
+presence.
+Depends on assumption IDs/open questions: A3, A4.
+Required approval gates: M3.S1 complete.
+Dependencies: M3.S1.
+Steps:
+- Add an exact-structure provider for ordinary nonland permanents with no
+  Oracle text, no face Oracle text, no keywords, and no non-executable fields.
+- For creatures, require integer printed power/toughness and emit only
+  `:creature_characteristics`.
+- Keep any card with text, keywords, multiple faces, variable stats,
+  planeswalker or battle typing, attachment/vehicle typing, or unmodeled
+  behavior unsupported.
+Validation required: focused capability tests and selected-table coverage
+command.
+Implementation review gate: task-level.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`
+  passed: 18 tests, 0 failures.
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`
+  passed: 45 tests, 0 failures.
+- Selected-table coverage command exited 0 and remained blocked at 328
+  unsupported cards and 25 requirement groups, confirming this conservative
+  provider did not claim any selected-deck card with unmodeled text.
+Review notes:
+- Discovery review recommended narrowing this task to the conservative
+  no-text permanent provider and deferring cleanup/SBA behavior to M3.S2.T3.
+- Initial implementation review found material provider-boundary gaps for
+  costless permanents, mixed battle/planeswalker typing, and multi-face
+  snapshots. Fixed with explicit guards and regression tests.
+- Targeted rereview returned no material findings.
+
+##### Task M3.S2.T2: Evergreen Combat Keywords Needed By Selected Decks
+
+Status: pending
+Write scope: capability schema, `Game` combat validation/damage, capability
+providers, and focused combat tests.
+Expected files/surfaces: closed keyword metadata and executable combat behavior
+for only the keywords implemented in this task.
+Depends on assumption IDs/open questions: A3, A4.
+Required approval gates: M3.S2.T1 complete.
+Dependencies: M3.S2.T1.
+Steps:
+- Select the keyword subset from selected-deck coverage that can be accurately
+  represented in the current combat engine.
+- Add typed keyword capability metadata and exact behavior tests.
+- Keep keywords requiring replacement/prevention, protection, toxic, ward, or
+  additional combat layers unsupported until their primitives land.
+Validation required: focused schema, capability, combat, and playtester tests.
+Implementation review gate: task-level.
+Completion evidence: pending.
+Review notes: pending.
+
+##### Task M3.S2.T3: Remaining Minimal State-Based Actions
+
+Status: pending
+Write scope: `Game` state-based actions, zone movement, commander replacement
+blockers, and rules tests.
+Expected files/surfaces: additional state-based-action behavior required before
+later selected-deck provider waves can safely claim support.
+Depends on assumption IDs/open questions: A3, A4.
+Required approval gates: M3.S2.T1 complete.
+Dependencies: M3.S2.T1.
+Steps:
+- Add only the state-based actions required by implemented primitives.
+- Preserve explicit commander-replacement blockers until replacement choices
+  are implemented in M3.S7.
+- Keep attachment, token, legend-rule, and counter-specific behavior scoped to
+  their later slices unless a T2 provider needs them.
+Validation required: focused state/action tests, adapter tests where relevant,
+and implementation peer review.
+Implementation review gate: task-level.
+Completion evidence: pending.
+Review notes: pending.
 
 #### Slice M3.S3: Attachments And Continuous Modifiers
 
@@ -1420,13 +1503,14 @@ Status: pending.
 | Provider registry preserves opt-in support safely | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic providers, snapshots, deck/readiness fixtures | none | Actual: passed, 40 tests, 0 failures; default exact-name provider remains opt-in, provider output is schema validated, conflicts stay unsupported, and provider identity mismatches keep the original snapshot unsupported | Codex | complete | M2.S2 |
 | Rules primitives are legal-action safe | `rtk mix test src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0` | synthetic game fixtures plus playtester read-model and LiveView fixtures | none | Actual for M3.S0.T1: 43 rules tests passed and 75 related rules/scenario/LiveView tests passed. Actual for M3.S0.T2: 46 rules/scenario tests passed and 72 rules/scenario/playtester tests passed. Actual for M3.S0.T3: 73 rules/scenario/playtester tests passed; cost metadata is read-only, viewer-scoped, serialized for player/AI read models, and forged cost/payment args are rejected. | Codex | complete | M3.S0 complete |
 | Mana-source choices are behavior-backed | focused capability and rules tests plus selected coverage command | synthetic mana source fixtures and local selected decks | none | Actual: focused capability/rules validation passed 60 tests, deck/playtester validation passed 27 tests, and selected coverage dropped from 338 to 331 unsupported cards by supporting only exact safe tap sources. | Codex | complete | M3.S1.T0-T1 |
+| Ordinary no-text permanents are conservatively supported | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic textless permanent fixtures and deck/readiness fixtures | selected-table coverage command | Actual: passed 18 capability tests and 45 capability/deck tests, 0 failures; selected-table coverage command exited 0 and remained at 328 unsupported cards / 25 groups because no current selected-deck cards met the no-text provider boundary. | Codex | complete | M3.S2.T1 |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 586 tests, 0 failures | Codex | complete | Current M3.S0.T3 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 597 tests, 0 failures | Codex | complete | Current M3.S2.T1 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -1449,6 +1533,8 @@ Status: pending.
 | 2026-06-03 | M3.S1.T0-T1 | Beauvoir implementation review | JSON caller input binding, finite mana choice schema/runtime fit, exact mana-source provider, validation evidence | Material: schema accepted colorless finite choices that runtime rejected, and schema allowed multiple selectable production entries although runtime exposes one `:color` input. | Disallowed colorless finite choices for now, added single-selectable-entry validation with `:unsupported_mana_choice_shape`, and added focused invalid-shape tests. | Targeted rereview returned no further findings. |
 | 2026-06-03 | M3.S1.T2 | Singer implementation review | entered-tapped schema, land/permanent battlefield entry, turn-boundary untap, validation evidence | No material findings. Residual: add direct assertion that old active-player tapped permanents remain tapped when the new active player untaps. | Added old-active-player tapped permanent assertion in the turn-untap regression test. | No rereview required; residual was test hardening only. |
 | 2026-06-03 | M3.S1.T3 | Rawls implementation review | activation mana/life costs, restricted mana payment, provider enablement, legal-action/read-model costs, validation evidence | Material: exact signets were not enabled despite the new `{1}, {T}` primitive, and mana-ability legal actions omitted activation-cost metadata. | Added exact guild signet provider entries and `ActivationCostRequest` metadata serialized through playtester session action views. | Newton targeted rereview returned no material findings. |
+| 2026-06-03 | M3.S2.T1 | Pascal discovery review | permanent baseline, current SBA/cleanup behavior, safest first slice | Material: initial M3.S2 scope should be narrowed to the conservative no-text permanent provider; cleanup/SBA behavior belongs in M3.S2.T3. | Updated M3.S2 task split and implemented only the provider boundary for T1. | Covered by implementation review and targeted rereview. |
+| 2026-06-03 | M3.S2.T1 | Ramanujan implementation review | ordinary permanent provider boundaries, schema interactions, validation evidence | Material: costless permanents could become free casts, mixed battle/planeswalker typing could be supported, and multi-face snapshots were not independently rejected. | Required nonblank mana cost, all card types limited to Artifact/Creature/Enchantment, single-face snapshots only, and added negative tests for all findings. | Meitner targeted rereview returned no material findings. |
 
 ## Work Ledger
 
@@ -1479,11 +1565,13 @@ Status: pending.
 | 2026-06-03 | M3.S1.T0-T1 | Completed JSON-safe caller input binding and first exact safe mana-source provider wave. | Focused validation passed 60 capability/rules tests and 27 deck/playtester tests; selected coverage command dropped unsupported card count from 338 to 331; implementation review and targeted rereview closed. | Run `mix precommit`, commit M3.S1.T0-T1 checkpoint, then continue with M3.S1.T2 tapped-entry and untap behavior. |
 | 2026-06-03 | M3.S1.T2 | Completed tapped-entry and active-player untap primitive. | Focused validation passed 63 capability/rules tests and 27 deck/playtester tests; selected coverage stayed at 331 unsupported cards; implementation review found no material issues. | Run `mix precommit`, commit M3.S1.T2 checkpoint, then continue with M3.S1.T3 activation costs and restricted mana. |
 | 2026-06-03 | M3.S1.T3 | Completed activation costs and restricted mana primitive. | Focused validation passed 94 capability/rules/playtester tests; selected coverage dropped from 331 to 328 unsupported cards; `rtk mix precommit` passed with 595 tests; targeted rereview returned no material findings. | Commit M3.S1.T3 checkpoint, then continue with M3.S2 static characteristics and permanent baseline. |
+| 2026-06-03 | M3.S2.T1 | Completed ordinary no-text permanent provider. | Focused capability tests passed 18/18; capability/deck tests passed 45/45; selected-table coverage stayed at 328 unsupported cards and 25 requirement groups; targeted rereview returned no material findings. | Run `mix precommit`, commit M3.S2.T1 checkpoint, then continue with M3.S2.T2 evergreen combat keywords. |
+| 2026-06-03 | M3.S2.T1 handoff validation | Ran required precommit after adding ordinary no-text permanent support and fixture hardening. | `rtk mix precommit` passed: Credo clean, 597 tests, 0 failures. | Commit M3.S2.T1 checkpoint, then continue with M3.S2.T2 evergreen combat keywords. |
 
 ## Execution Handoff
 
-- First executable task: commit M3.S1.T3 checkpoint, then continue with M3.S2
-  static characteristics and permanent baseline.
+- First executable task: commit M3.S2.T1 checkpoint, then continue with
+  M3.S2.T2 evergreen combat keywords.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;

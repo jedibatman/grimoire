@@ -74,6 +74,151 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["fetid-heath"].support_status == :unsupported
   end
 
+  test "build/2 includes ordinary no-text permanent provider capabilities" do
+    snapshots = [
+      snapshot("textless-creature", "Textless Creature",
+        layout: "normal",
+        type_line: "Artifact Creature - Construct",
+        card_types: ["Artifact", "Creature"],
+        subtypes: ["Construct"],
+        mana_costs: ["{0}"],
+        power: "1",
+        toughness: "1"
+      ),
+      snapshot("textless-artifact", "Textless Artifact",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{0}"]
+      ),
+      snapshot("textless-enchantment", "Textless Enchantment",
+        layout: "normal",
+        type_line: "Enchantment",
+        card_types: ["Enchantment"],
+        mana_costs: ["{1}{W}"]
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "permanent-v1", initial_capabilities?: true)
+
+    assert bundle.unsupported_card_ids == []
+
+    assert [
+             %{
+               type: :creature_characteristics,
+               power: "1",
+               toughness: "1"
+             }
+           ] = bundle.cards_by_oracle_id["textless-creature"].effects
+
+    assert bundle.cards_by_oracle_id["textless-artifact"].support_status == :supported
+    assert bundle.cards_by_oracle_id["textless-artifact"].effects == []
+    assert bundle.cards_by_oracle_id["textless-enchantment"].support_status == :supported
+    assert bundle.cards_by_oracle_id["textless-enchantment"].effects == []
+  end
+
+  test "ordinary no-text permanent provider rejects unmodeled permanent shapes" do
+    snapshots = [
+      snapshot("rules-text", "Rules Text Creature",
+        layout: "normal",
+        card_types: ["Creature"],
+        oracle_text: "Flying",
+        power: "2",
+        toughness: "2"
+      ),
+      snapshot("keyword-creature", "Keyword Creature",
+        layout: "normal",
+        card_types: ["Creature"],
+        keywords: ["Flying"],
+        power: "2",
+        toughness: "2"
+      ),
+      snapshot("variable-creature", "Variable Creature",
+        layout: "normal",
+        card_types: ["Creature"],
+        mana_costs: ["{2}"],
+        power: "*",
+        toughness: "2"
+      ),
+      snapshot("costless-creature", "Costless Creature",
+        layout: "normal",
+        card_types: ["Creature"],
+        power: "2",
+        toughness: "2"
+      ),
+      snapshot("two-face-creature", "Two Face Creature",
+        layout: "normal",
+        face_names: ["Front", "Back"],
+        face_oracle_texts: [
+          %{index: 0, name: "Front", oracle_text: nil},
+          %{index: 1, name: "Back", oracle_text: nil}
+        ],
+        card_types: ["Creature"],
+        mana_costs: ["{2}"],
+        power: "2",
+        toughness: "2"
+      ),
+      snapshot("blank-aura", "Blank Aura",
+        layout: "normal",
+        card_types: ["Enchantment"],
+        mana_costs: ["{2}"],
+        subtypes: ["Aura"]
+      ),
+      snapshot("blank-vehicle", "Blank Vehicle",
+        layout: "normal",
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"],
+        subtypes: ["Vehicle"]
+      ),
+      snapshot("blank-walker", "Blank Walker",
+        layout: "normal",
+        card_types: ["Planeswalker"],
+        mana_costs: ["{2}"],
+        loyalty: "3"
+      ),
+      snapshot("blank-battle", "Blank Battle",
+        layout: "normal",
+        card_types: ["Battle"],
+        mana_costs: ["{2}"],
+        defense: "3"
+      ),
+      snapshot("artifact-battle", "Artifact Battle",
+        layout: "normal",
+        card_types: ["Artifact", "Battle"],
+        mana_costs: ["{2}"]
+      ),
+      snapshot("artifact-walker", "Artifact Walker",
+        layout: "normal",
+        card_types: ["Artifact", "Planeswalker"],
+        mana_costs: ["{2}"]
+      ),
+      snapshot("artifact-land", "Artifact Land",
+        layout: "normal",
+        card_types: ["Artifact", "Land"],
+        mana_costs: ["{2}"]
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "permanent-v1", initial_capabilities?: true)
+
+    assert bundle.unsupported_card_ids == [
+             "artifact-battle",
+             "artifact-land",
+             "artifact-walker",
+             "blank-aura",
+             "blank-battle",
+             "blank-vehicle",
+             "blank-walker",
+             "costless-creature",
+             "keyword-creature",
+             "rules-text",
+             "two-face-creature",
+             "variable-creature"
+           ]
+  end
+
   test "build/2 includes target-required authored effects when target choices exist" do
     snapshots = [
       snapshot("bolt", "Lightning Bolt"),

@@ -8,13 +8,14 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
   """
 
   alias Grimoire.Mtg.Rules.{
+    Capabilities.OrdinaryPermanents,
     Capabilities.SelectedManaSources,
     CardCapability,
     CatalogCardSnapshot,
     InitialCapabilities
   }
 
-  @default_providers [InitialCapabilities, SelectedManaSources]
+  @default_providers [InitialCapabilities, SelectedManaSources, OrdinaryPermanents]
 
   @doc """
   Returns the default provider modules used by the current opt-in bundle path.

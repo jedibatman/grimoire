@@ -1026,7 +1026,8 @@ defmodule GrimoireWeb.DeckLiveTest do
 
       %{human_deck: human_deck, opponents: opponents} =
         ready_playtest_table_fixture(scope, catalog_import,
-          commander_name: "Unsupported Commander"
+          commander_name: "Unsupported Commander",
+          commander_attrs: [oracle_text: "Whenever Unsupported Commander attacks, draw a card."]
         )
 
       {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
@@ -1319,14 +1320,23 @@ defmodule GrimoireWeb.DeckLiveTest do
 
   defp ready_playtest_table_fixture(scope, catalog_import, opts \\ []) do
     commander_name = Keyword.get(opts, :commander_name, "Grizzly Bears")
+    commander_attrs = Keyword.get(opts, :commander_attrs, [])
 
     commander =
-      playtest_oracle_card_fixture(catalog_import, commander_name, "Legendary Creature - Bear",
-        mana_cost: "{1}{U}",
-        cmc: 2,
-        color_identity: ["U"],
-        power: "2",
-        toughness: "2"
+      playtest_oracle_card_fixture(
+        catalog_import,
+        commander_name,
+        "Legendary Creature - Bear",
+        Keyword.merge(
+          [
+            mana_cost: "{1}{U}",
+            cmc: 2,
+            color_identity: ["U"],
+            power: "2",
+            toughness: "2"
+          ],
+          commander_attrs
+        )
       )
 
     island =

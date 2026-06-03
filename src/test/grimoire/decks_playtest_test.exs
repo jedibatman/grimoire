@@ -953,7 +953,10 @@ defmodule Grimoire.DecksPlaytestTest do
 
   defp unsupported_playtest_table_fixture do
     scope = user_scope_fixture()
-    supported_playtest_table_fixture(scope, "Unsupported Commander")
+
+    supported_playtest_table_fixture(scope, "Unsupported Commander",
+      oracle_text: "Whenever Unsupported Commander attacks, draw a card."
+    )
   end
 
   defp coverage_playtest_table_fixture do
@@ -999,14 +1002,21 @@ defmodule Grimoire.DecksPlaytestTest do
     supported_playtest_table_fixture(scope, "Grizzly Bears")
   end
 
-  defp supported_playtest_table_fixture(scope, commander_name) do
+  defp supported_playtest_table_fixture(scope, commander_name, attrs \\ []) do
     commander =
-      oracle_card_fixture(commander_name, "Legendary Creature - Bear",
-        mana_cost: "{1}{U}",
-        cmc: 2,
-        color_identity: ["U"],
-        power: "2",
-        toughness: "2"
+      oracle_card_fixture(
+        commander_name,
+        "Legendary Creature - Bear",
+        Keyword.merge(
+          [
+            mana_cost: "{1}{U}",
+            cmc: 2,
+            color_identity: ["U"],
+            power: "2",
+            toughness: "2"
+          ],
+          attrs
+        )
       )
 
     island = oracle_card_fixture("Island", "Basic Land - Island", cmc: 0)
