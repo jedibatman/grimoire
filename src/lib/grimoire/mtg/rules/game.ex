@@ -49,6 +49,17 @@ defmodule Grimoire.Mtg.Rules.Game do
     events: []
   ]
 
+  @combat_keywords [:defender, :flying, :reach, :vigilance]
+  @continuous_keyword_modifier_keys [:add_keywords, :applies_to, :duration, :layer, :type]
+  @continuous_pt_modifier_keys [
+    :applies_to,
+    :duration,
+    :layer,
+    :power_delta,
+    :toughness_delta,
+    :type
+  ]
+
   @doc """
   Creates a deterministic game with shuffled player libraries.
   """
@@ -966,6 +977,8 @@ defmodule Grimoire.Mtg.Rules.Game do
   Builds a viewer-scoped game view.
   """
   def view(%__MODULE__{} = game, :omniscient) do
+    view_game = game_with_derived_battlefield(game)
+
     %{
       status: game.status,
       format: game.format,
@@ -979,13 +992,15 @@ defmodule Grimoire.Mtg.Rules.Game do
       commander_damage: game.commander_damage,
       priority_player_id: game.priority_player_id,
       players:
-        Map.new(game.players, fn {id, player} -> {id, Player.view(player, :omniscient)} end),
+        Map.new(view_game.players, fn {id, player} -> {id, Player.view(player, :omniscient)} end),
       event_count: length(game.events),
       latest_event_hash: latest_event_hash(game)
     }
   end
 
   def view(%__MODULE__{} = game, :public) do
+    view_game = game_with_derived_battlefield(game)
+
     %{
       status: game.status,
       format: game.format,
@@ -999,7 +1014,8 @@ defmodule Grimoire.Mtg.Rules.Game do
       commander_casts: game.commander_casts,
       commander_damage: game.commander_damage,
       priority_player_id: game.priority_player_id,
-      players: Map.new(game.players, fn {id, player} -> {id, Player.view(player, :opponent)} end),
+      players:
+        Map.new(view_game.players, fn {id, player} -> {id, Player.view(player, :opponent)} end),
       event_count: length(game.events),
       latest_event_hash: latest_event_hash(game)
     }
@@ -1008,6 +1024,8 @@ defmodule Grimoire.Mtg.Rules.Game do
   def view(%__MODULE__{} = game, {:player, viewer_id}), do: view(game, viewer_id)
 
   def view(%__MODULE__{} = game, viewer_id) do
+    view_game = game_with_derived_battlefield(game)
+
     %{
       status: game.status,
       format: game.format,
@@ -1021,7 +1039,7 @@ defmodule Grimoire.Mtg.Rules.Game do
       commander_damage: game.commander_damage,
       priority_player_id: game.priority_player_id,
       players:
-        Map.new(game.players, fn {id, player} ->
+        Map.new(view_game.players, fn {id, player} ->
           viewer = if id == viewer_id, do: :self, else: :opponent
           {id, Player.view(player, viewer)}
         end),
@@ -1042,6 +1060,45 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> then(&:crypto.hash(:sha256, &1))
     |> Base.encode16(case: :lower)
   end
+
+  defp game_with_derived_battlefield(%__MODULE__{} = game) do
+    players =
+      Map.new(game.players, fn {player_id, %Player{} = player} ->
+        battlefield = Enum.map(player.zones.battlefield, &derived_object(game, &1))
+        {player_id, put_in(player.zones.battlefield, battlefield)}
+      end)
+
+    %{game | players: players}
+  end
+
+  defp derived_object(%__MODULE__{} = game, %Object{} = object) do
+    %{object | metadata: derived_metadata(game, object)}
+  end
+
+  defp derived_metadata(%__MODULE__{} = game, %Object{metadata: metadata} = object) do
+    if applicable_continuous_modifiers(game, object) != [] do
+      metadata
+      |> put_printed_metadata(:power)
+      |> put_printed_metadata(:toughness)
+      |> put_printed_metadata(:keywords)
+      |> Map.put(:power, power(game, object))
+      |> Map.put(:toughness, toughness(game, object))
+      |> Map.put(:keywords, current_keywords(game, object))
+    else
+      metadata
+    end
+  end
+
+  defp put_printed_metadata(metadata, key) do
+    case metadata_value(metadata, key) do
+      nil -> metadata
+      value -> Map.put_new(metadata, printed_metadata_key(key), value)
+    end
+  end
+
+  defp printed_metadata_key(:power), do: :printed_power
+  defp printed_metadata_key(:toughness), do: :printed_toughness
+  defp printed_metadata_key(:keywords), do: :printed_keywords
 
   defp build_zone_objects(%SnapshotBundle{} = snapshot_bundle, player_id, zone, cards) do
     cards
@@ -1888,7 +1945,7 @@ defmodule Grimoire.Mtg.Rules.Game do
     with :ok <- validate_defending_player(game, attacking_player_id, defending_player_id),
          :ok <- validate_unique_attacker(attack_map, attacker_id),
          {:ok, object} <- battlefield_object(game, attacking_player_id, attacker_id),
-         :ok <- ensure_can_attack(object) do
+         :ok <- ensure_can_attack(game, object) do
       {:ok, attacker_id, defending_player_id}
     end
   end
@@ -1910,12 +1967,14 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
-  defp ensure_can_attack(%Object{tapped?: true}), do: {:error, :attacker_tapped}
-  defp ensure_can_attack(%Object{summoning_sick?: true}), do: {:error, :summoning_sick}
+  defp ensure_can_attack(%__MODULE__{}, %Object{tapped?: true}), do: {:error, :attacker_tapped}
 
-  defp ensure_can_attack(%Object{} = object) do
+  defp ensure_can_attack(%__MODULE__{}, %Object{summoning_sick?: true}),
+    do: {:error, :summoning_sick}
+
+  defp ensure_can_attack(%__MODULE__{} = game, %Object{} = object) do
     cond do
-      keyword?(object, :defender) -> {:error, :defender_cannot_attack}
+      keyword?(game, object, :defender) -> {:error, :defender_cannot_attack}
       creature?(object.metadata) -> :ok
       true -> {:error, :attacker_not_creature}
     end
@@ -1923,12 +1982,12 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp tap_attackers(%__MODULE__{} = game, player_id, attacker_ids) do
     update_in(game.players[player_id].zones.battlefield, fn battlefield ->
-      Enum.map(battlefield, &tap_attacker(&1, attacker_ids))
+      Enum.map(battlefield, &tap_attacker(game, &1, attacker_ids))
     end)
   end
 
-  defp tap_attacker(%Object{} = object, attacker_ids) do
-    if object.id in attacker_ids and not keyword?(object, :vigilance) do
+  defp tap_attacker(%__MODULE__{} = game, %Object{} = object, attacker_ids) do
+    if object.id in attacker_ids and not keyword?(game, object, :vigilance) do
       %{object | tapped?: true}
     else
       object
@@ -1968,7 +2027,7 @@ defmodule Grimoire.Mtg.Rules.Game do
          {:ok, blocker} <- battlefield_object(game, blocking_player_id, blocker_id),
          %Object{} = attacker <- find_battlefield_object(game, attacker_id),
          :ok <- ensure_can_block(blocker) do
-      ensure_can_block_attacker(blocker, attacker)
+      ensure_can_block_attacker(game, blocker, attacker)
     else
       nil -> {:error, :unknown_attacker}
       {:error, reason} -> {:error, reason}
@@ -1991,9 +2050,9 @@ defmodule Grimoire.Mtg.Rules.Game do
     if creature?(metadata), do: :ok, else: {:error, :blocker_not_creature}
   end
 
-  defp ensure_can_block_attacker(%Object{} = blocker, %Object{} = attacker) do
-    if keyword?(attacker, :flying) and
-         not (keyword?(blocker, :flying) or keyword?(blocker, :reach)) do
+  defp ensure_can_block_attacker(%__MODULE__{} = game, %Object{} = blocker, %Object{} = attacker) do
+    if keyword?(game, attacker, :flying) and
+         not (keyword?(game, blocker, :flying) or keyword?(game, blocker, :reach)) do
       {:error, :blocker_lacks_flying_or_reach}
     else
       :ok
@@ -2030,7 +2089,7 @@ defmodule Grimoire.Mtg.Rules.Game do
 
     case blocker_ids_for_attacker(game, attacker_id) do
       [] ->
-        damage = power(attacker)
+        damage = power(game, attacker)
 
         game =
           game
@@ -2048,8 +2107,8 @@ defmodule Grimoire.Mtg.Rules.Game do
 
       [blocker_id | _extra_blockers] ->
         blocker = find_battlefield_object!(game, blocker_id)
-        attacker_damage = power(attacker)
-        blocker_damage = power(blocker)
+        attacker_damage = power(game, attacker)
+        blocker_damage = power(game, blocker)
 
         game =
           game
@@ -2116,9 +2175,12 @@ defmodule Grimoire.Mtg.Rules.Game do
       {game, actions} =
         Enum.reduce(game.turn_order, {game, []}, fn player_id, {game, actions} ->
           player = Map.fetch!(game.players, player_id)
-          {lethal, battlefield} = Enum.split_with(player.zones.battlefield, &lethal_damage?/1)
+
+          {lethal, battlefield} =
+            Enum.split_with(player.zones.battlefield, &lethal_damage?(game, &1))
+
+          new_actions = Enum.map(lethal, &creature_sba_action(game, &1))
           lethal = Enum.map(lethal, &move_object_to_zone(&1, :graveyard))
-          new_actions = Enum.map(lethal, &creature_sba_action/1)
 
           player =
             put_in(player.zones, %{
@@ -2242,17 +2304,17 @@ defmodule Grimoire.Mtg.Rules.Game do
     }
   end
 
-  defp creature_sba_action(%Object{} = object) do
+  defp creature_sba_action(%__MODULE__{} = game, %Object{} = object) do
     %{
-      type: creature_sba_type(object),
+      type: creature_sba_type(game, object),
       player_id: object.owner_id,
       object_id: object.id,
       card_id: object.card_id
     }
   end
 
-  defp creature_sba_type(%Object{} = object) do
-    if toughness(object) <= 0 do
+  defp creature_sba_type(%__MODULE__{} = game, %Object{} = object) do
+    if toughness(game, object) <= 0 do
       :creature_zero_toughness
     else
       :creature_lethal_damage
@@ -2263,7 +2325,7 @@ defmodule Grimoire.Mtg.Rules.Game do
     game.players
     |> Map.values()
     |> Enum.flat_map(& &1.zones.battlefield)
-    |> Enum.find(&(lethal_damage?(&1) and not is_nil(&1.commander_designation_id)))
+    |> Enum.find(&(lethal_damage?(game, &1) and not is_nil(&1.commander_designation_id)))
     |> case do
       nil -> :ok
       object -> {:error, {:commander_replacement_required, object.commander_designation_id}}
@@ -2480,14 +2542,27 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Enum.map(fn {blocker_id, _attacker_id} -> blocker_id end)
   end
 
-  defp lethal_damage?(%Object{} = object),
-    do: creature?(object.metadata) and object.damage >= toughness(object)
+  defp lethal_damage?(%__MODULE__{} = game, %Object{} = object),
+    do: creature?(object.metadata) and object.damage >= toughness(game, object)
 
   defp creature?(metadata),
     do: Map.get(metadata, :creature?) || Map.get(metadata, "creature?") || false
 
-  defp power(%Object{metadata: metadata}), do: numeric_metadata(metadata, :power, 0)
-  defp toughness(%Object{metadata: metadata}), do: numeric_metadata(metadata, :toughness, 0)
+  defp power(%__MODULE__{} = game, %Object{metadata: metadata} = object) do
+    numeric_metadata(metadata, :power, 0) + modifier_delta(game, object, :power_delta)
+  end
+
+  defp toughness(%__MODULE__{} = game, %Object{metadata: metadata} = object) do
+    numeric_metadata(metadata, :toughness, 0) + modifier_delta(game, object, :toughness_delta)
+  end
+
+  defp modifier_delta(%__MODULE__{} = game, %Object{} = object, key) do
+    game
+    |> applicable_continuous_modifiers(object)
+    |> Enum.filter(fn {_source, effect} -> Map.get(effect, :layer) == :power_toughness end)
+    |> Enum.map(fn {_source, effect} -> Map.fetch!(effect, key) end)
+    |> Enum.sum()
+  end
 
   defp numeric_metadata(metadata, key, default) do
     metadata
@@ -2503,11 +2578,94 @@ defmodule Grimoire.Mtg.Rules.Game do
     metadata_value(metadata, key) || false
   end
 
-  defp keyword?(%Object{metadata: metadata}, keyword) when is_atom(keyword) do
+  defp keyword?(%__MODULE__{} = game, %Object{} = object, keyword) when is_atom(keyword) do
+    game
+    |> current_keywords(object)
+    |> List.wrap()
+    |> Enum.any?(&(normalize_keyword(&1) == keyword))
+  end
+
+  defp current_keywords(%__MODULE__{} = game, %Object{metadata: metadata} = object) do
+    modifier_keywords =
+      game
+      |> applicable_continuous_modifiers(object)
+      |> Enum.filter(fn {_source, effect} -> Map.get(effect, :layer) == :keyword end)
+      |> Enum.flat_map(fn {_source, effect} -> Map.get(effect, :add_keywords, []) end)
+
     metadata
     |> metadata_value(:keywords, [])
     |> List.wrap()
-    |> Enum.any?(&(normalize_keyword(&1) == keyword))
+    |> Kernel.++(modifier_keywords)
+    |> Enum.map(&normalize_keyword/1)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+  end
+
+  defp applicable_continuous_modifiers(%__MODULE__{} = game, %Object{} = object) do
+    game
+    |> continuous_modifiers()
+    |> Enum.filter(fn {source, effect} -> modifier_applies?(source, effect, object) end)
+  end
+
+  defp continuous_modifiers(%__MODULE__{} = game) do
+    game.players
+    |> Map.values()
+    |> Enum.flat_map(& &1.zones.battlefield)
+    |> Enum.filter(&modeled_attachment?/1)
+    |> Enum.flat_map(fn source ->
+      source.metadata
+      |> metadata_value(:effects, [])
+      |> Enum.filter(&continuous_modifier?/1)
+      |> Enum.map(&{source, &1})
+    end)
+  end
+
+  defp continuous_modifier?(
+         %{
+           type: :continuous_modifier,
+           duration: :static,
+           applies_to: :attached_host,
+           layer: :power_toughness,
+           power_delta: power_delta,
+           toughness_delta: toughness_delta
+         } = effect
+       ) do
+    exact_keys?(effect, @continuous_pt_modifier_keys) and is_integer(power_delta) and
+      is_integer(toughness_delta) and
+      (power_delta != 0 or toughness_delta != 0)
+  end
+
+  defp continuous_modifier?(
+         %{
+           type: :continuous_modifier,
+           duration: :static,
+           applies_to: :attached_host,
+           layer: :keyword,
+           add_keywords: keywords
+         } = effect
+       ) do
+    exact_keys?(effect, @continuous_keyword_modifier_keys) and
+      executable_modifier_keywords?(keywords)
+  end
+
+  defp continuous_modifier?(_effect), do: false
+
+  defp executable_modifier_keywords?(keywords) when is_list(keywords) do
+    keywords != [] and keywords == Enum.uniq(keywords) and
+      Enum.all?(keywords, &(&1 in @combat_keywords))
+  end
+
+  defp executable_modifier_keywords?(_keywords), do: false
+
+  defp exact_keys?(map, expected_keys) when is_map(map) do
+    MapSet.new(Map.keys(map)) == MapSet.new(expected_keys)
+  end
+
+  defp exact_keys?(_map, _expected_keys), do: false
+
+  defp modifier_applies?(%Object{} = source, effect, %Object{} = object) do
+    Map.get(effect, :applies_to) == :attached_host and source.attached_to_id == object.id and
+      creature?(object.metadata)
   end
 
   defp normalize_keyword(keyword) when is_atom(keyword), do: keyword

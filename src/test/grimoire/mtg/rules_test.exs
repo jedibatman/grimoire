@@ -983,6 +983,245 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "attached continuous modifiers derive public host characteristics without mutating base state" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-attached-modifier-view")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-aura",
+          metadata:
+            modifier_attachment_metadata([
+              attached_host_pt_modifier(2, 2),
+              attached_host_keyword_modifier([:flying])
+            ])
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{card_id: "host-creature", metadata: %{creature?: true, power: 2, toughness: 3}}
+      ])
+
+    assert {:ok, attached_game} =
+             Rules.attach_object(game, "p1", "p1:battlefield:0", "p2:battlefield:0")
+
+    [base_host] = attached_game.players["p2"].zones.battlefield
+    assert base_host.metadata.power == 2
+    assert base_host.metadata.toughness == 3
+    refute Map.has_key?(base_host.metadata, :printed_power)
+
+    [public_host] = Rules.view(attached_game, :public).players["p2"].zones.battlefield
+    assert public_host.metadata.power == 4
+    assert public_host.metadata.toughness == 5
+    assert public_host.metadata.printed_power == 2
+    assert public_host.metadata.printed_toughness == 3
+    assert public_host.metadata.keywords == [:flying]
+
+    assert {:ok, detached_game} = Rules.detach_object(attached_game, "p1", "p1:battlefield:0")
+    [detached_public_host] = Rules.view(detached_game, :public).players["p2"].zones.battlefield
+    assert detached_public_host.metadata.power == 2
+    assert detached_public_host.metadata.toughness == 3
+    assert Map.get(detached_public_host.metadata, :keywords, []) == []
+  end
+
+  test "derived public views preserve unmodified creature metadata" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-unmodified-view")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "unmodified-creature",
+          metadata: %{creature?: true, power: "2", toughness: "3", keywords: ["mystery"]}
+        }
+      ])
+
+    [public_creature] = Rules.view(game, :public).players["p1"].zones.battlefield
+    assert public_creature.metadata.power == "2"
+    assert public_creature.metadata.toughness == "3"
+    assert public_creature.metadata.keywords == ["mystery"]
+    refute Map.has_key?(public_creature.metadata, :printed_power)
+    refute Map.has_key?(public_creature.metadata, :printed_toughness)
+    refute Map.has_key?(public_creature.metadata, :printed_keywords)
+  end
+
+  test "malformed runtime modifier metadata is ignored safely" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-malformed-modifier")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "malformed-aura",
+          metadata: %{
+            attachment?: true,
+            attachment_host: :creature,
+            effects: [
+              %{
+                type: :continuous_modifier,
+                layer: :power_toughness,
+                duration: :static,
+                applies_to: :attached_host
+              },
+              %{
+                type: :continuous_modifier,
+                layer: :keyword,
+                duration: :static,
+                applies_to: :attached_host,
+                add_keywords: [:flying],
+                condition: :while_tapped
+              }
+            ]
+          }
+        },
+        %{card_id: "host-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+
+    assert {:ok, game} =
+             Rules.attach_object(game, "p1", "p1:battlefield:0", "p1:battlefield:1")
+
+    [_, public_host] = Rules.view(game, :public).players["p1"].zones.battlefield
+    assert public_host.metadata.power == 2
+    assert public_host.metadata.toughness == 2
+    assert Map.get(public_host.metadata, :keywords, []) == []
+
+    assert {:ok, checked_game} = Rules.check_state_based_actions(game)
+
+    assert [%{card_id: "malformed-aura"}, %{card_id: "host-creature"}] =
+             checked_game.players["p1"].zones.battlefield
+  end
+
+  test "combat damage uses attached continuous power modifiers" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, combat_seats(), "seed-attached-power")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-equipment",
+          metadata: modifier_attachment_metadata([attached_host_pt_modifier(2, 0)])
+        },
+        %{card_id: "modified-attacker", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+
+    assert {:ok, game} =
+             Rules.attach_object(game, "p1", "p1:battlefield:0", "p1:battlefield:1")
+
+    assert {:ok, game} = Rules.begin_combat(game)
+
+    assert {:ok, game} =
+             Rules.declare_attackers(game, "p1", [
+               %{attacker_id: "p1:battlefield:1", defending_player_id: "p2"}
+             ])
+
+    assert {:ok, game} = Rules.declare_blockers(game, "p2", [])
+    assert {:ok, game} = Rules.assign_combat_damage(game)
+
+    assert game.players["p2"].life == 36
+  end
+
+  test "attached continuous keyword modifiers affect combat legality" do
+    assert {:ok, game} =
+             Rules.new_game(
+               snapshot_bundle(),
+               :commander,
+               combat_seats(),
+               "seed-attached-keyword"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "flying-attacker",
+          metadata: %{creature?: true, power: 2, toughness: 2, keywords: [:flying]}
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "test-aura",
+          metadata: modifier_attachment_metadata([attached_host_keyword_modifier([:reach])])
+        },
+        %{card_id: "modified-blocker", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+
+    assert {:ok, game} = Rules.begin_combat(game)
+
+    assert {:ok, game} =
+             Rules.declare_attackers(game, "p1", [
+               %{attacker_id: "p1:battlefield:0", defending_player_id: "p2"}
+             ])
+
+    assert {:error, :blocker_lacks_flying_or_reach} =
+             Rules.declare_blockers(game, "p2", [
+               %{blocker_id: "p2:battlefield:1", attacker_id: "p1:battlefield:0"}
+             ])
+
+    assert {:ok, game} =
+             Rules.attach_object(game, "p2", "p2:battlefield:0", "p2:battlefield:1")
+
+    assert {:ok, _game} =
+             Rules.declare_blockers(game, "p2", [
+               %{blocker_id: "p2:battlefield:1", attacker_id: "p1:battlefield:0"}
+             ])
+  end
+
+  test "state-based actions use attached continuous toughness modifiers" do
+    assert {:ok, game} =
+             Rules.new_game(
+               snapshot_bundle(),
+               :commander,
+               seats(),
+               "seed-attached-zero-toughness"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-curse",
+          metadata: modifier_attachment_metadata([attached_host_pt_modifier(0, -2)])
+        },
+        %{card_id: "host-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+
+    assert {:ok, game} =
+             Rules.attach_object(game, "p1", "p1:battlefield:0", "p1:battlefield:1")
+
+    assert {:ok, checked_game} = Rules.check_state_based_actions(game)
+
+    assert [%{card_id: "test-curse", attached_to_id: nil}] =
+             checked_game.players["p1"].zones.battlefield
+
+    assert [%{card_id: "host-creature", zone: :graveyard}] =
+             Enum.filter(
+               checked_game.players["p1"].zones.graveyard,
+               &(&1.card_id == "host-creature")
+             )
+
+    assert Enum.any?(
+             checked_game.state_based_actions,
+             &(&1.type == :creature_zero_toughness and &1.object_id == "p1:battlefield:1")
+           )
+
+    assert Enum.any?(
+             checked_game.state_based_actions,
+             &(&1.type == :attachment_detached and
+                 &1.object_id == "p1:battlefield:0" and
+                 &1.reason == :missing_attachment_host)
+           )
+  end
+
   test "mana cost payment spends colored and generic mana deterministically" do
     pool = ManaPool.add(%ManaPool{}, %{white: 1, colorless: 2})
     cost = %Cost{white: 1, generic: 2}
@@ -3488,6 +3727,31 @@ defmodule Grimoire.Mtg.RulesTest do
         metadata: Map.get(card, :metadata, %{})
       }
     end)
+  end
+
+  defp modifier_attachment_metadata(effects) do
+    %{attachment?: true, attachment_host: :creature, effects: effects}
+  end
+
+  defp attached_host_pt_modifier(power_delta, toughness_delta) do
+    %{
+      type: :continuous_modifier,
+      layer: :power_toughness,
+      duration: :static,
+      applies_to: :attached_host,
+      power_delta: power_delta,
+      toughness_delta: toughness_delta
+    }
+  end
+
+  defp attached_host_keyword_modifier(keywords) do
+    %{
+      type: :continuous_modifier,
+      layer: :keyword,
+      duration: :static,
+      applies_to: :attached_host,
+      add_keywords: keywords
+    }
   end
 
   defp apply_actions!(game, actions) do

@@ -538,6 +538,21 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       effects: [
         %{type: :creature_characteristics, power: "2", toughness: "2"},
         %{type: :enters_tapped},
+        %{
+          type: :continuous_modifier,
+          layer: :power_toughness,
+          duration: :static,
+          applies_to: :attached_host,
+          power_delta: 1,
+          toughness_delta: 1
+        },
+        %{
+          type: :continuous_modifier,
+          layer: :keyword,
+          duration: :static,
+          applies_to: :attached_host,
+          add_keywords: [:flying, :vigilance]
+        },
         %{type: :draw_cards, amount: 2, recipient: :controller},
         %{type: :damage, amount: 3, target: :any_target},
         %{type: :destroy, target: :creature},
@@ -588,7 +603,103 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert :invalid_capability_schema in capability.unsupported_reasons
   end
 
-  test "from_capabilities/2 downgrades attachment and modifier records until executable" do
+  test "validates minimal continuous modifiers as closed executable shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-modifier",
+      name: "Invalid Modifier Capability",
+      support_status: :supported,
+      effects: [
+        %{
+          type: :continuous_modifier,
+          layer: :copy,
+          duration: :static,
+          applies_to: :attached_host,
+          power_delta: 1,
+          toughness_delta: 1
+        },
+        %{
+          type: :continuous_modifier,
+          layer: :power_toughness,
+          duration: :until_end_of_turn,
+          applies_to: :attached_host,
+          power_delta: 1,
+          toughness_delta: 1
+        },
+        %{
+          type: :continuous_modifier,
+          layer: :power_toughness,
+          duration: :static,
+          applies_to: :creatures_you_control,
+          power_delta: 1,
+          toughness_delta: 1
+        },
+        %{
+          type: :continuous_modifier,
+          layer: :power_toughness,
+          duration: :static,
+          applies_to: :attached_host,
+          power_delta: 0,
+          toughness_delta: 0
+        },
+        %{
+          type: :continuous_modifier,
+          layer: :keyword,
+          duration: :static,
+          applies_to: :attached_host,
+          add_keywords: [:haste]
+        },
+        %{
+          type: :continuous_modifier,
+          layer: :keyword,
+          duration: :static,
+          applies_to: :attached_host,
+          add_keywords: []
+        },
+        %{
+          type: :continuous_modifier,
+          layer: :keyword,
+          duration: :static,
+          applies_to: :attached_host,
+          add_keywords: [:flying],
+          condition: :equipped
+        }
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+
+    assert %{field: :effects, index: 0, reason: :unsupported_continuous_modifier_layer} in errors
+
+    assert %{
+             field: :effects,
+             index: 1,
+             reason: :unsupported_continuous_modifier_duration
+           } in errors
+
+    assert %{
+             field: :effects,
+             index: 2,
+             reason: :unsupported_continuous_modifier_application
+           } in errors
+
+    assert %{field: :effects, index: 3, reason: :empty_continuous_modifier} in errors
+
+    assert %{
+             field: :effects,
+             index: 4,
+             reason: :unsupported_continuous_modifier_keyword
+           } in errors
+
+    assert %{field: :effects, index: 5, reason: :empty_continuous_modifier} in errors
+
+    assert %{
+             field: :effects,
+             index: 6,
+             reason: :unsupported_continuous_keyword_modifier_shape
+           } in errors
+  end
+
+  test "from_capabilities/2 downgrades attachment and invalid modifier records" do
     invalid = %CardCapability{
       oracle_card_id: "invalid-attachment",
       name: "Invalid Attachment Capability",
@@ -603,7 +714,11 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert {:error, errors} = CapabilitySchema.validate(invalid)
     assert %{field: :effects, index: 0, reason: {:unsupported_effect, :attachment}} in errors
 
-    assert %{field: :effects, index: 1, reason: {:unsupported_effect, :continuous_modifier}} in errors
+    assert %{
+             field: :effects,
+             index: 1,
+             reason: :unsupported_continuous_power_toughness_modifier_shape
+           } in errors
 
     bundle = CapabilityBundle.from_capabilities([invalid], version: "validated-v1")
     capability = bundle.cards_by_oracle_id["invalid-attachment"]

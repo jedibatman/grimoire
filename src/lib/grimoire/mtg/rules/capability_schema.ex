@@ -22,6 +22,15 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @combat_keywords [:defender, :flying, :reach, :vigilance]
   @creature_characteristics_keys [:power, :toughness, :type]
   @enters_tapped_keys [:type]
+  @continuous_keyword_modifier_keys [:add_keywords, :applies_to, :duration, :layer, :type]
+  @continuous_pt_modifier_keys [
+    :applies_to,
+    :duration,
+    :layer,
+    :power_delta,
+    :toughness_delta,
+    :type
+  ]
   @draw_cards_keys [:amount, :recipient, :type]
   @damage_keys [:amount, :target, :type]
   @targeted_effect_keys [:target, :type]
@@ -123,6 +132,55 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     else
       {:error, :unsupported_enters_tapped_shape}
     end
+  end
+
+  defp validate_effect(%{type: :continuous_modifier, layer: :power_toughness} = effect) do
+    cond do
+      not exact_keys?(effect, @continuous_pt_modifier_keys) ->
+        {:error, :unsupported_continuous_power_toughness_modifier_shape}
+
+      Map.get(effect, :duration) != :static ->
+        {:error, :unsupported_continuous_modifier_duration}
+
+      Map.get(effect, :applies_to) != :attached_host ->
+        {:error, :unsupported_continuous_modifier_application}
+
+      not integer_delta?(Map.get(effect, :power_delta)) or
+          not integer_delta?(Map.get(effect, :toughness_delta)) ->
+        {:error, :invalid_continuous_modifier_delta}
+
+      Map.get(effect, :power_delta) == 0 and Map.get(effect, :toughness_delta) == 0 ->
+        {:error, :empty_continuous_modifier}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_effect(%{type: :continuous_modifier, layer: :keyword} = effect) do
+    cond do
+      not exact_keys?(effect, @continuous_keyword_modifier_keys) ->
+        {:error, :unsupported_continuous_keyword_modifier_shape}
+
+      Map.get(effect, :duration) != :static ->
+        {:error, :unsupported_continuous_modifier_duration}
+
+      Map.get(effect, :applies_to) != :attached_host ->
+        {:error, :unsupported_continuous_modifier_application}
+
+      not valid_continuous_modifier_keywords?(Map.get(effect, :add_keywords)) ->
+        {:error, :unsupported_continuous_modifier_keyword}
+
+      Map.get(effect, :add_keywords) == [] ->
+        {:error, :empty_continuous_modifier}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_effect(%{type: :continuous_modifier}) do
+    {:error, :unsupported_continuous_modifier_layer}
   end
 
   defp validate_effect(%{type: :draw_cards} = effect) do
@@ -257,6 +315,12 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp valid_mana_choices?(_choices), do: false
 
+  defp valid_continuous_modifier_keywords?(keywords) when is_list(keywords) do
+    Enum.all?(keywords, &(&1 in @combat_keywords)) and keywords == Enum.uniq(keywords)
+  end
+
+  defp valid_continuous_modifier_keywords?(_keywords), do: false
+
   defp single_selectable_mana_entry?(produces) when is_list(produces) do
     selectable_count =
       Enum.count(produces, fn entry ->
@@ -293,6 +357,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp integer_stat?(_value), do: false
 
   defp valid_card_type?(value), do: is_binary(value) and value != ""
+  defp integer_delta?(value), do: is_integer(value)
   defp non_negative_integer?(value), do: is_integer(value) and value >= 0
   defp positive_integer?(value), do: is_integer(value) and value > 0
 end
