@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M3.S2.T2; pending for future tasks | Subagents | none for current task | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M3.S2.T3; pending for future tasks | Subagents | none for current task | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -1315,7 +1315,7 @@ Review notes:
 
 ##### Task M3.S2.T3: Remaining Minimal State-Based Actions
 
-Status: pending
+Status: complete
 Write scope: `Game` state-based actions, zone movement, commander replacement
 blockers, and rules tests.
 Expected files/surfaces: additional state-based-action behavior required before
@@ -1329,11 +1329,38 @@ Steps:
   are implemented in M3.S7.
 - Keep attachment, token, legend-rule, and counter-specific behavior scoped to
   their later slices unless a T2 provider needs them.
+- Clear only currently modeled marked damage at the simplified turn cleanup
+  boundary; do not add full cleanup-step discard, until-end-of-turn, attachment,
+  token, or legend-rule behavior in this task.
+- Keep Legendary permanents unsupported in conservative providers until a real
+  legend-rule choice model exists.
 Validation required: focused state/action tests, adapter tests where relevant,
 and implementation peer review.
 Implementation review gate: task-level.
-Completion evidence: pending.
-Review notes: pending.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`
+  passed: 76 tests, 0 failures.
+- `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`
+  passed: 32 tests, 0 failures.
+- Selected-table coverage command exited 0 and remained blocked at 328
+  unsupported cards and 25 requirement groups, confirming this cleanup slice
+  did not widen support for selected cards.
+Review notes:
+- Discovery found public `check_state_based_actions/1` only applied zero-life
+  player loss, while lethal creature cleanup was private to blocked combat and
+  damage-spell resolution. T3 adds the public lethal/zero-toughness creature
+  cleanup path for non-commanders.
+- Discovery also found marked damage persisted into later turns and that
+  textless/keyword-only Legendary permanents could be claimed by conservative
+  providers without legend-rule support. T3 clears marked damage at the
+  simplified end-step to next-turn transition and blocks Legendary claims in
+  those providers.
+- Attachments, tokens, full cleanup-step behavior, and actual legend-rule
+  choices remain deferred.
+- Implementation review returned no material findings. Residual notes were
+  accepted: commander replacement is proven by guard ordering plus immutable
+  state regression, and stack/combat paths may emit creature SBA records before
+  the later public `state_based_actions_checked` event.
 
 #### Slice M3.S3: Attachments And Continuous Modifiers
 
@@ -1531,13 +1558,14 @@ Status: pending.
 | Mana-source choices are behavior-backed | focused capability and rules tests plus selected coverage command | synthetic mana source fixtures and local selected decks | none | Actual: focused capability/rules validation passed 60 tests, deck/playtester validation passed 27 tests, and selected coverage dropped from 338 to 331 unsupported cards by supporting only exact safe tap sources. | Codex | complete | M3.S1.T0-T1 |
 | Ordinary no-text permanents are conservatively supported | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic textless permanent fixtures and deck/readiness fixtures | selected-table coverage command | Actual: passed 18 capability tests and 45 capability/deck tests, 0 failures; selected-table coverage command exited 0 and remained at 328 unsupported cards / 25 groups because no current selected-deck cards met the no-text provider boundary. | Codex | complete | M3.S2.T1 |
 | Evergreen combat keywords are behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic keyword creatures and selected-deck readiness fixtures | selected-table coverage command | Actual: capability/rules validation passed 74 tests, 0 failures; coverage/readiness validation passed 32 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups because selected keyword cards still have other unsupported text. | Codex | complete | M3.S2.T2; implementation review and targeted rereview complete |
+| Minimal state-based actions are behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic lethal/zero-toughness creatures, commander blockers, provider fixtures | selected-table coverage command | Actual: capability/rules validation passed 76 tests, 0 failures; coverage/readiness validation passed 32 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups. | Codex | complete | M3.S2.T3; implementation review complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 602 tests, 0 failures | Codex | complete | Current M3.S2.T2 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 604 tests, 0 failures | Codex | complete | Current M3.S2.T3 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -1565,6 +1593,8 @@ Status: pending.
 | 2026-06-03 | M3.S2.T2 | Sartre discovery review | safe keyword boundary, combat engine gaps, provider risks | Material: haste is not safe because summoning-sickness lifecycle is not consistently modeled; trample/menace/damage-step/protection/ward/equip/cost/timing keywords need later primitives. | Limited T2 executable keywords to flying, reach, vigilance, and defender; added provider negative coverage for haste and extra text. | Covered by implementation review. |
 | 2026-06-03 | M3.S2.T2 | Bohr inventory review | selected-deck keyword blocker inventory and expected count impact | Material: selected keyword cards overlap other unsupported blockers; immediate unsupported-count drop should be 0, and apparent keyword-only cards are cost reducers. | Recorded expected 0 selected-count impact and kept provider boundary to whole-text keyword-only creatures. | Covered by implementation review. |
 | 2026-06-03 | M3.S2.T2 | Ptolemy implementation review | combat keyword provider boundary, schema/runtime fit, adapter snapshot compatibility, validation evidence | Material: the provider required blank face Oracle text, but normal adapter snapshots can include single-face `face_oracle_texts`, so real keyword-only cards would not be claimed. | Evaluated `oracle_text` and single-face `face_oracle_texts` as keyword-covered text entries, deduped emitted keywords, and added an adapter-style positive regression plus extra-text negative coverage. | Targeted rereview returned no material findings; reviewer verified adapter-path positive and cost-reducer negative cases. |
+| 2026-06-03 | M3.S2.T3 | Hooke discovery review | minimal SBA/cleanup boundary, commander replacement blockers, provider risks | Material: public SBA should cover lethal/zero-toughness non-commander creatures; marked damage should clear at the turn cleanup boundary; Legendary permanents must not be claimed before legend-rule choice support. | Implemented public creature SBA cleanup, simplified marked-damage cleanup on next-turn transition, and conservative Legendary provider rejection. Attachments/tokens/full legend rule stay deferred. | Covered by implementation review. |
+| 2026-06-03 | M3.S2.T3 | Hume implementation review | public SBA cleanup, commander replacement guard, damage cleanup, conservative provider boundaries, validation evidence | No material findings. Residual: commander replacement test checks immutable original state after the error, and stack/combat paths may emit creature SBA records before the later checked event. | Accepted residuals; guard ordering prevents partial movement before commander replacement and event sequencing does not break modeled behavior. | No rereview required. |
 
 ## Work Ledger
 
@@ -1601,6 +1631,10 @@ Status: pending.
 | 2026-06-03 | M3.S2.T2 validation | Added closed keyword ability schema, conservative keyword-only creature provider, and combat behavior for flying/reach/vigilance/defender. | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0` passed 74 tests, 0 failures; `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` passed 32 tests, 0 failures; selected-table coverage stayed at 328 unsupported cards / 25 groups as expected. | Complete implementation review, fix material findings, then run handoff validation. |
 | 2026-06-03 | M3.S2.T2 review closeout | Fixed implementation-review finding for adapter-style normal snapshots and closed targeted rereview. | Ptolemy targeted rereview returned no material findings after the `face_oracle_texts` fix and adapter-style regression; reviewer also verified cost-reducer text remains unsupported. | Run `mix precommit`, commit M3.S2.T2 checkpoint, then continue with M3.S2.T3 remaining minimal state-based actions. |
 | 2026-06-03 | M3.S2.T2 handoff validation | Ran required precommit after adding evergreen combat keyword support and plan closeout. | `rtk mix precommit` passed: Credo clean, 602 tests, 0 failures. | Commit M3.S2.T2 checkpoint, then continue with M3.S2.T3 remaining minimal state-based actions. |
+| 2026-06-03 | M3.S2.T3 | Started remaining minimal state-based-actions slice. | Preflight status was clean after commit `05153af`. Local discovery found public `check_state_based_actions/1` currently applies zero-life player loss only, while lethal creature cleanup is private and only runs after blocked combat or damage spell resolution. | Implement the narrow public SBA pass for lethal damage and zero toughness on non-commander creatures, preserve commander replacement blockers, run focused rules tests, and request implementation review. |
+| 2026-06-03 | M3.S2.T3 validation | Added public lethal/zero-toughness creature SBA cleanup, simplified turn-boundary damage cleanup, and provider rejection for Legendary/Equipment conservative cases. | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0` passed 76 tests, 0 failures; `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` passed 32 tests, 0 failures; selected-table coverage stayed at 328 unsupported cards / 25 groups. | Complete implementation review, fix material findings, then run handoff validation. |
+| 2026-06-03 | M3.S2.T3 review closeout | Closed implementation review for minimal state-based actions and cleanup. | Hume implementation review returned no material findings; residual notes were accepted without code changes. | Run `mix precommit`, commit M3.S2.T3 checkpoint, then continue with M3.S3 attachment and continuous modifier discovery. |
+| 2026-06-03 | M3.S2.T3 handoff validation | Ran required precommit after adding minimal state-based actions and cleanup. | `rtk mix precommit` passed: Credo clean, 604 tests, 0 failures. | Commit M3.S2.T3 checkpoint, then continue with M3.S3 attachment and continuous modifier discovery. |
 
 ## Execution Handoff
 

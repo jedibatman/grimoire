@@ -14,6 +14,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CombatKeywords do
   @ordinary_layouts [nil, "normal"]
   @permanent_card_types ["Artifact", "Creature", "Enchantment"]
   @nonpermanent_card_types ["Instant", "Land", "Sorcery"]
+  @unmodeled_supertypes ["Legendary"]
   @unmodeled_subtypes ["Aura", "Equipment", "Fortification", "Vehicle"]
   @supported_keywords %{
     "Defender" => :defender,
@@ -49,6 +50,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CombatKeywords do
       cast_cost_authored?(snapshot) and
       single_faced?(snapshot) and
       fixed_integer_stats?(snapshot) and
+      not unmodeled_supertype?(snapshot) and
       not unmodeled_subtype?(snapshot) and
       keyword_text_covered?(snapshot)
   end
@@ -77,6 +79,9 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CombatKeywords do
   defp single_faced?(%CatalogCardSnapshot{} = snapshot) do
     length(snapshot.face_names) <= 1 and length(snapshot.face_oracle_texts) <= 1
   end
+
+  defp unmodeled_supertype?(%CatalogCardSnapshot{supertypes: supertypes}),
+    do: Enum.any?(supertypes, &(&1 in @unmodeled_supertypes))
 
   defp unmodeled_subtype?(%CatalogCardSnapshot{subtypes: subtypes}),
     do: Enum.any?(subtypes, &(&1 in @unmodeled_subtypes))

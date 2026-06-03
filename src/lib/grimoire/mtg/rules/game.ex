@@ -694,25 +694,28 @@ defmodule Grimoire.Mtg.Rules.Game do
   Applies the current state-based-action framework.
   """
   def check_state_based_actions(%__MODULE__{} = game) do
-    losing_player_ids =
-      game.players
-      |> Enum.filter(fn {_id, player} -> player.life <= 0 and not player.lost? end)
-      |> Enum.map(fn {id, _player} -> id end)
+    with {:ok, game, creature_actions} <- destroy_lethally_damaged_creatures(game) do
+      losing_player_ids =
+        game.players
+        |> Enum.filter(fn {_id, player} -> player.life <= 0 and not player.lost? end)
+        |> Enum.map(fn {id, _player} -> id end)
 
-    game =
-      Enum.reduce(losing_player_ids, game, fn player_id, game ->
-        lose_player(game, player_id, :player_lost, %{})
-      end)
+      game =
+        Enum.reduce(losing_player_ids, game, fn player_id, game ->
+          lose_player(game, player_id, :player_lost, %{})
+        end)
 
-    game =
-      game
-      |> maybe_finish_game()
-      |> normalize_priority_after_sba()
+      game =
+        game
+        |> maybe_finish_game()
+        |> normalize_priority_after_sba()
 
-    {:ok,
-     emit(game, :state_based_actions_checked, game.active_player_id, nil, nil, %{
-       applied: losing_player_ids
-     })}
+      {:ok,
+       emit(game, :state_based_actions_checked, game.active_player_id, nil, nil, %{
+         applied: losing_player_ids,
+         creature_actions: creature_actions
+       })}
+    end
   end
 
   @doc """
@@ -1440,7 +1443,7 @@ defmodule Grimoire.Mtg.Rules.Game do
          %__MODULE__{} = game,
          %StackItem{} = stack_item
        ) do
-    with {:ok, game} <- destroy_lethally_damaged_creatures(game),
+    with {:ok, game, _actions} <- destroy_lethally_damaged_creatures(game),
          {:ok, game} <- check_state_based_actions(game) do
       game
     else
@@ -1653,11 +1656,21 @@ defmodule Grimoire.Mtg.Rules.Game do
     active_player_id = next_player_id(game, game.active_player_id)
 
     game
+    |> clear_marked_damage()
     |> Map.put(:active_player_id, active_player_id)
     |> Map.put(:combat, %{phase: :none, attackers: %{}, blockers: %{}})
     |> Map.put(:land_plays, %{})
     |> untap_player_permanents(active_player_id)
     |> put_turn_step(:beginning, :upkeep, (game.turn[:number] || 0) + 1)
+  end
+
+  defp clear_marked_damage(%__MODULE__{} = game) do
+    update_in(game.players, fn players ->
+      Map.new(players, fn {player_id, %Player{} = player} ->
+        battlefield = Enum.map(player.zones.battlefield, &%{&1 | damage: 0})
+        {player_id, put_in(player.zones.battlefield, battlefield)}
+      end)
+    end)
   end
 
   defp untap_player_permanents(%__MODULE__{} = game, player_id) do
@@ -1966,7 +1979,9 @@ defmodule Grimoire.Mtg.Rules.Game do
             blocker_damage: blocker_damage
           })
 
-        destroy_lethally_damaged_creatures(game)
+        with {:ok, game, _actions} <- destroy_lethally_damaged_creatures(game) do
+          {:ok, game}
+        end
     end
   end
 
@@ -2016,11 +2031,12 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp destroy_lethally_damaged_creatures(%__MODULE__{} = game) do
     with :ok <- ensure_no_lethal_commanders(game) do
-      game =
-        Enum.reduce(game.turn_order, game, fn player_id, game ->
+      {game, actions} =
+        Enum.reduce(game.turn_order, {game, []}, fn player_id, {game, actions} ->
           player = Map.fetch!(game.players, player_id)
           {lethal, battlefield} = Enum.split_with(player.zones.battlefield, &lethal_damage?/1)
           lethal = Enum.map(lethal, &%{&1 | zone: :graveyard})
+          new_actions = Enum.map(lethal, &creature_sba_action/1)
 
           player =
             put_in(player.zones, %{
@@ -2029,10 +2045,37 @@ defmodule Grimoire.Mtg.Rules.Game do
                 graveyard: lethal ++ player.zones.graveyard
             })
 
-          put_in(game.players[player_id], player)
+          {put_in(game.players[player_id], player), actions ++ new_actions}
         end)
 
-      {:ok, game}
+      game =
+        Enum.reduce(actions, game, fn action, game ->
+          game
+          |> update_in([Access.key!(:state_based_actions)], &(&1 ++ [action]))
+          |> emit(:state_based_action_applied, action.player_id, action.object_id, :graveyard, %{
+            action: action.type,
+            card_id: action.card_id
+          })
+        end)
+
+      {:ok, game, actions}
+    end
+  end
+
+  defp creature_sba_action(%Object{} = object) do
+    %{
+      type: creature_sba_type(object),
+      player_id: object.owner_id,
+      object_id: object.id,
+      card_id: object.card_id
+    }
+  end
+
+  defp creature_sba_type(%Object{} = object) do
+    if toughness(object) <= 0 do
+      :creature_zero_toughness
+    else
+      :creature_lethal_damage
     end
   end
 

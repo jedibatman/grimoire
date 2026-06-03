@@ -585,6 +585,112 @@ defmodule Grimoire.Mtg.RulesTest do
     assert checked_game.state_hash == Game.state_hash(checked_game)
   end
 
+  test "state-based actions move lethally damaged and zero-toughness creatures" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-creature-sba")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{card_id: "damaged-creature", metadata: %{creature?: true, power: 2, toughness: 2}},
+        %{card_id: "zero-toughness", metadata: %{creature?: true, power: 1, toughness: 0}},
+        %{card_id: "survivor", metadata: %{creature?: true, power: 2, toughness: 3}}
+      ])
+      |> update_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        fn [damaged, zero_toughness, survivor] ->
+          [%{damaged | damage: 2}, zero_toughness, %{survivor | damage: 2}]
+        end
+      )
+      |> refresh_state_hash()
+
+    assert {:ok, checked_game} = Rules.check_state_based_actions(game)
+
+    assert [%{card_id: "survivor", damage: 2}] = checked_game.players["p1"].zones.battlefield
+
+    assert [%{zone: :graveyard}] =
+             Enum.filter(
+               checked_game.players["p1"].zones.graveyard,
+               &(&1.card_id == "damaged-creature")
+             )
+
+    assert [%{zone: :graveyard}] =
+             Enum.filter(
+               checked_game.players["p1"].zones.graveyard,
+               &(&1.card_id == "zero-toughness")
+             )
+
+    assert %{
+             type: :creature_lethal_damage,
+             player_id: "p1",
+             object_id: "p1:battlefield:0",
+             card_id: "damaged-creature"
+           } in checked_game.state_based_actions
+
+    assert %{
+             type: :creature_zero_toughness,
+             player_id: "p1",
+             object_id: "p1:battlefield:1",
+             card_id: "zero-toughness"
+           } in checked_game.state_based_actions
+
+    assert Enum.any?(
+             checked_game.events,
+             &(&1.type == :state_based_action_applied and
+                 &1.object_id == "p1:battlefield:0" and
+                 &1.metadata.action == :creature_lethal_damage)
+           )
+
+    assert checked_game.state_hash == Game.state_hash(checked_game)
+
+    cleanup_game =
+      checked_game
+      |> Map.put(:turn, %{number: 1, phase: :ending, step: :end_step})
+      |> Map.put(:priority_player_id, "p1")
+      |> Map.put(:priority_passes, [])
+      |> refresh_state_hash()
+      |> pass_priority_round!()
+
+    assert cleanup_game.turn == %{number: 2, phase: :beginning, step: :upkeep}
+    assert [%{card_id: "survivor", damage: 0}] = cleanup_game.players["p1"].zones.battlefield
+  end
+
+  test "state-based actions preserve commander replacement blockers" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-commander-sba")
+
+    game =
+      game
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "niv",
+          commander_designation_id: "p1:commander:0",
+          metadata: %{creature?: true, power: 2, toughness: 2}
+        },
+        %{
+          card_id: "damaged-creature",
+          metadata: %{creature?: true, power: 2, toughness: 2}
+        }
+      ])
+      |> update_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        fn [commander, creature] -> [%{commander | damage: 2}, %{creature | damage: 2}] end
+      )
+      |> refresh_state_hash()
+
+    assert {:error, {:commander_replacement_required, "p1:commander:0"}} =
+             Rules.check_state_based_actions(game)
+
+    assert [
+             %{card_id: "niv", zone: :battlefield, damage: 2},
+             %{card_id: "damaged-creature", zone: :battlefield, damage: 2}
+           ] =
+             game.players["p1"].zones.battlefield
+
+    assert [] = game.players["p1"].zones.graveyard
+  end
+
   test "mana cost payment spends colored and generic mana deterministically" do
     pool = ManaPool.add(%ManaPool{}, %{white: 1, colorless: 2})
     cost = %Cost{white: 1, generic: 2}

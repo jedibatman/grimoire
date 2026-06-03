@@ -217,6 +217,16 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         keywords: [],
         power: "2",
         toughness: "2"
+      ),
+      snapshot("legendary-flyer", "Legendary Flyer",
+        layout: "normal",
+        supertypes: ["Legendary"],
+        card_types: ["Creature"],
+        mana_costs: ["{2}{W}"],
+        oracle_text: "Flying",
+        keywords: ["Flying"],
+        power: "2",
+        toughness: "2"
       )
     ]
 
@@ -226,6 +236,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              "cost-reducer",
              "haste-creature",
              "keywordless-text",
+             "legendary-flyer",
              "trample-creature"
            ]
   end
@@ -277,6 +288,18 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         mana_costs: ["{2}"],
         subtypes: ["Aura"]
       ),
+      snapshot("blank-equipment", "Blank Equipment",
+        layout: "normal",
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"],
+        subtypes: ["Equipment"]
+      ),
+      snapshot("blank-legendary", "Blank Legendary",
+        layout: "normal",
+        supertypes: ["Legendary"],
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"]
+      ),
       snapshot("blank-vehicle", "Blank Vehicle",
         layout: "normal",
         card_types: ["Artifact"],
@@ -321,6 +344,8 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              "artifact-walker",
              "blank-aura",
              "blank-battle",
+             "blank-equipment",
+             "blank-legendary",
              "blank-vehicle",
              "blank-walker",
              "costless-creature",

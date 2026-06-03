@@ -16,6 +16,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.OrdinaryPermanents do
   @initial_exact_names ["Grizzly Bears"]
   @permanent_card_types ["Artifact", "Creature", "Enchantment"]
   @nonpermanent_card_types ["Instant", "Land", "Sorcery"]
+  @unmodeled_supertypes ["Legendary"]
   @unmodeled_subtypes ["Aura", "Equipment", "Fortification", "Vehicle"]
 
   @doc """
@@ -35,6 +36,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.OrdinaryPermanents do
       single_faced?(snapshot) and
       textless?(snapshot) and
       snapshot.keywords == [] and
+      not unmodeled_supertype?(snapshot) and
       not unmodeled_subtype?(snapshot)
   end
 
@@ -91,6 +93,9 @@ defmodule Grimoire.Mtg.Rules.Capabilities.OrdinaryPermanents do
         &blank?(Map.get(&1, :oracle_text, Map.get(&1, "oracle_text")))
       )
   end
+
+  defp unmodeled_supertype?(%CatalogCardSnapshot{supertypes: supertypes}),
+    do: Enum.any?(supertypes, &(&1 in @unmodeled_supertypes))
 
   defp unmodeled_subtype?(%CatalogCardSnapshot{subtypes: subtypes}),
     do: Enum.any?(subtypes, &(&1 in @unmodeled_subtypes))
