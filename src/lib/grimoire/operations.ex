@@ -20,6 +20,8 @@ defmodule Grimoire.Operations do
   alias Grimoire.Repo
   alias Oban.Job
 
+  require Logger
+
   @catalog_refresh_arg_types %{
     source_kind: :string,
     force: :boolean,
@@ -42,6 +44,8 @@ defmodule Grimoire.Operations do
   @open_failure_job_states @retryable_job_states
   @refresh_workers [@catalog_refresh_worker, @pricing_refresh_worker]
   @source_kinds ~w(seed snapshot)
+  @stale_executing_refresh_after_seconds 2 * 60 * 60
+  @stale_refresh_error_summary "Refresh job was marked stale after remaining in running state past its timeout."
 
   @doc """
   Enqueues a persisted MTG catalog refresh job.
@@ -63,6 +67,36 @@ defmodule Grimoire.Operations do
       |> PricingRefreshWorker.new()
       |> Oban.insert()
     end
+  end
+
+  @doc """
+  Marks orphaned refresh jobs as discarded after they have been running longer than
+  the refresh worker timeout window.
+
+  This is intentionally scoped to Grimoire-owned refresh workers so a stale Oban
+  `executing` row cannot keep the admin console or unique job constraints stuck
+  after a crashed local VM.
+  """
+  def discard_stale_refresh_jobs(opts \\ []) do
+    now = Keyword.get_lazy(opts, :now, fn -> DateTime.utc_now() end)
+    cutoff = DateTime.add(now, -stale_executing_refresh_after_seconds(opts), :second)
+
+    stale_jobs =
+      Repo.all(
+        from job in Job,
+          where: job.worker in ^@refresh_workers and job.state == "executing",
+          order_by: [asc: job.attempted_at, asc: job.inserted_at]
+      )
+      |> Enum.filter(&stale_executing_refresh_job?(&1, cutoff))
+
+    discarded_jobs =
+      stale_jobs
+      |> Enum.map(&discard_stale_refresh_job(&1, now))
+      |> Enum.filter(&match?({:ok, %Job{}}, &1))
+      |> Enum.map(fn {:ok, job} -> job end)
+
+    {:ok,
+     %{discarded_count: Enum.count(discarded_jobs), job_ids: Enum.map(discarded_jobs, & &1.id)}}
   end
 
   @doc """
@@ -904,6 +938,84 @@ defmodule Grimoire.Operations do
   end
 
   defp summarize_jobs(_worker, jobs), do: Enum.map(jobs, &JobSummary.from_records/1)
+
+  defp stale_executing_refresh_after_seconds(opts) do
+    Keyword.get(opts, :stale_after_seconds, @stale_executing_refresh_after_seconds)
+  end
+
+  defp stale_executing_refresh_job?(%Job{} = job, cutoff) do
+    case job.attempted_at || job.scheduled_at || job.inserted_at do
+      %DateTime{} = activity_at -> DateTime.compare(activity_at, cutoff) == :lt
+      _other -> false
+    end
+  end
+
+  defp discard_stale_refresh_job(%Job{} = job, now) do
+    Repo.transaction(fn ->
+      audit_now = DateTime.truncate(now, :second)
+      message = stale_refresh_error_summary(job, now)
+      errors = append_refresh_job_error(job.errors, job.attempt, message, now)
+
+      {:ok, updated_job} =
+        job
+        |> change(state: "discarded", discarded_at: now, errors: errors)
+        |> Repo.update()
+
+      fail_started_refresh_record(updated_job, audit_now, message)
+
+      Logger.warning(
+        "discarded_stale_refresh_job: job_id=#{updated_job.id} worker=#{updated_job.worker}",
+        job_id: updated_job.id
+      )
+
+      updated_job
+    end)
+  end
+
+  defp stale_refresh_error_summary(%Job{} = job, now) do
+    activity_at = job.attempted_at || job.scheduled_at || job.inserted_at
+
+    if activity_at do
+      "#{@stale_refresh_error_summary} Last activity: #{DateTime.to_iso8601(activity_at)}. Marked stale: #{DateTime.to_iso8601(now)}."
+    else
+      "#{@stale_refresh_error_summary} Marked stale: #{DateTime.to_iso8601(now)}."
+    end
+  end
+
+  defp append_refresh_job_error(errors, attempt, message, now) when is_list(errors) do
+    errors ++
+      [
+        %{
+          "attempt" => attempt,
+          "at" => DateTime.to_iso8601(now),
+          "error" => message
+        }
+      ]
+  end
+
+  defp append_refresh_job_error(_errors, attempt, message, now) do
+    append_refresh_job_error([], attempt, message, now)
+  end
+
+  defp fail_started_refresh_record(%Job{worker: @catalog_refresh_worker} = job, now, message) do
+    Repo.update_all(
+      from(import in Import,
+        where: import.oban_job_id == ^job.id and import.status == "started"
+      ),
+      set: [status: "failed", finished_at: now, error_summary: message, updated_at: now]
+    )
+  end
+
+  defp fail_started_refresh_record(%Job{worker: @pricing_refresh_worker} = job, now, message) do
+    Repo.update_all(
+      from(refresh in PricingRefresh,
+        where: refresh.oban_job_id == ^job.id and refresh.status == "started"
+      ),
+      set: [status: "failed", finished_at: now, error_summary: message, updated_at: now]
+    )
+  end
+
+  defp fail_started_refresh_record(%Job{}, _now, _message), do: {0, nil}
 
   defp summarize_refresh_job(%Job{worker: @catalog_refresh_worker} = job), do: summarize_job(job)
 

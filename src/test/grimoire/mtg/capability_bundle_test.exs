@@ -23,7 +23,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert [%{type: :draw_cards, amount: 2}] = bundle.cards_by_oracle_id["divination"].effects
   end
 
-  test "build/2 keeps target-required authored effects unsupported until target choices exist" do
+  test "build/2 includes target-required authored effects when target choices exist" do
     snapshots = [
       snapshot("bolt", "Lightning Bolt"),
       snapshot("murder", "Murder"),
@@ -32,10 +32,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     bundle = CapabilityBundle.build(snapshots, version: "initial-v1", initial_capabilities?: true)
 
-    assert bundle.unsupported_card_ids == ["bolt", "counterspell", "murder"]
+    assert bundle.unsupported_card_ids == []
 
     assert [%{type: :damage, amount: 3}] = bundle.cards_by_oracle_id["bolt"].effects
-    assert [:target_selection_not_modeled] = bundle.cards_by_oracle_id["bolt"].unsupported_reasons
+    assert bundle.cards_by_oracle_id["bolt"].support_status == :supported
 
     assert [%{type: :destroy, target: :creature}] = bundle.cards_by_oracle_id["murder"].effects
 

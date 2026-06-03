@@ -104,6 +104,73 @@
 
 /* Catalog UI */
 
+/* Deck canvas */
+
+.deck-stack-stage {
+  position: relative;
+  height: 23rem;
+  min-height: 23rem;
+  padding: 1rem;
+}
+
+.deck-stack-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.75rem), 14rem));
+  justify-content: start;
+  align-items: start;
+  gap: 1rem;
+  padding: 0.85rem;
+}
+
+.deck-stack-column {
+  position: relative;
+  min-height: 20rem;
+  border: 1px solid color-mix(in oklch, var(--color-base-300) 82%, transparent);
+  border-radius: 1rem;
+  background: color-mix(in oklch, var(--color-base-100) 58%, transparent);
+  padding: 0.75rem 0.6rem 0.85rem;
+}
+
+.deck-commander-column {
+  border-color: color-mix(in oklch, var(--color-primary) 44%, var(--color-base-300));
+  background: color-mix(in oklch, var(--color-primary) 7%, var(--color-base-100));
+}
+
+.deck-stack-column-stage {
+  position: relative;
+  margin-top: 0.75rem;
+}
+
+.deck-stack-card {
+  transform: translateY(var(--deck-card-y, 0)) rotate(var(--deck-card-tilt, 0deg));
+  transform-origin: center bottom;
+  transition:
+    transform 160ms ease,
+    filter 160ms ease,
+    box-shadow 160ms ease,
+    z-index 160ms ease;
+}
+
+.deck-stack-card:hover,
+.deck-stack-card:focus-visible,
+.deck-stack-card.deck-card-active {
+  z-index: 999 !important;
+  filter: saturate(1.08);
+  transform: translateY(-0.75rem) rotate(0deg) scale(1.05);
+}
+
+.deck-stack-card img {
+  pointer-events: none;
+  user-select: none;
+}
+
+.deck-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .catalog-results-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));

@@ -555,6 +555,37 @@ defmodule Grimoire.OperationsTest do
     assert get_in(print.payload, ["prices", "usd"]) == "3.21"
   end
 
+  test "drain_queue prices source chunks and reports local prints missing from the source" do
+    synced_catalog_fixture()
+    pricing_fixture_path = partial_pricing_fixture_path!()
+
+    assert {:ok, enqueued_job} =
+             Operations.enqueue_mtg_pricing_refresh(from_file: pricing_fixture_path, force: true)
+
+    assert %{success: 1, failure: 0, cancelled: 0} = Oban.drain_queue(queue: :pricing_refresh)
+
+    job = Repo.get!(Job, enqueued_job.id)
+
+    refresh =
+      Repo.one!(
+        from refresh in PricingRefresh,
+          where: refresh.oban_job_id == ^job.id,
+          order_by: [desc: refresh.inserted_at],
+          limit: 1
+      )
+
+    assert refresh.status == "completed"
+    assert refresh.matched_print_count == 4
+    assert refresh.updated_print_count == 1
+    assert refresh.missing_print_count == 1
+
+    assert %Print{} = print = Repo.get!(Print, "00000000-0000-0000-0000-000000000146")
+    assert Decimal.new("4.56") == print.price_usd
+    assert get_in(print.payload, ["prices", "usd"]) == "4.56"
+
+    refute Repo.get(Print, "11111111-1111-1111-1111-111111111111")
+  end
+
   test "drain_queue preserves retryable pricing job state and failed refresh audit data on source errors" do
     synced_catalog_fixture()
     invalid_cards_path = temp_fixture_path!("not-json")
@@ -595,6 +626,58 @@ defmodule Grimoire.OperationsTest do
 
     assert job.state == "cancelled"
     assert Repo.aggregate(PricingRefresh, :count, :id) == 0
+  end
+
+  test "discard_stale_refresh_jobs/1 discards orphaned executing pricing refresh jobs and fails linked audit rows" do
+    now = ~U[2026-06-01 12:00:00.000000Z]
+    stale_activity_at = ~U[2026-06-01 09:00:00.000000Z]
+    recent_activity_at = ~U[2026-06-01 11:30:00.000000Z]
+    stale_source_path = temp_fixture_path!("[]")
+    recent_source_path = temp_fixture_path!("[]")
+
+    assert {:ok, stale_job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => stale_source_path}))
+
+    transition_job!(stale_job, %{
+      state: "executing",
+      attempt: 1,
+      scheduled_at: stale_activity_at,
+      attempted_at: stale_activity_at
+    })
+
+    stale_refresh =
+      pricing_refresh_fixture(%{
+        status: "started",
+        oban_job_id: stale_job.id,
+        started_at: stale_activity_at,
+        finished_at: nil
+      })
+
+    assert {:ok, recent_job} =
+             Oban.insert(PricingRefreshWorker.new(%{"from_file" => recent_source_path}))
+
+    transition_job!(recent_job, %{
+      state: "executing",
+      attempt: 1,
+      scheduled_at: recent_activity_at,
+      attempted_at: recent_activity_at
+    })
+
+    assert {:ok, %{discarded_count: 1, job_ids: [stale_job.id]}} ==
+             Operations.discard_stale_refresh_jobs(now: now, stale_after_seconds: 60 * 60)
+
+    stale_job = Repo.get!(Job, stale_job.id)
+    assert stale_job.state == "discarded"
+    assert DateTime.compare(stale_job.discarded_at, now) == :eq
+    assert [%{"error" => error_summary}] = stale_job.errors
+    assert error_summary =~ "marked stale"
+
+    stale_refresh = Repo.get!(PricingRefresh, stale_refresh.id)
+    assert stale_refresh.status == "failed"
+    assert stale_refresh.finished_at == DateTime.truncate(now, :second)
+    assert stale_refresh.error_summary == error_summary
+
+    assert Repo.get!(Job, recent_job.id).state == "executing"
   end
 
   test "pricing job summaries normalize queue state and linked refresh outcomes" do
@@ -997,6 +1080,44 @@ defmodule Grimoire.OperationsTest do
         card ->
           card
       end)
+
+    temp_fixture_path!(Jason.encode!(priced_cards))
+  end
+
+  defp partial_pricing_fixture_path! do
+    priced_cards =
+      default_cards_fixture_path()
+      |> File.read!()
+      |> Jason.decode!()
+      |> Enum.reject(&(&1["id"] == "00000000-0000-0000-0000-000000000399"))
+      |> Enum.map(fn
+        %{"id" => "00000000-0000-0000-0000-000000000146"} = card ->
+          Map.merge(card, %{
+            "prices" => %{
+              "usd" => "4.56",
+              "usd_foil" => nil,
+              "usd_etched" => nil,
+              "eur" => nil,
+              "eur_foil" => nil,
+              "tix" => nil
+            },
+            "finishes" => ["nonfoil"],
+            "nonfoil" => true,
+            "foil" => false,
+            "etched" => false
+          })
+
+        card ->
+          card
+      end)
+      |> Kernel.++([
+        %{
+          "id" => "11111111-1111-1111-1111-111111111111",
+          "prices" => %{"usd" => "9.99"},
+          "finishes" => ["nonfoil"],
+          "nonfoil" => true
+        }
+      ])
 
     temp_fixture_path!(Jason.encode!(priced_cards))
   end

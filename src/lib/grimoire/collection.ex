@@ -89,9 +89,11 @@ defmodule Grimoire.Collection do
   Gets a single grouped collection summary by representative card UUID.
   """
   def get_card!(%Scope{} = scope, id) do
-    scope
-    |> get_card_copy!(id)
+    card = get_card_copy!(scope, id)
+
+    card
     |> grouped_summary_for(scope)
+    |> with_requested_summary_id(card.id)
   end
 
   @doc """
@@ -123,7 +125,7 @@ defmodule Grimoire.Collection do
     changeset = card_changeset(prototype, attrs, scope)
 
     with {:ok, %Card{} = draft} <- apply_card_action(changeset, :update),
-         {:ok, representative_id} <- replace_group_rows(rows, draft) do
+         {:ok, representative_id} <- replace_group_rows(rows, draft, summary.id) do
       summary = get_card!(scope, representative_id)
       capture_snapshot_after_write(scope, :collection_update)
       broadcast_cards_changed(scope)
@@ -222,20 +224,21 @@ defmodule Grimoire.Collection do
 
       if count == quantity do
         rows
-        |> Enum.find(&(&1.index == 1))
-        |> Map.fetch!(:id)
+        |> Enum.map(& &1.id)
+        |> Enum.min()
       else
         Repo.rollback(:insert_failed)
       end
     end)
   end
 
-  defp replace_group_rows(rows, %Card{} = draft) when rows != [] do
+  defp replace_group_rows(rows, %Card{} = draft, preferred_id) when rows != [] do
     rows = Enum.sort_by(rows, &{&1.inserted_at, &1.id})
     target_count = max(draft.quantity || 1, 1)
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    keep_rows = Enum.take(rows, min(length(rows), target_count))
-    delete_rows = Enum.drop(rows, target_count)
+    keep_rows = rows_to_keep(rows, target_count, preferred_id)
+    keep_row_ids = MapSet.new(Enum.map(keep_rows, & &1.id))
+    delete_rows = Enum.reject(rows, &MapSet.member?(keep_row_ids, &1.id))
     additional_count = max(target_count - length(rows), 0)
     update_attrs = persisted_copy_attrs(draft, now)
 
@@ -261,11 +264,33 @@ defmodule Grimoire.Collection do
           []
         end
 
-      List.first(keep_ids ++ inserted_ids) || Repo.rollback(:missing_group_rows)
+      preferred_representative_id =
+        if preferred_id in keep_ids, do: preferred_id, else: List.first(keep_ids ++ inserted_ids)
+
+      preferred_representative_id || Repo.rollback(:missing_group_rows)
     end)
   end
 
-  defp replace_group_rows([], _draft), do: {:error, :not_found}
+  defp replace_group_rows([], _draft, _preferred_id), do: {:error, :not_found}
+
+  defp rows_to_keep(rows, target_count, preferred_id) do
+    preferred_row = Enum.find(rows, &(&1.id == preferred_id))
+
+    cond do
+      is_nil(preferred_row) ->
+        Enum.take(rows, min(length(rows), target_count))
+
+      target_count <= 1 ->
+        [preferred_row]
+
+      true ->
+        rows
+        |> Enum.reject(&(&1.id == preferred_id))
+        |> Enum.take(target_count - 1)
+        |> Kernel.++([preferred_row])
+        |> Enum.sort_by(&{&1.inserted_at, &1.id})
+    end
+  end
 
   defp insert_additional_copies(count, %Card{} = draft, now) do
     rows =
@@ -452,6 +477,10 @@ defmodule Grimoire.Collection do
       catalog_print_id: summary.catalog_print_id,
       catalog_print: summary.catalog_print
     }
+  end
+
+  defp with_requested_summary_id(%CardSummary{} = summary, requested_id) do
+    %{summary | id: requested_id}
   end
 
   defp get_card_copy!(%Scope{} = scope, id) do

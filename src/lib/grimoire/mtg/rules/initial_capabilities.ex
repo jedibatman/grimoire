@@ -68,8 +68,7 @@ defmodule Grimoire.Mtg.Rules.InitialCapabilities do
         )
 
       "Lightning Bolt" ->
-        unsupported(snapshot,
-          reasons: [:target_selection_not_modeled],
+        supported(snapshot,
           effects: [
             %{
               type: :damage,
@@ -80,8 +79,7 @@ defmodule Grimoire.Mtg.Rules.InitialCapabilities do
         )
 
       "Murder" ->
-        unsupported(snapshot,
-          reasons: [:target_selection_not_modeled],
+        supported(snapshot,
           effects: [
             %{
               type: :destroy,
@@ -91,8 +89,7 @@ defmodule Grimoire.Mtg.Rules.InitialCapabilities do
         )
 
       "Counterspell" ->
-        unsupported(snapshot,
-          reasons: [:target_selection_not_modeled],
+        supported(snapshot,
           effects: [
             %{
               type: :counter_spell,
@@ -121,18 +118,13 @@ defmodule Grimoire.Mtg.Rules.InitialCapabilities do
       oracle_card_id: snapshot.oracle_card_id,
       name: snapshot.name,
       support_status: :supported,
+      type_line: snapshot.type_line,
+      supertypes: snapshot.supertypes,
+      card_types: snapshot.card_types,
+      mana_costs: snapshot.mana_costs,
+      color_identity: snapshot.color_identity,
       abilities: Keyword.get(attrs, :abilities, []),
       effects: Keyword.get(attrs, :effects, [])
-    }
-  end
-
-  defp unsupported(%CatalogCardSnapshot{} = snapshot, attrs) do
-    %CardCapability{
-      oracle_card_id: snapshot.oracle_card_id,
-      name: snapshot.name,
-      support_status: :unsupported,
-      effects: Keyword.get(attrs, :effects, []),
-      unsupported_reasons: Keyword.fetch!(attrs, :reasons)
     }
   end
 end

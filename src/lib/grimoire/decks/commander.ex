@@ -9,7 +9,7 @@ defmodule Grimoire.Decks.Commander do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Grimoire.Catalog.OracleCard
+  alias Grimoire.Catalog.{OracleCard, Print}
   alias Grimoire.Decks.Deck
 
   @roles ~w(commander partner background special)
@@ -23,6 +23,7 @@ defmodule Grimoire.Decks.Commander do
 
     belongs_to :deck, Deck
     belongs_to :oracle_card, OracleCard
+    belongs_to :catalog_print, Print
 
     timestamps(type: :utc_datetime)
   end
@@ -37,7 +38,8 @@ defmodule Grimoire.Decks.Commander do
       :role,
       :position,
       :deck_id,
-      :oracle_card_id
+      :oracle_card_id,
+      :catalog_print_id
     ])
     |> put_designation_id()
     |> validate_required([
@@ -51,6 +53,7 @@ defmodule Grimoire.Decks.Commander do
     |> validate_inclusion(:role, @roles)
     |> foreign_key_constraint(:deck_id)
     |> foreign_key_constraint(:oracle_card_id)
+    |> foreign_key_constraint(:catalog_print_id)
     |> unique_constraint(:commander_designation_id)
     |> unique_constraint(:position, name: :deck_commanders_deck_id_position_index)
     |> unique_constraint(:oracle_card_id, name: :deck_commanders_deck_id_oracle_card_id_index)

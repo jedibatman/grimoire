@@ -119,14 +119,24 @@ Premium analytics are currently operator-gated rather than self-serve:
 Decks now include a signed-in playtest deck lab on `/decks/:id`:
 
 - the page stays in the authenticated browser pipeline and the existing `live_session :require_authenticated_user` because it is a signed-in LiveView surface, not a versioned API endpoint
-- the deck lab is not a rules engine; it is a bounded playtest panel for opening-hand, land-drop, and mana-value access heuristics layered onto the existing deck detail page
-- only the current mainboard is modeled; sideboard and maybeboard entries stay excluded on purpose
-- opening hands assume seven cards on the play with no mulligans
-- mana-value access is a draw proxy only, not castability, mana fixing, or rules-text execution
-- a rules-engine readiness panel reports the current Commander target state from deck construction, catalog readiness, banlist provenance, and explicit card capability coverage
+- the primary deck workspace is visual first: command-zone cards have a dedicated slot, mainboard stacks wrap vertically by the selected grouping mode, and card actions stay attached to cards rather than long side panels
+- the Commander playtester is browser-only and ephemeral; it starts from the deck page, selects exactly three other owned Commander decks as local AI opponents, and does not persist sessions, expose replays, or add a public API
+- playtester startup is readiness-gated across all four selected decks using Commander construction, catalog readiness, banlist provenance, and explicit rules capability coverage
 - old curated or partial-catalog environments show catalog-insufficient and unsupported-card states instead of claiming full Commander simulation; a full `default_cards` seed or snapshot can satisfy the catalog-readiness portion
-- incomplete `type_line` or `cmc` payloads stay visible as warnings or empty states instead of fabricated certainty
-- the current surface adds no new API or telemetry contract; inspection stays in the LiveView UI and focused tests
+- playtester sessions use the rules-engine action path for the human seat and deterministic same-rules AI policies for opponent seats; hidden opponent zones render as counts until cards become public
+- deck mutations, page remounts, and selected-deck fingerprint changes clear or stale-mark active browser sessions before further actions can apply
+- the deck detail page also supports preview-first deck import and bulk edit from pasted text or a single `.txt`, `.dec`, `.deck`, or `.list` upload
+- the first import slice accepts the broad line-oriented text shape used by common MTG deck sites: quantity plus card name, optional set/collector hints, and `Deck`, `Sideboard`, `Maybeboard`, and `Commander` headers
+- import apply modes are explicit: add to existing quantities, replace only imported sections, or replace the entire persisted deck list; stale previews are rejected before any rows are deleted
+- CSV, MTGO `.dek`, extensionless files, non-UTF-8 files, and oversized uploads are rejected rather than partially interpreted
+- the current surface adds no new telemetry contract; inspection stays in the LiveView UI and focused tests
+
+For local browser checks, start the app, sign in, open any Commander deck at
+`/decks/:id`, use the import controls only to preview until saving, select
+three Commander opponent decks in the Playtester panel, and start the session
+only after the readiness badge is ready. The deck canvas should remain the
+primary viewport surface; the playtester panel should stay below it and fit at
+desktop and mobile widths without horizontal scrolling.
 
 ## MTG catalog and Scryfall sync
 
@@ -472,7 +482,7 @@ Not part of the current foundation pass:
 
 - pricing and market intelligence beyond the current daily pricing-refresh substrate and freshness surfaces
 - billing-backed plan catalog, self-serve checkout, and subscription-provider synchronization that would replace today's operator-managed free/premium updates
-- full deckbuilding rules-engine coverage beyond the current library-first Commander foundation
+- full deckbuilding rules-engine coverage beyond the current browser-only Commander playtester foundation
 - marketplace integrations
 - organizations and team-level authorization
 - dynamic client registration

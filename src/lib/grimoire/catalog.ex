@@ -259,6 +259,22 @@ defmodule Grimoire.Catalog do
   end
 
   @doc """
+  Resolves parsed MTG deck-import rows to local Oracle cards.
+
+  Resolution is exact and concept-level. Set/collector hints are honored when a
+  row provides both values, but the print still has to match the imported card
+  name or one of its face names. Ambiguous rows stay explicit instead of picking
+  a first result.
+  """
+  def resolve_mtg_import_cards(rows) when is_list(rows) do
+    if catalog_ready?() do
+      {:ok, Enum.map(rows, &resolve_mtg_import_card/1)}
+    else
+      {:error, :catalog_not_synced}
+    end
+  end
+
+  @doc """
   Returns the best local display print for an MTG Oracle card, optionally
   constrained by print-scoped filters such as set code and rarity.
   """
@@ -2140,6 +2156,160 @@ defmodule Grimoire.Catalog do
      }}
   end
 
+  defp resolve_mtg_import_card(row) do
+    name = Map.get(row, :name) || Map.get(row, "name")
+    set_code = Map.get(row, :set_code) || Map.get(row, "set_code")
+    collector_number = Map.get(row, :collector_number) || Map.get(row, "collector_number")
+
+    if present?(set_code) and present?(collector_number) do
+      resolve_mtg_import_card_by_print(row, name, set_code, collector_number)
+    else
+      resolve_mtg_import_card_by_name(row, name, [])
+    end
+  end
+
+  defp resolve_mtg_import_card_by_print(row, name, set_code, collector_number) do
+    normalized_name = normalize_import_card_name(name)
+    normalized_set_code = set_code |> to_string() |> String.trim() |> String.upcase()
+    normalized_collector = normalize_import_collector_number(collector_number)
+
+    prints =
+      from(p in Print,
+        where:
+          p.game == ^@mtg and p.provider == ^@provider and
+            fragment("upper(?)", p.set_code) == ^normalized_set_code and
+            fragment("lower(?)", p.collector_number) == ^normalized_collector,
+        preload: [:oracle_card]
+      )
+      |> Repo.all()
+      |> Enum.reject(&special_print?/1)
+      |> Enum.filter(&oracle_card_matches_import_name?(&1.oracle_card, normalized_name))
+
+    case unique_oracle_cards_from_prints(prints) do
+      [] ->
+        import_resolution(row, :unresolved,
+          message: "No local catalog card matched the imported name and print hint."
+        )
+
+      [oracle_card] ->
+        warnings = if length(prints) > 1, do: [:multiple_prints_same_oracle], else: []
+
+        import_resolution(row, :resolved,
+          oracle_card: oracle_card,
+          catalog_print: preferred_import_print(prints, oracle_card),
+          warnings: warnings
+        )
+
+      oracle_cards ->
+        import_resolution(row, :ambiguous,
+          candidates: import_candidate_summaries(oracle_cards),
+          message: "Multiple local catalog cards matched the imported print hint."
+        )
+    end
+  end
+
+  defp resolve_mtg_import_card_by_name(row, name, warnings) do
+    normalized_name = normalize_import_card_name(name)
+
+    oracle_cards =
+      from(c in OracleCard,
+        where: c.game == ^@mtg and c.provider == ^@provider,
+        where:
+          fragment("regexp_replace(lower(?), '\\s+', ' ', 'g')", c.name) == ^normalized_name or
+            fragment(
+              "EXISTS (SELECT 1 FROM unnest(?) AS face_name WHERE regexp_replace(lower(face_name), '\\s+', ' ', 'g') = ?)",
+              c.face_names,
+              ^normalized_name
+            )
+      )
+      |> exclude_special_oracle_cards()
+      |> Repo.all()
+      |> Enum.uniq_by(& &1.id)
+
+    case oracle_cards do
+      [] ->
+        import_resolution(row, :unresolved,
+          warnings: warnings,
+          message: "No local catalog card matched the imported card name."
+        )
+
+      [oracle_card] ->
+        import_resolution(row, :resolved, oracle_card: oracle_card, warnings: warnings)
+
+      oracle_cards ->
+        import_resolution(row, :ambiguous,
+          warnings: warnings,
+          candidates: import_candidate_summaries(oracle_cards),
+          message: "Multiple local catalog cards matched the imported card name."
+        )
+    end
+  end
+
+  defp import_resolution(row, status, opts) do
+    %{
+      line_number: Map.get(row, :line_number) || Map.get(row, "line_number"),
+      raw_line: Map.get(row, :raw_line) || Map.get(row, "raw_line"),
+      name: Map.get(row, :name) || Map.get(row, "name"),
+      set_code: Map.get(row, :set_code) || Map.get(row, "set_code"),
+      collector_number: Map.get(row, :collector_number) || Map.get(row, "collector_number"),
+      status: status,
+      oracle_card: Keyword.get(opts, :oracle_card),
+      catalog_print: Keyword.get(opts, :catalog_print),
+      warnings: Keyword.get(opts, :warnings, []),
+      candidates: Keyword.get(opts, :candidates, []),
+      message: Keyword.get(opts, :message)
+    }
+  end
+
+  defp preferred_import_print(prints, oracle_card) do
+    prints
+    |> Enum.filter(&(&1.oracle_card_id == oracle_card.id))
+    |> Enum.sort_by(&{&1.set_code || "", natural_sort_key(&1.collector_number), &1.id})
+    |> List.first()
+  end
+
+  defp unique_oracle_cards_from_prints(prints) do
+    prints
+    |> Enum.map(& &1.oracle_card)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq_by(& &1.id)
+  end
+
+  defp import_candidate_summaries(oracle_cards) do
+    Enum.map(oracle_cards, &%{id: &1.id, name: &1.name})
+  end
+
+  defp oracle_card_matches_import_name?(nil, _normalized_name), do: false
+
+  defp oracle_card_matches_import_name?(oracle_card, normalized_name) do
+    normalize_import_card_name(oracle_card.name) == normalized_name or
+      Enum.any?(
+        oracle_card.face_names || [],
+        &(normalize_import_card_name(&1) == normalized_name)
+      )
+  end
+
+  defp normalize_import_card_name(name) do
+    name
+    |> to_string()
+    |> String.trim()
+    |> String.downcase()
+    |> String.replace(~r/\s+\/{1,2}\s+/u, " // ")
+    |> String.replace(~r/\s+/, " ")
+  end
+
+  defp normalize_import_collector_number(value) do
+    value
+    |> to_string()
+    |> String.trim()
+    |> String.trim_leading("#")
+    |> String.downcase()
+  end
+
+  defp present?(value) when is_binary(value), do: String.trim(value) != ""
+  defp present?(nil), do: false
+  defp present?(_value), do: true
+
   defp paged_oracle_entries(queryable, query, page) do
     queryable
     |> order_by(^catalog_order(query))
@@ -2305,13 +2475,12 @@ defmodule Grimoire.Catalog do
   end
 
   defp refresh_pricing_dataset(source_path) do
-    existing_prints_by_id =
+    existing_print_count =
       Print
       |> where([p], p.game == ^@mtg and p.provider == ^@provider)
-      |> Repo.all()
-      |> Map.new(&{&1.id, &1})
+      |> Repo.aggregate(:count, :id)
 
-    if map_size(existing_prints_by_id) == 0 do
+    if existing_print_count == 0 do
       {:error,
        RuntimeError.exception(
          "Catalog pricing refresh requires imported local prints before prices can be updated."
@@ -2321,17 +2490,20 @@ defmodule Grimoire.Catalog do
 
       source_path
       |> Dataset.payload_stream()
+      |> Stream.chunk_every(@import_batch_size)
       |> Enum.reduce(
-        %{matched_print_count: 0, updated_print_count: 0, rows: []},
-        &apply_pricing_payload(&1, &2, existing_prints_by_id, now)
+        %{matched_print_ids: MapSet.new(), updated_print_count: 0, rows: []},
+        &apply_pricing_payload_chunk(&1, &2, now)
       )
       |> flush_pricing_refresh_rows()
       |> then(fn state ->
+        matched_print_count = MapSet.size(state.matched_print_ids)
+
         {:ok,
          %{
-           matched_print_count: state.matched_print_count,
+           matched_print_count: matched_print_count,
            updated_print_count: state.updated_print_count,
-           missing_print_count: map_size(existing_prints_by_id) - state.matched_print_count
+           missing_print_count: max(existing_print_count - matched_print_count, 0)
          }}
       end)
     end
@@ -2339,10 +2511,32 @@ defmodule Grimoire.Catalog do
     error -> {:error, error}
   end
 
+  defp apply_pricing_payload_chunk(payloads, state, now) do
+    existing_prints_by_id =
+      payloads
+      |> Enum.flat_map(fn
+        %{"id" => id} when is_binary(id) -> [id]
+        _payload -> []
+      end)
+      |> Enum.uniq()
+      |> load_pricing_refresh_prints_by_id()
+
+    Enum.reduce(payloads, state, &apply_pricing_payload(&1, &2, existing_prints_by_id, now))
+  end
+
+  defp load_pricing_refresh_prints_by_id([]), do: %{}
+
+  defp load_pricing_refresh_prints_by_id(ids) do
+    Print
+    |> where([p], p.game == ^@mtg and p.provider == ^@provider and p.id in ^ids)
+    |> Repo.all()
+    |> Map.new(&{&1.id, &1})
+  end
+
   defp apply_pricing_payload(%{"id" => print_id} = payload, state, existing_prints_by_id, now) do
     case Map.get(existing_prints_by_id, print_id) do
       %Print{} = print ->
-        %{state | matched_print_count: state.matched_print_count + 1}
+        %{state | matched_print_ids: MapSet.put(state.matched_print_ids, print_id)}
         |> maybe_update_pricing_row(print, payload, now)
 
       nil ->

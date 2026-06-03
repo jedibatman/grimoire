@@ -12,6 +12,8 @@ defmodule Grimoire.Mtg.Rules.CatalogCardSnapshot do
     :name,
     face_names: [],
     layout: nil,
+    oracle_text: nil,
+    face_oracle_texts: [],
     mana_value: nil,
     mana_costs: [],
     type_line: nil,

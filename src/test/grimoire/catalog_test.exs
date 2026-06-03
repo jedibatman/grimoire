@@ -282,6 +282,173 @@ defmodule Grimoire.CatalogTest do
     assert Enum.map(result.entries, & &1.id) == ["10000000-0000-0000-0000-000000000001"]
   end
 
+  describe "resolve_mtg_import_cards/1" do
+    test "requires a synced local catalog" do
+      assert {:error, :catalog_not_synced} =
+               Catalog.resolve_mtg_import_cards([
+                 %{line_number: 1, raw_line: "1 Lightning Bolt", name: "Lightning Bolt"}
+               ])
+    end
+
+    test "resolves by exact Oracle name, face name, and set collector hint" do
+      import = catalog_import_fixture(%{set_count: 1})
+
+      bolt_print =
+        catalog_print_fixture(%{
+          catalog_import: import,
+          name: "Lightning Bolt",
+          set_code: "M11",
+          collector_number: "146"
+        })
+
+      delver =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          name: "Delver of Secrets // Insectile Aberration",
+          face_names: ["Delver of Secrets", "Insectile Aberration"],
+          payload: %{
+            "name" => "Delver of Secrets // Insectile Aberration",
+            "type_line" => "Creature — Human Wizard",
+            "oracle_text" => "Flying",
+            "mana_cost" => "{U}"
+          }
+        })
+
+      delver_print =
+        catalog_print_fixture(%{
+          catalog_import: import,
+          oracle_card: delver,
+          name: "Delver of Secrets // Insectile Aberration",
+          set_code: "MID",
+          collector_number: "47"
+        })
+
+      assert {:ok, [by_name, by_face, by_print, by_single_slash_print]} =
+               Catalog.resolve_mtg_import_cards([
+                 %{line_number: 1, raw_line: "1 Lightning Bolt", name: "Lightning Bolt"},
+                 %{
+                   line_number: 2,
+                   raw_line: "1 Insectile Aberration",
+                   name: "Insectile Aberration"
+                 },
+                 %{
+                   line_number: 3,
+                   raw_line: "1 Lightning Bolt (m11) #146",
+                   name: "Lightning Bolt",
+                   set_code: "m11",
+                   collector_number: "#146"
+                 },
+                 %{
+                   line_number: 4,
+                   raw_line: "1 Delver of Secrets / Insectile Aberration (MID) 47",
+                   name: "Delver of Secrets / Insectile Aberration",
+                   set_code: "MID",
+                   collector_number: "47"
+                 }
+               ])
+
+      assert by_name.status == :resolved
+      assert by_name.oracle_card.id == bolt_print.oracle_card_id
+
+      assert by_face.status == :resolved
+      assert by_face.oracle_card.id == delver.id
+
+      assert by_print.status == :resolved
+      assert by_print.oracle_card.id == bolt_print.oracle_card_id
+
+      assert by_single_slash_print.status == :resolved
+      assert by_single_slash_print.oracle_card.id == delver.id
+      assert by_single_slash_print.catalog_print.id == delver_print.id
+    end
+
+    test "keeps unresolved, ambiguous, special-card, and duplicate-print outcomes explicit" do
+      import = catalog_import_fixture(%{set_count: 1})
+
+      catalog_oracle_card_fixture(%{
+        catalog_import: import,
+        name: "Ambiguous Charm",
+        payload: %{"name" => "Ambiguous Charm", "type_line" => "Instant", "mana_cost" => "{U}"}
+      })
+
+      catalog_oracle_card_fixture(%{
+        catalog_import: import,
+        name: "Ambiguous Charm",
+        payload: %{"name" => "Ambiguous Charm", "type_line" => "Instant", "mana_cost" => "{R}"}
+      })
+
+      special_oracle =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          name: "Artful Bolt",
+          payload: %{
+            "name" => "Artful Bolt",
+            "layout" => "art_series",
+            "set_type" => "art_series"
+          }
+        })
+
+      catalog_print_fixture(%{
+        catalog_import: import,
+        oracle_card: special_oracle,
+        name: "Artful Bolt",
+        set_code: "ART",
+        set_type: "art_series",
+        layout: "art_series",
+        collector_number: "1"
+      })
+
+      duplicate_oracle =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          name: "Shared Print",
+          payload: %{"name" => "Shared Print", "type_line" => "Instant", "mana_cost" => "{G}"}
+        })
+
+      shared_set = catalog_set_fixture(%{catalog_import: import, code: "TST", name: "Test Set"})
+
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: shared_set,
+        oracle_card: duplicate_oracle,
+        name: "Shared Print",
+        set_code: "TST",
+        collector_number: "7"
+      })
+
+      catalog_print_fixture(%{
+        catalog_import: import,
+        catalog_set: shared_set,
+        oracle_card: duplicate_oracle,
+        name: "Shared Print",
+        set_code: "TST",
+        collector_number: "7",
+        update_oracle: false
+      })
+
+      assert {:ok, [missing, ambiguous, special, duplicate_print]} =
+               Catalog.resolve_mtg_import_cards([
+                 %{line_number: 1, raw_line: "1 Missing Card", name: "Missing Card"},
+                 %{line_number: 2, raw_line: "1 Ambiguous Charm", name: "Ambiguous Charm"},
+                 %{line_number: 3, raw_line: "1 Artful Bolt", name: "Artful Bolt"},
+                 %{
+                   line_number: 4,
+                   raw_line: "1 Shared Print (TST) 7",
+                   name: "Shared Print",
+                   set_code: "TST",
+                   collector_number: "7"
+                 }
+               ])
+
+      assert missing.status == :unresolved
+      assert ambiguous.status == :ambiguous
+      assert length(ambiguous.candidates) == 2
+      assert special.status == :unresolved
+      assert duplicate_print.status == :resolved
+      assert duplicate_print.oracle_card.id == duplicate_oracle.id
+      assert :multiple_prints_same_oracle in duplicate_print.warnings
+    end
+  end
+
   test "list_grouped_mtg_prints/1 returns print families and special prints" do
     synced_catalog_fixture()
     oracle_card = Catalog.get_mtg_oracle_card!("10000000-0000-0000-0000-000000000001")

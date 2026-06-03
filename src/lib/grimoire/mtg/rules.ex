@@ -38,67 +38,166 @@ defmodule Grimoire.Mtg.Rules do
       game.format == :commander and game.setup[:phase] == :mulligans ->
         setup_actions(game, player_id)
 
+      true ->
+        legal_gameplay_actions(game, player_id)
+    end
+  end
+
+  defp legal_gameplay_actions(%Game{} = game, player_id) do
+    case combat_declaration_actions(game, player_id) do
+      [] -> priority_actions(game, player_id)
+      actions -> actions
+    end
+  end
+
+  defp priority_actions(%Game{} = game, player_id) do
+    cond do
+      combat_declaration_open?(game) ->
+        []
+
       game.priority_player_id != player_id ->
         []
 
+      Game.draw_step_pending?(game, player_id) ->
+        [%Action{id: "draw", player_id: player_id, type: :draw}]
+
       true ->
-        player = Map.fetch!(game.players, player_id)
-
-        draw_actions =
-          if player.zones.library == [] do
-            []
-          else
-            [%Action{id: "draw", player_id: player_id, type: :draw}]
-          end
-
-        cast_actions =
-          player.zones.hand
-          |> Enum.filter(&castable?/1)
-          |> Enum.sort_by(& &1.id)
-          |> Enum.map(fn object ->
-            %Action{
-              id: "cast:#{object.id}",
-              player_id: player_id,
-              type: :cast_spell,
-              args: %{object_id: object.id}
-            }
-          end)
-
-        draw_actions ++
-          cast_actions ++
-          [%Action{id: "pass_priority", player_id: player_id, type: :pass_priority}]
+        player_priority_actions(game, player_id)
     end
+  end
+
+  defp player_priority_actions(%Game{} = game, player_id) do
+    player = Map.fetch!(game.players, player_id)
+
+    land_actions(game, player_id, player) ++
+      Game.mana_ability_actions(game, player_id) ++
+      commander_cast_actions(game, player_id, player) ++
+      hand_cast_actions(game, player_id, player) ++
+      [%Action{id: "pass_priority", player_id: player_id, type: :pass_priority}]
+  end
+
+  defp land_actions(%Game{} = game, player_id, player) do
+    player.zones.hand
+    |> Enum.filter(&Game.playable_land?(game, player_id, &1))
+    |> Enum.sort_by(& &1.id)
+    |> Enum.map(fn object ->
+      %Action{
+        id: "play_land:#{object.id}",
+        player_id: player_id,
+        type: :play_land,
+        args: %{object_id: object.id}
+      }
+    end)
+  end
+
+  defp commander_cast_actions(%Game{} = game, player_id, player) do
+    player.zones.command
+    |> Enum.filter(&Game.cast_spell_legal?(game, player_id, &1, :command))
+    |> Enum.sort_by(& &1.id)
+    |> Enum.flat_map(&cast_actions_for_object(game, player_id, &1, :command, "cast_commander"))
+  end
+
+  defp hand_cast_actions(%Game{} = game, player_id, player) do
+    player.zones.hand
+    |> Enum.filter(&Game.cast_spell_legal?(game, player_id, &1))
+    |> Enum.sort_by(& &1.id)
+    |> Enum.flat_map(&cast_actions_for_object(game, player_id, &1, :hand, "cast"))
   end
 
   @doc """
   Applies one legal action and returns the updated game.
   """
   def apply_action(%Game{} = game, %Action{} = action) do
-    case action.type do
-      :draw ->
-        Game.draw(game, action.player_id)
+    apply_action_by_type(action.type, game, action)
+  end
 
-      :cast_spell ->
-        Game.cast_spell(game, action.player_id, Map.get(action.args, :object_id))
+  defp apply_action_by_type(:draw, game, action), do: Game.draw(game, action.player_id)
 
-      :mulligan ->
-        Game.take_mulligan(game, action.player_id)
+  defp apply_action_by_type(:cast_spell, game, action) do
+    Game.cast_spell(
+      game,
+      action.player_id,
+      Map.get(action.args, :source_zone, Map.get(action.args, "source_zone", :hand)),
+      Map.get(action.args, :object_id),
+      action.args
+    )
+  end
 
-      :keep_hand ->
-        Game.keep_opening_hand(game, action.player_id)
+  defp apply_action_by_type(:play_land, game, action),
+    do: Game.play_land(game, action.player_id, Map.get(action.args, :object_id))
 
-      :bottom_hand ->
-        Game.bottom_opening_hand_cards(
-          game,
-          action.player_id,
-          Map.get(action.args, :object_ids, [])
-        )
+  defp apply_action_by_type(:activate_mana_ability, game, action) do
+    Game.activate_mana_ability(
+      game,
+      action.player_id,
+      Map.get(action.args, :object_id),
+      Map.get(action.args, :ability_index),
+      action.args
+    )
+  end
 
-      :pass_priority ->
-        Game.pass_priority(game, action.player_id)
+  defp apply_action_by_type(:begin_combat, game, _action), do: Game.begin_combat(game)
 
-      _type ->
-        {:error, :unsupported_action}
+  defp apply_action_by_type(:declare_attackers, game, action) do
+    Game.declare_attackers(
+      game,
+      action.player_id,
+      Map.get(action.args, :attackers, [])
+    )
+  end
+
+  defp apply_action_by_type(:declare_blockers, game, action) do
+    Game.declare_blockers(
+      game,
+      action.player_id,
+      Map.get(action.args, :blockers, [])
+    )
+  end
+
+  defp apply_action_by_type(:assign_combat_damage, game, _action),
+    do: Game.assign_combat_damage(game)
+
+  defp apply_action_by_type(:mulligan, game, action),
+    do: Game.take_mulligan(game, action.player_id)
+
+  defp apply_action_by_type(:keep_hand, game, action),
+    do: Game.keep_opening_hand(game, action.player_id)
+
+  defp apply_action_by_type(:bottom_hand, game, action) do
+    Game.bottom_opening_hand_cards(
+      game,
+      action.player_id,
+      Map.get(action.args, :object_ids, [])
+    )
+  end
+
+  defp apply_action_by_type(:pass_priority, game, action),
+    do: Game.pass_priority(game, action.player_id)
+
+  defp apply_action_by_type(_type, _game, _action), do: {:error, :unsupported_action}
+
+  @doc """
+  Applies a current legal action by stable action ID.
+
+  Browser/session/AI callers should use this contract instead of submitting
+  action structs directly. Replay and internal tests may still use
+  `apply_action/2` when they already own a trusted trace.
+  """
+  def apply_legal_action(
+        %Game{} = game,
+        player_id,
+        viewer,
+        action_id,
+        expected_state_hash,
+        args \\ %{}
+      )
+      when is_binary(player_id) and is_binary(action_id) and is_binary(expected_state_hash) and
+             is_map(args) do
+    with :ok <- authorize_action_viewer(player_id, viewer),
+         :ok <- verify_action_state(game, expected_state_hash),
+         {:ok, action} <- current_legal_action(game, player_id, viewer, action_id),
+         {:ok, action} <- bind_caller_args(action, args) do
+      apply_action(game, action)
     end
   end
 
@@ -192,9 +291,137 @@ defmodule Grimoire.Mtg.Rules do
     end)
   end
 
-  defp castable?(%{metadata: %{castable?: true}}), do: true
-  defp castable?(%{metadata: %{"castable?" => true}}), do: true
-  defp castable?(_object), do: false
+  defp cast_actions_for_object(%Game{} = game, player_id, object, source_zone, id_prefix) do
+    game
+    |> Game.cast_target_options(player_id, object, source_zone)
+    |> Enum.map(fn target_option ->
+      target_suffix =
+        case target_option do
+          nil -> ""
+          %{id: target_id} -> ":target:#{target_id}"
+        end
+
+      args = %{object_id: object.id, source_zone: source_zone}
+
+      args =
+        case target_option do
+          nil -> args
+          target -> Map.put(args, :targets, [target])
+        end
+
+      %Action{
+        id: "#{id_prefix}:#{object.id}#{target_suffix}",
+        player_id: player_id,
+        type: :cast_spell,
+        args: args
+      }
+    end)
+  end
+
+  defp combat_declaration_actions(%Game{} = game, player_id) do
+    cond do
+      declare_attackers_available?(game, player_id) ->
+        declare_attackers_actions(game, player_id)
+
+      declare_blockers_available?(game, player_id) ->
+        declare_blockers_actions(game, player_id)
+
+      assign_combat_damage_available?(game, player_id) ->
+        [
+          %Action{
+            id: "assign_combat_damage",
+            player_id: player_id,
+            type: :assign_combat_damage
+          }
+        ]
+
+      true ->
+        []
+    end
+  end
+
+  defp declare_attackers_available?(%Game{} = game, player_id) do
+    game.active_player_id == player_id and game.combat[:phase] == :declare_attackers
+  end
+
+  defp declare_blockers_available?(%Game{} = game, player_id) do
+    game.combat[:phase] == :declare_blockers and
+      player_id in (game.combat[:required_blocker_player_ids] || []) and
+      player_id not in (game.combat[:declared_blocker_player_ids] || [])
+  end
+
+  defp assign_combat_damage_available?(%Game{} = game, player_id) do
+    game.active_player_id == player_id and
+      game.combat[:phase] == :declare_blockers and
+      combat_defenders_declared?(game)
+  end
+
+  defp combat_declaration_open?(%Game{} = game) do
+    game.combat[:phase] in [:declare_attackers, :declare_blockers]
+  end
+
+  defp declare_attackers_actions(%Game{}, player_id) do
+    [
+      %Action{
+        id: "declare_attackers",
+        player_id: player_id,
+        type: :declare_attackers,
+        input_keys: [:attackers]
+      }
+    ]
+  end
+
+  defp declare_blockers_actions(%Game{}, player_id) do
+    [
+      %Action{
+        id: "declare_blockers",
+        player_id: player_id,
+        type: :declare_blockers,
+        input_keys: [:blockers]
+      }
+    ]
+  end
+
+  defp combat_defenders_declared?(%Game{} = game) do
+    required = MapSet.new(game.combat[:required_blocker_player_ids] || [])
+    declared = MapSet.new(game.combat[:declared_blocker_player_ids] || [])
+    MapSet.subset?(required, declared)
+  end
+
+  defp authorize_action_viewer(player_id, player_id), do: :ok
+  defp authorize_action_viewer(player_id, {:player, player_id}), do: :ok
+  defp authorize_action_viewer(_player_id, _viewer), do: {:error, :unauthorized_viewer}
+
+  defp verify_action_state(%Game{state_hash: state_hash}, state_hash), do: :ok
+  defp verify_action_state(%Game{}, _expected_state_hash), do: {:error, :stale_game_state}
+
+  defp current_legal_action(%Game{} = game, player_id, viewer, action_id) do
+    game
+    |> legal_actions(player_id, viewer)
+    |> Enum.find(&(&1.id == action_id))
+    |> case do
+      %Action{} = action -> {:ok, action}
+      nil -> {:error, :illegal_action_id}
+    end
+  end
+
+  defp bind_caller_args(%Action{} = action, args) when map_size(args) == 0, do: {:ok, action}
+
+  defp bind_caller_args(%Action{args: action_args, input_keys: input_keys} = action, args) do
+    action_args = action_args || %{}
+    arg_keys = Map.keys(args)
+
+    cond do
+      Enum.any?(arg_keys, &Map.has_key?(action_args, &1)) ->
+        {:error, :engine_bound_action_arg}
+
+      not Enum.all?(arg_keys, &(&1 in input_keys)) ->
+        {:error, :unexpected_action_args}
+
+      true ->
+        {:ok, %{action | args: Map.merge(action_args, args)}}
+    end
+  end
 
   defp setup_actions(%Game{} = game, player_id) do
     kept? = player_id in (game.setup[:kept_player_ids] || [])
@@ -208,7 +435,8 @@ defmodule Grimoire.Mtg.Rules do
             id: "bottom_hand",
             player_id: player_id,
             type: :bottom_hand,
-            args: %{required_count: bottom_count}
+            args: %{required_count: bottom_count},
+            input_keys: [:object_ids]
           }
         ]
 

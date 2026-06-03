@@ -1,0 +1,982 @@
+# Commander Capability Coverage
+
+Status: in_progress
+Owner: Codex
+Last updated: 2026-06-02
+
+## Summary
+
+Expand the MTG playtester from a tiny hand-authored capability bundle into an
+accurate, scalable Commander rules capability system.
+
+The immediate product goal is to make the current four-deck table playtestable:
+Counter Intelligence, Quandrix Unlimited, Silverquill Influence, and
+Witherbloom Pestilence. The long-range goal is full Commander-legal card
+coverage without silently approximating unsupported cards.
+
+This plan deliberately separates three tracks:
+
+- inventory and classification, so unsupported cards are grouped by missing
+  mechanics instead of counted as hundreds of unrelated exact-name failures;
+- capability architecture, so reusable mechanics are implemented once and
+  attached to many cards;
+- staged deck and Commander-wide coverage, so the four selected decks become
+  playable before attempting the full Oracle legal card set.
+
+## Intent And Confidence Check
+
+- Explicit ask:
+  - use `create-execution-plan`;
+  - use subagents for lifecycle stages as previously directed;
+  - then use `execute-execution-plan` to implement;
+  - choose the accurate path, not approximation;
+  - plan toward all Commander-legal cards, while starting from the four selected
+    decks blocking the playtester.
+- Inferred goal:
+  - the user wants the playtester readiness panel to stop blocking real imported
+    Commander decks for unsupported-card reasons by adding actual rules
+    behavior, not by weakening readiness gates.
+- Explicit constraints and excluded intent:
+  - no fake vanilla fallback;
+  - no uncastable-card fallback as a primary solution;
+  - unsupported cards remain readiness blockers until implemented accurately;
+  - implementation must preserve the same rules-engine path for human and AI
+    seats;
+  - use `rtk` for command proxying where practical;
+  - use subagent review for planning and implementation.
+- Ambiguous areas and rework risk:
+  - "all Commander-legal cards" is very large and changes as the local Scryfall
+    catalog changes. This plan treats it as an ongoing coverage program with
+    measurable gates rather than a single hand-authored patch.
+  - Commander legality does not imply playtester readiness; many cards require
+    broad engine primitives such as triggered abilities, continuous effects,
+    replacement effects, prevention, modal spells, token creation, counters,
+    auras/equipment, multiplayer choice/voting/goad/politics, and search.
+  - A perfect Comprehensive Rules engine is out of reach in one slice. This plan
+    prioritizes reusable semantics that retire the highest-impact blockers first.
+- Repo-evidenced facts:
+  - `docs/planning/deck-playtester/owner-plan.md` completed the V1 playtester and
+    deferred broader Oracle capability coverage to follow-up scope.
+  - `src/lib/grimoire/decks/playtest_readiness.ex` blocks playtest start when
+    selected decks include unsupported capability cards.
+  - `src/lib/grimoire/mtg/rules/capability_bundle.ex` marks all non-basic-land
+    cards unsupported unless `InitialCapabilities.for_snapshot/1` returns an
+    exact-name capability.
+  - `src/lib/grimoire/mtg/rules/initial_capabilities.ex` currently recognizes a
+    small exact-name set: Sol Ring, Arcane Signet, Grizzly Bears, Divination,
+    Lightning Bolt, Murder, and Counterspell.
+  - `CardCapability` currently stores `abilities` and `effects` as explicit data,
+    and `Game` currently resolves only a small effect vocabulary:
+    `:draw_cards`, `:damage`, `:destroy`, and `:counter_spell`, plus basic mana
+    abilities and creature characteristics.
+  - The current UI readiness numbers for the four selected decks show hundreds
+    of unsupported cards grouped by deck, so exact-name authoring is not enough.
+- Intent confidence: high.
+- Approval to implement: conditionally approved by user request on 2026-06-02,
+  but implementation remains blocked until plan peer review is incorporated,
+  rereview closes, and execution preflight records the dirty-worktree baseline.
+- Revision triggers:
+  - plan review finds material sequencing or scope issues;
+  - implementation shows a selected deck depends on a mechanic that requires a
+    materially different engine representation;
+  - the user accepts approximation mode, remote play, persisted games, or another
+    scope expansion;
+  - Commander-wide legal-card inventory reveals catalog gaps that are data
+    ingestion issues rather than capability issues.
+
+## Discovery Summary
+
+- Sources inspected:
+  - `docs/planning/deck-playtester/owner-plan.md`
+  - `src/lib/grimoire/decks/playtest_readiness.ex`
+  - `src/lib/grimoire/mtg/rules/card_capability.ex`
+  - `src/lib/grimoire/mtg/rules/capability_bundle.ex`
+  - `src/lib/grimoire/mtg/rules/initial_capabilities.ex`
+  - `src/lib/grimoire/mtg/rules/catalog_card_snapshot.ex`
+  - `src/lib/grimoire/mtg/card_snapshot_adapter.ex`
+  - `src/lib/grimoire/mtg/rules/game.ex`
+  - `src/test/grimoire/mtg/capability_bundle_test.exs`
+  - `src/test/grimoire/mtg/rules_test.exs`
+- Runtime/ownership path:
+  - persisted deck entries and commanders are loaded by `Decks`;
+  - `PlaytestAdapter` converts decks to pure playtest seats and snapshot bundles;
+  - `CapabilityBundle.build/2` builds support metadata from catalog snapshots;
+  - `PlaytestReadiness` groups unsupported capabilities by selected deck;
+  - `DeckLive.Show` renders grouped blockers and disables session start.
+- Current behavior:
+  - basic lands and a few exact-name capabilities are supported;
+  - almost all real Commander cards are unsupported by `:capability_not_authored`;
+  - selected four-deck table is blocked by unsupported-card capability blockers;
+  - readiness grouping is functioning as designed.
+- Constraints and test surfaces:
+  - pure rules tests in `src/test/grimoire/mtg/rules_test.exs`;
+  - capability tests in `src/test/grimoire/mtg/capability_bundle_test.exs`;
+  - adapter/readiness tests in `src/test/grimoire/decks_playtest_test.exs`;
+  - LiveView readiness/start tests in `src/test/grimoire_web/live/deck_live_test.exs`;
+  - `mix precommit` is required before handoff.
+- Unresolved unknowns:
+  - exact unsupported-card list for the current dev database could not be queried
+    from plain `mix run` because that shell environment tried `localhost:5432`
+    while the browser app was running against a different DB configuration.
+  - the first implementation slice must add a repo-owned inventory/export path
+    that works in the app's configured runtime and in tests.
+  - `CatalogCardSnapshot` does not currently preserve Oracle text or normalized
+    face text, so text-based taxonomy is not executable until the snapshot
+    contract is extended.
+
+## Scope
+
+- In scope:
+  - deterministic capability coverage inventory and taxonomy;
+  - a reusable capability registry/provider architecture;
+  - pure capability definitions for common mechanics;
+  - engine support for those mechanics;
+  - targeted coverage for the four selected decks;
+  - Commander-wide coverage reporting over the local catalog;
+  - tests proving unsupported counts drop only when real behavior is implemented;
+  - plan-led implementation review and validation evidence.
+- Out of scope:
+  - approximation mode;
+  - weakening readiness blockers;
+  - remote players or persisted sessions;
+  - public API changes unless a later task proves an internal reporting endpoint
+    is necessary;
+  - claiming complete Commander-wide coverage before automated inventory proves
+    every Commander-legal local Oracle card is supported.
+- Public/interface changes:
+  - new internal capability inventory/report modules;
+  - likely new modules under `src/lib/grimoire/mtg/rules/capabilities/`;
+  - possible expansion of `CardCapability` data vocabulary;
+  - possible Decks context helpers to expose coverage/readiness details;
+  - no `/api/v1` contract in the initial implementation.
+- Assumptions/defaults:
+  - prioritize mechanically reusable coverage before exact-card special cases;
+  - support selected four decks before Commander-wide completion;
+  - use deterministic fixtures and local catalog snapshots for tests;
+  - leave unsupported cards blocked until their behavior is represented.
+
+## Decision Log
+
+| Date | Decision | Source | Alternatives Considered | Confidence | Impact |
+| --- | --- | --- | --- | --- | --- |
+| 2026-06-02 | Create a new owner plan instead of reopening completed playtester plan. | Existing playtester plan marks broader Oracle capability coverage as deferred M6. | Reopen completed plan; chat-only plan. | High | Keeps completed playtester scope stable and makes capability expansion its own source of truth. |
+| 2026-06-02 | First implementation slice is inventory/taxonomy, not hand-authoring cards. | Current exact-name bundle supports only a tiny set and selected decks have 300+ unsupported cards. | Add 300 exact-name cases directly. | High | Prevents unmaintainable coverage and gives measurable progress. |
+| 2026-06-02 | Coverage must be accurate by mechanic and card text, not approximate. | User chose accurate path. | Vanilla/uncastable/ignore unsupported mode. | High | Preserves readiness honesty. |
+| 2026-06-02 | Four selected decks are the first executable product gate. | User's current blocker is playtesting those decks. | Commander-wide first. | High | Delivers usable playtester earlier while still building toward full scope. |
+| 2026-06-02 | Commander-wide completion requires automated inventory over local Commander-legal Oracle cards. | Full set is too large and changes with catalog. | Manual checklist only. | High | Makes "all Commander legal" objectively measurable. |
+| 2026-06-02 | Capability architecture should add reusable provider modules before broad behavior authoring. | `InitialCapabilities` exact-name case statement is too narrow. | Keep expanding one module indefinitely. | High | Reduces merge conflicts and enables parallel mechanic work. |
+
+## Assumption Ledger
+
+| ID | Assumption | Basis | Confidence | If Wrong | Reversibility | Needs User Approval? | Retirement Trigger | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A1 | The four current deck names are the first target set. | User selected those decks in the current UI and referenced the unsupported blocker. | High | First coverage target changes. | High | No | User names a different target set. | active |
+| A2 | Full Commander-legal coverage is a staged program, not a single atomic patch. | Catalog size and rules complexity. | High | Plan would understate delivery timeline. | Low | No | Inventory proves small enough to complete in one milestone. | active |
+| A3 | Text-pattern matching is acceptable for blocker taxonomy only. Executable support must come from typed parsers/templates or explicit card capabilities with behavior tests and rejection tests. | Accurate/no-approximation goal and plan review. | High | Broad generated providers could misclassify cards. | High | No | Provider validation proves exact behavior or rejects unsupported clauses. | active |
+| A4 | Some mechanics will require engine primitives before card support can be added. | Current `Game` only resolves a few effect types. | High | Exact-card capability authoring could proceed faster for simple cards. | High | No | Inventory maps a wave entirely to existing primitives. | active |
+| A5 | Test fixtures can represent selected-deck cards without requiring live dev DB. | Existing tests use catalog/deck fixtures. | High | Need integration test DB seed path. | Medium | No | Inventory tooling requires live catalog-only validation. | active |
+| A6 | Runtime DB mismatch should be solved by repo-owned reporting tooling, not ad hoc shell SQL. | Plain `mix run` failed to connect while browser app was healthy. | Medium | Environment issue blocks reporting. | High | No | App-configured report works locally. | active |
+
+## Open Questions
+
+| Question | Why It Matters | Blocking? | Owner | Status |
+| --- | --- | --- | --- | --- |
+| Should a future optional approximation/manual-resolution mode exist after accurate support starts? | Could help exploratory playtesting but conflicts with current accurate path. | No | Future | deferred |
+| Should Commander-wide coverage include silver-bordered, acorn, digital-only, and nontraditional Commander legality edge cases if present in catalog? | Affects inventory filters. | No for four-deck work; yes before Commander-wide closeout | Codex/User | deferred until M5 |
+| Should broad capability metadata eventually live in database tables or code modules? | Impacts editing workflow and migration strategy. | No | Codex | default to code modules until coverage volume proves otherwise |
+
+## Approval And Readiness Gates
+
+| Gate | Required Before | Status | Approval Source | Blocking Conditions | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| Plan draft | Plan review | complete | Codex | none | This document |
+| Plan peer review | Implementation start | complete | Subagents | none | Review Ledger |
+| Plan approval | Implementation start | approved | User request on 2026-06-02 | none after review closeout | Chat request asked to create plan and then execute |
+| Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
+| Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
+| Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
+| Implementation peer review | Task/slice completion | pending | Subagents | Material findings unresolved | Review Ledger |
+| Full handoff | User handoff | pending | AGENTS.md | `mix precommit` not run/passing | Validation Matrix |
+
+## Checkpoint / Commit / Deploy Policy
+
+- Commit policy: do not commit unless the user asks.
+- Push/PR policy: do not push or open PRs unless explicitly requested.
+- Deploy/staging policy: no remote deploy in this plan; validate locally and via
+  browser where UI changes are made.
+- Dirty-worktree policy: record status before execution, preserve unrelated
+  changes, avoid broad staging, and do not revert user/other-agent work.
+- Plan update policy: move task status before meaningful edits, update ledgers
+  after validation/review, and mark stale if repo state or user scope changes.
+- Command policy: use `rtk` for shell commands where practical.
+
+## Plan Tree
+
+- Milestone M0: Plan Review And Execution Preflight
+  - Slice M0.S1: Plan review and approval recording
+    - Task M0.S1.T1: Run broad plan review.
+    - Task M0.S1.T2: Incorporate material feedback and rereview.
+    - Task M0.S1.T3: Mark plan approved/in progress for execution.
+  - Slice M0.S2: Execution preflight
+    - Task M0.S2.T1: Record git status, branch, upstream, dirty-worktree
+      preservation strategy, and selected first unit.
+- Milestone M1: Coverage Inventory And Taxonomy
+  - Slice M1.S1: Deterministic unsupported-card inventory
+    - Task M1.S1.T1: Extend engine snapshots with normalized rules text.
+    - Task M1.S1.T2: Add pure capability requirement classifier.
+    - Task M1.S1.T3: Add deck/table coverage report over readiness blockers.
+    - Task M1.S1.T4: Add tests and CLI/app-runnable report path.
+  - Slice M1.S2: Four-deck coverage baseline
+    - Task M1.S2.T1: Generate selected-deck coverage snapshot.
+    - Task M1.S2.T2: Group blockers by mechanic, zone, type, and effect class.
+    - Task M1.S2.T3: Record first coverage wave ordering.
+- Milestone M2: Capability Registry Architecture
+  - Slice M2.S1: Capability schema hardening
+    - Task M2.S1.T1: Formalize typed effect/ability vocabularies.
+    - Task M2.S1.T2: Add validation for capability records before bundle build.
+    - Task M2.S1.T3: Add docs/tests for authoring new mechanics.
+  - Slice M2.S2: Provider registry
+    - Task M2.S2.T1: Replace exact-name-only `InitialCapabilities` growth path
+      with composable capability providers that only emit validated records.
+    - Task M2.S2.T2: Keep exact-name provider for existing supported cards.
+    - Task M2.S2.T3: Add deterministic conflict and unsupported-reason handling.
+- Milestone M3: Core Engine Primitives For Commander Decks
+  - Slice M3.S0: Choices, modes, costs, targets, and decisions
+    - Task M3.S0.T1: Add shared choice/target/mode/pending-decision contracts.
+    - Task M3.S0.T2: Add cost architecture for alternate/additional costs,
+      reductions, X costs, commander tax, and mana-spending restrictions.
+  - Slice M3.S1: Mana sources and land behavior
+    - Task M3.S1.T1: Support nonbasic land and artifact mana abilities needed by
+      the selected decks.
+    - Task M3.S1.T2: Support tapped-entry, activation costs, and mana
+      restrictions without hidden-info leaks.
+  - Slice M3.S2: Static characteristics, state-based actions, and permanent baseline
+    - Task M3.S2.T1: Support ordinary creatures/permanents with no rules text
+      beyond printed characteristics.
+    - Task M3.S2.T2: Support evergreen combat keywords needed by selected decks.
+    - Task M3.S2.T3: Add state-based actions and cleanup for lethal damage,
+      zero toughness, invalid attachments, token cleanup, and legend-rule cases
+      required by selected decks.
+  - Slice M3.S3: Auras, equipment, attachments, and continuous modifiers
+    - Task M3.S3.T1: Model attach/detach state.
+    - Task M3.S3.T2: Support minimal continuous modifiers with explicit
+      unsupported layer cases.
+    - Task M3.S3.T3: Support common protection/evasion static effects.
+  - Slice M3.S4: Triggered abilities and delayed triggers
+    - Task M3.S4.T1: Add trigger event matching and stack insertion.
+    - Task M3.S4.T2: Support upkeep, combat, cast, ETB, death, and damage
+      triggers.
+  - Slice M3.S5: Counters, tokens, and proliferate
+    - Task M3.S5.T1: Add counter state and legal counter modification effects.
+    - Task M3.S5.T2: Add token creation and token object metadata.
+    - Task M3.S5.T3: Add proliferate action/effect support.
+  - Slice M3.S6: Search, tutor, reveal, shuffle, and choice effects
+    - Task M3.S6.T1: Add deterministic search/selection contracts.
+    - Task M3.S6.T2: Add AI/human choice surfaces for search and modal choices.
+  - Slice M3.S7: Replacement/prevention effects and commander replacement
+    - Task M3.S7.T1: Generalize replacement choices.
+    - Task M3.S7.T2: Retire current commander-replacement blockers.
+- Milestone M4: Four-Deck Capability Waves
+  - Slice M4.S0: Inventory-driven wave selection
+    - Task M4.S0.T1: Select the next smallest primitive/provider wave from the
+      four-deck coverage report.
+    - Task M4.S0.T2: Prove each wave with a card-to-capability coverage
+      manifest before marking cards supported.
+  - Slice M4.S1: Counter Intelligence wave
+    - Task M4.S1.T1: Implement highest-impact shared mechanics.
+    - Task M4.S1.T2: Add exact-card capabilities only where needed.
+    - Task M4.S1.T3: Prove Counter Intelligence unsupported count reaches zero
+      with no deferred modeled effects and behavior coverage for every newly
+      supported card.
+  - Slice M4.S2: Silverquill Influence wave
+    - Task M4.S2.T1: Implement aura/politics/goad/voting mechanics required by
+      Silverquill cards.
+    - Task M4.S2.T2: Prove Silverquill unsupported count reaches zero.
+  - Slice M4.S3: Quandrix Unlimited wave
+    - Task M4.S3.T1: Implement counters/tokens/copy/search mechanics required by
+      Quandrix cards.
+    - Task M4.S3.T2: Prove Quandrix unsupported count reaches zero.
+  - Slice M4.S4: Witherbloom Pestilence wave
+    - Task M4.S4.T1: Implement life gain/loss, sacrifice, drain, Pest tokens,
+      graveyard, and recursion mechanics required by Witherbloom cards.
+    - Task M4.S4.T2: Prove Witherbloom unsupported count reaches zero.
+  - Slice M4.S5: Four-deck table start gate
+    - Task M4.S5.T1: Prove selected table readiness is unblocked.
+    - Task M4.S5.T2: Browser-validate start, first turn cycle, and no hidden-info
+      leakage.
+- Milestone M5: Commander-Legal Coverage Program
+  - Slice M5.S1: Commander legal-card yield tracking over local catalog
+    - Task M5.S1.T1: Reuse M1 catalog-level taxonomy to rank unsupported
+      Commander-legal cards by yield.
+    - Task M5.S1.T2: Persist or snapshot trend metrics in docs/test fixtures.
+  - Slice M5.S2: Mechanic backlog by coverage yield
+    - Task M5.S2.T1: Rank unsupported legal cards by reusable missing mechanics.
+    - Task M5.S2.T2: Add wave plans for the next highest-yield mechanics.
+  - Slice M5.S3: Coverage gates
+    - Task M5.S3.T1: Add CI-safe coverage thresholds for implemented mechanics.
+    - Task M5.S3.T2: Add full Commander-legal zero-unsupported gate, initially
+      pending until coverage reaches completion.
+- Milestone M6: UI, Docs, And Operational Closeout
+  - Slice M6.S1: UI reporting improvements
+    - Task M6.S1.T1: Improve readiness details with mechanic grouping and next
+      missing capability labels.
+  - Slice M6.S2: Documentation
+    - Task M6.S2.T1: Update README/architecture/capability authoring docs.
+  - Slice M6.S3: Final validation and peer review
+    - Task M6.S3.T1: Run focused suites, docs, browser checks, and `mix precommit`.
+    - Task M6.S3.T2: Run broad implementation review and close ledgers.
+
+## Dependency And Concurrency Map
+
+| Unit | Depends On | Can Run In Parallel With | Write Scope | Blocking Notes |
+| --- | --- | --- | --- | --- |
+| M0.S1 | none | none | plan only | Required before implementation. |
+| M0.S2 | M0.S1 | none | plan only | Must record dirty worktree. |
+| M1.S1 | M0.S2 | none | snapshot adapter, `Mtg.Rules` analysis modules/tests, maybe `Decks` report helper | First executable unit; starts by adding normalized Oracle text to pure snapshots. |
+| M1.S2 | M1.S1 | none | coverage output/docs/tests | Needs reporting path. |
+| M2.S1 | M1.S1 | M6 docs draft | `CardCapability`, typed schema modules, bundle validation/tests | Schema must precede provider registry. |
+| M2.S2 | M2.S1 | none | provider modules/tests, existing `InitialCapabilities` migration | Providers may only emit validated records. |
+| M3.S0 | M2 | M4 planning docs | choice/cost/target modules and rules tests | Shared primitive for later triggered, modal, search, and AI actions. |
+| M3.S1 | M3.S0 | M4 planning docs | mana source providers, land behavior, rules tests | Nonbasic lands and rocks are needed before realistic playtesting. |
+| M3.S2-M3.S7 | Prior M3 slices as needed | Some exact-card authoring once primitives land | rules engine modules/tests | Shared `Game` write scope; keep mostly serial. |
+| M4.S0-M4.S4 | M1 inventory plus only the required M3 primitives for each wave | Independent exact-card providers if files are disjoint | capability provider modules/tests, readiness fixtures, coverage manifests | Interleave primitives and deck waves based on inventory; no broad unsupported count retirement without behavior tests. |
+| M4.S5 | M4.S1-M4.S4 | docs | LiveView/browser validation | Requires selected table zero blockers. |
+| M5 | M1-M4 reporting architecture | docs | catalog coverage reports/tests | M1 owns taxonomy inventory; M5 owns trend/yield tracking and eventual gates. |
+| M6 | relevant implementation slices | none | UI/docs/plan | Final closeout. |
+
+## Milestones
+
+### Milestone M0: Plan Review And Execution Preflight
+
+Goal: Make the plan review-backed and safe to execute in the dirty worktree.
+Exit criteria: plan review has no material findings, approval is recorded, and
+preflight identifies the first executable unit.
+
+#### Slice M0.S1: Plan Review And Approval Recording
+
+Goal: Review and finalize this plan before code edits.
+Dependencies: none.
+Implementation notes: use existing subagents because thread spawn capacity is
+full.
+Validation: plan review/rereview recorded in Review Ledger.
+Peer review gate: slice-level.
+Status: complete.
+
+##### Task M0.S1.T1: Run Broad Plan Review
+
+Status: complete
+Write scope: `docs/planning/commander-capability-coverage/owner-plan.md`
+Expected files/surfaces: plan only.
+Depends on assumption IDs/open questions: none.
+Required approval gates: none for review; implementation remains blocked until
+review closeout and preflight complete.
+Dependencies: none.
+Steps:
+- Ask at least one subagent for broad plan review.
+- Ask one targeted reviewer for rules-engine/capability scalability risk.
+Validation required: reviewer findings recorded.
+Implementation review gate: plan review.
+Completion evidence: Review Ledger entry.
+Review notes:
+Ledger:
+- 2026-06-02: Drafted plan and requested reused-subagent discovery.
+- 2026-06-02: Received material review findings from Turing, Epicurus, and
+  Kierkegaard; findings recorded in Review Ledger.
+
+##### Task M0.S1.T2: Incorporate Material Feedback
+
+Status: complete
+Write scope: plan only.
+Expected files/surfaces: plan sections and ledgers.
+Depends on assumption IDs/open questions: findings from T0.
+Required approval gates: none.
+Dependencies: M0.S1.T1.
+Steps:
+- Patch material findings.
+- Rerun broad review if material changes affect sequencing/scope.
+Validation required: no further material feedback.
+Implementation review gate: plan review.
+Completion evidence:
+Review notes:
+Ledger:
+- 2026-06-02: Incorporated material plan feedback; broad rereview pending.
+- 2026-06-02: Broad rereview returned no material blockers for M1.S1.T1 after
+  M0.S2 preflight.
+
+##### Task M0.S1.T3: Mark Plan Approved/In Progress
+
+Status: complete
+Write scope: plan only.
+Expected files/surfaces: status, approval gates, work ledger.
+Depends on assumption IDs/open questions: none.
+Required approval gates: plan peer review complete.
+Dependencies: M0.S1.T2.
+Steps:
+- Update status to `approved` or `in_progress`.
+- Record chat approval and review closeout.
+Validation required: plan status and gates consistent.
+Implementation review gate: plan review.
+Completion evidence:
+Review notes:
+Ledger:
+- 2026-06-02: Plan marked `in_progress` after user approval, material feedback
+  incorporation, and broad rereview closeout.
+
+#### Slice M0.S2: Execution Preflight
+
+Goal: Prepare to execute the first unit without disturbing unrelated work or
+accidentally building on an unrecorded baseline.
+Dependencies: M0.S1.
+Implementation notes: use `execute-execution-plan` workflow.
+Validation: `rtk git status --short`, branch, upstream, selected unit, dirty
+worktree strategy, baseline ownership, and baseline validation status recorded.
+Peer review gate: none.
+Status: complete.
+
+##### Task M0.S2.T1: Record Preflight
+
+Status: complete
+Write scope: plan only.
+Expected files/surfaces: Work Ledger and Approval gates.
+Depends on assumption IDs/open questions: A6.
+Required approval gates: M0.S1.
+Dependencies: M0.S1.
+Steps:
+- Record branch/upstream.
+- Record dirty files and preservation strategy.
+- Record whether execution is grounded in committed base, local untracked
+  playtester baseline, or another accepted baseline artifact.
+- Run or explicitly document the focused baseline test status before code edits.
+- Select M1.S1.T1 as the first code-producing task.
+Validation required: preflight evidence in Work Ledger.
+Implementation review gate: none.
+Completion evidence:
+Review notes:
+Ledger:
+- 2026-06-02: Branch `main`, upstream `origin/main`. Dirty baseline recorded as
+  current local playtester/import worktree with many modified/untracked files;
+  execution will only touch M1.S1.T1 snapshot files plus this plan. Started
+  compose `db` service to satisfy local test DB. Baseline focused test
+  `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`
+  passed: 5 tests, 0 failures.
+
+### Milestone M1: Coverage Inventory And Taxonomy
+
+Goal: Convert unsupported-card readiness from raw counts into deterministic
+mechanic requirements that can drive implementation waves.
+Exit criteria: selected four-deck unsupported cards and Commander-wide legal
+cards can be reported by missing mechanic/effect category.
+
+#### Slice M1.S1: Deterministic Unsupported-Card Inventory
+
+Goal: Add pure and context-level tooling that reports unsupported cards with
+mechanic taxonomy.
+Dependencies: M0.
+Implementation notes:
+- Extend `CatalogCardSnapshot` first so pure rules/reporting modules can inspect
+  normalized Oracle text and face text without Ecto/catalog payload leakage.
+- Prefer pure classification from `CatalogCardSnapshot` and normalized
+  text/keywords.
+- Text-pattern classification is taxonomy-only. Executable capability support
+  must be added later through typed parsers/templates or explicit capabilities
+  with behavior and rejection tests.
+- Keep DB/report integration thin and tested with fixtures.
+- Do not change readiness gating behavior in this slice.
+Validation:
+- `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs`
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs`
+Peer review gate: task-level.
+Status: in_progress.
+
+##### Task M1.S1.T1: Extend Snapshots With Normalized Rules Text
+
+Status: complete
+Write scope:
+- `src/lib/grimoire/mtg/rules/catalog_card_snapshot.ex`
+- `src/lib/grimoire/mtg/card_snapshot_adapter.ex`
+- `src/test/grimoire/mtg/card_snapshot_adapter_test.exs` or
+  `src/test/grimoire/mtg/capability_coverage_test.exs`
+Expected files/surfaces: pure snapshot contract, adapter normalization, tests.
+Depends on assumption IDs/open questions: A2, A3, A5.
+Required approval gates: M0 complete.
+Dependencies: none after M0.
+Steps:
+- Add normalized full-card and per-face text fields to `CatalogCardSnapshot`.
+- Preserve layout, face names, keywords, mana costs, and type metadata already
+  used by existing rules tests.
+- Normalize text deterministically, including modal DFC face text and ordinary
+  single-face Oracle text.
+- Preserve existing basic-land and exact-name support behavior.
+Validation required:
+- focused snapshot adapter tests for single-face text, split/DFC face text, and
+  existing basic-land support.
+- no existing supported capability is downgraded.
+Implementation review gate: task-level subagent review.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`
+  passed: 10 tests, 0 failures.
+Review notes:
+- Implementation review returned no material findings. Added CRLF normalization
+  coverage after reviewer noted it as a minor residual risk.
+Ledger:
+- 2026-06-02: Started M1.S1.T1 after plan rereview and M0.S2 preflight.
+- 2026-06-02: Added `oracle_text` and `face_oracle_texts` to
+  `CatalogCardSnapshot`, populated them in `CardSnapshotAdapter`, and covered
+  single-face plus modal DFC text normalization in adapter tests.
+
+##### Task M1.S1.T2: Add Capability Requirement Classifier
+
+Status: complete
+Write scope:
+- `src/lib/grimoire/mtg/rules/capability_requirement.ex`
+- `src/lib/grimoire/mtg/rules/capability_classifier.ex`
+- `src/test/grimoire/mtg/capability_coverage_test.exs`
+Expected files/surfaces: new pure classifier structs/modules and tests.
+Depends on assumption IDs/open questions: A2, A3, A5.
+Required approval gates: M1.S1.T1 complete.
+Dependencies: M1.S1.T1.
+Steps:
+- Define a requirement struct with fields such as `code`, `category`,
+  `confidence`, `source`, `text`, and `details`.
+- Classify snapshots by card type, keywords, oracle text markers, layouts, and
+  unsupported reasons.
+- Cover known selected-deck mechanics at taxonomy level: modal DFC names,
+  station, proliferate, counters, auras, equipment, goad, voting/choices,
+  tokens, life gain/loss, sacrifice, recursion, search, draw, removal, mana,
+  static modifiers, triggered abilities, replacement/prevention.
+- Keep classification non-executable: it describes missing requirements; it
+  does not mark cards supported.
+Validation required:
+- focused tests for representative card snapshots.
+- no existing supported capability is downgraded.
+Implementation review gate: task-level subagent review.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`
+  passed: 15 tests, 0 failures.
+Review notes:
+- Initial implementation review found missing taxonomy for goad, voting,
+  static modifiers, and broader activated abilities.
+- Targeted fix added those requirement codes and tests; rereview returned no
+  further material findings.
+Ledger:
+- 2026-06-02: Started M1.S1.T2 after completing reviewed snapshot text
+  prerequisite.
+- 2026-06-02: Added non-executable `CapabilityRequirement` and
+  `CapabilityClassifier` modules plus pure classifier coverage tests.
+
+##### Task M1.S1.T3: Add Deck/Table Coverage Report
+
+Status: complete
+Write scope:
+- `src/lib/grimoire/decks/playtest_coverage.ex`
+- `src/test/grimoire/decks_playtest_test.exs`
+Expected files/surfaces: context-level coverage report from decks/readiness.
+Depends on assumption IDs/open questions: A1, A5, A6.
+Required approval gates: M1.S1.T1 complete.
+Dependencies: M1.S1.T2.
+Steps:
+- Build a report from selected decks or a readiness result.
+- Group unsupported cards by deck, requirement code, card type, and support
+  status.
+- Include scoped deck IDs, card names, Oracle IDs, request fingerprints, and
+  catalog/ruleset versions where available; display names are labels only.
+- Avoid hidden gameplay data.
+- Add fixture tests for selected-deck-like unsupported cards.
+Validation required:
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs`
+Implementation review gate: task-level subagent review.
+Completion evidence:
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`
+  passed: 38 tests, 0 failures.
+Review notes:
+- Initial implementation review found raw seed exposure and missing card
+  type/support-status grouping detail.
+- Targeted fix removed seed exposure, added card type/status metadata and
+  deterministic counts, and rereview returned no further material findings.
+Ledger:
+- 2026-06-02: Started M1.S1.T3 after completing reviewed classifier.
+- 2026-06-02: Added `PlaytestCoverage` report and Decks test coverage for
+  scoped request/deck/session fingerprints and grouped unsupported-card
+  requirements.
+
+##### Task M1.S1.T4: Add App-Runnable Coverage Export
+
+Status: pending
+Write scope:
+- `src/lib/mix/tasks/grimoire.playtest.coverage.ex` or an existing admin/report
+  convention if discovered during execution
+- focused tests where practical
+Expected files/surfaces: command or internal task that can run in the app's DB
+environment.
+Depends on assumption IDs/open questions: A6.
+Required approval gates: M1.S1.T3 complete.
+Dependencies: M1.S1.T3.
+Steps:
+- Add a deterministic report command for scoped deck IDs/request inputs and
+  taxonomy-only Commander-wide catalog coverage.
+- Print grouped totals without huge raw output by default.
+- Add an option for detailed JSON output to a local ignored path only if needed.
+Validation required:
+- focused task tests if Mix task test harness exists, otherwise context tests
+  plus manual local command evidence.
+Implementation review gate: task-level subagent review.
+Completion evidence:
+Review notes:
+Ledger:
+
+#### Slice M1.S2: Four-Deck Coverage Baseline
+
+Goal: Establish the first product coverage target and mechanic wave order.
+Dependencies: M1.S1.
+Implementation notes: report output becomes the execution backlog for M2-M4.
+Validation:
+- app-configured coverage report for four selected decks;
+- plan ledger updated with top blockers and first waves.
+Peer review gate: slice-level.
+Status: pending.
+
+### Milestone M2: Capability Registry Architecture
+
+Goal: Replace one exact-name capability module with a composable, validated
+provider system that can scale to Commander-wide coverage.
+Exit criteria: existing supported cards still pass, new providers can be added
+without editing a single monolithic case statement, and invalid capabilities are
+rejected deterministically.
+
+#### Slice M2.S1: Capability Schema Hardening
+
+Goal: Formalize executable capability vocabulary before broad mechanics are
+added.
+Dependencies: M1.S1.
+Implementation notes: validation should catch unsupported effect/ability shapes
+early and reject partially covered text before a card becomes supported.
+Validation:
+- capability schema tests;
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs`
+- existing rules tests.
+Peer review gate: task-level.
+Status: pending.
+
+#### Slice M2.S2: Provider Registry
+
+Goal: Add provider boundaries and preserve existing behavior.
+Dependencies: M2.S1.
+Implementation notes: exact-name provider remains, and broad mechanic providers
+can participate only when backed by typed parsing/templates, behavior tests, and
+rejection tests.
+Validation:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs`
+- existing bundle/readiness tests.
+Peer review gate: task-level.
+Status: pending.
+
+### Milestone M3: Core Engine Primitives For Commander Decks
+
+Goal: Implement reusable rules primitives that selected decks and broad
+Commander coverage depend on.
+Exit criteria: engine can represent and resolve the high-yield mechanic groups
+identified by M1 without hidden-state leaks or forged actions.
+Execution note: M3 slices are planned architecture lanes, not all immediately
+executable. After M1 inventory, revise the next selected M3/M4 wave into
+task-level write scopes before coding that wave.
+
+#### Slice M3.S0: Choices, Modes, Costs, Targets, And Decisions
+
+Goal: Add shared decision primitives needed by casting, modal spells, optional
+abilities, triggers, proliferate, search, AI choices, and human choices.
+Dependencies: M2.
+Validation: rules tests for target/mode legality, pending decisions, replay
+determinism, and AI/human action binding.
+Peer review gate: task-level.
+Status: pending.
+
+#### Slice M3.S1: Mana Sources And Land Behavior
+
+Goal: Support the nonbasic lands and artifact mana sources needed for realistic
+Commander playtesting.
+Dependencies: M3.S0.
+Validation: rules tests for Command Tower-style restrictions, dual lands,
+tapped-entry lands, artifact rocks, activation costs, and hidden-info-safe
+available-action generation.
+Peer review gate: task-level.
+Status: pending.
+
+#### Slice M3.S2: Static Characteristics, State-Based Actions, And Permanent Baseline
+
+Goal: Support ordinary permanents/creatures, evergreen keywords, minimal
+state-based actions, and cleanup semantics required by selected decks.
+Dependencies: M3.S0-M3.S1.
+Validation: rules, capability, state cleanup, combat, redacted-view, and
+playtest adapter tests.
+Peer review gate: task-level.
+Status: pending.
+
+#### Slice M3.S3: Attachments And Continuous Modifiers
+
+Goal: Support auras/equipment and the minimal continuous-effect layer needed by
+selected-deck modifiers while explicitly blocking unsupported layer cases.
+Dependencies: M3.S0-M3.S2.
+Validation: rules tests for attach legality, modifier application, timestamp or
+layer ordering where implemented, state-based actions, and redacted view.
+Peer review gate: task-level.
+Status: pending.
+
+#### Slice M3.S4: Triggered Abilities
+
+Goal: Add trigger matching and stack insertion for common selected-deck
+triggers.
+Dependencies: M3.S0-M3.S2.
+Validation: deterministic event/replay tests, stack/priority tests, AI choice
+tests when triggers produce choices.
+Peer review gate: task-level.
+Status: pending.
+
+#### Slice M3.S5: Counters, Tokens, And Proliferate
+
+Goal: Support selected-deck counter and token strategies.
+Dependencies: M3.S0-M3.S2, M3.S4 as needed.
+Validation: counter mutation, token identity, proliferate choice, combat, and
+replay tests.
+Peer review gate: task-level.
+Status: pending.
+
+#### Slice M3.S6: Search, Tutor, Reveal, Shuffle, And Choices
+
+Goal: Support deterministic search and modal choice flows without AI hidden-info
+violations.
+Dependencies: M3.S0 and selected mana/cost primitives.
+Validation: human and AI choice tests; replay determinism.
+Peer review gate: task-level.
+Status: pending.
+
+#### Slice M3.S7: Replacement And Prevention Effects
+
+Goal: Generalize replacement/prevention effects including commander zone
+replacement.
+Dependencies: M3.S0-M3.S6 as needed.
+Validation: replacement-choice rules tests and commander movement regressions.
+Peer review gate: task-level.
+Status: pending.
+
+### Milestone M4: Four-Deck Capability Waves
+
+Goal: Retire unsupported blockers for the current selected table.
+Exit criteria: all four selected decks have zero unsupported capability blockers
+with card-to-capability coverage manifests, no modeled-effect deferrals, and the
+table can start locally.
+
+#### Slice M4.S0: Inventory-Driven Wave Selection
+
+Goal: Choose the smallest next primitive/provider wave from the four-deck
+coverage report instead of front-loading the whole engine program.
+Dependencies: M1.S2 plus relevant M2 schema/provider work.
+Validation: coverage report, wave selection ledger, and explicit behavior test
+plan for newly supported cards.
+Peer review gate: slice-level.
+Status: pending.
+
+#### Slice M4.S1: Counter Intelligence Wave
+
+Goal: Make Counter Intelligence playtester-ready.
+Dependencies: M1-M3 relevant primitives.
+Validation: coverage report zero unsupported for Counter Intelligence,
+card-to-capability manifest, behavior/scenario tests for newly supported cards,
+negative tests for partial text coverage, no `:capability_effect_deferred`
+events for modeled behaviors, readiness test, browser spot check.
+Peer review gate: slice-level.
+Status: pending.
+
+#### Slice M4.S2: Silverquill Influence Wave
+
+Goal: Make Silverquill Influence playtester-ready.
+Dependencies: M1-M3 relevant primitives.
+Validation: coverage report zero unsupported for Silverquill Influence,
+card-to-capability manifest, behavior/scenario tests, no modeled-effect
+deferrals, readiness test, browser spot check.
+Peer review gate: slice-level.
+Status: pending.
+
+#### Slice M4.S3: Quandrix Unlimited Wave
+
+Goal: Make Quandrix Unlimited playtester-ready.
+Dependencies: M1-M3 relevant primitives.
+Validation: coverage report zero unsupported for Quandrix Unlimited, readiness
+test, card-to-capability manifest, behavior/scenario tests, no modeled-effect
+deferrals, browser spot check.
+Peer review gate: slice-level.
+Status: pending.
+
+#### Slice M4.S4: Witherbloom Pestilence Wave
+
+Goal: Make Witherbloom Pestilence playtester-ready.
+Dependencies: M1-M3 relevant primitives.
+Validation: coverage report zero unsupported for Witherbloom Pestilence,
+card-to-capability manifest, behavior/scenario tests, no modeled-effect
+deferrals, readiness test, browser spot check.
+Peer review gate: slice-level.
+Status: pending.
+
+#### Slice M4.S5: Four-Deck Table Start Gate
+
+Goal: Prove the selected table can start and advance honestly.
+Dependencies: M4.S1-M4.S4.
+Validation: readiness unblocked, browser start, first turn cycle, no hidden-info
+leakage, `mix precommit`.
+Peer review gate: slice-level.
+Status: pending.
+
+### Milestone M5: Commander-Legal Coverage Program
+
+Goal: Convert selected-deck coverage into a Commander-wide coverage program.
+Exit criteria: local Commander-legal Oracle coverage is measured, tracked, and
+driven by mechanic waves until zero unsupported cards remain.
+
+#### Slice M5.S1: Commander Legal-Card Yield Tracking
+
+Goal: Reuse the M1 Commander-wide taxonomy report to track yield and progress
+for every local Commander-legal Oracle card.
+Dependencies: M1 reporting and M2 registry.
+Validation: catalog fixture tests, local catalog report, and trend snapshot.
+Peer review gate: slice-level.
+Status: pending.
+
+#### Slice M5.S2: Mechanic Backlog By Coverage Yield
+
+Goal: Rank next mechanics by number of Commander-legal cards unblocked.
+Dependencies: M5.S1.
+Validation: generated report and plan ledger update.
+Peer review gate: slice-level.
+Status: pending.
+
+#### Slice M5.S3: Coverage Gates
+
+Goal: Add measurable gates so Commander-wide completion cannot be claimed
+without evidence.
+Dependencies: M5.S1-M5.S2.
+Validation: coverage threshold tests and pending zero-unsupported gate.
+Peer review gate: slice-level.
+Status: pending.
+
+### Milestone M6: UI, Docs, And Operational Closeout
+
+Goal: Make capability status understandable and close implementation with
+validation/review evidence.
+Exit criteria: UI explains blocker groups, docs explain capability authoring and
+coverage status, and final validation/review gates pass.
+
+#### Slice M6.S1: UI Reporting Improvements
+
+Goal: Replace raw unsupported-card counts with mechanic-grouped blockers and
+next-action labels.
+Dependencies: M1 report model.
+Validation: LiveView tests and browser screenshots.
+Peer review gate: slice-level.
+Status: pending.
+
+#### Slice M6.S2: Documentation
+
+Goal: Document capability architecture, authoring workflow, coverage gates, and
+the accurate/no-approximation policy.
+Dependencies: relevant implementation slices.
+Validation: `rtk mix docs`.
+Peer review gate: slice-level.
+Status: pending.
+
+#### Slice M6.S3: Final Validation And Review
+
+Goal: Close plan with evidence.
+Dependencies: relevant implementation milestones.
+Validation: focused suites, `rtk mix docs`, `rtk mix precommit`, browser QA.
+Peer review gate: broad implementation review.
+Status: pending.
+
+## Validation Matrix
+
+| Requirement | Automated Command/Check | Environment/Data Needed | Manual/Runtime Check | Expected/Actual Evidence | Owner | Status | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Snapshot preserves normalized rules text | `rtk mix test src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | synthetic Oracle-card payloads | none | Actual: passed, 10 tests, 0 failures; single-face, modal DFC, CRLF normalization, and existing support behavior covered | Codex | complete | M1.S1.T1 |
+| Pure classifier groups requirements | `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | synthetic snapshots | none | Actual: passed, 15 tests, 0 failures; covers modal text, station, proliferate, counters, tokens, choices, goad, voting, static modifiers, mana, activated abilities, search/shuffle, draw, and catalog blockers | Codex | complete | M1.S1.T2 |
+| Deck/table coverage report groups unsupported cards | `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | deck/catalog fixtures | optional local report | Actual: passed, 38 tests, 0 failures; grouped unsupported cards by deck, requirement, type metadata, support status, and scoped fingerprints | Codex | complete | M1.S1.T3 |
+| Coverage reports identify target decks safely | coverage report tests | scoped deck/request fixtures | optional local report | Report includes deck IDs/request fingerprints; display names are labels only | Codex | pending | M1.S1-M1.S2 |
+| Existing initial capabilities preserved | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs` | synthetic snapshots | none | Existing supported cards unchanged | Codex | pending | M2 |
+| Executable capability records are validated | schema/provider tests | synthetic capabilities | none | Invalid effect/ability shapes are rejected before support status becomes supported | Codex | pending | M2 |
+| Rules primitives are legal-action safe | `rtk mix test src/test/grimoire/mtg/rules_test.exs` | synthetic game fixtures | none | No forged/stale/hidden action path | Codex | pending | M3 |
+| Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
+| No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
+| Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
+| Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
+| Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
+| Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 571 tests, 0 failures | Codex | complete | Current handoff gate |
+| Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
+
+## Review Ledger
+
+| Date | Unit | Reviewer Lane | Scope | Findings | Disposition | Rereview |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2026-06-02 | M0.S1 | Turing broad plan review | goal fit, sequencing, tests, architecture risks | Material: snapshot lacks Oracle text for classifier; zero unsupported is not enough; broad M3 before M4 risks delaying four-deck target; text-pattern executable providers are unsafe; reports need scoped deck IDs. | Incorporated by adding snapshot-text task, behavior-backed support gates, inventory-driven waves, taxonomy-only text patterns, and scoped report requirements. | Broad rereview found no material blockers to M1.S1.T1 after M0.S2 preflight; corrected one nonblocking gate typo. |
+| 2026-06-02 | M0.S1 | Epicurus rules/capability review | capability schema, engine primitives, Commander scalability | Material: schema must precede providers; snapshot needs normalized face text; choices/costs/mana/SBA foundations are missing or late; Commander-wide inventory duplicated. | Incorporated by reordering M2, adding M3.S0/M3.S1/SBA/continuous-effect lanes, and making M5 trend/yield tracking depend on M1 taxonomy inventory. | Covered by broad rereview closeout. |
+| 2026-06-02 | M0.S1 | Kierkegaard process review | execution safety, approval gates, dirty worktree, baseline validation | Material: plan status/approval state inconsistent; dirty baseline not explicit; review evidence not usable; DB baseline failure not a pre-code gate; later milestones not executable at task granularity. | Incorporated by making approval conditional, adding dirty baseline and baseline validation gates, recording material review evidence, and marking later milestones as needing M1-driven refinement. | Covered by broad rereview closeout. |
+| 2026-06-02 | M1.S1.T1 | Epicurus implementation review | snapshot text implementation, tests, scope drift | No material findings. Minor residual risk: CRLF/CR normalization was implemented but not directly tested. | Added CRLF coverage to the modal DFC adapter test and reran focused validation. | No further review required for minor test-only addition. |
+| 2026-06-02 | M1.S1.T2 | Turing implementation review | classifier taxonomy, false-positive risk, scope drift, test gaps | Material: missing taxonomy for goad, voting/political choices, static modifiers, and broader non-tap activated abilities. | Added requirement emitters and tests for those categories; kept colon-clause activated detection low confidence. | Targeted rereview returned no further material findings. |
+| 2026-06-02 | M1.S1.T3 | Epicurus implementation review | coverage report correctness, hidden-data risk, readiness behavior, grouping | Material: raw request seed exposed; planned card-type/status grouping detail missing. | Removed seed from request summary; added card type/status metadata and deterministic counts to unsupported cards and requirement groups. | Targeted rereview returned no further material findings. |
+
+## Work Ledger
+
+| Date | Unit | Update | Evidence | Next Action |
+| --- | --- | --- | --- | --- |
+| 2026-06-02 | M0.S1 | Started plan creation after user requested create-execution-plan then execute-execution-plan implementation. | Existing playtester plan and capability/readiness modules inspected with `rtk`; direct dev DB query failed from shell due `localhost:5432` refusal. | Run plan review and revise. |
+| 2026-06-02 | M0.S1 | Drafted owner plan. | `docs/planning/commander-capability-coverage/owner-plan.md` | Await/reuse subagent review feedback. |
+| 2026-06-02 | M0.S1 | Incorporated material plan-review findings. | Snapshot text prerequisite, schema-before-provider ordering, choices/costs/mana/SBA lanes, behavior-backed support gates, dirty baseline gates, and scoped coverage reports added to this plan. | Run broad rereview and only then move to execution preflight. |
+| 2026-06-02 | M1.S1.T1 | Completed snapshot rules-text extension. | `CatalogCardSnapshot` now carries normalized `oracle_text` and `face_oracle_texts`; `CardSnapshotAdapter` populates them; focused tests passed 10/10; implementation review approved. | Next unblocked task is M1.S1.T2 capability requirement classifier. |
+| 2026-06-02 | M1.S1.T2 | Completed pure capability requirement classifier. | New classifier emits deterministic non-executable requirement codes; focused tests passed 15/15; implementation rereview closed with no further material findings. | Next unblocked task is M1.S1.T3 deck/table coverage report. |
+| 2026-06-02 | M1.S1.T3 | Completed deck/table coverage report. | New `PlaytestCoverage` report consumes readiness plus pure session snapshots; focused tests passed 38/38; implementation rereview closed with no further material findings. | Next unblocked task is M1.S1.T4 app-runnable coverage export. |
+| 2026-06-02 | Handoff validation | Ran required precommit. | `rtk mix precommit` passed: Credo clean, 571 tests, 0 failures. Precommit initially exposed grouped collection representative-ID instability; fixed in `src/lib/grimoire/collection.ex` and reviewed with no material findings. | Handoff current slice; continue with M1.S1.T4 next. |
+
+## Execution Handoff
+
+- First executable task: M1.S1.T4 app-runnable coverage export.
+- Why this is safe to start:
+  - user approved the plan-and-execute direction;
+  - M1.S1.T1 through M1.S1.T3 are complete, reviewed, and validated;
+  - export work should reuse `PlaytestCoverage` and app-configured runtime
+    inputs rather than duplicating classification logic.
+- Confidence and blockers:
+  - medium confidence in next export task because it depends on app-configured
+    DB/runtime access;
+  - runtime DB access should use app-owned/reporting paths, not ad hoc shell DB
+    assumptions.
+- Preconditions to recheck:
+  - `rtk git status --short`;
+  - branch/upstream;
+  - whether selected files changed after this task closeout.
+- Revision triggers:
+  - reviewer finds missing architecture gates;
+  - user changes first target decks;
+  - implementation needs DB tables or public APIs earlier than planned.
+- Work that must wait for approval:
+  - approximation/manual-resolution mode;
+  - DB persistence for capability metadata;
+  - public API/report endpoints;
+  - remote/deployed validation.
+- Cheapest validation before coding:
+  - run the export task validation once implemented, plus the focused
+    deck/playtest, classifier, snapshot adapter, and capability bundle suites
+    already used by M1.S1.T1-M1.S1.T3.
+- Plan branches intentionally rejected:
+  - exact-name-only bulk authoring;
+  - fake vanilla/uncastable support;
+  - Commander-wide support claim without automated inventory.
+- Recommended branch/worktree:
+  - continue current worktree; do not create or switch branches unless user asks.
+- Plan update rule during execution:
+  - update task status before edits and ledger after validation/review.
+- Plan staleness rule:
+  - if capability schema or playtester readiness architecture changes outside
+    this plan, mark stale and rerun discovery/review for affected milestones.
+- Implementation peer-review gate:
+  - task-level review for M1/M2; slice-level minimum for M3-M6.
+- Handoff skill/tool: execute-execution-plan.
+- Known blockers:
+  - app-runnable coverage export still needs runtime DB handling through
+    M1.S1.T4.

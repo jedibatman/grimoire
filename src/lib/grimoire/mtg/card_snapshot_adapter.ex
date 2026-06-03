@@ -20,6 +20,8 @@ defmodule Grimoire.Mtg.CardSnapshotAdapter do
   """
   def from_oracle_card(%OracleCard{} = oracle_card) do
     payload = oracle_card.payload || %{}
+    faces = CardPresentation.card_faces(oracle_card)
+    face_oracle_texts = face_oracle_texts(faces)
     type_line = CardPresentation.type_line(oracle_card)
     type_parts = parse_type_line(type_line)
     color_identity = normalize_color_identity(CardPresentation.color_identity(oracle_card))
@@ -32,8 +34,10 @@ defmodule Grimoire.Mtg.CardSnapshotAdapter do
       name: oracle_card.name,
       face_names: oracle_card.face_names || [],
       layout: Map.get(payload, "layout"),
+      oracle_text: oracle_text(payload, face_oracle_texts),
+      face_oracle_texts: face_oracle_texts,
       mana_value: normalize_mana_value(CardPresentation.mana_value(oracle_card)),
-      mana_costs: mana_costs(oracle_card),
+      mana_costs: mana_costs(faces),
       type_line: type_line,
       supertypes: type_parts.supertypes,
       card_types: type_parts.card_types,
@@ -107,11 +111,34 @@ defmodule Grimoire.Mtg.CardSnapshotAdapter do
     ]
   end
 
-  defp mana_costs(oracle_card) do
-    oracle_card
-    |> CardPresentation.card_faces()
+  defp mana_costs(faces) do
+    faces
     |> Enum.map(&Map.get(&1, :mana_cost))
     |> Enum.reject(&blank?/1)
+  end
+
+  defp face_oracle_texts(faces) do
+    Enum.map(faces, fn face ->
+      %{
+        index: Map.get(face, :index),
+        name: normalize_text(Map.get(face, :name)),
+        oracle_text: normalize_rules_text(Map.get(face, :oracle_text))
+      }
+    end)
+  end
+
+  defp oracle_text(payload, face_oracle_texts) do
+    case normalize_rules_text(Map.get(payload, "oracle_text")) do
+      nil ->
+        face_oracle_texts
+        |> Enum.map(&Map.get(&1, :oracle_text))
+        |> Enum.reject(&blank?/1)
+        |> Enum.join("\n\n//\n\n")
+        |> normalize_rules_text()
+
+      oracle_text ->
+        oracle_text
+    end
   end
 
   defp produced_mana_colors(subtypes, true) do
@@ -158,6 +185,34 @@ defmodule Grimoire.Mtg.CardSnapshotAdapter do
   defp normalize_mana_value(value) when is_float(value) and value >= 0, do: trunc(value)
   defp normalize_mana_value(%Decimal{} = value), do: Decimal.to_integer(value)
   defp normalize_mana_value(_value), do: nil
+
+  defp normalize_rules_text(value) when is_binary(value) do
+    value
+    |> String.replace("\r\n", "\n")
+    |> String.replace("\r", "\n")
+    |> String.split("\n", trim: false)
+    |> Enum.map(&String.trim/1)
+    |> trim_empty_edges()
+    |> Enum.join("\n")
+    |> normalize_text()
+  end
+
+  defp normalize_rules_text(_value), do: nil
+
+  defp normalize_text(value) when is_binary(value) do
+    value = String.trim(value)
+    if value == "", do: nil, else: value
+  end
+
+  defp normalize_text(_value), do: nil
+
+  defp trim_empty_edges(lines) do
+    lines
+    |> Enum.drop_while(&(&1 == ""))
+    |> Enum.reverse()
+    |> Enum.drop_while(&(&1 == ""))
+    |> Enum.reverse()
+  end
 
   defp blank?(nil), do: true
   defp blank?(value) when is_binary(value), do: String.trim(value) == ""

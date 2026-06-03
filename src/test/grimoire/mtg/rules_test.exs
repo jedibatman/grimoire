@@ -11,6 +11,7 @@ defmodule Grimoire.Mtg.RulesTest do
     Format,
     Game,
     ManaPool,
+    Object,
     SnapshotBundle
   }
 
@@ -88,7 +89,10 @@ defmodule Grimoire.Mtg.RulesTest do
                "seed-capabilities"
              )
 
-    game = complete_setup(game)
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
 
     cast =
       game
@@ -108,7 +112,7 @@ defmodule Grimoire.Mtg.RulesTest do
       ])
 
     assert game.stack == []
-    assert length(game.players["p1"].zones.hand) == 8
+    assert length(game.players["p1"].zones.hand) == 9
     assert [%{card_id: "divination"}] = game.players["p1"].zones.graveyard
     assert Enum.any?(game.events, &(&1.type == :capability_effect_applied))
   end
@@ -138,6 +142,10 @@ defmodule Grimoire.Mtg.RulesTest do
 
     game = apply_actions!(game, setup_actions)
 
+    assert {:error, :not_draw_step} = Rules.apply_action(game, draw)
+    upkeep_pass_actions = pass_priority_actions(game)
+    game = apply_actions!(game, upkeep_pass_actions)
+
     assert {:ok, drawn_game} = Rules.apply_action(game, draw)
     assert length(drawn_game.players["p1"].zones.hand) == 8
     assert length(drawn_game.players["p1"].zones.library) == 2
@@ -147,7 +155,7 @@ defmodule Grimoire.Mtg.RulesTest do
     assert List.last(drawn_game.events).type == :card_drawn
     assert is_binary(Rules.event_hash(List.last(drawn_game.events)))
 
-    replay = Rules.replay_from_game(game, setup_actions ++ [draw])
+    replay = Rules.replay_from_game(game, setup_actions ++ upkeep_pass_actions ++ [draw])
     assert {:ok, replayed_game} = Rules.replay(replay, snapshot_bundle)
     assert replayed_game.players["p1"].zones.hand == drawn_game.players["p1"].zones.hand
     assert replayed_game.state_hash == drawn_game.state_hash
@@ -161,7 +169,23 @@ defmodule Grimoire.Mtg.RulesTest do
 
   test "apply_action/2 rejects actions from players without priority" do
     assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-3")
-    game = complete_setup(game)
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{card_id: "bolt", name: "Lightning Bolt", metadata: target_card_metadata(:bolt)},
+        %{card_id: "murder", name: "Murder", metadata: target_card_metadata(:murder)}
+      ])
+      |> put_test_hand("p1", [
+        %{
+          card_id: "counterspell",
+          name: "Counterspell",
+          metadata: target_card_metadata(:counterspell)
+        },
+        %{card_id: "divination", name: "Divination", metadata: target_card_metadata(:divination)}
+      ])
 
     assert [] = Rules.legal_actions(game, "p2", "p2")
 
@@ -174,6 +198,95 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert {:error, :not_priority_player} =
              Rules.apply_action(game, %Action{id: "draw", player_id: "p2", type: :draw})
+  end
+
+  test "apply_legal_action/5 applies only current player-viewer legal action IDs" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-safe-action")
+
+    assert {:error, :unauthorized_viewer} =
+             Rules.apply_legal_action(game, "p1", "p2", "keep_hand", game.state_hash)
+
+    assert {:error, :illegal_action_id} =
+             Rules.apply_legal_action(game, "p1", "p1", "forged_action", game.state_hash)
+
+    assert {:error, :illegal_action_id} =
+             Rules.apply_legal_action(game, "p2", "p2", "keep_hand", game.state_hash)
+
+    assert {:ok, game} = Rules.apply_legal_action(game, "p1", "p1", "keep_hand", game.state_hash)
+
+    assert {:error, :illegal_action_id} =
+             Rules.apply_legal_action(game, "p1", "p1", "keep_hand", game.state_hash)
+
+    assert {:ok, _game} =
+             Rules.apply_legal_action(game, "p2", {:player, "p2"}, "keep_hand", game.state_hash)
+  end
+
+  test "apply_legal_action/5 rejects stale action IDs after state changes" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-stale-action")
+
+    stale_state_hash =
+      game
+      |> complete_setup()
+      |> Map.fetch!(:state_hash)
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_upkeep_to_draw!()
+
+    assert [%Action{id: "draw"}] = Rules.legal_actions(game, "p1", "p1")
+    assert {:ok, game} = Rules.apply_legal_action(game, "p1", "p1", "draw", game.state_hash)
+
+    assert {:error, :stale_game_state} =
+             Rules.apply_legal_action(game, "p1", "p1", "pass_priority", stale_state_hash)
+
+    assert {:error, :illegal_action_id} =
+             Rules.apply_legal_action(game, "p1", "p1", "draw", game.state_hash)
+
+    assert {:ok, _game} =
+             Rules.apply_legal_action(game, "p1", "p1", "pass_priority", game.state_hash)
+  end
+
+  test "apply_legal_action/5 prevents caller args from overriding legal action identity" do
+    assert {:ok, game} =
+             Rules.new_game(
+               capability_snapshot_bundle(),
+               Format.commander(),
+               divination_seats(),
+               "seed-safe-cast"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{card_id: "divination", name: "Divination", metadata: target_card_metadata(:divination)},
+        %{card_id: "divination", name: "Divination", metadata: target_card_metadata(:divination)}
+      ])
+
+    [first_cast, second_cast | _rest] =
+      game
+      |> Rules.legal_actions("p1", "p1")
+      |> Enum.filter(&(&1.type == :cast_spell))
+
+    assert first_cast.args.source_zone == :hand
+    assert second_cast.args.source_zone == :hand
+
+    assert {:error, :engine_bound_action_arg} =
+             Rules.apply_legal_action(game, "p1", "p1", first_cast.id, game.state_hash, %{
+               object_id: second_cast.args.object_id
+             })
+
+    assert {:error, :unexpected_action_args} =
+             Rules.apply_legal_action(game, "p1", "p1", first_cast.id, game.state_hash, %{
+               target_id: "p2"
+             })
+
+    assert {:ok, _game} =
+             Rules.apply_legal_action(game, "p1", "p1", first_cast.id, game.state_hash)
   end
 
   test "new_game/4 uses Commander life defaults and stable action ordering" do
@@ -190,12 +303,80 @@ defmodule Grimoire.Mtg.RulesTest do
     assert game.players["p1"].life == 40
     assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["keep_hand", "mulligan"]
     game = complete_setup(game)
-    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["draw", "pass_priority"]
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["pass_priority"]
+
+    game = advance_upkeep_to_draw!(game)
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["draw"]
 
     assert {:ok, drawn_game} =
              Rules.apply_action(game, %Action{id: "draw", player_id: "p1", type: :draw})
 
     assert Enum.map(Rules.legal_actions(drawn_game, "p1", "p1"), & &1.id) == ["pass_priority"]
+  end
+
+  test "empty-stack priority advances through draw step and into the next turn" do
+    seats =
+      four_player_seats_with_libraries([
+        ["island", "plains", "swamp", "forest", "mountain", "wastes", "tower", "sol-ring"],
+        ["forest", "plains", "swamp", "mountain", "island", "forest-2", "plains-2", "swamp-2"],
+        [],
+        []
+      ])
+
+    assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats, "seed-turn")
+    game = complete_setup(game)
+
+    assert game.turn == %{number: 1, phase: :beginning, step: :upkeep}
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["pass_priority"]
+
+    game = advance_upkeep_to_draw!(game)
+    assert game.turn == %{number: 1, phase: :beginning, step: :draw, draw_step_drawn?: false}
+    assert game.priority_player_id == "p1"
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["draw"]
+
+    assert {:error, :draw_step_pending} =
+             Rules.apply_action(game, %Action{
+               id: "pass_priority",
+               player_id: "p1",
+               type: :pass_priority
+             })
+
+    assert {:ok, game} =
+             Rules.apply_action(game, %Action{id: "draw", player_id: "p1", type: :draw})
+
+    assert game.turn.draw_step_drawn?
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["pass_priority"]
+
+    game = pass_priority_round!(game)
+    assert game.turn == %{number: 1, phase: :main, step: :precombat_main}
+    assert game.priority_player_id == "p1"
+
+    game = pass_priority_round!(game)
+    assert game.turn == %{number: 1, phase: :combat, step: :beginning_of_combat}
+
+    game = pass_priority_round!(game)
+    assert game.combat.phase == :declare_attackers
+
+    assert {:error, :combat_declaration_pending} =
+             Rules.apply_action(game, %Action{
+               id: "pass_priority",
+               player_id: "p1",
+               type: :pass_priority
+             })
+
+    assert {:ok, game} = Rules.declare_attackers(game, "p1", [])
+    assert {:ok, game} = Rules.assign_combat_damage(game)
+
+    game =
+      game
+      |> pass_priority_round!()
+      |> pass_priority_round!()
+      |> pass_priority_round!()
+
+    assert game.turn == %{number: 2, phase: :beginning, step: :upkeep}
+    assert game.active_player_id == "p2"
+    assert game.priority_player_id == "p2"
+    assert Enum.map(Rules.legal_actions(game, "p2", "p2"), & &1.id) == ["pass_priority"]
   end
 
   test "new_game/4 rejects Commander seats that duplicate commanders in libraries" do
@@ -215,7 +396,13 @@ defmodule Grimoire.Mtg.RulesTest do
     seats = [
       %{
         player_id: "p1",
-        library: [%{card_id: "opt", name: "Opt", metadata: %{castable?: true}}],
+        library: [
+          %{
+            card_id: "opt",
+            name: "Opt",
+            metadata: %{castable?: true, card_types: ["Instant"]}
+          }
+        ],
         commanders: ["niv"]
       },
       %{player_id: "p2", library: ["forest"], commanders: ["tymna"]},
@@ -292,8 +479,24 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert game.priority_player_id == "p2"
 
+    [castable | hand] = game.players["p2"].zones.hand
+
+    castable =
+      %{
+        castable
+        | metadata:
+            castable.metadata |> Map.put(:castable?, true) |> Map.put(:card_types, ["Instant"])
+      }
+
+    game = put_in(game.players["p2"].zones.hand, [castable | hand])
+
     assert {:ok, game} =
-             Rules.apply_action(game, %Action{id: "draw", player_id: "p2", type: :draw})
+             Rules.apply_action(game, %Action{
+               id: "cast:#{castable.id}",
+               player_id: "p2",
+               type: :cast_spell,
+               args: %{object_id: castable.id}
+             })
 
     assert game.priority_passes == []
 
@@ -375,6 +578,1019 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert {:error, {:insufficient_mana, :blue}} =
              Cost.pay(%Cost{blue: 1}, %ManaPool{white: 1})
+  end
+
+  test "main phase land play and mana activation feed payable casting" do
+    assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-mana")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{
+          card_id: "test-island",
+          name: "Test Island",
+          metadata: %{
+            land?: true,
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "U", amount: 1}]
+              }
+            ]
+          }
+        },
+        %{
+          card_id: "test-spell",
+          name: "Test Spell",
+          metadata: %{castable?: true, mana_cost: "{U}"}
+        }
+      ])
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "play_land:p1:hand:0",
+             "pass_priority"
+           ]
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "play_land:p1:hand:0",
+               game.state_hash
+             )
+
+    assert [%{id: "p1:hand:0", tapped?: false}] = game.players["p1"].zones.battlefield
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "activate_mana:p1:hand:0:0",
+             "pass_priority"
+           ]
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:hand:0:0",
+               game.state_hash
+             )
+
+    assert [%{id: "p1:hand:0", tapped?: true}] = game.players["p1"].zones.battlefield
+    assert game.mana_pools["p1"].blue == 1
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "cast:p1:hand:1",
+             "pass_priority"
+           ]
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "cast:p1:hand:1", game.state_hash)
+
+    assert game.mana_pools["p1"].blue == 0
+    assert [%{source_object_id: "p1:hand:1"}] = game.stack
+  end
+
+  test "mana pools clear on step advancement" do
+    assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-pool-clear")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-rock",
+          name: "Test Rock",
+          metadata: %{
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "C", amount: 2}]
+              }
+            ]
+          }
+        }
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash
+             )
+
+    assert game.mana_pools["p1"].colorless == 2
+
+    game = pass_priority_round!(game)
+
+    assert game.turn == %{number: 1, phase: :combat, step: :beginning_of_combat}
+    assert ManaPool.total(game.mana_pools["p1"]) == 0
+  end
+
+  test "capability-derived basic lands tap for mana once before untap support exists" do
+    assert {:ok, game} =
+             Rules.new_game(
+               basic_land_snapshot_bundle(),
+               :commander,
+               basic_land_seats(),
+               "seed-island"
+             )
+
+    game = complete_setup(game)
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "activate_mana:p1:battlefield:0:0",
+             "pass_priority"
+           ]
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash
+             )
+
+    assert game.mana_pools["p1"].blue == 1
+    assert [%{id: "p1:battlefield:0", tapped?: true}] = game.players["p1"].zones.battlefield
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["pass_priority"]
+
+    assert {:error, :object_tapped} =
+             Rules.apply_action(game, %Action{
+               id: "activate_mana:p1:battlefield:0:0",
+               player_id: "p1",
+               type: :activate_mana_ability,
+               args: %{object_id: "p1:battlefield:0", ability_index: 0}
+             })
+  end
+
+  test "sorcery speed spells and land plays require empty-stack main phase" do
+    assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-timing")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{card_id: "test-land", name: "Test Land", metadata: %{land?: true}},
+        %{card_id: "test-sorcery", name: "Test Sorcery", metadata: %{castable?: true}},
+        %{
+          card_id: "test-instant",
+          name: "Test Instant",
+          metadata: %{castable?: true, card_types: ["Instant"]}
+        },
+        %{
+          card_id: "test-second-sorcery",
+          name: "Test Second Sorcery",
+          metadata: %{castable?: true}
+        }
+      ])
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "play_land:p1:hand:0",
+             "cast:p1:hand:1",
+             "cast:p1:hand:2",
+             "cast:p1:hand:3",
+             "pass_priority"
+           ]
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "cast:p1:hand:1", game.state_hash)
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "cast:p1:hand:2",
+             "pass_priority"
+           ]
+
+    assert {:error, :stack_not_empty} =
+             Rules.apply_action(game, %Action{
+               id: "play_land:p1:hand:0",
+               player_id: "p1",
+               type: :play_land,
+               args: %{object_id: "p1:hand:0"}
+             })
+
+    assert {:error, :stack_not_empty} =
+             Rules.apply_action(game, %Action{
+               id: "cast:p1:hand:3",
+               player_id: "p1",
+               type: :cast_spell,
+               args: %{object_id: "p1:hand:3"}
+             })
+
+    combat_game =
+      game
+      |> Map.put(:stack, [])
+      |> Map.put(:turn, %{number: 1, phase: :combat, step: :beginning_of_combat})
+      |> Map.put(:priority_passes, [])
+
+    assert Enum.map(Rules.legal_actions(combat_game, "p1", "p1"), & &1.id) == [
+             "cast:p1:hand:2",
+             "pass_priority"
+           ]
+
+    assert {:error, :not_main_phase} =
+             Rules.apply_action(combat_game, %Action{
+               id: "cast:p1:hand:3",
+               player_id: "p1",
+               type: :cast_spell,
+               args: %{object_id: "p1:hand:3"}
+             })
+  end
+
+  test "commander identity mana choices are validated" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-color-choice")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_command("p1", [
+        %{
+          card_id: "test-commander",
+          name: "Test Commander",
+          commander_designation_id: "p1:commander:0",
+          metadata: %{color_identity: ["U", "R"]}
+        }
+      ])
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-signet",
+          name: "Test Signet",
+          metadata: %{
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: :commander_identity_choice, amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+
+    action =
+      Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :activate_mana_ability))
+
+    assert %Action{id: "activate_mana:p1:battlefield:0:0", input_keys: [:color]} = action
+
+    assert {:error, :mana_color_choice_required} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash
+             )
+
+    assert {:error, :mana_color_not_in_commander_identity} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash,
+               %{color: "G"}
+             )
+
+    assert {:error, :invalid_mana_color} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash,
+               %{color: "purple"}
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash,
+               %{color: "U"}
+             )
+
+    assert game.mana_pools["p1"].blue == 1
+    assert [%{id: "p1:battlefield:0", tapped?: true}] = game.players["p1"].zones.battlefield
+  end
+
+  test "commander casts from command zone use legal actions and increase tax" do
+    assert {:ok, game} =
+             Rules.new_game(
+               snapshot_bundle(),
+               :commander,
+               commander_cast_seats(),
+               "seed-cast-commander"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-rock",
+          name: "Test Rock",
+          metadata: %{
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "C", amount: 2}]
+              }
+            ]
+          }
+        }
+      ])
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "activate_mana:p1:battlefield:0:0",
+             "pass_priority"
+           ]
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash
+             )
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "cast_commander:p1:command:0",
+             "pass_priority"
+           ]
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast_commander:p1:command:0",
+               game.state_hash
+             )
+
+    assert game.players["p1"].zones.command == []
+    assert game.commander_tax["p1:commander:0"] == 2
+    assert game.commander_casts["p1:commander:0"] == 1
+    assert ManaPool.total(game.mana_pools["p1"]) == 0
+    assert [%{source_object_id: "p1:command:0", payload: %{source_zone: :command}}] = game.stack
+
+    game = pass_priority_round!(game)
+
+    assert game.stack == []
+
+    assert [%{id: "p1:command:0", zone: :battlefield, commander_designation_id: "p1:commander:0"}] =
+             game.players["p1"].zones.battlefield
+             |> Enum.filter(&(&1.id == "p1:command:0"))
+  end
+
+  test "commander tax is payable on subsequent command-zone casts" do
+    assert {:ok, game} =
+             Rules.new_game(
+               snapshot_bundle(),
+               :commander,
+               commander_cast_seats(),
+               "seed-taxed-commander"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:commander_tax), "p1:commander:0"], 2)
+      |> put_in([Access.key!(:commander_casts), "p1:commander:0"], 1)
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 2})
+      |> refresh_state_hash()
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["pass_priority"]
+
+    game =
+      game
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 4})
+      |> refresh_state_hash()
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "cast_commander:p1:command:0",
+             "pass_priority"
+           ]
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast_commander:p1:command:0",
+               game.state_hash
+             )
+
+    assert game.commander_tax["p1:commander:0"] == 4
+    assert game.commander_casts["p1:commander:0"] == 2
+    assert ManaPool.total(game.mana_pools["p1"]) == 0
+  end
+
+  test "command-zone casts are limited to own supported commander permanents" do
+    assert {:ok, game} =
+             Rules.new_game(
+               snapshot_bundle(),
+               :commander,
+               commander_cast_seats(),
+               "seed-command-guards"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 2})
+      |> refresh_state_hash()
+
+    refute Enum.any?(
+             Rules.legal_actions(game, "p1", "p1"),
+             &(&1.id == "cast_commander:p2:command:0")
+           )
+
+    assert {:error, :object_not_in_hand} =
+             Rules.apply_action(game, %Action{
+               id: "cast_commander:p2:command:0",
+               player_id: "p1",
+               type: :cast_spell,
+               args: %{source_zone: :command, object_id: "p2:command:0"}
+             })
+
+    unsupported_game =
+      game
+      |> put_test_command("p1", [
+        %{
+          card_id: "test-sorcery-commander",
+          name: "Test Sorcery Commander",
+          metadata: %{castable?: true, mana_cost: "{2}", card_types: ["Sorcery"]}
+        }
+      ])
+      |> put_in(
+        [
+          Access.key!(:players),
+          "p1",
+          Access.key!(:zones),
+          Access.key!(:command),
+          Access.at(0),
+          Access.key!(:commander_designation_id)
+        ],
+        "p1:commander:0"
+      )
+      |> refresh_state_hash()
+
+    assert Enum.map(Rules.legal_actions(unsupported_game, "p1", "p1"), & &1.id) == [
+             "pass_priority"
+           ]
+
+    assert {:error, :unsupported_commander_card_type} =
+             Rules.apply_action(unsupported_game, %Action{
+               id: "cast_commander:p1:command:0",
+               player_id: "p1",
+               type: :cast_spell,
+               args: %{source_zone: :command, object_id: "p1:command:0"}
+             })
+  end
+
+  test "targeted destroy and damage spells use legal target variants" do
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               targeted_spell_seats(),
+               "seed-targets"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{card_id: "bolt", name: "Lightning Bolt", metadata: target_card_metadata(:bolt)},
+        %{card_id: "murder", name: "Murder", metadata: target_card_metadata(:murder)}
+      ])
+
+    action_ids = Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id)
+
+    assert "cast:p1:hand:0:target:p2" in action_ids
+    assert "cast:p1:hand:0:target:p2:battlefield:0" in action_ids
+    assert "cast:p1:hand:1:target:p2:battlefield:0" in action_ids
+
+    assert {:error, :illegal_action_id} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:1:target:p3",
+               game.state_hash
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:1:target:p2:battlefield:0",
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert [] = Enum.filter(game.players["p2"].zones.battlefield, &(&1.id == "p2:battlefield:0"))
+    assert [%{id: "p2:battlefield:0"}] = game.players["p2"].zones.graveyard
+    assert [%{card_id: "murder"}] = game.players["p1"].zones.graveyard
+
+    game =
+      game
+      |> put_test_hand("p1", [
+        %{card_id: "bolt", name: "Lightning Bolt", metadata: target_card_metadata(:bolt)}
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:p2",
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert game.players["p2"].life == 37
+  end
+
+  test "counterspell targets a stack spell and moves it to graveyard" do
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               counterspell_seats(),
+               "seed-counterspell"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{
+          card_id: "counterspell",
+          name: "Counterspell",
+          metadata: target_card_metadata(:counterspell)
+        },
+        %{card_id: "divination", name: "Divination", metadata: target_card_metadata(:divination)}
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "cast:p1:hand:1", game.state_hash)
+
+    [%{id: target_stack_item_id, source_object_id: "p1:hand:1"}] = game.stack
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "cast:p1:hand:0:target:#{target_stack_item_id}",
+             "pass_priority"
+           ]
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:#{target_stack_item_id}",
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert game.stack == []
+
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == [
+             "counterspell",
+             "divination"
+           ]
+  end
+
+  test "targeted effects recheck target legality at resolution" do
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               targeted_spell_seats(),
+               "seed-missing-target"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{card_id: "murder", name: "Murder", metadata: target_card_metadata(:murder)}
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:p2:battlefield:0",
+               game.state_hash
+             )
+
+    game =
+      game
+      |> put_test_battlefield("p2", [])
+      |> pass_priority_round!()
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and
+                 &1.metadata.effect == :destroy and
+                 &1.metadata.reason == :target_missing)
+           )
+
+    refute Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :destroy)
+           )
+
+    assert [%{card_id: "murder"}] = game.players["p1"].zones.graveyard
+  end
+
+  test "counterspell rechecks stack targets at resolution" do
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               counterspell_seats(),
+               "seed-counterspell-missing-target"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{
+          card_id: "counterspell",
+          name: "Counterspell",
+          metadata: target_card_metadata(:counterspell)
+        },
+        %{card_id: "divination", name: "Divination", metadata: target_card_metadata(:divination)}
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "cast:p1:hand:1", game.state_hash)
+
+    [%{id: target_stack_item_id}] = game.stack
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:#{target_stack_item_id}",
+               game.state_hash
+             )
+
+    game =
+      game
+      |> Map.update!(:stack, &Enum.reject(&1, fn item -> item.id == target_stack_item_id end))
+      |> refresh_state_hash()
+      |> pass_priority_round!()
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and
+                 &1.metadata.effect == :counter_spell and
+                 &1.metadata.reason == :target_missing)
+           )
+
+    refute Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :counter_spell)
+           )
+
+    assert [%{card_id: "counterspell"}] = game.players["p1"].zones.graveyard
+  end
+
+  test "counterspell cannot bypass commander replacement for a commander spell" do
+    assert {:ok, game} =
+             Rules.new_game(
+               snapshot_bundle(),
+               :commander,
+               commander_cast_seats(),
+               "seed-counter-commander"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 2})
+      |> put_test_hand("p1", [
+        %{
+          card_id: "counterspell",
+          name: "Counterspell",
+          metadata: target_card_metadata(:counterspell)
+        }
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast_commander:p1:command:0",
+               game.state_hash
+             )
+
+    [%{id: commander_stack_item_id, source_object_id: "p1:command:0"}] = game.stack
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:#{commander_stack_item_id}",
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert [%{id: ^commander_stack_item_id, source_object_id: "p1:command:0"}] = game.stack
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["counterspell"]
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and
+                 &1.metadata.effect == :counter_spell and
+                 &1.metadata.reason == {:commander_replacement_required, "p1:commander:0"})
+           )
+  end
+
+  test "damage effects apply state-based actions before priority resumes" do
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               targeted_spell_seats(),
+               "seed-damage-sba"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:players), "p2", Access.key!(:life)], 3)
+      |> put_test_hand("p1", [
+        %{card_id: "bolt", name: "Lightning Bolt", metadata: target_card_metadata(:bolt)}
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:p2",
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert game.players["p2"].lost?
+    assert game.priority_player_id == "p1"
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :state_based_action_applied and
+                 &1.player_id == "p2" and
+                 &1.metadata.action == :player_lost)
+           )
+
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               targeted_spell_seats(),
+               "seed-self-damage-sba"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:players), "p1", Access.key!(:life)], 3)
+      |> put_test_hand("p1", [
+        %{card_id: "bolt", name: "Lightning Bolt", metadata: target_card_metadata(:bolt)}
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:p1",
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert game.players["p1"].lost?
+    assert game.players["p1"].zones.graveyard == []
+    assert game.priority_player_id == "p2"
+
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               targeted_spell_seats(),
+               "seed-creature-damage-sba"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{card_id: "bolt", name: "Lightning Bolt", metadata: target_card_metadata(:bolt)}
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:p2:battlefield:0",
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert [] = Enum.filter(game.players["p2"].zones.battlefield, &(&1.id == "p2:battlefield:0"))
+    assert [%{id: "p2:battlefield:0"}] = game.players["p2"].zones.graveyard
+  end
+
+  test "lethal commander combat damage is explicitly blocked until replacement actions exist" do
+    assert {:ok, game} =
+             Rules.new_game(
+               snapshot_bundle(),
+               :commander,
+               commander_replacement_blocked_seats(),
+               "seed-commander-replacement"
+             )
+
+    game = complete_setup(game)
+
+    assert {:ok, game} = Rules.begin_combat(game)
+
+    assert {:ok, game} =
+             Rules.declare_attackers(game, "p1", [
+               %{attacker_id: "p1:battlefield:0", defending_player_id: "p2"}
+             ])
+
+    assert {:ok, game} =
+             Rules.declare_blockers(game, "p2", [
+               %{blocker_id: "p2:battlefield:0", attacker_id: "p1:battlefield:0"}
+             ])
+
+    assert {:error, {:commander_replacement_required, "p1:commander:0"}} =
+             Rules.assign_combat_damage(game)
+  end
+
+  test "combat can be driven through legal actions for unblocked attackers" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, combat_seats(), "seed-legal-combat")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> pass_priority_round!()
+
+    assert game.turn == %{number: 1, phase: :combat, step: :beginning_of_combat}
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "pass_priority"
+           ]
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert game.combat.phase == :declare_attackers
+
+    assert [%Action{id: "declare_attackers", input_keys: [:attackers]}] =
+             Rules.legal_actions(game, "p1", "p1")
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "declare_attackers", game.state_hash, %{
+               attackers: [
+                 %{attacker_id: "p1:battlefield:0", defending_player_id: "p2"},
+                 %{attacker_id: "p1:battlefield:1", defending_player_id: "p2"}
+               ]
+             })
+
+    assert Rules.legal_actions(game, "p1", "p1") == []
+
+    assert [%Action{id: "declare_blockers", input_keys: [:blockers]}] =
+             Rules.legal_actions(game, "p2", "p2")
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p2", "p2", "declare_blockers", game.state_hash)
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "assign_combat_damage"
+           ]
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "assign_combat_damage",
+               game.state_hash
+             )
+
+    assert game.players["p2"].life == 17
+    assert game.players["p2"].lost?
+    assert get_in(game.commander_damage, ["p2", "p1:commander:0"]) == 21
+  end
+
+  test "combat legal actions support batch blocker assignments" do
+    assert {:ok, game} =
+             Rules.new_game(
+               snapshot_bundle(),
+               :commander,
+               paired_block_combat_seats(),
+               "seed-legal-block"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> pass_priority_round!()
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "declare_attackers", game.state_hash, %{
+               attackers: [
+                 %{attacker_id: "p1:battlefield:0", defending_player_id: "p2"},
+                 %{attacker_id: "p1:battlefield:1", defending_player_id: "p2"}
+               ]
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p2", "p2", "declare_blockers", game.state_hash, %{
+               blockers: [
+                 %{blocker_id: "p2:battlefield:0", attacker_id: "p1:battlefield:0"},
+                 %{blocker_id: "p2:battlefield:1", attacker_id: "p1:battlefield:1"}
+               ]
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "assign_combat_damage",
+               game.state_hash
+             )
+
+    assert [] = Enum.filter(game.players["p1"].zones.battlefield, &(&1.id == "p1:battlefield:0"))
+    assert [] = Enum.filter(game.players["p1"].zones.battlefield, &(&1.id == "p1:battlefield:1"))
+    assert [] = Enum.filter(game.players["p2"].zones.battlefield, &(&1.id == "p2:battlefield:0"))
+    assert [] = Enum.filter(game.players["p2"].zones.battlefield, &(&1.id == "p2:battlefield:1"))
+
+    assert [%{id: "p1:battlefield:0"}] =
+             Enum.filter(game.players["p1"].zones.graveyard, &(&1.id == "p1:battlefield:0"))
+
+    assert [%{id: "p1:battlefield:1"}] =
+             Enum.filter(game.players["p1"].zones.graveyard, &(&1.id == "p1:battlefield:1"))
+
+    assert [%{id: "p2:battlefield:0"}] =
+             Enum.filter(game.players["p2"].zones.graveyard, &(&1.id == "p2:battlefield:0"))
+
+    assert [%{id: "p2:battlefield:1"}] =
+             Enum.filter(game.players["p2"].zones.graveyard, &(&1.id == "p2:battlefield:1"))
   end
 
   test "combat applies unblocked commander damage and 21-damage loss" do
@@ -541,6 +1757,16 @@ defmodule Grimoire.Mtg.RulesTest do
     [bottom_object | _rest] = game.players["p1"].zones.hand
 
     assert {:error, :duplicate_bottom_cards} =
+             Rules.apply_legal_action(game, "p1", "p1", "bottom_hand", game.state_hash, %{
+               object_ids: [bottom_object.id, bottom_object.id]
+             })
+
+    assert {:error, :object_not_in_hand} =
+             Rules.apply_legal_action(game, "p1", "p1", "bottom_hand", game.state_hash, %{
+               object_ids: ["missing-object"]
+             })
+
+    assert {:error, :duplicate_bottom_cards} =
              Rules.apply_action(game, %Action{
                id: "bottom_hand",
                player_id: "p1",
@@ -549,11 +1775,8 @@ defmodule Grimoire.Mtg.RulesTest do
              })
 
     assert {:ok, game} =
-             Rules.apply_action(game, %Action{
-               id: "bottom_hand",
-               player_id: "p1",
-               type: :bottom_hand,
-               args: %{object_ids: [bottom_object.id]}
+             Rules.apply_legal_action(game, "p1", "p1", "bottom_hand", game.state_hash, %{
+               object_ids: [bottom_object.id]
              })
 
     assert length(game.players["p1"].zones.hand) == 6
@@ -682,6 +1905,99 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp basic_land_snapshot_bundle do
+    island = %CatalogCardSnapshot{
+      oracle_card_id: "basic-island",
+      name: "Island",
+      type_line: "Basic Land - Island",
+      supertypes: ["Basic"],
+      card_types: ["Land"],
+      subtypes: ["Island"],
+      color_identity: [],
+      produced_mana_colors: ["U"],
+      basic_land?: true,
+      land?: true,
+      support_status: :supported,
+      unsupported_reasons: []
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities: CapabilityBundle.build([island], version: "capabilities-v1")
+    }
+  end
+
+  defp target_snapshot_bundle do
+    snapshots = [
+      target_snapshot("bolt", "Lightning Bolt", ["Instant"]),
+      target_snapshot("murder", "Murder", ["Sorcery"]),
+      target_snapshot("counterspell", "Counterspell", ["Instant"]),
+      target_snapshot("divination", "Divination", ["Sorcery"]),
+      target_snapshot("bears", "Grizzly Bears", ["Creature"], power: "2", toughness: "2")
+    ]
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build(snapshots,
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
+  defp target_snapshot(id, name, card_types, attrs \\ []) do
+    struct!(
+      CatalogCardSnapshot,
+      Keyword.merge(
+        [
+          oracle_card_id: id,
+          name: name,
+          card_types: card_types,
+          support_status: :unsupported,
+          unsupported_reasons: [:capability_not_authored]
+        ],
+        attrs
+      )
+    )
+  end
+
+  defp target_card_metadata(:bolt) do
+    %{
+      castable?: true,
+      card_types: ["Instant"],
+      effects: [%{type: :damage, amount: 3, target: :any_target}]
+    }
+  end
+
+  defp target_card_metadata(:murder) do
+    %{
+      castable?: true,
+      card_types: ["Sorcery"],
+      effects: [%{type: :destroy, target: :creature}]
+    }
+  end
+
+  defp target_card_metadata(:counterspell) do
+    %{
+      castable?: true,
+      card_types: ["Instant"],
+      effects: [%{type: :counter_spell, target: :spell}]
+    }
+  end
+
+  defp target_card_metadata(:divination) do
+    %{
+      castable?: true,
+      card_types: ["Sorcery"],
+      effects: [%{type: :draw_cards, amount: 2, recipient: :controller}]
+    }
+  end
+
   defp seats do
     [
       %{
@@ -759,11 +2075,101 @@ defmodule Grimoire.Mtg.RulesTest do
     ]
   end
 
-  defp combat_seats do
+  defp basic_land_seats do
+    [
+      %{player_id: "p1", library: [], battlefield: ["basic-island"], commanders: []},
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp commander_cast_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("blank", 8),
+        commanders: [
+          %{
+            card_id: "test-commander",
+            name: "Test Commander",
+            commander_designation_id: "p1:commander:0",
+            metadata: %{castable?: true, mana_cost: "{2}", card_types: ["Creature"]}
+          }
+        ]
+      },
+      %{
+        player_id: "p2",
+        library: [],
+        commanders: [
+          %{
+            card_id: "other-commander",
+            name: "Other Commander",
+            commander_designation_id: "p2:commander:0",
+            metadata: %{castable?: true, mana_cost: "{2}", card_types: ["Creature"]}
+          }
+        ]
+      },
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp targeted_spell_seats do
+    [
+      %{player_id: "p1", library: List.duplicate("blank", 8), commanders: []},
+      %{player_id: "p2", library: [], battlefield: ["bears"], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp counterspell_seats do
+    [
+      %{player_id: "p1", library: List.duplicate("blank", 8), commanders: []},
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp commander_replacement_blocked_seats do
     [
       %{
         player_id: "p1",
         library: [],
+        commanders: [%{card_id: "test-commander", commander_designation_id: "p1:commander:0"}],
+        battlefield: [
+          %{
+            card_id: "test-commander",
+            name: "Test Commander",
+            commander_designation_id: "p1:commander:0",
+            metadata: %{creature?: true, power: 2, toughness: 2, card_types: ["Creature"]}
+          }
+        ]
+      },
+      %{
+        player_id: "p2",
+        library: [],
+        commanders: [],
+        battlefield: [
+          %{
+            card_id: "test-bear",
+            name: "Test Bear",
+            metadata: %{creature?: true, power: 2, toughness: 2, card_types: ["Creature"]}
+          }
+        ]
+      },
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp combat_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("blank", 8),
         commanders: [%{card_id: "commander", commander_designation_id: "p1:commander:0"}],
         battlefield: [
           %{
@@ -820,6 +2226,31 @@ defmodule Grimoire.Mtg.RulesTest do
     ]
   end
 
+  defp paired_block_combat_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("blank", 8),
+        commanders: [],
+        battlefield: [
+          %{card_id: "attacker-a", metadata: %{creature?: true, power: 2, toughness: 2}},
+          %{card_id: "attacker-b", metadata: %{creature?: true, power: 2, toughness: 2}}
+        ]
+      },
+      %{
+        player_id: "p2",
+        library: [],
+        commanders: [],
+        battlefield: [
+          %{card_id: "blocker-a", metadata: %{creature?: true, power: 2, toughness: 2}},
+          %{card_id: "blocker-b", metadata: %{creature?: true, power: 2, toughness: 2}}
+        ]
+      },
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
   defp simultaneous_damage_seats do
     [
       %{
@@ -852,12 +2283,97 @@ defmodule Grimoire.Mtg.RulesTest do
 
   defp complete_setup(game), do: %{game | setup: %{game.setup | phase: :complete}}
 
+  defp advance_upkeep_to_draw!(game), do: pass_priority_round!(game)
+
+  defp advance_to_precombat_main!(game) do
+    assert {:ok, game} =
+             game
+             |> advance_upkeep_to_draw!()
+             |> Rules.apply_action(%Action{id: "draw", player_id: "p1", type: :draw})
+
+    pass_priority_round!(game)
+  end
+
+  defp pass_priority_round!(game) do
+    game
+    |> pass_priority_actions()
+    |> then(&apply_actions!(game, &1))
+  end
+
+  defp pass_priority_round_via_legal!(game) do
+    Enum.reduce(Game.apnap_order(game), game, fn player_id, game ->
+      assert {:ok, game} =
+               Rules.apply_legal_action(
+                 game,
+                 player_id,
+                 player_id,
+                 "pass_priority",
+                 game.state_hash
+               )
+
+      game
+    end)
+  end
+
+  defp pass_priority_actions(game) do
+    game
+    |> Game.apnap_order()
+    |> Enum.map(&%Action{id: "pass_priority", player_id: &1, type: :pass_priority})
+  end
+
+  defp put_test_hand(game, player_id, cards) do
+    game
+    |> put_in(
+      [Access.key!(:players), player_id, Access.key!(:zones), Access.key!(:hand)],
+      test_objects(player_id, :hand, cards)
+    )
+    |> refresh_state_hash()
+  end
+
+  defp put_test_battlefield(game, player_id, cards) do
+    game
+    |> put_in(
+      [Access.key!(:players), player_id, Access.key!(:zones), Access.key!(:battlefield)],
+      test_objects(player_id, :battlefield, cards)
+    )
+    |> refresh_state_hash()
+  end
+
+  defp put_test_command(game, player_id, cards) do
+    game
+    |> put_in(
+      [Access.key!(:players), player_id, Access.key!(:zones), Access.key!(:command)],
+      test_objects(player_id, :command, cards)
+    )
+    |> refresh_state_hash()
+  end
+
+  defp test_objects(player_id, zone, cards) do
+    cards
+    |> Enum.with_index()
+    |> Enum.map(fn {card, index} ->
+      %Object{
+        id: "#{player_id}:#{zone}:#{index}",
+        card_id: Map.fetch!(card, :card_id),
+        owner_id: player_id,
+        controller_id: player_id,
+        name: Map.get(card, :name),
+        zone: zone,
+        commander_designation_id: Map.get(card, :commander_designation_id),
+        tapped?: Map.get(card, :tapped?, false),
+        metadata: Map.get(card, :metadata, %{})
+      }
+    end)
+  end
+
   defp apply_actions!(game, actions) do
     Enum.reduce(actions, game, fn action, game ->
       assert {:ok, game} = Rules.apply_action(game, action)
       game
     end)
   end
+
+  defp refresh_state_hash(game), do: %{game | state_hash: Game.state_hash(game)}
 
   defp keep_hands!(game, player_ids) do
     player_ids

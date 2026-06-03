@@ -9,6 +9,7 @@ defmodule GrimoireWeb.DeckLiveTest do
 
   alias Grimoire.Catalog
   alias Grimoire.Decks
+  alias Grimoire.Mtg
   alias Grimoire.Repo
 
   @create_attrs %{
@@ -26,6 +27,12 @@ defmodule GrimoireWeb.DeckLiveTest do
     format: "unsupported",
     notes: String.duplicate("x", 1_001)
   }
+  @playtest_rules_fixture """
+  100. General
+  100.1. These synthetic rules exist only for LiveView playtester tests.
+  903. Commander
+  903.1. A synthetic Commander rule keeps format coverage traceable.
+  """
 
   setup :register_and_log_in_user
 
@@ -87,6 +94,74 @@ defmodule GrimoireWeb.DeckLiveTest do
       assert has_element?(show_live, "#deck-section-maybeboard")
     end
 
+    test "creates a new deck with a pasted import list", %{conn: conn, scope: scope} do
+      import = catalog_import_fixture(%{set_count: 1})
+      bolt = catalog_oracle_card_fixture(%{catalog_import: import, name: "Lightning Bolt"})
+      island = catalog_oracle_card_fixture(%{catalog_import: import, name: "Island"})
+
+      {:ok, index_live, _html} = live(conn, ~p"/decks")
+
+      assert {:ok, form_live, form_html} =
+               index_live
+               |> element("a", "New deck")
+               |> render_click()
+               |> follow_redirect(conn, ~p"/decks/new")
+
+      assert form_html =~ "Import deck list"
+      assert has_element?(form_live, "#deck-create-import-panel")
+
+      submit_result =
+        form_live
+        |> form("#deck-form",
+          deck: %{name: "Imported Tempo", format: "modern", notes: "Created with import."},
+          deck_import: %{text: "4 Lightning Bolt\n2 Island\n"}
+        )
+        |> render_submit()
+
+      assert {:error, {:live_redirect, %{to: path}}} = submit_result
+      assert path =~ "/decks/"
+
+      assert {:ok, _show_live, show_html} = follow_redirect(submit_result, conn, path)
+
+      assert show_html =~ "Deck created and import saved."
+      assert show_html =~ "Imported Tempo"
+      assert show_html =~ "2 cards • 6 copies"
+      assert show_html =~ "Lightning Bolt"
+      assert show_html =~ "Island"
+
+      [created_deck] = Decks.list_decks(scope)
+      assert created_deck.name == "Imported Tempo"
+      assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(scope, created_deck.id)
+
+      assert Map.new(loaded_deck.entries, &{&1.oracle_card_id, &1.quantity}) == %{
+               bolt.id => 4,
+               island.id => 2
+             }
+    end
+
+    test "blocks deck creation when the pasted create-time import has issues", %{
+      conn: conn,
+      scope: scope
+    } do
+      import = catalog_import_fixture(%{set_count: 1})
+      catalog_oracle_card_fixture(%{catalog_import: import, name: "Lightning Bolt"})
+
+      {:ok, form_live, _html} = live(conn, ~p"/decks/new")
+
+      html =
+        form_live
+        |> form("#deck-form",
+          deck: %{name: "Bad Import", format: "modern", notes: "Should not be created."},
+          deck_import: %{text: "1 Missing Catalog Card\n"}
+        )
+        |> render_submit()
+
+      assert html =~ "Resolve import issues before creating the deck."
+      assert html =~ "Import needs attention"
+      assert html =~ "Missing Catalog Card"
+      assert Decks.list_decks(scope) == []
+    end
+
     test "deletes a deck from the listing", %{conn: conn, scope: scope} do
       deck = deck_fixture(scope)
 
@@ -112,27 +187,14 @@ defmodule GrimoireWeb.DeckLiveTest do
       assert html =~ deck.name
       assert html =~ "No cards added yet"
       assert html =~ "Add cards to unlock deck analytics"
-      assert html =~ "Playtest deck lab"
-      assert html =~ "Mainboard only"
-      assert html =~ "No mulligans"
-      assert html =~ "Mana-value proxy only"
-      assert html =~ "Rules engine boundary"
-      assert html =~ "Commander scenario blocked"
-      assert html =~ "Catalog readiness"
-      assert html =~ "No mainboard copies are available to playtest"
-      assert html =~ scope.user.email
+      assert html =~ "Commander table setup"
+      assert html =~ "0 / 3 opponents selected"
+      assert html =~ "No opponent decks available"
       assert html =~ "0 cards • 0 copies"
       assert has_element?(show_live, "#deck-analytics")
       assert has_element?(show_live, "#deck-analytics-empty")
-      assert has_element?(show_live, "#deck-lab")
-      assert has_element?(show_live, "#deck-lab-assumptions")
-      assert has_element?(show_live, "#rules-engine-readiness")
-      assert has_element?(show_live, "#rules-engine-readiness-commander_missing-1")
-      assert has_element?(show_live, "#rules-engine-readiness-catalog_readiness_unverified-1")
-      assert has_element?(show_live, "#deck-lab-overview")
-      assert has_element?(show_live, "#deck-lab-warning-commander_rules_not_modeled")
-      assert has_element?(show_live, "#deck-lab-warning-empty_library")
-      assert has_element?(show_live, "#deck-lab-empty")
+      assert has_element?(show_live, "#deck-playtester")
+      assert has_element?(show_live, "#playtest-no-opponents")
       assert has_element?(show_live, "#deck-entry-editor")
       assert has_element?(show_live, "#deck-section-mainboard")
       assert has_element?(show_live, "#deck-section-sideboard")
@@ -249,6 +311,219 @@ defmodule GrimoireWeb.DeckLiveTest do
       refute has_element?(show_live, "#deck-entry-#{sideboard_entry.id}")
     end
 
+    test "renders a card-first deck canvas with view modes and context-menu quantity actions", %{
+      conn: conn,
+      scope: scope
+    } do
+      oracle_card =
+        catalog_oracle_card_fixture(%{
+          name: "Sol Ring",
+          payload: %{
+            "name" => "Sol Ring",
+            "type_line" => "Artifact",
+            "oracle_text" => "{T}: Add {C}{C}.",
+            "cmc" => 1,
+            "color_identity" => []
+          }
+        })
+
+      deck = deck_fixture(scope, format: "commander")
+
+      entry =
+        deck_entry_fixture(scope,
+          deck: deck,
+          oracle_card: oracle_card,
+          section: "mainboard",
+          quantity: 1
+        )
+
+      {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
+
+      assert html =~ "Deck canvas"
+      assert has_element?(show_live, "#deck-stack-board")
+      assert has_element?(show_live, "#deck-commander-slot")
+      assert has_element?(show_live, "#deck-stack-group-role-ramp")
+      assert has_element?(show_live, "#deck-card-#{entry.id}")
+
+      type_group_html =
+        show_live
+        |> element("#deck-canvas-group-form")
+        |> render_change(%{"group_mode" => "type"})
+
+      assert type_group_html =~ "Card type"
+      assert has_element?(show_live, "#deck-stack-group-type-artifact")
+
+      grid_html =
+        show_live
+        |> element("#deck-canvas button", "Grid")
+        |> render_click()
+
+      assert grid_html =~ "Sol Ring"
+      assert has_element?(show_live, "#deck-canvas-grid")
+
+      menu_html =
+        show_live
+        |> element("#deck-canvas")
+        |> render_hook("open_card_context_menu", %{"entry_id" => entry.id, "x" => 120, "y" => 160})
+
+      assert menu_html =~ "Add one copy"
+      assert has_element?(show_live, "#deck-card-context-menu")
+
+      increment_html =
+        show_live
+        |> element("#deck-card-context-menu button", "Add one copy")
+        |> render_click()
+
+      assert increment_html =~ "Added one copy."
+
+      assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(scope, deck.id)
+      assert [%{quantity: 2}] = loaded_deck.entries
+    end
+
+    test "suppresses derived Commander color errors until a commander is selected", %{
+      conn: conn,
+      scope: scope
+    } do
+      red_card =
+        catalog_oracle_card_fixture(%{
+          name: "Lightning Bolt",
+          payload: %{
+            "name" => "Lightning Bolt",
+            "type_line" => "Instant",
+            "cmc" => 1,
+            "color_identity" => ["R"],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      deck = deck_fixture(scope, format: "commander")
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: red_card,
+        section: "mainboard",
+        quantity: 1
+      )
+
+      {:ok, _show_live, html} = live(conn, ~p"/decks/#{deck.id}")
+
+      assert html =~ "Commander table setup"
+      refute html =~ "Commander missing"
+      refute html =~ "Lightning Bolt is outside the commanders"
+      refute html =~ "derived issue"
+    end
+
+    test "imports pasted deck lists as pending changes and saves them from the deck page", %{
+      conn: conn,
+      scope: scope
+    } do
+      deck = deck_fixture(scope, format: "modern")
+      import = catalog_import_fixture(%{set_count: 1})
+      bolt = catalog_oracle_card_fixture(%{catalog_import: import, name: "Lightning Bolt"})
+      island = catalog_oracle_card_fixture(%{catalog_import: import, name: "Island"})
+
+      {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
+      assert html =~ "Import and bulk edit"
+
+      import_html =
+        show_live
+        |> form("#deck-import-paste-form",
+          deck_import: %{
+            text: "4 Lightning Bolt\n2 Island\n",
+            mode: "merge_add"
+          }
+        )
+        |> render_submit()
+
+      assert import_html =~ "Pending import ready"
+      assert import_html =~ "Nothing has been saved yet"
+      assert import_html =~ "2 entries to add"
+      assert import_html =~ "Matched Lightning Bolt"
+
+      assert {:ok, unchanged_deck} = Decks.fetch_deck_with_entries(scope, deck.id)
+      assert unchanged_deck.entries == []
+
+      save_html =
+        show_live
+        |> element("#deck-import-preview button", "Save changes")
+        |> render_click()
+
+      assert save_html =~ "Deck import saved."
+      assert save_html =~ "2 cards • 6 copies"
+      assert save_html =~ "Lightning Bolt"
+      assert save_html =~ "Island"
+
+      assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(scope, deck.id)
+
+      assert Map.new(loaded_deck.entries, &{&1.oracle_card_id, &1.quantity}) == %{
+               bolt.id => 4,
+               island.id => 2
+             }
+    end
+
+    test "imports uploaded deck lists as pending changes and saves them from the deck page", %{
+      conn: conn,
+      scope: scope
+    } do
+      deck = deck_fixture(scope, format: "modern")
+      import = catalog_import_fixture(%{set_count: 1})
+      opt = catalog_oracle_card_fixture(%{catalog_import: import, name: "Opt"})
+
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{deck.id}")
+
+      upload =
+        file_input(show_live, "#deck-import-upload-form", :deck_import_file, [
+          %{name: "deck.txt", content: "3 Opt\n", type: "text/plain"}
+        ])
+
+      render_upload(upload, "deck.txt")
+
+      import_html =
+        show_live
+        |> form("#deck-import-upload-form", deck_import_upload: %{mode: "replace_all"})
+        |> render_submit()
+
+      assert import_html =~ "Pending import ready"
+      assert import_html =~ "Nothing has been saved yet"
+      assert import_html =~ "1 entry to add"
+
+      assert {:ok, unchanged_deck} = Decks.fetch_deck_with_entries(scope, deck.id)
+      assert unchanged_deck.entries == []
+
+      save_html =
+        show_live
+        |> element("#deck-import-preview button", "Save changes")
+        |> render_click()
+
+      assert save_html =~ "Deck import saved."
+
+      assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(scope, deck.id)
+      assert [%{oracle_card_id: oracle_card_id, quantity: 3}] = loaded_deck.entries
+      assert oracle_card_id == opt.id
+    end
+
+    test "surfaces unsupported and invalid deck import uploads", %{
+      conn: conn,
+      scope: scope
+    } do
+      deck = deck_fixture(scope, format: "modern")
+      import = catalog_import_fixture(%{set_count: 1})
+      catalog_oracle_card_fixture(%{catalog_import: import, name: "Opt"})
+
+      assert_upload_rejected(conn, deck, "deck.csv", "Quantity,Name\n1,Opt\n", "Upload a .txt")
+      assert_upload_rejected(conn, deck, "deck.dek", "<Deck></Deck>", "Upload a .txt")
+      assert_upload_rejected(conn, deck, "deck", "1 Opt\n", "Upload a .txt")
+      assert_upload_rejected(conn, deck, "deck.txt", <<255, 254, 253>>, "must be UTF-8")
+
+      assert_upload_rejected(
+        conn,
+        deck,
+        "deck.txt",
+        String.duplicate("1 Opt\n", 30_000),
+        "128 KB"
+      )
+    end
+
     test "keeps duplicate adds deterministic and surfaces invalid deck-entry input", %{
       conn: conn,
       scope: scope
@@ -327,9 +602,10 @@ defmodule GrimoireWeb.DeckLiveTest do
       deck = deck_fixture(scope)
       {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
 
-      assert html =~ "Command zone choices"
+      refute has_element?(show_live, "#deck-commanders")
+      assert has_element?(show_live, "#deck-commander-slot")
       assert html =~ "No commander selected"
-      assert has_element?(show_live, "#commander-validation-errors")
+      refute has_element?(show_live, "#commander-validation-errors")
 
       assert {:ok, %{entries: [lightning_bolt | _]}} =
                Catalog.search_mtg_oracle_cards(%{"q" => "lightning bolt"})
@@ -345,8 +621,8 @@ defmodule GrimoireWeb.DeckLiveTest do
 
       assert commander_html =~ "Commander saved."
       assert commander_html =~ "Lightning Bolt"
-      assert commander_html =~ "is not currently recognized as commander-eligible"
-      assert has_element?(show_live, "[id^='deck-commander-']")
+      refute commander_html =~ "is not currently recognized as commander-eligible"
+      assert has_element?(show_live, "[id^='deck-commander-card-']")
 
       assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(scope, deck.id)
       assert [commander] = loaded_deck.commanders
@@ -355,384 +631,425 @@ defmodule GrimoireWeb.DeckLiveTest do
 
       remove_html =
         show_live
-        |> element("#deck-commander-#{commander.id} button", "Remove")
+        |> element("#deck-commander-card-#{commander.id} button", "Remove commander")
         |> render_click()
 
       assert remove_html =~ "Commander removed."
       assert remove_html =~ "No commander selected"
     end
 
-    test "renders playtest deck lab heuristics alongside the existing analytics surface", %{
+    test "renders playtester opponent selection and grouped readiness blockers", %{
+      conn: conn,
+      scope: scope
+    } do
+      human_deck = deck_fixture(scope, name: "Human Empty", format: "commander")
+      opponent_a = deck_fixture(scope, name: "Opponent Empty A", format: "commander")
+      opponent_b = deck_fixture(scope, name: "Opponent Empty B", format: "commander")
+      opponent_c = deck_fixture(scope, name: "Opponent Empty C", format: "commander")
+
+      {:ok, show_live, html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      assert html =~ "Commander table setup"
+      assert html =~ "0 / 3 opponents selected"
+      assert has_element?(show_live, "#playtest-opponent-#{opponent_a.id}")
+      assert has_element?(show_live, "#playtest-opponent-#{opponent_b.id}")
+      assert has_element?(show_live, "#playtest-opponent-#{opponent_c.id}")
+
+      for opponent <- [opponent_a, opponent_b, opponent_c] do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
+
+      selected_html = render(show_live)
+
+      assert selected_html =~ "3 / 3 opponents selected"
+      assert selected_html =~ "Selected table is blocked"
+      assert selected_html =~ "Ruleset missing"
+      assert selected_html =~ "Banlist missing"
+      assert selected_html =~ "Catalog insufficient"
+      assert selected_html =~ "Commander missing"
+      assert selected_html =~ "Deck size"
+      assert has_element?(show_live, "#playtest-readiness-blocker-table-ruleset-missing")
+
+      assert has_element?(
+               show_live,
+               "#playtest-readiness-blocker-deck-#{human_deck.id}-commander-missing"
+             )
+
+      assert has_element?(show_live, "#deck-playtester button[disabled]", "Start playtest")
+    end
+
+    test "renders non-Commander decks as outside the current playtester target", %{
       conn: conn,
       scope: scope
     } do
       deck = deck_fixture(scope, format: "modern")
 
-      land_oracle =
-        catalog_oracle_card_fixture(%{
-          name: "Plains",
-          payload: %{
-            "name" => "Plains",
-            "type_line" => "Basic Land — Plains",
-            "cmc" => 0,
-            "color_identity" => []
-          }
-        })
-
-      one_drop_oracle =
-        catalog_oracle_card_fixture(%{
-          name: "Consider",
-          payload: %{
-            "name" => "Consider",
-            "type_line" => "Instant",
-            "cmc" => 1,
-            "color_identity" => ["U"]
-          }
-        })
-
-      two_drop_oracle =
-        catalog_oracle_card_fixture(%{
-          name: "Mana Leak",
-          payload: %{
-            "name" => "Mana Leak",
-            "type_line" => "Instant",
-            "cmc" => 2,
-            "color_identity" => ["U"]
-          }
-        })
-
-      finisher_oracle =
-        catalog_oracle_card_fixture(%{
-          name: "Dream Trawler",
-          payload: %{
-            "name" => "Dream Trawler",
-            "type_line" => "Creature — Sphinx",
-            "cmc" => 6,
-            "color_identity" => ["W", "U"]
-          }
-        })
-
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: land_oracle,
-        section: "mainboard",
-        quantity: 24
-      )
-
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: one_drop_oracle,
-        section: "mainboard",
-        quantity: 12
-      )
-
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: two_drop_oracle,
-        section: "mainboard",
-        quantity: 8
-      )
-
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: finisher_oracle,
-        section: "mainboard",
-        quantity: 16
-      )
-
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: two_drop_oracle,
-        section: "sideboard",
-        quantity: 3
-      )
-
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: finisher_oracle,
-        section: "maybeboard",
-        quantity: 2
-      )
-
       {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
 
-      assert has_element?(show_live, "#deck-analytics-overview")
-      assert has_element?(show_live, "#deck-lab")
-      assert has_element?(show_live, "#rules-engine-readiness")
-      assert has_element?(show_live, "#deck-lab-overview")
-      assert has_element?(show_live, "#deck-lab-opening-hand")
-      assert has_element?(show_live, "#deck-lab-land-drops")
-      assert has_element?(show_live, "#deck-lab-mana-value-access")
-      assert has_element?(show_live, "#deck-lab-warning-excluded_sections")
-
-      assert html =~ "Playtest deck lab"
-      assert html =~ "Rules engine target not selected"
-      assert html =~ "60 / 60"
-      assert html =~ "24 lands • 36 nonlands"
-      assert html =~ "Mainboard matches the expected 60-card library for this format."
-
-      assert html =~
-               "Excluded 5 copies from Sideboard, Maybeboard because deck playtesting stays mainboard only."
-
-      assert html =~ "3 lands"
-      assert html =~ "30.9%"
-      assert html =~ "Turn 4"
-      assert html =~ "63.2%"
-      assert html =~ "Mana value 1"
-      assert html =~ "Opening hand 80.9%"
-      assert html =~ "Mana value 6+"
-      assert html =~ "By turn four 96.7%"
+      assert has_element?(show_live, "#deck-playtester")
+      assert has_element?(show_live, "#deck-playtester-format-blocked")
+      assert html =~ "Commander decks only"
+      refute has_element?(show_live, "#playtest-opponent-candidates")
     end
 
-    test "renders deck-lab warnings when catalog inputs are incomplete", %{
+    test "starts a playtest when the selected table is ready", %{
       conn: conn,
       scope: scope
     } do
-      deck = deck_fixture(scope, format: "modern")
+      catalog_import = playtest_runtime_inputs_fixture()
 
-      land_oracle =
-        catalog_oracle_card_fixture(%{
-          name: "Swamp",
-          payload: %{
-            "name" => "Swamp",
-            "type_line" => "Basic Land — Swamp",
-            "cmc" => 0,
-            "color_identity" => []
-          }
-        })
+      %{human_deck: human_deck, opponents: opponents} =
+        ready_playtest_table_fixture(scope, catalog_import)
 
-      missing_type_line_oracle =
-        catalog_oracle_card_fixture(%{
-          name: "Lost Notes",
-          payload: %{
-            "name" => "Lost Notes",
-            "cmc" => 3,
-            "color_identity" => ["B"]
-          }
-        })
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
 
-      missing_mana_value_oracle =
-        catalog_oracle_card_fixture(%{
-          name: "Shadow Bargain",
-          payload: %{
-            "name" => "Shadow Bargain",
-            "type_line" => "Sorcery",
-            "cmc" => nil,
-            "color_identity" => ["B"]
-          }
-        })
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
 
-      known_spell_oracle =
-        catalog_oracle_card_fixture(%{
-          name: "Infernal Grasp",
-          payload: %{
-            "name" => "Infernal Grasp",
-            "type_line" => "Instant",
-            "cmc" => 2,
-            "color_identity" => ["B"]
-          }
-        })
+      ready_html = render(show_live)
 
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: land_oracle,
-        section: "mainboard",
-        quantity: 4
-      )
+      assert ready_html =~ "All selected decks are ready"
+      assert ready_html =~ "Unsupported cards:"
+      assert ready_html =~ "0"
+      refute has_element?(show_live, "#deck-playtester button[disabled]", "Start playtest")
 
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: missing_type_line_oracle,
-        section: "mainboard",
-        quantity: 2
-      )
+      start_html =
+        show_live
+        |> element("#deck-playtester button", "Start playtest")
+        |> render_click()
 
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: missing_mana_value_oracle,
-        section: "mainboard",
-        quantity: 3
-      )
+      assert start_html =~ "Playtest session started."
+      assert has_element?(show_live, "#playtest-session-started")
+      assert has_element?(show_live, "#playtest-session-board")
+      assert has_element?(show_live, "#playtest-human-zones")
+      assert has_element?(show_live, "#playtest-human-command")
+      assert has_element?(show_live, "#playtest-human-hand")
+      assert has_element?(show_live, "#playtest-human-battlefield")
+      assert has_element?(show_live, "#playtest-opponent-zones")
+      assert has_element?(show_live, "#playtest-legal-actions")
+      assert has_element?(show_live, "#playtest-stack")
+      assert start_html =~ "Grizzly Bears"
+      assert start_html =~ "Hand"
+      assert start_html =~ "Hand 7 hidden"
+      assert start_html =~ "Keep hand"
+      assert start_html =~ "Take mulligan"
 
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: known_spell_oracle,
-        section: "mainboard",
-        quantity: 5
-      )
+      action_html =
+        show_live
+        |> element("#playtest-action-keep-hand")
+        |> render_click()
 
-      {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
-
-      assert has_element?(show_live, "#deck-lab-warning-undersized_library")
-      assert has_element?(show_live, "#deck-lab-warning-type_line_unavailable")
-      assert has_element?(show_live, "#deck-lab-warning-mana_value_unavailable")
-      assert has_element?(show_live, "#deck-lab-opening-hand-empty")
-      assert has_element?(show_live, "#deck-lab-land-drops-empty")
-      assert has_element?(show_live, "#deck-lab-mana-value-access")
-
-      assert html =~ "14 / 60"
-
-      assert html =~
-               "Mainboard has 14 copies, leaving a 46-card gap against the expected 60-card library."
-
-      assert html =~ "2 copies have no usable type line in the current catalog payload"
-      assert html =~ "3 copies have no mana value in the current catalog payload"
-      assert html =~ "Land mix is unavailable until every mainboard copy has a usable type line."
-
-      assert html =~
-               "Early land-drop odds stay unavailable until every mainboard copy has a usable type line."
-
-      assert html =~ "Mana value 2"
-      assert html =~ "Opening hand 99.0%"
-      assert html =~ "By turn four 100.0%"
+      assert action_html =~ "Playtest action applied."
+      assert has_element?(show_live, "#playtest-action-log")
+      assert render(show_live) =~ "p1 Keep hand - Applied"
     end
 
-    test "renders a sideboard-only commander deck as explicit playtest empty state", %{
+    test "rejects forged playtest actions that need browser input", %{
       conn: conn,
       scope: scope
     } do
-      deck = deck_fixture(scope)
+      catalog_import = playtest_runtime_inputs_fixture()
 
-      sideboard_oracle =
-        catalog_oracle_card_fixture(%{
-          name: "Generous Gift",
-          payload: %{
-            "name" => "Generous Gift",
-            "type_line" => "Instant",
-            "cmc" => 3,
-            "color_identity" => ["W"]
-          }
-        })
+      %{human_deck: human_deck, opponents: opponents} =
+        ready_playtest_table_fixture(scope, catalog_import)
 
-      maybeboard_oracle =
-        catalog_oracle_card_fixture(%{
-          name: "Arcane Signet",
-          payload: %{
-            "name" => "Arcane Signet",
-            "type_line" => "Artifact",
-            "cmc" => 2,
-            "color_identity" => []
-          }
-        })
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
 
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: sideboard_oracle,
-        section: "sideboard",
-        quantity: 10
-      )
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
 
-      deck_entry_fixture(scope,
-        deck: deck,
-        oracle_card: maybeboard_oracle,
-        section: "maybeboard",
-        quantity: 2
-      )
+      show_live
+      |> element("#deck-playtester button", "Start playtest")
+      |> render_click()
 
-      {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
+      show_live
+      |> element("#playtest-action-mulligan")
+      |> render_click()
 
-      assert has_element?(show_live, "#deck-analytics-overview")
-      assert has_element?(show_live, "#deck-lab")
-      assert has_element?(show_live, "#rules-engine-readiness")
-      assert has_element?(show_live, "#deck-lab-warning-excluded_sections")
-      assert has_element?(show_live, "#deck-lab-warning-commander_rules_not_modeled")
-      assert has_element?(show_live, "#rules-engine-readiness-catalog_readiness_unverified-1")
-      assert has_element?(show_live, "#deck-lab-warning-undersized_library")
-      assert has_element?(show_live, "#deck-lab-warning-empty_library")
-      assert has_element?(show_live, "#deck-lab-empty")
+      assert has_element?(show_live, "#playtest-action-mulligan")
 
-      assert html =~ "0 / 100"
+      show_live
+      |> element("#playtest-action-mulligan")
+      |> render_click()
 
-      assert html =~
-               "Excluded 12 copies from Sideboard, Maybeboard because deck playtesting stays mainboard only."
+      assert has_element?(show_live, "#playtest-action-bottom-hand[disabled]")
 
-      assert html =~
-               "Commander rules-engine runs require construction validation, catalog readiness, banlist provenance, and explicit card capabilities before this deck can be simulated."
+      blocked_html =
+        render_click(show_live, "apply_playtest_action", %{"action-id" => "bottom_hand"})
 
-      assert html =~
-               "Mainboard has 0 copies, leaving a 100-card gap against the expected 100-card library."
-
-      assert html =~ "No mainboard copies are available to playtest"
+      assert blocked_html =~ "That action needs an additional choice before it can be applied."
+      assert has_element?(show_live, "#playtest-action-bottom-hand[disabled]")
+      refute render(show_live) =~ "p1 Bottom hand - Applied"
     end
 
-    test "renders unsupported rules-engine card blockers with unique readiness ids", %{
+    test "clears active playtest sessions after deck mutations", %{
       conn: conn,
       scope: scope
     } do
-      deck = deck_fixture(scope)
+      catalog_import = playtest_runtime_inputs_fixture()
 
-      catalog_import =
-        catalog_import_fixture(set_count: 1, selection: Catalog.full_catalog_selection())
+      %{human_deck: human_deck, opponents: opponents} =
+        ready_playtest_table_fixture(scope, catalog_import)
 
-      commander =
-        catalog_oracle_card_fixture(%{
-          catalog_import: catalog_import,
-          name: "Talrand, Sky Summoner",
-          payload: %{
-            "name" => "Talrand, Sky Summoner",
-            "type_line" => "Legendary Creature — Merfolk Wizard",
-            "color_identity" => ["U"],
-            "legalities" => %{"commander" => "legal"},
-            "power" => "2",
-            "toughness" => "2"
-          }
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
+
+      show_live
+      |> element("#deck-playtester button", "Start playtest")
+      |> render_click()
+
+      assert has_element?(show_live, "#playtest-session-board")
+
+      assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(scope, human_deck.id)
+      [mainboard_entry] = loaded_deck.entries
+
+      mutation_html =
+        show_live
+        |> form("#deck-entry-#{mainboard_entry.id}-form",
+          entry_update: %{id: mainboard_entry.id, quantity: "98"}
+        )
+        |> render_submit()
+
+      assert mutation_html =~ "Deck entry updated."
+      refute has_element?(show_live, "#playtest-session-board")
+    end
+
+    test "clears active playtest sessions after commander mutations", %{
+      conn: conn,
+      scope: scope
+    } do
+      catalog_import = playtest_runtime_inputs_fixture()
+
+      %{human_deck: human_deck, opponents: opponents} =
+        ready_playtest_table_fixture(scope, catalog_import)
+
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
+
+      show_live
+      |> element("#deck-playtester button", "Start playtest")
+      |> render_click()
+
+      assert has_element?(show_live, "#playtest-session-board")
+
+      assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(scope, human_deck.id)
+      assert [commander] = loaded_deck.commanders
+
+      mutation_html =
+        show_live
+        |> element("#deck-commander-card-#{commander.id} button", "Remove commander")
+        |> render_click()
+
+      assert mutation_html =~ "Commander removed."
+      refute has_element?(show_live, "#playtest-session-board")
+    end
+
+    test "clears stale playtest sessions after selected opponent deck changes", %{
+      conn: conn,
+      scope: scope
+    } do
+      catalog_import = playtest_runtime_inputs_fixture()
+
+      %{human_deck: human_deck, opponents: opponents} =
+        ready_playtest_table_fixture(scope, catalog_import)
+
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
+
+      show_live
+      |> element("#deck-playtester button", "Start playtest")
+      |> render_click()
+
+      assert has_element?(show_live, "#playtest-session-board")
+      assert has_element?(show_live, "#playtest-action-keep-hand")
+
+      stale_opponent = hd(opponents)
+      assert {:ok, loaded_opponent} = Decks.fetch_deck_with_entries(scope, stale_opponent.id)
+      [opponent_entry | _] = loaded_opponent.entries
+
+      assert {:ok, _entry} =
+               Decks.update_entry_quantity(scope, loaded_opponent, opponent_entry.id, "2")
+
+      stale_html =
+        show_live
+        |> element("#playtest-action-keep-hand")
+        |> render_click()
+
+      assert stale_html =~ "This playtest is stale. Restart it before taking more actions."
+      refute has_element?(show_live, "#playtest-session-board")
+    end
+
+    test "does not persist playtest sessions across deck page remounts", %{
+      conn: conn,
+      scope: scope
+    } do
+      catalog_import = playtest_runtime_inputs_fixture()
+
+      %{human_deck: human_deck, opponents: opponents} =
+        ready_playtest_table_fixture(scope, catalog_import)
+
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
+
+      show_live
+      |> element("#deck-playtester button", "Start playtest")
+      |> render_click()
+
+      assert has_element?(show_live, "#playtest-session-board")
+
+      {:ok, remounted_live, remounted_html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      refute remounted_html =~ ~s(id="playtest-session-board")
+      refute has_element?(remounted_live, "#playtest-session-board")
+    end
+
+    test "keeps opponent hidden-zone card names out of the playtester HTML", %{
+      conn: conn,
+      scope: scope
+    } do
+      catalog_import = playtest_runtime_inputs_fixture()
+
+      %{human_deck: human_deck, opponents: opponents} =
+        hidden_opponent_table_fixture(scope, catalog_import)
+
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
+
+      start_html =
+        show_live
+        |> element("#deck-playtester button", "Start playtest")
+        |> render_click()
+
+      assert start_html =~ "Hand 7 hidden"
+      refute start_html =~ "Swamp"
+    end
+
+    test "renders engine-bound target choices and ignores forged browser target params", %{
+      conn: conn,
+      scope: scope
+    } do
+      catalog_import = playtest_runtime_inputs_fixture()
+
+      %{human_deck: human_deck, opponents: opponents} =
+        targeted_playtest_table_fixture(scope, catalog_import)
+
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
+
+      render_click(show_live, "start_playtest", %{"seed" => "target-seed-26"})
+      assert has_element?(show_live, "#playtest-human-hand #playtest-object-p1-library-0")
+
+      show_live
+      |> element("#playtest-action-keep-hand")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-draw")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-play-land-p1-library-11")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-activate-mana-p1-library-11-0")
+      |> render_click()
+
+      action_html = render(show_live)
+      assert has_element?(show_live, "#playtest-action-cast-p1-library-0-target-p2")
+      assert action_html =~ "Cast Lightning Bolt"
+      assert action_html =~ "Target player Seat 2 (p2)"
+
+      forged_html =
+        render_click(show_live, "apply_playtest_action", %{
+          "action-id" => "cast:p1:library:0:target:p2",
+          "targets" => [%{"id" => "p3", "type" => "player"}]
         })
 
-      island =
-        catalog_oracle_card_fixture(%{
-          catalog_import: catalog_import,
-          name: "Island",
-          payload: %{
-            "name" => "Island",
-            "type_line" => "Basic Land — Island",
-            "color_identity" => [],
-            "legalities" => %{"commander" => "legal"}
-          }
-        })
+      assert forged_html =~ "Playtest action applied."
+      assert forged_html =~ "Lightning Bolt"
+      assert forged_html =~ "Target player Seat 2 (p2)"
+      refute forged_html =~ "Target player Seat 3 (p3)"
+    end
 
-      brainstorm =
-        catalog_oracle_card_fixture(%{
-          catalog_import: catalog_import,
-          name: "Brainstorm",
-          payload: %{
-            "name" => "Brainstorm",
-            "type_line" => "Instant",
-            "cmc" => 1,
-            "color_identity" => ["U"],
-            "legalities" => %{"commander" => "legal"}
-          }
-        })
+    test "surfaces unsupported playtester cards as grouped selected-deck blockers", %{
+      conn: conn,
+      scope: scope
+    } do
+      catalog_import = playtest_runtime_inputs_fixture()
 
-      ponder =
-        catalog_oracle_card_fixture(%{
-          catalog_import: catalog_import,
-          name: "Ponder",
-          payload: %{
-            "name" => "Ponder",
-            "type_line" => "Sorcery",
-            "cmc" => 1,
-            "color_identity" => ["U"],
-            "legalities" => %{"commander" => "legal"}
-          }
-        })
+      %{human_deck: human_deck, opponents: opponents} =
+        ready_playtest_table_fixture(scope, catalog_import,
+          commander_name: "Unsupported Commander"
+        )
 
-      assert {:ok, _commander} = Decks.add_commander(scope, deck, %{oracle_card_id: commander.id})
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
 
-      deck_entry_fixture(scope, deck: deck, oracle_card: island, quantity: 97)
-      deck_entry_fixture(scope, deck: deck, oracle_card: brainstorm, quantity: 1)
-      deck_entry_fixture(scope, deck: deck, oracle_card: ponder, quantity: 1)
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
 
-      {:ok, show_live, html} = live(conn, ~p"/decks/#{deck.id}")
+      blocked_html = render(show_live)
 
-      assert has_element?(show_live, "#rules-engine-readiness")
-      assert has_element?(show_live, "#rules-engine-readiness-unsupported_card_capabilities-1")
-      assert has_element?(show_live, "#rules-engine-readiness-unsupported_card_capabilities-2")
-      assert has_element?(show_live, "#rules-engine-readiness-unsupported_card_capabilities-3")
-      assert html =~ "Commander scenario blocked"
-      assert html =~ "Passed"
-      assert html =~ "Ready"
-      assert html =~ "3 unsupported cards"
-      refute html =~ "Catalog insufficient"
+      assert blocked_html =~ "Selected table is blocked"
+      assert blocked_html =~ "Unsupported cards"
+      assert blocked_html =~ "Unsupported Commander"
+
+      assert has_element?(
+               show_live,
+               "#playtest-readiness-blocker-deck-#{human_deck.id}-unsupported-card-capabilities"
+             )
+
+      assert has_element?(show_live, "#deck-playtester button[disabled]", "Start playtest")
+      refute blocked_html =~ "Catalog insufficient"
     end
 
     test "renders ownership coverage, explicit price anchors, and legality analytics", %{
@@ -967,4 +1284,207 @@ defmodule GrimoireWeb.DeckLiveTest do
       assert %{"error" => "Deck not found."} = invalid_flash
     end
   end
+
+  defp playtest_runtime_inputs_fixture do
+    catalog_import =
+      catalog_import_fixture(set_count: 1, selection: Catalog.full_catalog_selection())
+
+    suffix = System.unique_integer([:positive])
+
+    assert {:ok, _ruleset} =
+             Mtg.ingest_ruleset_body(
+               %{
+                 rules_version: "liveview-playtest-rules-#{suffix}",
+                 effective_date: ~D[2026-04-17],
+                 source_kind: "file",
+                 source_uri: "fixture://liveview-playtest-rules"
+               },
+               @playtest_rules_fixture
+             )
+
+    assert {:ok, _banlist_snapshot} =
+             Mtg.ingest_banlist_snapshot(
+               [
+                 format: "commander",
+                 source_kind: "manual",
+                 source_uri: "fixture://liveview-playtest-banlist",
+                 source_version: "liveview-playtest-banlist-#{suffix}",
+                 effective_date: ~D[2026-06-02]
+               ],
+               []
+             )
+
+    catalog_import
+  end
+
+  defp ready_playtest_table_fixture(scope, catalog_import, opts \\ []) do
+    commander_name = Keyword.get(opts, :commander_name, "Grizzly Bears")
+
+    commander =
+      playtest_oracle_card_fixture(catalog_import, commander_name, "Legendary Creature - Bear",
+        mana_cost: "{1}{U}",
+        cmc: 2,
+        color_identity: ["U"],
+        power: "2",
+        toughness: "2"
+      )
+
+    island =
+      playtest_oracle_card_fixture(catalog_import, "Island", "Basic Land - Island",
+        cmc: 0,
+        color_identity: []
+      )
+
+    human_deck = deck_with_playtest_cards(scope, "Human Ready", commander, [{island, 99}])
+
+    opponents = [
+      deck_with_playtest_cards(scope, "Opponent Ready A", commander, [{island, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Ready B", commander, [{island, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Ready C", commander, [{island, 99}])
+    ]
+
+    %{human_deck: human_deck, opponents: opponents}
+  end
+
+  defp hidden_opponent_table_fixture(scope, catalog_import) do
+    commander =
+      playtest_oracle_card_fixture(catalog_import, "Grizzly Bears", "Legendary Creature - Bear",
+        mana_cost: "{1}{U}",
+        cmc: 2,
+        color_identity: ["U", "B"],
+        power: "2",
+        toughness: "2"
+      )
+
+    island =
+      playtest_oracle_card_fixture(catalog_import, "Island", "Basic Land - Island",
+        cmc: 0,
+        color_identity: []
+      )
+
+    swamp =
+      playtest_oracle_card_fixture(catalog_import, "Swamp", "Basic Land - Swamp",
+        cmc: 0,
+        color_identity: []
+      )
+
+    human_deck = deck_with_playtest_cards(scope, "Human Hidden Probe", commander, [{island, 99}])
+
+    opponents = [
+      deck_with_playtest_cards(scope, "Opponent Hidden A", commander, [{swamp, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Hidden B", commander, [{swamp, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Hidden C", commander, [{swamp, 99}])
+    ]
+
+    %{human_deck: human_deck, opponents: opponents}
+  end
+
+  defp targeted_playtest_table_fixture(scope, catalog_import) do
+    commander =
+      playtest_oracle_card_fixture(catalog_import, "Grizzly Bears", "Legendary Creature - Bear",
+        mana_cost: "{1}{R}",
+        cmc: 2,
+        color_identity: ["R"],
+        power: "2",
+        toughness: "2"
+      )
+
+    mountain =
+      playtest_oracle_card_fixture(catalog_import, "Mountain", "Basic Land - Mountain",
+        cmc: 0,
+        color_identity: []
+      )
+
+    bolt =
+      playtest_oracle_card_fixture(catalog_import, "Lightning Bolt", "Instant",
+        mana_cost: "{R}",
+        cmc: 1,
+        oracle_text: "Lightning Bolt deals 3 damage to any target.",
+        color_identity: ["R"]
+      )
+
+    human_deck =
+      deck_with_playtest_cards(scope, "Human Targeted", commander, [
+        {bolt, 1},
+        {mountain, 98}
+      ])
+
+    opponents = [
+      deck_with_playtest_cards(scope, "Opponent Target A", commander, [{mountain, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Target B", commander, [{mountain, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Target C", commander, [{mountain, 99}])
+    ]
+
+    %{human_deck: human_deck, opponents: opponents}
+  end
+
+  defp playtest_oracle_card_fixture(catalog_import, name, type_line, opts) do
+    catalog_oracle_card_fixture(%{
+      catalog_import: catalog_import,
+      name: name,
+      payload: %{
+        "name" => name,
+        "type_line" => type_line,
+        "mana_cost" => Keyword.get(opts, :mana_cost),
+        "cmc" => Keyword.get(opts, :cmc, 0),
+        "oracle_text" => Keyword.get(opts, :oracle_text, ""),
+        "color_identity" => Keyword.get(opts, :color_identity, []),
+        "legalities" => %{"commander" => "legal"},
+        "power" => Keyword.get(opts, :power),
+        "toughness" => Keyword.get(opts, :toughness)
+      }
+    })
+  end
+
+  defp deck_with_playtest_cards(scope, name, commander, entries) do
+    deck = deck_fixture(scope, name: name, format: "commander")
+    assert {:ok, _commander} = Decks.add_commander(scope, deck, %{oracle_card_id: commander.id})
+
+    Enum.each(entries, fn {oracle_card, quantity} ->
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: oracle_card,
+        section: "mainboard",
+        quantity: quantity
+      )
+    end)
+
+    deck
+  end
+
+  defp assert_upload_rejected(conn, deck, name, content, expected_text) do
+    {:ok, show_live, _html} = live(conn, ~p"/decks/#{deck.id}")
+
+    upload =
+      file_input(show_live, "#deck-import-upload-form", :deck_import_file, [
+        %{name: name, content: content, type: "text/plain"}
+      ])
+
+    upload_result =
+      try do
+        render_upload(upload, name)
+      rescue
+        _error -> render(show_live)
+      end
+
+    submit_html =
+      show_live
+      |> form("#deck-import-upload-form", deck_import_upload: %{mode: "merge_add"})
+      |> render_submit()
+
+    assert upload_result_text(upload_result) =~ expected_text or submit_html =~ expected_text
+  end
+
+  defp upload_result_text({:error, errors}) do
+    errors
+    |> List.flatten()
+    |> Enum.map_join(" ", fn
+      :too_large -> "Deck import files must be 128 KB or smaller."
+      :not_accepted -> "Upload a .txt, .dec, .deck, or .list deck-list file."
+      value -> inspect(value)
+    end)
+  end
+
+  defp upload_result_text(value) when is_binary(value), do: value
+  defp upload_result_text(value), do: inspect(value)
 end

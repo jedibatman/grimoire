@@ -16,6 +16,7 @@ defmodule GrimoireWeb.AdminLiveTest do
   alias Grimoire.Accounts
   alias Grimoire.Analytics
   alias Grimoire.Analytics.Snapshot
+  alias Grimoire.Catalog.PricingRefresh
   alias Grimoire.Instrumentation
   alias Grimoire.Operations
   alias Grimoire.Operations.Workers.{CatalogRefreshWorker, PricingRefreshWorker}
@@ -46,6 +47,7 @@ defmodule GrimoireWeb.AdminLiveTest do
     {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
 
     assert admin_html =~ "Operator console"
+    refute admin_html =~ "grid-cols"
     assert has_element?(admin_live, "#admin-section-refresh-health", "Cross-domain summaries")
     assert has_element?(admin_live, "#admin-refresh-health-card-card_data", "Snapshot refresh")
     assert has_element?(admin_live, "#admin-refresh-health-card-pricing", "Pricing refresh")
@@ -87,6 +89,43 @@ defmodule GrimoireWeb.AdminLiveTest do
     assert admin_html =~ "No persisted catalog refresh jobs have been recorded yet."
     assert admin_html =~ "Complete a catalog refresh before queuing pricing-only work."
     assert has_element?(admin_live, "#pricing-refresh-enqueue[disabled]", "Queue pricing refresh")
+  end
+
+  test "admin console discards stale running refresh jobs before rendering", %{conn: conn} do
+    admin_user = user_fixture(%{is_admin: true})
+    conn = log_in_user(conn, admin_user)
+    stale_activity_at = ~U[2026-04-04 00:00:00.000000Z]
+
+    assert {:ok, stale_pricing_job} = Oban.insert(PricingRefreshWorker.new(%{}))
+
+    transition_job!(stale_pricing_job, %{
+      state: "executing",
+      attempt: 1,
+      scheduled_at: stale_activity_at,
+      attempted_at: stale_activity_at
+    })
+
+    stale_refresh =
+      pricing_refresh_fixture(%{
+        status: "started",
+        oban_job_id: stale_pricing_job.id,
+        started_at: stale_activity_at,
+        finished_at: nil
+      })
+
+    {:ok, admin_live, admin_html} = live(conn, ~p"/admin")
+
+    assert has_element?(admin_live, "#admin-pricing-job-#{stale_pricing_job.id}", "Discarded")
+    refute admin_html =~ "Running"
+
+    stale_pricing_job = Repo.get!(Job, stale_pricing_job.id)
+    assert stale_pricing_job.state == "discarded"
+    assert [%{"error" => error_summary}] = stale_pricing_job.errors
+    assert error_summary =~ "marked stale"
+
+    stale_refresh = Repo.get!(PricingRefresh, stale_refresh.id)
+    assert stale_refresh.status == "failed"
+    assert stale_refresh.error_summary == error_summary
   end
 
   test "admins can look up a user and update product access from /admin", %{conn: conn} do

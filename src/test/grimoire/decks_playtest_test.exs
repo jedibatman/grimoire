@@ -1,0 +1,975 @@
+defmodule Grimoire.DecksPlaytestTest do
+  use Grimoire.DataCase
+
+  import Grimoire.AccountsFixtures, only: [user_scope_fixture: 0]
+  import Grimoire.CatalogFixtures
+  import Grimoire.DeckFixtures
+
+  alias Grimoire.Decks
+  alias Grimoire.Decks.Playtest.OpponentPolicy
+  alias Grimoire.Decks.Playtest.SessionState
+  alias Grimoire.Decks.PlaytestAdapter
+  alias Grimoire.Decks.PlaytestCoverage
+  alias Grimoire.Decks.PlaytestReadiness
+  alias Grimoire.Decks.PlaytestSession
+  alias Grimoire.Mtg.Rules
+  alias Grimoire.Mtg.Rules.{CapabilityBundle, Game, RulesetManifest, SnapshotBundle}
+
+  describe "build_playtest_session/3" do
+    test "builds pure deterministic inputs for all four selected seats" do
+      %{scope: scope, request: request, human_deck: human_deck, prints: prints} =
+        playtest_table_fixture()
+
+      assert {:ok, %PlaytestSession{} = session} =
+               Decks.build_playtest_session(scope, request,
+                 ruleset: ruleset_fixture(),
+                 banlist_snapshot: banlist_snapshot_fixture(),
+                 banlist_entries: banlist_entries_fixture()
+               )
+
+      assert Enum.map(session.seats, & &1.player_id) == ["p1", "p2", "p3", "p4"]
+      assert Enum.map(session.seats, & &1.controller) == [:human, :ai, :ai, :ai]
+      assert Enum.map(session.seats, & &1.life) == [40, 40, 40, 40]
+      assert hd(session.seats).deck_id == human_deck.id
+
+      assert %SnapshotBundle{} = session.snapshot_bundle
+
+      assert %RulesetManifest{rules_version: "synthetic-rules-v1"} =
+               session.snapshot_bundle.ruleset
+
+      assert session.snapshot_bundle.banlist.version == "commander-banlist-v1"
+      assert [%{source_name: "Test Ban"}] = session.snapshot_bundle.banlist.entries
+      assert %CapabilityBundle{} = session.snapshot_bundle.capabilities
+      assert session.snapshot_bundle.capabilities.version == "initial-capabilities-v1"
+      assert session.snapshot_bundle.capabilities.built_at == ~U[1970-01-01 00:00:00Z]
+
+      [human_seat | opponent_seats] = session.seats
+      assert [%{name: "Test Commander", metadata: commander_metadata}] = human_seat.commanders
+      assert commander_metadata.catalog_print_id == prints.commander_print.id
+      assert Enum.all?(opponent_seats, &(&1.ai_policy_version == session.ai_policy_version))
+
+      library_names = Enum.map(human_seat.library, & &1.name)
+      assert Enum.count(library_names, &(&1 == "Island")) == 2
+      refute "Sideboard Only" in library_names
+      refute "Maybe Only" in library_names
+
+      island_copies = Enum.filter(human_seat.library, &(&1.name == "Island"))
+      assert Enum.map(island_copies, & &1.metadata.copy_index) == [0, 1]
+      assert Enum.all?(island_copies, &(&1.metadata.catalog_print_id == prints.island_print.id))
+
+      assert session.deck_fingerprints |> Map.keys() |> Enum.sort() ==
+               [human_deck.id | request.opponent_deck_ids] |> Enum.sort()
+
+      assert is_binary(session.fingerprint)
+      assert String.length(session.fingerprint) == 64
+      refute_ecto_schema(session)
+
+      assert {:ok, game} =
+               Rules.new_game(
+                 session.snapshot_bundle,
+                 :commander,
+                 session.seats,
+                 request.seed
+               )
+
+      assert game.turn_order == ["p1", "p2", "p3", "p4"]
+      assert game.snapshot_digest == SnapshotBundle.digest(session.snapshot_bundle)
+      assert [%{name: "Test Commander"}] = game.players["p1"].zones.command
+    end
+
+    test "canonical deck expansion is independent of preload order" do
+      %{request: request, loaded_decks_by_id: loaded_decks_by_id} = playtest_table_fixture()
+
+      opts = [
+        ruleset: ruleset_fixture(),
+        banlist_snapshot: nil,
+        banlist_entries: [],
+        ai_policy_version: "ai-policy-test-v1"
+      ]
+
+      session = PlaytestAdapter.build(request, loaded_decks_by_id, opts)
+
+      shuffled_decks_by_id =
+        Map.new(loaded_decks_by_id, fn {deck_id, deck} ->
+          {deck_id,
+           %{
+             deck
+             | entries: Enum.reverse(deck.entries),
+               commanders: Enum.reverse(deck.commanders)
+           }}
+        end)
+
+      shuffled_session = PlaytestAdapter.build(request, shuffled_decks_by_id, opts)
+
+      assert session.seats == shuffled_session.seats
+      assert session.deck_fingerprints == shuffled_session.deck_fingerprints
+      assert session.fingerprint == shuffled_session.fingerprint
+
+      assert SnapshotBundle.digest(session.snapshot_bundle) ==
+               SnapshotBundle.digest(shuffled_session.snapshot_bundle)
+    end
+
+    test "session fingerprint binds seed, AI policy, snapshots, and deck contents" do
+      %{scope: scope, request: request, human_deck: human_deck, loaded_decks_by_id: decks_by_id} =
+        playtest_table_fixture()
+
+      opts = [ruleset: ruleset_fixture(), banlist_snapshot: nil, banlist_entries: []]
+      session = PlaytestAdapter.build(request, decks_by_id, opts)
+
+      assert PlaytestAdapter.build(%{request | seed: "other-seed"}, decks_by_id, opts).fingerprint !=
+               session.fingerprint
+
+      assert PlaytestAdapter.build(
+               request,
+               decks_by_id,
+               Keyword.put(opts, :ai_policy_version, "v2")
+             ).fingerprint !=
+               session.fingerprint
+
+      extra_card = oracle_card_fixture("Voltaic Key", "Artifact", mana_cost: "{1}", cmc: 1)
+      deck_entry_fixture(scope, deck: human_deck, oracle_card: extra_card, quantity: 1)
+
+      assert {:ok, mutated_session} = Decks.build_playtest_session(scope, request, opts)
+
+      assert mutated_session.deck_fingerprints[human_deck.id] !=
+               session.deck_fingerprints[human_deck.id]
+
+      assert mutated_session.fingerprint != session.fingerprint
+    end
+
+    test "stale requests report the missing selected deck id" do
+      scope = user_scope_fixture()
+      human_deck = deck_fixture(scope, name: "Human", format: "commander")
+      opponent_a = deck_fixture(scope, name: "Opponent A", format: "commander")
+      opponent_b = deck_fixture(scope, name: "Opponent B", format: "commander")
+      opponent_c = deck_fixture(scope, name: "Opponent C", format: "commander")
+
+      assert {:ok, request} =
+               Decks.build_playtest_request(scope, human_deck.id, [
+                 opponent_a.id,
+                 opponent_b.id,
+                 opponent_c.id
+               ])
+
+      assert {:ok, _deleted} = Decks.delete_deck(scope, opponent_b)
+
+      assert {:error, {:deck_not_found, missing_id}} =
+               Decks.build_playtest_session(scope, request)
+
+      assert missing_id == opponent_b.id
+    end
+  end
+
+  describe "validate_playtest_readiness/3" do
+    test "returns ready when all four Commander decks and table inputs are supported" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+
+      assert {:ok, %PlaytestReadiness{} = readiness} =
+               Decks.validate_playtest_readiness(scope, request, ready_inputs())
+
+      assert readiness.ready?
+      assert readiness.status == :ready
+      assert readiness.blockers == []
+      assert Enum.map(readiness.deck_results, & &1.status) == [:ready, :ready, :ready, :ready]
+      assert readiness.facts.catalog_ready?
+      assert readiness.facts.ruleset_status == "completed"
+      assert readiness.facts.banlist_status == "completed"
+      assert readiness.facts.unsupported_card_count == 0
+      assert is_binary(readiness.facts.session_fingerprint)
+      assert is_binary(readiness.facts.snapshot_digest)
+    end
+
+    test "collapses table-level missing input blockers" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+
+      assert {:ok, readiness} =
+               Decks.validate_playtest_readiness(scope, request,
+                 ruleset: nil,
+                 banlist_snapshot: nil,
+                 banlist_entries: [
+                   %{
+                     source_name: "Unknown Ban",
+                     normalized_name: "unknown ban",
+                     restriction_kind: "banned",
+                     resolution_status: "unresolved"
+                   }
+                 ],
+                 catalog_ready?: false
+               )
+
+      assert readiness.status == :blocked
+
+      assert table_blocker_codes(readiness) == [
+               :ruleset_missing,
+               :banlist_snapshot_missing,
+               :banlist_unresolved_entries,
+               :catalog_insufficient
+             ]
+
+      assert Enum.find(readiness.blockers, &(&1.code == :banlist_unresolved_entries)).count == 1
+    end
+
+    test "groups unsupported capabilities by selected deck" do
+      %{scope: scope, request: request} = unsupported_playtest_table_fixture()
+
+      assert {:ok, readiness} =
+               Decks.validate_playtest_readiness(scope, request, ready_inputs())
+
+      unsupported_blockers =
+        Enum.filter(readiness.blockers, &(&1.code == :unsupported_card_capabilities))
+
+      assert length(unsupported_blockers) == 4
+      assert Enum.all?(unsupported_blockers, &(&1.scope == :deck))
+      assert Enum.all?(unsupported_blockers, &(&1.count == 1))
+
+      assert Enum.all?(unsupported_blockers, fn blocker ->
+               [%{name: "Unsupported Commander", reasons: reasons}] = blocker.details.cards
+               :capability_not_authored in reasons
+             end)
+    end
+
+    test "coverage report groups unsupported cards by mechanic requirements" do
+      %{scope: scope, request: request, human_deck: human_deck} =
+        coverage_playtest_table_fixture()
+
+      assert {:ok, session} = Decks.build_playtest_session(scope, request, ready_inputs())
+      assert {:ok, readiness} = Decks.validate_playtest_readiness(scope, request, ready_inputs())
+
+      report = PlaytestCoverage.build(readiness, session)
+
+      refute report.ready?
+      assert report.status == :blocked
+      assert report.request.human_deck_id == human_deck.id
+      assert report.request.opponent_deck_ids == request.opponent_deck_ids
+      refute Map.has_key?(report.request, :seed)
+      assert report.fingerprints.session == session.fingerprint
+      assert report.fingerprints.snapshot == SnapshotBundle.digest(session.snapshot_bundle)
+      assert report.fingerprints.decks[human_deck.id] == session.deck_fingerprints[human_deck.id]
+      assert report.versions.capabilities == "initial-capabilities-v1"
+      assert report.summary.unsupported_card_count == 4
+
+      human_report = Enum.find(report.deck_reports, &(&1.deck_id == human_deck.id))
+      assert human_report.unsupported_count == 1
+
+      [card] = human_report.unsupported_cards
+      assert card.name == "Political Commander"
+      assert card.support_status == :unsupported
+      assert card.card_types == ["Creature"]
+      assert :capability_not_authored in card.reasons
+
+      card_codes = Enum.map(card.requirements, & &1.code)
+
+      for code <- [
+            :capability_not_authored,
+            :goad,
+            :political_choice,
+            :static_modifier,
+            :activated_ability,
+            :sacrifice,
+            :card_draw
+          ] do
+        assert code in card_codes
+      end
+
+      group_codes = Enum.map(human_report.requirement_groups, & &1.code)
+      assert :static_modifier in group_codes
+
+      static_group = Enum.find(human_report.requirement_groups, &(&1.code == :static_modifier))
+      assert static_group.count == 1
+      assert static_group.card_type_counts == [%{card_type: "Creature", count: 1}]
+      assert static_group.support_status_counts == [%{support_status: :unsupported, count: 1}]
+
+      assert [
+               %{
+                 name: "Political Commander",
+                 card_types: ["Creature"],
+                 support_status: :unsupported
+               }
+             ] = static_group.cards
+    end
+
+    test "groups Commander construction errors by selected deck" do
+      scope = user_scope_fixture()
+      invalid_deck = deck_fixture(scope, name: "Invalid Commander", format: "commander")
+      %{request: ready_request} = ready_playtest_table_fixture_for_scope(scope)
+
+      assert {:ok, request} =
+               Decks.build_playtest_request(
+                 scope,
+                 invalid_deck.id,
+                 ready_request.opponent_deck_ids,
+                 seed: "invalid-ready-seed"
+               )
+
+      assert {:ok, readiness} = Decks.validate_playtest_readiness(scope, request, ready_inputs())
+
+      invalid_blockers =
+        Enum.filter(readiness.blockers, &(&1.deck_id == invalid_deck.id))
+
+      assert Enum.map(invalid_blockers, & &1.code) == [
+               :commander_missing,
+               :invalid_deck_size
+             ]
+
+      assert Enum.all?(invalid_blockers, fn blocker ->
+               blocker.scope == :deck and blocker.count == 1 and
+                 match?([_issue], blocker.details.issues)
+             end)
+    end
+
+    test "groups banlist violations by selected deck without treating unresolved entries as card bans" do
+      %{scope: scope, request: request, island: island} = ready_playtest_table_fixture()
+
+      inputs =
+        Keyword.merge(ready_inputs(),
+          banlist_entries: [
+            %{
+              oracle_card_id: island.id,
+              source_name: "Island",
+              normalized_name: "island",
+              restriction_kind: "banned",
+              resolution_status: "resolved"
+            },
+            %{
+              source_name: "Mystery Card",
+              normalized_name: "mystery card",
+              restriction_kind: "banned",
+              resolution_status: "unresolved"
+            }
+          ]
+        )
+
+      assert {:ok, readiness} = Decks.validate_playtest_readiness(scope, request, inputs)
+
+      assert Enum.any?(readiness.blockers, &(&1.code == :banlist_unresolved_entries))
+
+      banlist_blockers = Enum.filter(readiness.blockers, &(&1.code == :banlist_violation))
+      assert length(banlist_blockers) == 4
+      assert Enum.all?(banlist_blockers, &(&1.count == 1))
+
+      assert Enum.all?(banlist_blockers, fn blocker ->
+               [%{name: "Island"}] = blocker.details.cards
+               true
+             end)
+    end
+  end
+
+  describe "playtest session state" do
+    test "start_playtest_session/3 gates startup on readiness" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+
+      assert {:ok, %SessionState{} = state} =
+               Decks.start_playtest_session(scope, request, ready_inputs())
+
+      assert state.status == :waiting
+      assert %Game{} = state.game
+
+      %{scope: blocked_scope, request: blocked_request} = unsupported_playtest_table_fixture()
+
+      assert {:error, {:playtest_not_ready, %PlaytestReadiness{} = readiness}} =
+               Decks.start_playtest_session(blocked_scope, blocked_request, ready_inputs())
+
+      refute readiness.ready?
+    end
+
+    test "player and AI read models redact other seats' hidden zones" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      human_view = SessionState.player_view(state, "p1")
+      assert is_list(human_view.table.players["p1"].zones.hand)
+      assert is_integer(human_view.table.players["p2"].zones.hand_count)
+      refute Map.has_key?(human_view.table.players["p2"].zones, :hand)
+      refute match?(%Game{}, human_view.table)
+
+      assert {:error, :not_ai_seat} = SessionState.ai_decision_context(state, "p1")
+      assert {:error, :unknown_ai_seat} = SessionState.ai_decision_context(state, "missing")
+
+      assert {:ok, ai_context} = SessionState.ai_decision_context(state, "p2")
+      assert ai_context.player_id == "p2"
+      assert is_list(ai_context.table.players["p2"].zones.hand)
+      assert is_integer(ai_context.table.players["p1"].zones.hand_count)
+      refute Map.has_key?(ai_context.table.players["p1"].zones, :hand)
+      refute match?(%Game{}, ai_context.table)
+      assert is_list(ai_context.legal_actions)
+    end
+
+    test "action logs expose only viewer-owned private metadata" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      state =
+        SessionState.append_action_log(state, %{
+          player_id: "p2",
+          action_id: "keep_hand",
+          action_type: :keep_hand,
+          state_hash_before: state.game.state_hash,
+          state_hash_after: state.game.state_hash,
+          public: %{choice: :keep},
+          private_by_player_id: %{
+            nil => %{should_not_leak: true},
+            "p2" => %{kept_hand_card_names: ["Island", "Grizzly Bears"]}
+          }
+        })
+
+      [human_log] = SessionState.player_view(state, "p1").action_log
+      assert human_log.public == %{choice: :keep}
+      assert human_log.private == %{}
+
+      assert {:ok, ai_context} = SessionState.ai_decision_context(state, "p2")
+      [ai_log] = ai_context.action_log
+      assert ai_log.private == %{kept_hand_card_names: ["Island", "Grizzly Bears"]}
+
+      [public_log] = SessionState.public_view(state).action_log
+      assert public_log.private == %{}
+    end
+
+    test "apply_human_action/6 applies only current human legal action IDs and logs replay input" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      assert {:ok, state} =
+               SessionState.apply_human_action(
+                 state,
+                 "p1",
+                 "keep_hand",
+                 state.game.state_hash
+               )
+
+      assert length(state.action_log) == 1
+      [entry] = state.action_log
+      assert entry.player_id == "p1"
+      assert entry.action_id == "keep_hand"
+      assert entry.action_type == :keep_hand
+      assert entry.engine_input == %{}
+      assert entry.state_hash_before != entry.state_hash_after
+
+      [log_view] = SessionState.player_view(state, "p1").action_log
+      refute Map.has_key?(log_view, :engine_input)
+      assert log_view.public == %{result: :applied}
+    end
+
+    test "apply_human_action/6 rejects non-human seats and forged or stale action input" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      assert {:error, :not_human_seat} =
+               SessionState.apply_human_action(state, "p2", "keep_hand", state.game.state_hash)
+
+      assert {:error, :unknown_human_seat} =
+               SessionState.apply_human_action(
+                 state,
+                 "missing",
+                 "keep_hand",
+                 state.game.state_hash
+               )
+
+      assert {:error, :illegal_action_id} =
+               SessionState.apply_human_action(
+                 state,
+                 "p1",
+                 "forged_action",
+                 state.game.state_hash
+               )
+
+      assert {:error, :stale_game_state} =
+               SessionState.apply_human_action(state, "p1", "keep_hand", "stale-state")
+
+      assert {:error, :unexpected_action_args} =
+               SessionState.apply_human_action(state, "p1", "keep_hand", state.game.state_hash, %{
+                 object_ids: []
+               })
+    end
+
+    test "apply_human_action/6 stale-marks sessions when selected deck fingerprints change" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+      stale_deck_id = request.human_deck_id
+
+      stale_fingerprints =
+        Map.put(state.session.deck_fingerprints, stale_deck_id, "changed")
+
+      assert {:error, {:stale_selected_decks, [^stale_deck_id]}, stale_state} =
+               SessionState.apply_human_action(
+                 state,
+                 "p1",
+                 "keep_hand",
+                 state.game.state_hash,
+                 %{},
+                 deck_fingerprints: stale_fingerprints
+               )
+
+      assert stale_state.status == :stale
+      assert stale_state.game == state.game
+      assert stale_state.action_log == []
+
+      assert {:error, :stale_playtest_session} =
+               SessionState.apply_human_action(
+                 stale_state,
+                 "p1",
+                 "keep_hand",
+                 stale_state.game.state_hash
+               )
+    end
+  end
+
+  describe "opponent policy" do
+    test "chooses only a current legal AI action from the redacted decision context" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      assert {:ok, state} =
+               SessionState.apply_human_action(state, "p1", "keep_hand", state.game.state_hash)
+
+      assert {:ok, decision} = SessionState.ai_decision(state, "p2")
+      assert %OpponentPolicy.Decision{} = decision
+      assert {:ok, ai_context} = SessionState.ai_decision_context(state, "p2")
+
+      assert decision.action_id in Enum.map(ai_context.legal_actions, & &1.id)
+
+      assert decision.reason == :keep_opening_hand
+      assert decision.input_args == %{}
+    end
+
+    test "uses deterministic tie-breaking from seed, seat, and action id" do
+      context = %{
+        player_id: "p2",
+        seed: "policy-seed",
+        table: %{players: %{"p2" => %{zones: %{hand: []}}}},
+        legal_actions: [
+          %{id: "cast:p2:hand:2", player_id: "p2", type: :cast_spell, args: %{}},
+          %{id: "cast:p2:hand:1", player_id: "p2", type: :cast_spell, args: %{}}
+        ],
+        action_log: []
+      }
+
+      assert {:ok, first_decision} = OpponentPolicy.choose_action(context)
+      assert {:ok, second_decision} = OpponentPolicy.choose_action(context)
+      assert first_decision == second_decision
+      assert first_decision.action_id in ["cast:p2:hand:1", "cast:p2:hand:2"]
+      assert first_decision.reason == :cast_supported_spell
+    end
+
+    test "generates legal bottom-hand input from the AI seat's own hand" do
+      context = %{
+        player_id: "p2",
+        seed: "bottom-seed",
+        table: %{
+          players: %{
+            "p1" => %{zones: %{hand_count: 7}},
+            "p2" => %{
+              zones: %{
+                hand: [
+                  %{id: "p2:hand:0", name: "Island"},
+                  %{"id" => "p2:hand:1", "name" => "Sol Ring"},
+                  %{id: "p2:hand:2", name: "Grizzly Bears"}
+                ]
+              }
+            }
+          }
+        },
+        legal_actions: [
+          %{
+            id: "bottom_hand",
+            player_id: "p2",
+            type: :bottom_hand,
+            args: %{"required_count" => 2}
+          },
+          %{id: "pass_priority", player_id: "p2", type: :pass_priority, args: %{}}
+        ],
+        action_log: []
+      }
+
+      assert {:ok, decision} = OpponentPolicy.choose_action(context)
+      assert decision.action_id == "bottom_hand"
+      assert decision.reason == :bottom_opening_hand
+      assert length(decision.input_args.object_ids) == 2
+      assert Enum.all?(decision.input_args.object_ids, &String.starts_with?(&1, "p2:hand:"))
+    end
+
+    test "rejects raw omniscient game state as policy input" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      assert {:error, :raw_game_state_not_allowed} =
+               OpponentPolicy.choose_action(%{
+                 player_id: "p2",
+                 seed: "raw-game",
+                 table: state.game,
+                 legal_actions: []
+               })
+    end
+  end
+
+  describe "AI advancement loop" do
+    test "stops immediately when the next choice belongs to the human seat" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      assert {:ok, stopped_state, %{stop_reason: :human_choice, steps: 0}} =
+               SessionState.advance_ai_until_human_choice(state)
+
+      assert stopped_state == state
+    end
+
+    test "advances AI setup choices until the next human choice and replays to the same hash" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      assert {:ok, state} =
+               SessionState.apply_human_action(
+                 state,
+                 "p1",
+                 "keep_hand",
+                 state.game.state_hash
+               )
+
+      assert {:ok, advanced_state, %{stop_reason: :human_choice, steps: 3}} =
+               SessionState.advance_ai_until_human_choice(state)
+
+      ai_logs = Enum.filter(advanced_state.action_log, &(&1.public[:actor] == :ai))
+      assert Enum.map(ai_logs, & &1.player_id) == ["p2", "p3", "p4"]
+      assert Enum.all?(ai_logs, &(&1.public.reason == :keep_opening_hand))
+
+      assert {:ok, replayed_state} =
+               SessionState.replay_action_log(advanced_state.session, advanced_state.action_log)
+
+      assert replayed_state.game.state_hash == advanced_state.game.state_hash
+
+      [first_log | rest_logs] = advanced_state.action_log
+      tampered_log = %{first_log | state_hash_after: "tampered"}
+
+      assert {:error, {:replay_state_hash_mismatch, 0}} =
+               SessionState.replay_action_log(advanced_state.session, [tampered_log | rest_logs])
+    end
+
+    test "stops at the explicit AI step budget" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      assert {:ok, state} =
+               SessionState.apply_human_action(state, "p1", "keep_hand", state.game.state_hash)
+
+      assert {:ok, budget_state, %{stop_reason: :budget_exhausted, steps: 2}} =
+               SessionState.advance_ai_until_human_choice(state, max_steps: 2)
+
+      ai_logs = Enum.filter(budget_state.action_log, &(&1.public[:actor] == :ai))
+      assert Enum.map(ai_logs, & &1.player_id) == ["p2", "p3"]
+    end
+  end
+
+  defp playtest_table_fixture do
+    scope = user_scope_fixture()
+
+    commander =
+      oracle_card_fixture("Test Commander", "Legendary Creature - Human Wizard",
+        mana_cost: "{1}{U}",
+        cmc: 2,
+        color_identity: ["U"]
+      )
+
+    catalog_set =
+      catalog_set_fixture(%{
+        code: "T#{System.unique_integer([:positive])}",
+        name: "Playtest Fixture"
+      })
+
+    commander_print =
+      catalog_print_fixture(%{
+        oracle_card: commander,
+        catalog_set: catalog_set,
+        set_code: catalog_set.code,
+        collector_number: "1",
+        update_oracle: false
+      })
+
+    island = oracle_card_fixture("Island", "Basic Land - Island", cmc: 0)
+
+    island_print =
+      catalog_print_fixture(%{
+        oracle_card: island,
+        catalog_set: catalog_set,
+        set_code: catalog_set.code,
+        collector_number: "2",
+        update_oracle: false
+      })
+
+    sol_ring = oracle_card_fixture("Sol Ring", "Artifact", mana_cost: "{1}", cmc: 1)
+    sideboard_only = oracle_card_fixture("Sideboard Only", "Artifact", mana_cost: "{2}", cmc: 2)
+    maybe_only = oracle_card_fixture("Maybe Only", "Artifact", mana_cost: "{3}", cmc: 3)
+
+    human_deck =
+      deck_with_cards(scope, "Human Deck", commander,
+        commander_print: commander_print,
+        entries: [
+          {island, 2, island_print},
+          {sol_ring, 1, nil}
+        ],
+        sideboard: [{sideboard_only, 1, nil}],
+        maybeboard: [{maybe_only, 1, nil}]
+      )
+
+    opponent_a = deck_with_cards(scope, "Opponent A", commander, entries: [{island, 3, nil}])
+    opponent_b = deck_with_cards(scope, "Opponent B", commander, entries: [{sol_ring, 1, nil}])
+    opponent_c = deck_with_cards(scope, "Opponent C", commander, entries: [{island, 1, nil}])
+
+    assert {:ok, request} =
+             Decks.build_playtest_request(
+               scope,
+               human_deck.id,
+               [opponent_a.id, opponent_b.id, opponent_c.id],
+               seed: "playtest-seed",
+               policy_settings: %{pace: :normal}
+             )
+
+    %{
+      scope: scope,
+      request: request,
+      human_deck: human_deck,
+      loaded_decks_by_id: loaded_decks_by_id(scope, request),
+      prints: %{commander_print: commander_print, island_print: island_print}
+    }
+  end
+
+  defp ready_playtest_table_fixture do
+    scope = user_scope_fixture()
+    ready_playtest_table_fixture_for_scope(scope)
+  end
+
+  defp unsupported_playtest_table_fixture do
+    scope = user_scope_fixture()
+    supported_playtest_table_fixture(scope, "Unsupported Commander")
+  end
+
+  defp coverage_playtest_table_fixture do
+    scope = user_scope_fixture()
+
+    commander =
+      oracle_card_fixture("Political Commander", "Legendary Creature - Human Advisor",
+        mana_cost: "{1}{U}",
+        cmc: 2,
+        oracle_text:
+          "Each opponent votes for order or chaos. Goad each creature that attacks you.\nCreatures you control get +1/+1 and have flying.\n{2}, Sacrifice this artifact: Draw a card.",
+        color_identity: ["U"],
+        power: "2",
+        toughness: "2"
+      )
+
+    island = oracle_card_fixture("Island", "Basic Land - Island", cmc: 0)
+
+    human_deck =
+      deck_with_cards(scope, "Political Human", commander, entries: [{island, 99, nil}])
+
+    opponent_a =
+      deck_with_cards(scope, "Political Opponent A", commander, entries: [{island, 99, nil}])
+
+    opponent_b =
+      deck_with_cards(scope, "Political Opponent B", commander, entries: [{island, 99, nil}])
+
+    opponent_c =
+      deck_with_cards(scope, "Political Opponent C", commander, entries: [{island, 99, nil}])
+
+    assert {:ok, request} =
+             Decks.build_playtest_request(
+               scope,
+               human_deck.id,
+               [opponent_a.id, opponent_b.id, opponent_c.id],
+               seed: "coverage-seed"
+             )
+
+    %{scope: scope, request: request, human_deck: human_deck}
+  end
+
+  defp ready_playtest_table_fixture_for_scope(scope) do
+    supported_playtest_table_fixture(scope, "Grizzly Bears")
+  end
+
+  defp supported_playtest_table_fixture(scope, commander_name) do
+    commander =
+      oracle_card_fixture(commander_name, "Legendary Creature - Bear",
+        mana_cost: "{1}{U}",
+        cmc: 2,
+        color_identity: ["U"],
+        power: "2",
+        toughness: "2"
+      )
+
+    island = oracle_card_fixture("Island", "Basic Land - Island", cmc: 0)
+
+    human_deck = deck_with_cards(scope, "Human Ready", commander, entries: [{island, 99, nil}])
+
+    opponent_a =
+      deck_with_cards(scope, "Opponent Ready A", commander, entries: [{island, 99, nil}])
+
+    opponent_b =
+      deck_with_cards(scope, "Opponent Ready B", commander, entries: [{island, 99, nil}])
+
+    opponent_c =
+      deck_with_cards(scope, "Opponent Ready C", commander, entries: [{island, 99, nil}])
+
+    assert {:ok, request} =
+             Decks.build_playtest_request(
+               scope,
+               human_deck.id,
+               [opponent_a.id, opponent_b.id, opponent_c.id],
+               seed: "ready-seed"
+             )
+
+    %{scope: scope, request: request, island: island}
+  end
+
+  defp deck_with_cards(scope, name, commander, opts) do
+    deck = deck_fixture(scope, name: name, format: "commander")
+    commander_print = Keyword.get(opts, :commander_print)
+
+    commander_attrs =
+      %{
+        oracle_card_id: commander.id,
+        role: "commander"
+      }
+      |> maybe_put_catalog_print_id(commander_print)
+
+    assert {:ok, _commander} = Decks.add_commander(scope, deck, commander_attrs)
+
+    opts
+    |> Keyword.get(:entries, [])
+    |> Enum.each(&insert_entry(scope, deck, &1, "mainboard"))
+
+    opts
+    |> Keyword.get(:sideboard, [])
+    |> Enum.each(&insert_entry(scope, deck, &1, "sideboard"))
+
+    opts
+    |> Keyword.get(:maybeboard, [])
+    |> Enum.each(&insert_entry(scope, deck, &1, "maybeboard"))
+
+    deck
+  end
+
+  defp insert_entry(scope, deck, {oracle_card, quantity, catalog_print}, section) do
+    attrs =
+      %{
+        oracle_card_id: oracle_card.id,
+        section: section,
+        quantity: quantity
+      }
+      |> maybe_put_catalog_print_id(catalog_print)
+
+    assert {:ok, _entry} = Decks.add_or_update_entry(scope, deck, attrs)
+  end
+
+  defp maybe_put_catalog_print_id(attrs, nil), do: attrs
+
+  defp maybe_put_catalog_print_id(attrs, catalog_print) do
+    Map.put(attrs, :catalog_print_id, catalog_print.id)
+  end
+
+  defp loaded_decks_by_id(scope, request) do
+    [request.human_deck_id | request.opponent_deck_ids]
+    |> Enum.map(fn deck_id ->
+      assert {:ok, deck} = Decks.fetch_deck_with_entries(scope, deck_id)
+      {deck.id, deck}
+    end)
+    |> Map.new()
+  end
+
+  defp oracle_card_fixture(name, type_line, opts) do
+    payload = %{
+      "name" => name,
+      "type_line" => type_line,
+      "mana_cost" => Keyword.get(opts, :mana_cost),
+      "cmc" => Keyword.get(opts, :cmc, 0),
+      "oracle_text" => Keyword.get(opts, :oracle_text, ""),
+      "color_identity" => Keyword.get(opts, :color_identity, []),
+      "legalities" => %{"commander" => "legal"}
+    }
+
+    catalog_oracle_card_fixture(%{name: name, payload: payload})
+  end
+
+  defp ruleset_fixture do
+    %{
+      rules_version: "synthetic-rules-v1",
+      effective_date: ~D[2026-04-17],
+      source_kind: "manual",
+      source_uri: "manual",
+      source_sha256: String.duplicate("a", 64),
+      parser_version: "structural-v1",
+      status: "completed",
+      rule_count: 1,
+      heading_count: 1
+    }
+  end
+
+  defp banlist_snapshot_fixture do
+    %{
+      id: Ecto.UUID.generate(),
+      format: "commander",
+      source_kind: "manual",
+      source_uri: "manual",
+      source_version: "commander-banlist-v1",
+      source_sha256: String.duplicate("b", 64),
+      effective_date: ~D[2026-06-02],
+      status: "completed",
+      entry_count: 1,
+      unresolved_entry_count: 0
+    }
+  end
+
+  defp banlist_entries_fixture do
+    [
+      %{
+        oracle_card_id: Ecto.UUID.generate(),
+        source_name: "Test Ban",
+        normalized_name: "test ban",
+        restriction_kind: "banned",
+        condition_text: nil,
+        category: nil,
+        resolution_status: "resolved",
+        resolution_notes: nil
+      }
+    ]
+  end
+
+  defp ready_inputs do
+    [
+      ruleset: ruleset_fixture(),
+      banlist_snapshot: banlist_snapshot_fixture(),
+      banlist_entries: [],
+      catalog_ready?: true
+    ]
+  end
+
+  defp table_blocker_codes(%PlaytestReadiness{} = readiness) do
+    readiness.blockers
+    |> Enum.filter(&(&1.scope == :table))
+    |> Enum.map(& &1.code)
+  end
+
+  defp refute_ecto_schema(%{__meta__: %Ecto.Schema.Metadata{}} = schema) do
+    flunk("expected no Ecto schemas in playtest session, found #{inspect(schema.__struct__)}")
+  end
+
+  defp refute_ecto_schema(%_struct{} = value) do
+    value
+    |> Map.from_struct()
+    |> refute_ecto_schema()
+  end
+
+  defp refute_ecto_schema(value) when is_map(value) do
+    Enum.each(value, fn {key, child} ->
+      refute_ecto_schema(key)
+      refute_ecto_schema(child)
+    end)
+  end
+
+  defp refute_ecto_schema(value) when is_list(value), do: Enum.each(value, &refute_ecto_schema/1)
+
+  defp refute_ecto_schema(value) when is_tuple(value) do
+    value
+    |> Tuple.to_list()
+    |> refute_ecto_schema()
+  end
+
+  defp refute_ecto_schema(_value), do: :ok
+end

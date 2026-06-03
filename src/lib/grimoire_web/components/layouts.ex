@@ -33,6 +33,10 @@ defmodule GrimoireWeb.Layouts do
     default: nil,
     doc: "the current [scope](https://hexdocs.pm/phoenix/scopes.html)"
 
+  attr :content_width, :string,
+    default: "default",
+    doc: "use wide for workspaces that should use nearly the full viewport"
+
   slot :inner_block, required: true
 
   def app(assigns) do
@@ -107,7 +111,7 @@ defmodule GrimoireWeb.Layouts do
       </header>
 
       <main class="px-6 py-8 lg:px-8">
-        <div class="mx-auto max-w-6xl space-y-4">
+        <div class={app_content_class(@content_width)}>
           {render_slot(@inner_block)}
         </div>
       </main>
@@ -115,6 +119,9 @@ defmodule GrimoireWeb.Layouts do
     </div>
     """
   end
+
+  defp app_content_class("wide"), do: "mx-auto w-full max-w-none space-y-4"
+  defp app_content_class(_width), do: "mx-auto max-w-6xl space-y-4"
 
   @doc """
   Shows the flash group with standard titles and content.

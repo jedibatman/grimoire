@@ -212,16 +212,22 @@ The first in-app operator surface is now an assembled admin-only LiveView consol
 
 ## Deck Building And Playtest Shape
 
-Decks now have a browser-only deck lab layered onto the existing signed-in deck detail LiveView so collection management can support deck building and early playtesting decisions.
+Decks now have a browser-only deck lab layered onto the existing signed-in deck detail LiveView so collection management can support deck building and early Commander playtesting decisions.
 
 - `/decks/:id` stays inside the authenticated browser pipeline and the existing `live_session :require_authenticated_user`; there is no matching `/api/v1` deck-lab endpoint
-- the deck lab renders deterministic composition and draw-proxy read models from the current deck list and does not persist results or promise a telemetry stream
-- only `mainboard` entries participate in the modeled library; `sideboard` and `maybeboard` stay visible but explicitly excluded from playtest calculations
-- opening hands assume seven cards on the play with no mulligans
-- mana-value access is a draw proxy only, not castability, mana production, or full rules execution
-- `/decks/:id` also renders a rules-engine readiness panel for the first Commander runtime target; it reports construction, catalog, banlist, and explicit capability blockers without adding a public simulation API
+- `/decks/:id` also owns deck import and bulk edit for now; there is no matching `/api/v1` deck-import endpoint
+- deck imports are preview-first and resolve against local `catalog_oracle_cards` only, so unresolved, ambiguous, catalog-missing, and unsupported file states block apply instead of guessing
+- accepted import inputs are pasted text or one `.txt`, `.dec`, `.deck`, or `.list` upload using the common line-oriented MTG deck-list shape; CSV and MTGO `.dek` stay deferred structured-import work
+- import apply modes are explicit: `merge_add`, `replace_touched_sections`, and `replace_all`; each apply rechecks a deck-content fingerprint in a transaction before deleting or inserting `deck_entries` or `deck_commanders`
+- the visual deck canvas is the primary browser workspace; command-zone cards render separately from mainboard stacks, grouping is configurable, lands are ordered late by role grouping, and card actions stay contextual to each card
+- the playtester starts only from the browser deck page, selects exactly three other owned Commander decks as local AI opponents, and keeps sessions ephemeral in LiveView assigns; there is no persisted game-session table, replay browser, telemetry stream, or public playtest API in this phase
+- the Decks context owns conversion from Ecto deck records into pure playtest inputs through `PlaytestAdapter`; `deck_commanders` populate command zones, `mainboard` entries populate libraries, and `sideboard`/`maybeboard` remain visible but excluded from playtester libraries
+- `SessionState` is the browser session boundary around the pure rules-engine game; rendered assigns use viewer-scoped read models, never the raw rules game, so opponent hidden zones render as counts until cards become public
+- human browser actions are applied only through the rules-engine legal-action path, with state-hash checks, server-bound target/action IDs, and current selected-deck fingerprint checks before mutation
+- AI opponents use deterministic same-rules policies over AI-seat read models; they cannot consume the raw game state or hidden human/opponent zones
+- `/decks/:id` renders a readiness panel for the first Commander runtime target; it reports construction, catalog, banlist, and explicit capability blockers before a session can start
 - old curated and partial-catalog states remain blocked or catalog-insufficient in the browser instead of implying full Commander simulation support; full `default_cards` seed or snapshot imports can satisfy the catalog-readiness portion
-- incomplete `type_line` or `cmc` catalog payloads surface warnings or empty states instead of fabricated certainty
+- deck mutations, selected-opponent changes, page remounts, and selected-deck fingerprint drift clear or stale-mark active browser playtests instead of continuing against obsolete snapshots
 
 ## Catalog Source Strategy
 

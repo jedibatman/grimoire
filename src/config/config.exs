@@ -36,6 +36,10 @@ config :grimoire, Grimoire.Catalog.Scryfall,
   api_base_url: "https://api.scryfall.com",
   user_agent: "Grimoire/0.1 (+https://github.com/jedibatman/grimoire)"
 
+config :mime, :types, %{
+  "text/plain" => ["txt", "text", "dec", "deck", "list"]
+}
+
 config :grimoire, Grimoire.Collection.Valuation,
   condition_multipliers: %{
     mint: "1.10",

@@ -9,9 +9,112 @@ defmodule Grimoire.DecksTest do
   alias Decimal, as: D
   alias Grimoire.Catalog
   alias Grimoire.Decks
-  alias Grimoire.Decks.{Commander, CommanderValidationReport, Entry}
+  alias Grimoire.Decks.{Commander, CommanderValidationReport, Deck, Entry}
   alias Grimoire.Mtg
   alias Grimoire.Repo
+
+  describe "playtest requests" do
+    test "list_playtest_opponent_candidates/3 returns scoped Commander summaries" do
+      scope = user_scope_fixture()
+      other_scope = user_scope_fixture()
+
+      active_deck = deck_fixture(scope, name: "Active Commander", format: "commander")
+      candidate_b = deck_fixture(scope, name: "Zedruu Practice", format: "commander")
+      _modern_deck = deck_fixture(scope, name: "Modern Practice", format: "modern")
+      candidate_a = deck_fixture(scope, name: "Alela Practice", format: "commander")
+      _other_deck = deck_fixture(other_scope, name: "Hidden Commander", format: "commander")
+
+      assert Decks.list_playtest_opponent_candidates(scope, active_deck.id) == [
+               %{
+                 id: candidate_a.id,
+                 name: "Alela Practice",
+                 format: :commander,
+                 updated_at: candidate_a.updated_at,
+                 inserted_at: candidate_a.inserted_at
+               },
+               %{
+                 id: candidate_b.id,
+                 name: "Zedruu Practice",
+                 format: :commander,
+                 updated_at: candidate_b.updated_at,
+                 inserted_at: candidate_b.inserted_at
+               }
+             ]
+
+      assert Enum.map(
+               Decks.list_playtest_opponent_candidates(scope, active_deck.id,
+                 exclude_active?: false
+               ),
+               & &1.id
+             ) == [active_deck.id, candidate_a.id, candidate_b.id]
+    end
+
+    test "build_playtest_request/4 validates scoped Commander deck selections" do
+      scope = user_scope_fixture()
+      human_deck = deck_fixture(scope, name: "Human Deck", format: "commander")
+      opponent_a = deck_fixture(scope, name: "Opponent A", format: "commander")
+      opponent_b = deck_fixture(scope, name: "Opponent B", format: "commander")
+      opponent_c = deck_fixture(scope, name: "Opponent C", format: "commander")
+
+      assert {:ok, request} =
+               Decks.build_playtest_request(
+                 scope,
+                 human_deck.id,
+                 [opponent_a.id, opponent_b.id, opponent_c.id],
+                 seed: "test-seed",
+                 policy_settings: %{pace: :fast}
+               )
+
+      assert request.human_deck_id == human_deck.id
+      assert request.opponent_deck_ids == [opponent_a.id, opponent_b.id, opponent_c.id]
+      assert request.seed == "test-seed"
+      assert request.policy_settings == %{pace: :fast}
+    end
+
+    test "build_playtest_request/4 rejects invalid table selections" do
+      scope = user_scope_fixture()
+      other_scope = user_scope_fixture()
+
+      human_deck = deck_fixture(scope, name: "Human Deck", format: "commander")
+      opponent_a = deck_fixture(scope, name: "Opponent A", format: "commander")
+      opponent_b = deck_fixture(scope, name: "Opponent B", format: "commander")
+      modern_deck = deck_fixture(scope, name: "Modern Deck", format: "modern")
+      hidden_deck = deck_fixture(other_scope, name: "Hidden Deck", format: "commander")
+      hidden_deck_id = hidden_deck.id
+      modern_deck_id = modern_deck.id
+
+      assert {:error, {:invalid_opponent_count, 3}} =
+               Decks.build_playtest_request(scope, human_deck.id, [opponent_a.id, opponent_b.id])
+
+      assert {:error, :duplicate_opponent_decks} =
+               Decks.build_playtest_request(scope, human_deck.id, [
+                 opponent_a.id,
+                 opponent_a.id,
+                 opponent_b.id
+               ])
+
+      assert {:error, :human_deck_selected_as_opponent} =
+               Decks.build_playtest_request(scope, human_deck.id, [
+                 human_deck.id,
+                 opponent_a.id,
+                 opponent_b.id
+               ])
+
+      assert {:error, {:deck_not_found, ^hidden_deck_id}} =
+               Decks.build_playtest_request(scope, human_deck.id, [
+                 opponent_a.id,
+                 opponent_b.id,
+                 hidden_deck.id
+               ])
+
+      assert {:error, {:unsupported_playtest_format, ^modern_deck_id, :modern}} =
+               Decks.build_playtest_request(scope, human_deck.id, [
+                 opponent_a.id,
+                 opponent_b.id,
+                 modern_deck.id
+               ])
+    end
+  end
 
   describe "deck entries" do
     test "add_or_update_entry/3 inserts the first Oracle-card row for a deck" do
@@ -391,7 +494,7 @@ defmodule Grimoire.DecksTest do
         Enum.filter(report.warnings, &(&1.code == :unsupported_card_capabilities))
 
       refute Enum.any?(unsupported_warnings, &(&1.oracle_card_id == sol_ring.id))
-      assert Enum.any?(unsupported_warnings, &(&1.oracle_card_id == counterspell.id))
+      refute Enum.any?(unsupported_warnings, &(&1.oracle_card_id == counterspell.id))
       assert Enum.any?(unsupported_warnings, &(&1.oracle_card_id == commander.id))
       assert report.facts.capability_bundle_version == "initial-capabilities-v1"
       assert report.facts.catalog_ready?
@@ -843,6 +946,404 @@ defmodule Grimoire.DecksTest do
     end
   end
 
+  describe "deck imports" do
+    test "creates a deck and applies an import in one transaction" do
+      scope = user_scope_fixture()
+      import = catalog_import_fixture(%{set_count: 1})
+      bolt = catalog_oracle_card_fixture(%{catalog_import: import, name: "Lightning Bolt"})
+      island = catalog_oracle_card_fixture(%{catalog_import: import, name: "Island"})
+
+      assert {:ok, %Deck{} = deck} =
+               Decks.create_deck_with_import(
+                 scope,
+                 %{name: "Imported Tempo", format: "modern", notes: "Created with a paste."},
+                 %{text: "4 Lightning Bolt\n2 Island\n"}
+               )
+
+      assert deck.name == "Imported Tempo"
+      assert deck.format == :modern
+
+      assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(scope, deck.id)
+
+      assert Map.new(loaded_deck.entries, &{&1.oracle_card_id, &1.quantity}) == %{
+               bolt.id => 4,
+               island.id => 2
+             }
+    end
+
+    test "rolls back deck creation when create-time import is incomplete" do
+      scope = user_scope_fixture()
+      before_count = Repo.aggregate(Deck, :count, :id)
+
+      assert {:error, {:import_preview, preview}} =
+               Decks.create_deck_with_import(
+                 scope,
+                 %{name: "Invalid Import", format: "modern", notes: "Should not persist."},
+                 %{text: "1 Missing Catalog Card\n"}
+               )
+
+      refute preview.complete?
+      assert Enum.any?(preview.issues, &(&1.code == :catalog_not_synced))
+      assert Repo.aggregate(Deck, :count, :id) == before_count
+    end
+
+    test "previews and applies merge-add imports without mutating before apply" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope, format: "modern")
+      import = catalog_import_fixture(%{set_count: 1})
+
+      bolt = catalog_oracle_card_fixture(%{catalog_import: import, name: "Lightning Bolt"})
+      sol_ring = catalog_oracle_card_fixture(%{catalog_import: import, name: "Sol Ring"})
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: bolt,
+        section: "mainboard",
+        quantity: 1
+      )
+
+      assert {:ok, preview} =
+               Decks.preview_import(scope, deck, %{
+                 text: "2 Lightning Bolt\n3 Sol Ring\n",
+                 mode: "merge_add"
+               })
+
+      assert preview.complete?
+      assert preview.mode == :merge_add
+      assert preview.mutation_summary.entries_to_update == 1
+      assert preview.mutation_summary.entries_to_insert == 1
+      assert preview.mutation_summary.entries_to_delete == 0
+
+      assert {:ok, before_apply} = Decks.fetch_deck_with_entries(scope, deck.id)
+      assert Enum.map(before_apply.entries, &{&1.oracle_card_id, &1.quantity}) == [{bolt.id, 1}]
+
+      assert {:ok, %{deck: applied_deck}} = Decks.apply_import(scope, deck, preview)
+
+      quantities =
+        applied_deck.entries
+        |> Map.new(&{&1.oracle_card_id, &1.quantity})
+
+      assert quantities == %{bolt.id => 3, sol_ring.id => 3}
+    end
+
+    test "applies ManaBox commander exports with exact print preferences" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope, format: "commander")
+      import = catalog_import_fixture(%{set_count: 1})
+
+      commander =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          name: "Kilo, Apogee Mind"
+        })
+
+      commander_print =
+        catalog_print_fixture(%{
+          catalog_import: import,
+          oracle_card: commander,
+          name: "Kilo, Apogee Mind",
+          set_code: "EOC",
+          collector_number: "3"
+        })
+
+      island =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          name: "Island"
+        })
+
+      eoe_set =
+        catalog_set_fixture(%{
+          catalog_import: import,
+          code: "EOE",
+          name: "Edge of Eternities"
+        })
+
+      island_270 =
+        catalog_print_fixture(%{
+          catalog_import: import,
+          catalog_set: eoe_set,
+          oracle_card: island,
+          name: "Island",
+          set_code: "EOE",
+          collector_number: "270"
+        })
+
+      island_269 =
+        catalog_print_fixture(%{
+          catalog_import: import,
+          catalog_set: eoe_set,
+          oracle_card: island,
+          name: "Island",
+          set_code: "EOE",
+          collector_number: "269",
+          update_oracle: false
+        })
+
+      assert {:ok, preview} =
+               Decks.preview_import(scope, deck, %{
+                 text: """
+                 // COMMANDER
+                 1 Kilo, Apogee Mind (EOC) 3 *F*
+
+                 2 Island (EOE) 270 *F*
+                 1 Island (EOE) 269 *F*
+                 """,
+                 mode: "replace_all"
+               })
+
+      assert preview.complete?
+      assert [%{section: :commander, catalog_print: %{id: commander_print_id}} | _] = preview.rows
+      assert commander_print_id == commander_print.id
+      assert preview.mutation_summary.commanders_to_insert == 1
+      assert preview.mutation_summary.entries_to_insert == 2
+
+      assert {:ok, %{deck: applied_deck}} = Decks.apply_import(scope, deck, preview)
+
+      assert [%{oracle_card_id: commander_id, catalog_print_id: commander_catalog_print_id}] =
+               applied_deck.commanders
+
+      assert commander_id == commander.id
+      assert commander_catalog_print_id == commander_print.id
+
+      imported_entries =
+        applied_deck.entries
+        |> Enum.map(&{&1.oracle_card_id, &1.catalog_print_id, &1.quantity})
+
+      assert MapSet.new(imported_entries) ==
+               MapSet.new([
+                 {island.id, island_269.id, 1},
+                 {island.id, island_270.id, 2}
+               ])
+    end
+
+    test "replace-touched-sections replaces only imported entry sections" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope, format: "modern")
+      import = catalog_import_fixture(%{set_count: 1})
+
+      bolt = catalog_oracle_card_fixture(%{catalog_import: import, name: "Lightning Bolt"})
+      pyroblast = catalog_oracle_card_fixture(%{catalog_import: import, name: "Pyroblast"})
+      opt = catalog_oracle_card_fixture(%{catalog_import: import, name: "Opt"})
+      negate = catalog_oracle_card_fixture(%{catalog_import: import, name: "Negate"})
+
+      deck_entry_fixture(scope, deck: deck, oracle_card: bolt, section: "mainboard", quantity: 4)
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: pyroblast,
+        section: "sideboard",
+        quantity: 2
+      )
+
+      deck_entry_fixture(scope, deck: deck, oracle_card: opt, section: "maybeboard", quantity: 1)
+
+      assert {:ok, preview} =
+               Decks.preview_import(scope, deck, %{
+                 text: "Sideboard\n3 Negate\n",
+                 mode: "replace_touched_sections"
+               })
+
+      assert preview.complete?
+      assert preview.mutation_summary.entries_to_delete == 1
+      assert preview.mutation_summary.entries_to_insert == 1
+
+      assert {:ok, %{deck: applied_deck}} = Decks.apply_import(scope, deck, preview)
+
+      entries =
+        applied_deck.entries
+        |> Enum.map(&{&1.section, &1.oracle_card_id, &1.quantity})
+        |> Enum.sort()
+
+      assert entries == [
+               {:mainboard, bolt.id, 4},
+               {:maybeboard, opt.id, 1},
+               {:sideboard, negate.id, 3}
+             ]
+    end
+
+    test "stale previews abort before destructive replacement" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope, format: "modern")
+      import = catalog_import_fixture(%{set_count: 1})
+
+      island = catalog_oracle_card_fixture(%{catalog_import: import, name: "Island"})
+      mountain = catalog_oracle_card_fixture(%{catalog_import: import, name: "Mountain"})
+
+      assert {:ok, preview} =
+               Decks.preview_import(scope, deck, %{text: "1 Island\n", mode: "replace_all"})
+
+      assert preview.complete?
+
+      assert {:ok, _entry} =
+               Decks.add_or_update_entry(scope, deck, %{
+                 oracle_card_id: mountain.id,
+                 section: "mainboard",
+                 quantity: 1
+               })
+
+      assert {:error, :stale_preview} = Decks.apply_import(scope, deck, preview)
+
+      assert {:ok, loaded_deck} = Decks.fetch_deck_with_entries(scope, deck.id)
+      assert Enum.map(loaded_deck.entries, & &1.oracle_card_id) == [mountain.id]
+      refute Enum.any?(loaded_deck.entries, &(&1.oracle_card_id == island.id))
+    end
+
+    test "stale previews detect entry updates, entry removals, and commander changes" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope, format: "modern")
+      commander_deck = deck_fixture(scope, name: "Commander Stale", format: "commander")
+      import = catalog_import_fixture(%{set_count: 1})
+
+      bolt = catalog_oracle_card_fixture(%{catalog_import: import, name: "Lightning Bolt"})
+      island = catalog_oracle_card_fixture(%{catalog_import: import, name: "Island"})
+
+      commander =
+        catalog_oracle_card_fixture(%{catalog_import: import, name: "Atraxa, Praetors' Voice"})
+
+      entry =
+        deck_entry_fixture(scope,
+          deck: deck,
+          oracle_card: bolt,
+          section: "mainboard",
+          quantity: 1
+        )
+
+      assert {:ok, update_preview} =
+               Decks.preview_import(scope, deck, %{text: "1 Island\n", mode: "replace_all"})
+
+      assert {:ok, _entry} = Decks.update_entry_quantity(scope, deck, entry.id, "2")
+      assert {:error, :stale_preview} = Decks.apply_import(scope, deck, update_preview)
+
+      assert {:ok, updated_deck} = Decks.fetch_deck_with_entries(scope, deck.id)
+      [updated_entry] = updated_deck.entries
+
+      assert {:ok, remove_preview} =
+               Decks.preview_import(scope, updated_deck, %{
+                 text: "1 Island\n",
+                 mode: "replace_all"
+               })
+
+      assert {:ok, _entry} =
+               Decks.update_entry_quantity(scope, updated_deck, updated_entry.id, "0")
+
+      assert {:error, :stale_preview} = Decks.apply_import(scope, updated_deck, remove_preview)
+
+      assert {:ok, commander_preview} =
+               Decks.preview_import(scope, commander_deck, %{
+                 text: "1 Island\n",
+                 mode: "replace_all"
+               })
+
+      assert {:ok, _commander} =
+               Decks.add_commander(scope, commander_deck, %{oracle_card_id: commander.id})
+
+      assert {:error, :stale_preview} =
+               Decks.apply_import(scope, commander_deck, commander_preview)
+
+      assert {:ok, loaded_commander_deck} =
+               Decks.fetch_deck_with_entries(scope, commander_deck.id)
+
+      assert [%Commander{oracle_card_id: commander_id}] = loaded_commander_deck.commanders
+      assert commander_id == commander.id
+      refute Enum.any?(loaded_commander_deck.entries, &(&1.oracle_card_id == island.id))
+    end
+
+    test "import preview and apply stay scoped to the owning user and mode" do
+      scope = user_scope_fixture()
+      other_scope = user_scope_fixture()
+      deck = deck_fixture(scope, format: "modern")
+      import = catalog_import_fixture(%{set_count: 1})
+      catalog_oracle_card_fixture(%{catalog_import: import, name: "Island"})
+
+      assert {:error, :not_found} =
+               Decks.preview_import(other_scope, deck, %{text: "1 Island\n", mode: "merge_add"})
+
+      assert {:ok, preview} =
+               Decks.preview_import(scope, deck, %{text: "1 Island\n", mode: "merge_add"})
+
+      assert {:error, :not_found} = Decks.apply_import(other_scope, deck, preview)
+
+      assert {:error, :preview_mode_mismatch} =
+               Decks.apply_import(scope, deck, preview, mode: :replace_all)
+    end
+
+    test "blocks incomplete previews and commander/import section conflicts" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope, format: "modern")
+      commander_deck = deck_fixture(scope, name: "Commander Import", format: "commander")
+      import = catalog_import_fixture(%{set_count: 1})
+
+      commander =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          name: "Niv-Mizzet, Parun",
+          payload: %{
+            "name" => "Niv-Mizzet, Parun",
+            "type_line" => "Legendary Creature — Dragon Wizard",
+            "mana_cost" => "{U}{U}{R}{R}{R}{R}"
+          }
+        })
+
+      companion =
+        catalog_oracle_card_fixture(%{
+          catalog_import: import,
+          name: "Jegantha, the Wellspring"
+        })
+
+      assert {:ok, companion_preview} =
+               Decks.preview_import(scope, deck, %{
+                 text: "Companion\n1 Jegantha, the Wellspring\n"
+               })
+
+      assert companion_preview.complete?
+      assert [%{section: :sideboard, oracle_card: %{id: companion_id}}] = companion_preview.rows
+      assert companion_id == companion.id
+
+      assert Enum.any?(
+               companion_preview.issues,
+               &(&1.severity == :warning and &1.code == :companion_as_sideboard)
+             )
+
+      assert {:ok, non_commander_preview} =
+               Decks.preview_import(scope, deck, %{text: "Commander\n1 Niv-Mizzet, Parun\n"})
+
+      refute non_commander_preview.complete?
+
+      assert Enum.any?(
+               non_commander_preview.issues,
+               &(&1.code == :commander_import_not_supported)
+             )
+
+      assert {:error, :incomplete_preview} =
+               Decks.apply_import(scope, deck, non_commander_preview)
+
+      assert {:ok, duplicate_preview} =
+               Decks.preview_import(scope, commander_deck, %{
+                 text: "Commander\n1 Niv-Mizzet, Parun\nDeck\n1 Niv-Mizzet, Parun\n"
+               })
+
+      refute duplicate_preview.complete?
+      assert Enum.any?(duplicate_preview.issues, &(&1.code == :commander_entry_duplicate))
+
+      assert {:ok, commander_preview} =
+               Decks.preview_import(scope, commander_deck, %{
+                 text: "Commander\n1 Niv-Mizzet, Parun\n",
+                 mode: "merge_add"
+               })
+
+      assert commander_preview.complete?
+      assert commander_preview.mutation_summary.commanders_to_insert == 1
+
+      assert {:ok, %{deck: applied_deck}} =
+               Decks.apply_import(scope, commander_deck, commander_preview)
+
+      assert [%Commander{oracle_card_id: oracle_card_id, position: 0}] = applied_deck.commanders
+      assert oracle_card_id == commander.id
+      assert applied_deck.entries == []
+    end
+  end
+
   describe "deck reports" do
     test "fetch_deck_report/2 matches mixed owned prints by Oracle card and allocates coverage once" do
       scope = user_scope_fixture()
@@ -944,6 +1445,60 @@ defmodule Grimoire.DecksTest do
       assert Enum.find(report.curve_buckets, &(&1.label == "1")).quantity == 6
       assert Enum.find(report.color_totals, &(&1.symbol == "R")).quantity == 6
       assert Enum.find(report.legality.statuses, &(&1.status == "legal")).quantity == 6
+    end
+
+    test "fetch_deck_report/2 prefers entry print preferences over featured prints" do
+      scope = user_scope_fixture()
+      deck = deck_fixture(scope, format: "commander")
+
+      oracle_card =
+        catalog_oracle_card_fixture(%{
+          name: "Sol Ring",
+          payload: %{
+            "name" => "Sol Ring",
+            "cmc" => 1,
+            "type_line" => "Artifact",
+            "color_identity" => [],
+            "legalities" => %{"commander" => "legal"}
+          }
+        })
+
+      featured_print =
+        catalog_print_fixture(%{
+          oracle_card: oracle_card,
+          name: "Sol Ring",
+          set_code: "CMM",
+          set_name: "Commander Masters",
+          collector_number: "414",
+          prices: %{"usd" => "1.00", "usd_foil" => nil, "usd_etched" => nil}
+        })
+
+      imported_print =
+        catalog_print_fixture(%{
+          oracle_card: oracle_card,
+          update_oracle: false,
+          name: "Sol Ring",
+          set_code: "EOC",
+          set_name: "Edge of Eternities Commander",
+          collector_number: "57",
+          prices: %{"usd" => "2.25", "usd_foil" => nil, "usd_etched" => nil}
+        })
+
+      oracle_card
+      |> Ecto.Changeset.change(featured_print_id: featured_print.id)
+      |> Repo.update!()
+
+      deck_entry_fixture(scope,
+        deck: deck,
+        oracle_card: oracle_card,
+        catalog_print_id: imported_print.id,
+        quantity: 1
+      )
+
+      assert {:ok, report} = Decks.fetch_deck_report(scope, deck.id)
+      assert [entry_report] = report.entries
+      assert entry_report.display_print.id == imported_print.id
+      assert D.eq?(entry_report.unit_price_usd, D.new("2.25"))
     end
 
     test "fetch_deck_report/2 keeps missing prices, nil mana values, and sparse legalities explicit" do

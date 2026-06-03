@@ -11,6 +11,11 @@ defmodule Grimoire.Mtg.Rules.CardCapability do
     :oracle_card_id,
     :name,
     :support_status,
+    type_line: nil,
+    supertypes: [],
+    card_types: [],
+    mana_costs: [],
+    color_identity: [],
     abilities: [],
     effects: [],
     unsupported_reasons: []

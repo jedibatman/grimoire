@@ -7,28 +7,31 @@ defmodule GrimoireWeb.DeckLive.Show do
 
   alias Decimal, as: D
   alias Grimoire.Catalog
+  alias Grimoire.Catalog.CardPresentation
   alias Grimoire.Decks
-  alias Grimoire.Decks.{CommanderValidationReport, Entry, Report, Simulation}
+  alias Grimoire.Decks.{Entry, PlaytestReadiness, Report}
+  alias Grimoire.Decks.Import, as: DeckImport
+  alias Grimoire.Decks.Playtest.SessionState
   alias Grimoire.Localization
+  alias GrimoireWeb.DeckLive.PlaytesterPanel
 
   @default_search_params %{"q" => "", "section" => "mainboard", "quantity" => "1"}
-  @rules_engine_blocking_warning_codes [
-    :catalog_readiness_unverified,
-    :unsupported_card_capabilities,
-    :banlist_snapshot_missing,
-    :banlist_unresolved_entries,
-    :commander_legality_unavailable
-  ]
+  @stack_card_vertical_step 36
+  @stack_card_visual_height 268
 
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-6xl space-y-8">
+    <Layouts.app flash={@flash} current_scope={@current_scope} content_width="wide">
+      <div class="w-full max-w-none space-y-6 px-3 sm:px-4 lg:px-6">
         <.header>
           {@deck.name}
           <:subtitle>
-            {format_label(@deck.format)} deck owned by your Grimoire account.
+            {format_label(@deck.format)} deck · {pluralize(
+              @deck_report.total_required_quantity,
+              "copy",
+              "copies"
+            )}
           </:subtitle>
           <:actions>
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -42,574 +45,212 @@ defmodule GrimoireWeb.DeckLive.Show do
           </:actions>
         </.header>
 
-        <section class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm">
-          <.list>
-            <:card title="Format">{format_label(@deck.format)}</:card>
-            <:card title="Notes">{@deck.notes || "—"}</:card>
-            <:card title="Owner">{@current_scope.user.email}</:card>
-            <:card title="Deck ID"><code>{@deck.id}</code></:card>
-          </.list>
-        </section>
+        <.deck_import_panel
+          import_text={@import_text}
+          import_mode={@import_mode}
+          uploads={@uploads}
+          import_upload_errors={@import_upload_errors}
+          import_preview={@import_preview}
+        />
 
-        <section
-          :if={commander_deck?(@deck)}
-          id="deck-commanders"
-          class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm"
+        <.deck_canvas
+          deck={@deck}
+          deck_report={@deck_report}
+          deck_view_mode={@deck_view_mode}
+          deck_group_mode={@deck_group_mode}
+          card_context_menu={@card_context_menu}
+          current_locale={@current_locale}
+        />
+
+        <PlaytesterPanel.panel
+          deck={@deck}
+          opponent_candidates={@playtest_opponent_candidates}
+          selected_opponent_ids={@playtest_selected_opponent_ids}
+          readiness={@playtest_readiness}
+          selection_error={@playtest_selection_error}
+          session_view={@playtest_session_view}
+        />
+
+        <details
+          id="deck-analytics"
+          class="rounded-3xl border border-base-300 bg-base-100 shadow-sm"
         >
-          <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 p-6">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
+                Deck analytics
+              </p>
+              <h2 class="text-xl font-semibold text-base-content">Ownership and value</h2>
+            </div>
+            <span class="badge badge-outline rounded-full px-3 py-3 text-xs font-medium">
+              {copy_ratio(@deck_report.total_owned_quantity, @deck_report.total_required_quantity)}
+            </span>
+          </summary>
+
+          <div class="px-6 pb-6">
             <div class="space-y-2">
               <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
-                Commander
+                Deck analytics
               </p>
-              <h2 class="text-2xl font-semibold text-base-content">Command zone choices</h2>
+              <h2 class="text-2xl font-semibold text-base-content">
+                Current-state ownership and value
+              </h2>
               <p class="text-sm leading-6 text-base-content/70">
-                Commander-designated cards are stored separately from deck entries and are excluded from the modeled library.
+                Coverage, price anchors, mana curve, color identity, and {format_label(@deck.format)} legality all come from the current deck entries, local catalog payloads, and your owned prints.
               </p>
-            </div>
-
-            <span class="badge badge-outline rounded-full px-3 py-3 text-xs font-medium">
-              {pluralize(length(@deck.commanders || []), "commander", "commanders")}
-            </span>
-          </div>
-
-          <div
-            :if={@deck.commanders == []}
-            class="mt-6 rounded-2xl border border-dashed border-base-300 bg-base-50 px-4 py-8 text-center"
-          >
-            <p class="font-medium text-base-content">No commander selected</p>
-            <p class="mt-1 text-sm leading-6 text-base-content/65">
-              Search below and choose Set as commander to move a card into the deck's commander designation list.
-            </p>
-          </div>
-
-          <div :if={@deck.commanders != []} class="mt-6 grid gap-4 md:grid-cols-2">
-            <article
-              :for={commander <- @deck.commanders}
-              id={"deck-commander-#{commander.id}"}
-              class="rounded-2xl border border-base-300 bg-base-50 p-4"
-            >
-              <div class="flex items-start justify-between gap-4">
-                <div class="space-y-1">
-                  <p class="text-base font-semibold text-base-content">
-                    {commander.oracle_card.name}
-                  </p>
-                  <p
-                    :if={oracle_card_type_line(commander.oracle_card)}
-                    class="text-sm text-base-content/70"
-                  >
-                    {oracle_card_type_line(commander.oracle_card)}
-                  </p>
-                  <p class="text-xs text-base-content/55">
-                    Designation {commander.commander_designation_id}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  class="btn btn-outline btn-error btn-sm"
-                  phx-click="remove_commander"
-                  phx-value-commander-id={commander.id}
-                >
-                  Remove
-                </button>
-              </div>
-            </article>
-          </div>
-
-          <div
-            :if={@commander_validation && @commander_validation.errors != []}
-            id="commander-validation-errors"
-            class="mt-6 space-y-3"
-          >
-            <article
-              :for={issue <- @commander_validation.errors}
-              class="rounded-2xl border border-error/40 bg-error/10 px-4 py-4"
-            >
-              <p class="text-sm font-semibold text-base-content">
-                {validation_issue_label(issue.code)}
-              </p>
-              <p class="mt-1 text-sm leading-6 text-base-content/70">{issue.message}</p>
-            </article>
-          </div>
-
-          <div
-            :if={@commander_validation && @commander_validation.warnings != []}
-            id="commander-validation-warnings"
-            class="mt-6 space-y-3"
-          >
-            <article
-              :for={issue <- @commander_validation.warnings}
-              class="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-4"
-            >
-              <p class="text-sm font-semibold text-base-content">
-                {validation_issue_label(issue.code)}
-              </p>
-              <p class="mt-1 text-sm leading-6 text-base-content/70">{issue.message}</p>
-            </article>
-          </div>
-        </section>
-
-        <section
-          id="deck-analytics"
-          class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm"
-        >
-          <div class="space-y-2">
-            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
-              Deck analytics
-            </p>
-            <h2 class="text-2xl font-semibold text-base-content">
-              Current-state ownership and value
-            </h2>
-            <p class="text-sm leading-6 text-base-content/70">
-              Coverage, price anchors, mana curve, color identity, and {format_label(@deck.format)} legality all come from the current deck entries, local catalog payloads, and your owned prints.
-            </p>
-          </div>
-
-          <div
-            :if={deck_empty?(@deck_report)}
-            id="deck-analytics-empty"
-            class="mt-6 rounded-2xl border border-dashed border-base-300 bg-base-50 px-4 py-8 text-center"
-          >
-            <p class="font-medium text-base-content">Add cards to unlock deck analytics</p>
-            <p class="mt-1 text-sm leading-6 text-base-content/65">
-              Once the deck has entries, this page will show owned vs. missing copies, display-print value anchors, mana-curve totals, color distribution, and {format_label(
-                @deck.format
-              )} legality coverage.
-            </p>
-          </div>
-
-          <div :if={!deck_empty?(@deck_report)} class="mt-6 space-y-6">
-            <div id="deck-analytics-overview" class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-              <.report_metric
-                title="Owned copies"
-                value={
-                  copy_ratio(@deck_report.total_owned_quantity, @deck_report.total_required_quantity)
-                }
-                note="Owned prints are matched by Oracle card across every print you already have."
-              />
-              <.report_metric
-                title="Missing copies"
-                value={pluralize(@deck_report.total_missing_quantity, "copy", "copies")}
-                note={missing_coverage_note(@deck_report)}
-              />
-              <.report_metric
-                title="Current deck value"
-                value={
-                  report_value_text(
-                    @deck_report.current_value_usd,
-                    @deck_report.owned_quantity_without_price,
-                    @current_locale
-                  )
-                }
-                note={current_value_note(@deck_report)}
-              />
-              <.report_metric
-                title="Missing value"
-                value={
-                  report_value_text(
-                    @deck_report.missing_value_usd,
-                    @deck_report.missing_quantity_without_price,
-                    @current_locale
-                  )
-                }
-                note={missing_value_note(@deck_report)}
-              />
-            </div>
-
-            <div class="grid gap-6 xl:grid-cols-3">
-              <section
-                id="deck-analytics-curve"
-                class="rounded-2xl border border-base-300 bg-base-50 p-5"
-              >
-                <div class="space-y-1">
-                  <h3 class="text-lg font-semibold text-base-content">Mana curve</h3>
-                  <p class="text-sm text-base-content/65">
-                    Quantities are bucketed by Oracle-card mana value.
-                  </p>
-                </div>
-
-                <div class="mt-4 space-y-2">
-                  <div
-                    :for={bucket <- @deck_report.curve_buckets}
-                    class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 px-3 py-2 text-sm"
-                  >
-                    <span class="font-medium text-base-content">{bucket.label}</span>
-                    <span class="text-base-content/70">
-                      {pluralize(bucket.quantity, "copy", "copies")}
-                    </span>
-                  </div>
-                </div>
-
-                <p :if={@deck_report.curve_unavailable_quantity > 0} class="mt-4 text-sm text-warning">
-                  {pluralize(@deck_report.curve_unavailable_quantity, "copy", "copies")} have no mana value in the current catalog payload.
-                </p>
-              </section>
-
-              <section
-                id="deck-analytics-colors"
-                class="rounded-2xl border border-base-300 bg-base-50 p-5"
-              >
-                <div class="space-y-1">
-                  <h3 class="text-lg font-semibold text-base-content">Color distribution</h3>
-                  <p class="text-sm text-base-content/65">
-                    Totals use Oracle-card color identity and count each required copy.
-                  </p>
-                </div>
-
-                <div class="mt-4 space-y-2">
-                  <div
-                    :for={color <- @deck_report.color_totals}
-                    class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 px-3 py-2 text-sm"
-                  >
-                    <div class="flex items-center gap-2">
-                      <span class="badge badge-outline rounded-full px-2 py-2 text-[0.7rem] font-semibold">
-                        {color.symbol}
-                      </span>
-                      <span class="font-medium text-base-content">{color.label}</span>
-                    </div>
-                    <span class="text-base-content/70">
-                      {pluralize(color.quantity, "copy", "copies")}
-                    </span>
-                  </div>
-                </div>
-
-                <p :if={@deck_report.color_unavailable_quantity > 0} class="mt-4 text-sm text-warning">
-                  {pluralize(@deck_report.color_unavailable_quantity, "copy", "copies")} have no usable color identity in the current catalog payload.
-                </p>
-              </section>
-
-              <section
-                id="deck-analytics-legality"
-                class="rounded-2xl border border-base-300 bg-base-50 p-5"
-              >
-                <div class="space-y-1">
-                  <h3 class="text-lg font-semibold text-base-content">
-                    {@deck_report.legality.label} legality
-                  </h3>
-                  <p class="text-sm text-base-content/65">
-                    Existing catalog legalities are summarized per required copy.
-                  </p>
-                </div>
-
-                <div class="mt-4 space-y-2">
-                  <div
-                    :for={row <- @deck_report.legality.statuses}
-                    class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 px-3 py-2 text-sm"
-                  >
-                    <span class={legality_badge_class(row.status)}>{row.label}</span>
-                    <span class="text-base-content/70">
-                      {pluralize(row.quantity, "copy", "copies")}
-                    </span>
-                  </div>
-                </div>
-              </section>
-            </div>
-          </div>
-        </section>
-
-        <section id="deck-lab" class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm">
-          <div class="space-y-2">
-            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
-              Deck lab
-            </p>
-            <h2 class="text-2xl font-semibold text-base-content">Playtest deck lab</h2>
-            <p class="text-sm leading-6 text-base-content/70">
-              This panel models the current deck composition for opening-hand and early-turn planning. It stays bounded: no full gameplay rules, no persistence, and no separate API surface.
-            </p>
-          </div>
-
-          <div id="deck-lab-assumptions" class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <article class="rounded-2xl border border-base-300 bg-base-50 p-4">
-              <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                Mainboard only
-              </p>
-              <p class="mt-2 text-sm leading-6 text-base-content/70">
-                Sideboard and maybeboard copies stay outside the playtest library on purpose.
-              </p>
-            </article>
-
-            <article class="rounded-2xl border border-base-300 bg-base-50 p-4">
-              <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                No mulligans
-              </p>
-              <p class="mt-2 text-sm leading-6 text-base-content/70">
-                Opening hands assume seven cards on the play and stop there.
-              </p>
-            </article>
-
-            <article class="rounded-2xl border border-base-300 bg-base-50 p-4">
-              <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                Mana-value proxy only
-              </p>
-              <p class="mt-2 text-sm leading-6 text-base-content/70">
-                Mana-value access is a draw proxy, not castability, color fixing, or full rules execution.
-              </p>
-            </article>
-
-            <article class="rounded-2xl border border-base-300 bg-base-50 p-4">
-              <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                Rules engine boundary
-              </p>
-              <p class="mt-2 text-sm leading-6 text-base-content/70">
-                Commander runs require construction, catalog, banlist, and capability readiness.
-              </p>
-            </article>
-          </div>
-
-          <section
-            :if={@rules_engine_readiness}
-            id="rules-engine-readiness"
-            class="mt-6 rounded-2xl border border-base-300 bg-base-50 p-5"
-          >
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-              <div class="space-y-1">
-                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                  Rules engine
-                </p>
-                <h3 class="text-lg font-semibold text-base-content">
-                  {@rules_engine_readiness.title}
-                </h3>
-                <p class="text-sm leading-6 text-base-content/65">
-                  {@rules_engine_readiness.summary}
-                </p>
-              </div>
-
-              <span class={rules_engine_status_class(@rules_engine_readiness.status)}>
-                {rules_engine_status_label(@rules_engine_readiness.status)}
-              </span>
-            </div>
-
-            <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div class="rounded-xl border border-base-300 bg-base-100 px-3 py-3">
-                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/45">
-                  Target
-                </p>
-                <p class="mt-1 text-sm font-medium text-base-content">
-                  {@rules_engine_readiness.target}
-                </p>
-              </div>
-
-              <div class="rounded-xl border border-base-300 bg-base-100 px-3 py-3">
-                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/45">
-                  Validation
-                </p>
-                <p class="mt-1 text-sm font-medium text-base-content">
-                  {@rules_engine_readiness.validation}
-                </p>
-              </div>
-
-              <div class="rounded-xl border border-base-300 bg-base-100 px-3 py-3">
-                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/45">
-                  Catalog
-                </p>
-                <p class="mt-1 text-sm font-medium text-base-content">
-                  {@rules_engine_readiness.catalog}
-                </p>
-              </div>
-
-              <div class="rounded-xl border border-base-300 bg-base-100 px-3 py-3">
-                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/45">
-                  Capabilities
-                </p>
-                <p class="mt-1 text-sm font-medium text-base-content">
-                  {@rules_engine_readiness.capabilities}
-                </p>
-              </div>
-            </div>
-
-            <div :if={@rules_engine_readiness.reasons != []} class="mt-4 space-y-3">
-              <article
-                :for={reason <- @rules_engine_readiness.reasons}
-                id={"rules-engine-readiness-#{reason.dom_id}"}
-                class="rounded-xl border border-warning/40 bg-warning/10 px-3 py-3"
-              >
-                <p class="text-sm font-semibold text-base-content">{reason.label}</p>
-                <p class="mt-1 text-sm leading-6 text-base-content/70">{reason.message}</p>
-              </article>
-
-              <p
-                :if={@rules_engine_readiness.hidden_reason_count > 0}
-                class="text-sm leading-6 text-base-content/65"
-              >
-                {pluralize(
-                  @rules_engine_readiness.hidden_reason_count,
-                  "additional blocker",
-                  "additional blockers"
-                )} hidden from this summary.
-              </p>
-            </div>
-          </section>
-
-          <div
-            :if={is_nil(@deck_simulation)}
-            id="deck-lab-unavailable"
-            class="mt-6 rounded-2xl border border-dashed border-base-300 bg-base-50 px-4 py-8 text-center"
-          >
-            <p class="font-medium text-base-content">Deck lab is unavailable right now</p>
-            <p class="mt-1 text-sm leading-6 text-base-content/65">
-              The current deck payload is incomplete, so Grimoire keeps the playtest surface explicit instead of inventing probabilities.
-            </p>
-          </div>
-
-          <div :if={@deck_simulation} class="mt-6 space-y-6">
-            <div id="deck-lab-overview" class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-              <.report_metric
-                title="Modeled library"
-                value={
-                  copy_ratio(@deck_simulation.library_size, @deck_simulation.expected_library_size)
-                }
-                note={deck_lab_library_note(@deck_simulation)}
-              />
-              <.report_metric
-                title="Opening hand sample"
-                value={pluralize(@deck_simulation.opening_hand_sample_size, "card", "cards")}
-                note={deck_lab_opening_hand_note(@deck_simulation)}
-              />
-              <.report_metric
-                title="Classified lands"
-                value={deck_lab_land_mix(@deck_simulation)}
-                note={deck_lab_land_note(@deck_simulation)}
-              />
-              <.report_metric
-                title="Mana-value buckets"
-                value={pluralize(length(@deck_simulation.mana_value_access), "bucket", "buckets")}
-                note={deck_lab_mana_value_note(@deck_simulation)}
-              />
-            </div>
-
-            <div :if={@deck_simulation.warnings != []} id="deck-lab-warnings" class="space-y-3">
-              <article
-                :for={warning <- @deck_simulation.warnings}
-                id={"deck-lab-warning-#{warning.code}"}
-                class="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-4"
-              >
-                <p class="text-sm font-semibold text-base-content">{warning_label(warning.code)}</p>
-                <p class="mt-1 text-sm leading-6 text-base-content/70">{warning.message}</p>
-              </article>
             </div>
 
             <div
-              :if={deck_lab_empty?(@deck_simulation)}
-              id="deck-lab-empty"
-              class="rounded-2xl border border-dashed border-base-300 bg-base-50 px-4 py-8 text-center"
+              :if={deck_empty?(@deck_report)}
+              id="deck-analytics-empty"
+              class="mt-6 rounded-2xl border border-dashed border-base-300 bg-base-50 px-4 py-8 text-center"
             >
-              <p class="font-medium text-base-content">
-                No mainboard copies are available to playtest
-              </p>
+              <p class="font-medium text-base-content">Add cards to unlock deck analytics</p>
               <p class="mt-1 text-sm leading-6 text-base-content/65">
-                Add mainboard cards to unlock opening-hand and mana-value heuristics. Sideboard and maybeboard entries remain excluded on purpose.
+                Once the deck has entries, this page will show owned vs. missing copies, display-print value anchors, mana-curve totals, color distribution, and {format_label(
+                  @deck.format
+                )} legality coverage.
               </p>
             </div>
 
-            <div :if={!deck_lab_empty?(@deck_simulation)} class="grid gap-6 xl:grid-cols-3">
-              <section
-                id="deck-lab-opening-hand"
-                class="rounded-2xl border border-base-300 bg-base-50 p-5"
-              >
-                <div class="space-y-1">
-                  <h3 class="text-lg font-semibold text-base-content">Opening hand land mix</h3>
-                  <p class="text-sm text-base-content/65">
-                    Seven cards on the play, with no mulligans modeled.
-                  </p>
-                </div>
+            <div :if={!deck_empty?(@deck_report)} class="mt-6 space-y-6">
+              <div id="deck-analytics-overview" class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <.report_metric
+                  title="Owned copies"
+                  value={
+                    copy_ratio(
+                      @deck_report.total_owned_quantity,
+                      @deck_report.total_required_quantity
+                    )
+                  }
+                  note="Owned prints are matched by Oracle card across every print you already have."
+                />
+                <.report_metric
+                  title="Missing copies"
+                  value={pluralize(@deck_report.total_missing_quantity, "copy", "copies")}
+                  note={missing_coverage_note(@deck_report)}
+                />
+                <.report_metric
+                  title="Current deck value"
+                  value={
+                    report_value_text(
+                      @deck_report.current_value_usd,
+                      @deck_report.owned_quantity_without_price,
+                      @current_locale
+                    )
+                  }
+                  note={current_value_note(@deck_report)}
+                />
+                <.report_metric
+                  title="Missing value"
+                  value={
+                    report_value_text(
+                      @deck_report.missing_value_usd,
+                      @deck_report.missing_quantity_without_price,
+                      @current_locale
+                    )
+                  }
+                  note={missing_value_note(@deck_report)}
+                />
+              </div>
 
-                <div
-                  :if={@deck_simulation.opening_hand_land_distribution != []}
-                  class="mt-4 space-y-2"
+              <div class="grid gap-6 xl:grid-cols-3">
+                <section
+                  id="deck-analytics-curve"
+                  class="rounded-2xl border border-base-300 bg-base-50 p-5"
                 >
-                  <div
-                    :for={row <- @deck_simulation.opening_hand_land_distribution}
-                    class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 px-3 py-2 text-sm"
-                  >
-                    <span class="font-medium text-base-content">
-                      {pluralize(row.lands, "land", "lands")}
-                    </span>
-                    <span class="text-base-content/70">{probability_text(row.probability)}</span>
+                  <div class="space-y-1">
+                    <h3 class="text-lg font-semibold text-base-content">Mana curve</h3>
+                    <p class="text-sm text-base-content/65">
+                      Quantities are bucketed by Oracle-card mana value.
+                    </p>
                   </div>
-                </div>
 
-                <p
-                  :if={@deck_simulation.opening_hand_land_distribution == []}
-                  id="deck-lab-opening-hand-empty"
-                  class="mt-4 text-sm leading-6 text-base-content/65"
-                >
-                  {deck_lab_opening_hand_empty_text(@deck_simulation)}
-                </p>
-              </section>
-
-              <section
-                id="deck-lab-land-drops"
-                class="rounded-2xl border border-base-300 bg-base-50 p-5"
-              >
-                <div class="space-y-1">
-                  <h3 class="text-lg font-semibold text-base-content">Early land drops</h3>
-                  <p class="text-sm text-base-content/65">
-                    Probability of making land drops on turns one through four from the current mainboard only.
-                  </p>
-                </div>
-
-                <div :if={@deck_simulation.early_land_drop_odds != []} class="mt-4 space-y-2">
-                  <div
-                    :for={row <- @deck_simulation.early_land_drop_odds}
-                    class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 px-3 py-2 text-sm"
-                  >
-                    <span class="font-medium text-base-content">Turn {row.turn}</span>
-                    <span class="text-base-content/70">{probability_text(row.probability)}</span>
-                  </div>
-                </div>
-
-                <p
-                  :if={@deck_simulation.early_land_drop_odds == []}
-                  id="deck-lab-land-drops-empty"
-                  class="mt-4 text-sm leading-6 text-base-content/65"
-                >
-                  {deck_lab_land_drop_empty_text(@deck_simulation)}
-                </p>
-              </section>
-
-              <section
-                id="deck-lab-mana-value-access"
-                class="rounded-2xl border border-base-300 bg-base-50 p-5"
-              >
-                <div class="space-y-1">
-                  <h3 class="text-lg font-semibold text-base-content">Mana-value access</h3>
-                  <p class="text-sm text-base-content/65">
-                    Draw-proxy odds for seeing at least one nonland card in each mana-value bucket.
-                  </p>
-                </div>
-
-                <div :if={@deck_simulation.mana_value_access != []} class="mt-4 space-y-2">
-                  <div
-                    :for={row <- @deck_simulation.mana_value_access}
-                    class="rounded-xl border border-base-300 bg-base-100 px-3 py-3 text-sm"
-                  >
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="font-medium text-base-content">
-                        Mana value {row.mana_value_bucket}
+                  <div class="mt-4 space-y-2">
+                    <div
+                      :for={bucket <- @deck_report.curve_buckets}
+                      class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 px-3 py-2 text-sm"
+                    >
+                      <span class="font-medium text-base-content">{bucket.label}</span>
+                      <span class="text-base-content/70">
+                        {pluralize(bucket.quantity, "copy", "copies")}
                       </span>
+                    </div>
+                  </div>
+
+                  <p
+                    :if={@deck_report.curve_unavailable_quantity > 0}
+                    class="mt-4 text-sm text-warning"
+                  >
+                    {pluralize(@deck_report.curve_unavailable_quantity, "copy", "copies")} have no mana value in the current catalog payload.
+                  </p>
+                </section>
+
+                <section
+                  id="deck-analytics-colors"
+                  class="rounded-2xl border border-base-300 bg-base-50 p-5"
+                >
+                  <div class="space-y-1">
+                    <h3 class="text-lg font-semibold text-base-content">Color distribution</h3>
+                    <p class="text-sm text-base-content/65">
+                      Totals use Oracle-card color identity and count each required copy.
+                    </p>
+                  </div>
+
+                  <div class="mt-4 space-y-2">
+                    <div
+                      :for={color <- @deck_report.color_totals}
+                      class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 px-3 py-2 text-sm"
+                    >
+                      <div class="flex items-center gap-2">
+                        <span class="badge badge-outline rounded-full px-2 py-2 text-[0.7rem] font-semibold">
+                          {color.symbol}
+                        </span>
+                        <span class="font-medium text-base-content">{color.label}</span>
+                      </div>
+                      <span class="text-base-content/70">
+                        {pluralize(color.quantity, "copy", "copies")}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p
+                    :if={@deck_report.color_unavailable_quantity > 0}
+                    class="mt-4 text-sm text-warning"
+                  >
+                    {pluralize(@deck_report.color_unavailable_quantity, "copy", "copies")} have no usable color identity in the current catalog payload.
+                  </p>
+                </section>
+
+                <section
+                  id="deck-analytics-legality"
+                  class="rounded-2xl border border-base-300 bg-base-50 p-5"
+                >
+                  <div class="space-y-1">
+                    <h3 class="text-lg font-semibold text-base-content">
+                      {@deck_report.legality.label} legality
+                    </h3>
+                    <p class="text-sm text-base-content/65">
+                      Existing catalog legalities are summarized per required copy.
+                    </p>
+                  </div>
+
+                  <div class="mt-4 space-y-2">
+                    <div
+                      :for={row <- @deck_report.legality.statuses}
+                      class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 px-3 py-2 text-sm"
+                    >
+                      <span class={legality_badge_class(row.status)}>{row.label}</span>
                       <span class="text-base-content/70">
                         {pluralize(row.quantity, "copy", "copies")}
                       </span>
                     </div>
-                    <p class="mt-2 text-base-content/65">
-                      Opening hand {probability_text(row.opening_hand_probability)} • By turn four {probability_text(
-                        row.turn_four_probability
-                      )}
-                    </p>
                   </div>
-                </div>
-
-                <p
-                  :if={@deck_simulation.mana_value_access == []}
-                  id="deck-lab-mana-value-access-empty"
-                  class="mt-4 text-sm leading-6 text-base-content/65"
-                >
-                  {deck_lab_mana_value_access_empty_text(@deck_simulation)}
-                </p>
-              </section>
+                </section>
+              </div>
             </div>
           </div>
-        </section>
+        </details>
 
         <section
           :if={deck_empty?(@deck_report)}
@@ -627,291 +268,894 @@ defmodule GrimoireWeb.DeckLive.Show do
           </div>
         </section>
 
-        <section
-          id="deck-entry-editor"
-          class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm"
+        <details
+          id="deck-tools"
+          class="rounded-3xl border border-base-300 bg-base-100 shadow-sm"
         >
-          <div class="space-y-2">
-            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
-              Deck editor
-            </p>
-            <h2 class="text-2xl font-semibold text-base-content">Add Oracle-card entries</h2>
-            <p class="text-sm leading-6 text-base-content/70">
-              Search the local MTG catalog, choose a section, and keep each deck row scoped to an Oracle concept plus quantity.
-            </p>
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 p-6">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
+                Deck tools
+              </p>
+              <h2 class="text-xl font-semibold text-base-content">Search and table edit</h2>
+            </div>
+            <span class="badge badge-outline rounded-full px-3 py-3 text-xs font-medium">
+              Tools
+            </span>
+          </summary>
+
+          <div class="space-y-6 px-6 pb-6">
+            <section
+              id="deck-entry-editor"
+              class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm"
+            >
+              <div class="space-y-2">
+                <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
+                  Deck editor
+                </p>
+                <h2 class="text-2xl font-semibold text-base-content">Add Oracle-card entries</h2>
+                <p class="text-sm leading-6 text-base-content/70">
+                  Search the local MTG catalog, choose a section, and keep each deck row scoped to an Oracle concept plus quantity.
+                </p>
+              </div>
+
+              <.form
+                for={%{}}
+                as={:search}
+                id="deck-entry-search-form"
+                phx-change="search_cards"
+                phx-submit="add_entry"
+                class="mt-6 space-y-4"
+              >
+                <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_12rem_10rem]">
+                  <.input
+                    id="deck-search-query"
+                    name="search[q]"
+                    value={@search_params["q"]}
+                    type="search"
+                    label="Search MTG Oracle cards"
+                    placeholder="Lightning Bolt"
+                    phx-debounce="300"
+                    maxlength="120"
+                  />
+
+                  <.input
+                    id="deck-search-section"
+                    name="search[section]"
+                    value={@search_params["section"]}
+                    type="select"
+                    label="Section"
+                    options={@entry_sections}
+                    errors={translate_errors(@entry_errors, :section)}
+                  />
+
+                  <.input
+                    id="deck-search-quantity"
+                    name="search[quantity]"
+                    value={@search_params["quantity"]}
+                    type="number"
+                    label="Quantity"
+                    min="1"
+                    errors={translate_errors(@entry_errors, :quantity)}
+                  />
+                </div>
+
+                <div class="space-y-2">
+                  <p
+                    id="deck-entry-search-status"
+                    class={[
+                      "text-sm leading-6",
+                      @search_state == :error && "text-error",
+                      @search_state != :error && "text-base-content/70"
+                    ]}
+                  >
+                    {search_status_text(@search_state, @search_results, @search_params["q"])}
+                  </p>
+
+                  <p
+                    :if={add_entry_oracle_errors(@entry_errors) != []}
+                    class="text-sm font-medium text-error"
+                  >
+                    {Enum.join(add_entry_oracle_errors(@entry_errors), ", ")}
+                  </p>
+                </div>
+
+                <div :if={@search_results != []} id="deck-search-results" class="space-y-3">
+                  <article
+                    :for={oracle_card <- @search_results}
+                    id={"search-result-#{oracle_card.id}"}
+                    class="flex flex-col gap-4 rounded-2xl border border-base-300 bg-base-50 p-4 lg:flex-row lg:items-start lg:justify-between"
+                  >
+                    <div class="space-y-1">
+                      <p class="text-base font-semibold text-base-content">{oracle_card.name}</p>
+                      <p :if={oracle_card_type_line(oracle_card)} class="text-sm text-base-content/70">
+                        {oracle_card_type_line(oracle_card)}
+                      </p>
+                      <p
+                        :if={search_result_print_line(oracle_card)}
+                        class="text-sm text-base-content/55"
+                      >
+                        {search_result_print_line(oracle_card)}
+                      </p>
+                    </div>
+
+                    <button
+                      type="submit"
+                      class="btn btn-primary btn-sm w-full lg:w-auto"
+                      name="search[oracle_card_id]"
+                      value={oracle_card.id}
+                    >
+                      Add to {Entry.section_label(@search_params["section"])}
+                    </button>
+
+                    <button
+                      :if={commander_deck?(@deck)}
+                      type="button"
+                      class="btn btn-outline btn-sm w-full lg:w-auto"
+                      phx-click="set_commander"
+                      phx-value-oracle-card-id={oracle_card.id}
+                    >
+                      Set as commander
+                    </button>
+                  </article>
+                </div>
+              </.form>
+            </section>
+
+            <div class="space-y-6">
+              <section
+                :for={section <- Decks.entry_sections()}
+                id={"deck-section-#{section}"}
+                class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm"
+              >
+                <div class="flex items-start justify-between gap-4">
+                  <div>
+                    <p class="text-xs font-semibold uppercase tracking-[0.22em] text-base-content/45">
+                      Section
+                    </p>
+                    <h2 class="text-xl font-semibold text-base-content">
+                      {Entry.section_label(section)}
+                    </h2>
+                  </div>
+
+                  <span class="badge badge-outline rounded-full px-3 py-3 text-xs font-medium">
+                    {section_summary(@deck_report, section)}
+                  </span>
+                </div>
+
+                <div class="mt-5 space-y-3">
+                  <div
+                    :if={section_entries(@deck_report, section) == []}
+                    class="rounded-2xl border border-dashed border-base-300 bg-base-50 px-4 py-6 text-center"
+                  >
+                    <p class="font-medium text-base-content">
+                      No {section |> Entry.section_label() |> String.downcase()} cards yet
+                    </p>
+                    <p class="mt-1 text-sm leading-6 text-base-content/65">
+                      Search above to add a concept-level Oracle-card entry to this section.
+                    </p>
+                  </div>
+
+                  <article
+                    :for={entry_report <- section_entries(@deck_report, section)}
+                    id={"deck-entry-#{entry_report.entry.id}"}
+                    class="rounded-2xl border border-base-300 bg-base-50 p-5"
+                  >
+                    <div class="space-y-4">
+                      <div class="flex items-start justify-between gap-4">
+                        <div class="space-y-1">
+                          <p class="text-base font-semibold text-base-content">
+                            {entry_report.entry.oracle_card.name}
+                          </p>
+                          <p
+                            :if={oracle_card_type_line(entry_report.entry.oracle_card)}
+                            class="text-sm text-base-content/70"
+                          >
+                            {oracle_card_type_line(entry_report.entry.oracle_card)}
+                          </p>
+                        </div>
+
+                        <span class="badge badge-ghost rounded-full text-xs uppercase">
+                          {Entry.section_label(entry_report.entry.section)}
+                        </span>
+                      </div>
+
+                      <p
+                        :if={oracle_text_excerpt(entry_report.entry.oracle_card)}
+                        class="text-sm leading-6 text-base-content/65"
+                      >
+                        {oracle_text_excerpt(entry_report.entry.oracle_card)}
+                      </p>
+
+                      <div class="rounded-2xl border border-base-300 bg-base-100 p-4">
+                        <div class="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
+                          <div class="min-w-0 space-y-1">
+                            <p class="text-xs font-semibold uppercase text-base-content/45">
+                              Coverage
+                            </p>
+                            <p class="text-sm font-medium text-base-content">
+                              {copy_ratio(entry_report.owned_quantity, entry_report.required_quantity)} owned
+                            </p>
+                            <p class="text-sm leading-6 text-base-content/65">
+                              {pluralize(entry_report.missing_quantity, "copy", "copies")} missing
+                            </p>
+                          </div>
+
+                          <div class="min-w-0 space-y-1">
+                            <p class="text-xs font-semibold uppercase text-base-content/45">
+                              Price anchor
+                            </p>
+                            <p class="text-sm font-medium text-base-content">
+                              {entry_price_text(entry_report, @current_locale)}
+                            </p>
+                            <p class="text-sm leading-6 text-base-content/65">
+                              {display_print_label(entry_report)}
+                            </p>
+                          </div>
+
+                          <div class="min-w-0 space-y-1">
+                            <p class="text-xs font-semibold uppercase text-base-content/45">
+                              Current value
+                            </p>
+                            <p class="text-sm font-medium text-base-content">
+                              {entry_value_text(entry_report.owned_value_usd, @current_locale)}
+                            </p>
+                            <p class="text-sm leading-6 text-base-content/65">
+                              {entry_current_value_note(entry_report)}
+                            </p>
+                          </div>
+
+                          <div class="min-w-0 space-y-1">
+                            <p class="text-xs font-semibold uppercase text-base-content/45">
+                              {format_label(@deck.format)} legality
+                            </p>
+                            <p>
+                              <span class={legality_badge_class(entry_report.format_legality_status)}>
+                                {entry_report.format_legality_label}
+                              </span>
+                            </p>
+                            <p class="text-sm leading-6 text-base-content/65">
+                              {entry_mana_and_color_text(entry_report)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <.form
+                        for={%{}}
+                        as={:entry_update}
+                        id={"deck-entry-#{entry_report.entry.id}-form"}
+                        phx-submit="update_entry"
+                        class="flex flex-col gap-3 sm:flex-row sm:items-end"
+                      >
+                        <input type="hidden" name="entry_update[id]" value={entry_report.entry.id} />
+
+                        <div class="sm:max-w-[10rem] sm:flex-1">
+                          <.input
+                            id={"deck-entry-#{entry_report.entry.id}-quantity"}
+                            name="entry_update[quantity]"
+                            value={entry_report.entry.quantity}
+                            type="number"
+                            label="Quantity"
+                            min="0"
+                            errors={
+                              update_field_errors(
+                                @entry_update_errors,
+                                entry_report.entry.id,
+                                :quantity
+                              )
+                            }
+                          />
+                        </div>
+
+                        <div class="flex gap-3">
+                          <.button class="w-full sm:w-auto">Save</.button>
+                          <.button
+                            type="button"
+                            class="w-full sm:w-auto btn-error btn-outline"
+                            phx-click="remove_entry"
+                            phx-value-entry-id={entry_report.entry.id}
+                          >
+                            Remove
+                          </.button>
+                        </div>
+                      </.form>
+
+                      <p
+                        :if={
+                          update_field_errors(@entry_update_errors, entry_report.entry.id, :id) != []
+                        }
+                        class="text-sm font-medium text-error"
+                      >
+                        {Enum.join(
+                          update_field_errors(@entry_update_errors, entry_report.entry.id, :id),
+                          ", "
+                        )}
+                      </p>
+                    </div>
+                  </article>
+                </div>
+              </section>
+            </div>
           </div>
+        </details>
+      </div>
+    </Layouts.app>
+    """
+  end
+
+  attr :import_text, :string, required: true
+  attr :import_mode, :string, required: true
+  attr :uploads, :map, required: true
+  attr :import_upload_errors, :list, required: true
+  attr :import_preview, :any, default: nil
+
+  defp deck_import_panel(assigns) do
+    ~H"""
+    <details
+      id="deck-import-panel"
+      class="rounded-3xl border border-base-300 bg-base-100 shadow-sm"
+      open={@import_preview != nil}
+    >
+      <summary class="flex cursor-pointer list-none flex-col items-start gap-4 p-5 sm:flex-row sm:items-center sm:justify-between md:p-6">
+        <div class="min-w-0">
+          <p class="text-xs font-semibold uppercase tracking-[0.24em] text-base-content/45">
+            Builder tools
+          </p>
+          <h2 class="text-xl font-semibold text-base-content">Import and bulk edit</h2>
+        </div>
+        <span class="badge badge-outline max-w-full whitespace-nowrap rounded-full px-3 py-3 text-xs font-medium">
+          ManaBox, Moxfield, Archidekt
+        </span>
+      </summary>
+
+      <div class="space-y-5 px-5 pb-5 md:px-6 md:pb-6">
+        <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <.form
+            for={%{}}
+            as={:deck_import}
+            id="deck-import-paste-form"
+            phx-submit="import_deck_text"
+            class="space-y-4"
+          >
+            <.input
+              id="deck-import-text"
+              name="deck_import[text]"
+              value={@import_text}
+              type="textarea"
+              label="Deck list"
+              placeholder="// COMMANDER\n1 Kilo, Apogee Mind (EOC) 3 *F*\n\n1 Sol Ring (EOC) 57"
+            />
+
+            <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+              <.input
+                id="deck-import-mode"
+                name="deck_import[mode]"
+                value={@import_mode}
+                type="select"
+                label="Save mode"
+                options={import_mode_options()}
+              />
+
+              <.button type="submit" class="btn btn-primary w-full md:w-auto">
+                <.icon name="hero-document-text" /> Import pasted list
+              </.button>
+            </div>
+          </.form>
 
           <.form
             for={%{}}
-            as={:search}
-            id="deck-entry-search-form"
-            phx-change="search_cards"
-            phx-submit="add_entry"
-            class="mt-6 space-y-4"
+            as={:deck_import_upload}
+            id="deck-import-upload-form"
+            phx-change="validate_import_upload"
+            phx-submit="import_deck_file"
+            class="space-y-4 rounded-2xl border border-base-300 bg-base-50 p-4"
           >
-            <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_12rem_10rem]">
-              <.input
-                id="deck-search-query"
-                name="search[q]"
-                value={@search_params["q"]}
-                type="search"
-                label="Search MTG Oracle cards"
-                placeholder="Lightning Bolt"
-                phx-debounce="300"
-                maxlength="120"
-              />
+            <.input
+              id="deck-import-upload-mode"
+              name="deck_import_upload[mode]"
+              value={@import_mode}
+              type="select"
+              label="Save mode"
+              options={import_mode_options()}
+            />
 
-              <.input
-                id="deck-search-section"
-                name="search[section]"
-                value={@search_params["section"]}
-                type="select"
-                label="Section"
-                options={@entry_sections}
-                errors={translate_errors(@entry_errors, :section)}
-              />
+            <.live_file_input upload={@uploads.deck_import_file} class="file-input w-full" />
 
-              <.input
-                id="deck-search-quantity"
-                name="search[quantity]"
-                value={@search_params["quantity"]}
-                type="number"
-                label="Quantity"
-                min="1"
-                errors={translate_errors(@entry_errors, :quantity)}
-              />
-            </div>
-
-            <div class="space-y-2">
-              <p
-                id="deck-entry-search-status"
-                class={[
-                  "text-sm leading-6",
-                  @search_state == :error && "text-error",
-                  @search_state != :error && "text-base-content/70"
-                ]}
-              >
-                {search_status_text(@search_state, @search_results, @search_params["q"])}
-              </p>
-
-              <p
-                :if={add_entry_oracle_errors(@entry_errors) != []}
-                class="text-sm font-medium text-error"
-              >
-                {Enum.join(add_entry_oracle_errors(@entry_errors), ", ")}
+            <div
+              :if={@import_upload_errors != []}
+              id="deck-import-upload-errors"
+              class="space-y-2"
+            >
+              <p :for={message <- @import_upload_errors} class="text-sm font-medium text-error">
+                {message}
               </p>
             </div>
 
-            <div :if={@search_results != []} id="deck-search-results" class="space-y-3">
-              <article
-                :for={oracle_card <- @search_results}
-                id={"search-result-#{oracle_card.id}"}
-                class="flex flex-col gap-4 rounded-2xl border border-base-300 bg-base-50 p-4 lg:flex-row lg:items-start lg:justify-between"
-              >
-                <div class="space-y-1">
-                  <p class="text-base font-semibold text-base-content">{oracle_card.name}</p>
-                  <p :if={oracle_card_type_line(oracle_card)} class="text-sm text-base-content/70">
-                    {oracle_card_type_line(oracle_card)}
-                  </p>
-                  <p :if={search_result_print_line(oracle_card)} class="text-sm text-base-content/55">
-                    {search_result_print_line(oracle_card)}
-                  </p>
-                </div>
-
-                <button
-                  type="submit"
-                  class="btn btn-primary btn-sm w-full lg:w-auto"
-                  name="search[oracle_card_id]"
-                  value={oracle_card.id}
-                >
-                  Add to {Entry.section_label(@search_params["section"])}
-                </button>
-
-                <button
-                  :if={commander_deck?(@deck)}
-                  type="button"
-                  class="btn btn-outline btn-sm w-full lg:w-auto"
-                  phx-click="set_commander"
-                  phx-value-oracle-card-id={oracle_card.id}
-                >
-                  Set as commander
-                </button>
-              </article>
-            </div>
+            <.button type="submit" class="btn btn-primary w-full">
+              <.icon name="hero-arrow-up-tray" /> Import file
+            </.button>
           </.form>
-        </section>
+        </div>
 
-        <div class="grid gap-6 xl:grid-cols-3">
-          <section
-            :for={section <- Decks.entry_sections()}
-            id={"deck-section-#{section}"}
-            class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm"
-          >
-            <div class="flex items-start justify-between gap-4">
+        <div :if={@import_preview} id="deck-import-preview" class="space-y-4">
+          <div class={[
+            "rounded-2xl border px-4 py-4",
+            @import_preview.complete? && "border-success/40 bg-success/10",
+            !@import_preview.complete? && "border-error/40 bg-error/10"
+          ]}>
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <p class="text-xs font-semibold uppercase tracking-[0.22em] text-base-content/45">
-                  Section
+                <p class="text-sm font-semibold text-base-content">
+                  {import_preview_title(@import_preview)}
                 </p>
-                <h2 class="text-xl font-semibold text-base-content">
-                  {Entry.section_label(section)}
-                </h2>
+                <p class="mt-1 text-sm leading-6 text-base-content/70">
+                  {import_mutation_summary_text(@import_preview)}
+                </p>
+                <p :if={@import_preview.complete?} class="mt-1 text-sm leading-6 text-base-content/60">
+                  Nothing has been saved yet. Review the pending changes, then save them to update this deck.
+                </p>
               </div>
 
-              <span class="badge badge-outline rounded-full px-3 py-3 text-xs font-medium">
-                {section_summary(@deck_report, section)}
+              <.button
+                type="button"
+                class="btn btn-primary w-full lg:w-auto"
+                disabled={!@import_preview.complete?}
+                phx-click="save_import"
+              >
+                <.icon name="hero-check" /> Save changes
+              </.button>
+            </div>
+          </div>
+
+          <div
+            :if={@import_preview.issues != []}
+            id="deck-import-preview-issues"
+            class="space-y-2"
+          >
+            <article :for={issue <- @import_preview.issues} class={import_issue_class(issue)}>
+              <p class="text-sm font-semibold text-base-content">
+                {import_issue_label(issue)}
+              </p>
+              <p class="mt-1 text-sm leading-6 text-base-content/70">{issue.message}</p>
+            </article>
+          </div>
+
+          <div :if={@import_preview.rows != []} id="deck-import-preview-rows" class="space-y-2">
+            <article
+              :for={row <- @import_preview.rows}
+              id={"deck-import-preview-row-#{row.line_number}"}
+              class="flex flex-col gap-2 rounded-2xl border border-base-300 bg-base-50 px-4 py-3 text-sm md:flex-row md:items-center md:justify-between"
+            >
+              <div>
+                <p class="font-medium text-base-content">{row.quantity} {row.name}</p>
+                <p class="text-base-content/60">
+                  {Entry.section_label(row.section)} · {import_row_status_label(row)}
+                </p>
+              </div>
+              <span class={import_row_badge_class(row)}>
+                {String.capitalize(to_string(row.status))}
               </span>
-            </div>
-
-            <div class="mt-5 space-y-3">
-              <div
-                :if={section_entries(@deck_report, section) == []}
-                class="rounded-2xl border border-dashed border-base-300 bg-base-50 px-4 py-6 text-center"
-              >
-                <p class="font-medium text-base-content">
-                  No {section |> Entry.section_label() |> String.downcase()} cards yet
-                </p>
-                <p class="mt-1 text-sm leading-6 text-base-content/65">
-                  Search above to add a concept-level Oracle-card entry to this section.
-                </p>
-              </div>
-
-              <article
-                :for={entry_report <- section_entries(@deck_report, section)}
-                id={"deck-entry-#{entry_report.entry.id}"}
-                class="rounded-2xl border border-base-300 bg-base-50 p-4"
-              >
-                <div class="space-y-4">
-                  <div class="flex items-start justify-between gap-4">
-                    <div class="space-y-1">
-                      <p class="text-base font-semibold text-base-content">
-                        {entry_report.entry.oracle_card.name}
-                      </p>
-                      <p
-                        :if={oracle_card_type_line(entry_report.entry.oracle_card)}
-                        class="text-sm text-base-content/70"
-                      >
-                        {oracle_card_type_line(entry_report.entry.oracle_card)}
-                      </p>
-                    </div>
-
-                    <span class="badge badge-ghost rounded-full text-xs uppercase">
-                      {Entry.section_label(entry_report.entry.section)}
-                    </span>
-                  </div>
-
-                  <p
-                    :if={oracle_text_excerpt(entry_report.entry.oracle_card)}
-                    class="text-sm leading-6 text-base-content/65"
-                  >
-                    {oracle_text_excerpt(entry_report.entry.oracle_card)}
-                  </p>
-
-                  <div class="rounded-2xl border border-base-300 bg-base-100 p-4">
-                    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                      <div class="space-y-1">
-                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                          Coverage
-                        </p>
-                        <p class="text-sm font-medium text-base-content">
-                          {copy_ratio(entry_report.owned_quantity, entry_report.required_quantity)} owned
-                        </p>
-                        <p class="text-sm text-base-content/65">
-                          {pluralize(entry_report.missing_quantity, "copy", "copies")} missing
-                        </p>
-                      </div>
-
-                      <div class="space-y-1">
-                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                          Price anchor
-                        </p>
-                        <p class="text-sm font-medium text-base-content">
-                          {entry_price_text(entry_report, @current_locale)}
-                        </p>
-                        <p class="text-sm text-base-content/65">
-                          {display_print_label(entry_report)}
-                        </p>
-                      </div>
-
-                      <div class="space-y-1">
-                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                          Current value
-                        </p>
-                        <p class="text-sm font-medium text-base-content">
-                          {entry_value_text(entry_report.owned_value_usd, @current_locale)}
-                        </p>
-                        <p class="text-sm text-base-content/65">
-                          {entry_current_value_note(entry_report)}
-                        </p>
-                      </div>
-
-                      <div class="space-y-1">
-                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/45">
-                          {format_label(@deck.format)} legality
-                        </p>
-                        <p>
-                          <span class={legality_badge_class(entry_report.format_legality_status)}>
-                            {entry_report.format_legality_label}
-                          </span>
-                        </p>
-                        <p class="text-sm text-base-content/65">
-                          {entry_mana_and_color_text(entry_report)}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <.form
-                    for={%{}}
-                    as={:entry_update}
-                    id={"deck-entry-#{entry_report.entry.id}-form"}
-                    phx-submit="update_entry"
-                    class="flex flex-col gap-3 sm:flex-row sm:items-end"
-                  >
-                    <input type="hidden" name="entry_update[id]" value={entry_report.entry.id} />
-
-                    <div class="sm:max-w-[10rem] sm:flex-1">
-                      <.input
-                        id={"deck-entry-#{entry_report.entry.id}-quantity"}
-                        name="entry_update[quantity]"
-                        value={entry_report.entry.quantity}
-                        type="number"
-                        label="Quantity"
-                        min="0"
-                        errors={
-                          update_field_errors(@entry_update_errors, entry_report.entry.id, :quantity)
-                        }
-                      />
-                    </div>
-
-                    <div class="flex gap-3">
-                      <.button class="w-full sm:w-auto">Save</.button>
-                      <.button
-                        type="button"
-                        class="w-full sm:w-auto btn-error btn-outline"
-                        phx-click="remove_entry"
-                        phx-value-entry-id={entry_report.entry.id}
-                      >
-                        Remove
-                      </.button>
-                    </div>
-                  </.form>
-
-                  <p
-                    :if={update_field_errors(@entry_update_errors, entry_report.entry.id, :id) != []}
-                    class="text-sm font-medium text-error"
-                  >
-                    {Enum.join(
-                      update_field_errors(@entry_update_errors, entry_report.entry.id, :id),
-                      ", "
-                    )}
-                  </p>
-                </div>
-              </article>
-            </div>
-          </section>
+            </article>
+          </div>
         </div>
       </div>
-    </Layouts.app>
+    </details>
+    """
+  end
+
+  attr :deck, :map, required: true
+  attr :deck_report, :any, required: true
+  attr :deck_view_mode, :string, required: true
+  attr :deck_group_mode, :string, required: true
+  attr :card_context_menu, :map, default: nil
+  attr :current_locale, :atom, required: true
+
+  defp deck_canvas(assigns) do
+    ~H"""
+    <section
+      id="deck-canvas"
+      phx-hook="DeckCanvas"
+      class="relative rounded-3xl border border-base-300 bg-base-100 p-5 shadow-sm md:p-6"
+    >
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div class="space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-[0.28em] text-base-content/45">
+            Deck canvas
+          </p>
+          <h2 class="text-2xl font-semibold text-base-content">Cards</h2>
+          <p class="max-w-3xl text-sm leading-6 text-base-content/70">
+            Visual deck workspace. Hover or focus a card to bring it forward; right-click a card for actions.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <form id="deck-canvas-group-form" phx-change="set_deck_group_mode">
+            <label class="flex items-center gap-2 whitespace-nowrap text-xs font-semibold uppercase tracking-[0.16em] text-base-content/50">
+              Group by
+              <select
+                id="deck-group-mode"
+                name="group_mode"
+                class="select select-bordered select-sm min-w-36 normal-case tracking-normal"
+                autocomplete="off"
+              >
+                <option
+                  :for={{label, mode} <- deck_group_mode_options()}
+                  value={mode}
+                  selected={@deck_group_mode == mode}
+                >
+                  {label}
+                </option>
+              </select>
+            </label>
+          </form>
+
+          <div class="join">
+            <button
+              type="button"
+              class={deck_view_button_class(@deck_view_mode, "stacks")}
+              phx-click="set_deck_view_mode"
+              phx-value-mode="stacks"
+            >
+              <.icon name="hero-square-3-stack-3d" /> Stacks
+            </button>
+            <button
+              type="button"
+              class={deck_view_button_class(@deck_view_mode, "grid")}
+              phx-click="set_deck_view_mode"
+              phx-value-mode="grid"
+            >
+              <.icon name="hero-squares-2x2" /> Grid
+            </button>
+            <button
+              type="button"
+              class={deck_view_button_class(@deck_view_mode, "list")}
+              phx-click="set_deck_view_mode"
+              phx-value-mode="list"
+            >
+              <.icon name="hero-bars-3" /> List
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-5 grid gap-3 sm:grid-cols-3">
+        <div
+          :for={section <- Decks.entry_sections()}
+          class="rounded-2xl border border-base-300 bg-base-50 px-4 py-3"
+        >
+          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/45">
+            {Entry.section_label(section)}
+          </p>
+          <p class="mt-1 text-lg font-semibold text-base-content">
+            {section_summary(@deck_report, section)}
+          </p>
+        </div>
+      </div>
+
+      <div
+        :if={deck_canvas_empty?(@deck_report, @deck)}
+        id="deck-canvas-empty"
+        class="mt-6 flex min-h-[28rem] items-center justify-center rounded-3xl border border-dashed border-base-300 bg-base-50 p-8 text-center"
+      >
+        <div class="max-w-xl space-y-3">
+          <h3 class="text-xl font-semibold text-base-content">No cards on the canvas</h3>
+          <p class="text-sm leading-6 text-base-content/70">
+            Use deck tools below to import a list or search the local catalog.
+          </p>
+        </div>
+      </div>
+
+      <div :if={deck_canvas_stack_board?(@deck_report, @deck, @deck_view_mode)} class="mt-6">
+        <div
+          id="deck-stack-board"
+          class="rounded-3xl border border-base-300 bg-base-200/30"
+        >
+          <div class="deck-stack-board">
+            <.deck_commander_slot :if={commander_deck?(@deck)} deck={@deck} />
+
+            <section
+              :for={group <- deck_stack_groups(@deck_report, @deck, @deck_group_mode)}
+              id={"deck-stack-group-#{group.id}"}
+              class="deck-stack-column"
+            >
+              <header class="space-y-1 border-b border-base-300 px-2 pb-3">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <h3 class="truncate text-sm font-semibold text-base-content">
+                      {group.label}
+                    </h3>
+                    <p class="text-xs text-base-content/60">
+                      Qty: {group.copy_count}
+                    </p>
+                  </div>
+                  <span class="text-xs text-base-content/50">
+                    {stack_group_price_text(group, @current_locale)}
+                  </span>
+                </div>
+              </header>
+
+              <div
+                class="deck-stack-column-stage"
+                style={"height: #{stack_column_height(group.entries)}px;"}
+              >
+                <button
+                  :for={{entry_report, index} <- Enum.with_index(group.entries)}
+                  type="button"
+                  id={"deck-card-#{entry_report.entry.id}"}
+                  data-deck-entry-id={entry_report.entry.id}
+                  class={[
+                    "deck-stack-card absolute left-2 right-2 rounded-xl text-left outline-none",
+                    card_context_entry?(@card_context_menu, entry_report) && "deck-card-active"
+                  ]}
+                  style={
+                    "top: #{stack_card_top(index)}px; z-index: #{index + 1}; --deck-card-tilt: 0deg; --deck-card-y: 0px;"
+                  }
+                  aria-label={"#{entry_report.entry.oracle_card.name} card actions"}
+                >
+                  <span class="block overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-xl">
+                    <span class="relative block aspect-[488/680] bg-base-200">
+                      <img
+                        :if={card_image_uri(entry_report)}
+                        src={card_image_uri(entry_report)}
+                        alt={entry_report.entry.oracle_card.name}
+                        class="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                      <span
+                        :if={!card_image_uri(entry_report)}
+                        class="flex h-full w-full items-center justify-center p-4 text-center text-sm font-semibold text-base-content/70"
+                      >
+                        {entry_report.entry.oracle_card.name}
+                      </span>
+                      <span class="absolute right-2 top-2 rounded-full bg-base-100/95 px-2 py-1 text-xs font-semibold text-base-content shadow">
+                        x{entry_report.required_quantity}
+                      </span>
+                    </span>
+                  </span>
+                  <span class="sr-only">
+                    {entry_report.entry.oracle_card.name}
+                  </span>
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <div
+        :if={!deck_empty?(@deck_report) && @deck_view_mode == "grid"}
+        id="deck-canvas-grid"
+        class="mt-6 grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+      >
+        <button
+          :for={entry_report <- @deck_report.entries}
+          type="button"
+          data-deck-entry-id={entry_report.entry.id}
+          class={[
+            "group rounded-2xl border border-base-300 bg-base-50 p-3 text-left outline-none transition hover:-translate-y-1 hover:border-primary/50 hover:shadow-xl focus-visible:-translate-y-1 focus-visible:border-primary/50 focus-visible:shadow-xl",
+            card_context_entry?(@card_context_menu, entry_report) && "border-primary/70 shadow-xl"
+          ]}
+        >
+          <div class="overflow-hidden rounded-xl border border-base-300 bg-base-100">
+            <div class="relative aspect-[488/680] bg-base-200">
+              <img
+                :if={card_image_uri(entry_report)}
+                src={card_image_uri(entry_report)}
+                alt={entry_report.entry.oracle_card.name}
+                class="h-full w-full object-cover"
+                loading="lazy"
+              />
+              <div
+                :if={!card_image_uri(entry_report)}
+                class="flex h-full w-full items-center justify-center p-4 text-center text-sm font-semibold text-base-content/70"
+              >
+                {entry_report.entry.oracle_card.name}
+              </div>
+              <span class="absolute right-2 top-2 rounded-full bg-base-100/95 px-2 py-1 text-xs font-semibold text-base-content shadow">
+                x{entry_report.required_quantity}
+              </span>
+            </div>
+          </div>
+          <p class="deck-card-title mt-3 text-sm font-semibold leading-5 text-base-content">
+            {entry_report.entry.oracle_card.name}
+          </p>
+          <p class="mt-1 text-xs text-base-content/60">
+            {Entry.section_label(entry_report.entry.section)} · {entry_mana_and_color_text(
+              entry_report
+            )}
+          </p>
+        </button>
+      </div>
+
+      <div
+        :if={!deck_empty?(@deck_report) && @deck_view_mode == "list"}
+        id="deck-canvas-list"
+        class="mt-6 overflow-hidden rounded-2xl border border-base-300"
+      >
+        <button
+          :for={entry_report <- @deck_report.entries}
+          type="button"
+          data-deck-entry-id={entry_report.entry.id}
+          class={[
+            "grid w-full gap-3 border-b border-base-300 bg-base-50 px-4 py-3 text-left last:border-b-0 hover:bg-base-100 focus-visible:bg-base-100 md:grid-cols-[4rem_minmax(0,1fr)_8rem_12rem]",
+            card_context_entry?(@card_context_menu, entry_report) && "bg-base-100"
+          ]}
+        >
+          <span class="text-sm font-semibold text-base-content">
+            x{entry_report.required_quantity}
+          </span>
+          <span class="min-w-0">
+            <span class="block truncate text-sm font-semibold text-base-content">
+              {entry_report.entry.oracle_card.name}
+            </span>
+            <span class="block truncate text-xs text-base-content/60">
+              {oracle_card_type_line(entry_report.entry.oracle_card)}
+            </span>
+          </span>
+          <span class="text-sm text-base-content/70">
+            {Entry.section_label(entry_report.entry.section)}
+          </span>
+          <span class="text-sm text-base-content/70">
+            {entry_price_text(entry_report, @current_locale)}
+          </span>
+        </button>
+      </div>
+
+      <.deck_card_context_menu
+        deck={@deck}
+        deck_report={@deck_report}
+        card_context_menu={@card_context_menu}
+      />
+    </section>
+    """
+  end
+
+  attr :deck, :map, required: true
+
+  defp deck_commander_slot(assigns) do
+    ~H"""
+    <section id="deck-commander-slot" class="deck-stack-column deck-commander-column">
+      <header class="space-y-1 border-b border-primary/30 px-2 pb-3">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h3 class="truncate text-sm font-semibold text-base-content">Commander</h3>
+            <p class="text-xs text-base-content/60">
+              {pluralize(length(@deck.commanders || []), "card", "cards")}
+            </p>
+          </div>
+          <span class="rounded-full bg-primary/15 px-2 py-1 text-xs font-semibold text-primary">
+            Command zone
+          </span>
+        </div>
+      </header>
+
+      <div
+        :if={@deck.commanders == []}
+        class="flex min-h-[18rem] items-center justify-center rounded-2xl border border-dashed border-primary/40 bg-primary/5 p-4 text-center"
+      >
+        <div class="space-y-2">
+          <p class="text-sm font-semibold text-base-content">No commander selected</p>
+          <p class="text-xs leading-5 text-base-content/65">
+            Right-click a card or use search below to set the commander.
+          </p>
+        </div>
+      </div>
+
+      <div
+        :if={@deck.commanders != []}
+        class="deck-stack-column-stage"
+        style={"height: #{commander_slot_height(@deck.commanders)}px;"}
+      >
+        <article
+          :for={{commander, index} <- Enum.with_index(@deck.commanders || [])}
+          id={"deck-commander-card-#{commander.id}"}
+          class="deck-stack-card absolute left-2 right-2 rounded-xl text-left outline-none"
+          style={
+            "top: #{stack_card_top(index)}px; z-index: #{index + 1}; --deck-card-tilt: 0deg; --deck-card-y: 0px;"
+          }
+        >
+          <div class="block overflow-hidden rounded-xl border border-primary/40 bg-base-100 shadow-xl">
+            <div class="relative aspect-[488/680] bg-base-200">
+              <img
+                :if={commander_card_image_uri(commander)}
+                src={commander_card_image_uri(commander)}
+                alt={commander.oracle_card.name}
+                class="h-full w-full object-cover"
+                loading="lazy"
+              />
+              <div
+                :if={!commander_card_image_uri(commander)}
+                class="flex h-full w-full items-center justify-center p-4 text-center text-sm font-semibold text-base-content/70"
+              >
+                {commander.oracle_card.name}
+              </div>
+            </div>
+            <div class="space-y-2 border-t border-base-300 p-3">
+              <p class="deck-card-title text-sm font-semibold leading-5 text-base-content">
+                {commander.oracle_card.name}
+              </p>
+              <button
+                type="button"
+                class="btn btn-outline btn-error btn-xs w-full"
+                phx-click="remove_commander"
+                phx-value-commander-id={commander.id}
+              >
+                Remove commander
+              </button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    """
+  end
+
+  attr :deck, :map, required: true
+  attr :deck_report, :any, required: true
+  attr :card_context_menu, :map, default: nil
+
+  defp deck_card_context_menu(%{card_context_menu: nil} = assigns), do: ~H""
+
+  defp deck_card_context_menu(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :entry_report,
+        entry_report_by_id(assigns.deck_report, assigns.card_context_menu.entry_id)
+      )
+
+    ~H"""
+    <div
+      :if={@entry_report}
+      id="deck-card-context-menu"
+      class="fixed z-[1000] w-60 rounded-2xl border border-base-300 bg-base-100 p-2 text-sm shadow-2xl"
+      style={"left: #{@card_context_menu.x}px; top: #{@card_context_menu.y}px;"}
+      phx-click-away="close_card_context_menu"
+    >
+      <div class="border-b border-base-300 px-3 py-2">
+        <p class="truncate font-semibold text-base-content">
+          {@entry_report.entry.oracle_card.name}
+        </p>
+        <p class="text-xs text-base-content/60">
+          {Entry.section_label(@entry_report.entry.section)} · x{@entry_report.required_quantity}
+        </p>
+      </div>
+
+      <button
+        :if={commander_deck?(@deck)}
+        type="button"
+        class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-base-200"
+        phx-click="set_commander_from_entry"
+        phx-value-entry-id={@entry_report.entry.id}
+      >
+        <.icon name="hero-star" /> Set as commander
+      </button>
+      <button
+        type="button"
+        class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-base-200"
+        phx-click="increment_entry"
+        phx-value-entry-id={@entry_report.entry.id}
+      >
+        <.icon name="hero-plus" /> Add one copy
+      </button>
+      <button
+        type="button"
+        class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-base-200"
+        phx-click="decrement_entry"
+        phx-value-entry-id={@entry_report.entry.id}
+      >
+        <.icon name="hero-minus" /> Remove one copy
+      </button>
+      <button
+        type="button"
+        class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-error hover:bg-error/10"
+        phx-click="remove_entry"
+        phx-value-entry-id={@entry_report.entry.id}
+      >
+        <.icon name="hero-trash" /> Remove card
+      </button>
+    </div>
     """
   end
 
@@ -929,247 +1173,6 @@ defmodule GrimoireWeb.DeckLive.Show do
     """
   end
 
-  defp deck_lab_empty?(%Simulation{library_size: 0}), do: true
-  defp deck_lab_empty?(%Simulation{}), do: false
-
-  defp deck_lab_library_note(%Simulation{
-         library_gap: 0,
-         expected_library_size: expected_library_size
-       }) do
-    "Mainboard matches the expected #{expected_library_size}-card library for this format."
-  end
-
-  defp deck_lab_library_note(%Simulation{
-         library_size: library_size,
-         library_gap: library_gap,
-         expected_library_size: expected_library_size
-       }) do
-    "Mainboard has #{library_size} copies, leaving a #{library_gap}-card gap against the expected #{expected_library_size}-card library."
-  end
-
-  defp deck_lab_opening_hand_note(%Simulation{opening_hand_sample_size: opening_hand_sample_size}) do
-    "Samples #{pluralize(opening_hand_sample_size, "card", "cards")} on the play, with no mulligans."
-  end
-
-  defp deck_lab_land_mix(%Simulation{land_count: land_count, nonland_count: nonland_count}) do
-    "#{pluralize(land_count, "land", "lands")} • #{pluralize(nonland_count, "nonland", "nonlands")}"
-  end
-
-  defp deck_lab_land_note(%Simulation{type_line_unavailable_quantity: quantity})
-       when quantity > 0 do
-    "#{pluralize(quantity, "copy", "copies")} still lack usable type lines."
-  end
-
-  defp deck_lab_land_note(%Simulation{}) do
-    "Land counts come only from current catalog type lines."
-  end
-
-  defp deck_lab_mana_value_note(%Simulation{mana_value_unavailable_quantity: quantity})
-       when quantity > 0 do
-    "#{pluralize(quantity, "copy", "copies")} still lack usable mana values."
-  end
-
-  defp deck_lab_mana_value_note(%Simulation{}) do
-    "Draw-proxy only; castability and rules execution stay out of scope."
-  end
-
-  defp deck_lab_opening_hand_empty_text(%Simulation{library_size: 0}) do
-    "No mainboard copies are available to playtest."
-  end
-
-  defp deck_lab_opening_hand_empty_text(%Simulation{type_line_unavailable_quantity: quantity})
-       when quantity > 0 do
-    "Land mix is unavailable until every mainboard copy has a usable type line."
-  end
-
-  defp deck_lab_opening_hand_empty_text(%Simulation{}) do
-    "Opening-hand land mix is unavailable for the current list."
-  end
-
-  defp deck_lab_land_drop_empty_text(%Simulation{library_size: 0}) do
-    "Add mainboard cards before the deck lab can estimate early land drops."
-  end
-
-  defp deck_lab_land_drop_empty_text(%Simulation{type_line_unavailable_quantity: quantity})
-       when quantity > 0 do
-    "Early land-drop odds stay unavailable until every mainboard copy has a usable type line."
-  end
-
-  defp deck_lab_land_drop_empty_text(%Simulation{}) do
-    "Early land-drop odds are unavailable for the current list."
-  end
-
-  defp deck_lab_mana_value_access_empty_text(%Simulation{library_size: 0}) do
-    "Add nonland mainboard cards with mana values to unlock mana-value access."
-  end
-
-  defp deck_lab_mana_value_access_empty_text(%Simulation{
-         mana_value_unavailable_quantity: quantity
-       })
-       when quantity > 0 do
-    "Mana-value access only includes nonland copies with a usable mana value."
-  end
-
-  defp deck_lab_mana_value_access_empty_text(%Simulation{}) do
-    "No nonland mainboard copies with usable mana values are available yet."
-  end
-
-  defp build_rules_engine_readiness(%{format: :commander}, %CommanderValidationReport{} = report) do
-    blocking_warnings = Enum.filter(report.warnings, &rules_engine_blocking_warning?/1)
-    issue_count = length(report.errors) + length(blocking_warnings)
-
-    status =
-      cond do
-        report.errors != [] ->
-          :blocked
-
-        Enum.any?(blocking_warnings, &(&1.code == :catalog_readiness_unverified)) ->
-          :catalog_insufficient
-
-        blocking_warnings != [] ->
-          :blocked
-
-        true ->
-          :ready
-      end
-
-    reasons = rules_engine_reasons(report.errors ++ blocking_warnings)
-
-    %{
-      status: status,
-      title: rules_engine_readiness_title(status),
-      summary: rules_engine_readiness_summary(status),
-      target: "Commander free-for-all",
-      validation: if(report.status == :valid, do: "Passed", else: "Blocked"),
-      catalog:
-        if(Map.get(report.facts, :catalog_ready?, false), do: "Ready", else: "Insufficient"),
-      capabilities: rules_engine_capability_status(report),
-      reasons: reasons,
-      hidden_reason_count: max(issue_count - length(reasons), 0)
-    }
-  end
-
-  defp build_rules_engine_readiness(%{format: format}, _commander_validation) do
-    %{
-      status: :deferred,
-      title: rules_engine_readiness_title(:deferred),
-      summary: rules_engine_readiness_summary(:deferred),
-      target: format_label(format),
-      validation: "Not checked",
-      catalog: "Not checked",
-      capabilities: "Not checked",
-      reasons: [],
-      hidden_reason_count: 0
-    }
-  end
-
-  defp rules_engine_blocking_warning?(%{code: code}),
-    do: code in @rules_engine_blocking_warning_codes
-
-  defp rules_engine_reasons(issues) do
-    issues
-    |> Enum.take(6)
-    |> Enum.map_reduce(%{}, fn issue, counts ->
-      occurrence = Map.get(counts, issue.code, 0) + 1
-
-      reason = %{
-        code: issue.code,
-        dom_id: "#{issue.code}-#{occurrence}",
-        label: validation_issue_label(issue.code),
-        message: issue.message
-      }
-
-      {reason, Map.put(counts, issue.code, occurrence)}
-    end)
-    |> elem(0)
-  end
-
-  defp rules_engine_readiness_title(:ready), do: "Commander scenario inputs are ready"
-
-  defp rules_engine_readiness_title(:catalog_insufficient),
-    do: "Commander scenario waiting on catalog data"
-
-  defp rules_engine_readiness_title(:blocked), do: "Commander scenario blocked"
-  defp rules_engine_readiness_title(:deferred), do: "Rules engine target not selected"
-
-  defp rules_engine_readiness_summary(:ready) do
-    "The deck passes current construction and readiness checks; scripted scenario execution remains inside the library contract."
-  end
-
-  defp rules_engine_readiness_summary(:catalog_insufficient) do
-    "A full local card catalog is required for an honest Commander simulation."
-  end
-
-  defp rules_engine_readiness_summary(:blocked) do
-    "Construction errors or missing versioned inputs block Commander simulation for this deck."
-  end
-
-  defp rules_engine_readiness_summary(:deferred) do
-    "Commander is the first rules-engine runtime target; this format remains on composition heuristics."
-  end
-
-  defp rules_engine_capability_status(%CommanderValidationReport{} = report) do
-    unsupported_count =
-      Enum.count(report.warnings, &(&1.code == :unsupported_card_capabilities))
-
-    case unsupported_count do
-      0 -> "Covered"
-      count -> pluralize(count, "unsupported card", "unsupported cards")
-    end
-  end
-
-  defp rules_engine_status_label(:ready), do: "Ready"
-  defp rules_engine_status_label(:catalog_insufficient), do: "Catalog insufficient"
-  defp rules_engine_status_label(:blocked), do: "Blocked"
-  defp rules_engine_status_label(:deferred), do: "Deferred"
-
-  defp rules_engine_status_class(:ready),
-    do: "badge badge-success rounded-full px-3 py-3 text-xs font-medium"
-
-  defp rules_engine_status_class(:catalog_insufficient),
-    do: "badge badge-warning rounded-full px-3 py-3 text-xs font-medium"
-
-  defp rules_engine_status_class(:blocked),
-    do: "badge badge-error rounded-full px-3 py-3 text-xs font-medium"
-
-  defp rules_engine_status_class(:deferred),
-    do: "badge badge-outline rounded-full px-3 py-3 text-xs font-medium"
-
-  defp warning_label(:excluded_sections), do: "Mainboard-only boundary"
-  defp warning_label(:commander_rules_not_modeled), do: "Commander readiness"
-  defp warning_label(:undersized_library), do: "Undersized library"
-  defp warning_label(:empty_library), do: "Empty library"
-  defp warning_label(:type_line_unavailable), do: "Missing type lines"
-  defp warning_label(:mana_value_unavailable), do: "Missing mana values"
-  defp warning_label(_code), do: "Deck lab warning"
-
-  defp validation_issue_label(:commander_missing), do: "Commander missing"
-  defp validation_issue_label(:invalid_deck_size), do: "Deck size"
-  defp validation_issue_label(:sideboard_not_allowed), do: "Sideboard"
-  defp validation_issue_label(:commander_not_eligible), do: "Commander eligibility"
-  defp validation_issue_label(:commander_catalog_missing), do: "Commander catalog"
-  defp validation_issue_label(:commander_pair_not_supported), do: "Commander pairing"
-  defp validation_issue_label(:commander_in_deck_entries), do: "Commander entry"
-  defp validation_issue_label(:singleton_violation), do: "Singleton"
-  defp validation_issue_label(:color_identity_violation), do: "Color identity"
-  defp validation_issue_label(:basic_land_color_violation), do: "Basic land color"
-  defp validation_issue_label(:commander_legality_violation), do: "Commander legality"
-  defp validation_issue_label(:commander_legality_unavailable), do: "Commander legality"
-  defp validation_issue_label(:banlist_violation), do: "Banlist"
-  defp validation_issue_label(:banlist_snapshot_missing), do: "Banlist snapshot"
-  defp validation_issue_label(:banlist_unresolved_entries), do: "Banlist resolution"
-  defp validation_issue_label(:unsupported_card_capabilities), do: "Unsupported card"
-  defp validation_issue_label(:catalog_readiness_unverified), do: "Catalog readiness"
-  defp validation_issue_label(_code), do: "Commander validation"
-
-  defp probability_text(%D{} = probability) do
-    probability
-    |> D.mult(D.new("100"))
-    |> D.round(1)
-    |> D.to_string(:normal)
-    |> Kernel.<>("%")
-  end
-
   @impl true
   def mount(%{"id" => id}, _session, socket) do
     {:ok,
@@ -1181,9 +1184,161 @@ defmodule GrimoireWeb.DeckLive.Show do
      |> assign(:search_state, :idle)
      |> assign(:entry_errors, [])
      |> assign(:entry_update_errors, %{})
-     |> assign(:commander_validation, nil)
-     |> assign(:rules_engine_readiness, nil)
+     |> assign(:deck_view_mode, "stacks")
+     |> assign(:deck_group_mode, "role")
+     |> assign(:card_context_menu, nil)
+     |> assign(:import_text, "")
+     |> assign(:import_mode, "merge_add")
+     |> assign(:import_preview, nil)
+     |> assign(:import_upload_errors, [])
+     |> assign(:playtest_opponent_candidates, [])
+     |> assign(:playtest_selected_opponent_ids, [])
+     |> assign(:playtest_readiness, nil)
+     |> assign(:playtest_selection_error, nil)
+     |> assign(:playtest_session_state, nil)
+     |> assign(:playtest_session_view, nil)
+     |> allow_upload(:deck_import_file,
+       accept: :any,
+       max_entries: 1,
+       max_file_size: DeckImport.max_upload_bytes()
+     )
      |> assign_deck(id)}
+  end
+
+  @impl true
+  def handle_event("set_deck_view_mode", %{"mode" => mode}, socket) do
+    {:noreply,
+     socket
+     |> assign(:deck_view_mode, normalize_deck_view_mode(mode))
+     |> assign(:card_context_menu, nil)}
+  end
+
+  @impl true
+  def handle_event("set_deck_group_mode", %{"group_mode" => mode}, socket) do
+    {:noreply,
+     socket
+     |> assign(:deck_group_mode, normalize_deck_group_mode(mode))
+     |> assign(:card_context_menu, nil)}
+  end
+
+  @impl true
+  def handle_event("open_card_context_menu", params, socket) do
+    entry_id = params["entry_id"] || params["entry-id"]
+
+    if entry_report_by_id(socket.assigns.deck_report, entry_id) do
+      {:noreply,
+       assign(socket, :card_context_menu, %{
+         entry_id: entry_id,
+         x: normalize_screen_coordinate(params["x"]),
+         y: normalize_screen_coordinate(params["y"])
+       })}
+    else
+      {:noreply, assign(socket, :card_context_menu, nil)}
+    end
+  end
+
+  @impl true
+  def handle_event("close_card_context_menu", _params, socket) do
+    {:noreply, assign(socket, :card_context_menu, nil)}
+  end
+
+  @impl true
+  def handle_event("toggle_playtest_opponent", params, socket) do
+    deck_id = params["deck_id"] || params["deck-id"]
+
+    {selected_opponent_ids, selection_error} =
+      update_playtest_opponent_selection(socket.assigns.playtest_selected_opponent_ids, deck_id)
+
+    {:noreply,
+     socket
+     |> assign(:playtest_selected_opponent_ids, selected_opponent_ids)
+     |> assign(:playtest_selection_error, selection_error)
+     |> assign(:playtest_session_state, nil)
+     |> assign(:playtest_session_view, nil)
+     |> assign_playtester_panel(socket.assigns.deck)}
+  end
+
+  @impl true
+  def handle_event("start_playtest", params, socket) do
+    with {:ok, request} <-
+           Decks.build_playtest_request(
+             socket.assigns.current_scope,
+             socket.assigns.deck.id,
+             socket.assigns.playtest_selected_opponent_ids,
+             playtest_request_options(params)
+           ),
+         {:ok, state} <- Decks.start_playtest_session(socket.assigns.current_scope, request) do
+      {:noreply,
+       socket
+       |> assign_playtest_session_state(state)
+       |> assign(:playtest_selection_error, nil)
+       |> assign_playtester_panel(socket.assigns.deck)
+       |> put_flash(:info, "Playtest session started.")}
+    else
+      {:error, {:playtest_not_ready, %PlaytestReadiness{} = readiness}} ->
+        {:noreply,
+         socket
+         |> assign(:playtest_readiness, readiness)
+         |> assign(:playtest_session_state, nil)
+         |> assign(:playtest_session_view, nil)
+         |> put_flash(:error, "Resolve playtester readiness blockers before starting.")}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:playtest_session_state, nil)
+         |> assign(:playtest_session_view, nil)
+         |> assign(:playtest_selection_error, playtest_request_error_message(reason))
+         |> assign_playtester_panel(socket.assigns.deck)}
+    end
+  end
+
+  @impl true
+  def handle_event(
+        "apply_playtest_action",
+        %{"action-id" => action_id},
+        %{assigns: %{playtest_session_state: %SessionState{} = state}} = socket
+      ) do
+    expected_state_hash = socket.assigns.playtest_session_view.table.state_hash
+
+    with :ok <- ensure_playtest_action_has_no_browser_input(socket, action_id),
+         {:ok, deck_fingerprints} <-
+           Decks.current_playtest_deck_fingerprints(
+             socket.assigns.current_scope,
+             state.session.request
+           ),
+         {:ok, %SessionState{} = state} <-
+           SessionState.apply_human_action(
+             state,
+             "p1",
+             action_id,
+             expected_state_hash,
+             %{},
+             deck_fingerprints: deck_fingerprints
+           ),
+         {:ok, %SessionState{} = state, _advance_result} <-
+           SessionState.advance_ai_until_human_choice(state) do
+      {:noreply,
+       socket
+       |> assign_playtest_session_state(state)
+       |> put_flash(:info, "Playtest action applied.")}
+    else
+      {:error, {:stale_selected_decks, _stale_deck_ids}, %SessionState{}} ->
+        {:noreply, stale_playtest_session_response(socket)}
+
+      {:error, {:deck_not_found, _deck_id}} ->
+        {:noreply, stale_playtest_session_response(socket)}
+
+      {:error, {:unsupported_playtest_format, _deck_id, _format}} ->
+        {:noreply, stale_playtest_session_response(socket)}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, playtest_action_error_message(reason))}
+    end
+  end
+
+  def handle_event("apply_playtest_action", _params, socket) do
+    {:noreply, put_flash(socket, :error, "Start a playtest before taking actions.")}
   end
 
   @impl true
@@ -1206,7 +1361,7 @@ defmodule GrimoireWeb.DeckLive.Show do
          |> assign(:entry_errors, [])
          |> assign_search(reset_search_params(normalized_search_params["section"]))
          |> clear_update_errors()
-         |> assign_deck(socket.assigns.deck.id)
+         |> refresh_deck_after_mutation()
          |> put_flash(:info, "Deck entry saved.")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -1214,6 +1369,76 @@ defmodule GrimoireWeb.DeckLive.Show do
          socket
          |> assign(:entry_errors, changeset.errors)
          |> assign_search(normalized_search_params)}
+
+      {:error, :not_found} ->
+        {:noreply, missing_deck_redirect(socket)}
+    end
+  end
+
+  @impl true
+  def handle_event("import_deck_text", %{"deck_import" => params}, socket) do
+    text = params["text"] || ""
+    mode = params["mode"] || "merge_add"
+
+    {:noreply, preview_import(socket, text, mode)}
+  end
+
+  @impl true
+  def handle_event("validate_import_upload", _params, socket) do
+    {:noreply, assign(socket, :import_upload_errors, current_import_upload_errors(socket))}
+  end
+
+  @impl true
+  def handle_event("import_deck_file", %{"deck_import_upload" => params}, socket) do
+    mode = params["mode"] || "merge_add"
+
+    case consume_import_upload(socket) do
+      {:ok, socket, text} ->
+        {:noreply, preview_import(socket, text, mode)}
+
+      {:error, socket, messages} ->
+        {:noreply,
+         socket
+         |> assign(:import_mode, mode)
+         |> assign(:import_preview, nil)
+         |> assign(:import_upload_errors, messages)}
+    end
+  end
+
+  @impl true
+  def handle_event("save_import", _params, %{assigns: %{import_preview: nil}} = socket) do
+    {:noreply, put_flash(socket, :error, "Import a deck list before saving changes.")}
+  end
+
+  @impl true
+  def handle_event("save_import", _params, socket) do
+    case Decks.apply_import(
+           socket.assigns.current_scope,
+           socket.assigns.deck,
+           socket.assigns.import_preview
+         ) do
+      {:ok, _result} ->
+        {:noreply,
+         socket
+         |> assign(:import_preview, nil)
+         |> assign(:import_upload_errors, [])
+         |> refresh_deck_after_mutation()
+         |> put_flash(:info, "Deck import saved.")}
+
+      {:error, :stale_preview} ->
+        {:noreply,
+         socket
+         |> assign(:import_preview, nil)
+         |> put_flash(
+           :error,
+           "Deck changed after import. Import the deck list again before saving."
+         )}
+
+      {:error, :incomplete_preview} ->
+        {:noreply, put_flash(socket, :error, "Resolve import issues before saving.")}
+
+      {:error, :preview_mode_mismatch} ->
+        {:noreply, put_flash(socket, :error, "Import the selected save mode again.")}
 
       {:error, :not_found} ->
         {:noreply, missing_deck_redirect(socket)}
@@ -1235,7 +1460,7 @@ defmodule GrimoireWeb.DeckLive.Show do
         {:noreply,
          socket
          |> clear_update_error(entry_id)
-         |> assign_deck(socket.assigns.deck.id)
+         |> refresh_deck_after_mutation()
          |> put_flash(:info, update_success_message(quantity))}
 
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -1259,13 +1484,70 @@ defmodule GrimoireWeb.DeckLive.Show do
       {:ok, _entry} ->
         {:noreply,
          socket
+         |> assign(:card_context_menu, nil)
          |> clear_update_error(entry_id)
-         |> assign_deck(socket.assigns.deck.id)
+         |> refresh_deck_after_mutation()
          |> put_flash(:info, "Deck entry removed.")}
 
       {:error, :not_found} ->
         {:noreply, missing_deck_redirect(socket)}
     end
+  end
+
+  @impl true
+  def handle_event("increment_entry", %{"entry-id" => entry_id}, socket) do
+    update_entry_from_canvas(socket, entry_id, &(&1 + 1), "Added one copy.")
+  end
+
+  def handle_event("increment_entry", %{"entry_id" => entry_id}, socket) do
+    update_entry_from_canvas(socket, entry_id, &(&1 + 1), "Added one copy.")
+  end
+
+  @impl true
+  def handle_event("decrement_entry", %{"entry-id" => entry_id}, socket) do
+    update_entry_from_canvas(socket, entry_id, &max(&1 - 1, 0), "Removed one copy.")
+  end
+
+  def handle_event("decrement_entry", %{"entry_id" => entry_id}, socket) do
+    update_entry_from_canvas(socket, entry_id, &max(&1 - 1, 0), "Removed one copy.")
+  end
+
+  @impl true
+  def handle_event("set_commander_from_entry", %{"entry-id" => entry_id}, socket) do
+    case entry_report_by_id(socket.assigns.deck_report, entry_id) do
+      nil ->
+        {:noreply, assign(socket, :card_context_menu, nil)}
+
+      entry_report ->
+        case Decks.add_commander(socket.assigns.current_scope, socket.assigns.deck, %{
+               "oracle_card_id" => entry_report.entry.oracle_card_id,
+               "catalog_print_id" => entry_report.entry.catalog_print_id
+             }) do
+          {:ok, _commander} ->
+            {:noreply,
+             socket
+             |> assign(:entry_errors, [])
+             |> assign(:card_context_menu, nil)
+             |> assign_search(reset_search_params(socket.assigns.search_params["section"]))
+             |> clear_update_errors()
+             |> refresh_deck_after_mutation()
+             |> put_flash(:info, "Commander saved.")}
+
+          {:error, %Ecto.Changeset{} = changeset} ->
+            {:noreply,
+             socket
+             |> assign(:entry_errors, changeset.errors)
+             |> assign(:card_context_menu, nil)
+             |> put_flash(:error, "Commander could not be saved.")}
+
+          {:error, :not_found} ->
+            {:noreply, missing_deck_redirect(socket)}
+        end
+    end
+  end
+
+  def handle_event("set_commander_from_entry", %{"entry_id" => entry_id}, socket) do
+    handle_event("set_commander_from_entry", %{"entry-id" => entry_id}, socket)
   end
 
   @impl true
@@ -1279,7 +1561,7 @@ defmodule GrimoireWeb.DeckLive.Show do
          |> assign(:entry_errors, [])
          |> assign_search(reset_search_params(socket.assigns.search_params["section"]))
          |> clear_update_errors()
-         |> assign_deck(socket.assigns.deck.id)
+         |> refresh_deck_after_mutation()
          |> put_flash(:info, "Commander saved.")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -1299,12 +1581,57 @@ defmodule GrimoireWeb.DeckLive.Show do
       {:ok, _commander} ->
         {:noreply,
          socket
-         |> assign_deck(socket.assigns.deck.id)
+         |> refresh_deck_after_mutation()
          |> put_flash(:info, "Commander removed.")}
 
       {:error, :not_found} ->
         {:noreply, missing_deck_redirect(socket)}
     end
+  end
+
+  defp update_entry_from_canvas(socket, entry_id, quantity_fun, success_message)
+       when is_function(quantity_fun, 1) do
+    case entry_report_by_id(socket.assigns.deck_report, entry_id) do
+      nil ->
+        {:noreply, assign(socket, :card_context_menu, nil)}
+
+      entry_report ->
+        quantity = quantity_fun.(entry_report.entry.quantity)
+
+        case Decks.update_entry_quantity(
+               socket.assigns.current_scope,
+               socket.assigns.deck,
+               entry_id,
+               quantity
+             ) do
+          {:ok, _entry} ->
+            {:noreply,
+             socket
+             |> assign(:card_context_menu, nil)
+             |> clear_update_error(entry_id)
+             |> refresh_deck_after_mutation()
+             |> put_flash(:info, success_message)}
+
+          {:error, %Ecto.Changeset{} = changeset} ->
+            {:noreply,
+             socket
+             |> assign(:card_context_menu, nil)
+             |> assign(
+               :entry_update_errors,
+               Map.put(socket.assigns.entry_update_errors, to_string(entry_id), changeset.errors)
+             )}
+
+          {:error, :not_found} ->
+            {:noreply, missing_deck_redirect(socket)}
+        end
+    end
+  end
+
+  defp refresh_deck_after_mutation(socket) do
+    socket
+    |> assign(:playtest_session_state, nil)
+    |> assign(:playtest_session_view, nil)
+    |> assign_deck(socket.assigns.deck.id)
   end
 
   defp assign_deck(socket, id) do
@@ -1313,38 +1640,173 @@ defmodule GrimoireWeb.DeckLive.Show do
         socket
         |> assign(:deck, deck_report.deck)
         |> assign(:deck_report, deck_report)
-        |> assign(:deck_simulation, build_deck_simulation(deck_report.deck))
-        |> assign_commander_validation_and_readiness(deck_report.deck)
         |> assign(:page_title, deck_report.deck.name)
+        |> assign(:playtest_session_state, nil)
+        |> assign(:playtest_session_view, nil)
+        |> assign_playtester_panel(deck_report.deck)
 
       {:error, :not_found} ->
         missing_deck_redirect(socket)
     end
   end
 
-  defp build_deck_simulation(deck) do
-    case Simulation.build(deck) do
-      {:ok, %Simulation{} = simulation} -> simulation
-      {:error, :unavailable_input} -> nil
-    end
-  end
+  defp assign_playtester_panel(socket, %{format: :commander} = deck) do
+    candidates = Decks.list_playtest_opponent_candidates(socket.assigns.current_scope, deck.id)
+    selected_opponent_ids = prune_selected_playtest_opponents(socket, candidates)
 
-  defp assign_commander_validation_and_readiness(socket, deck) do
-    commander_validation = build_commander_validation(socket, deck)
+    {readiness, selection_error} =
+      playtest_readiness_for_selection(socket, deck, selected_opponent_ids)
 
     socket
-    |> assign(:commander_validation, commander_validation)
-    |> assign(:rules_engine_readiness, build_rules_engine_readiness(deck, commander_validation))
+    |> assign(:playtest_opponent_candidates, candidates)
+    |> assign(:playtest_selected_opponent_ids, selected_opponent_ids)
+    |> assign(:playtest_readiness, readiness)
+    |> assign(:playtest_selection_error, selection_error)
   end
 
-  defp build_commander_validation(socket, %{format: :commander, id: id}) do
-    case Decks.validate_commander_deck(socket.assigns.current_scope, id) do
-      {:ok, %CommanderValidationReport{} = report} -> report
-      {:error, :not_found} -> nil
+  defp assign_playtester_panel(socket, _deck) do
+    socket
+    |> assign(:playtest_opponent_candidates, [])
+    |> assign(:playtest_selected_opponent_ids, [])
+    |> assign(:playtest_readiness, nil)
+    |> assign(:playtest_selection_error, nil)
+    |> assign(:playtest_session_state, nil)
+    |> assign(:playtest_session_view, nil)
+  end
+
+  defp assign_playtest_session_state(socket, %SessionState{} = state) do
+    socket
+    |> assign(:playtest_session_state, state)
+    |> assign(:playtest_session_view, SessionState.player_view(state, "p1"))
+  end
+
+  defp clear_playtest_session(socket) do
+    socket
+    |> assign(:playtest_session_state, nil)
+    |> assign(:playtest_session_view, nil)
+  end
+
+  defp stale_playtest_session_response(socket) do
+    socket
+    |> clear_playtest_session()
+    |> put_flash(:error, playtest_action_error_message(:stale_playtest_session))
+  end
+
+  defp ensure_playtest_action_has_no_browser_input(socket, action_id) do
+    action =
+      socket.assigns.playtest_session_view.legal_actions
+      |> Enum.find(&(playtest_action_value(&1, :id) == action_id))
+
+    cond do
+      is_nil(action) ->
+        {:error, :unknown_action}
+
+      playtest_action_value(action, :input_keys) not in [nil, []] ->
+        {:error, :action_requires_input}
+
+      true ->
+        :ok
     end
   end
 
-  defp build_commander_validation(_socket, _deck), do: nil
+  defp playtest_action_value(map, key) when is_map(map) do
+    Map.get(map, key) || Map.get(map, to_string(key))
+  end
+
+  defp prune_selected_playtest_opponents(socket, candidates) do
+    candidate_ids = candidates |> Enum.map(& &1.id) |> MapSet.new()
+
+    socket.assigns.playtest_selected_opponent_ids
+    |> Enum.filter(&MapSet.member?(candidate_ids, &1))
+    |> Enum.take(3)
+  end
+
+  defp playtest_readiness_for_selection(_socket, _deck, selected_opponent_ids)
+       when length(selected_opponent_ids) != 3 do
+    {nil, nil}
+  end
+
+  defp playtest_readiness_for_selection(socket, deck, selected_opponent_ids) do
+    with {:ok, request} <-
+           Decks.build_playtest_request(
+             socket.assigns.current_scope,
+             deck.id,
+             selected_opponent_ids
+           ),
+         {:ok, %PlaytestReadiness{} = readiness} <-
+           Decks.validate_playtest_readiness(socket.assigns.current_scope, request) do
+      {readiness, nil}
+    else
+      {:error, reason} -> {nil, playtest_request_error_message(reason)}
+    end
+  end
+
+  defp update_playtest_opponent_selection(selected_opponent_ids, deck_id)
+       when is_binary(deck_id) do
+    cond do
+      deck_id in selected_opponent_ids ->
+        {Enum.reject(selected_opponent_ids, &(&1 == deck_id)), nil}
+
+      length(selected_opponent_ids) < 3 ->
+        {selected_opponent_ids ++ [deck_id], nil}
+
+      true ->
+        {selected_opponent_ids, "Remove an opponent before choosing another deck."}
+    end
+  end
+
+  defp update_playtest_opponent_selection(selected_opponent_ids, _deck_id),
+    do: {selected_opponent_ids, "Choose a valid opponent deck."}
+
+  defp playtest_request_options(%{"seed" => seed}) when is_binary(seed) do
+    case String.trim(seed) do
+      "" -> []
+      seed -> [seed: seed]
+    end
+  end
+
+  defp playtest_request_options(_params), do: []
+
+  defp playtest_request_error_message(:invalid_opponent_count),
+    do: "Choose exactly three opponent decks."
+
+  defp playtest_request_error_message(:duplicate_opponent_deck),
+    do: "Choose three different opponent decks."
+
+  defp playtest_request_error_message(:human_deck_selected_as_opponent),
+    do: "The active deck cannot also be an opponent."
+
+  defp playtest_request_error_message({:deck_not_found, _deck_id}),
+    do: "One selected opponent deck is no longer available."
+
+  defp playtest_request_error_message({:deck_not_commander, _deck_id}),
+    do: "Every selected deck must use the Commander format."
+
+  defp playtest_request_error_message(:not_found), do: "One selected deck is no longer available."
+  defp playtest_request_error_message(_reason), do: "The selected table cannot be checked."
+
+  defp playtest_action_error_message(:stale_playtest_session),
+    do: "This playtest is stale. Restart it before taking more actions."
+
+  defp playtest_action_error_message(:not_human_seat),
+    do: "Only the human seat can be controlled here."
+
+  defp playtest_action_error_message(:action_requires_input),
+    do: "That action needs an additional choice before it can be applied."
+
+  defp playtest_action_error_message(:unknown_action),
+    do: "That action is no longer legal."
+
+  defp playtest_action_error_message({:unexpected_input, _key}),
+    do: "That action rejected an unexpected input."
+
+  defp playtest_action_error_message({:missing_input, _key}),
+    do: "That action needs an additional choice before it can be applied."
+
+  defp playtest_action_error_message({:ai_advance_failed, _player_id, _reason}),
+    do: "An AI opponent could not finish its automatic action."
+
+  defp playtest_action_error_message(_reason), do: "The playtest action could not be applied."
 
   defp assign_search(socket, search_params) do
     {search_state, search_results} = search_catalog(search_params["q"])
@@ -1371,6 +1833,505 @@ defmodule GrimoireWeb.DeckLive.Show do
           _error -> {:error, []}
         end
     end
+  end
+
+  defp preview_import(socket, text, mode) do
+    case Decks.preview_import(socket.assigns.current_scope, socket.assigns.deck, %{
+           text: text,
+           mode: mode
+         }) do
+      {:ok, preview} ->
+        socket
+        |> assign(:import_text, text)
+        |> assign(:import_mode, Atom.to_string(preview.mode))
+        |> assign(:import_preview, preview)
+        |> assign(:import_upload_errors, [])
+
+      {:error, :not_found} ->
+        missing_deck_redirect(socket)
+    end
+  end
+
+  defp consume_import_upload(socket) do
+    case current_import_upload_errors(socket) do
+      [] ->
+        socket
+        |> consume_import_upload_entries()
+        |> uploaded_import_text(socket)
+
+      messages ->
+        {:error, socket, messages}
+    end
+  end
+
+  defp consume_import_upload_entries(socket) do
+    consume_uploaded_entries(socket, :deck_import_file, fn %{path: path}, entry ->
+      if supported_import_upload_name?(entry.client_name) do
+        {:ok, File.read(path)}
+      else
+        {:ok, {:error, :unsupported_upload_extension}}
+      end
+    end)
+  end
+
+  defp uploaded_import_text([{:ok, text}], socket), do: {:ok, socket, text}
+
+  defp uploaded_import_text([{:error, :unsupported_upload_extension}], socket) do
+    {:error, socket, [import_upload_error_message(:unsupported_upload_extension)]}
+  end
+
+  defp uploaded_import_text([{:error, reason}], socket),
+    do: {:error, socket, ["Could not read deck import file: #{inspect(reason)}."]}
+
+  defp uploaded_import_text([], socket),
+    do: {:error, socket, ["Choose a .txt, .dec, .deck, or .list deck-list file."]}
+
+  defp current_import_upload_errors(socket) do
+    upload = socket.assigns.uploads.deck_import_file
+
+    entry_errors =
+      upload.entries
+      |> Enum.flat_map(fn entry ->
+        upload_errors(upload, entry)
+        |> Enum.map(&import_upload_error_message/1)
+      end)
+
+    upload_errors(upload)
+    |> Enum.map(&import_upload_error_message/1)
+    |> Kernel.++(entry_errors)
+    |> Enum.uniq()
+  end
+
+  defp import_upload_error_message(:not_accepted),
+    do: "Upload a .txt, .dec, .deck, or .list deck-list file."
+
+  defp import_upload_error_message(:too_large),
+    do: "Deck import files must be 128 KB or smaller."
+
+  defp import_upload_error_message(:too_many_files), do: "Upload one deck-list file at a time."
+
+  defp import_upload_error_message(:unsupported_upload_extension),
+    do: "Upload a .txt, .dec, .deck, or .list deck-list file."
+
+  defp import_upload_error_message(error), do: "Upload failed: #{inspect(error)}."
+
+  defp supported_import_upload_name?(name) when is_binary(name) do
+    name
+    |> Path.extname()
+    |> String.downcase()
+    |> then(&(&1 in DeckImport.supported_upload_extensions()))
+  end
+
+  defp supported_import_upload_name?(_name), do: false
+
+  defp import_mode_options do
+    [
+      {"Add to existing quantities", "merge_add"},
+      {"Replace imported sections", "replace_touched_sections"},
+      {"Replace entire deck", "replace_all"}
+    ]
+  end
+
+  defp import_preview_title(%DeckImport.Preview{complete?: true}), do: "Pending import ready"
+  defp import_preview_title(%DeckImport.Preview{}), do: "Import needs attention"
+
+  defp import_mutation_summary_text(%DeckImport.Preview{mutation_summary: summary}) do
+    [
+      import_summary_piece(summary.entries_to_insert, "entry to add", "entries to add"),
+      import_summary_piece(summary.entries_to_update, "entry to update", "entries to update"),
+      import_summary_piece(summary.entries_to_delete, "entry to delete", "entries to delete"),
+      import_summary_piece(summary.commanders_to_insert, "commander to add", "commanders to add"),
+      import_summary_piece(
+        summary.commanders_to_delete,
+        "commander to delete",
+        "commanders to delete"
+      )
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> case do
+      [] -> "No deck mutations are ready."
+      pieces -> Enum.join(pieces, " · ")
+    end
+  end
+
+  defp import_summary_piece(0, _singular, _plural), do: nil
+  defp import_summary_piece(1, singular, _plural), do: "1 #{singular}"
+  defp import_summary_piece(count, _singular, plural), do: "#{count} #{plural}"
+
+  defp import_issue_class(%DeckImport.Issue{severity: :warning}),
+    do: "rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3"
+
+  defp import_issue_class(%DeckImport.Issue{}),
+    do: "rounded-2xl border border-error/40 bg-error/10 px-4 py-3"
+
+  defp import_issue_label(%DeckImport.Issue{line_number: line_number, severity: severity})
+       when is_integer(line_number) do
+    "#{severity |> to_string() |> String.capitalize()} on line #{line_number}"
+  end
+
+  defp import_issue_label(%DeckImport.Issue{severity: severity}) do
+    severity |> to_string() |> String.capitalize()
+  end
+
+  defp import_row_status_label(%DeckImport.ResolvedLine{
+         status: :resolved,
+         oracle_card: oracle_card
+       })
+       when not is_nil(oracle_card),
+       do: "Matched #{oracle_card.name}"
+
+  defp import_row_status_label(%DeckImport.ResolvedLine{message: message})
+       when is_binary(message),
+       do: message
+
+  defp import_row_status_label(%DeckImport.ResolvedLine{}), do: "Pending"
+
+  defp import_row_badge_class(%DeckImport.ResolvedLine{status: :resolved}),
+    do: "badge badge-success rounded-full px-3 py-3 text-xs font-medium"
+
+  defp import_row_badge_class(%DeckImport.ResolvedLine{status: :ambiguous}),
+    do: "badge badge-warning rounded-full px-3 py-3 text-xs font-medium"
+
+  defp import_row_badge_class(%DeckImport.ResolvedLine{}),
+    do: "badge badge-error rounded-full px-3 py-3 text-xs font-medium"
+
+  defp normalize_deck_view_mode(mode) when mode in ~w(stacks grid list), do: mode
+  defp normalize_deck_view_mode(_mode), do: "stacks"
+
+  defp normalize_deck_group_mode(mode)
+       when mode in ~w(role type mana_value color_identity section),
+       do: mode
+
+  defp normalize_deck_group_mode(_mode), do: "role"
+
+  defp deck_group_mode_options do
+    [
+      {"Role", "role"},
+      {"Card type", "type"},
+      {"Mana value", "mana_value"},
+      {"Color identity", "color_identity"},
+      {"Section", "section"}
+    ]
+  end
+
+  defp normalize_screen_coordinate(value) when is_integer(value), do: value
+  defp normalize_screen_coordinate(value) when is_float(value), do: round(value)
+
+  defp normalize_screen_coordinate(value) when is_binary(value) do
+    case Float.parse(value) do
+      {coordinate, _rest} -> round(coordinate)
+      :error -> 12
+    end
+  end
+
+  defp normalize_screen_coordinate(_value), do: 12
+
+  defp deck_view_button_class(current_mode, mode) do
+    [
+      "btn btn-sm join-item",
+      current_mode == mode && "btn-primary",
+      current_mode != mode && "btn-outline"
+    ]
+  end
+
+  defp deck_stack_groups(%Report{} = deck_report, deck, group_mode) do
+    group_mode = normalize_deck_group_mode(group_mode)
+    commander_oracle_ids = commander_oracle_ids(deck)
+
+    deck_report.entries
+    |> Enum.group_by(&stack_group(group_mode, &1, commander_oracle_ids))
+    |> Enum.map(fn {{group_id, label, order}, entries} ->
+      sorted_entries = Enum.sort_by(entries, &stack_entry_sort_key/1)
+
+      %{
+        id: stack_group_dom_id(group_mode, group_id),
+        label: label,
+        order: order,
+        entries: sorted_entries,
+        card_count: length(entries),
+        copy_count: Enum.reduce(entries, 0, &(&1.required_quantity + &2))
+      }
+    end)
+    |> Enum.sort_by(fn group -> {group.order, String.downcase(group.label)} end)
+  end
+
+  defp commander_oracle_ids(%{commanders: commanders}) when is_list(commanders) do
+    commanders
+    |> Enum.map(& &1.oracle_card_id)
+    |> MapSet.new()
+  end
+
+  defp commander_oracle_ids(_deck), do: MapSet.new()
+
+  defp stack_group("section", entry_report, _commander_oracle_ids) do
+    section = entry_report.entry.section
+    {section, Entry.section_label(section), stack_section_order(section)}
+  end
+
+  defp stack_group("type", entry_report, _commander_oracle_ids) do
+    stack_type_group(entry_report)
+  end
+
+  defp stack_group("mana_value", %{mana_value: nil}, _commander_oracle_ids),
+    do: {"unavailable", "Mana value unavailable", 99}
+
+  defp stack_group("mana_value", %{mana_value: mana_value}, _commander_oracle_ids)
+       when mana_value >= 6,
+       do: {"6-plus", "Mana value 6+", 6}
+
+  defp stack_group("mana_value", %{mana_value: mana_value}, _commander_oracle_ids),
+    do: {Integer.to_string(mana_value), "Mana value #{mana_value}", mana_value}
+
+  defp stack_group("color_identity", %{color_identity: []}, _commander_oracle_ids),
+    do: {"unavailable", "Color unavailable", 99}
+
+  defp stack_group("color_identity", %{color_identity: ["C"]}, _commander_oracle_ids),
+    do: {"colorless", "Colorless", 0}
+
+  defp stack_group("color_identity", %{color_identity: colors}, _commander_oracle_ids) do
+    label = Enum.join(colors, "/")
+    {String.downcase(label), label, color_identity_order(colors)}
+  end
+
+  defp stack_group("role", entry_report, commander_oracle_ids) do
+    stack_role_group(entry_report, commander_oracle_ids)
+  end
+
+  defp stack_group(_mode, entry_report, commander_oracle_ids) do
+    stack_group("role", entry_report, commander_oracle_ids)
+  end
+
+  defp stack_role_group(entry_report, commander_oracle_ids) do
+    context = stack_group_context(entry_report, commander_oracle_ids)
+
+    role_group_specs()
+    |> Enum.find(&role_group_match?(&1, context))
+    |> group_spec_tuple()
+  end
+
+  defp stack_type_group(entry_report) do
+    context = stack_group_context(entry_report, MapSet.new())
+
+    type_group_specs()
+    |> Enum.find(&type_group_match?(&1, context))
+    |> group_spec_tuple()
+  end
+
+  defp stack_group_context(entry_report, commander_oracle_ids) do
+    %{
+      entry_report: entry_report,
+      commander_oracle_ids: commander_oracle_ids,
+      type_line: entry_report.entry.oracle_card |> oracle_card_type_line() |> normalize_text(),
+      oracle_text: entry_report.entry.oracle_card |> oracle_text_excerpt() |> normalize_text()
+    }
+  end
+
+  defp role_group_specs do
+    [
+      {"commander", "Commander", 0, :commander},
+      {"land", "Land", 900, {:type, "land"}},
+      {"tutor", "Tutor", 20, {:text, "search your library"}},
+      {"ramp", "Ramp", 30, :ramp},
+      {"proliferate", "Proliferate", 40, {:text, "proliferate"}},
+      {"clones", "Clones", 50, :clone},
+      {"protection", "Protection", 60, :protection},
+      {"recursion", "Recursion", 70, :recursion},
+      {"tokens", "Tokens", 80, :token},
+      {"removal", "Removal", 90, :removal},
+      {"draw", "Draw", 100, {:text, "draw"}},
+      {"counters", "Counters", 110, :counters},
+      {"finisher", "Finisher", 120, :finisher},
+      {"creature", "Creature", 130, {:type, "creature"}},
+      {"artifact", "Artifact", 140, {:type, "artifact"}},
+      {"other", "Other", 999, :always}
+    ]
+  end
+
+  defp type_group_specs do
+    [
+      {"land", "Land", 900, {:type, "land"}},
+      {"creature", "Creature", 10, {:type, "creature"}},
+      {"planeswalker", "Planeswalker", 20, {:type, "planeswalker"}},
+      {"instant", "Instant", 30, {:type, "instant"}},
+      {"sorcery", "Sorcery", 40, {:type, "sorcery"}},
+      {"artifact", "Artifact", 50, {:type, "artifact"}},
+      {"enchantment", "Enchantment", 60, {:type, "enchantment"}},
+      {"battle", "Battle", 70, {:type, "battle"}},
+      {"other", "Other", 999, :always}
+    ]
+  end
+
+  defp role_group_match?({_id, _label, _order, :commander}, context) do
+    MapSet.member?(
+      context.commander_oracle_ids,
+      context.entry_report.entry.oracle_card_id
+    )
+  end
+
+  defp role_group_match?({_id, _label, _order, {:type, pattern}}, context),
+    do: text_contains?(context.type_line, pattern)
+
+  defp role_group_match?({_id, _label, _order, {:text, pattern}}, context),
+    do: text_contains?(context.oracle_text, pattern)
+
+  defp role_group_match?({_id, _label, _order, :ramp}, context),
+    do: ramp_text?(context.oracle_text)
+
+  defp role_group_match?({_id, _label, _order, :clone}, context),
+    do: clone_text?(context.oracle_text)
+
+  defp role_group_match?({_id, _label, _order, :protection}, context),
+    do: protection_text?(context.oracle_text)
+
+  defp role_group_match?({_id, _label, _order, :recursion}, context),
+    do: recursion_text?(context.oracle_text)
+
+  defp role_group_match?({_id, _label, _order, :token}, context),
+    do: token_text?(context.oracle_text)
+
+  defp role_group_match?({_id, _label, _order, :removal}, context),
+    do: removal_text?(context.oracle_text)
+
+  defp role_group_match?({_id, _label, _order, :counters}, context),
+    do: counters_text?(context.oracle_text)
+
+  defp role_group_match?({_id, _label, _order, :finisher}, context),
+    do: finisher_text?(context.entry_report, context.oracle_text, context.type_line)
+
+  defp role_group_match?({_id, _label, _order, :always}, _context), do: true
+
+  defp type_group_match?({_id, _label, _order, {:type, pattern}}, context),
+    do: text_contains?(context.type_line, pattern)
+
+  defp type_group_match?({_id, _label, _order, :always}, _context), do: true
+
+  defp group_spec_tuple({id, label, order, _matcher}), do: {id, label, order}
+
+  defp stack_section_order(:mainboard), do: 0
+  defp stack_section_order(:sideboard), do: 10
+  defp stack_section_order(:maybeboard), do: 20
+  defp stack_section_order(_section), do: 999
+
+  defp color_identity_order(colors) do
+    order = %{"W" => 1, "U" => 2, "B" => 3, "R" => 4, "G" => 5, "C" => 0}
+
+    Enum.reduce(colors, 0, fn color, acc ->
+      acc * 10 + Map.get(order, color, 9)
+    end)
+  end
+
+  defp stack_entry_sort_key(entry_report) do
+    {
+      entry_report.mana_value || 99,
+      String.downcase(entry_report.entry.oracle_card.name || ""),
+      entry_report.entry.id
+    }
+  end
+
+  defp stack_group_dom_id(mode, group_id) do
+    group_id =
+      group_id
+      |> to_string()
+      |> String.downcase()
+      |> String.replace(~r/[^a-z0-9]+/, "-")
+      |> String.trim("-")
+
+    "#{mode}-#{group_id}"
+  end
+
+  defp stack_group_price_text(%{entries: entries}, locale) do
+    entries
+    |> Enum.reduce_while(D.new("0"), fn
+      %{unit_price_usd: %D{} = price, required_quantity: quantity}, total ->
+        {:cont, D.add(total, D.mult(price, D.new(quantity)))}
+
+      _entry_report, _total ->
+        {:halt, nil}
+    end)
+    |> case do
+      %D{} = value -> "Price: #{Localization.format_currency(value, :usd, locale)}"
+      nil -> "Price: n/a"
+    end
+  end
+
+  defp stack_card_top(index), do: index * @stack_card_vertical_step
+
+  defp stack_column_height(entries) do
+    @stack_card_visual_height + max(length(entries) - 1, 0) * @stack_card_vertical_step + 16
+  end
+
+  defp commander_slot_height(commanders) do
+    @stack_card_visual_height + 56 +
+      max(length(commanders || []) - 1, 0) * @stack_card_vertical_step
+  end
+
+  defp normalize_text(value) when is_binary(value), do: String.downcase(value)
+  defp normalize_text(_value), do: ""
+
+  defp text_contains?(text, pattern), do: String.contains?(text, pattern)
+
+  defp ramp_text?(oracle_text) do
+    text_contains?(oracle_text, "add ") or
+      (text_contains?(oracle_text, "cost") and text_contains?(oracle_text, "less to cast"))
+  end
+
+  defp clone_text?(oracle_text),
+    do: text_contains?(oracle_text, "copy of") or text_contains?(oracle_text, "becomes a copy")
+
+  defp protection_text?(oracle_text) do
+    Enum.any?(["hexproof", "indestructible", "phase out", "protection from"], fn pattern ->
+      text_contains?(oracle_text, pattern)
+    end)
+  end
+
+  defp recursion_text?(oracle_text) do
+    text_contains?(oracle_text, "from your graveyard") or
+      text_contains?(oracle_text, "from a graveyard")
+  end
+
+  defp token_text?(oracle_text),
+    do: text_contains?(oracle_text, "token") or text_contains?(oracle_text, "incubate")
+
+  defp removal_text?(oracle_text) do
+    Enum.any?(
+      ["destroy", "exile target", "counter target", "deals", "damage to"],
+      fn pattern -> text_contains?(oracle_text, pattern) end
+    )
+  end
+
+  defp counters_text?(oracle_text),
+    do: text_contains?(oracle_text, "counter")
+
+  defp finisher_text?(entry_report, oracle_text, type_line) do
+    text_contains?(oracle_text, "you win the game") or
+      (text_contains?(type_line, "creature") and (entry_report.mana_value || 0) >= 6)
+  end
+
+  defp card_context_entry?(%{entry_id: entry_id}, entry_report),
+    do: entry_report.entry.id == entry_id
+
+  defp card_context_entry?(_context_menu, _entry_report), do: false
+
+  defp entry_report_by_id(%Report{} = deck_report, entry_id) when is_binary(entry_id) do
+    Enum.find(deck_report.entries, &(to_string(&1.entry.id) == entry_id))
+  end
+
+  defp entry_report_by_id(%Report{}, _entry_id), do: nil
+
+  defp card_image_uri(%{display_print: nil, entry: %{oracle_card: oracle_card}}) do
+    CardPresentation.image_uri(oracle_card)
+  end
+
+  defp card_image_uri(%{display_print: display_print}) do
+    CardPresentation.image_uri(display_print)
+  end
+
+  defp commander_card_image_uri(%{catalog_print: catalog_print}) when not is_nil(catalog_print) do
+    CardPresentation.image_uri(catalog_print)
+  end
+
+  defp commander_card_image_uri(%{oracle_card: oracle_card}) do
+    CardPresentation.image_uri(oracle_card)
   end
 
   defp section_entries(%Report{} = deck_report, section) do
@@ -1613,6 +2574,16 @@ defmodule GrimoireWeb.DeckLive.Show do
 
   defp deck_empty?(%Report{entries: []}), do: true
   defp deck_empty?(%Report{}), do: false
+
+  defp deck_canvas_empty?(%Report{} = deck_report, deck) do
+    deck_empty?(deck_report) and not commander_deck?(deck)
+  end
+
+  defp deck_canvas_stack_board?(%Report{} = deck_report, deck, "stacks") do
+    not deck_empty?(deck_report) or commander_deck?(deck)
+  end
+
+  defp deck_canvas_stack_board?(%Report{}, _deck, _view_mode), do: false
 
   defp pluralize(1, singular, _plural), do: "1 #{singular}"
   defp pluralize(count, _singular, plural), do: "#{count} #{plural}"

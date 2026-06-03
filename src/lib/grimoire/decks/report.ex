@@ -126,6 +126,7 @@ defmodule Grimoire.Decks.Report do
   end
 
   defp build_entry_report(%Entry{} = entry, remaining_owned_quantity, display_print, deck_format) do
+    display_print = entry_display_print(entry, display_print)
     required_quantity = max(entry.quantity || 0, 0)
     owned_quantity = min(required_quantity, max(remaining_owned_quantity, 0))
     missing_quantity = max(required_quantity - owned_quantity, 0)
@@ -151,6 +152,11 @@ defmodule Grimoire.Decks.Report do
       format_legality_label: legality_label(legality_status)
     }
   end
+
+  defp entry_display_print(%Entry{catalog_print: %Print{} = catalog_print}, _fallback),
+    do: catalog_print
+
+  defp entry_display_print(%Entry{}, fallback), do: fallback
 
   defp aggregate_report(%Deck{} = deck, entry_reports) do
     totals =

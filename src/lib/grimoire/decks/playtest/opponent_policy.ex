@@ -1,0 +1,122 @@
+defmodule Grimoire.Decks.Playtest.OpponentPolicy do
+  @moduledoc """
+  Deterministic baseline policy for AI-controlled Commander opponents.
+
+  The policy accepts a seat-scoped decision context, not raw rules-engine game
+  state. It only selects from legal actions already emitted by the engine.
+  """
+
+  alias Grimoire.Mtg.Rules.Game
+
+  defmodule Decision do
+    @moduledoc """
+    Chosen AI action and debugging reason.
+    """
+
+    @enforce_keys [:player_id, :action_id, :reason, :score]
+    defstruct [:player_id, :action_id, :reason, :score, input_args: %{}]
+  end
+
+  @doc """
+  Chooses one legal action from a redacted AI decision context.
+  """
+  def choose_action(%{table: %Game{}}), do: {:error, :raw_game_state_not_allowed}
+
+  def choose_action(%{player_id: player_id, legal_actions: legal_actions} = context)
+      when is_binary(player_id) and is_list(legal_actions) do
+    legal_actions
+    |> Enum.map(&score_action(context, &1))
+    |> Enum.sort_by(fn decision ->
+      {-decision.score, tie_breaker(context, decision.action_id)}
+    end)
+    |> case do
+      [decision | _rest] -> {:ok, decision}
+      [] -> {:error, :no_legal_actions}
+    end
+  end
+
+  def choose_action(_context), do: {:error, :invalid_decision_context}
+
+  defp score_action(context, action) do
+    type = action_value(action, :type)
+    action_id = action_value(action, :id)
+    {score, reason, input_args} = score_for_type(type, context, action)
+
+    %Decision{
+      player_id: context.player_id,
+      action_id: action_id,
+      reason: reason,
+      score: score,
+      input_args: input_args
+    }
+  end
+
+  defp score_for_type(:keep_hand, _context, _action), do: {1_000, :keep_opening_hand, %{}}
+
+  defp score_for_type(:bottom_hand, context, action) do
+    args = action |> action_value(:args) |> Kernel.||(%{})
+    required_count = Map.get(args, :required_count) || Map.get(args, "required_count") || 0
+    object_ids = bottom_hand_object_ids(context, required_count)
+    {990, :bottom_opening_hand, %{object_ids: object_ids}}
+  end
+
+  defp score_for_type(:draw, _context, _action), do: {900, :draw_required_card, %{}}
+  defp score_for_type(:play_land, _context, _action), do: {800, :play_available_land, %{}}
+
+  defp score_for_type(:activate_mana_ability, _context, _action),
+    do: {700, :develop_mana, %{}}
+
+  defp score_for_type(:cast_spell, _context, action) do
+    action_id = action_value(action, :id) || ""
+
+    if String.starts_with?(action_id, "cast_commander") do
+      {650, :cast_commander, %{}}
+    else
+      {600, :cast_supported_spell, %{}}
+    end
+  end
+
+  defp score_for_type(:declare_attackers, _context, _action),
+    do: {450, :decline_unmodeled_attacks, %{attackers: []}}
+
+  defp score_for_type(:declare_blockers, _context, _action),
+    do: {450, :decline_unmodeled_blocks, %{blockers: []}}
+
+  defp score_for_type(:pass_priority, _context, _action), do: {0, :pass_no_useful_action, %{}}
+  defp score_for_type(_type, _context, _action), do: {-1, :unknown_action_type, %{}}
+
+  defp bottom_hand_object_ids(context, required_count) when required_count > 0 do
+    context
+    |> own_hand()
+    |> Enum.sort_by(fn object -> tie_breaker(context, object_id(object)) end)
+    |> Enum.take(required_count)
+    |> Enum.map(&object_id/1)
+  end
+
+  defp bottom_hand_object_ids(_context, _required_count), do: []
+
+  defp own_hand(%{table: %{players: players}, player_id: player_id}) do
+    players
+    |> Map.get(player_id, %{})
+    |> get_in([:zones, :hand])
+    |> case do
+      cards when is_list(cards) -> cards
+      _not_visible -> []
+    end
+  end
+
+  defp action_value(action, key) when is_map(action) do
+    Map.get(action, key) || Map.get(action, to_string(key))
+  end
+
+  defp object_id(%_struct{} = object), do: Map.get(object, :id)
+  defp object_id(object) when is_map(object), do: Map.get(object, :id) || Map.get(object, "id")
+
+  defp tie_breaker(context, value) do
+    seed = Map.get(context, :seed)
+    player_id = Map.get(context, :player_id)
+
+    :crypto.hash(:sha256, :erlang.term_to_binary({seed, player_id, value}))
+    |> Base.encode16(case: :lower)
+  end
+end

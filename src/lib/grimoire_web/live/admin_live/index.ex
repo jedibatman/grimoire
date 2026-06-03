@@ -168,10 +168,10 @@ defmodule GrimoireWeb.AdminLive.Index do
           </:actions>
         </.header>
 
-        <section class="grid gap-6 xl:grid-cols-2">
+        <section class="space-y-6">
           <article
             id="admin-section-refresh-health"
-            class="rounded-3xl border border-secondary/20 bg-base-100 p-6 shadow-sm xl:col-span-2"
+            class="rounded-3xl border border-secondary/20 bg-base-100 p-6 shadow-sm"
           >
             <div class="space-y-1">
               <p class="text-xs font-semibold uppercase tracking-[0.2em] text-secondary/80">
@@ -190,7 +190,7 @@ defmodule GrimoireWeb.AdminLive.Index do
               Cross-domain refresh health could not be loaded. Retry the page or inspect the server logs before trusting refresh status.
             </div>
 
-            <div :if={!@refresh_health_error?} class="mt-4 grid gap-4 xl:grid-cols-2">
+            <div :if={!@refresh_health_error?} class="mt-4 space-y-4">
               <article
                 :for={summary <- @refresh_health_summaries}
                 id={"admin-refresh-health-card-#{summary.domain}"}
@@ -208,7 +208,7 @@ defmodule GrimoireWeb.AdminLive.Index do
                   </span>
                 </div>
 
-                <dl class="mt-4 grid gap-3 lg:grid-cols-3">
+                <dl class="mt-4 space-y-3">
                   <div class="rounded-2xl bg-base-200/60 p-3">
                     <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
                       Latest success
@@ -440,7 +440,7 @@ defmodule GrimoireWeb.AdminLive.Index do
                 </p>
               </div>
 
-              <div class="grid gap-4 xl:grid-cols-3">
+              <div class="space-y-4">
                 <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
                   <div class="space-y-2">
                     <h3 class="text-sm font-semibold text-base-content">Queue snapshot refresh</h3>
@@ -595,7 +595,7 @@ defmodule GrimoireWeb.AdminLive.Index do
                         </p>
                       </div>
 
-                      <dl class="mt-4 grid gap-3 lg:grid-cols-2">
+                      <dl class="mt-4 space-y-3">
                         <div class="rounded-2xl bg-base-100/80 p-3">
                           <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
                             Observed default_cards
@@ -712,7 +712,7 @@ defmodule GrimoireWeb.AdminLive.Index do
               Look up a user by email to inspect their persisted tier, derived capabilities, and internal admin state, then apply today&#39;s free-versus-premium and admin updates from the browser.
             </p>
 
-            <div class="mt-4 grid gap-4 xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+            <div class="mt-4 space-y-4">
               <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
                 <div class="space-y-2">
                   <h3 class="text-sm font-semibold text-base-content">Lookup user</h3>
@@ -777,7 +777,7 @@ defmodule GrimoireWeb.AdminLive.Index do
                     </div>
                   </div>
 
-                  <dl class="grid gap-3 sm:grid-cols-3">
+                  <dl class="space-y-3">
                     <div class="rounded-2xl bg-base-200/60 p-3">
                       <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">Tier</dt>
                       <dd class="mt-2 text-sm font-medium text-base-content">
@@ -813,7 +813,7 @@ defmodule GrimoireWeb.AdminLive.Index do
                       name="product_access[user_id]"
                       value={@product_access_subject.id}
                     />
-                    <div class="grid gap-4 lg:grid-cols-2">
+                    <div class="space-y-4">
                       <.input
                         field={@product_access_form[:product_tier]}
                         id="product-access-tier"
@@ -843,7 +843,7 @@ defmodule GrimoireWeb.AdminLive.Index do
 
           <article
             id="admin-section-usage"
-            class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm xl:col-span-2"
+            class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm"
           >
             <div class="space-y-1">
               <p class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/55">
@@ -863,7 +863,7 @@ defmodule GrimoireWeb.AdminLive.Index do
               {usage_degraded_copy(@usage_error_sources)}
             </div>
 
-            <div class="mt-4 grid gap-4 xl:grid-cols-2">
+            <div class="mt-4 space-y-4">
               <article
                 id="admin-usage-card-product-events"
                 class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm"
@@ -880,7 +880,7 @@ defmodule GrimoireWeb.AdminLive.Index do
                   </span>
                 </div>
 
-                <dl class="mt-4 grid gap-3 sm:grid-cols-3">
+                <dl class="mt-4 space-y-3">
                   <div class="rounded-2xl bg-base-200/60 p-3">
                     <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
                       Recent window
@@ -926,7 +926,7 @@ defmodule GrimoireWeb.AdminLive.Index do
                   </span>
                 </div>
 
-                <dl class="mt-4 grid gap-3 sm:grid-cols-3">
+                <dl class="mt-4 space-y-3">
                   <div class="rounded-2xl bg-base-200/60 p-3">
                     <dt class="text-xs uppercase tracking-[0.18em] text-base-content/55">
                       Recent window
@@ -1011,11 +1011,25 @@ defmodule GrimoireWeb.AdminLive.Index do
   end
 
   defp assign_console_state(socket) do
+    discard_stale_refresh_jobs()
+
     socket
     |> assign_refresh_health_state(load_refresh_health_state())
     |> assign_card_data_state(load_card_data_state())
     |> assign_pricing_state(load_pricing_state())
     |> assign_usage_state(load_usage_state())
+  end
+
+  defp discard_stale_refresh_jobs do
+    case Operations.discard_stale_refresh_jobs() do
+      {:ok, %{discarded_count: count}} when count > 0 ->
+        Logger.warning(
+          "admin discarded #{count} stale refresh job(s) before loading console state"
+        )
+
+      {:ok, _result} ->
+        :ok
+    end
   end
 
   defp assign_refresh_health_state(socket, :error) do

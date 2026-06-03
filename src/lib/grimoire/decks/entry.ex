@@ -6,7 +6,7 @@ defmodule Grimoire.Decks.Entry do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Grimoire.Catalog.OracleCard
+  alias Grimoire.Catalog.{OracleCard, Print}
   alias Grimoire.Decks.Deck
 
   @sections [:mainboard, :sideboard, :maybeboard]
@@ -20,6 +20,7 @@ defmodule Grimoire.Decks.Entry do
 
     belongs_to :deck, Deck
     belongs_to :oracle_card, OracleCard
+    belongs_to :catalog_print, Print
 
     timestamps(type: :utc_datetime)
   end
@@ -62,15 +63,20 @@ defmodule Grimoire.Decks.Entry do
   """
   def changeset(entry, attrs) do
     entry
-    |> cast(attrs, [:deck_id, :oracle_card_id, :section, :quantity])
+    |> cast(attrs, [:deck_id, :oracle_card_id, :catalog_print_id, :section, :quantity])
     |> validate_required([:deck_id, :oracle_card_id, :section, :quantity])
     |> validate_number(:quantity, greater_than: 0)
     |> foreign_key_constraint(:deck_id)
     |> foreign_key_constraint(:oracle_card_id)
+    |> foreign_key_constraint(:catalog_print_id)
     |> check_constraint(:quantity, name: :deck_entries_quantity_must_be_positive)
     |> check_constraint(:section, name: :deck_entries_section_must_be_known)
     |> unique_constraint(:oracle_card_id,
       name: :deck_entries_deck_id_section_oracle_card_id_index,
+      message: "has already been taken in that section"
+    )
+    |> unique_constraint(:catalog_print_id,
+      name: :deck_entries_exact_print_unique_index,
       message: "has already been taken in that section"
     )
   end

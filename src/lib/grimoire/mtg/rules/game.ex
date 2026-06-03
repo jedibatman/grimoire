@@ -6,7 +6,9 @@ defmodule Grimoire.Mtg.Rules.Game do
   alias Grimoire.Mtg.Rules.{
     CapabilityBundle,
     CardCapability,
+    Cost,
     Event,
+    ManaPool,
     Object,
     Player,
     SnapshotBundle,
@@ -31,9 +33,12 @@ defmodule Grimoire.Mtg.Rules.Game do
     stack: [],
     pending_triggers: [],
     state_based_actions: [],
+    mana_pools: %{},
+    land_plays: %{},
     setup: %{},
     combat: %{},
     commander_tax: %{},
+    commander_casts: %{},
     commander_damage: %{},
     rng_counter: 0,
     events: []
@@ -109,9 +114,12 @@ defmodule Grimoire.Mtg.Rules.Game do
       players: players,
       turn_order: turn_order,
       priority_player_id: first_player_id,
+      mana_pools: Map.new(turn_order, &{&1, %ManaPool{}}),
+      land_plays: %{},
       setup: setup_state(format, seats, first_player_id),
       combat: %{phase: :none, attackers: %{}, blockers: %{}},
       commander_tax: commander_tax(players),
+      commander_casts: commander_casts(players),
       commander_damage: commander_damage(players)
     }
 
@@ -142,6 +150,9 @@ defmodule Grimoire.Mtg.Rules.Game do
       setup_open?(game) ->
         {:error, :setup_phase_open}
 
+      not draw_step_pending?(game, player_id) ->
+        {:error, :not_draw_step}
+
       true ->
         player = Map.fetch!(players, player_id)
 
@@ -159,6 +170,7 @@ defmodule Grimoire.Mtg.Rules.Game do
             game =
               game
               |> put_in([Access.key!(:players), player_id], player)
+              |> mark_draw_step_drawn()
               |> Map.put(:priority_passes, [])
               |> emit(:card_drawn, player_id, object.id, :hand, %{card_id: object.card_id})
 
@@ -337,9 +349,11 @@ defmodule Grimoire.Mtg.Rules.Game do
     if Map.has_key?(game.commander_tax, commander_designation_id) do
       game =
         game
+        |> update_in([Access.key!(:commander_casts), commander_designation_id], &((&1 || 0) + 1))
         |> update_in([Access.key!(:commander_tax), commander_designation_id], &(&1 + 2))
         |> emit(:commander_tax_increased, nil, nil, nil, %{
           commander_designation_id: commander_designation_id,
+          casts: (game.commander_casts[commander_designation_id] || 0) + 1,
           tax: game.commander_tax[commander_designation_id] + 2
         })
 
@@ -450,17 +464,15 @@ defmodule Grimoire.Mtg.Rules.Game do
         {:error, :blockers_not_declared}
 
       true ->
-        game =
-          game.combat[:attack_order]
-          |> Enum.reduce(game, fn attacker_id, game ->
-            defending_player_id = game.combat[:attackers][attacker_id]
-            apply_attacker_damage(game, attacker_id, defending_player_id)
-          end)
-          |> put_in([Access.key!(:combat), :phase], :complete)
-          |> emit(:combat_damage_assigned, game.active_player_id, nil, nil, %{})
-          |> apply_commander_damage_losses()
+        with {:ok, game} <- apply_combat_damage_to_attackers(game) do
+          game =
+            game
+            |> put_in([Access.key!(:combat), :phase], :complete)
+            |> emit(:combat_damage_assigned, game.active_player_id, nil, nil, %{})
+            |> apply_commander_damage_losses()
 
-        check_state_based_actions(game)
+          check_state_based_actions(game)
+        end
     end
   end
 
@@ -481,6 +493,12 @@ defmodule Grimoire.Mtg.Rules.Game do
       setup_open?(game) ->
         {:error, :setup_phase_open}
 
+      draw_step_pending?(game, player_id) ->
+        {:error, :draw_step_pending}
+
+      combat_declaration_pending?(game) ->
+        {:error, :combat_declaration_pending}
+
       true ->
         game =
           game
@@ -495,6 +513,13 @@ defmodule Grimoire.Mtg.Rules.Game do
   Casts a hand object as a stack spell when its snapshot metadata allows it.
   """
   def cast_spell(%__MODULE__{} = game, player_id, object_id) do
+    cast_spell(game, player_id, :hand, object_id)
+  end
+
+  @doc """
+  Casts an object from a supported source zone as a stack spell.
+  """
+  def cast_spell(%__MODULE__{} = game, player_id, source_zone, object_id, args \\ %{}) do
     cond do
       game.priority_player_id != player_id ->
         {:error, :not_priority_player}
@@ -508,11 +533,21 @@ defmodule Grimoire.Mtg.Rules.Game do
       setup_open?(game) ->
         {:error, :setup_phase_open}
 
+      draw_step_pending?(game, player_id) ->
+        {:error, :draw_step_pending}
+
       true ->
         player = Map.fetch!(game.players, player_id)
 
-        with {:ok, object, hand} <- take_object(player.zones.hand, object_id),
-             :ok <- ensure_castable(object) do
+        with {:ok, source_zone} <- normalize_cast_source_zone(source_zone),
+             {:ok, object, source_objects} <-
+               take_cast_source_object(player, source_zone, object_id),
+             :ok <- ensure_castable(object),
+             :ok <- ensure_cast_source(game, player_id, source_zone, object),
+             :ok <- ensure_cast_timing(game, player_id, object),
+             {:ok, targets} <- validate_cast_targets(game, player_id, object, args),
+             {:ok, game} <- pay_casting_cost(game, player_id, source_zone, object),
+             {:ok, game} <- record_commander_cast(game, player_id, source_zone, object) do
           object = %{object | zone: :stack}
 
           stack_item = %StackItem{
@@ -524,13 +559,16 @@ defmodule Grimoire.Mtg.Rules.Game do
             source_object_id: object.id,
             payload: %{
               card_id: object.card_id,
+              source_zone: source_zone,
+              commander_designation_id: object.commander_designation_id,
+              targets: targets,
               capability: Map.get(object.metadata, :capability),
               effects: Map.get(object.metadata, :effects, []),
               abilities: Map.get(object.metadata, :abilities, [])
             }
           }
 
-          player = put_in(player.zones.hand, hand)
+          player = put_cast_source_objects(player, source_zone, source_objects)
 
           game =
             game
@@ -539,7 +577,102 @@ defmodule Grimoire.Mtg.Rules.Game do
             |> Map.put(:priority_passes, [])
             |> emit(:spell_cast, player_id, object.id, :stack, %{
               card_id: object.card_id,
+              source_zone: source_zone,
+              commander_designation_id: object.commander_designation_id,
+              targets: targets,
               stack_item_id: stack_item.id
+            })
+
+          {:ok, game}
+        end
+    end
+  end
+
+  @doc """
+  Plays a land from hand onto the battlefield as a special action.
+  """
+  def play_land(%__MODULE__{} = game, player_id, object_id) do
+    with :ok <- validate_land_play_window(game, player_id) do
+      player = Map.fetch!(game.players, player_id)
+
+      with {:ok, object, hand} <- take_object(player.zones.hand, object_id),
+           :ok <- ensure_land(object) do
+        object = %{object | zone: :battlefield}
+
+        player =
+          put_in(player.zones, %{
+            player.zones
+            | hand: hand,
+              battlefield: [object | player.zones.battlefield]
+          })
+
+        game =
+          game
+          |> put_in([Access.key!(:players), player_id], player)
+          |> update_in([Access.key!(:land_plays), player_id], &((&1 || 0) + 1))
+          |> Map.put(:priority_passes, [])
+          |> emit(:land_played, player_id, object.id, :battlefield, %{card_id: object.card_id})
+
+        {:ok, game}
+      end
+    end
+  end
+
+  defp validate_land_play_window(%__MODULE__{} = game, player_id) do
+    cond do
+      game.priority_player_id != player_id -> {:error, :not_priority_player}
+      game.active_player_id != player_id -> {:error, :not_active_player}
+      not main_phase?(game) -> {:error, :not_main_phase}
+      setup_open?(game) -> {:error, :setup_phase_open}
+      draw_step_pending?(game, player_id) -> {:error, :draw_step_pending}
+      game.stack != [] -> {:error, :stack_not_empty}
+      land_play_count(game, player_id) >= 1 -> {:error, :land_play_limit_reached}
+      true -> :ok
+    end
+  end
+
+  @doc """
+  Activates a modeled mana ability and adds produced mana to the player's pool.
+  """
+  def activate_mana_ability(
+        %__MODULE__{} = game,
+        player_id,
+        object_id,
+        ability_index,
+        args \\ %{}
+      ) do
+    cond do
+      game.priority_player_id != player_id ->
+        {:error, :not_priority_player}
+
+      setup_open?(game) ->
+        {:error, :setup_phase_open}
+
+      draw_step_pending?(game, player_id) ->
+        {:error, :draw_step_pending}
+
+      true ->
+        player = Map.fetch!(game.players, player_id)
+
+        with {:ok, object, battlefield} <- take_object(player.zones.battlefield, object_id),
+             {:ok, ability} <- mana_ability(object, ability_index),
+             :ok <- pay_mana_ability_cost(object, ability),
+             {:ok, produced_mana} <- produced_mana_for_ability(game, player_id, ability, args) do
+          object = %{object | tapped?: taps_for_cost?(ability)}
+          player = put_in(player.zones.battlefield, [object | battlefield])
+
+          game =
+            game
+            |> put_in([Access.key!(:players), player_id], player)
+            |> update_in(
+              [Access.key!(:mana_pools), player_id],
+              &ManaPool.add(&1 || %ManaPool{}, produced_mana)
+            )
+            |> Map.put(:priority_passes, [])
+            |> emit(:mana_ability_activated, player_id, object.id, :battlefield, %{
+              card_id: object.card_id,
+              ability_index: ability_index,
+              produced: produced_mana
             })
 
           {:ok, game}
@@ -589,6 +722,114 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   @doc """
+  Returns whether the active player is required to take the draw-step draw.
+  """
+  def draw_step_pending?(%__MODULE__{} = game, player_id) do
+    game.active_player_id == player_id and
+      game.turn[:phase] == :beginning and
+      game.turn[:step] == :draw and
+      not Map.get(game.turn, :draw_step_drawn?, false)
+  end
+
+  @doc """
+  Returns whether a hand object can currently be played as a land.
+  """
+  def playable_land?(%__MODULE__{} = game, player_id, %Object{} = object) do
+    game.status == :waiting and
+      game.priority_player_id == player_id and
+      game.active_player_id == player_id and
+      main_phase?(game) and
+      game.stack == [] and
+      not setup_open?(game) and
+      not draw_step_pending?(game, player_id) and
+      land_play_count(game, player_id) < 1 and
+      land?(object)
+  end
+
+  @doc """
+  Returns legal mana ability actions for battlefield permanents controlled by a player.
+  """
+  def mana_ability_actions(%__MODULE__{} = game, player_id) do
+    cond do
+      game.status != :waiting -> []
+      game.priority_player_id != player_id -> []
+      setup_open?(game) -> []
+      draw_step_pending?(game, player_id) -> []
+      true -> mana_ability_actions_for_player(game, player_id)
+    end
+  end
+
+  @doc """
+  Returns whether a hand object is payable with the player's current mana pool.
+  """
+  def payable_cast?(%__MODULE__{} = game, player_id, %Object{} = object, source_zone \\ :hand) do
+    case casting_cost_for_source(game, source_zone, object) do
+      {:ok, nil} -> true
+      {:ok, %Cost{} = cost} -> match?({:ok, _pool}, Cost.pay(cost, mana_pool(game, player_id)))
+      {:error, _reason} -> false
+    end
+  end
+
+  @doc """
+  Returns whether a hand object can currently be cast as a spell.
+  """
+  def cast_spell_legal?(%__MODULE__{} = game, player_id, %Object{} = object, source_zone \\ :hand) do
+    cond do
+      game.status != :waiting ->
+        false
+
+      game.priority_player_id != player_id ->
+        false
+
+      not Map.has_key?(game.players, player_id) ->
+        false
+
+      lost_player?(game, player_id) ->
+        false
+
+      setup_open?(game) ->
+        false
+
+      draw_step_pending?(game, player_id) ->
+        false
+
+      true ->
+        with {:ok, source_zone} <- normalize_cast_source_zone(source_zone),
+             :ok <- ensure_castable(object),
+             :ok <- ensure_cast_source(game, player_id, source_zone, object),
+             :ok <- ensure_cast_timing(game, player_id, object) do
+          payable_cast?(game, player_id, object, source_zone)
+        else
+          _error -> false
+        end
+    end
+  end
+
+  @doc """
+  Returns target choices for a currently castable object.
+
+  Untargeted spells return `[nil]`. Targeted spells return one option per legal
+  target. Unsupported target requirements return `[]`.
+  """
+  def cast_target_options(
+        %__MODULE__{} = game,
+        player_id,
+        %Object{} = object,
+        source_zone \\ :hand
+      ) do
+    if cast_spell_legal?(game, player_id, object, source_zone) do
+      object
+      |> target_requirement()
+      |> case do
+        nil -> [nil]
+        target -> target_options(game, player_id, target)
+      end
+    else
+      []
+    end
+  end
+
+  @doc """
   Returns the player currently required to declare during setup, if any.
   """
   def setup_declarer_id(%__MODULE__{} = game) do
@@ -624,6 +865,7 @@ defmodule Grimoire.Mtg.Rules.Game do
       setup: game.setup,
       combat: game.combat,
       commander_tax: game.commander_tax,
+      commander_casts: game.commander_casts,
       commander_damage: game.commander_damage,
       priority_player_id: game.priority_player_id,
       players:
@@ -644,6 +886,7 @@ defmodule Grimoire.Mtg.Rules.Game do
       setup: public_setup(game.setup),
       combat: game.combat,
       commander_tax: game.commander_tax,
+      commander_casts: game.commander_casts,
       commander_damage: game.commander_damage,
       priority_player_id: game.priority_player_id,
       players: Map.new(game.players, fn {id, player} -> {id, Player.view(player, :opponent)} end),
@@ -664,6 +907,7 @@ defmodule Grimoire.Mtg.Rules.Game do
       setup: public_setup(game.setup),
       combat: game.combat,
       commander_tax: game.commander_tax,
+      commander_casts: game.commander_casts,
       commander_damage: game.commander_damage,
       priority_player_id: game.priority_player_id,
       players:
@@ -733,10 +977,16 @@ defmodule Grimoire.Mtg.Rules.Game do
     metadata
     |> Map.put_new(:capability_support_status, :supported)
     |> Map.put_new(:capability, capability)
+    |> Map.put_new(:type_line, capability.type_line)
+    |> Map.put_new(:supertypes, capability.supertypes)
+    |> Map.put_new(:card_types, capability.card_types)
+    |> Map.put_new(:color_identity, capability.color_identity)
     |> Map.put_new(:abilities, capability.abilities)
     |> Map.put_new(:effects, capability.effects)
     |> Map.put_new(:castable?, castable_capability?(capability))
-    |> put_creature_characteristics(capability)
+    |> Map.put_new(:spell_timing, default_capability_spell_timing(capability))
+    |> put_mana_cost_from_capability(capability)
+    |> put_object_characteristics(capability)
   end
 
   defp enrich_metadata_with_capability(metadata, %CardCapability{} = capability) do
@@ -748,14 +998,45 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp enrich_metadata_with_capability(metadata, _capability), do: metadata
 
   defp castable_capability?(%CardCapability{} = capability) do
-    capability.support_status == :supported and not basic_land_capability?(capability)
+    capability.support_status == :supported and not land_capability?(capability)
   end
 
   defp basic_land_capability?(%CardCapability{name: name}) do
     name in ["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"]
   end
 
-  defp put_creature_characteristics(metadata, %CardCapability{} = capability) do
+  defp land_capability?(%CardCapability{card_types: card_types} = capability) do
+    "Land" in (card_types || []) or basic_land_capability?(capability)
+  end
+
+  defp default_capability_spell_timing(%CardCapability{card_types: card_types}) do
+    if "Instant" in (card_types || []), do: :instant, else: :sorcery
+  end
+
+  defp put_mana_cost_from_capability(metadata, %CardCapability{mana_costs: [mana_cost | _rest]})
+       when is_binary(mana_cost) and mana_cost != "" do
+    Map.put_new(metadata, :mana_cost, mana_cost)
+  end
+
+  defp put_mana_cost_from_capability(metadata, _capability), do: metadata
+
+  defp put_object_characteristics(metadata, %CardCapability{} = capability) do
+    metadata =
+      if land_capability?(capability) do
+        metadata
+        |> Map.put_new(:land?, true)
+        |> Map.put_new(:basic_land?, basic_land_capability?(capability))
+      else
+        metadata
+      end
+
+    metadata =
+      if "Creature" in (capability.card_types || []) do
+        Map.put_new(metadata, :creature?, true)
+      else
+        metadata
+      end
+
     case Enum.find(capability.effects, &(&1.type == :creature_characteristics)) do
       nil ->
         metadata
@@ -814,8 +1095,9 @@ defmodule Grimoire.Mtg.Rules.Game do
     living_player_ids = living_player_ids(game)
 
     if length(game.priority_passes) >= length(living_player_ids) do
+      game = resolve_priority_round(game)
+
       game
-      |> resolve_priority_round()
       |> Map.put(:priority_player_id, living_active_player_id(game))
       |> Map.put(:priority_passes, [])
       |> recompute_state_hash()
@@ -827,7 +1109,9 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp resolve_priority_round(%__MODULE__{stack: []} = game) do
-    emit(game, :priority_round_completed, game.active_player_id, nil, nil, %{stack_empty: true})
+    game
+    |> emit(:priority_round_completed, game.active_player_id, nil, nil, %{stack_empty: true})
+    |> advance_empty_stack_turn_step()
   end
 
   defp resolve_priority_round(%__MODULE__{stack: [stack_item | stack]} = game) do
@@ -852,10 +1136,11 @@ defmodule Grimoire.Mtg.Rules.Game do
             stack_item_id: stack_item.id
           }
         )
+        |> maybe_apply_stack_resolution_state_based_actions(stack_item)
 
       nil ->
-        emit(
-          game,
+        game
+        |> emit(
           :stack_item_resolved,
           stack_item.controller_id,
           stack_item.source_object_id,
@@ -865,6 +1150,7 @@ defmodule Grimoire.Mtg.Rules.Game do
             resolution: :owner_missing
           }
         )
+        |> maybe_apply_stack_resolution_state_based_actions(stack_item)
     end
   end
 
@@ -893,6 +1179,77 @@ defmodule Grimoire.Mtg.Rules.Game do
     })
   end
 
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %{type: :damage, target: :any_target} = effect
+       ) do
+    amount = Map.get(effect, :amount, 0)
+
+    case selected_target(stack_item) do
+      %{type: :player, id: player_id} ->
+        if live_player_target?(game, player_id) do
+          game
+          |> update_in([Access.key!(:players), player_id, Access.key!(:life)], &(&1 - amount))
+          |> emit(:capability_effect_applied, player_id, stack_item.source_object_id, nil, %{
+            effect: :damage,
+            amount: amount,
+            target_id: player_id,
+            target_type: :player,
+            stack_item_id: stack_item.id
+          })
+        else
+          deferred_target_missing(game, stack_item, :damage)
+        end
+
+      %{type: :object, id: object_id} ->
+        if live_creature_target?(game, object_id) do
+          game
+          |> damage_battlefield_object(object_id, amount)
+          |> emit(:capability_effect_applied, nil, stack_item.source_object_id, nil, %{
+            effect: :damage,
+            amount: amount,
+            target_id: object_id,
+            target_type: :object,
+            stack_item_id: stack_item.id
+          })
+        else
+          deferred_target_missing(game, stack_item, :damage)
+        end
+
+      _target ->
+        deferred_target_missing(game, stack_item, :damage)
+    end
+  end
+
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %{type: :destroy, target: :creature}
+       ) do
+    case selected_target(stack_item) do
+      %{type: :object, id: object_id} ->
+        apply_destroy_effect(game, stack_item, object_id)
+
+      _target ->
+        deferred_target_missing(game, stack_item, :destroy)
+    end
+  end
+
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %{type: :counter_spell, target: :spell}
+       ) do
+    case selected_target(stack_item) do
+      %{type: :stack_item, id: target_stack_item_id} ->
+        apply_counter_spell_effect(game, stack_item, target_stack_item_id)
+
+      _target ->
+        deferred_target_missing(game, stack_item, :counter_spell)
+    end
+  end
+
   defp apply_stack_effect(%__MODULE__{} = game, %StackItem{} = stack_item, effect) do
     emit(
       game,
@@ -908,10 +1265,134 @@ defmodule Grimoire.Mtg.Rules.Game do
     )
   end
 
+  defp apply_destroy_effect(%__MODULE__{} = game, %StackItem{} = stack_item, object_id) do
+    with true <- live_creature_target?(game, object_id),
+         {:ok, game} <- move_battlefield_object_to_graveyard(game, object_id) do
+      emit(game, :capability_effect_applied, nil, stack_item.source_object_id, nil, %{
+        effect: :destroy,
+        target_id: object_id,
+        target_type: :object,
+        stack_item_id: stack_item.id
+      })
+    else
+      false ->
+        deferred_target_missing(game, stack_item, :destroy)
+
+      {:error, reason} ->
+        deferred_effect(game, stack_item, :destroy, reason, %{target_id: object_id})
+    end
+  end
+
+  defp apply_counter_spell_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         target_stack_item_id
+       ) do
+    target_stack_item = Enum.find(game.stack, &(&1.id == target_stack_item_id))
+
+    with %StackItem{} = target_stack_item <- target_stack_item,
+         {:ok, game} <- put_countered_stack_item_in_graveyard(game, target_stack_item) do
+      game = %{game | stack: Enum.reject(game.stack, &(&1.id == target_stack_item_id))}
+
+      emit(
+        game,
+        :capability_effect_applied,
+        stack_item.controller_id,
+        stack_item.source_object_id,
+        nil,
+        %{
+          effect: :counter_spell,
+          target_id: target_stack_item_id,
+          stack_item_id: stack_item.id
+        }
+      )
+    else
+      nil ->
+        deferred_target_missing(game, stack_item, :counter_spell)
+
+      {:error, reason} ->
+        deferred_effect(game, stack_item, :counter_spell, reason, %{
+          target_id: target_stack_item_id
+        })
+    end
+  end
+
   defp effect_recipient(%StackItem{} = stack_item, %{recipient: :controller}),
     do: stack_item.controller_id
 
   defp effect_recipient(%StackItem{} = stack_item, _effect), do: stack_item.controller_id
+
+  defp selected_target(%StackItem{payload: %{targets: [target | _rest]}}), do: target
+  defp selected_target(_stack_item), do: nil
+
+  defp live_player_target?(%__MODULE__{} = game, player_id) do
+    case Map.get(game.players, player_id) do
+      %Player{lost?: false} -> true
+      _player -> false
+    end
+  end
+
+  defp live_creature_target?(%__MODULE__{} = game, object_id) do
+    case find_battlefield_object(game, object_id) do
+      %Object{} = object -> creature?(object.metadata)
+      nil -> false
+    end
+  end
+
+  defp deferred_target_missing(%__MODULE__{} = game, %StackItem{} = stack_item, effect) do
+    deferred_effect(game, stack_item, effect, :target_missing, %{})
+  end
+
+  defp deferred_effect(%__MODULE__{} = game, %StackItem{} = stack_item, effect, reason, metadata) do
+    emit(
+      game,
+      :capability_effect_deferred,
+      stack_item.controller_id,
+      stack_item.source_object_id,
+      nil,
+      Map.merge(metadata, %{
+        effect: effect,
+        reason: reason,
+        stack_item_id: stack_item.id
+      })
+    )
+  end
+
+  defp maybe_apply_stack_resolution_state_based_actions(
+         %__MODULE__{} = game,
+         %StackItem{} =
+           stack_item
+       ) do
+    if stack_item_requires_state_based_actions?(stack_item) do
+      apply_state_based_actions_after_stack_resolution(game, stack_item)
+    else
+      game
+    end
+  end
+
+  defp apply_state_based_actions_after_stack_resolution(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item
+       ) do
+    with {:ok, game} <- destroy_lethally_damaged_creatures(game),
+         {:ok, game} <- check_state_based_actions(game) do
+      game
+    else
+      {:error, reason} ->
+        deferred_effect(game, stack_item, :damage, reason, %{})
+    end
+  end
+
+  defp stack_item_requires_state_based_actions?(%StackItem{payload: %{effects: effects}}) do
+    Enum.any?(effects, &(effect_type(&1) == :damage))
+  end
+
+  defp stack_item_requires_state_based_actions?(_stack_item), do: false
+
+  defp effect_type(effect) when is_map(effect),
+    do: Map.get(effect, :type) || Map.get(effect, "type")
+
+  defp effect_type(_effect), do: nil
 
   defp draw_cards_for_effect(%__MODULE__{} = game, _player_id, amount) when amount <= 0, do: game
 
@@ -945,11 +1426,24 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
-  defp stack_resolution_zone(%StackItem{payload: %{capability: %CardCapability{} = capability}}) do
-    if permanent_capability?(capability), do: :battlefield, else: :graveyard
+  defp stack_resolution_zone(%StackItem{
+         object: %Object{} = object,
+         payload: %{capability: %CardCapability{} = capability}
+       }) do
+    if permanent_object?(object) or permanent_capability?(capability),
+      do: :battlefield,
+      else: :graveyard
+  end
+
+  defp stack_resolution_zone(%StackItem{object: %Object{} = object}) do
+    if permanent_object?(object), do: :battlefield, else: :graveyard
   end
 
   defp stack_resolution_zone(_stack_item), do: :graveyard
+
+  defp permanent_capability?(%CardCapability{card_types: card_types}) when card_types != [] do
+    not Enum.any?(card_types, &(&1 in ["Instant", "Sorcery", "Land"]))
+  end
 
   defp permanent_capability?(%CardCapability{name: name, abilities: [_ | _], effects: []}) do
     name in ["Sol Ring", "Arcane Signet"]
@@ -967,10 +1461,145 @@ defmodule Grimoire.Mtg.Rules.Game do
     put_in(player.zones.graveyard, [object | player.zones.graveyard])
   end
 
+  defp move_battlefield_object_to_graveyard(%__MODULE__{} = game, object_id) do
+    case find_battlefield_object(game, object_id) do
+      nil ->
+        {:error, :target_missing}
+
+      %Object{commander_designation_id: commander_designation_id}
+      when not is_nil(commander_designation_id) ->
+        {:error, {:commander_replacement_required, commander_designation_id}}
+
+      %Object{} = object ->
+        player = Map.fetch!(game.players, object.owner_id)
+        {moved, battlefield} = Enum.split_with(player.zones.battlefield, &(&1.id == object_id))
+        moved = Enum.map(moved, &%{&1 | zone: :graveyard})
+
+        player =
+          put_in(player.zones, %{
+            player.zones
+            | battlefield: battlefield,
+              graveyard: moved ++ player.zones.graveyard
+          })
+
+        {:ok, put_in(game.players[object.owner_id], player)}
+    end
+  end
+
+  defp put_countered_stack_item_in_graveyard(%__MODULE__{} = game, %StackItem{} = stack_item) do
+    case stack_item.object do
+      %Object{commander_designation_id: commander_designation_id}
+      when not is_nil(commander_designation_id) ->
+        {:error, {:commander_replacement_required, commander_designation_id}}
+
+      %Object{} = object ->
+        object = %{object | zone: :graveyard}
+
+        case Map.fetch(game.players, stack_item.owner_id) do
+          {:ok, %Player{} = owner} ->
+            owner = put_object_in_zone(owner, object, :graveyard)
+            {:ok, put_in(game.players[owner.id], owner)}
+
+          :error ->
+            {:ok, game}
+        end
+    end
+  end
+
   defp next_player_id(%__MODULE__{} = game, player_id) do
     player_ids = living_player_ids(game)
     index = Enum.find_index(player_ids, &(&1 == player_id)) || 0
     Enum.at(player_ids, rem(index + 1, length(player_ids)))
+  end
+
+  defp mark_draw_step_drawn(%__MODULE__{} = game) do
+    put_in(game.turn[:draw_step_drawn?], true)
+  end
+
+  defp advance_empty_stack_turn_step(%__MODULE__{} = game) do
+    from_turn = game.turn
+
+    game = next_empty_stack_turn_step(game)
+
+    if game.turn == from_turn do
+      game
+    else
+      emit(game, :turn_step_advanced, game.active_player_id, nil, nil, %{
+        from: from_turn,
+        to: game.turn,
+        active_player_id: game.active_player_id
+      })
+    end
+  end
+
+  defp next_empty_stack_turn_step(%__MODULE__{} = game) do
+    case {game.turn[:phase], game.turn[:step]} do
+      {:beginning, :upkeep} -> put_turn_step(game, :beginning, :draw)
+      {:beginning, :draw} -> advance_draw_step_after_draw(game)
+      {:main, :precombat_main} -> put_turn_step(game, :combat, :beginning_of_combat)
+      {:combat, :beginning_of_combat} -> advance_beginning_of_combat(game)
+      {:main, :postcombat_main} -> put_turn_step(game, :ending, :end_step)
+      {:ending, :end_step} -> begin_next_turn(game)
+      _other -> put_turn_step(game, :main, :precombat_main)
+    end
+  end
+
+  defp advance_draw_step_after_draw(%__MODULE__{} = game) do
+    if Map.get(game.turn, :draw_step_drawn?, false) do
+      put_turn_step(game, :main, :precombat_main)
+    else
+      game
+    end
+  end
+
+  defp advance_beginning_of_combat(%__MODULE__{} = game) do
+    if game.combat[:phase] == :none do
+      start_combat_declarations(game)
+    else
+      put_turn_step(game, :main, :postcombat_main)
+    end
+  end
+
+  defp start_combat_declarations(%__MODULE__{} = game) do
+    game
+    |> Map.put(:combat, %{
+      phase: :declare_attackers,
+      attackers: %{},
+      attack_order: [],
+      blockers: %{},
+      required_blocker_player_ids: [],
+      declared_blocker_player_ids: []
+    })
+    |> emit(:combat_begun, game.active_player_id, nil, nil, %{})
+  end
+
+  defp begin_next_turn(%__MODULE__{} = game) do
+    active_player_id = next_player_id(game, game.active_player_id)
+
+    game
+    |> Map.put(:active_player_id, active_player_id)
+    |> Map.put(:combat, %{phase: :none, attackers: %{}, blockers: %{}})
+    |> Map.put(:land_plays, %{})
+    |> put_turn_step(:beginning, :upkeep, (game.turn[:number] || 0) + 1)
+  end
+
+  defp put_turn_step(%__MODULE__{} = game, phase, step, number \\ nil) do
+    turn = %{
+      number: number || game.turn[:number] || 1,
+      phase: phase,
+      step: step
+    }
+
+    turn =
+      if phase == :beginning and step == :draw do
+        Map.put(turn, :draw_step_drawn?, false)
+      else
+        turn
+      end
+
+    game
+    |> Map.put(:turn, turn)
+    |> clear_mana_pools()
   end
 
   defp take_object(objects, object_id) do
@@ -981,6 +1610,28 @@ defmodule Grimoire.Mtg.Rules.Game do
       {before, [object | after_objects]} ->
         {:ok, object, before ++ after_objects}
     end
+  end
+
+  defp normalize_cast_source_zone(:hand), do: {:ok, :hand}
+  defp normalize_cast_source_zone("hand"), do: {:ok, :hand}
+  defp normalize_cast_source_zone(:command), do: {:ok, :command}
+  defp normalize_cast_source_zone("command"), do: {:ok, :command}
+  defp normalize_cast_source_zone(_source_zone), do: {:error, :unsupported_cast_source_zone}
+
+  defp take_cast_source_object(%Player{} = player, :hand, object_id) do
+    take_object(player.zones.hand, object_id)
+  end
+
+  defp take_cast_source_object(%Player{} = player, :command, object_id) do
+    take_object(player.zones.command, object_id)
+  end
+
+  defp put_cast_source_objects(%Player{} = player, :hand, objects) do
+    put_in(player.zones.hand, objects)
+  end
+
+  defp put_cast_source_objects(%Player{} = player, :command, objects) do
+    put_in(player.zones.command, objects)
   end
 
   defp take_many_objects(objects, object_ids) do
@@ -1140,6 +1791,18 @@ defmodule Grimoire.Mtg.Rules.Game do
     MapSet.subset?(required, declared)
   end
 
+  defp apply_combat_damage_to_attackers(%__MODULE__{} = game) do
+    game.combat[:attack_order]
+    |> Enum.reduce_while({:ok, game}, fn attacker_id, {:ok, game} ->
+      defending_player_id = game.combat[:attackers][attacker_id]
+
+      case apply_attacker_damage(game, attacker_id, defending_player_id) do
+        {:ok, game} -> {:cont, {:ok, game}}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
   defp apply_attacker_damage(%__MODULE__{} = game, attacker_id, defending_player_id) do
     attacker = find_battlefield_object!(game, attacker_id)
 
@@ -1147,31 +1810,36 @@ defmodule Grimoire.Mtg.Rules.Game do
       [] ->
         damage = power(attacker)
 
-        game
-        |> update_in(
-          [Access.key!(:players), defending_player_id, Access.key!(:life)],
-          &(&1 - damage)
-        )
-        |> apply_commander_damage(defending_player_id, attacker, damage)
-        |> emit(:combat_damage_dealt, attacker.controller_id, attacker.id, nil, %{
-          defending_player_id: defending_player_id,
-          damage: damage
-        })
+        game =
+          game
+          |> update_in(
+            [Access.key!(:players), defending_player_id, Access.key!(:life)],
+            &(&1 - damage)
+          )
+          |> apply_commander_damage(defending_player_id, attacker, damage)
+          |> emit(:combat_damage_dealt, attacker.controller_id, attacker.id, nil, %{
+            defending_player_id: defending_player_id,
+            damage: damage
+          })
+
+        {:ok, game}
 
       [blocker_id | _extra_blockers] ->
         blocker = find_battlefield_object!(game, blocker_id)
         attacker_damage = power(attacker)
         blocker_damage = power(blocker)
 
-        game
-        |> damage_battlefield_object(attacker.id, blocker_damage)
-        |> damage_battlefield_object(blocker.id, attacker_damage)
-        |> emit(:combat_damage_dealt, attacker.controller_id, attacker.id, nil, %{
-          blocker_id: blocker.id,
-          attacker_damage: attacker_damage,
-          blocker_damage: blocker_damage
-        })
-        |> destroy_lethally_damaged_creatures()
+        game =
+          game
+          |> damage_battlefield_object(attacker.id, blocker_damage)
+          |> damage_battlefield_object(blocker.id, attacker_damage)
+          |> emit(:combat_damage_dealt, attacker.controller_id, attacker.id, nil, %{
+            blocker_id: blocker.id,
+            attacker_damage: attacker_damage,
+            blocker_damage: blocker_damage
+          })
+
+        destroy_lethally_damaged_creatures(game)
     end
   end
 
@@ -1220,20 +1888,36 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp destroy_lethally_damaged_creatures(%__MODULE__{} = game) do
-    Enum.reduce(game.turn_order, game, fn player_id, game ->
-      player = Map.fetch!(game.players, player_id)
-      {lethal, battlefield} = Enum.split_with(player.zones.battlefield, &lethal_damage?/1)
-      lethal = Enum.map(lethal, &%{&1 | zone: :graveyard})
+    with :ok <- ensure_no_lethal_commanders(game) do
+      game =
+        Enum.reduce(game.turn_order, game, fn player_id, game ->
+          player = Map.fetch!(game.players, player_id)
+          {lethal, battlefield} = Enum.split_with(player.zones.battlefield, &lethal_damage?/1)
+          lethal = Enum.map(lethal, &%{&1 | zone: :graveyard})
 
-      player =
-        put_in(player.zones, %{
-          player.zones
-          | battlefield: battlefield,
-            graveyard: lethal ++ player.zones.graveyard
-        })
+          player =
+            put_in(player.zones, %{
+              player.zones
+              | battlefield: battlefield,
+                graveyard: lethal ++ player.zones.graveyard
+            })
 
-      put_in(game.players[player_id], player)
-    end)
+          put_in(game.players[player_id], player)
+        end)
+
+      {:ok, game}
+    end
+  end
+
+  defp ensure_no_lethal_commanders(%__MODULE__{} = game) do
+    game.players
+    |> Map.values()
+    |> Enum.flat_map(& &1.zones.battlefield)
+    |> Enum.find(&(lethal_damage?(&1) and not is_nil(&1.commander_designation_id)))
+    |> case do
+      nil -> :ok
+      object -> {:error, {:commander_replacement_required, object.commander_designation_id}}
+    end
   end
 
   defp damage_battlefield_object(%__MODULE__{} = game, object_id, damage) do
@@ -1402,9 +2086,511 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
-  defp ensure_castable(%Object{metadata: %{castable?: true}}), do: :ok
-  defp ensure_castable(%Object{metadata: %{"castable?" => true}}), do: :ok
-  defp ensure_castable(_object), do: {:error, :unsupported_cast}
+  defp metadata_truthy?(metadata, key) do
+    metadata_value(metadata, key) || false
+  end
+
+  defp metadata_value(metadata, key, default \\ nil) when is_map(metadata) do
+    Map.get(metadata, key, Map.get(metadata, to_string(key), default))
+  end
+
+  defp card_types(metadata) when is_map(metadata) do
+    metadata
+    |> metadata_value(:card_types, [])
+    |> List.wrap()
+    |> Enum.map(&to_string/1)
+  end
+
+  defp validate_cast_targets(%__MODULE__{} = game, player_id, %Object{} = object, args) do
+    target_requirement = target_requirement(object)
+    targets = Map.get(args, :targets, Map.get(args, "targets", []))
+
+    validate_cast_target_list(game, player_id, target_requirement, targets)
+  end
+
+  defp validate_cast_target_list(_game, _player_id, nil, targets) when targets in [[], nil],
+    do: {:ok, []}
+
+  defp validate_cast_target_list(_game, _player_id, nil, _targets),
+    do: {:error, :unexpected_targets}
+
+  defp validate_cast_target_list(_game, _player_id, _target_requirement, targets)
+       when not is_list(targets) or length(targets) != 1,
+       do: {:error, :target_required}
+
+  defp validate_cast_target_list(game, player_id, target_requirement, [target]) do
+    legal_targets =
+      game
+      |> target_options(player_id, target_requirement)
+      |> Map.new(&{&1.id, &1})
+
+    target_id = Map.get(target, :id) || Map.get(target, "id")
+
+    case Map.fetch(legal_targets, target_id) do
+      {:ok, target} -> {:ok, [target]}
+      :error -> {:error, :illegal_target}
+    end
+  end
+
+  defp target_requirement(%Object{metadata: metadata}) do
+    metadata
+    |> metadata_value(:effects, [])
+    |> Enum.map(&(Map.get(&1, :target) || Map.get(&1, "target")))
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+    |> case do
+      [] -> nil
+      [target] -> target
+      _targets -> :unsupported_multiple_targets
+    end
+  end
+
+  defp target_options(%__MODULE__{} = game, _player_id, :any_target) do
+    player_targets =
+      game.players
+      |> Enum.reject(fn {_player_id, player} -> player.lost? end)
+      |> Enum.sort_by(fn {player_id, _player} -> player_id end)
+      |> Enum.map(fn {player_id, _player} -> %{id: player_id, type: :player} end)
+
+    player_targets ++ target_options(game, nil, :creature)
+  end
+
+  defp target_options(%__MODULE__{} = game, _player_id, :creature) do
+    game.players
+    |> Map.values()
+    |> Enum.flat_map(& &1.zones.battlefield)
+    |> Enum.filter(&creature?(&1.metadata))
+    |> Enum.sort_by(& &1.id)
+    |> Enum.map(&%{id: &1.id, type: :object})
+  end
+
+  defp target_options(%__MODULE__{} = game, _player_id, :spell) do
+    game.stack
+    |> Enum.sort_by(& &1.id)
+    |> Enum.map(&%{id: &1.id, type: :stack_item})
+  end
+
+  defp target_options(%__MODULE__{}, _player_id, _target), do: []
+
+  defp ensure_castable(%Object{} = object) do
+    cond do
+      land?(object) -> {:error, :not_castable_land}
+      metadata_truthy?(object.metadata, :castable?) -> :ok
+      true -> {:error, :unsupported_cast}
+    end
+  end
+
+  defp ensure_cast_source(_game, _player_id, :hand, %Object{}), do: :ok
+
+  defp ensure_cast_source(%__MODULE__{} = game, player_id, :command, %Object{} = object) do
+    cond do
+      object.owner_id != player_id ->
+        {:error, :not_commander_owner}
+
+      is_nil(object.commander_designation_id) ->
+        {:error, :not_commander}
+
+      not Map.has_key?(game.commander_tax, object.commander_designation_id) ->
+        {:error, :unknown_commander_designation}
+
+      not commander_cast_type_supported?(object) ->
+        {:error, :unsupported_commander_card_type}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp ensure_cast_timing(%__MODULE__{} = game, player_id, %Object{} = object) do
+    case spell_timing(object) do
+      :instant ->
+        :ok
+
+      :sorcery ->
+        cond do
+          game.active_player_id != player_id -> {:error, :not_active_player}
+          not main_phase?(game) -> {:error, :not_main_phase}
+          game.stack != [] -> {:error, :stack_not_empty}
+          true -> :ok
+        end
+
+      _timing ->
+        {:error, :unsupported_cast_timing}
+    end
+  end
+
+  defp spell_timing(%Object{metadata: metadata}) do
+    metadata
+    |> metadata_value(:spell_timing, metadata_value(metadata, :timing))
+    |> normalize_spell_timing()
+    |> case do
+      nil -> default_spell_timing(metadata)
+      timing -> timing
+    end
+  end
+
+  defp default_spell_timing(metadata) do
+    if "Instant" in card_types(metadata), do: :instant, else: :sorcery
+  end
+
+  defp normalize_spell_timing(:instant), do: :instant
+  defp normalize_spell_timing("instant"), do: :instant
+  defp normalize_spell_timing(:sorcery), do: :sorcery
+  defp normalize_spell_timing("sorcery"), do: :sorcery
+  defp normalize_spell_timing(_timing), do: nil
+
+  defp ensure_land(%Object{} = object) do
+    if land?(object), do: :ok, else: {:error, :not_land}
+  end
+
+  defp main_phase?(%__MODULE__{turn: %{phase: :main}}), do: true
+  defp main_phase?(_game), do: false
+
+  defp land_play_count(%__MODULE__{} = game, player_id),
+    do: Map.get(game.land_plays || %{}, player_id, 0)
+
+  defp land?(%Object{metadata: metadata}) do
+    metadata_truthy?(metadata, :land?) or "Land" in card_types(metadata)
+  end
+
+  defp commander_cast_type_supported?(%Object{} = object), do: permanent_object?(object)
+
+  defp permanent_object?(%Object{metadata: metadata}) do
+    card_types = card_types(metadata)
+
+    card_types != [] and
+      not Enum.any?(card_types, &(&1 in ["Instant", "Sorcery", "Land"]))
+  end
+
+  defp mana_ability_actions_for_player(%__MODULE__{} = game, player_id) do
+    game.players
+    |> Map.fetch!(player_id)
+    |> Map.get(:zones)
+    |> Map.fetch!(:battlefield)
+    |> Enum.flat_map(fn object ->
+      object
+      |> mana_abilities()
+      |> Enum.with_index()
+      |> Enum.filter(fn {ability, _index} -> mana_ability_activatable?(object, ability) end)
+      |> Enum.map(fn {ability, index} ->
+        %Grimoire.Mtg.Rules.Action{
+          id: "activate_mana:#{object.id}:#{index}",
+          player_id: player_id,
+          type: :activate_mana_ability,
+          args: %{object_id: object.id, ability_index: index},
+          input_keys: mana_ability_input_keys(ability)
+        }
+      end)
+    end)
+  end
+
+  defp mana_abilities(%Object{metadata: metadata}) do
+    metadata
+    |> Map.get(:abilities, Map.get(metadata, "abilities", []))
+    |> Enum.filter(&(Map.get(&1, :type) == :mana_ability || Map.get(&1, "type") == :mana_ability))
+  end
+
+  defp mana_ability(%Object{} = object, ability_index) when is_integer(ability_index) do
+    case Enum.at(mana_abilities(object), ability_index) do
+      nil -> {:error, :unknown_mana_ability}
+      ability -> {:ok, ability}
+    end
+  end
+
+  defp mana_ability(_object, _ability_index), do: {:error, :unknown_mana_ability}
+
+  defp mana_ability_activatable?(%Object{} = object, ability) do
+    not (taps_for_cost?(ability) and object.tapped?)
+  end
+
+  defp pay_mana_ability_cost(%Object{} = object, ability) do
+    if taps_for_cost?(ability) and object.tapped? do
+      {:error, :object_tapped}
+    else
+      :ok
+    end
+  end
+
+  defp taps_for_cost?(ability) do
+    cost = Map.get(ability, :cost) || Map.get(ability, "cost") || %{}
+    Map.get(cost, :tap) || Map.get(cost, "tap") || false
+  end
+
+  defp mana_ability_input_keys(ability) do
+    ability
+    |> produced_mana_entries()
+    |> Enum.any?(&(Map.get(&1, :color) == :commander_identity_choice))
+    |> if(do: [:color], else: [])
+  end
+
+  defp produced_mana_for_ability(%__MODULE__{} = game, player_id, ability, args) do
+    commander_colors = commander_color_identity(game, player_id)
+
+    ability
+    |> produced_mana_entries()
+    |> Enum.reduce_while({:ok, %{}}, fn entry, {:ok, mana} ->
+      case produced_mana_entry(entry, args, commander_colors) do
+        {:ok, color, amount} -> {:cont, {:ok, Map.update(mana, color, amount, &(&1 + amount))}}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  defp produced_mana_entries(ability),
+    do: Map.get(ability, :produces) || Map.get(ability, "produces") || []
+
+  defp produced_mana_entry(entry, args, commander_colors) do
+    amount = Map.get(entry, :amount) || Map.get(entry, "amount") || 0
+    color = Map.get(entry, :color) || Map.get(entry, "color")
+
+    produced_mana_entry_for_color(color, amount, args, commander_colors)
+  end
+
+  defp produced_mana_entry_for_color(:commander_identity_choice, amount, args, commander_colors) do
+    case Map.get(args, :color) || Map.get(args, "color") do
+      nil -> {:error, :mana_color_choice_required}
+      color -> validate_commander_mana_choice(color, amount, commander_colors)
+    end
+  end
+
+  defp produced_mana_entry_for_color(color, amount, _args, _commander_colors) do
+    case normalize_mana_color(color) do
+      nil -> {:error, :invalid_mana_color}
+      color -> {:ok, color, normalize_mana_amount(amount)}
+    end
+  end
+
+  defp validate_commander_mana_choice(color, amount, commander_colors) do
+    case normalize_mana_color(color) do
+      nil ->
+        {:error, :invalid_mana_color}
+
+      :colorless ->
+        {:error, :invalid_mana_color}
+
+      color ->
+        if MapSet.member?(commander_colors, color) do
+          {:ok, color, normalize_mana_amount(amount)}
+        else
+          {:error, :mana_color_not_in_commander_identity}
+        end
+    end
+  end
+
+  defp commander_color_identity(%__MODULE__{} = game, player_id) do
+    case Map.fetch(game.players, player_id) do
+      {:ok, _player} ->
+        game
+        |> commander_objects_for_player(player_id)
+        |> Enum.flat_map(&card_color_identity/1)
+        |> Enum.map(&normalize_mana_color/1)
+        |> Enum.reject(&(&1 in [nil, :colorless]))
+        |> MapSet.new()
+
+      :error ->
+        MapSet.new()
+    end
+  end
+
+  defp commander_objects_for_player(%__MODULE__{} = game, player_id) do
+    player = Map.fetch!(game.players, player_id)
+    commander_designation_ids = MapSet.new(Map.keys(game.commander_tax || %{}))
+
+    zone_objects =
+      player.zones
+      |> Map.take([:command, :battlefield, :graveyard, :exile])
+      |> Map.values()
+      |> List.flatten()
+
+    stack_objects =
+      game.stack
+      |> Enum.map(& &1.object)
+      |> Enum.filter(&(&1.owner_id == player_id))
+
+    (zone_objects ++ stack_objects)
+    |> Enum.filter(fn object ->
+      not is_nil(object.commander_designation_id) and
+        MapSet.member?(commander_designation_ids, object.commander_designation_id)
+    end)
+  end
+
+  defp card_color_identity(%Object{metadata: metadata}) do
+    metadata
+    |> metadata_value(:color_identity, [])
+    |> List.wrap()
+  end
+
+  defp normalize_mana_color(:white), do: :white
+  defp normalize_mana_color(:blue), do: :blue
+  defp normalize_mana_color(:black), do: :black
+  defp normalize_mana_color(:red), do: :red
+  defp normalize_mana_color(:green), do: :green
+  defp normalize_mana_color(:colorless), do: :colorless
+  defp normalize_mana_color("W"), do: :white
+  defp normalize_mana_color("U"), do: :blue
+  defp normalize_mana_color("B"), do: :black
+  defp normalize_mana_color("R"), do: :red
+  defp normalize_mana_color("G"), do: :green
+  defp normalize_mana_color("C"), do: :colorless
+  defp normalize_mana_color("white"), do: :white
+  defp normalize_mana_color("blue"), do: :blue
+  defp normalize_mana_color("black"), do: :black
+  defp normalize_mana_color("red"), do: :red
+  defp normalize_mana_color("green"), do: :green
+  defp normalize_mana_color("colorless"), do: :colorless
+  defp normalize_mana_color(_color), do: nil
+
+  defp normalize_mana_amount(amount) when is_integer(amount) and amount > 0, do: amount
+  defp normalize_mana_amount(_amount), do: 0
+
+  defp mana_pool(%__MODULE__{} = game, player_id),
+    do: Map.get(game.mana_pools || %{}, player_id, %ManaPool{})
+
+  defp clear_mana_pools(%__MODULE__{} = game) do
+    Map.put(game, :mana_pools, Map.new(game.turn_order, &{&1, %ManaPool{}}))
+  end
+
+  defp pay_casting_cost(%__MODULE__{} = game, player_id, source_zone, %Object{} = object) do
+    case casting_cost_for_source(game, source_zone, object) do
+      {:ok, nil} ->
+        {:ok, game}
+
+      {:ok, %Cost{} = cost} ->
+        with {:ok, pool} <- Cost.pay(cost, mana_pool(game, player_id)) do
+          {:ok, put_in(game.mana_pools[player_id], pool)}
+        end
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp casting_cost_for_source(%__MODULE__{} = game, source_zone, %Object{} = object) do
+    with {:ok, source_zone} <- normalize_cast_source_zone(source_zone),
+         {:ok, cost} <- casting_cost(object) do
+      {:ok, apply_commander_tax_to_cost(cost, commander_tax_amount(game, source_zone, object))}
+    end
+  end
+
+  defp apply_commander_tax_to_cost(cost, 0), do: cost
+  defp apply_commander_tax_to_cost(nil, tax) when tax > 0, do: %Cost{generic: tax}
+
+  defp apply_commander_tax_to_cost(%Cost{} = cost, tax) when tax > 0 do
+    Map.update!(cost, :generic, &(&1 + tax))
+  end
+
+  defp commander_tax_amount(%__MODULE__{} = game, :command, %Object{
+         commander_designation_id: commander_designation_id
+       })
+       when is_binary(commander_designation_id) do
+    Map.get(game.commander_tax, commander_designation_id, 0)
+  end
+
+  defp commander_tax_amount(%__MODULE__{}, _source_zone, %Object{}), do: 0
+
+  defp record_commander_cast(%__MODULE__{} = game, player_id, :command, %Object{
+         commander_designation_id: commander_designation_id
+       })
+       when is_binary(commander_designation_id) do
+    casts = (Map.get(game.commander_casts, commander_designation_id, 0) || 0) + 1
+    tax = (Map.get(game.commander_tax, commander_designation_id, 0) || 0) + 2
+
+    game =
+      game
+      |> put_in([Access.key!(:commander_casts), commander_designation_id], casts)
+      |> put_in([Access.key!(:commander_tax), commander_designation_id], tax)
+      |> emit(:commander_cast_recorded, player_id, nil, nil, %{
+        commander_designation_id: commander_designation_id,
+        casts: casts,
+        tax: tax
+      })
+
+    {:ok, game}
+  end
+
+  defp record_commander_cast(%__MODULE__{} = game, _player_id, _source_zone, %Object{}),
+    do: {:ok, game}
+
+  defp casting_cost(%Object{metadata: metadata}) do
+    metadata
+    |> Map.get(
+      :mana_cost,
+      Map.get(
+        metadata,
+        "mana_cost",
+        first_mana_cost(metadata) || Map.get(metadata, :cost, Map.get(metadata, "cost"))
+      )
+    )
+    |> normalize_casting_cost()
+  end
+
+  defp first_mana_cost(metadata) do
+    metadata
+    |> metadata_value(:mana_costs, [])
+    |> List.wrap()
+    |> Enum.find(&(is_binary(&1) and &1 != ""))
+  end
+
+  defp normalize_casting_cost(nil), do: {:ok, nil}
+  defp normalize_casting_cost(%Cost{} = cost), do: {:ok, cost}
+
+  defp normalize_casting_cost(cost) when is_map(cost) do
+    {:ok,
+     struct(
+       Cost,
+       cost
+       |> Enum.map(fn {key, value} -> {normalize_cost_key(key), normalize_cost_amount(value)} end)
+       |> Enum.filter(fn {key, _value} ->
+         key in [:white, :blue, :black, :red, :green, :colorless, :generic]
+       end)
+     )}
+  end
+
+  defp normalize_casting_cost(cost) when is_binary(cost), do: parse_mana_cost(cost)
+  defp normalize_casting_cost(_cost), do: {:error, :unsupported_mana_cost}
+
+  defp parse_mana_cost(cost) do
+    Regex.scan(~r/\{([^}]+)\}/, cost)
+    |> Enum.map(fn [_token, symbol] -> symbol end)
+    |> Enum.reduce_while({:ok, %Cost{}}, fn symbol, {:ok, cost} ->
+      case apply_mana_symbol(cost, symbol) do
+        {:ok, cost} -> {:cont, {:ok, cost}}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  defp apply_mana_symbol(%Cost{} = cost, symbol) do
+    cond do
+      Regex.match?(~r/^\d+$/, symbol) ->
+        {:ok, Map.update!(cost, :generic, &(&1 + String.to_integer(symbol)))}
+
+      symbol in ["W", "U", "B", "R", "G", "C"] ->
+        {:ok, Map.update!(cost, mana_symbol_key(symbol), &(&1 + 1))}
+
+      true ->
+        {:error, :unsupported_mana_cost}
+    end
+  end
+
+  defp normalize_cost_key("white"), do: :white
+  defp normalize_cost_key("blue"), do: :blue
+  defp normalize_cost_key("black"), do: :black
+  defp normalize_cost_key("red"), do: :red
+  defp normalize_cost_key("green"), do: :green
+  defp normalize_cost_key("colorless"), do: :colorless
+  defp normalize_cost_key("generic"), do: :generic
+  defp normalize_cost_key(key), do: key
+
+  defp normalize_cost_amount(amount) when is_integer(amount) and amount >= 0, do: amount
+  defp normalize_cost_amount(_amount), do: 0
+
+  defp mana_symbol_key("W"), do: :white
+  defp mana_symbol_key("U"), do: :blue
+  defp mana_symbol_key("B"), do: :black
+  defp mana_symbol_key("R"), do: :red
+  defp mana_symbol_key("G"), do: :green
+  defp mana_symbol_key("C"), do: :colorless
 
   defp public_stack(stack) do
     Enum.map(stack, fn %StackItem{} = stack_item ->
@@ -1412,7 +2598,8 @@ defmodule Grimoire.Mtg.Rules.Game do
         id: stack_item.id,
         type: stack_item.type,
         controller_id: stack_item.controller_id,
-        object: stack_item.object
+        object: stack_item.object,
+        targets: Map.get(stack_item.payload, :targets, [])
       }
     end)
   end
@@ -1564,6 +2751,10 @@ defmodule Grimoire.Mtg.Rules.Game do
     match?(%Player{lost?: true}, Map.get(game.players, player_id))
   end
 
+  defp combat_declaration_pending?(%__MODULE__{} = game) do
+    game.combat[:phase] in [:declare_attackers, :declare_blockers]
+  end
+
   defp setup_open?(%__MODULE__{format: :commander, setup: %{phase: :mulligans}}), do: true
   defp setup_open?(_game), do: false
 
@@ -1684,6 +2875,8 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> commander_designation_ids()
     |> Map.new(&{&1, 0})
   end
+
+  defp commander_casts(players), do: commander_tax(players)
 
   defp commander_damage(players) do
     designation_ids = commander_designation_ids(players)

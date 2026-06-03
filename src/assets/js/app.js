@@ -48,6 +48,39 @@ syncDeviceClass()
 window.addEventListener("resize", syncDeviceClass)
 
 const hooks = {
+  DeckCanvas: {
+    mounted() {
+      this.closeContextMenu = () => this.pushEvent("close_card_context_menu", {})
+      this.closeContextMenuOnEscape = (event) => {
+        if (event.key === "Escape") this.closeContextMenu()
+      }
+
+      this.openContextMenu = (event) => {
+        const card = event.target.closest("[data-deck-entry-id]")
+        if (!card) return
+
+        event.preventDefault()
+
+        const menuWidth = 240
+        const menuHeight = 230
+        const x = Math.max(12, Math.min(event.clientX, window.innerWidth - menuWidth - 12))
+        const y = Math.max(12, Math.min(event.clientY, window.innerHeight - menuHeight - 12))
+
+        this.pushEvent("open_card_context_menu", {
+          entry_id: card.dataset.deckEntryId,
+          x,
+          y,
+        })
+      }
+
+      this.el.addEventListener("contextmenu", this.openContextMenu)
+      window.addEventListener("keydown", this.closeContextMenuOnEscape)
+    },
+    destroyed() {
+      this.el.removeEventListener("contextmenu", this.openContextMenu)
+      window.removeEventListener("keydown", this.closeContextMenuOnEscape)
+    },
+  },
   InfiniteScroll: {
     mounted() {
       this.inFlight = false
