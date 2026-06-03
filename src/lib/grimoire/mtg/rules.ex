@@ -7,7 +7,7 @@ defmodule Grimoire.Mtg.Rules do
   services.
   """
 
-  alias Grimoire.Mtg.Rules.{Action, Event, Format, Game, Replay, SnapshotBundle}
+  alias Grimoire.Mtg.Rules.{Action, Event, Format, Game, Replay, SnapshotBundle, Target}
 
   @doc """
   Creates a deterministic game from immutable snapshots, seats, and a seed.
@@ -306,7 +306,7 @@ defmodule Grimoire.Mtg.Rules do
       args =
         case target_option do
           nil -> args
-          target -> Map.put(args, :targets, [target])
+          target -> Map.put(args, :targets, [Target.to_map(target)])
         end
 
       %Action{

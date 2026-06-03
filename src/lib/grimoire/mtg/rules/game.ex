@@ -12,7 +12,9 @@ defmodule Grimoire.Mtg.Rules.Game do
     Object,
     Player,
     SnapshotBundle,
-    StackItem
+    StackItem,
+    Target,
+    TargetRequirement
   }
 
   @enforce_keys [:snapshot_bundle, :format, :seats, :seed]
@@ -549,6 +551,7 @@ defmodule Grimoire.Mtg.Rules.Game do
              {:ok, game} <- pay_casting_cost(game, player_id, source_zone, object),
              {:ok, game} <- record_commander_cast(game, player_id, source_zone, object) do
           object = %{object | zone: :stack}
+          serialized_targets = Enum.map(targets, &Target.to_map/1)
 
           stack_item = %StackItem{
             id: "stack:#{length(game.events)}:#{object.id}",
@@ -561,7 +564,7 @@ defmodule Grimoire.Mtg.Rules.Game do
               card_id: object.card_id,
               source_zone: source_zone,
               commander_designation_id: object.commander_designation_id,
-              targets: targets,
+              targets: serialized_targets,
               capability: Map.get(object.metadata, :capability),
               effects: Map.get(object.metadata, :effects, []),
               abilities: Map.get(object.metadata, :abilities, [])
@@ -579,7 +582,7 @@ defmodule Grimoire.Mtg.Rules.Game do
               card_id: object.card_id,
               source_zone: source_zone,
               commander_designation_id: object.commander_designation_id,
-              targets: targets,
+              targets: serialized_targets,
               stack_item_id: stack_item.id
             })
 
@@ -2114,21 +2117,33 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp validate_cast_target_list(_game, _player_id, nil, _targets),
     do: {:error, :unexpected_targets}
 
+  defp validate_cast_target_list(
+         _game,
+         _player_id,
+         %TargetRequirement{type: :unsupported},
+         _targets
+       ),
+       do: {:error, :unsupported_target_requirement}
+
   defp validate_cast_target_list(_game, _player_id, _target_requirement, targets)
        when not is_list(targets) or length(targets) != 1,
        do: {:error, :target_required}
 
   defp validate_cast_target_list(game, player_id, target_requirement, [target]) do
-    legal_targets =
-      game
-      |> target_options(player_id, target_requirement)
-      |> Map.new(&{&1.id, &1})
+    case Target.from_input(target) do
+      {:ok, target} ->
+        legal_targets =
+          game
+          |> target_options(player_id, target_requirement)
+          |> Map.new(&{Target.key(&1), &1})
 
-    target_id = Map.get(target, :id) || Map.get(target, "id")
+        case Map.fetch(legal_targets, Target.key(target)) do
+          {:ok, target} -> {:ok, [target]}
+          :error -> {:error, :illegal_target}
+        end
 
-    case Map.fetch(legal_targets, target_id) do
-      {:ok, target} -> {:ok, [target]}
-      :error -> {:error, :illegal_target}
+      {:error, _reason} ->
+        {:error, :illegal_target}
     end
   end
 
@@ -2140,8 +2155,17 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Enum.uniq()
     |> case do
       [] -> nil
-      [target] -> target
-      _targets -> :unsupported_multiple_targets
+      [target] when target in [:any_target, :creature, :spell] -> TargetRequirement.new(target)
+      [_target] -> TargetRequirement.unsupported(:unsupported_target_type)
+      _targets -> TargetRequirement.unsupported(:multiple_targets)
+    end
+  end
+
+  defp target_options(%__MODULE__{} = game, player_id, %TargetRequirement{} = requirement) do
+    if TargetRequirement.supported?(requirement) do
+      target_options(game, player_id, requirement.type)
+    else
+      []
     end
   end
 
@@ -2150,7 +2174,7 @@ defmodule Grimoire.Mtg.Rules.Game do
       game.players
       |> Enum.reject(fn {_player_id, player} -> player.lost? end)
       |> Enum.sort_by(fn {player_id, _player} -> player_id end)
-      |> Enum.map(fn {player_id, _player} -> %{id: player_id, type: :player} end)
+      |> Enum.map(fn {player_id, _player} -> target!(:player, player_id) end)
 
     player_targets ++ target_options(game, nil, :creature)
   end
@@ -2161,16 +2185,21 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Enum.flat_map(& &1.zones.battlefield)
     |> Enum.filter(&creature?(&1.metadata))
     |> Enum.sort_by(& &1.id)
-    |> Enum.map(&%{id: &1.id, type: :object})
+    |> Enum.map(&target!(:object, &1.id))
   end
 
   defp target_options(%__MODULE__{} = game, _player_id, :spell) do
     game.stack
     |> Enum.sort_by(& &1.id)
-    |> Enum.map(&%{id: &1.id, type: :stack_item})
+    |> Enum.map(&target!(:stack_item, &1.id))
   end
 
   defp target_options(%__MODULE__{}, _player_id, _target), do: []
+
+  defp target!(type, id) do
+    {:ok, target} = Target.new(type, id)
+    target
+  end
 
   defp ensure_castable(%Object{} = object) do
     cond do

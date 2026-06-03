@@ -12,7 +12,8 @@ defmodule Grimoire.Mtg.RulesTest do
     Game,
     ManaPool,
     Object,
-    SnapshotBundle
+    SnapshotBundle,
+    Target
   }
 
   defmodule Snapshot do
@@ -1136,6 +1137,57 @@ defmodule Grimoire.Mtg.RulesTest do
     game = pass_priority_round!(game)
 
     assert game.players["p2"].life == 37
+  end
+
+  test "target contracts preserve legal target identity and reject forged target types" do
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               targeted_spell_seats(),
+               "seed-typed-targets"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{card_id: "bolt", name: "Lightning Bolt", metadata: target_card_metadata(:bolt)}
+      ])
+
+    cast_player =
+      game
+      |> Rules.legal_actions("p1", "p1")
+      |> Enum.find(&(&1.id == "cast:p1:hand:0:target:p2"))
+
+    [%{id: "p2", type: :player}] = cast_player.args.targets
+
+    [hand_object] = game.players["p1"].zones.hand
+
+    assert %Target{id: "p2", type: :player} in Game.cast_target_options(game, "p1", hand_object)
+
+    assert {:error, :illegal_target} =
+             Rules.apply_action(game, %Action{
+               id: "cast-forged-target-type",
+               player_id: "p1",
+               type: :cast_spell,
+               args: %{
+                 object_id: "p1:hand:0",
+                 targets: [%{id: "p2", type: :object}]
+               }
+             })
+
+    assert {:ok, _game} =
+             Rules.apply_action(game, %Action{
+               id: "cast-string-target",
+               player_id: "p1",
+               type: :cast_spell,
+               args: %{
+                 object_id: "p1:hand:0",
+                 targets: [%{"id" => "p2", "type" => "player"}]
+               }
+             })
   end
 
   test "counterspell targets a stack spell and moves it to graveyard" do
