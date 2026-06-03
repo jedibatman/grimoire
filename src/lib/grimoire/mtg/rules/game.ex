@@ -1086,13 +1086,28 @@ defmodule Grimoire.Mtg.Rules.Game do
 
     case Enum.find(capability.effects, &(&1.type == :creature_characteristics)) do
       nil ->
-        metadata
+        put_keyword_abilities(metadata, capability)
 
       effect ->
         metadata
         |> Map.put_new(:creature?, true)
         |> Map.put_new(:power, effect.power)
         |> Map.put_new(:toughness, effect.toughness)
+        |> put_keyword_abilities(capability)
+    end
+  end
+
+  defp put_keyword_abilities(metadata, %CardCapability{} = capability) do
+    keywords =
+      capability.abilities
+      |> Enum.filter(&(Map.get(&1, :type) == :keyword_ability))
+      |> Enum.map(&Map.get(&1, :keyword))
+      |> Enum.reject(&is_nil/1)
+
+    if keywords == [] do
+      metadata
+    else
+      Map.put_new(metadata, :keywords, keywords)
     end
   end
 
@@ -1803,8 +1818,12 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp ensure_can_attack(%Object{tapped?: true}), do: {:error, :attacker_tapped}
   defp ensure_can_attack(%Object{summoning_sick?: true}), do: {:error, :summoning_sick}
 
-  defp ensure_can_attack(%Object{metadata: metadata}) do
-    if creature?(metadata), do: :ok, else: {:error, :attacker_not_creature}
+  defp ensure_can_attack(%Object{} = object) do
+    cond do
+      keyword?(object, :defender) -> {:error, :defender_cannot_attack}
+      creature?(object.metadata) -> :ok
+      true -> {:error, :attacker_not_creature}
+    end
   end
 
   defp tap_attackers(%__MODULE__{} = game, player_id, attacker_ids) do
@@ -1814,7 +1833,11 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp tap_attacker(%Object{} = object, attacker_ids) do
-    if object.id in attacker_ids, do: %{object | tapped?: true}, else: object
+    if object.id in attacker_ids and not keyword?(object, :vigilance) do
+      %{object | tapped?: true}
+    else
+      object
+    end
   end
 
   defp validate_blockers(%__MODULE__{} = game, blocking_player_id, blockers) do
@@ -1847,8 +1870,13 @@ defmodule Grimoire.Mtg.Rules.Game do
     attacker_id = Map.get(blocker, :attacker_id) || Map.get(blocker, "attacker_id")
 
     with :ok <- validate_blocked_attacker(game, blocking_player_id, attacker_id),
-         {:ok, object} <- battlefield_object(game, blocking_player_id, blocker_id) do
-      ensure_can_block(object)
+         {:ok, blocker} <- battlefield_object(game, blocking_player_id, blocker_id),
+         %Object{} = attacker <- find_battlefield_object(game, attacker_id),
+         :ok <- ensure_can_block(blocker) do
+      ensure_can_block_attacker(blocker, attacker)
+    else
+      nil -> {:error, :unknown_attacker}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -1866,6 +1894,15 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp ensure_can_block(%Object{metadata: metadata}) do
     if creature?(metadata), do: :ok, else: {:error, :blocker_not_creature}
+  end
+
+  defp ensure_can_block_attacker(%Object{} = blocker, %Object{} = attacker) do
+    if keyword?(attacker, :flying) and
+         not (keyword?(blocker, :flying) or keyword?(blocker, :reach)) do
+      {:error, :blocker_lacks_flying_or_reach}
+    else
+      :ok
+    end
   end
 
   defp defending_player_ids(%__MODULE__{} = game, attack_order, attack_map) do
@@ -2179,6 +2216,27 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp metadata_truthy?(metadata, key) do
     metadata_value(metadata, key) || false
   end
+
+  defp keyword?(%Object{metadata: metadata}, keyword) when is_atom(keyword) do
+    metadata
+    |> metadata_value(:keywords, [])
+    |> List.wrap()
+    |> Enum.any?(&(normalize_keyword(&1) == keyword))
+  end
+
+  defp normalize_keyword(keyword) when is_atom(keyword), do: keyword
+
+  defp normalize_keyword(keyword) when is_binary(keyword) do
+    case String.downcase(keyword) do
+      "defender" -> :defender
+      "flying" -> :flying
+      "reach" -> :reach
+      "vigilance" -> :vigilance
+      _unknown -> nil
+    end
+  end
+
+  defp normalize_keyword(_keyword), do: nil
 
   defp metadata_value(metadata, key, default \\ nil) when is_map(metadata) do
     Map.get(metadata, key, Map.get(metadata, to_string(key), default))

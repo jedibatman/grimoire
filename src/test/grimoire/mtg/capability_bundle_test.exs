@@ -118,6 +118,118 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["textless-enchantment"].effects == []
   end
 
+  test "build/2 includes conservative combat keyword creature capabilities" do
+    snapshots = [
+      snapshot("flying-creature", "Flying Creature",
+        layout: "normal",
+        type_line: "Creature - Griffin",
+        face_names: ["Flying Creature"],
+        face_oracle_texts: [%{index: 0, name: "Flying Creature", oracle_text: "Flying"}],
+        card_types: ["Creature"],
+        subtypes: ["Griffin"],
+        mana_costs: ["{2}{W}"],
+        oracle_text: "Flying",
+        keywords: ["Flying"],
+        power: "2",
+        toughness: "2"
+      ),
+      snapshot("vigilant-flyer", "Vigilant Flyer",
+        layout: "normal",
+        type_line: "Artifact Creature - Construct",
+        card_types: ["Artifact", "Creature"],
+        subtypes: ["Construct"],
+        mana_costs: ["{3}"],
+        oracle_text: "Flying, vigilance",
+        keywords: ["Flying", "Vigilance"],
+        power: "3",
+        toughness: "3"
+      ),
+      snapshot("defensive-reach", "Defensive Reach",
+        layout: "normal",
+        type_line: "Creature - Wall",
+        card_types: ["Creature"],
+        subtypes: ["Wall"],
+        mana_costs: ["{1}{G}"],
+        oracle_text: "Defender\nReach",
+        keywords: ["Defender", "Reach"],
+        power: "0",
+        toughness: "4"
+      )
+    ]
+
+    bundle = CapabilityBundle.build(snapshots, version: "keyword-v1", initial_capabilities?: true)
+
+    assert bundle.unsupported_card_ids == []
+
+    assert [
+             %{type: :keyword_ability, keyword: :flying}
+           ] = bundle.cards_by_oracle_id["flying-creature"].abilities
+
+    assert [
+             %{type: :keyword_ability, keyword: :flying},
+             %{type: :keyword_ability, keyword: :vigilance}
+           ] = bundle.cards_by_oracle_id["vigilant-flyer"].abilities
+
+    assert [
+             %{type: :keyword_ability, keyword: :defender},
+             %{type: :keyword_ability, keyword: :reach}
+           ] = bundle.cards_by_oracle_id["defensive-reach"].abilities
+
+    assert [%{type: :creature_characteristics, power: "2", toughness: "2"}] =
+             bundle.cards_by_oracle_id["flying-creature"].effects
+  end
+
+  test "combat keyword provider rejects unsupported keywords and extra text" do
+    snapshots = [
+      snapshot("haste-creature", "Haste Creature",
+        layout: "normal",
+        card_types: ["Creature"],
+        mana_costs: ["{1}{R}"],
+        oracle_text: "Haste",
+        keywords: ["Haste"],
+        power: "2",
+        toughness: "2"
+      ),
+      snapshot("trample-creature", "Trample Creature",
+        layout: "normal",
+        card_types: ["Creature"],
+        mana_costs: ["{3}{G}"],
+        oracle_text: "Trample",
+        keywords: ["Trample"],
+        power: "4",
+        toughness: "4"
+      ),
+      snapshot("cost-reducer", "Cost Reducer",
+        layout: "normal",
+        type_line: "Artifact Creature - Goblin Artificer",
+        card_types: ["Artifact", "Creature"],
+        mana_costs: ["{U}{R}"],
+        oracle_text: "Flying\nArtifact spells you cast cost {1} less to cast.",
+        keywords: ["Flying"],
+        power: "2",
+        toughness: "2"
+      ),
+      snapshot("keywordless-text", "Keywordless Text",
+        layout: "normal",
+        card_types: ["Creature"],
+        mana_costs: ["{2}{W}"],
+        oracle_text: "Flying",
+        keywords: [],
+        power: "2",
+        toughness: "2"
+      )
+    ]
+
+    bundle = CapabilityBundle.build(snapshots, version: "keyword-v1", initial_capabilities?: true)
+
+    assert bundle.unsupported_card_ids == [
+             "cost-reducer",
+             "haste-creature",
+             "keywordless-text",
+             "trample-creature"
+           ]
+  end
+
   test "ordinary no-text permanent provider rejects unmodeled permanent shapes" do
     snapshots = [
       snapshot("rules-text", "Rules Text Creature",
@@ -385,6 +497,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
               restriction: %{type: :cast_card_type, card_types: ["Artifact"]}
             }
           ]
+        },
+        %{
+          type: :keyword_ability,
+          keyword: :flying
         }
       ],
       effects: [
@@ -398,6 +514,23 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     }
 
     assert :ok = CapabilitySchema.validate(capability)
+  end
+
+  test "validates combat keyword abilities as closed executable shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-keyword",
+      name: "Invalid Keyword Capability",
+      support_status: :supported,
+      abilities: [
+        %{type: :keyword_ability, keyword: :haste},
+        %{type: :keyword_ability, keyword: :flying, duration: :until_end_of_turn}
+      ],
+      effects: []
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :abilities, index: 0, reason: :unsupported_keyword_ability} in errors
+    assert %{field: :abilities, index: 1, reason: :unsupported_keyword_ability_shape} in errors
   end
 
   test "from_capabilities/2 downgrades invalid supported ability and effect shapes" do

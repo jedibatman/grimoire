@@ -18,6 +18,8 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @mana_choice_entry_keys [:amount, :choices, :color]
   @mana_choice_restricted_entry_keys [:amount, :choices, :color, :restriction]
   @mana_restriction_keys [:card_types, :type]
+  @keyword_ability_keys [:keyword, :type]
+  @combat_keywords [:defender, :flying, :reach, :vigilance]
   @creature_characteristics_keys [:power, :toughness, :type]
   @enters_tapped_keys [:type]
   @draw_cards_keys [:amount, :recipient, :type]
@@ -77,6 +79,19 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
       not single_selectable_mana_entry?(Map.get(ability, :produces)) ->
         {:error, :unsupported_mana_choice_shape}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_ability(%{type: :keyword_ability} = ability) do
+    cond do
+      not exact_keys?(ability, @keyword_ability_keys) ->
+        {:error, :unsupported_keyword_ability_shape}
+
+      Map.get(ability, :keyword) not in @combat_keywords ->
+        {:error, :unsupported_keyword_ability}
 
       true ->
         :ok

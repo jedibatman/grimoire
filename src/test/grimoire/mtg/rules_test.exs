@@ -2227,6 +2227,82 @@ defmodule Grimoire.Mtg.RulesTest do
              Enum.filter(game.players["p2"].zones.graveyard, &(&1.id == "p2:battlefield:1"))
   end
 
+  test "combat flying attackers require flying or reach blockers" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, combat_seats(), "seed-flying")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "flying-attacker",
+          metadata: %{creature?: true, power: 2, toughness: 2, keywords: [:flying]}
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{card_id: "ground-blocker", metadata: %{creature?: true, power: 2, toughness: 2}},
+        %{
+          card_id: "reach-blocker",
+          metadata: %{creature?: true, power: 2, toughness: 2, keywords: [:reach]}
+        }
+      ])
+
+    assert {:ok, game} = Rules.begin_combat(game)
+
+    assert {:ok, game} =
+             Rules.declare_attackers(game, "p1", [
+               %{attacker_id: "p1:battlefield:0", defending_player_id: "p2"}
+             ])
+
+    assert {:error, :blocker_lacks_flying_or_reach} =
+             Rules.declare_blockers(game, "p2", [
+               %{blocker_id: "p2:battlefield:0", attacker_id: "p1:battlefield:0"}
+             ])
+
+    assert {:ok, _game} =
+             Rules.declare_blockers(game, "p2", [
+               %{blocker_id: "p2:battlefield:1", attacker_id: "p1:battlefield:0"}
+             ])
+  end
+
+  test "combat applies defender and vigilance keyword rules" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, combat_seats(), "seed-vigilance")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "defender",
+          metadata: %{creature?: true, power: 0, toughness: 4, keywords: [:defender]}
+        },
+        %{
+          card_id: "vigilant-attacker",
+          metadata: %{creature?: true, power: 2, toughness: 2, keywords: [:vigilance]}
+        },
+        %{card_id: "ordinary-attacker", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+
+    assert {:ok, game} = Rules.begin_combat(game)
+
+    assert {:error, :defender_cannot_attack} =
+             Rules.declare_attackers(game, "p1", [
+               %{attacker_id: "p1:battlefield:0", defending_player_id: "p2"}
+             ])
+
+    assert {:ok, game} =
+             Rules.declare_attackers(game, "p1", [
+               %{attacker_id: "p1:battlefield:1", defending_player_id: "p2"},
+               %{attacker_id: "p1:battlefield:2", defending_player_id: "p2"}
+             ])
+
+    battlefield = game.players["p1"].zones.battlefield
+    assert Enum.find(battlefield, &(&1.id == "p1:battlefield:1")).tapped? == false
+    assert Enum.find(battlefield, &(&1.id == "p1:battlefield:2")).tapped? == true
+  end
+
   test "combat applies unblocked commander damage and 21-damage loss" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, combat_seats(), "seed-combat")
