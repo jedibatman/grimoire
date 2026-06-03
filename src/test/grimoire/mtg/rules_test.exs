@@ -691,6 +691,298 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [] = game.players["p1"].zones.graveyard
   end
 
+  test "attach and detach object state is deterministic and public on battlefield objects" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-attachment")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-aura",
+          metadata: %{attachment?: true, attachment_host: :creature}
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{card_id: "host-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+
+    assert {:ok, attached_game} =
+             Rules.attach_object(game, "p1", "p1:battlefield:0", "p2:battlefield:0")
+
+    assert [%{card_id: "test-aura", attached_to_id: "p2:battlefield:0"}] =
+             attached_game.players["p1"].zones.battlefield
+
+    assert [%{attached_to_id: "p2:battlefield:0"}] =
+             Rules.view(attached_game, :public).players["p1"].zones.battlefield
+
+    assert Enum.any?(
+             attached_game.events,
+             &(&1.type == :object_attached and
+                 &1.object_id == "p1:battlefield:0" and
+                 &1.metadata.attached_to_id == "p2:battlefield:0")
+           )
+
+    assert attached_game.state_hash == Game.state_hash(attached_game)
+
+    assert {:ok, detached_game} = Rules.detach_object(attached_game, "p1", "p1:battlefield:0")
+
+    assert [%{card_id: "test-aura", attached_to_id: nil}] =
+             detached_game.players["p1"].zones.battlefield
+
+    assert Enum.any?(
+             detached_game.events,
+             &(&1.type == :object_detached and
+                 &1.object_id == "p1:battlefield:0" and
+                 &1.metadata.reason == :manual)
+           )
+
+    assert detached_game.state_hash == Game.state_hash(detached_game)
+  end
+
+  test "attachment relations are cleared outside battlefield state" do
+    seats = [
+      %{
+        player_id: "p1",
+        library:
+          List.duplicate("blank", 7) ++
+            [%{card_id: "stale-library-aura", attached_to_id: "p2:battlefield:0"}],
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats, "seed-attachment-zone")
+
+    assert Enum.all?(game.players["p1"].zones.hand, &is_nil(&1.attached_to_id))
+    assert Enum.all?(game.players["p1"].zones.library, &is_nil(&1.attached_to_id))
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "animated-aura",
+          attached_to_id: "p1:battlefield:1",
+          metadata: %{
+            attachment?: true,
+            attachment_host: :creature,
+            creature?: true,
+            power: 1,
+            toughness: 1
+          }
+        },
+        %{card_id: "host-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+      |> update_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        fn [attachment, host] -> [%{attachment | damage: 1}, host] end
+      )
+      |> refresh_state_hash()
+
+    assert {:ok, checked_game} = Rules.check_state_based_actions(game)
+
+    assert [%{card_id: "animated-aura", zone: :graveyard, attached_to_id: nil}] =
+             Enum.filter(
+               checked_game.players["p1"].zones.graveyard,
+               &(&1.card_id == "animated-aura")
+             )
+  end
+
+  test "permanent attachment host accepts land battlefield objects" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-permanent-attachment")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-fortification",
+          metadata: %{attachment?: true, attachment_host: :permanent}
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{card_id: "test-land", metadata: %{card_types: ["Land"], land?: true}}
+      ])
+
+    assert {:ok, attached_game} =
+             Rules.attach_object(game, "p1", "p1:battlefield:0", "p2:battlefield:0")
+
+    assert [%{card_id: "test-fortification", attached_to_id: "p2:battlefield:0"}] =
+             attached_game.players["p1"].zones.battlefield
+  end
+
+  test "attach object rejects hidden-zone, illegal, unmarked, and self attachment attempts" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-attachment-invalid")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{card_id: "not-attachment", metadata: %{}},
+        %{card_id: "test-aura", metadata: %{attachment?: true, attachment_host: :creature}},
+        %{card_id: "artifact-host", metadata: %{card_types: ["Artifact"]}}
+      ])
+      |> put_test_hand("p1", [
+        %{card_id: "hidden-host", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+
+    assert {:error, :object_not_attachment} =
+             Rules.attach_object(game, "p1", "p1:battlefield:0", "p1:battlefield:2")
+
+    assert {:error, :attachment_self_reference} =
+             Rules.attach_object(game, "p1", "p1:battlefield:1", "p1:battlefield:1")
+
+    assert {:error, :attachment_host_not_found} =
+             Rules.attach_object(game, "p1", "p1:battlefield:1", "p1:hand:0")
+
+    assert {:error, :illegal_attachment_host} =
+             Rules.attach_object(game, "p1", "p1:battlefield:1", "p1:battlefield:2")
+  end
+
+  test "state-based actions detach modeled attachments when their hosts leave" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-attachment-sba")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-aura",
+          attached_to_id: "p1:battlefield:1",
+          metadata: %{attachment?: true, attachment_host: :creature}
+        },
+        %{card_id: "host-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+      |> update_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        fn [attachment, host] -> [attachment, %{host | damage: 2}] end
+      )
+      |> refresh_state_hash()
+
+    assert {:ok, checked_game} = Rules.check_state_based_actions(game)
+
+    assert [%{card_id: "test-aura", attached_to_id: nil}] =
+             checked_game.players["p1"].zones.battlefield
+
+    assert [%{card_id: "host-creature", zone: :graveyard}] =
+             checked_game.players["p1"].zones.graveyard
+
+    assert %{
+             type: :attachment_detached,
+             player_id: "p1",
+             object_id: "p1:battlefield:0",
+             card_id: "test-aura",
+             attached_to_id: "p1:battlefield:1",
+             reason: :missing_attachment_host
+           } in checked_game.state_based_actions
+
+    assert Enum.any?(
+             checked_game.events,
+             &(&1.type == :state_based_action_applied and
+                 &1.object_id == "p1:battlefield:0" and
+                 &1.metadata.action == :attachment_detached and
+                 &1.metadata.reason == :missing_attachment_host)
+           )
+
+    assert checked_game.state_hash == Game.state_hash(checked_game)
+  end
+
+  test "state-based actions detach surviving attachments after player loss removes hosts" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-attachment-loss")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-aura",
+          attached_to_id: "p2:battlefield:0",
+          metadata: %{attachment?: true, attachment_host: :creature}
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{card_id: "host-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+      |> put_in([Access.key!(:players), "p2", Access.key!(:life)], 0)
+      |> refresh_state_hash()
+
+    assert {:ok, checked_game} = Rules.check_state_based_actions(game)
+
+    assert checked_game.players["p2"].lost?
+    assert checked_game.players["p2"].zones.battlefield == []
+
+    assert [%{card_id: "test-aura", attached_to_id: nil}] =
+             checked_game.players["p1"].zones.battlefield
+
+    assert Enum.any?(
+             checked_game.state_based_actions,
+             &(&1.type == :attachment_detached and
+                 &1.object_id == "p1:battlefield:0" and
+                 &1.attached_to_id == "p2:battlefield:0" and
+                 &1.reason == :missing_attachment_host)
+           )
+  end
+
+  test "destroy spell resolution applies attachment cleanup before priority resumes" do
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               targeted_spell_seats(),
+               "seed-attachment-destroy-sba"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{card_id: "murder", name: "Murder", metadata: target_card_metadata(:murder)}
+      ])
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "test-aura",
+          attached_to_id: "p2:battlefield:1",
+          metadata: %{attachment?: true, attachment_host: :creature}
+        },
+        %{card_id: "host-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:p2:battlefield:1",
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert [%{card_id: "test-aura", attached_to_id: nil}] =
+             game.players["p2"].zones.battlefield
+
+    assert [%{card_id: "host-creature", zone: :graveyard}] =
+             Enum.filter(game.players["p2"].zones.graveyard, &(&1.card_id == "host-creature"))
+
+    assert Enum.any?(
+             game.state_based_actions,
+             &(&1.type == :attachment_detached and
+                 &1.object_id == "p2:battlefield:0" and
+                 &1.attached_to_id == "p2:battlefield:1" and
+                 &1.reason == :missing_attachment_host)
+           )
+  end
+
   test "mana cost payment spends colored and generic mana deterministically" do
     pool = ManaPool.add(%ManaPool{}, %{white: 1, colorless: 2})
     cost = %Cost{white: 1, generic: 2}
@@ -3191,6 +3483,7 @@ defmodule Grimoire.Mtg.RulesTest do
         name: Map.get(card, :name),
         zone: zone,
         commander_designation_id: Map.get(card, :commander_designation_id),
+        attached_to_id: Map.get(card, :attached_to_id),
         tapped?: Map.get(card, :tapped?, false),
         metadata: Map.get(card, :metadata, %{})
       }

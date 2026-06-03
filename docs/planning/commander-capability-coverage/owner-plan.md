@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M3.S2.T3; pending for future tasks | Subagents | none for current task | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M3.S3.T1; pending for future tasks | Subagents | none for current task | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -260,9 +260,8 @@ This plan deliberately separates three tracks:
     - Task M3.S2.T1: Support ordinary creatures/permanents with no rules text
       beyond printed characteristics.
     - Task M3.S2.T2: Support evergreen combat keywords needed by selected decks.
-    - Task M3.S2.T3: Add state-based actions and cleanup for lethal damage,
-      zero toughness, invalid attachments, token cleanup, and legend-rule cases
-      required by selected decks.
+    - Task M3.S2.T3: Add state-based actions and cleanup for lethal damage and
+      zero toughness required by current modeled primitives.
   - Slice M3.S3: Auras, equipment, attachments, and continuous modifiers
     - Task M3.S3.T1: Model attach/detach state.
     - Task M3.S3.T2: Support minimal continuous modifiers with explicit
@@ -1370,7 +1369,93 @@ Dependencies: M3.S0-M3.S2.
 Validation: rules tests for attach legality, modifier application, timestamp or
 layer ordering where implemented, state-based actions, and redacted view.
 Peer review gate: task-level.
-Status: pending.
+Status: in_progress.
+
+##### Task M3.S3.T1: State-Only Attachment Model
+
+Status: complete
+Write scope: rules object state, pure attach/detach helpers, invalid attachment
+cleanup, classifier taxonomy, and focused tests.
+Expected files/surfaces: `Object`, `Game`, `Rules`, capability classifier,
+capability bundle tests, coverage tests, and rules tests.
+Depends on assumption IDs/open questions: A3, A4.
+Required approval gates: M3.S2.T3 complete.
+Dependencies: M3.S0-M3.S2.
+Steps:
+- Add explicit public battlefield attachment state without enabling any real
+  Aura, Equipment, Fortification, or Vehicle card provider support.
+- Add legal attach and detach helpers for currently visible battlefield objects;
+  reject hidden-zone, stale, non-battlefield, self-attach, or unmarked
+  attachment objects.
+- Add deterministic invalid-attachment cleanup that detaches state-only
+  attachments whose host leaves the battlefield; do not move real Auras to the
+  graveyard until Aura behavior is implemented.
+- Keep attachment relationships visible only through public battlefield object
+  state and avoid adding hidden-zone relationship data to player or AI views.
+- Harden unsupported taxonomy so Fortification remains attachment-blocked and
+  Vehicle remains independently blocked instead of being accidentally claimed by
+  ordinary permanent providers.
+- Add schema/bundle negative tests proving `:attachment` and
+  `:continuous_modifier` executable records are still downgraded until their
+  behavior is implemented.
+Validation required:
+- `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`
+- Selected-table coverage command to confirm unsupported-card count does not
+  drop solely from state primitives.
+Implementation review gate: task-level.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`
+  passed: 90 tests, 0 failures.
+- Selected-table coverage command exited 0 and stayed blocked at 328
+  unsupported cards and 25 requirement groups, confirming state primitives did
+  not claim real attachment cards.
+Review notes:
+- Dirac and Locke discovery reviews both found no existing attachment state in
+  `Object`, no executable attachment/continuous-modifier schema, and existing
+  provider rejection for Aura, Equipment, Fortification, and Vehicle.
+- Both reviewers recommended primitive-only state modeling first, with no real
+  provider enablement and expected selected-card unsupported count impact of 0.
+- Implementation review found three material issues: attachment cleanup needed
+  to rerun after player-loss object removal, attachment relationships needed to
+  be cleared outside battlefield state, and `:permanent` host legality needed
+  battlefield-permanent semantics including lands. All three were fixed and
+  targeted rereview returned no material findings.
+
+##### Task M3.S3.T2: Minimal Continuous Modifiers
+
+Status: pending
+Write scope: closed modifier schema, layer/timestamp subset, static stat and
+keyword modifiers, and rules tests.
+Dependencies: M3.S3.T1.
+Steps:
+- Add a closed executable modifier record for only the selected-deck cases whose
+  layer behavior is implemented end to end.
+- Apply implemented modifiers deterministically to battlefield objects and
+  public/player views.
+- Keep unimplemented layers, durations, dependency ordering, copy effects,
+  control-changing effects, and characteristic-defining abilities unsupported.
+Validation required: focused modifier/layer tests, negative schema tests, and
+implementation peer review.
+Implementation review gate: task-level.
+Completion evidence: pending.
+
+##### Task M3.S3.T3: Aura/Equipment Provider Enablement
+
+Status: pending
+Write scope: provider claims, attach/equip action integration, Aura spell
+resolution, Equipment activation costs, invalid attachment cleanup semantics,
+and selected-card tests.
+Dependencies: M3.S3.T1-M3.S3.T2 plus any needed target/cost primitives.
+Steps:
+- Enable only cards whose attach, modifier, targeting, timing, cost, and cleanup
+  behavior is fully modeled.
+- Keep Protection, Ward, Hexproof, Shroud, Indestructible, control-changing
+  Auras, cost reduction, copy effects, token creation, and noncreature attach
+  cases blocked until their owning slices land.
+Validation required: provider/rules scenario tests, selected-table coverage,
+readiness tests, and implementation peer review.
+Implementation review gate: task-level.
+Completion evidence: pending.
 
 #### Slice M3.S4: Triggered Abilities
 
@@ -1559,13 +1644,14 @@ Status: pending.
 | Ordinary no-text permanents are conservatively supported | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic textless permanent fixtures and deck/readiness fixtures | selected-table coverage command | Actual: passed 18 capability tests and 45 capability/deck tests, 0 failures; selected-table coverage command exited 0 and remained at 328 unsupported cards / 25 groups because no current selected-deck cards met the no-text provider boundary. | Codex | complete | M3.S2.T1 |
 | Evergreen combat keywords are behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic keyword creatures and selected-deck readiness fixtures | selected-table coverage command | Actual: capability/rules validation passed 74 tests, 0 failures; coverage/readiness validation passed 32 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups because selected keyword cards still have other unsupported text. | Codex | complete | M3.S2.T2; implementation review and targeted rereview complete |
 | Minimal state-based actions are behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic lethal/zero-toughness creatures, commander blockers, provider fixtures | selected-table coverage command | Actual: capability/rules validation passed 76 tests, 0 failures; coverage/readiness validation passed 32 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups. | Codex | complete | M3.S2.T3; implementation review complete |
+| Attachment state primitives are behavior-backed | `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | synthetic battlefield attachment and host objects, invalid-host cleanup fixtures, unsupported taxonomy fixtures | selected-table coverage command | Actual: focused validation passed 90 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups. | Codex | complete | M3.S3.T1; implementation review and targeted rereview complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 604 tests, 0 failures | Codex | complete | Current M3.S2.T3 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 613 tests, 0 failures | Codex | complete | Current M3.S3.T1 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -1595,6 +1681,9 @@ Status: pending.
 | 2026-06-03 | M3.S2.T2 | Ptolemy implementation review | combat keyword provider boundary, schema/runtime fit, adapter snapshot compatibility, validation evidence | Material: the provider required blank face Oracle text, but normal adapter snapshots can include single-face `face_oracle_texts`, so real keyword-only cards would not be claimed. | Evaluated `oracle_text` and single-face `face_oracle_texts` as keyword-covered text entries, deduped emitted keywords, and added an adapter-style positive regression plus extra-text negative coverage. | Targeted rereview returned no material findings; reviewer verified adapter-path positive and cost-reducer negative cases. |
 | 2026-06-03 | M3.S2.T3 | Hooke discovery review | minimal SBA/cleanup boundary, commander replacement blockers, provider risks | Material: public SBA should cover lethal/zero-toughness non-commander creatures; marked damage should clear at the turn cleanup boundary; Legendary permanents must not be claimed before legend-rule choice support. | Implemented public creature SBA cleanup, simplified marked-damage cleanup on next-turn transition, and conservative Legendary provider rejection. Attachments/tokens/full legend rule stay deferred. | Covered by implementation review. |
 | 2026-06-03 | M3.S2.T3 | Hume implementation review | public SBA cleanup, commander replacement guard, damage cleanup, conservative provider boundaries, validation evidence | No material findings. Residual: commander replacement test checks immutable original state after the error, and stack/combat paths may emit creature SBA records before the later checked event. | Accepted residuals; guard ordering prevents partial movement before commander replacement and event sequencing does not break modeled behavior. | No rereview required. |
+| 2026-06-03 | M3.S3.T1 | Dirac discovery review | current attachment state, schema/provider boundaries, safest first task, expected coverage impact | Material: no attachment state exists in `Object`; no executable attachment or continuous-modifier schema exists; real Aura/Equipment/Fortification/Vehicle support must remain blocked until behavior lands. | Scoped M3.S3.T1 to state-only attach/detach helpers, invalid-host cleanup, taxonomy hardening, and negative provider/schema tests with expected selected-count impact of 0. | Implementation review required after code. |
+| 2026-06-03 | M3.S3.T1 | Locke discovery review | attachment and static-effect gaps, classifier taxonomy, validation path | Material: providers already reject attachment-like cards, but Fortification/Vehicle taxonomy needs explicit coverage and state-only primitives should land before continuous modifiers. | Added T1 task detail for primitive-only attachment state and deferred continuous modifiers/provider enablement to T2/T3. | Implementation review required after code. |
+| 2026-06-03 | M3.S3.T1 | Carver implementation review | state-only attachment model, cleanup ordering, battlefield-only relationship state, permanent host legality, validation evidence | Material: stale attachments could remain after player-loss host removal; `attached_to_id` could persist outside battlefield zones; `:permanent` host legality excluded lands. | Added pre/post player-loss attachment cleanup, centralized zone movement through attachment-clearing `move_object_to_zone/2`, gated initial attachment state to battlefield setup, and added battlefield-permanent host semantics including lands. | Targeted rereview returned no material findings. |
 
 ## Work Ledger
 
@@ -1635,11 +1724,15 @@ Status: pending.
 | 2026-06-03 | M3.S2.T3 validation | Added public lethal/zero-toughness creature SBA cleanup, simplified turn-boundary damage cleanup, and provider rejection for Legendary/Equipment conservative cases. | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0` passed 76 tests, 0 failures; `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` passed 32 tests, 0 failures; selected-table coverage stayed at 328 unsupported cards / 25 groups. | Complete implementation review, fix material findings, then run handoff validation. |
 | 2026-06-03 | M3.S2.T3 review closeout | Closed implementation review for minimal state-based actions and cleanup. | Hume implementation review returned no material findings; residual notes were accepted without code changes. | Run `mix precommit`, commit M3.S2.T3 checkpoint, then continue with M3.S3 attachment and continuous modifier discovery. |
 | 2026-06-03 | M3.S2.T3 handoff validation | Ran required precommit after adding minimal state-based actions and cleanup. | `rtk mix precommit` passed: Credo clean, 604 tests, 0 failures. | Commit M3.S2.T3 checkpoint, then continue with M3.S3 attachment and continuous modifier discovery. |
+| 2026-06-03 | M3.S3.T1 | Started state-only attachment model. | Preflight status was clean after commit `fc824d9`; branch/upstream are `main` / `origin/main`. Discovery found no existing attachment state/schema, while current providers reject Aura, Equipment, Fortification, and Vehicle. | Implement primitive attach/detach state and invalid-host cleanup, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-03 | M3.S3.T1 validation | Added explicit battlefield attachment state, attach/detach helpers, invalid-host cleanup, Fortification/Vehicle taxonomy hardening, and negative executable attachment/modifier schema coverage. | Focused validation passed 90 tests, 0 failures; selected-table coverage stayed at 328 unsupported cards / 25 requirement groups. | Complete implementation rereview, run `mix precommit`, commit M3.S3.T1 checkpoint, then continue with M3.S3.T2 minimal continuous modifiers. |
+| 2026-06-03 | M3.S3.T1 review closeout | Fixed all implementation-review findings and closed targeted rereview. | Carver targeted rereview returned no material findings after player-loss cleanup ordering, zone-movement clearing, and land-permanent host fixes. | Run `mix precommit`, commit M3.S3.T1 checkpoint, then continue with M3.S3.T2 minimal continuous modifiers. |
+| 2026-06-03 | M3.S3.T1 handoff validation | Ran required precommit after adding state-only attachment primitives and plan closeout. | `rtk mix precommit` passed: Credo clean, 613 tests, 0 failures. | Commit M3.S3.T1 checkpoint, then continue with M3.S3.T2 minimal continuous modifiers. |
 
 ## Execution Handoff
 
-- First executable task: run `mix precommit`, commit M3.S2.T2 checkpoint, then
-  continue with M3.S2.T3 remaining minimal state-based actions.
+- First executable task: commit M3.S3.T1 checkpoint, then continue with
+  M3.S3.T2 minimal continuous modifiers.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -1650,14 +1743,18 @@ Status: pending.
     caller-supplied choices;
   - M3.S0.T3 completed typed cost request metadata for current casting costs;
   - M3.S1 completed the first behavior-backed mana-source primitives;
-  - M3.S2.T1 and M3.S2.T2 completed conservative permanent and combat-keyword
-    support without widening readiness past implemented behavior.
+  - M3.S2 completed conservative permanent support, combat keyword behavior,
+    and minimal public state-based cleanup without widening readiness past
+    implemented behavior;
+  - M3.S3.T1 completed reviewed state-only attachment primitives with no
+    Aura/Equipment/Fortification/Vehicle provider enablement.
 - Confidence and blockers:
-  - medium confidence in M3.S2.T3 because state-based actions touch shared
-    object movement and must not prematurely model attachments, tokens,
-    legend-rule, or commander replacement choices beyond current primitives;
-  - new cleanup primitives must not leak hidden information or allow forged or
-    stale actions.
+  - medium confidence in M3.S3.T2 because continuous modifiers require explicit
+    layer/timestamp boundaries and must not silently approximate unsupported
+    static effects;
+  - T2 must not claim real Aura/Equipment/Fortification/Vehicle cards until the
+    modifier, attach/equip, target, cost, and cleanup semantics for those cards
+    are fully modeled.
 - Preconditions to recheck:
   - `rtk git status --short`;
   - branch/upstream;

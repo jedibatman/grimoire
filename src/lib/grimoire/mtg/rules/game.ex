@@ -163,7 +163,7 @@ defmodule Grimoire.Mtg.Rules.Game do
 
         case player.zones.library do
           [object | library] ->
-            object = %{object | zone: :hand}
+            object = move_object_to_zone(object, :hand)
 
             player =
               put_in(player.zones, %{
@@ -212,7 +212,7 @@ defmodule Grimoire.Mtg.Rules.Game do
     with :ok <- validate_bottoming_choice(game, player_id, object_ids),
          player = Map.fetch!(game.players, player_id),
          {:ok, bottomed, hand} <- take_many_objects(player.zones.hand, object_ids) do
-      bottomed = Enum.map(bottomed, &%{&1 | zone: :library})
+      bottomed = Enum.map(bottomed, &move_object_to_zone(&1, :library))
 
       player =
         put_in(player.zones, %{
@@ -553,7 +553,7 @@ defmodule Grimoire.Mtg.Rules.Game do
              {:ok, targets} <- validate_cast_targets(game, player_id, object, args),
              {:ok, game} <- pay_casting_cost(game, player_id, source_zone, object),
              {:ok, game} <- record_commander_cast(game, player_id, source_zone, object) do
-          object = %{object | zone: :stack}
+          object = move_object_to_zone(object, :stack)
           serialized_targets = Enum.map(targets, &Target.to_map/1)
 
           stack_item = %StackItem{
@@ -605,7 +605,7 @@ defmodule Grimoire.Mtg.Rules.Game do
            :ok <- ensure_land(object) do
         object =
           object
-          |> Map.put(:zone, :battlefield)
+          |> move_object_to_zone(:battlefield)
           |> enter_battlefield()
 
         player =
@@ -695,6 +695,8 @@ defmodule Grimoire.Mtg.Rules.Game do
   """
   def check_state_based_actions(%__MODULE__{} = game) do
     with {:ok, game, creature_actions} <- destroy_lethally_damaged_creatures(game) do
+      {game, pre_loss_attachment_actions} = detach_invalid_attachments(game)
+
       losing_player_ids =
         game.players
         |> Enum.filter(fn {_id, player} -> player.life <= 0 and not player.lost? end)
@@ -705,6 +707,9 @@ defmodule Grimoire.Mtg.Rules.Game do
           lose_player(game, player_id, :player_lost, %{})
         end)
 
+      {game, post_loss_attachment_actions} = detach_invalid_attachments(game)
+      attachment_actions = pre_loss_attachment_actions ++ post_loss_attachment_actions
+
       game =
         game
         |> maybe_finish_game()
@@ -713,8 +718,70 @@ defmodule Grimoire.Mtg.Rules.Game do
       {:ok,
        emit(game, :state_based_actions_checked, game.active_player_id, nil, nil, %{
          applied: losing_player_ids,
-         creature_actions: creature_actions
+         creature_actions: creature_actions,
+         attachment_actions: attachment_actions
        })}
+    end
+  end
+
+  @doc """
+  Attaches a modeled battlefield attachment object to a legal battlefield host.
+  """
+  def attach_object(%__MODULE__{} = game, player_id, attachment_id, host_id) do
+    cond do
+      not Map.has_key?(game.players, player_id) ->
+        {:error, :unknown_player}
+
+      lost_player?(game, player_id) ->
+        {:error, :player_lost}
+
+      attachment_id == host_id ->
+        {:error, :attachment_self_reference}
+
+      true ->
+        with {:ok, attachment} <- battlefield_object(game, player_id, attachment_id),
+             :ok <- ensure_modeled_attachment(attachment),
+             {:ok, host} <- battlefield_host(game, host_id),
+             :ok <- ensure_attachment_host(attachment, host) do
+          game =
+            game
+            |> update_players_battlefield(attachment_id, &%{&1 | attached_to_id: host_id})
+            |> emit(:object_attached, player_id, attachment_id, :battlefield, %{
+              card_id: attachment.card_id,
+              attached_to_id: host_id
+            })
+
+          {:ok, game}
+        end
+    end
+  end
+
+  @doc """
+  Detaches a modeled battlefield attachment object.
+  """
+  def detach_object(%__MODULE__{} = game, player_id, attachment_id) do
+    cond do
+      not Map.has_key?(game.players, player_id) ->
+        {:error, :unknown_player}
+
+      lost_player?(game, player_id) ->
+        {:error, :player_lost}
+
+      true ->
+        with {:ok, attachment} <- battlefield_object(game, player_id, attachment_id),
+             :ok <- ensure_modeled_attachment(attachment),
+             {:ok, attached_to_id} <- current_attachment_host_id(attachment) do
+          game =
+            game
+            |> update_players_battlefield(attachment_id, &%{&1 | attached_to_id: nil})
+            |> emit(:object_detached, player_id, attachment_id, :battlefield, %{
+              card_id: attachment.card_id,
+              attached_to_id: attached_to_id,
+              reason: :manual
+            })
+
+          {:ok, game}
+        end
     end
   end
 
@@ -991,6 +1058,7 @@ defmodule Grimoire.Mtg.Rules.Game do
         controller_id: player_id,
         zone: zone,
         commander_designation_id: commander_designation_id(zone, card, player_id, index),
+        attached_to_id: initial_attached_to_id(zone, card),
         tapped?: Map.get(card, :tapped?) || Map.get(card, "tapped?") || false,
         summoning_sick?:
           Map.get(card, :summoning_sick?) || Map.get(card, "summoning_sick?") || false,
@@ -1005,6 +1073,11 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp capability_for(_snapshot_bundle, _card_id), do: nil
+
+  defp initial_attached_to_id(:battlefield, card),
+    do: Map.get(card, :attached_to_id) || Map.get(card, "attached_to_id")
+
+  defp initial_attached_to_id(_zone, _card), do: nil
 
   defp object_metadata(card, capability) do
     card
@@ -1121,7 +1194,7 @@ defmodule Grimoire.Mtg.Rules.Game do
       library
       |> Enum.split(min(count, length(library)))
 
-    {library, Enum.map(hand, &%{&1 | zone: :hand})}
+    {library, Enum.map(hand, &move_object_to_zone(&1, :hand))}
   end
 
   defp deterministic_shuffle(objects, seed, player_id) do
@@ -1186,7 +1259,7 @@ defmodule Grimoire.Mtg.Rules.Game do
 
     case Map.get(game.players, stack_item.owner_id) do
       %Player{} = owner ->
-        object = %{stack_item.object | zone: resolution_zone}
+        object = move_object_to_zone(stack_item.object, resolution_zone)
         owner = put_object_in_zone(owner, object, resolution_zone)
 
         game
@@ -1453,7 +1526,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp stack_item_requires_state_based_actions?(%StackItem{payload: %{effects: effects}}) do
-    Enum.any?(effects, &(effect_type(&1) == :damage))
+    Enum.any?(effects, &(effect_type(&1) in [:damage, :destroy]))
   end
 
   defp stack_item_requires_state_based_actions?(_stack_item), do: false
@@ -1474,7 +1547,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp draw_card_for_effect(%__MODULE__{} = game, player_id) do
     case Map.get(game.players, player_id) do
       %Player{zones: %{library: [object | library]}} = player ->
-        object = %{object | zone: :hand}
+        object = move_object_to_zone(object, :hand)
 
         player =
           put_in(player.zones, %{
@@ -1523,13 +1596,22 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp put_object_in_zone(%Player{} = player, object, :battlefield) do
-    object = enter_battlefield(object)
+    object =
+      object
+      |> move_object_to_zone(:battlefield)
+      |> enter_battlefield()
 
     put_in(player.zones.battlefield, [object | player.zones.battlefield])
   end
 
   defp put_object_in_zone(%Player{} = player, object, :graveyard) do
-    put_in(player.zones.graveyard, [object | player.zones.graveyard])
+    put_in(player.zones.graveyard, [
+      move_object_to_zone(object, :graveyard) | player.zones.graveyard
+    ])
+  end
+
+  defp move_object_to_zone(%Object{} = object, zone) do
+    %{object | zone: zone, attached_to_id: nil}
   end
 
   defp enter_battlefield(%Object{metadata: metadata} = object) do
@@ -1552,7 +1634,7 @@ defmodule Grimoire.Mtg.Rules.Game do
       %Object{} = object ->
         player = Map.fetch!(game.players, object.owner_id)
         {moved, battlefield} = Enum.split_with(player.zones.battlefield, &(&1.id == object_id))
-        moved = Enum.map(moved, &%{&1 | zone: :graveyard})
+        moved = Enum.map(moved, &move_object_to_zone(&1, :graveyard))
 
         player =
           put_in(player.zones, %{
@@ -1572,7 +1654,7 @@ defmodule Grimoire.Mtg.Rules.Game do
         {:error, {:commander_replacement_required, commander_designation_id}}
 
       %Object{} = object ->
-        object = %{object | zone: :graveyard}
+        object = move_object_to_zone(object, :graveyard)
 
         case Map.fetch(game.players, stack_item.owner_id) do
           {:ok, %Player{} = owner} ->
@@ -2035,7 +2117,7 @@ defmodule Grimoire.Mtg.Rules.Game do
         Enum.reduce(game.turn_order, {game, []}, fn player_id, {game, actions} ->
           player = Map.fetch!(game.players, player_id)
           {lethal, battlefield} = Enum.split_with(player.zones.battlefield, &lethal_damage?/1)
-          lethal = Enum.map(lethal, &%{&1 | zone: :graveyard})
+          lethal = Enum.map(lethal, &move_object_to_zone(&1, :graveyard))
           new_actions = Enum.map(lethal, &creature_sba_action/1)
 
           player =
@@ -2060,6 +2142,104 @@ defmodule Grimoire.Mtg.Rules.Game do
 
       {:ok, game, actions}
     end
+  end
+
+  defp detach_invalid_attachments(%__MODULE__{} = game) do
+    hosts_by_id = battlefield_objects_by_id(game)
+
+    {players, actions} =
+      game.players
+      |> Enum.map(&detach_invalid_attachments_for_player(&1, hosts_by_id))
+      |> Enum.reduce({%{}, []}, fn {player_id, player, player_actions}, {players, actions} ->
+        {Map.put(players, player_id, player), actions ++ player_actions}
+      end)
+
+    game = %{game | players: players}
+
+    {emit_attachment_sba_actions(game, actions), actions}
+  end
+
+  defp detach_invalid_attachments_for_player(
+         {player_id, %Player{} = player},
+         hosts_by_id
+       ) do
+    {battlefield, actions} =
+      Enum.map_reduce(player.zones.battlefield, [], fn object, actions ->
+        {object, new_actions} = maybe_detach_invalid_attachment(object, hosts_by_id)
+        {object, actions ++ new_actions}
+      end)
+
+    {player_id, put_in(player.zones.battlefield, battlefield), actions}
+  end
+
+  defp maybe_detach_invalid_attachment(%Object{} = object, hosts_by_id) do
+    case invalid_attachment_reason(object, hosts_by_id) do
+      nil ->
+        {object, []}
+
+      reason ->
+        {%{object | attached_to_id: nil}, [attachment_sba_action(object, reason)]}
+    end
+  end
+
+  defp emit_attachment_sba_actions(%__MODULE__{} = game, actions) do
+    Enum.reduce(actions, game, fn action, game ->
+      game
+      |> update_in([Access.key!(:state_based_actions)], &(&1 ++ [action]))
+      |> emit(:state_based_action_applied, action.player_id, action.object_id, :battlefield, %{
+        action: action.type,
+        card_id: action.card_id,
+        attached_to_id: action.attached_to_id,
+        reason: action.reason
+      })
+    end)
+  end
+
+  defp battlefield_objects_by_id(%__MODULE__{} = game) do
+    game.players
+    |> Map.values()
+    |> Enum.flat_map(& &1.zones.battlefield)
+    |> Map.new(&{&1.id, &1})
+  end
+
+  defp invalid_attachment_reason(%Object{attached_to_id: nil}, _hosts_by_id), do: nil
+
+  defp invalid_attachment_reason(%Object{} = object, hosts_by_id) do
+    cond do
+      not modeled_attachment?(object) ->
+        :unmodeled_attachment_state
+
+      object.attached_to_id == object.id ->
+        :attachment_self_reference
+
+      true ->
+        attachment_host_reason(object, hosts_by_id)
+    end
+  end
+
+  defp attachment_host_reason(%Object{} = object, hosts_by_id) do
+    case Map.get(hosts_by_id, object.attached_to_id) do
+      nil -> :missing_attachment_host
+      %Object{} = host -> attachment_host_legal_reason(object, host)
+    end
+  end
+
+  defp attachment_host_legal_reason(%Object{} = object, %Object{} = host) do
+    case ensure_attachment_host(object, host) do
+      :ok -> nil
+      {:error, reason} -> reason
+    end
+  end
+
+  defp attachment_sba_action(%Object{} = object, reason) do
+    %{
+      type: :attachment_detached,
+      player_id: object.controller_id,
+      object_id: object.id,
+      card_id: object.card_id,
+      attached_to_id: object.attached_to_id,
+      reason: reason
+    }
   end
 
   defp creature_sba_action(%Object{} = object) do
@@ -2211,11 +2391,74 @@ defmodule Grimoire.Mtg.Rules.Game do
     if object.id == object_id, do: fun.(object), else: object
   end
 
+  defp battlefield_host(%__MODULE__{} = game, object_id) do
+    case find_battlefield_object(game, object_id) do
+      nil -> {:error, :attachment_host_not_found}
+      %Object{} = object -> {:ok, object}
+    end
+  end
+
   defp battlefield_object(%__MODULE__{} = game, player_id, object_id) do
     case Enum.find(game.players[player_id].zones.battlefield, &(&1.id == object_id)) do
       nil -> {:error, :object_not_on_battlefield}
       object -> {:ok, object}
     end
+  end
+
+  defp ensure_modeled_attachment(%Object{} = object) do
+    if modeled_attachment?(object) do
+      :ok
+    else
+      {:error, :object_not_attachment}
+    end
+  end
+
+  defp current_attachment_host_id(%Object{attached_to_id: attached_to_id})
+       when is_binary(attached_to_id) and attached_to_id != "" do
+    {:ok, attached_to_id}
+  end
+
+  defp current_attachment_host_id(%Object{}), do: {:error, :attachment_not_attached}
+
+  defp modeled_attachment?(%Object{metadata: metadata}),
+    do: metadata_truthy?(metadata, :attachment?)
+
+  defp ensure_attachment_host(%Object{} = attachment, %Object{} = host) do
+    case attachment_host_kind(attachment) do
+      :creature ->
+        if creature?(host.metadata), do: :ok, else: {:error, :illegal_attachment_host}
+
+      :permanent ->
+        if battlefield_permanent_object?(host), do: :ok, else: {:error, :illegal_attachment_host}
+
+      nil ->
+        {:error, :unsupported_attachment_host}
+    end
+  end
+
+  defp attachment_host_kind(%Object{metadata: metadata}) do
+    metadata
+    |> metadata_value(:attachment_host, metadata_value(metadata, :attachment_host_type))
+    |> normalize_attachment_host_kind()
+  end
+
+  defp normalize_attachment_host_kind(kind) when kind in [:creature, :permanent], do: kind
+
+  defp normalize_attachment_host_kind(kind) when is_binary(kind) do
+    case String.downcase(kind) do
+      "creature" -> :creature
+      "permanent" -> :permanent
+      _unknown -> nil
+    end
+  end
+
+  defp normalize_attachment_host_kind(_kind), do: nil
+
+  defp battlefield_permanent_object?(%Object{metadata: metadata}) do
+    card_types = card_types(metadata)
+
+    (card_types != [] and not Enum.any?(card_types, &(&1 in ["Instant", "Sorcery"]))) or
+      creature?(metadata) or metadata_truthy?(metadata, :land?)
   end
 
   defp find_battlefield_object!(%__MODULE__{} = game, object_id) do
@@ -3314,7 +3557,8 @@ defmodule Grimoire.Mtg.Rules.Game do
       card_id: card_attr(card, [:card_id, :oracle_card_id, :id]),
       name: card_attr(card, [:name]),
       metadata: card_attr(card, [:metadata]) || %{},
-      commander_designation_id: card_attr(card, [:commander_designation_id, :designation_id])
+      commander_designation_id: card_attr(card, [:commander_designation_id, :designation_id]),
+      attached_to_id: card_attr(card, [:attached_to_id])
     }
   end
 

@@ -12,6 +12,7 @@ defmodule Grimoire.Mtg.Rules.Object do
     :name,
     :zone,
     :commander_designation_id,
+    :attached_to_id,
     tapped?: false,
     summoning_sick?: false,
     damage: 0,

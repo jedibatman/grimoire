@@ -294,6 +294,12 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         mana_costs: ["{2}"],
         subtypes: ["Equipment"]
       ),
+      snapshot("blank-fortification", "Blank Fortification",
+        layout: "normal",
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"],
+        subtypes: ["Fortification"]
+      ),
       snapshot("blank-legendary", "Blank Legendary",
         layout: "normal",
         supertypes: ["Legendary"],
@@ -345,6 +351,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              "blank-aura",
              "blank-battle",
              "blank-equipment",
+             "blank-fortification",
              "blank-legendary",
              "blank-vehicle",
              "blank-walker",
@@ -577,6 +584,32 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.unsupported_card_ids == ["invalid"]
     assert capability.support_status == :unsupported
     assert capability.abilities == []
+    assert capability.effects == []
+    assert :invalid_capability_schema in capability.unsupported_reasons
+  end
+
+  test "from_capabilities/2 downgrades attachment and modifier records until executable" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-attachment",
+      name: "Invalid Attachment Capability",
+      support_status: :supported,
+      abilities: [],
+      effects: [
+        %{type: :attachment, target: :creature},
+        %{type: :continuous_modifier, layer: :power_toughness}
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :effects, index: 0, reason: {:unsupported_effect, :attachment}} in errors
+
+    assert %{field: :effects, index: 1, reason: {:unsupported_effect, :continuous_modifier}} in errors
+
+    bundle = CapabilityBundle.from_capabilities([invalid], version: "validated-v1")
+    capability = bundle.cards_by_oracle_id["invalid-attachment"]
+
+    assert bundle.unsupported_card_ids == ["invalid-attachment"]
+    assert capability.support_status == :unsupported
     assert capability.effects == []
     assert :invalid_capability_schema in capability.unsupported_reasons
   end

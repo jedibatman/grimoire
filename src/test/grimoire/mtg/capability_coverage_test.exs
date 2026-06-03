@@ -109,6 +109,43 @@ defmodule Grimoire.Mtg.CapabilityCoverageTest do
       assert activated.details.matched == ["colon_clause"]
     end
 
+    test "classifies attachment subtypes and vehicles as blocked mechanics" do
+      aura =
+        snapshot(
+          name: "Test Aura",
+          card_types: ["Enchantment"],
+          subtypes: ["Aura"]
+        )
+
+      fortification =
+        snapshot(
+          name: "Test Fortification",
+          card_types: ["Artifact"],
+          subtypes: ["Fortification"]
+        )
+
+      vehicle =
+        snapshot(
+          name: "Test Vehicle",
+          card_types: ["Artifact"],
+          subtypes: ["Vehicle"]
+        )
+
+      assert [%{code: :attachment, category: :attachment, details: %{subtype: "Aura"}}] =
+               CapabilityClassifier.requirements_for_snapshot(aura)
+
+      assert [
+               %{
+                 code: :attachment,
+                 category: :attachment,
+                 details: %{subtype: "Fortification"}
+               }
+             ] = CapabilityClassifier.requirements_for_snapshot(fortification)
+
+      assert [%{code: :vehicle, category: :vehicle, details: %{subtype: "Vehicle"}}] =
+               CapabilityClassifier.requirements_for_snapshot(vehicle)
+    end
+
     test "keeps catalog-data blockers explicit" do
       snapshot =
         snapshot(

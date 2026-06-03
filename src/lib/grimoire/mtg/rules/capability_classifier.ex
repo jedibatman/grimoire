@@ -160,6 +160,8 @@ defmodule Grimoire.Mtg.Rules.CapabilityClassifier do
     requirements
     |> maybe_add_type_requirement(snapshot, "Aura", :attachment, :attachment)
     |> maybe_add_type_requirement(snapshot, "Equipment", :attachment, :attachment)
+    |> maybe_add_type_requirement(snapshot, "Fortification", :attachment, :attachment)
+    |> maybe_add_type_requirement(snapshot, "Vehicle", :vehicle, :vehicle)
     |> maybe_add_land_mana_requirement(snapshot, text)
   end
 

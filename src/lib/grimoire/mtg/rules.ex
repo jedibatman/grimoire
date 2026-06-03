@@ -248,6 +248,20 @@ defmodule Grimoire.Mtg.Rules do
   def check_state_based_actions(%Game{} = game), do: Game.check_state_based_actions(game)
 
   @doc """
+  Attaches a modeled battlefield attachment object to a legal battlefield host.
+  """
+  def attach_object(%Game{} = game, player_id, attachment_id, host_id) do
+    Game.attach_object(game, player_id, attachment_id, host_id)
+  end
+
+  @doc """
+  Detaches a modeled battlefield attachment object.
+  """
+  def detach_object(%Game{} = game, player_id, attachment_id) do
+    Game.detach_object(game, player_id, attachment_id)
+  end
+
+  @doc """
   Returns APNAP order for simultaneous choices.
   """
   def apnap_order(%Game{} = game), do: Game.apnap_order(game)
