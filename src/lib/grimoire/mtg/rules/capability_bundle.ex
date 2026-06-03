@@ -3,7 +3,12 @@ defmodule Grimoire.Mtg.Rules.CapabilityBundle do
   Versioned collection of card capabilities used by a deterministic simulation.
   """
 
-  alias Grimoire.Mtg.Rules.{CardCapability, CatalogCardSnapshot, InitialCapabilities}
+  alias Grimoire.Mtg.Rules.{
+    CapabilitySchema,
+    CardCapability,
+    CatalogCardSnapshot,
+    InitialCapabilities
+  }
 
   @enforce_keys [:version]
   defstruct [
@@ -22,9 +27,27 @@ defmodule Grimoire.Mtg.Rules.CapabilityBundle do
 
     include_initial_capabilities? = Keyword.get(opts, :initial_capabilities?, false)
 
-    cards_by_oracle_id =
+    capabilities =
       snapshots
       |> Enum.map(&capability_from_snapshot(&1, include_initial_capabilities?))
+
+    from_capabilities(capabilities, version: version, built_at: built_at)
+  end
+
+  @doc """
+  Builds a capability bundle from explicit capability records.
+
+  Supported records are validated against the current executable capability
+  schema. Invalid supported records are deterministically downgraded to
+  unsupported so readiness never treats a partial shape as playable behavior.
+  """
+  def from_capabilities(capabilities, opts \\ []) when is_list(capabilities) do
+    version = Keyword.get(opts, :version, "manual-v1")
+    built_at = Keyword.get_lazy(opts, :built_at, fn -> DateTime.utc_now() end)
+
+    cards_by_oracle_id =
+      capabilities
+      |> Enum.map(&validated_capability/1)
       |> Map.new(&{&1.oracle_card_id, &1})
 
     unsupported_card_ids =
@@ -39,6 +62,31 @@ defmodule Grimoire.Mtg.Rules.CapabilityBundle do
       unsupported_card_ids: unsupported_card_ids,
       built_at: built_at
     }
+  end
+
+  defp validated_capability(%CardCapability{support_status: :supported} = capability) do
+    case CapabilitySchema.validate(capability) do
+      :ok ->
+        capability
+
+      {:error, _errors} ->
+        %CardCapability{
+          capability
+          | support_status: :unsupported,
+            abilities: [],
+            effects: [],
+            unsupported_reasons: unsupported_reasons(capability, :invalid_capability_schema)
+        }
+    end
+  end
+
+  defp validated_capability(%CardCapability{} = capability), do: capability
+
+  defp unsupported_reasons(%CardCapability{} = capability, reason) do
+    capability.unsupported_reasons
+    |> List.wrap()
+    |> Kernel.++([reason])
+    |> Enum.uniq()
   end
 
   defp capability_from_snapshot(

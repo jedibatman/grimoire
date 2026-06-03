@@ -1,7 +1,12 @@
 defmodule Grimoire.Mtg.CapabilityBundleTest do
   use ExUnit.Case, async: true
 
-  alias Grimoire.Mtg.Rules.{CapabilityBundle, CatalogCardSnapshot}
+  alias Grimoire.Mtg.Rules.{
+    CapabilityBundle,
+    CapabilitySchema,
+    CardCapability,
+    CatalogCardSnapshot
+  }
 
   test "build/2 includes exact hand-authored covered initial capabilities when requested" do
     snapshots = [
@@ -80,6 +85,158 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert ["bolt"] = bundle.unsupported_card_ids
     assert bundle.cards_by_oracle_id["bolt"].support_status == :unsupported
     assert :missing_type_line in bundle.cards_by_oracle_id["bolt"].unsupported_reasons
+  end
+
+  test "validates currently executable ability and effect shapes" do
+    capability = %CardCapability{
+      oracle_card_id: "valid",
+      name: "Valid Capability",
+      support_status: :supported,
+      abilities: [
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: :commander_identity_choice, amount: 1}]
+        }
+      ],
+      effects: [
+        %{type: :creature_characteristics, power: "2", toughness: "2"},
+        %{type: :draw_cards, amount: 2, recipient: :controller},
+        %{type: :damage, amount: 3, target: :any_target},
+        %{type: :destroy, target: :creature},
+        %{type: :counter_spell, target: :spell}
+      ]
+    }
+
+    assert :ok = CapabilitySchema.validate(capability)
+  end
+
+  test "from_capabilities/2 downgrades invalid supported ability and effect shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid",
+      name: "Invalid Capability",
+      support_status: :supported,
+      abilities: [%{type: :mana_ability, timing: :sorcery, cost: %{tap: true}, produces: []}],
+      effects: [%{type: :damage, amount: 3}]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :abilities, index: 0, reason: :invalid_mana_timing} in errors
+    assert %{field: :effects, index: 0, reason: :unsupported_damage_shape} in errors
+
+    bundle = CapabilityBundle.from_capabilities([invalid], version: "validated-v1")
+    capability = bundle.cards_by_oracle_id["invalid"]
+
+    assert bundle.unsupported_card_ids == ["invalid"]
+    assert capability.support_status == :unsupported
+    assert capability.abilities == []
+    assert capability.effects == []
+    assert :invalid_capability_schema in capability.unsupported_reasons
+  end
+
+  test "validates supported mana abilities as closed executable shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-mana",
+      name: "Invalid Mana Capability",
+      support_status: :supported,
+      abilities: [
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: "C", amount: 1}],
+          activation_limit: :once_per_turn
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: false},
+          produces: [%{color: "C", amount: 1}]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true, pay_life: 1},
+          produces: [%{color: "C", amount: 1}]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: "C", amount: 1, spend_only_on: :artifact_spells}]
+        }
+      ],
+      effects: []
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :abilities, index: 0, reason: :unsupported_mana_ability_shape} in errors
+    assert %{field: :abilities, index: 1, reason: :invalid_mana_cost} in errors
+    assert %{field: :abilities, index: 2, reason: :invalid_mana_cost} in errors
+    assert %{field: :abilities, index: 3, reason: :invalid_mana_production} in errors
+  end
+
+  test "validates supported effects as closed executable shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-effects",
+      name: "Invalid Effect Capability",
+      support_status: :supported,
+      abilities: [],
+      effects: [
+        %{type: :creature_characteristics, power: "*", toughness: "2"},
+        %{type: :draw_cards, amount: 2, recipient: :controller, optional?: true},
+        %{type: :damage, amount: 3, target: :any_target, prevention_clause: :unmodeled},
+        %{type: :destroy, target: :creature, condition: :nonblack},
+        %{type: :counter_spell, target: :spell, unless_pays: 3}
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :effects, index: 0, reason: :invalid_creature_characteristics} in errors
+    assert %{field: :effects, index: 1, reason: :unsupported_draw_cards_shape} in errors
+    assert %{field: :effects, index: 2, reason: :unsupported_damage_shape} in errors
+    assert %{field: :effects, index: 3, reason: :unsupported_destroy_shape} in errors
+    assert %{field: :effects, index: 4, reason: :unsupported_counter_spell_shape} in errors
+  end
+
+  test "from_capabilities/2 downgrades supported shapes with unmodeled fields" do
+    invalid = %CardCapability{
+      oracle_card_id: "partial",
+      name: "Partial Capability",
+      support_status: :supported,
+      abilities: [],
+      effects: [%{type: :destroy, target: :creature, condition: :nonblack}]
+    }
+
+    assert {:error, [%{reason: :unsupported_destroy_shape}]} =
+             CapabilitySchema.validate(invalid)
+
+    bundle = CapabilityBundle.from_capabilities([invalid], version: "validated-v1")
+    capability = bundle.cards_by_oracle_id["partial"]
+
+    assert bundle.unsupported_card_ids == ["partial"]
+    assert capability.support_status == :unsupported
+    assert capability.effects == []
+    assert :invalid_capability_schema in capability.unsupported_reasons
+  end
+
+  test "from_capabilities/2 leaves unsupported records visible without schema validation" do
+    unsupported = %CardCapability{
+      oracle_card_id: "unsupported",
+      name: "Unsupported Capability",
+      support_status: :unsupported,
+      effects: [%{type: :future_effect}],
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    bundle = CapabilityBundle.from_capabilities([unsupported], version: "validated-v1")
+    capability = bundle.cards_by_oracle_id["unsupported"]
+
+    assert bundle.unsupported_card_ids == ["unsupported"]
+    assert capability.support_status == :unsupported
+    assert capability.effects == [%{type: :future_effect}]
+    assert capability.unsupported_reasons == [:capability_not_authored]
   end
 
   defp snapshot(id, name, attrs \\ []) do

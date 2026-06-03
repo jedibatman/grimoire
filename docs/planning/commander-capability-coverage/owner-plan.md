@@ -2,7 +2,7 @@
 
 Status: in_progress
 Owner: Codex
-Last updated: 2026-06-02
+Last updated: 2026-06-03
 
 ## Summary
 
@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | pending | Subagents | Material findings unresolved | Review Ledger |
+| Implementation peer review | Task/slice completion | complete for M2.S1.T1; pending for future tasks | Subagents | none for current task | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | `mix precommit` not run/passing | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -709,7 +709,56 @@ Validation:
 - `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs`
 - existing rules tests.
 Peer review gate: task-level.
-Status: pending.
+Status: complete for the executable schema gate. Capability authoring docs stay
+tracked under M6.S2 and do not block M2.S2 provider registry work.
+
+##### Task M2.S1.T1: Add Capability Schema Validator
+
+Status: complete
+Write scope:
+- `src/lib/grimoire/mtg/rules/card_capability.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/capability_bundle.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+Expected files/surfaces: pure capability validation before supported
+capabilities enter a bundle.
+Depends on assumption IDs/open questions: A3, A4.
+Required approval gates: M1 complete.
+Dependencies: M1.S2.
+Steps:
+- Define the current executable ability/effect vocabulary for existing support:
+  mana abilities, creature characteristics, card draw, damage, destroy, and
+  counter-spell effects.
+- Validate supported `CardCapability` records and reject invalid or partially
+  shaped maps before they become supported in a `CapabilityBundle`.
+- Preserve unsupported capability records and current exact-name support
+  behavior.
+- Add tests for valid current capabilities, invalid supported ability/effect
+  shapes, and invalid unsupported-record passthrough.
+Validation required:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`
+- focused existing rules tests if the public capability shape changes.
+Implementation review gate: task-level subagent review.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`
+  passed: 81 tests, 0 failures.
+Review notes:
+- Initial implementation review found unsupported extra fields were accepted,
+  `tap: false` mana costs were accepted, and non-integer creature stats could
+  pass validation despite later integer parsing in the engine.
+- Targeted fixes added closed key-set validation for supported ability/effect,
+  cost, and mana-production shapes; tap-only mana costs; integer-parseable
+  creature stats; and downgrade behavior for invalid supported records.
+- Targeted rereview returned no remaining behavioral findings. The remaining
+  operational finding was to explicitly stage the new schema file before commit.
+Ledger:
+- 2026-06-03: Started M2.S1.T1 after clean commit `06a2468`; baseline
+  capability bundle tests passed 5/5 before edits.
+- 2026-06-03: Added `CapabilitySchema`, `CapabilityBundle.from_capabilities/2`,
+  `CardCapability` type metadata, and regression tests for valid current
+  executable shapes, invalid supported records, unsupported passthrough, closed
+  ability/effect maps, tap-only mana costs, closed mana production entries, and
+  integer creature characteristics.
 
 #### Slice M2.S2: Provider Registry
 
@@ -954,8 +1003,8 @@ Status: pending.
 | App-runnable coverage export works | `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | deck/catalog fixtures | `mix grimoire.playtest.coverage` in app DB when needed | Actual: passed, 40 tests, 0 failures; selected-table mode prints compact grouped totals, writes JSON without raw seed, and produces stable fingerprints for identical inputs; `--commander-catalog` reports taxonomy-only Commander catalog counts | Codex | complete | M1.S1.T4 |
 | Coverage reports identify target decks safely | coverage report tests | scoped deck/request fixtures | optional local report | Report includes deck IDs/request fingerprints; display names are labels only; selected-table export uses app-owned scope checks and deterministic internal seed | Codex | complete | M1.S1 |
 | Selected-deck baseline generated | `rtk mix grimoire.playtest.coverage --user-email <account-email> --human-deck-id 3fb09c0a-1878-4765-8a3f-1508c1203a17 --opponent-deck-id d8395ba7-ba42-43bd-80f9-1fca17ba4f53 --opponent-deck-id 58abe132-7b1e-47ae-b4ac-1bcaf340660a --opponent-deck-id eb3a7aa6-2763-4305-a66c-c77d10de253a` | local app DB with four selected Commander decks | compact baseline artifact | Actual: command exited 0; blocked with 338 unsupported cards, 25 requirement groups, deck blocker count 4, table blocker count 0; baseline artifact records top blocker groups and first wave order | Codex | complete | M1.S2 |
-| Existing initial capabilities preserved | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs` | synthetic snapshots | none | Existing supported cards unchanged | Codex | pending | M2 |
-| Executable capability records are validated | schema/provider tests | synthetic capabilities | none | Invalid effect/ability shapes are rejected before support status becomes supported | Codex | pending | M2 |
+| Existing initial capabilities preserved | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic snapshots and rules fixtures | none | Actual: passed, 81 tests, 0 failures; existing exact-name initial capabilities remain supported and unsupported records pass through validation unchanged | Codex | complete | M2.S1.T1 |
+| Executable capability records are validated | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic supported and unsupported capabilities | none | Actual: passed, 81 tests, 0 failures; invalid supported ability/effect shapes are downgraded, closed key sets are enforced, tap-only mana costs are required, and non-integer creature stats remain unsupported | Codex | complete | M2.S1.T1 |
 | Rules primitives are legal-action safe | `rtk mix test src/test/grimoire/mtg/rules_test.exs` | synthetic game fixtures | none | No forged/stale/hidden action path | Codex | pending | M3 |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
@@ -963,7 +1012,7 @@ Status: pending.
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 573 tests, 0 failures | Codex | complete | Current M1.S1 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 579 tests, 0 failures | Codex | complete | Current M2.S1.T1 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -978,6 +1027,7 @@ Status: pending.
 | 2026-06-02 | M1.S1.T3 | Epicurus implementation review | coverage report correctness, hidden-data risk, readiness behavior, grouping | Material: raw request seed exposed; planned card-type/status grouping detail missing. | Removed seed from request summary; added card type/status metadata and deterministic counts to unsupported cards and requirement groups. | Targeted rereview returned no further material findings. |
 | 2026-06-03 | M1.S1.T4 | Turing and Epicurus implementation review | Mix task export, catalog mode, determinism, output scope, validation | Material: Epicurus found selected-table mode generated a fresh request seed, making fingerprints non-deterministic. Turing found no material issues. | Added stable internal seed derived from selected table IDs and regression test for stable session fingerprints. | Targeted rereview approved the fix with no material findings. |
 | 2026-06-03 | M1.S2 | Epicurus and Turing slice review | selected-deck baseline artifact, evidence, wave order, overclaim risk | No material findings. Residual notes: baseline is tied to mutable local DB state, and raw JSON was intentionally not retained. | Replaced literal account email in the baseline command with `<account-email>` before closeout. | Both reviewers reran the coverage command and matched the recorded status/counts; approved marking M1.S2 complete. |
+| 2026-06-03 | M2.S1.T1 | Turing and Epicurus implementation review | capability schema validator, bundle downgrade path, regression tests, engine-consumption safety | Material: extra unsupported keys were accepted, `tap: false` mana costs were accepted, non-integer creature stats could pass validation, and the new schema file needed explicit tracking. | Added closed key sets for supported abilities/effects/costs/mana entries, required `cost: %{tap: true}`, required integer-parseable creature stats, added downgrade tests, and explicitly staged the new schema file for commit. | Turing returned no further material findings; Epicurus returned no behavioral findings and only the staging blocker, addressed before commit. |
 
 ## Work Ledger
 
@@ -994,21 +1044,22 @@ Status: pending.
 | 2026-06-03 | M1.S1 handoff validation | Ran required precommit for the completed inventory/export slice. | `rtk mix precommit` passed: Credo clean, 573 tests, 0 failures. | Commit M1.S1.T4 checkpoint, then continue with M1.S2.T1. |
 | 2026-06-03 | M1.S2 | Completed selected-deck coverage baseline. | Coverage command exited 0 against the four local selected decks; compact baseline artifact records 338 unsupported cards, 25 requirement groups, deck counts 89/85/82/82, and first wave order; slice review approved. | Next unblocked task is M2.S1 capability schema hardening. |
 | 2026-06-03 | M1.S2 handoff validation | Ran required precommit after adding the selected-deck baseline artifact and plan closeout. | `rtk mix precommit` passed: Credo clean, 573 tests, 0 failures. | Commit M1.S2 checkpoint, then start M2.S1 discovery/decomposition. |
+| 2026-06-03 | M2.S1.T1 | Completed capability schema validator and bundle downgrade gate. | Focused rules/playtester validation passed: `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` reported 81 tests, 0 failures; implementation rereview closed behavioral findings. | Run `mix precommit`, commit the checkpoint, then continue with M2.S2 provider registry. |
+| 2026-06-03 | M2.S1.T1 handoff validation | Ran required precommit after adding the capability schema validator and plan closeout. | `rtk mix precommit` passed: Credo clean, 579 tests, 0 failures. | Commit M2.S1.T1 checkpoint, then continue with M2.S2 provider registry. |
 
 ## Execution Handoff
 
-- First executable task: M2.S1 capability schema hardening.
+- First executable task: M2.S2 provider registry.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
+  - M2.S1.T1 completed the executable capability schema and downgrade gate;
   - selected-deck baseline identifies the high-yield mechanic groups that need
-    executable capability schema boundaries.
+    provider boundaries before broad mechanics are added.
 - Confidence and blockers:
-  - medium confidence in M2.S1 because the current `CardCapability` shape is
-    intentionally narrow and schema changes can ripple into bundle/readiness
-    tests;
-  - schema hardening should preserve current supported initial capabilities and
-    keep unsupported cards blocked until behavior-backed providers exist.
+  - medium confidence in M2.S2 because provider registration changes the
+    capability selection path and must preserve existing exact-name behavior;
+  - providers may only emit records that pass the M2.S1 schema validator.
 - Preconditions to recheck:
   - `rtk git status --short`;
   - branch/upstream;
@@ -1024,8 +1075,8 @@ Status: pending.
   - remote/deployed validation.
 - Cheapest validation before coding:
   - run `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs` and
-    inspect `CardCapability`, `CapabilityBundle`, and rules effect consumers
-    before changing schema.
+    inspect `InitialCapabilities`, `CapabilityBundle`, and schema validation
+    before changing provider registration.
 - Plan branches intentionally rejected:
   - exact-name-only bulk authoring;
   - fake vanilla/uncastable support;
@@ -1041,5 +1092,6 @@ Status: pending.
   - task-level review for M1/M2; slice-level minimum for M3-M6.
 - Handoff skill/tool: execute-execution-plan.
 - Known blockers:
-  - M2.S1 still needs task-level decomposition before code edits if the schema
-    work expands beyond `CardCapability`/`CapabilityBundle` and focused tests.
+  - M2.S2 still needs task-level decomposition before code edits if provider
+    registration expands beyond `InitialCapabilities`/`CapabilityBundle` and
+    focused tests.

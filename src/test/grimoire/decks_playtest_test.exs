@@ -956,6 +956,8 @@ defmodule Grimoire.DecksPlaytestTest do
       "cmc" => Keyword.get(opts, :cmc, 0),
       "oracle_text" => Keyword.get(opts, :oracle_text, ""),
       "color_identity" => Keyword.get(opts, :color_identity, []),
+      "power" => Keyword.get(opts, :power),
+      "toughness" => Keyword.get(opts, :toughness),
       "legalities" => %{"commander" => "legal"}
     }
 
