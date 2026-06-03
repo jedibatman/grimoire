@@ -14,6 +14,7 @@ defmodule Grimoire.DecksPlaytestTest do
   alias Grimoire.Decks.PlaytestSession
   alias Grimoire.Mtg.Rules
   alias Grimoire.Mtg.Rules.{CapabilityBundle, Game, RulesetManifest, SnapshotBundle}
+  alias Mix.Tasks.Grimoire.Playtest.Coverage, as: PlaytestCoverageTask
 
   describe "build_playtest_session/3" do
     test "builds pure deterministic inputs for all four selected seats" do
@@ -351,6 +352,80 @@ defmodule Grimoire.DecksPlaytestTest do
                [%{name: "Island"}] = blocker.details.cards
                true
              end)
+    end
+  end
+
+  describe "Mix.Tasks.Grimoire.Playtest.Coverage" do
+    setup do
+      shell = Mix.shell()
+      Mix.shell(Mix.Shell.Process)
+      on_exit(fn -> Mix.shell(shell) end)
+      :ok
+    end
+
+    test "prints compact grouped coverage and writes detailed JSON" do
+      %{scope: scope, request: request} = coverage_playtest_table_fixture()
+      json_path = Path.join(System.tmp_dir!(), "grimoire-coverage-#{Ecto.UUID.generate()}.json")
+      on_exit(fn -> File.rm(json_path) end)
+
+      report_args = [
+        "--user-email",
+        scope.user.email,
+        "--human-deck-id",
+        request.human_deck_id,
+        "--opponent-deck-id",
+        Enum.at(request.opponent_deck_ids, 0),
+        "--opponent-deck-id",
+        Enum.at(request.opponent_deck_ids, 1),
+        "--opponent-deck-id",
+        Enum.at(request.opponent_deck_ids, 2)
+      ]
+
+      report = PlaytestCoverageTask.run(report_args ++ ["--json", json_path])
+      repeat_report = PlaytestCoverageTask.run(report_args)
+
+      assert %PlaytestCoverage{} = report
+      assert report.summary.unsupported_card_count == 4
+      assert repeat_report.fingerprints.session == report.fingerprints.session
+
+      shell_messages = collect_mix_shell_info()
+      headline = Enum.find(shell_messages, &String.starts_with?(&1, "Playtest coverage:"))
+      assert headline =~ "Playtest coverage: blocked"
+      assert headline =~ "unsupported cards: 4"
+
+      deck_line = Enum.find(shell_messages, &String.contains?(&1, "Political Human"))
+      assert deck_line =~ "Political Human"
+      assert deck_line =~ "1 unsupported cards"
+
+      assert Enum.any?(shell_messages, &String.contains?(&1, "activated_ability"))
+
+      assert "Detailed coverage report written to #{json_path}" in shell_messages
+
+      decoded = json_path |> File.read!() |> Jason.decode!()
+      assert decoded["summary"]["unsupported_card_count"] == 4
+      refute Map.has_key?(decoded["request"], "seed")
+    end
+
+    test "prints taxonomy-only Commander catalog coverage" do
+      _fixture = coverage_playtest_table_fixture()
+
+      report = PlaytestCoverageTask.run(["--commander-catalog"])
+
+      assert report.report_type == :commander_catalog_coverage
+      assert report.summary.commander_legal_card_count == 2
+      assert report.summary.supported_card_count == 1
+      assert report.summary.unsupported_card_count == 1
+
+      shell_messages = collect_mix_shell_info()
+
+      headline =
+        Enum.find(shell_messages, &String.starts_with?(&1, "Commander catalog coverage:"))
+
+      assert headline =~ "Commander catalog coverage: incomplete"
+      assert headline =~ "cards: 2"
+      assert headline =~ "unsupported: 1"
+
+      assert Enum.any?(shell_messages, &String.contains?(&1, "political_choice"))
     end
   end
 
@@ -944,6 +1019,15 @@ defmodule Grimoire.DecksPlaytestTest do
     readiness.blockers
     |> Enum.filter(&(&1.scope == :table))
     |> Enum.map(& &1.code)
+  end
+
+  defp collect_mix_shell_info(messages \\ []) do
+    receive do
+      {:mix_shell, :info, [message]} -> collect_mix_shell_info([message | messages])
+      _message -> collect_mix_shell_info(messages)
+    after
+      0 -> Enum.reverse(messages)
+    end
   end
 
   defp refute_ecto_schema(%{__meta__: %Ecto.Schema.Metadata{}} = schema) do

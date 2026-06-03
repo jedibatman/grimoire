@@ -486,7 +486,7 @@ Validation:
 - `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs`
 - `rtk mix test src/test/grimoire/decks_playtest_test.exs`
 Peer review gate: task-level.
-Status: in_progress.
+Status: complete.
 
 ##### Task M1.S1.T1: Extend Snapshots With Normalized Rules Text
 
@@ -601,7 +601,7 @@ Ledger:
 
 ##### Task M1.S1.T4: Add App-Runnable Coverage Export
 
-Status: pending
+Status: complete
 Write scope:
 - `src/lib/mix/tasks/grimoire.playtest.coverage.ex` or an existing admin/report
   convention if discovered during execution
@@ -621,8 +621,19 @@ Validation required:
   plus manual local command evidence.
 Implementation review gate: task-level subagent review.
 Completion evidence:
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0`
+  passed: 40 tests, 0 failures.
 Review notes:
+- Initial implementation review found selected-table output was not
+  deterministic because the task allowed request seed generation. Targeted fix
+  derives a stable internal seed from the selected table IDs while keeping raw
+  seed omitted from report output; rereview returned no further material
+  findings.
 Ledger:
+- 2026-06-03: Started M1.S1.T4 after commit `ba3103d`.
+- 2026-06-03: Added `mix grimoire.playtest.coverage` selected-table and
+  `--commander-catalog` report modes with compact default output, optional JSON
+  export, and deterministic selected-table fingerprint coverage.
 
 #### Slice M1.S2: Four-Deck Coverage Baseline
 
@@ -897,7 +908,8 @@ Status: pending.
 | Snapshot preserves normalized rules text | `rtk mix test src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | synthetic Oracle-card payloads | none | Actual: passed, 10 tests, 0 failures; single-face, modal DFC, CRLF normalization, and existing support behavior covered | Codex | complete | M1.S1.T1 |
 | Pure classifier groups requirements | `rtk mix test src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | synthetic snapshots | none | Actual: passed, 15 tests, 0 failures; covers modal text, station, proliferate, counters, tokens, choices, goad, voting, static modifiers, mana, activated abilities, search/shuffle, draw, and catalog blockers | Codex | complete | M1.S1.T2 |
 | Deck/table coverage report groups unsupported cards | `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | deck/catalog fixtures | optional local report | Actual: passed, 38 tests, 0 failures; grouped unsupported cards by deck, requirement, type metadata, support status, and scoped fingerprints | Codex | complete | M1.S1.T3 |
-| Coverage reports identify target decks safely | coverage report tests | scoped deck/request fixtures | optional local report | Report includes deck IDs/request fingerprints; display names are labels only | Codex | pending | M1.S1-M1.S2 |
+| App-runnable coverage export works | `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | deck/catalog fixtures | `mix grimoire.playtest.coverage` in app DB when needed | Actual: passed, 40 tests, 0 failures; selected-table mode prints compact grouped totals, writes JSON without raw seed, and produces stable fingerprints for identical inputs; `--commander-catalog` reports taxonomy-only Commander catalog counts | Codex | complete | M1.S1.T4 |
+| Coverage reports identify target decks safely | coverage report tests | scoped deck/request fixtures | optional local report | Report includes deck IDs/request fingerprints; display names are labels only; selected-table export uses app-owned scope checks and deterministic internal seed | Codex | complete | M1.S1 |
 | Existing initial capabilities preserved | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs` | synthetic snapshots | none | Existing supported cards unchanged | Codex | pending | M2 |
 | Executable capability records are validated | schema/provider tests | synthetic capabilities | none | Invalid effect/ability shapes are rejected before support status becomes supported | Codex | pending | M2 |
 | Rules primitives are legal-action safe | `rtk mix test src/test/grimoire/mtg/rules_test.exs` | synthetic game fixtures | none | No forged/stale/hidden action path | Codex | pending | M3 |
@@ -907,7 +919,7 @@ Status: pending.
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 571 tests, 0 failures | Codex | complete | Current handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 573 tests, 0 failures | Codex | complete | Current M1.S1 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -920,6 +932,7 @@ Status: pending.
 | 2026-06-02 | M1.S1.T1 | Epicurus implementation review | snapshot text implementation, tests, scope drift | No material findings. Minor residual risk: CRLF/CR normalization was implemented but not directly tested. | Added CRLF coverage to the modal DFC adapter test and reran focused validation. | No further review required for minor test-only addition. |
 | 2026-06-02 | M1.S1.T2 | Turing implementation review | classifier taxonomy, false-positive risk, scope drift, test gaps | Material: missing taxonomy for goad, voting/political choices, static modifiers, and broader non-tap activated abilities. | Added requirement emitters and tests for those categories; kept colon-clause activated detection low confidence. | Targeted rereview returned no further material findings. |
 | 2026-06-02 | M1.S1.T3 | Epicurus implementation review | coverage report correctness, hidden-data risk, readiness behavior, grouping | Material: raw request seed exposed; planned card-type/status grouping detail missing. | Removed seed from request summary; added card type/status metadata and deterministic counts to unsupported cards and requirement groups. | Targeted rereview returned no further material findings. |
+| 2026-06-03 | M1.S1.T4 | Turing and Epicurus implementation review | Mix task export, catalog mode, determinism, output scope, validation | Material: Epicurus found selected-table mode generated a fresh request seed, making fingerprints non-deterministic. Turing found no material issues. | Added stable internal seed derived from selected table IDs and regression test for stable session fingerprints. | Targeted rereview approved the fix with no material findings. |
 
 ## Work Ledger
 
@@ -932,20 +945,22 @@ Status: pending.
 | 2026-06-02 | M1.S1.T2 | Completed pure capability requirement classifier. | New classifier emits deterministic non-executable requirement codes; focused tests passed 15/15; implementation rereview closed with no further material findings. | Next unblocked task is M1.S1.T3 deck/table coverage report. |
 | 2026-06-02 | M1.S1.T3 | Completed deck/table coverage report. | New `PlaytestCoverage` report consumes readiness plus pure session snapshots; focused tests passed 38/38; implementation rereview closed with no further material findings. | Next unblocked task is M1.S1.T4 app-runnable coverage export. |
 | 2026-06-02 | Handoff validation | Ran required precommit. | `rtk mix precommit` passed: Credo clean, 571 tests, 0 failures. Precommit initially exposed grouped collection representative-ID instability; fixed in `src/lib/grimoire/collection.ex` and reviewed with no material findings. | Handoff current slice; continue with M1.S1.T4 next. |
+| 2026-06-03 | M1.S1.T4 | Completed app-runnable coverage export. | New Mix task supports selected-table reports plus taxonomy-only `--commander-catalog`; focused tests passed 40/40; implementation rereview closed with no material findings. | Next unblocked task is M1.S2.T1 selected-deck coverage snapshot. |
+| 2026-06-03 | M1.S1 handoff validation | Ran required precommit for the completed inventory/export slice. | `rtk mix precommit` passed: Credo clean, 573 tests, 0 failures. | Commit M1.S1.T4 checkpoint, then continue with M1.S2.T1. |
 
 ## Execution Handoff
 
-- First executable task: M1.S1.T4 app-runnable coverage export.
+- First executable task: M1.S2.T1 selected-deck coverage snapshot.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
-  - M1.S1.T1 through M1.S1.T3 are complete, reviewed, and validated;
-  - export work should reuse `PlaytestCoverage` and app-configured runtime
-    inputs rather than duplicating classification logic.
+  - M1.S1 is complete, reviewed, and validated;
+  - export work now provides the reporting path needed to capture the
+    selected-deck baseline.
 - Confidence and blockers:
-  - medium confidence in next export task because it depends on app-configured
-    DB/runtime access;
-  - runtime DB access should use app-owned/reporting paths, not ad hoc shell DB
-    assumptions.
+  - medium confidence in next selected-deck snapshot because it depends on the
+    current local app DB containing the four target decks;
+  - runtime DB access should use the repo-owned coverage task, not ad hoc shell
+    DB assumptions.
 - Preconditions to recheck:
   - `rtk git status --short`;
   - branch/upstream;
@@ -960,9 +975,8 @@ Status: pending.
   - public API/report endpoints;
   - remote/deployed validation.
 - Cheapest validation before coding:
-  - run the export task validation once implemented, plus the focused
-    deck/playtest, classifier, snapshot adapter, and capability bundle suites
-    already used by M1.S1.T1-M1.S1.T3.
+  - run the coverage task against the four selected local deck IDs and record
+    the grouped blocker summary in the plan ledger.
 - Plan branches intentionally rejected:
   - exact-name-only bulk authoring;
   - fake vanilla/uncastable support;
@@ -978,5 +992,5 @@ Status: pending.
   - task-level review for M1/M2; slice-level minimum for M3-M6.
 - Handoff skill/tool: execute-execution-plan.
 - Known blockers:
-  - app-runnable coverage export still needs runtime DB handling through
-    M1.S1.T4.
+  - selected-deck coverage snapshot needs current local deck IDs and app DB
+    access.
