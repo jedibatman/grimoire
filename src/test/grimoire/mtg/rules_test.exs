@@ -881,6 +881,7 @@ defmodule Grimoire.Mtg.RulesTest do
              object_id: "p1:battlefield:0",
              card_id: "test-aura",
              attached_to_id: "p1:battlefield:1",
+             destination: :battlefield,
              reason: :missing_attachment_host
            } in checked_game.state_based_actions
 
@@ -928,6 +929,54 @@ defmodule Grimoire.Mtg.RulesTest do
              &(&1.type == :attachment_detached and
                  &1.object_id == "p1:battlefield:0" and
                  &1.attached_to_id == "p2:battlefield:0" and
+                 &1.reason == :missing_attachment_host)
+           )
+  end
+
+  test "state-based actions put Aura attachments into graveyard when their hosts leave" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-aura-sba-cleanup")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-aura",
+          attached_to_id: "p2:battlefield:0",
+          metadata: %{
+            attachment?: true,
+            attachment_host: :creature,
+            attachment_cleanup: :graveyard,
+            effects: []
+          }
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{card_id: "host-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+      |> update_in(
+        [Access.key!(:players), "p2", Access.key!(:zones), Access.key!(:battlefield)],
+        fn [host] -> [%{host | damage: 2}] end
+      )
+      |> refresh_state_hash()
+
+    assert {:ok, checked_game} = Rules.check_state_based_actions(game)
+
+    assert checked_game.players["p1"].zones.battlefield == []
+
+    assert [%{card_id: "test-aura", zone: :graveyard, attached_to_id: nil}] =
+             checked_game.players["p1"].zones.graveyard
+
+    assert [%{card_id: "host-creature", zone: :graveyard}] =
+             checked_game.players["p2"].zones.graveyard
+
+    assert Enum.any?(
+             checked_game.state_based_actions,
+             &(&1.type == :attachment_put_into_graveyard and
+                 &1.object_id == "p1:battlefield:0" and
+                 &1.attached_to_id == "p2:battlefield:0" and
+                 &1.destination == :graveyard and
                  &1.reason == :missing_attachment_host)
            )
   end
@@ -2482,6 +2531,177 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{card_id: "murder"}] = game.players["p1"].zones.graveyard
   end
 
+  test "simple Aura spells target creatures and resolve attached with static modifiers" do
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               targeted_spell_seats(),
+               "seed-simple-aura"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{
+          card_id: "simple-aura",
+          name: "Simple Aura",
+          metadata: target_card_metadata(:simple_aura)
+        }
+      ])
+
+    action_ids = Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id)
+
+    assert "cast:p1:hand:0:target:p2:battlefield:0" in action_ids
+    refute "cast:p1:hand:0" in action_ids
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:p2:battlefield:0",
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert [
+             %{
+               card_id: "simple-aura",
+               zone: :battlefield,
+               attached_to_id: "p2:battlefield:0",
+               metadata: %{attachment?: true, attachment_host: :creature}
+             }
+           ] = game.players["p1"].zones.battlefield
+
+    [base_host] = game.players["p2"].zones.battlefield
+    assert base_host.metadata.power == "2"
+    assert base_host.metadata.toughness == "2"
+
+    [public_host] = Rules.view(game, :public).players["p2"].zones.battlefield
+    assert public_host.metadata.power == 3
+    assert public_host.metadata.toughness == 3
+    assert public_host.metadata.keywords == [:flying]
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and
+                 &1.metadata.effect == :attachment and
+                 &1.metadata.target_id == "p2:battlefield:0")
+           )
+  end
+
+  test "simple Aura spells go to graveyard when the creature target is gone at resolution" do
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               targeted_spell_seats(),
+               "seed-simple-aura-target-gone"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{
+          card_id: "simple-aura",
+          name: "Simple Aura",
+          metadata: target_card_metadata(:simple_aura)
+        }
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:p2:battlefield:0",
+               game.state_hash
+             )
+
+    game =
+      game
+      |> put_test_battlefield("p2", [])
+      |> pass_priority_round!()
+
+    assert game.players["p1"].zones.battlefield == []
+
+    assert [%{card_id: "simple-aura", zone: :graveyard, attached_to_id: nil}] =
+             game.players["p1"].zones.graveyard
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and
+                 &1.metadata.effect == :attachment and
+                 &1.metadata.reason == :target_missing)
+           )
+
+    refute Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :attachment)
+           )
+  end
+
+  test "simple Aura resolution applies state-based actions before priority resumes" do
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               targeted_spell_seats(),
+               "seed-shrinking-aura-sba"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{
+          card_id: "shrinking-aura",
+          name: "Shrinking Aura",
+          metadata: target_card_metadata(:shrinking_aura)
+        }
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:p2:battlefield:0",
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert game.players["p1"].zones.battlefield == []
+
+    assert [%{card_id: "shrinking-aura", zone: :graveyard, attached_to_id: nil}] =
+             game.players["p1"].zones.graveyard
+
+    assert [%{card_id: "bears", zone: :graveyard}] = game.players["p2"].zones.graveyard
+    assert game.players["p2"].zones.battlefield == []
+
+    assert Enum.any?(
+             game.state_based_actions,
+             &(&1.type == :creature_zero_toughness and &1.object_id == "p2:battlefield:0")
+           )
+
+    assert Enum.any?(
+             game.state_based_actions,
+             &(&1.type == :attachment_put_into_graveyard and
+                 &1.object_id == "p1:hand:0" and
+                 &1.reason == :missing_attachment_host)
+           )
+  end
+
   test "counterspell rechecks stack targets at resolution" do
     assert {:ok, game} =
              Rules.new_game(
@@ -3357,6 +3577,35 @@ defmodule Grimoire.Mtg.RulesTest do
       castable?: true,
       card_types: ["Sorcery"],
       effects: [%{type: :draw_cards, amount: 2, recipient: :controller}]
+    }
+  end
+
+  defp target_card_metadata(:simple_aura) do
+    %{
+      castable?: true,
+      attachment?: true,
+      attachment_host: :creature,
+      attachment_cleanup: :graveyard,
+      card_types: ["Enchantment"],
+      effects: [
+        %{type: :attachment, target: :creature},
+        attached_host_pt_modifier(1, 1),
+        attached_host_keyword_modifier([:flying])
+      ]
+    }
+  end
+
+  defp target_card_metadata(:shrinking_aura) do
+    %{
+      castable?: true,
+      attachment?: true,
+      attachment_host: :creature,
+      attachment_cleanup: :graveyard,
+      card_types: ["Enchantment"],
+      effects: [
+        %{type: :attachment, target: :creature},
+        attached_host_pt_modifier(-2, -2)
+      ]
     }
   end
 

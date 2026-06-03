@@ -33,6 +33,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   ]
   @draw_cards_keys [:amount, :recipient, :type]
   @damage_keys [:amount, :target, :type]
+  @attachment_keys [:target, :type]
   @targeted_effect_keys [:target, :type]
 
   @doc """
@@ -181,6 +182,19 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp validate_effect(%{type: :continuous_modifier}) do
     {:error, :unsupported_continuous_modifier_layer}
+  end
+
+  defp validate_effect(%{type: :attachment} = effect) do
+    cond do
+      not exact_keys?(effect, @attachment_keys) ->
+        {:error, :unsupported_attachment_shape}
+
+      Map.get(effect, :target) != :creature ->
+        {:error, :unsupported_attachment_target}
+
+      true ->
+        :ok
+    end
   end
 
   defp validate_effect(%{type: :draw_cards} = effect) do

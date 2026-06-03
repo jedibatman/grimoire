@@ -11,6 +11,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
     Capabilities.CombatKeywords,
     Capabilities.OrdinaryPermanents,
     Capabilities.SelectedManaSources,
+    Capabilities.SimpleAuras,
     CardCapability,
     CatalogCardSnapshot,
     InitialCapabilities
@@ -19,6 +20,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
   @default_providers [
     InitialCapabilities,
     SelectedManaSources,
+    SimpleAuras,
     OrdinaryPermanents,
     CombatKeywords
   ]

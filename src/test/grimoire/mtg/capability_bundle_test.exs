@@ -179,6 +179,122 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              bundle.cards_by_oracle_id["flying-creature"].effects
   end
 
+  test "build/2 includes exact simple Aura provider capabilities" do
+    snapshots = [
+      snapshot("simple-flight", "Simple Flight",
+        layout: "normal",
+        type_line: "Enchantment - Aura",
+        card_types: ["Enchantment"],
+        subtypes: ["Aura"],
+        mana_costs: ["{1}{U}"],
+        oracle_text: "Enchant creature\nEnchanted creature gets +1/+2 and has flying.",
+        keywords: ["Enchant"]
+      ),
+      snapshot("watchful-growth", "Watchful Growth",
+        layout: "normal",
+        type_line: "Enchantment - Aura",
+        card_types: ["Enchantment"],
+        subtypes: ["Aura"],
+        mana_costs: ["{G}"],
+        oracle_text:
+          "Enchant creature\nEnchanted creature gets +0/+1.\nEnchanted creature has vigilance.",
+        keywords: ["Enchant"]
+      )
+    ]
+
+    bundle = CapabilityBundle.build(snapshots, version: "auras-v1", initial_capabilities?: true)
+
+    assert bundle.unsupported_card_ids == []
+
+    assert [
+             %{type: :attachment, target: :creature},
+             %{
+               type: :continuous_modifier,
+               layer: :power_toughness,
+               applies_to: :attached_host,
+               power_delta: 1,
+               toughness_delta: 2
+             },
+             %{
+               type: :continuous_modifier,
+               layer: :keyword,
+               applies_to: :attached_host,
+               add_keywords: [:flying]
+             }
+           ] = bundle.cards_by_oracle_id["simple-flight"].effects
+
+    assert [
+             %{type: :attachment, target: :creature},
+             %{type: :continuous_modifier, power_delta: 0, toughness_delta: 1},
+             %{type: :continuous_modifier, add_keywords: [:vigilance]}
+           ] = bundle.cards_by_oracle_id["watchful-growth"].effects
+  end
+
+  test "simple Aura provider rejects selected-like attachment cards with extra text" do
+    snapshots = [
+      snapshot("raffines-guidance", "Raffine's Guidance",
+        layout: "normal",
+        type_line: "Enchantment - Aura",
+        card_types: ["Enchantment"],
+        subtypes: ["Aura"],
+        mana_costs: ["{W}"],
+        oracle_text:
+          "Enchant creature\nEnchanted creature gets +1/+1.\nYou may cast this card from your graveyard by paying {2}{W} in addition to its other costs.",
+        keywords: ["Enchant"]
+      ),
+      snapshot("sentinels-eyes", "Sentinel's Eyes",
+        layout: "normal",
+        type_line: "Enchantment - Aura",
+        card_types: ["Enchantment"],
+        subtypes: ["Aura"],
+        mana_costs: ["{W}"],
+        oracle_text:
+          "Enchant creature\nEnchanted creature gets +1/+1 and has vigilance.\nEscape-{W}, Exile two other cards from your graveyard.",
+        keywords: ["Enchant", "Escape"]
+      ),
+      snapshot("pain-for-all", "Pain for All",
+        layout: "normal",
+        type_line: "Enchantment - Aura",
+        card_types: ["Enchantment"],
+        subtypes: ["Aura"],
+        mana_costs: ["{1}{R}"],
+        oracle_text:
+          "Enchant creature you control\nWhen this Aura enters, enchanted creature deals damage equal to its power to any other target.",
+        keywords: ["Enchant"]
+      ),
+      snapshot("spirit-mantle", "Spirit Mantle",
+        layout: "normal",
+        type_line: "Enchantment - Aura",
+        card_types: ["Enchantment"],
+        subtypes: ["Aura"],
+        mana_costs: ["{1}{W}"],
+        oracle_text:
+          "Enchant creature\nEnchanted creature gets +1/+1 and has protection from creatures.",
+        keywords: ["Enchant"]
+      ),
+      snapshot("fractal-harness", "Fractal Harness",
+        layout: "normal",
+        type_line: "Artifact - Equipment",
+        card_types: ["Artifact"],
+        subtypes: ["Equipment"],
+        mana_costs: ["{X}{G}"],
+        oracle_text:
+          "When this Equipment enters, create a 0/0 green and blue Fractal creature token. Attach this Equipment to it.\nWhenever equipped creature attacks, double the number of +1/+1 counters on it.\nEquip {2}",
+        keywords: ["Equip"]
+      )
+    ]
+
+    bundle = CapabilityBundle.build(snapshots, version: "auras-v1", initial_capabilities?: true)
+
+    assert bundle.unsupported_card_ids == [
+             "fractal-harness",
+             "pain-for-all",
+             "raffines-guidance",
+             "sentinels-eyes",
+             "spirit-mantle"
+           ]
+  end
+
   test "combat keyword provider rejects unsupported keywords and extra text" do
     snapshots = [
       snapshot("haste-creature", "Haste Creature",
@@ -553,6 +669,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           applies_to: :attached_host,
           add_keywords: [:flying, :vigilance]
         },
+        %{type: :attachment, target: :creature},
         %{type: :draw_cards, amount: 2, recipient: :controller},
         %{type: :damage, amount: 3, target: :any_target},
         %{type: :destroy, target: :creature},
@@ -699,24 +816,26 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
            } in errors
   end
 
-  test "from_capabilities/2 downgrades attachment and invalid modifier records" do
+  test "from_capabilities/2 downgrades invalid attachment and modifier records" do
     invalid = %CardCapability{
       oracle_card_id: "invalid-attachment",
       name: "Invalid Attachment Capability",
       support_status: :supported,
       abilities: [],
       effects: [
-        %{type: :attachment, target: :creature},
+        %{type: :attachment, target: :permanent},
+        %{type: :attachment, target: :creature, timing: :enters_battlefield},
         %{type: :continuous_modifier, layer: :power_toughness}
       ]
     }
 
     assert {:error, errors} = CapabilitySchema.validate(invalid)
-    assert %{field: :effects, index: 0, reason: {:unsupported_effect, :attachment}} in errors
+    assert %{field: :effects, index: 0, reason: :unsupported_attachment_target} in errors
+    assert %{field: :effects, index: 1, reason: :unsupported_attachment_shape} in errors
 
     assert %{
              field: :effects,
-             index: 1,
+             index: 2,
              reason: :unsupported_continuous_power_toughness_modifier_shape
            } in errors
 
