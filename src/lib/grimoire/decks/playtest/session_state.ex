@@ -12,7 +12,7 @@ defmodule Grimoire.Decks.Playtest.SessionState do
   alias Grimoire.Decks.Playtest.OpponentPolicy.Decision
   alias Grimoire.Decks.PlaytestSession
   alias Grimoire.Mtg.Rules
-  alias Grimoire.Mtg.Rules.{Action, Game, SnapshotBundle}
+  alias Grimoire.Mtg.Rules.{Action, ActionInput, Game, SnapshotBundle}
 
   @enforce_keys [:session, :game]
   defstruct [:session, :game, status: :waiting, action_log: []]
@@ -359,6 +359,7 @@ defmodule Grimoire.Decks.Playtest.SessionState do
       type: action.type,
       args: action.args,
       input_keys: action.input_keys,
+      inputs: Enum.map(action.inputs, &ActionInput.to_map/1),
       object_name: action_object_name(action, game)
     }
   end

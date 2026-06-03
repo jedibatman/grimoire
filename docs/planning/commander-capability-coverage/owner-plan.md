@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete for M2.S1.T1; pending for future tasks | Subagents | none for current task | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M3.S0.T2; pending for future tasks | Subagents | none for current task | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | `mix precommit` not run/passing | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -939,9 +939,11 @@ Ledger:
 
 ##### Task M3.S0.T2: Add Pending Choice Request Contract
 
-Status: pending
+Status: complete
 Write scope:
 - `src/lib/grimoire/mtg/rules/action.ex`
+- `src/lib/grimoire/mtg/rules/action_input.ex`
+- `src/lib/grimoire/decks/playtest/session_state.ex`
 - new choice/request modules under `src/lib/grimoire/mtg/rules/`
 - `src/lib/grimoire/mtg/rules.ex`
 - focused rules tests
@@ -958,8 +960,25 @@ Validation required:
 - `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs --seed 0`
 Implementation review gate: task-level.
 Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs --seed 0`
+  passed: 46 tests, 0 failures.
+- `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`
+  passed: 72 tests, 0 failures.
 Review notes:
+- Implementation review found two behavior-contract gaps: combat action input
+  metadata incorrectly marked no-attack/no-block choices required, and
+  playtester read models dropped the new typed `inputs` metadata.
+- Fix set combat `required?: false`, added `ActionInput.to_map/1`, exposed
+  serialized input metadata from `SessionState.action_view/2`, and added a
+  session-level regression for post-mulligan bottom-hand input metadata.
+- Targeted rereview returned no further material findings. Epicurus noted the
+  new `ActionInput` module must be staged explicitly before commit.
 Ledger:
+- 2026-06-03: Started M3.S0.T2 after commit `26cbccd`; current
+  caller-supplied inputs are `input_keys` for bottoming, mana color choice, and
+  combat declarations.
+- 2026-06-03: Added typed `ActionInput` metadata for current caller-supplied
+  choices while preserving `input_keys` as the binding/enforcement contract.
 
 ##### Task M3.S0.T3: Add Cost Request Contract
 
@@ -1200,14 +1219,14 @@ Status: pending.
 | Existing initial capabilities preserved | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic snapshots and rules fixtures | none | Actual: passed, 81 tests, 0 failures; existing exact-name initial capabilities remain supported and unsupported records pass through validation unchanged | Codex | complete | M2.S1.T1 |
 | Executable capability records are validated | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic supported and unsupported capabilities | none | Actual: passed, 81 tests, 0 failures; invalid supported ability/effect shapes are downgraded, closed key sets are enforced, tap-only mana costs are required, and non-integer creature stats remain unsupported | Codex | complete | M2.S1.T1 |
 | Provider registry preserves opt-in support safely | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic providers, snapshots, deck/readiness fixtures | none | Actual: passed, 40 tests, 0 failures; default exact-name provider remains opt-in, provider output is schema validated, conflicts stay unsupported, and provider identity mismatches keep the original snapshot unsupported | Codex | complete | M2.S2 |
-| Rules primitives are legal-action safe | `rtk mix test src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0` | synthetic game fixtures and LiveView playtester fixtures | none | Actual for M3.S0.T1: 43 rules tests passed and 75 related rules/scenario/LiveView tests passed; typed target contracts preserve action IDs, keep action/stack/event payloads serializable, accept browser-style target maps, and reject forged target type/id pairs | Codex | partial | M3.S0.T1 complete; pending choice/cost contracts remain |
+| Rules primitives are legal-action safe | `rtk mix test src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0` | synthetic game fixtures plus playtester read-model and LiveView fixtures | none | Actual for M3.S0.T1: 43 rules tests passed and 75 related rules/scenario/LiveView tests passed. Actual for M3.S0.T2: 46 rules/scenario tests passed and 72 rules/scenario/playtester tests passed; typed action input metadata preserves `input_keys`, exposes serialized read-model inputs, and keeps no-attack/no-block choices optional. | Codex | partial | M3.S0.T1 and M3.S0.T2 complete; cost contract remains |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 584 tests, 0 failures | Codex | complete | Current M3.S0.T1 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 585 tests, 0 failures | Codex | complete | Current M3.S0.T2 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -1225,6 +1244,7 @@ Status: pending.
 | 2026-06-03 | M2.S1.T1 | Turing and Epicurus implementation review | capability schema validator, bundle downgrade path, regression tests, engine-consumption safety | Material: extra unsupported keys were accepted, `tap: false` mana costs were accepted, non-integer creature stats could pass validation, and the new schema file needed explicit tracking. | Added closed key sets for supported abilities/effects/costs/mana entries, required `cost: %{tap: true}`, required integer-parseable creature stats, added downgrade tests, and explicitly staged the new schema file for commit. | Turing returned no further material findings; Epicurus returned no behavioral findings and only the staging blocker, addressed before commit. |
 | 2026-06-03 | M2.S2 | Turing and Epicurus implementation review | provider registry, opt-in preservation, provider conflicts, schema validation, readiness bypass risk | Material: Turing found provider capabilities with mismatched Oracle IDs could remove the original snapshot from readiness accounting. Epicurus found no behavioral issues and noted the new provider modules must be staged. | Added provider identity validation for snapshot `oracle_card_id` and `name`, returning `:capability_provider_identity_mismatch` for the original snapshot; new provider modules will be staged explicitly. | Turing targeted rereview returned no material findings; Epicurus had no behavioral findings. |
 | 2026-06-03 | M3.S0.T1 | Turing and Epicurus implementation review | typed target contracts, action payload boundaries, target validation, UI/read-model compatibility | Material during discovery: target structs must not be stored directly in event/stack/action payloads; forged legal IDs with wrong target types needed regression coverage. | Added `Target.to_map/1` serialization for stack/event/legal-action payloads, compared legal target choices by target type and ID, and added forged target type plus string-key target-map regression tests. | Both reviewers returned no behavioral findings; Epicurus noted new target modules must be staged explicitly. |
+| 2026-06-03 | M3.S0.T2 | Turing and Epicurus implementation review | typed action input metadata, existing caller-input behavior, playtester read-model boundary, hidden-info risk | Material: Turing found combat `inputs` marked no-attack/no-block choices required even though omitted args remain legal, and `SessionState.action_view/2` did not expose typed inputs to browser/AI read models. Epicurus found no behavioral findings and noted the new module must be staged. | Set combat input metadata `required?: false`, added `ActionInput.to_map/1`, exposed serialized `inputs` from session action views, and added a session regression for bottom-hand metadata. | Turing targeted rereview returned no material findings; Epicurus had no behavioral findings beyond the staging note. |
 
 ## Work Ledger
 
@@ -1247,22 +1267,26 @@ Status: pending.
 | 2026-06-03 | M2.S2 handoff validation | Ran required precommit after adding the provider registry and plan closeout. | `rtk mix precommit` passed: Credo clean, 583 tests, 0 failures. | Commit M2.S2 checkpoint, then decompose M3.S0 choices/costs/targets before code edits. |
 | 2026-06-03 | M3.S0.T1 | Completed typed target contracts. | Focused validation passed: `rtk mix test src/test/grimoire/mtg/rules_test.exs --seed 0` reported 43 tests, 0 failures; related rules/scenario/LiveView validation passed 75 tests, 0 failures; implementation review closed with no behavioral findings. | Run `mix precommit`, commit M3.S0.T1 checkpoint, then start M3.S0.T2 pending choice request contract. |
 | 2026-06-03 | M3.S0.T1 handoff validation | Ran required precommit after adding typed target contracts and plan closeout. | `rtk mix precommit` passed: Credo clean, 584 tests, 0 failures. | Commit M3.S0.T1 checkpoint, then start M3.S0.T2 pending choice request contract. |
+| 2026-06-03 | M3.S0.T2 | Completed pending choice request contract. | Focused validation passed: `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs --seed 0` reported 46 tests, 0 failures; related rules/scenario/playtester validation passed 72 tests, 0 failures; implementation rereview closed with no material findings. | Run `mix precommit`, commit M3.S0.T2 checkpoint, then start M3.S0.T3 cost request contract. |
+| 2026-06-03 | M3.S0.T2 handoff validation | Ran required precommit after adding typed action input metadata and plan closeout. | `rtk mix precommit` passed: Credo clean, 585 tests, 0 failures. | Commit M3.S0.T2 checkpoint, then start M3.S0.T3 cost request contract. |
 
 ## Execution Handoff
 
-- First executable task: M3.S0.T2 pending choice request contract.
+- First executable task: M3.S0.T3 cost request contract.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
   - M2.S1.T1 completed the executable capability schema and downgrade gate;
   - M2.S2 completed the provider registry and exact-name provider boundary;
   - M3.S0.T1 completed typed targets and target requirement contracts;
+  - M3.S0.T2 completed typed action input metadata for current
+    caller-supplied choices;
   - selected-deck baseline identifies the high-yield mechanic groups that still
-    need pending choice and cost primitives before broad mechanics are added.
+    need cost primitives before broad mechanics are added.
 - Confidence and blockers:
-  - medium confidence in M3.S0.T2 because pending decisions affect action
-    legality, AI choices, future search/modal/proliferate flows, and existing
-    setup/combat caller-supplied inputs;
+  - medium confidence in M3.S0.T3 because cost requests affect casting,
+    commander tax, X costs, additional/alternate costs, reductions, and future
+    mana restrictions;
   - new primitives must not leak hidden information or allow forged/stale
     actions.
 - Preconditions to recheck:

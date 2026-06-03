@@ -4,6 +4,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   """
 
   alias Grimoire.Mtg.Rules.{
+    ActionInput,
     CapabilityBundle,
     CardCapability,
     Cost,
@@ -2307,7 +2308,8 @@ defmodule Grimoire.Mtg.Rules.Game do
           player_id: player_id,
           type: :activate_mana_ability,
           args: %{object_id: object.id, ability_index: index},
-          input_keys: mana_ability_input_keys(ability)
+          input_keys: mana_ability_input_keys(ability),
+          inputs: mana_ability_inputs(game, player_id, ability)
         }
       end)
     end)
@@ -2350,6 +2352,26 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> produced_mana_entries()
     |> Enum.any?(&(Map.get(&1, :color) == :commander_identity_choice))
     |> if(do: [:color], else: [])
+  end
+
+  defp mana_ability_inputs(%__MODULE__{} = game, player_id, ability) do
+    if :color in mana_ability_input_keys(ability) do
+      [
+        ActionInput.new!(:color, :mana_color,
+          options: commander_color_options(game, player_id),
+          visibility: :controller
+        )
+      ]
+    else
+      []
+    end
+  end
+
+  defp commander_color_options(%__MODULE__{} = game, player_id) do
+    commander_colors = commander_color_identity(game, player_id)
+
+    [:white, :blue, :black, :red, :green]
+    |> Enum.filter(&MapSet.member?(commander_colors, &1))
   end
 
   defp produced_mana_for_ability(%__MODULE__{} = game, player_id, ability, args) do

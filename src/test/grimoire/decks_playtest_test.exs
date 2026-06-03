@@ -524,6 +524,48 @@ defmodule Grimoire.DecksPlaytestTest do
       assert log_view.public == %{result: :applied}
     end
 
+    test "player read model serializes legal action input metadata" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      assert {:ok, state} =
+               SessionState.apply_human_action(
+                 state,
+                 "p1",
+                 "mulligan",
+                 state.game.state_hash
+               )
+
+      assert {:ok, state, %{stop_reason: :human_choice, steps: 3}} =
+               SessionState.advance_ai_until_human_choice(state)
+
+      assert {:ok, state} =
+               SessionState.apply_human_action(
+                 state,
+                 "p1",
+                 "mulligan",
+                 state.game.state_hash
+               )
+
+      assert [
+               %{
+                 id: "bottom_hand",
+                 input_keys: [:object_ids],
+                 inputs: [
+                   %{
+                     key: :object_ids,
+                     kind: :object_ids,
+                     required?: true,
+                     min: 1,
+                     max: 1,
+                     options: [],
+                     visibility: :controller
+                   }
+                 ]
+               }
+             ] = SessionState.player_view(state, "p1").legal_actions
+    end
+
     test "apply_human_action/6 rejects non-human seats and forged or stale action input" do
       %{scope: scope, request: request} = ready_playtest_table_fixture()
       assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())

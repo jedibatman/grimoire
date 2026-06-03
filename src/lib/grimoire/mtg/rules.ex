@@ -7,7 +7,16 @@ defmodule Grimoire.Mtg.Rules do
   services.
   """
 
-  alias Grimoire.Mtg.Rules.{Action, Event, Format, Game, Replay, SnapshotBundle, Target}
+  alias Grimoire.Mtg.Rules.{
+    Action,
+    ActionInput,
+    Event,
+    Format,
+    Game,
+    Replay,
+    SnapshotBundle,
+    Target
+  }
 
   @doc """
   Creates a deterministic game from immutable snapshots, seats, and a seed.
@@ -366,7 +375,13 @@ defmodule Grimoire.Mtg.Rules do
         id: "declare_attackers",
         player_id: player_id,
         type: :declare_attackers,
-        input_keys: [:attackers]
+        input_keys: [:attackers],
+        inputs: [
+          ActionInput.new!(:attackers, :attackers,
+            required?: false,
+            visibility: :public
+          )
+        ]
       }
     ]
   end
@@ -377,7 +392,13 @@ defmodule Grimoire.Mtg.Rules do
         id: "declare_blockers",
         player_id: player_id,
         type: :declare_blockers,
-        input_keys: [:blockers]
+        input_keys: [:blockers],
+        inputs: [
+          ActionInput.new!(:blockers, :blockers,
+            required?: false,
+            visibility: :public
+          )
+        ]
       }
     ]
   end
@@ -436,7 +457,14 @@ defmodule Grimoire.Mtg.Rules do
             player_id: player_id,
             type: :bottom_hand,
             args: %{required_count: bottom_count},
-            input_keys: [:object_ids]
+            input_keys: [:object_ids],
+            inputs: [
+              ActionInput.new!(:object_ids, :object_ids,
+                min: bottom_count,
+                max: bottom_count,
+                visibility: :controller
+              )
+            ]
           }
         ]
 

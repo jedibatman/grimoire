@@ -5,6 +5,7 @@ defmodule Grimoire.Mtg.RulesTest do
 
   alias Grimoire.Mtg.Rules.{
     Action,
+    ActionInput,
     CapabilityBundle,
     CatalogCardSnapshot,
     Cost,
@@ -845,7 +846,19 @@ defmodule Grimoire.Mtg.RulesTest do
     action =
       Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :activate_mana_ability))
 
-    assert %Action{id: "activate_mana:p1:battlefield:0:0", input_keys: [:color]} = action
+    assert %Action{
+             id: "activate_mana:p1:battlefield:0:0",
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 required?: true,
+                 options: [:blue, :red],
+                 visibility: :controller
+               }
+             ]
+           } = action
 
     assert {:error, :mana_color_choice_required} =
              Rules.apply_legal_action(
@@ -1548,8 +1561,20 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert game.combat.phase == :declare_attackers
 
-    assert [%Action{id: "declare_attackers", input_keys: [:attackers]}] =
-             Rules.legal_actions(game, "p1", "p1")
+    assert [
+             %Action{
+               id: "declare_attackers",
+               input_keys: [:attackers],
+               inputs: [
+                 %ActionInput{
+                   key: :attackers,
+                   kind: :attackers,
+                   required?: false,
+                   visibility: :public
+                 }
+               ]
+             }
+           ] = Rules.legal_actions(game, "p1", "p1")
 
     assert {:ok, game} =
              Rules.apply_legal_action(game, "p1", "p1", "declare_attackers", game.state_hash, %{
@@ -1561,8 +1586,20 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert Rules.legal_actions(game, "p1", "p1") == []
 
-    assert [%Action{id: "declare_blockers", input_keys: [:blockers]}] =
-             Rules.legal_actions(game, "p2", "p2")
+    assert [
+             %Action{
+               id: "declare_blockers",
+               input_keys: [:blockers],
+               inputs: [
+                 %ActionInput{
+                   key: :blockers,
+                   kind: :blockers,
+                   required?: false,
+                   visibility: :public
+                 }
+               ]
+             }
+           ] = Rules.legal_actions(game, "p2", "p2")
 
     assert {:ok, game} =
              Rules.apply_legal_action(game, "p2", "p2", "declare_blockers", game.state_hash)
@@ -1804,7 +1841,22 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert get_in(game.setup, [:mulligans_taken, "p1"]) == 2
     assert get_in(game.setup, [:bottom_counts, "p1"]) == 1
-    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["bottom_hand"]
+
+    assert [
+             %Action{
+               id: "bottom_hand",
+               input_keys: [:object_ids],
+               inputs: [
+                 %ActionInput{
+                   key: :object_ids,
+                   kind: :object_ids,
+                   min: 1,
+                   max: 1,
+                   visibility: :controller
+                 }
+               ]
+             }
+           ] = Rules.legal_actions(game, "p1", "p1")
 
     [bottom_object | _rest] = game.players["p1"].zones.hand
 
