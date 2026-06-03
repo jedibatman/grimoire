@@ -33,8 +33,11 @@ defmodule Grimoire.Mtg.Rules do
   @doc """
   Returns stable legal actions for a player/viewer pair.
   """
-  def legal_actions(%Game{} = game, player_id, _viewer) do
+  def legal_actions(%Game{} = game, player_id, viewer) do
     cond do
+      authorize_action_viewer(player_id, viewer) != :ok ->
+        []
+
       game.status != :waiting ->
         []
 
@@ -322,9 +325,15 @@ defmodule Grimoire.Mtg.Rules do
         id: "#{id_prefix}:#{object.id}#{target_suffix}",
         player_id: player_id,
         type: :cast_spell,
-        args: args
+        args: args,
+        costs: cast_cost_requests(game, player_id, object, source_zone)
       }
     end)
+  end
+
+  defp cast_cost_requests(%Game{} = game, player_id, object, source_zone) do
+    {:ok, cost_request} = Game.casting_cost_request(game, player_id, object, source_zone)
+    [cost_request]
   end
 
   defp combat_declaration_actions(%Game{} = game, player_id) do

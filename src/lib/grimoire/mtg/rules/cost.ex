@@ -17,6 +17,16 @@ defmodule Grimoire.Mtg.Rules.Cost do
             colorless: 0,
             generic: 0
 
+  @type t :: %__MODULE__{
+          white: non_neg_integer(),
+          blue: non_neg_integer(),
+          black: non_neg_integer(),
+          red: non_neg_integer(),
+          green: non_neg_integer(),
+          colorless: non_neg_integer(),
+          generic: non_neg_integer()
+        }
+
   @doc """
   Attempts to pay a cost from a mana pool.
   """
@@ -25,6 +35,35 @@ defmodule Grimoire.Mtg.Rules.Cost do
       {:ok, pool} -> pay_generic(cost.generic, pool)
       {:error, reason} -> {:error, reason}
     end
+  end
+
+  @doc """
+  Adds generic mana to a cost.
+  """
+  def add_generic(nil, amount) when is_integer(amount) and amount > 0,
+    do: %__MODULE__{generic: amount}
+
+  def add_generic(%__MODULE__{} = cost, amount) when is_integer(amount) and amount > 0 do
+    Map.update!(cost, :generic, &(&1 + amount))
+  end
+
+  def add_generic(cost, amount) when amount in [0, nil], do: cost
+
+  @doc """
+  Serializes a cost for legal-action and playtester read models.
+  """
+  def to_map(nil), do: nil
+
+  def to_map(%__MODULE__{} = cost) do
+    %{
+      white: cost.white,
+      blue: cost.blue,
+      black: cost.black,
+      red: cost.red,
+      green: cost.green,
+      colorless: cost.colorless,
+      generic: cost.generic
+    }
   end
 
   defp pay_specific(%__MODULE__{} = cost, %ManaPool{} = pool) do

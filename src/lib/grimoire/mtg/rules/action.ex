@@ -8,5 +8,5 @@ defmodule Grimoire.Mtg.Rules.Action do
   """
 
   @enforce_keys [:id, :player_id, :type]
-  defstruct [:id, :player_id, :type, args: %{}, input_keys: [], inputs: []]
+  defstruct [:id, :player_id, :type, args: %{}, input_keys: [], inputs: [], costs: []]
 end

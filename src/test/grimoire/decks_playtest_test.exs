@@ -13,7 +13,16 @@ defmodule Grimoire.DecksPlaytestTest do
   alias Grimoire.Decks.PlaytestReadiness
   alias Grimoire.Decks.PlaytestSession
   alias Grimoire.Mtg.Rules
-  alias Grimoire.Mtg.Rules.{CapabilityBundle, Game, RulesetManifest, SnapshotBundle}
+
+  alias Grimoire.Mtg.Rules.{
+    CapabilityBundle,
+    Game,
+    ManaPool,
+    Object,
+    RulesetManifest,
+    SnapshotBundle
+  }
+
   alias Mix.Tasks.Grimoire.Playtest.Coverage, as: PlaytestCoverageTask
 
   describe "build_playtest_session/3" do
@@ -566,6 +575,58 @@ defmodule Grimoire.DecksPlaytestTest do
              ] = SessionState.player_view(state, "p1").legal_actions
     end
 
+    test "player read model serializes legal action cost metadata" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      spell = %Object{
+        id: "p1:hand:0",
+        card_id: "test-spell",
+        owner_id: "p1",
+        controller_id: "p1",
+        name: "Test Spell",
+        zone: :hand,
+        metadata: %{castable?: true, mana_cost: "{U}"}
+      }
+
+      game =
+        state.game
+        |> put_in([Access.key!(:setup), :phase], :complete)
+        |> put_in([Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:hand)], [
+          spell
+        ])
+        |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{blue: 1})
+        |> Map.merge(%{
+          active_player_id: "p1",
+          priority_player_id: "p1",
+          priority_passes: [],
+          status: :waiting,
+          turn: %{number: 1, phase: :main, step: :precombat_main}
+        })
+        |> refresh_game_state_hash()
+
+      state = %{state | game: game, status: :waiting}
+
+      assert [
+               %{
+                 id: "cast:p1:hand:0",
+                 costs: [
+                   %{
+                     type: :casting_cost,
+                     source_zone: :hand,
+                     base: %{blue: 1, generic: 0},
+                     additions: [],
+                     reductions: [],
+                     total: %{blue: 1, generic: 0},
+                     payment: :mana_pool,
+                     payable?: true
+                   }
+                 ]
+               },
+               %{id: "pass_priority"}
+             ] = SessionState.player_view(state, "p1").legal_actions
+    end
+
     test "apply_human_action/6 rejects non-human seats and forged or stale action input" do
       %{scope: scope, request: request} = ready_playtest_table_fixture()
       assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
@@ -1073,6 +1134,8 @@ defmodule Grimoire.DecksPlaytestTest do
       0 -> Enum.reverse(messages)
     end
   end
+
+  defp refresh_game_state_hash(%Game{} = game), do: %{game | state_hash: Game.state_hash(game)}
 
   defp refute_ecto_schema(%{__meta__: %Ecto.Schema.Metadata{}} = schema) do
     flunk("expected no Ecto schemas in playtest session, found #{inspect(schema.__struct__)}")

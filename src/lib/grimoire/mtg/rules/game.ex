@@ -8,6 +8,7 @@ defmodule Grimoire.Mtg.Rules.Game do
     CapabilityBundle,
     CardCapability,
     Cost,
+    CostRequest,
     Event,
     ManaPool,
     Object,
@@ -771,6 +772,28 @@ defmodule Grimoire.Mtg.Rules.Game do
       {:ok, nil} -> true
       {:ok, %Cost{} = cost} -> match?({:ok, _pool}, Cost.pay(cost, mana_pool(game, player_id)))
       {:error, _reason} -> false
+    end
+  end
+
+  @doc """
+  Returns the current cost request for casting an object from a source zone.
+  """
+  def casting_cost_request(
+        %__MODULE__{} = game,
+        player_id,
+        %Object{} = object,
+        source_zone \\ :hand
+      ) do
+    with {:ok, source_zone} <- normalize_cast_source_zone(source_zone),
+         {:ok, base_cost} <- casting_cost(object) do
+      commander_tax = commander_tax_amount(game, source_zone, object)
+      total_cost = apply_commander_tax_to_cost(base_cost, commander_tax)
+
+      {:ok,
+       CostRequest.casting!(source_zone, base_cost, total_cost,
+         commander_tax: commander_tax,
+         payable?: payable_cost?(total_cost, mana_pool(game, player_id))
+       )}
     end
   end
 
@@ -2523,12 +2546,12 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
-  defp apply_commander_tax_to_cost(cost, 0), do: cost
-  defp apply_commander_tax_to_cost(nil, tax) when tax > 0, do: %Cost{generic: tax}
+  defp apply_commander_tax_to_cost(cost, tax), do: Cost.add_generic(cost, tax)
 
-  defp apply_commander_tax_to_cost(%Cost{} = cost, tax) when tax > 0 do
-    Map.update!(cost, :generic, &(&1 + tax))
-  end
+  defp payable_cost?(nil, %ManaPool{}), do: true
+
+  defp payable_cost?(%Cost{} = cost, %ManaPool{} = pool),
+    do: match?({:ok, _pool}, Cost.pay(cost, pool))
 
   defp commander_tax_amount(%__MODULE__{} = game, :command, %Object{
          commander_designation_id: commander_designation_id

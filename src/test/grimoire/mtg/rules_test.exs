@@ -9,6 +9,7 @@ defmodule Grimoire.Mtg.RulesTest do
     CapabilityBundle,
     CatalogCardSnapshot,
     Cost,
+    CostRequest,
     Format,
     Game,
     ManaPool,
@@ -276,6 +277,7 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert first_cast.args.source_zone == :hand
     assert second_cast.args.source_zone == :hand
+    assert Rules.legal_actions(game, "p1", "p2") == []
 
     assert {:error, :engine_bound_action_arg} =
              Rules.apply_legal_action(game, "p1", "p1", first_cast.id, game.state_hash, %{
@@ -285,6 +287,12 @@ defmodule Grimoire.Mtg.RulesTest do
     assert {:error, :unexpected_action_args} =
              Rules.apply_legal_action(game, "p1", "p1", first_cast.id, game.state_hash, %{
                target_id: "p2"
+             })
+
+    assert {:error, :unexpected_action_args} =
+             Rules.apply_legal_action(game, "p1", "p1", first_cast.id, game.state_hash, %{
+               costs: [],
+               payment: :manual
              })
 
     assert {:ok, _game} =
@@ -650,6 +658,22 @@ defmodule Grimoire.Mtg.RulesTest do
              "pass_priority"
            ]
 
+    assert %Action{
+             id: "cast:p1:hand:1",
+             args: %{object_id: "p1:hand:1", source_zone: :hand},
+             costs: [
+               %CostRequest{
+                 source_zone: :hand,
+                 base: %Cost{blue: 1},
+                 additions: [],
+                 reductions: [],
+                 total: %Cost{blue: 1},
+                 payment: :mana_pool,
+                 payable?: true
+               }
+             ]
+           } = Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.id == "cast:p1:hand:1"))
+
     assert {:ok, game} =
              Rules.apply_legal_action(game, "p1", "p1", "cast:p1:hand:1", game.state_hash)
 
@@ -952,6 +976,26 @@ defmodule Grimoire.Mtg.RulesTest do
              "pass_priority"
            ]
 
+    assert %Action{
+             id: "cast_commander:p1:command:0",
+             args: %{object_id: "p1:command:0", source_zone: :command},
+             costs: [
+               %CostRequest{
+                 source_zone: :command,
+                 base: %Cost{generic: 2},
+                 additions: [],
+                 reductions: [],
+                 total: %Cost{generic: 2},
+                 payment: :mana_pool,
+                 payable?: true
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "cast_commander:p1:command:0")
+             )
+
     assert {:ok, game} =
              Rules.apply_legal_action(
                game,
@@ -996,6 +1040,17 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["pass_priority"]
 
+    [commander] = game.players["p1"].zones.command
+
+    assert {:ok,
+            %CostRequest{
+              source_zone: :command,
+              base: %Cost{generic: 2},
+              additions: [%{type: :commander_tax, generic: 2}],
+              total: %Cost{generic: 4},
+              payable?: false
+            }} = Game.casting_cost_request(game, "p1", commander, :command)
+
     game =
       game
       |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 4})
@@ -1005,6 +1060,26 @@ defmodule Grimoire.Mtg.RulesTest do
              "cast_commander:p1:command:0",
              "pass_priority"
            ]
+
+    assert %Action{
+             id: "cast_commander:p1:command:0",
+             args: %{object_id: "p1:command:0", source_zone: :command},
+             costs: [
+               %CostRequest{
+                 source_zone: :command,
+                 base: %Cost{generic: 2},
+                 additions: [%{type: :commander_tax, generic: 2}],
+                 reductions: [],
+                 total: %Cost{generic: 4},
+                 payment: :mana_pool,
+                 payable?: true
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "cast_commander:p1:command:0")
+             )
 
     assert {:ok, game} =
              Rules.apply_legal_action(
