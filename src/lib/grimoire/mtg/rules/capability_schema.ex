@@ -35,6 +35,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   ]
   @draw_cards_keys [:amount, :recipient, :type]
   @damage_keys [:amount, :target, :type]
+  @dynamic_damage_keys [:amount, :scope, :type]
   @attachment_keys [:target, :type]
   @targeted_effect_keys [:target, :type]
 
@@ -252,6 +253,22 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
       Map.get(effect, :target) != :any_target ->
         {:error, :invalid_damage_target}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_effect(%{type: :dynamic_damage} = effect) do
+    cond do
+      not exact_keys?(effect, @dynamic_damage_keys) ->
+        {:error, :unsupported_dynamic_damage_shape}
+
+      Map.get(effect, :amount) != :creatures_on_battlefield ->
+        {:error, :invalid_dynamic_damage_amount}
+
+      Map.get(effect, :scope) != :all_creatures ->
+        {:error, :invalid_dynamic_damage_scope}
 
       true ->
         :ok

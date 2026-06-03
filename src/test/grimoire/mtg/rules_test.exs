@@ -2369,6 +2369,65 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{tapped?: true}] = game.players["p1"].zones.battlefield
   end
 
+  test "capability-derived Chain Reaction counts creatures at resolution and sweeps them" do
+    assert {:ok, game} =
+             Rules.new_game(
+               chain_reaction_snapshot_bundle(),
+               :commander,
+               chain_reaction_seats(),
+               "seed-chain-reaction"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{card_id: "small-creature", metadata: %{creature?: true, power: 2, toughness: 2}},
+        %{card_id: "large-creature", metadata: %{creature?: true, power: 5, toughness: 5}},
+        %{card_id: "noncreature-artifact", metadata: %{card_types: ["Artifact"]}}
+      ])
+      |> put_test_battlefield("p2", [
+        %{card_id: "opposing-creature", metadata: %{creature?: true, power: 3, toughness: 3}}
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{red: 2, colorless: 2})
+      |> refresh_state_hash()
+
+    assert %Action{id: cast_id} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    refute String.contains?(cast_id, ":target:")
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game =
+      put_test_battlefield(game, "p3", [
+        %{card_id: "late-creature", metadata: %{creature?: true, power: 1, toughness: 1}}
+      ])
+
+    game = pass_priority_round!(game)
+
+    assert [%{card_id: "large-creature", damage: 4}, %{card_id: "noncreature-artifact"}] =
+             game.players["p1"].zones.battlefield
+
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) |> Enum.sort() ==
+             ["chain-reaction", "small-creature"]
+
+    assert Enum.map(game.players["p2"].zones.graveyard, & &1.card_id) == ["opposing-creature"]
+    assert Enum.map(game.players["p3"].zones.graveyard, & &1.card_id) == ["late-creature"]
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and
+                 &1.metadata.effect == :dynamic_damage and
+                 &1.metadata.amount == 4 and
+                 &1.metadata.target_count == 4)
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
   test "noncreature tap mana sources ignore summoning sickness metadata" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-rock-not-sick")
@@ -3935,6 +3994,40 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp chain_reaction_snapshot_bundle do
+    chain_reaction = %CatalogCardSnapshot{
+      oracle_card_id: "chain-reaction",
+      name: "Chain Reaction",
+      layout: "normal",
+      type_line: "Sorcery",
+      card_types: ["Sorcery"],
+      mana_costs: ["{2}{R}{R}"],
+      oracle_text:
+        "Chain Reaction deals X damage to each creature, where X is the number of creatures on the battlefield.",
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Chain Reaction",
+          oracle_text:
+            "Chain Reaction deals X damage to each creature, where X is the number of creatures on the battlefield."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([chain_reaction],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp target_snapshot_bundle do
     snapshots = [
       target_snapshot("bolt", "Lightning Bolt", ["Instant"]),
@@ -4150,6 +4243,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["thought-vessel"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp chain_reaction_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("chain-reaction", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

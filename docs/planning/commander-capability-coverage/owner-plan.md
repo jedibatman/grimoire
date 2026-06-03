@@ -1670,7 +1670,7 @@ card-to-capability manifest, behavior/scenario tests for newly supported cards,
 negative tests for partial text coverage, no `:capability_effect_deferred`
 events for modeled behaviors, readiness test, browser spot check.
 Peer review gate: slice-level.
-Status: in_progress.
+Status: complete.
 
 ##### Task M4.S1.T1: Exact Thought Vessel Static Mana Rock
 
@@ -1719,6 +1719,56 @@ Review notes:
   selected wave after `Elvish Mystic`; peer candidates require opponent-land
   mana inference, self-damage modes, tapping another creature, or nonbasic-land
   boundary work.
+
+##### Task M4.S1.T2: Exact Chain Reaction Dynamic Sweeper
+
+Status: in_progress.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/capabilities/chain_reaction.ex`
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M3.S2.T3 state-based creature cleanup, existing stack spell
+resolution, and current targeted damage primitives.
+Steps:
+- Add a closed non-targeted dynamic damage effect for "damage each creature
+  equal to the number of creatures on the battlefield."
+- Resolve that effect by counting battlefield creatures at resolution, damaging
+  every current battlefield creature by that count, and then relying on existing
+  post-resolution creature SBA cleanup.
+- Support only exact whole-card `Chain Reaction` with normal single-face sorcery
+  shape, mana cost `{2}{R}{R}`, no supertypes/subtypes/keywords, exact Oracle
+  text, and no targets.
+- Keep same-name extra-text or mismatched `Chain Reaction` snapshots
+  unsupported; do not generalize X damage, all-creature damage, or board wipes
+  beyond this exact card.
+Validation required:
+- focused schema/provider/rules tests;
+- selected-table coverage command showing Counter Intelligence 84 to 83 and
+  total unsupported 326 to 325, with other deck counts unchanged.
+Implementation review gate: task-level.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`
+  passed: 110 tests, 0 failures.
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`
+  passed: 33 tests, 0 failures.
+- Selected-table coverage command exited 0 and moved from 326 to 325
+  unsupported cards with 25 requirement groups; Counter Intelligence moved
+  from 84 to 83 unsupported cards, and the other selected deck counts were
+  unchanged. `Chain Reaction` dropped out of unsupported cards while
+  `Etherium Sculptor`, `Phyrexian Metamorph`, and `Unwinding Clock` remained
+  blocked.
+- Implementation review returned no material findings. The known commander
+  replacement limitation remains outside this task and is still covered by the
+  broader replacement/prevention blockers.
+Review notes:
+- Euclid discovery review recommended `Chain Reaction` as the smallest safe
+  next wave. `Etherium Sculptor` needs static cost reduction and legal-action
+  preview parity; `Phyrexian Metamorph` needs copy effects and Phyrexian mana;
+  `Unwinding Clock` needs cross-controller untap-step static effects.
 
 #### Slice M4.S2: Silverquill Influence Wave
 
@@ -1848,13 +1898,14 @@ Status: pending.
 | Self ETB draw triggers are behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0` | synthetic exact ETB draw provider fixtures, adapter-shaped duplicate face text, malformed runtime trigger metadata, stack/priority fixtures | selected-table coverage command | Actual: focused validation passed 102 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups. | Codex | complete | M3.S4.T1; selected mixed trigger cards remain unsupported; implementation review and targeted rereview complete |
 | Creature tap-mana summoning sickness is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | synthetic exact creature mana fixtures, newly entered creature mana source, capability-built `Elvish Mystic`, existing noncreature rocks | selected-table coverage command | Actual: focused capability/rules validation passed 105 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 328 to 327, Witherbloom moved 80 to 79, groups stayed 25 | Codex | complete | M3.S1.T4; targeted rereview complete |
 | Exact Thought Vessel support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs --seed 0`; selected-table coverage command | exact `Thought Vessel`, extra-text negative fixture, missing-layout negative fixture, capability-built runtime fixture | selected-table coverage command | Actual: focused schema/provider/rules validation passed 107 tests, 0 failures; deck readiness validation passed 27 tests, 0 failures; selected unsupported count moved 327 to 326, Counter Intelligence moved 85 to 84, other deck counts unchanged | Codex | complete | M4.S1.T1; implementation review and targeted rereview complete |
+| Exact Chain Reaction support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Chain Reaction`, extra-text and wrong-cost negative fixtures, capability-built runtime fixture with resolution-time creature count | selected-table coverage command | Actual: focused schema/provider/rules validation passed 110 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 326 to 325, Counter Intelligence moved 84 to 83, other deck counts unchanged | Codex | complete | M4.S1.T2; implementation review complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 636 tests, 0 failures | Codex | complete | Current M4.S1.T1 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 639 tests, 0 failures | Codex | complete | Current M4.S1.T2 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -1897,6 +1948,8 @@ Status: pending.
 | 2026-06-03 | M4.S0 / M3.S1.T4 | Poincare implementation review | creature tap-mana summoning-sickness primitive, exact `Elvish Mystic` provider, validation evidence | Material: raw `:haste` metadata could bypass summoning sickness despite haste being deferred; plan evidence for the wave was still incomplete. | Removed the haste exception, added raw-haste and capability-built `Elvish Mystic` regressions, and recorded focused validation plus selected-table coverage evidence. | Targeted rereview returned no material findings and independently reran focused validation: 105 tests, 0 failures; readiness validation: 33 tests, 0 failures. |
 | 2026-06-03 | M4.S1.T1 | Bacon discovery review | next selected coverage wave, candidate false-positive risk, validation blockers | No material blocker to `Thought Vessel`; peer candidates are less safe because they need opponent-land mana inference, self-damage modes, tapping another creature, or nonbasic-land boundary work. | Implemented exact whole-card `Thought Vessel` support with a closed inert no-maximum-hand-size effect, runtime metadata, focused provider/rules tests, and selected coverage proof. | Covered by implementation review and targeted rereview. |
 | 2026-06-03 | M4.S1.T1 | Singer implementation review | exact provider boundary, schema/runtime no-op effect, validation evidence, false-positive risk | Material: `Thought Vessel` initially allowed `layout: nil`, weakening the exact normal single-face guard. | Changed static mana-source support to require `layout: "normal"` and added a missing-layout negative fixture that remains unsupported. | Targeted rereview returned no material findings and independently reran focused validation: 107 tests, 0 failures; `git diff --check` clean. |
+| 2026-06-03 | M4.S1.T2 | Euclid discovery review | next selected coverage wave, one-blocker card inventory, behavior boundary, expected count impact | No material blocker to exact `Chain Reaction`; peer candidates are less safe because they need static cost reduction, copy effects with Phyrexian mana, or cross-controller untap-step static effects. | Implemented exact whole-card `Chain Reaction` support with a closed dynamic all-creatures damage effect, resolution-time creature counting, and focused provider/rules tests. | Covered by implementation review. |
+| 2026-06-03 | M4.S1.T2 | Leibniz implementation review | exact provider boundary, dynamic damage schema/runtime, no-target behavior, SBA regression risk, validation evidence | No material findings. Residual: lethal commander damage still hits the existing commander replacement blocker, which is outside this task. | Accepted residual as a known broader replacement/prevention limitation; no code changes required. | Reviewer independently reran focused validation: 110 tests, 0 failures. |
 
 ## Work Ledger
 
@@ -1960,10 +2013,12 @@ Status: pending.
 | 2026-06-03 | M4.S1.T1 discovery and validation | Selected and implemented exact `Thought Vessel` support as the next Counter Intelligence wave. | Bacon discovery review approved the candidate; focused validation passed 107 tests, deck readiness passed 27 tests, and selected coverage moved total unsupported 327 to 326 / Counter Intelligence 85 to 84 with nearby cards still blocked. | Complete implementation review, run `mix precommit`, commit M4.S1.T1 checkpoint, then continue selecting the next Counter Intelligence wave. |
 | 2026-06-03 | M4.S1.T1 review closeout | Fixed implementation-review exactness finding and closed targeted rereview. | Static mana-source support now requires normal layout; missing-layout `Thought Vessel` remains unsupported; Singer targeted rereview returned no material findings and reran focused validation plus `git diff --check`. | Run `mix precommit`, commit M4.S1.T1 checkpoint, then continue selecting the next Counter Intelligence wave. |
 | 2026-06-03 | M4.S1.T1 handoff validation | Ran required precommit after exact `Thought Vessel` support, missing-layout hardening, and complexity cleanup in capability metadata decoration. Initial precommit exposed `put_object_characteristics/2` complexity after the new metadata flag, so the effect flags were extracted into `put_capability_effect_flags/2`. | Focused validation after the refactor passed 107 tests, 0 failures. `rtk mix precommit` passed: Credo clean, 636 tests, 0 failures. | Commit M4.S1.T1 checkpoint, then continue selecting the next Counter Intelligence wave. |
+| 2026-06-03 | M4.S1.T2 discovery, validation, and review | Selected and implemented exact `Chain Reaction` support as the next Counter Intelligence wave. | Euclid discovery review approved the candidate; focused validation passed 110 tests, readiness/classifier validation passed 33 tests, selected coverage moved total unsupported 326 to 325 / Counter Intelligence 84 to 83 with nearby one-blocker cards still blocked, and Leibniz implementation review returned no material findings. | Run `mix precommit`, commit M4.S1.T2 checkpoint, then continue selecting the next Counter Intelligence wave. |
+| 2026-06-03 | M4.S1.T2 handoff validation | Ran required precommit after exact `Chain Reaction` support and Credo cleanup. Initial precommit exposed registry alias ordering and `exact_chain_reaction?/1` complexity; the provider exactness guard was split into shape/text helpers without changing behavior. | Focused validation after the refactor passed 110 tests, 0 failures. `rtk mix precommit` passed: Credo clean, 639 tests, 0 failures. | Commit M4.S1.T2 checkpoint, then continue selecting the next Counter Intelligence wave. |
 
 ## Execution Handoff
 
-- Current executable task: commit the M4.S1.T1 checkpoint, then select
+- Current executable task: commit the M4.S1.T2 checkpoint, then select
   the next coverage-driven capability wave.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
@@ -1992,9 +2047,14 @@ Status: pending.
   - M4.S0 selected, proved, and reviewed the first inventory-driven wave.
   - M4.S1.T1 completed reviewed exact `Thought Vessel` support, including a
     closed inert no-maximum-hand-size effect and normal-layout exactness guard.
+  - M4.S1.T2 completed reviewed exact `Chain Reaction` support, including a
+    closed dynamic all-creatures damage effect and resolution-time creature
+    counting.
 - Confidence and blockers:
-  - high confidence in M4.S1.T1 because it reuses existing tap mana ability
-    behavior and records the hand-size static effect as inert metadata only;
+  - high confidence in M4.S1.T2 because it reuses existing stack resolution,
+    creature damage, and state-based cleanup primitives;
+  - lethal damage to commanders remains blocked by the existing commander
+    replacement limitation until replacement/prevention choices are modeled;
   - Equipment remains blocked until equip timing, non-mana activated ability
     costs, and attachment movement semantics are fully modeled.
 - Preconditions to recheck:

@@ -1485,6 +1485,28 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp apply_stack_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
+         %{type: :dynamic_damage, amount: :creatures_on_battlefield, scope: :all_creatures}
+       ) do
+    creature_ids = battlefield_creature_ids(game)
+    amount = length(creature_ids)
+
+    game =
+      Enum.reduce(creature_ids, game, fn object_id, game ->
+        damage_battlefield_object(game, object_id, amount)
+      end)
+
+    emit(game, :capability_effect_applied, nil, stack_item.source_object_id, nil, %{
+      effect: :dynamic_damage,
+      amount: amount,
+      scope: :all_creatures,
+      target_count: length(creature_ids),
+      stack_item_id: stack_item.id
+    })
+  end
+
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
          %{type: :destroy, target: :creature}
        ) do
     case selected_target(stack_item) do
@@ -1617,6 +1639,16 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp battlefield_creature_ids(%__MODULE__{} = game) do
+    game.players
+    |> Map.values()
+    |> Enum.flat_map(fn %Player{zones: zones} ->
+      zones.battlefield
+      |> Enum.filter(&creature?(&1.metadata))
+      |> Enum.map(& &1.id)
+    end)
+  end
+
   defp deferred_target_missing(%__MODULE__{} = game, %StackItem{} = stack_item, effect) do
     deferred_effect(game, stack_item, effect, :target_missing, %{})
   end
@@ -1662,7 +1694,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp stack_item_requires_state_based_actions?(%StackItem{payload: %{effects: effects}}) do
-    Enum.any?(effects, &(effect_type(&1) in [:attachment, :damage, :destroy]))
+    Enum.any?(effects, &(effect_type(&1) in [:attachment, :damage, :destroy, :dynamic_damage]))
   end
 
   defp stack_item_requires_state_based_actions?(_stack_item), do: false
@@ -1670,7 +1702,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp state_based_action_effect(%StackItem{payload: %{effects: effects}}) do
     Enum.find_value(effects, :state_based_actions, fn effect ->
       case effect_type(effect) do
-        type when type in [:attachment, :damage, :destroy] -> type
+        type when type in [:attachment, :damage, :destroy, :dynamic_damage] -> type
         _type -> nil
       end
     end)

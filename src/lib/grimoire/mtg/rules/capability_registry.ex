@@ -8,6 +8,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
   """
 
   alias Grimoire.Mtg.Rules.{
+    Capabilities.ChainReaction,
     Capabilities.CombatKeywords,
     Capabilities.EnterDrawTriggers,
     Capabilities.OrdinaryPermanents,
@@ -21,6 +22,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
   @default_providers [
     InitialCapabilities,
     SelectedManaSources,
+    ChainReaction,
     SimpleAuras,
     EnterDrawTriggers,
     OrdinaryPermanents,

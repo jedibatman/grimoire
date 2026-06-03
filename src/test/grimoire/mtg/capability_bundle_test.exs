@@ -162,6 +162,60 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              :unsupported
   end
 
+  test "build/2 includes exact Chain Reaction provider capabilities" do
+    snapshots = [
+      snapshot("chain-reaction", "Chain Reaction",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{2}{R}{R}"],
+        oracle_text:
+          "Chain Reaction deals X damage to each creature, where X is the number of creatures on the battlefield.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Chain Reaction",
+            oracle_text:
+              "Chain Reaction deals X damage to each creature, where X is the number of creatures on the battlefield."
+          }
+        ]
+      ),
+      snapshot("chain-reaction-extra", "Chain Reaction",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{2}{R}{R}"],
+        oracle_text:
+          "Chain Reaction deals X damage to each creature, where X is the number of creatures on the battlefield.\nDraw a card."
+      ),
+      snapshot("chain-reaction-wrong-cost", "Chain Reaction",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{3}{R}"],
+        oracle_text:
+          "Chain Reaction deals X damage to each creature, where X is the number of creatures on the battlefield."
+      )
+    ]
+
+    bundle = CapabilityBundle.build(snapshots, version: "chain-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new(["chain-reaction-extra", "chain-reaction-wrong-cost"])
+
+    assert [
+             %{
+               type: :dynamic_damage,
+               amount: :creatures_on_battlefield,
+               scope: :all_creatures
+             }
+           ] = bundle.cards_by_oracle_id["chain-reaction"].effects
+
+    assert bundle.cards_by_oracle_id["chain-reaction"].abilities == []
+    assert bundle.cards_by_oracle_id["chain-reaction-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["chain-reaction-wrong-cost"].support_status == :unsupported
+  end
+
   test "build/2 includes ordinary no-text permanent provider capabilities" do
     snapshots = [
       snapshot("textless-creature", "Textless Creature",
@@ -880,6 +934,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{type: :attachment, target: :creature},
         %{type: :draw_cards, amount: 2, recipient: :controller},
         %{type: :damage, amount: 3, target: :any_target},
+        %{type: :dynamic_damage, amount: :creatures_on_battlefield, scope: :all_creatures},
         %{type: :destroy, target: :creature},
         %{type: :counter_spell, target: :spell},
         %{type: :no_maximum_hand_size}
@@ -901,6 +956,29 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert {:error, errors} = CapabilitySchema.validate(invalid)
     assert %{field: :effects, index: 0, reason: :unsupported_no_maximum_hand_size_shape} in errors
+  end
+
+  test "validates dynamic damage effects as closed executable shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-dynamic-damage",
+      name: "Invalid Dynamic Damage Capability",
+      support_status: :supported,
+      effects: [
+        %{
+          type: :dynamic_damage,
+          amount: :creatures_on_battlefield,
+          scope: :all_creatures,
+          target: :creature
+        },
+        %{type: :dynamic_damage, amount: 3, scope: :all_creatures},
+        %{type: :dynamic_damage, amount: :creatures_on_battlefield, scope: :target_creature}
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :effects, index: 0, reason: :unsupported_dynamic_damage_shape} in errors
+    assert %{field: :effects, index: 1, reason: :invalid_dynamic_damage_amount} in errors
+    assert %{field: :effects, index: 2, reason: :invalid_dynamic_damage_scope} in errors
   end
 
   test "validates self ETB draw triggered abilities as closed executable shapes" do
