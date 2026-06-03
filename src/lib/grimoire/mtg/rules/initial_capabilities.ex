@@ -6,6 +6,8 @@ defmodule Grimoire.Mtg.Rules.InitialCapabilities do
   Oracle-text parser and does not infer behavior from text.
   """
 
+  @behaviour Grimoire.Mtg.Rules.CapabilityProvider
+
   alias Grimoire.Mtg.Rules.{CardCapability, CatalogCardSnapshot}
 
   @doc """

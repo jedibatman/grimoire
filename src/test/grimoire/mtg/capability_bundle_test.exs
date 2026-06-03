@@ -72,6 +72,88 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["bolt"].support_status == :unsupported
   end
 
+  test "build/2 uses injected capability providers only when opted in" do
+    snapshot = snapshot("registry-bolt", "Registry Bolt")
+
+    disabled_bundle =
+      CapabilityBundle.build([snapshot],
+        version: "manual-v1",
+        capability_providers: [__MODULE__.RegistryDamageProvider]
+      )
+
+    enabled_bundle =
+      CapabilityBundle.build([snapshot],
+        version: "registry-v1",
+        initial_capabilities?: true,
+        capability_providers: [__MODULE__.RegistryDamageProvider]
+      )
+
+    assert disabled_bundle.unsupported_card_ids == ["registry-bolt"]
+    assert disabled_bundle.cards_by_oracle_id["registry-bolt"].support_status == :unsupported
+
+    assert enabled_bundle.unsupported_card_ids == []
+    assert enabled_bundle.cards_by_oracle_id["registry-bolt"].support_status == :supported
+
+    assert [%{type: :damage, amount: 2, target: :any_target}] =
+             enabled_bundle.cards_by_oracle_id["registry-bolt"].effects
+  end
+
+  test "build/2 validates provider-authored supported capabilities" do
+    snapshot = snapshot("invalid-provider", "Invalid Provider")
+
+    bundle =
+      CapabilityBundle.build([snapshot],
+        version: "registry-v1",
+        initial_capabilities?: true,
+        capability_providers: [__MODULE__.InvalidShapeProvider]
+      )
+
+    capability = bundle.cards_by_oracle_id["invalid-provider"]
+
+    assert bundle.unsupported_card_ids == ["invalid-provider"]
+    assert capability.support_status == :unsupported
+    assert capability.effects == []
+    assert :invalid_capability_schema in capability.unsupported_reasons
+  end
+
+  test "build/2 keeps provider conflicts unsupported instead of picking a winner" do
+    snapshot = snapshot("conflict", "Conflicted Spell")
+
+    bundle =
+      CapabilityBundle.build([snapshot],
+        version: "registry-v1",
+        initial_capabilities?: true,
+        capability_providers: [__MODULE__.ConflictDamageProvider, __MODULE__.ConflictDrawProvider]
+      )
+
+    capability = bundle.cards_by_oracle_id["conflict"]
+
+    assert bundle.unsupported_card_ids == ["conflict"]
+    assert capability.support_status == :unsupported
+    assert capability.effects == []
+    assert capability.unsupported_reasons == [:capability_provider_conflict]
+  end
+
+  test "build/2 keeps provider identity mismatches unsupported for the original snapshot" do
+    snapshot = snapshot("identity", "Identity Mismatch")
+
+    bundle =
+      CapabilityBundle.build([snapshot],
+        version: "registry-v1",
+        initial_capabilities?: true,
+        capability_providers: [__MODULE__.IdentityMismatchProvider]
+      )
+
+    capability = bundle.cards_by_oracle_id["identity"]
+
+    assert bundle.unsupported_card_ids == ["identity"]
+    refute Map.has_key?(bundle.cards_by_oracle_id, "wrong-card")
+    assert capability.support_status == :unsupported
+    assert capability.oracle_card_id == "identity"
+    assert capability.effects == []
+    assert capability.unsupported_reasons == [:capability_provider_identity_mismatch]
+  end
+
   test "build/2 does not upgrade malformed exact-name snapshots" do
     snapshot =
       snapshot("bolt", "Lightning Bolt",
@@ -237,6 +319,103 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert capability.support_status == :unsupported
     assert capability.effects == [%{type: :future_effect}]
     assert capability.unsupported_reasons == [:capability_not_authored]
+  end
+
+  defmodule RegistryDamageProvider do
+    @behaviour Grimoire.Mtg.Rules.CapabilityProvider
+
+    alias Grimoire.Mtg.Rules.{CardCapability, CatalogCardSnapshot}
+
+    def for_snapshot(%CatalogCardSnapshot{name: "Registry Bolt"} = snapshot) do
+      supported(snapshot,
+        effects: [%{type: :damage, amount: 2, target: :any_target}]
+      )
+    end
+
+    def for_snapshot(%CatalogCardSnapshot{}), do: nil
+
+    defp supported(%CatalogCardSnapshot{} = snapshot, attrs) do
+      %CardCapability{
+        oracle_card_id: snapshot.oracle_card_id,
+        name: snapshot.name,
+        support_status: :supported,
+        type_line: snapshot.type_line,
+        supertypes: snapshot.supertypes,
+        card_types: snapshot.card_types,
+        mana_costs: snapshot.mana_costs,
+        color_identity: snapshot.color_identity,
+        abilities: Keyword.get(attrs, :abilities, []),
+        effects: Keyword.get(attrs, :effects, [])
+      }
+    end
+  end
+
+  defmodule InvalidShapeProvider do
+    @behaviour Grimoire.Mtg.Rules.CapabilityProvider
+
+    alias Grimoire.Mtg.Rules.{CardCapability, CatalogCardSnapshot}
+
+    def for_snapshot(%CatalogCardSnapshot{name: "Invalid Provider"} = snapshot) do
+      %CardCapability{
+        oracle_card_id: snapshot.oracle_card_id,
+        name: snapshot.name,
+        support_status: :supported,
+        effects: [%{type: :destroy, target: :creature, condition: :nonblack}]
+      }
+    end
+
+    def for_snapshot(%CatalogCardSnapshot{}), do: nil
+  end
+
+  defmodule ConflictDamageProvider do
+    @behaviour Grimoire.Mtg.Rules.CapabilityProvider
+
+    alias Grimoire.Mtg.Rules.{CardCapability, CatalogCardSnapshot}
+
+    def for_snapshot(%CatalogCardSnapshot{name: "Conflicted Spell"} = snapshot) do
+      %CardCapability{
+        oracle_card_id: snapshot.oracle_card_id,
+        name: snapshot.name,
+        support_status: :supported,
+        effects: [%{type: :damage, amount: 2, target: :any_target}]
+      }
+    end
+
+    def for_snapshot(%CatalogCardSnapshot{}), do: nil
+  end
+
+  defmodule ConflictDrawProvider do
+    @behaviour Grimoire.Mtg.Rules.CapabilityProvider
+
+    alias Grimoire.Mtg.Rules.{CardCapability, CatalogCardSnapshot}
+
+    def for_snapshot(%CatalogCardSnapshot{name: "Conflicted Spell"} = snapshot) do
+      %CardCapability{
+        oracle_card_id: snapshot.oracle_card_id,
+        name: snapshot.name,
+        support_status: :supported,
+        effects: [%{type: :draw_cards, amount: 1, recipient: :controller}]
+      }
+    end
+
+    def for_snapshot(%CatalogCardSnapshot{}), do: nil
+  end
+
+  defmodule IdentityMismatchProvider do
+    @behaviour Grimoire.Mtg.Rules.CapabilityProvider
+
+    alias Grimoire.Mtg.Rules.{CardCapability, CatalogCardSnapshot}
+
+    def for_snapshot(%CatalogCardSnapshot{name: "Identity Mismatch"} = snapshot) do
+      %CardCapability{
+        oracle_card_id: "wrong-card",
+        name: snapshot.name,
+        support_status: :supported,
+        effects: [%{type: :draw_cards, amount: 1, recipient: :controller}]
+      }
+    end
+
+    def for_snapshot(%CatalogCardSnapshot{}), do: nil
   end
 
   defp snapshot(id, name, attrs \\ []) do

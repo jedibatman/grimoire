@@ -4,10 +4,10 @@ defmodule Grimoire.Mtg.Rules.CapabilityBundle do
   """
 
   alias Grimoire.Mtg.Rules.{
+    CapabilityRegistry,
     CapabilitySchema,
     CardCapability,
-    CatalogCardSnapshot,
-    InitialCapabilities
+    CatalogCardSnapshot
   }
 
   @enforce_keys [:version]
@@ -26,10 +26,11 @@ defmodule Grimoire.Mtg.Rules.CapabilityBundle do
     built_at = Keyword.get_lazy(opts, :built_at, fn -> DateTime.utc_now() end)
 
     include_initial_capabilities? = Keyword.get(opts, :initial_capabilities?, false)
+    providers = Keyword.get(opts, :capability_providers, CapabilityRegistry.default_providers())
 
     capabilities =
       snapshots
-      |> Enum.map(&capability_from_snapshot(&1, include_initial_capabilities?))
+      |> Enum.map(&capability_from_snapshot(&1, include_initial_capabilities?, providers))
 
     from_capabilities(capabilities, version: version, built_at: built_at)
   end
@@ -95,7 +96,8 @@ defmodule Grimoire.Mtg.Rules.CapabilityBundle do
            support_status: :supported,
            produced_mana_colors: [_color | _rest]
          } = snapshot,
-         _include_initial_capabilities?
+         _include_initial_capabilities?,
+         _providers
        ) do
     %CardCapability{
       oracle_card_id: snapshot.oracle_card_id,
@@ -118,11 +120,12 @@ defmodule Grimoire.Mtg.Rules.CapabilityBundle do
     }
   end
 
-  defp capability_from_snapshot(%CatalogCardSnapshot{} = snapshot, true) do
-    InitialCapabilities.for_snapshot(snapshot) || unsupported_capability(snapshot)
+  defp capability_from_snapshot(%CatalogCardSnapshot{} = snapshot, true, providers) do
+    CapabilityRegistry.for_snapshot(snapshot, providers: providers) ||
+      unsupported_capability(snapshot)
   end
 
-  defp capability_from_snapshot(%CatalogCardSnapshot{} = snapshot, false) do
+  defp capability_from_snapshot(%CatalogCardSnapshot{} = snapshot, false, _providers) do
     unsupported_capability(snapshot)
   end
 
