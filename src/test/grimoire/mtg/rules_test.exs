@@ -2194,6 +2194,172 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{id: "p1:battlefield:0", tapped?: true}] = game.players["p1"].zones.battlefield
   end
 
+  test "creature tap mana abilities respect summoning sickness" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-creature-mana-sick")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{
+          card_id: "test-mana-creature",
+          name: "Test Mana Creature",
+          metadata: %{
+            castable?: true,
+            card_types: ["Creature"],
+            creature?: true,
+            keywords: [:haste],
+            mana_cost: "{0}",
+            power: "1",
+            toughness: "1",
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "G", amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "cast:p1:hand:0", game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert [%{id: "p1:hand:0", summoning_sick?: true, tapped?: false}] =
+             game.players["p1"].zones.battlefield
+
+    refute Enum.any?(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :activate_mana_ability))
+
+    assert {:error, :summoning_sick} =
+             Rules.apply_action(game, %Action{
+               id: "activate_mana:p1:hand:0:0",
+               player_id: "p1",
+               type: :activate_mana_ability,
+               args: %{object_id: "p1:hand:0", ability_index: 0}
+             })
+
+    game =
+      game
+      |> Map.put(:turn, %{number: 1, phase: :ending, step: :end_step})
+      |> Map.put(:active_player_id, "p4")
+      |> Map.put(:priority_player_id, "p4")
+      |> Map.put(:priority_passes, [])
+      |> pass_priority_round!()
+
+    assert game.active_player_id == "p1"
+    assert [%{summoning_sick?: false, tapped?: false}] = game.players["p1"].zones.battlefield
+
+    assert %Action{id: "activate_mana:p1:hand:0:0"} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.type == :activate_mana_ability)
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:hand:0:0",
+               game.state_hash
+             )
+
+    assert game.mana_pools["p1"].green == 1
+    assert [%{tapped?: true}] = game.players["p1"].zones.battlefield
+  end
+
+  test "capability-derived Elvish Mystic cannot tap on the turn it resolves" do
+    assert {:ok, game} =
+             Rules.new_game(
+               elvish_mystic_snapshot_bundle(),
+               :commander,
+               elvish_mystic_seats(),
+               "seed-elvish-mystic"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{green: 1})
+      |> refresh_state_hash()
+
+    cast_action = Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_action.id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert [
+             %{
+               card_id: "elvish-mystic",
+               summoning_sick?: true,
+               metadata: %{
+                 abilities: [%{type: :mana_ability, produces: [%{color: "G", amount: 1}]}],
+                 capability: %{name: "Elvish Mystic"},
+                 creature?: true
+               }
+             }
+           ] = game.players["p1"].zones.battlefield
+
+    refute Enum.any?(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :activate_mana_ability))
+  end
+
+  test "noncreature tap mana sources ignore summoning sickness metadata" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-rock-not-sick")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-rock",
+          name: "Test Rock",
+          metadata: %{
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "C", amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+      |> update_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        fn [object] -> [%{object | summoning_sick?: true}] end
+      )
+      |> refresh_state_hash()
+
+    assert %Action{id: "activate_mana:p1:battlefield:0:0"} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.type == :activate_mana_ability)
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash
+             )
+
+    assert game.mana_pools["p1"].colorless == 1
+  end
+
   test "commander casts from command zone use legal actions and increase tax" do
     assert {:ok, game} =
              Rules.new_game(
@@ -3647,6 +3813,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp elvish_mystic_snapshot_bundle do
+    elvish_mystic = %CatalogCardSnapshot{
+      oracle_card_id: "elvish-mystic",
+      name: "Elvish Mystic",
+      layout: "normal",
+      type_line: "Creature - Elf Druid",
+      card_types: ["Creature"],
+      subtypes: ["Elf", "Druid"],
+      mana_costs: ["{G}"],
+      oracle_text: "{T}: Add {G}.",
+      face_names: ["Elvish Mystic"],
+      face_oracle_texts: [
+        %{index: 0, name: "Elvish Mystic", oracle_text: "{T}: Add {G}."}
+      ],
+      power: "1",
+      toughness: "1",
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([elvish_mystic],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp target_snapshot_bundle do
     snapshots = [
       target_snapshot("bolt", "Lightning Bolt", ["Instant"]),
@@ -3838,6 +4036,19 @@ defmodule Grimoire.Mtg.RulesTest do
   defp basic_land_seats do
     [
       %{player_id: "p1", library: [], battlefield: ["basic-island"], commanders: []},
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp elvish_mystic_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["elvish-mystic"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
       %{player_id: "p2", library: [], commanders: []},
       %{player_id: "p3", library: [], commanders: []},
       %{player_id: "p4", library: [], commanders: []}

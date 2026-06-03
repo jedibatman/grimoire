@@ -1934,12 +1934,18 @@ defmodule Grimoire.Mtg.Rules.Game do
     %{object | zone: zone, attached_to_id: nil}
   end
 
-  defp enter_battlefield(%Object{metadata: metadata} = object) do
-    if metadata_truthy?(metadata, :enters_tapped?) do
-      %{object | tapped?: true}
-    else
-      object
-    end
+  defp enter_battlefield(%Object{} = object) do
+    object
+    |> maybe_enter_tapped()
+    |> maybe_enter_summoning_sick()
+  end
+
+  defp maybe_enter_tapped(%Object{metadata: metadata} = object) do
+    if metadata_truthy?(metadata, :enters_tapped?), do: %{object | tapped?: true}, else: object
+  end
+
+  defp maybe_enter_summoning_sick(%Object{metadata: metadata} = object) do
+    if creature?(metadata), do: %{object | summoning_sick?: true}, else: object
   end
 
   defp move_battlefield_object_to_graveyard(%__MODULE__{} = game, object_id) do
@@ -2093,9 +2099,9 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp untap_object(%Object{tapped?: true} = object, count),
-    do: {%{object | tapped?: false}, count + 1}
+    do: {%{object | tapped?: false, summoning_sick?: false}, count + 1}
 
-  defp untap_object(%Object{} = object, count), do: {object, count}
+  defp untap_object(%Object{} = object, count), do: {%{object | summoning_sick?: false}, count}
 
   defp emit_untap(%__MODULE__{} = game, _player_id, 0), do: game
 
@@ -2861,6 +2867,9 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp creature?(metadata),
     do: Map.get(metadata, :creature?) || Map.get(metadata, "creature?") || false
 
+  defp summoning_sick_creature?(%Object{} = object),
+    do: object.summoning_sick? and creature?(object.metadata)
+
   defp power(%__MODULE__{} = game, %Object{metadata: metadata} = object) do
     numeric_metadata(metadata, :power, 0) + modifier_delta(game, object, :power_delta)
   end
@@ -3239,14 +3248,26 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp pay_mana_ability_cost(%__MODULE__{} = game, player_id, %Object{} = object, ability) do
-    with :ok <- pay_tap_mana_ability_cost(object, ability),
+    with :ok <- pay_tap_mana_ability_cost(game, object, ability),
          {:ok, game} <- pay_pool_mana_ability_cost(game, player_id, object, ability) do
       pay_life_mana_ability_cost(game, player_id, ability)
     end
   end
 
-  defp pay_tap_mana_ability_cost(%Object{} = object, ability) do
-    if taps_for_cost?(ability) and object.tapped?, do: {:error, :object_tapped}, else: :ok
+  defp pay_tap_mana_ability_cost(%__MODULE__{}, %Object{} = object, ability) do
+    cond do
+      not taps_for_cost?(ability) ->
+        :ok
+
+      object.tapped? ->
+        {:error, :object_tapped}
+
+      summoning_sick_creature?(object) ->
+        {:error, :summoning_sick}
+
+      true ->
+        :ok
+    end
   end
 
   defp pay_pool_mana_ability_cost(%__MODULE__{} = game, player_id, %Object{} = object, ability) do

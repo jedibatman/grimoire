@@ -1,5 +1,5 @@
 defmodule GrimoireWeb.Openid.JwksControllerTest do
-  use GrimoireWeb.ConnCase, async: true
+  use GrimoireWeb.ConnCase, async: false
 
   import Grimoire.OauthFixtures
 

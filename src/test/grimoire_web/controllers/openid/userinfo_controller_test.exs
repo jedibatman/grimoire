@@ -1,5 +1,5 @@
 defmodule GrimoireWeb.Openid.UserinfoControllerTest do
-  use GrimoireWeb.ConnCase, async: true
+  use GrimoireWeb.ConnCase, async: false
 
   import Grimoire.AccountsFixtures
   import Grimoire.OauthFixtures

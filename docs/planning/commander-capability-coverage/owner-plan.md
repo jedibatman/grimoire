@@ -1,6 +1,6 @@
 # Commander Capability Coverage
 
-Status: complete
+Status: in_progress
 Owner: Codex
 Last updated: 2026-06-03
 
@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M3.S4.T1; pending for future tasks | Subagents | none for current task | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S0 / M3.S1.T4; pending for future tasks | Subagents | none for completed wave | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -256,6 +256,8 @@ This plan deliberately separates three tracks:
     - Task M3.S1.T3: Support activation mana costs, pay-life costs, and mana
       restrictions before enabling signets, pain lands, filter lands, or
       spend-restricted sources.
+    - Task M3.S1.T4: Support creature tap-mana summoning-sickness rules before
+      enabling exact creature mana sources.
   - Slice M3.S2: Static characteristics, state-based actions, and permanent baseline
     - Task M3.S2.T1: Support ordinary creatures/permanents with no rules text
       beyond printed characteristics.
@@ -1048,13 +1050,13 @@ Implementation notes:
 - Add a finite color-choice mana entry before authoring dual-land behavior.
 - Exact providers may only mark a card supported when the current engine covers
   the whole relevant card text. Keep tapped-entry, conditional, pay-life,
-  spend-restricted, creature-mana summoning-sickness, and extra-activated-
-  ability sources unsupported until their primitives exist.
+  spend-restricted, haste-dependent creature mana, and extra-activated-ability
+  sources unsupported until their primitives exist.
 - Selected safe first sources are exact-name providers for fully covered tap
   mana behavior such as `Command Tower`, `Ancient Den`, `Seat of the Synod`,
   and `Great Furnace`; cards such as pain lands, filter lands, bridge lands,
-  temples, signets, `Thought Vessel`, `Springleaf Drum`, and `Fellwar Stone`
-  remain blocked for later M3.S1 tasks.
+  temples, `Thought Vessel`, `Springleaf Drum`, and `Fellwar Stone` remain
+  blocked for later M3.S1 tasks.
 
 ##### Task M3.S1.T0: Normalize JSON Action Input Keys
 
@@ -1215,6 +1217,61 @@ Ledger:
   two-color land providers, focused behavior tests, selected coverage evidence,
   and clean implementation rereview.
 
+##### Task M3.S1.T4: Creature Tap-Mana Sources And Summoning Sickness
+
+Status: complete
+Write scope:
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/lib/grimoire/mtg/rules/capabilities/selected_mana_sources.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+Expected files/surfaces: creature tap-cost timing guard, battlefield entry
+summoning-sickness metadata, exact whole-card creature mana provider claims, and
+focused capability/rules tests.
+Depends on assumption IDs/open questions: A1, A3, A4.
+Required approval gates: M3.S1.T3 complete.
+Dependencies: M3.S1.T1-M3.S1.T3 and M3.S2.T1 creature characteristics.
+Steps:
+- Mark creatures that enter the battlefield under their controller's control as
+  summoning sick unless their metadata explicitly opts into a future supported
+  haste primitive.
+- Prevent tap-cost mana abilities on summoning-sick creatures.
+- Clear summoning sickness for the new active player's permanents at the
+  existing turn-transition/untap boundary.
+- Enable only exact whole-card creature mana sources whose current text is
+  fully modeled; selected first case is `Elvish Mystic`.
+- Keep creature mana cards with haste, extra text, multi-face layouts,
+  variable stats, spend restrictions, or non-mana activated abilities
+  unsupported.
+Validation required:
+- focused capability and rules tests.
+- selected-table coverage command showing the expected one-card reduction.
+Implementation review gate: task-level.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`
+  passed: 105 tests, 0 failures.
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`
+  passed: 33 tests, 0 failures.
+- Selected-table coverage command exited 0 and moved from 328 to 327
+  unsupported cards with 25 requirement groups; Witherbloom Pestilence moved
+  from 80 to 79 unsupported cards.
+Review notes:
+- Volta discovery review selected this as the smallest safe next wave from the
+  selected four-deck coverage report. Expected selected-count impact is 328 to
+  327 unsupported cards, with Witherbloom Pestilence moving 80 to 79 and
+  requirement groups likely unchanged.
+- Initial implementation review found a material scope-drift issue where raw
+  `:haste` metadata could bypass summoning sickness for mana abilities despite
+  haste being deferred. Fixed by removing the haste exception and adding a raw
+  `:haste` metadata regression. The review also requested actual plan evidence
+  and an end-to-end capability-built `Elvish Mystic` rules test; both were
+  added.
+Ledger:
+- 2026-06-03: Started after commit `d30199f`. Scope is executable
+  summoning-sickness gating for creature tap-mana abilities plus exact
+  `Elvish Mystic` provider support; broad creature activated abilities and
+  haste remain deferred.
+
 #### Slice M3.S2: Static Characteristics, State-Based Actions, And Permanent Baseline
 
 Goal: Support ordinary permanents/creatures, evergreen keywords, minimal
@@ -1223,7 +1280,7 @@ Dependencies: M3.S0-M3.S1.
 Validation: rules, capability, state cleanup, combat, redacted-view, and
 playtest adapter tests.
 Peer review gate: task-level.
-Status: in_progress.
+Status: complete.
 
 ##### Task M3.S2.T1: Ordinary No-Text Permanents
 
@@ -1369,7 +1426,7 @@ Dependencies: M3.S0-M3.S2.
 Validation: rules tests for attach legality, modifier application, timestamp or
 layer ordering where implemented, state-based actions, and redacted view.
 Peer review gate: task-level.
-Status: in_progress.
+Status: complete.
 
 ##### Task M3.S3.T1: State-Only Attachment Model
 
@@ -1454,7 +1511,7 @@ Review notes:
 
 ##### Task M3.S3.T3: Aura/Equipment Provider Enablement
 
-Status: in_progress
+Status: complete
 Write scope: exact simple Aura provider claims, Aura spell resolution onto a
 selected creature target, attachment metadata derivation, invalid Aura target
 resolution, and selected-card negative tests. Equipment remains deferred until
@@ -1485,11 +1542,11 @@ Dependencies: M3.S0-M3.S2.
 Validation: deterministic event/replay tests, stack/priority tests, AI choice
 tests when triggers produce choices.
 Peer review gate: task-level.
-Status: in_progress.
+Status: complete.
 
 ##### Task M3.S4.T1: Self ETB Draw Trigger Stack Insertion
 
-Status: in_progress.
+Status: complete.
 Write scope: closed triggered-ability schema for self enters-battlefield draw
 effects, exact provider claims for cards whose entire rules text is that
 trigger, stack insertion after a permanent resolves, triggered-ability stack
@@ -1558,7 +1615,51 @@ Dependencies: M1.S2 plus relevant M2 schema/provider work.
 Validation: coverage report, wave selection ledger, and explicit behavior test
 plan for newly supported cards.
 Peer review gate: slice-level.
-Status: pending.
+Status: complete.
+
+##### Task M4.S0.T1: Select Next Smallest Primitive Wave
+
+Status: complete
+Write scope: plan ledger plus the selected primitive/provider task.
+Dependencies: M1.S2, M2, current M3 primitives.
+Steps:
+- Run the selected four-deck coverage report.
+- Prefer a behavior-backed primitive that supports at least one selected card
+  without weakening readiness blockers.
+- Record expected selected-count impact before code edits.
+Validation required: coverage report and implementation tests for the selected
+task.
+Implementation review gate: covered by the selected task's review.
+Completion evidence: Selected `Elvish Mystic` as the first exact whole-card
+creature mana source after adding the creature tap-mana summoning-sickness
+primitive.
+Review notes:
+- 2026-06-03 coverage report showed 328 unsupported cards and 25 requirement
+  groups. Volta recommended creature tap-mana summoning-sickness support as
+  the next smallest safe wave because it uses existing mana ability and creature
+  characteristic primitives while preventing immediate tap activation for
+  newly entered creatures.
+
+##### Task M4.S0.T2: Prove Wave With Coverage Manifest
+
+Status: complete
+Write scope: plan ledger and validation evidence.
+Dependencies: M4.S0.T1 plus selected implementation task completion.
+Steps:
+- Run focused tests and selected-table coverage.
+- Record the supported card(s), rejected nearby cards, unsupported-count
+  movement, and remaining blockers.
+Validation required: selected-table coverage command and implementation review
+closeout.
+Implementation review gate: slice-level closeout after selected task review.
+Completion evidence:
+- Supported card: `Elvish Mystic`.
+- Rejected nearby cards in focused provider tests: extra-text `Elvish Mystic`
+  and same-text `Fyndhorn Elves`.
+- Count movement: selected table moved 328 to 327 unsupported cards; Witherbloom
+  Pestilence moved 80 to 79; requirement groups remained 25.
+- Remaining blockers: selected table is still blocked by 327 unsupported cards
+  across 25 requirement groups.
 
 #### Slice M4.S1: Counter Intelligence Wave
 
@@ -1697,13 +1798,14 @@ Status: pending.
 | Minimal continuous modifiers are behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0` | synthetic attachment-source modifiers, modified host views, combat, SBA, malformed runtime metadata | selected-table coverage command | Actual: focused validation passed 91 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups. | Codex | complete | M3.S3.T2; no provider enablement; implementation review and targeted rereview complete |
 | Exact simple Aura provider behavior is backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0` | synthetic simple Aura provider fixtures, targeted Aura casting fixtures, invalid target and host cleanup fixtures | selected-table coverage command | Actual: focused validation passed 97 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups. | Codex | complete | M3.S3.T3; Equipment deferred; implementation review and targeted rereview complete |
 | Self ETB draw triggers are behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0` | synthetic exact ETB draw provider fixtures, adapter-shaped duplicate face text, malformed runtime trigger metadata, stack/priority fixtures | selected-table coverage command | Actual: focused validation passed 102 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups. | Codex | complete | M3.S4.T1; selected mixed trigger cards remain unsupported; implementation review and targeted rereview complete |
+| Creature tap-mana summoning sickness is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | synthetic exact creature mana fixtures, newly entered creature mana source, capability-built `Elvish Mystic`, existing noncreature rocks | selected-table coverage command | Actual: focused capability/rules validation passed 105 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 328 to 327, Witherbloom moved 80 to 79, groups stayed 25 | Codex | complete | M3.S1.T4; targeted rereview complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 631 tests, 0 failures | Codex | complete | Current M3.S4.T1 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 634 tests, 0 failures | Codex | complete | Current M3.S1.T4 / M4.S0 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -1742,6 +1844,8 @@ Status: pending.
 | 2026-06-03 | M3.S3.T3 | Halley implementation review | simple Aura schema/provider, stack resolution, invalid-target handling, Aura cleanup, validation evidence | Material: attachment resolution did not initially trigger immediate state-based actions for negative modifiers; capability-derived Auras whose host left were initially only detached and left on battlefield. | Added `:attachment` to post-resolution SBA gating, added Aura graveyard cleanup metadata and cleanup path, and added shrinking-Aura plus host-leaves regressions. | Targeted rereview returned no further material findings. |
 | 2026-06-03 | M3.S4.T1 | Dewey discovery review | selected trigger taxonomy, trigger runtime surfaces, safest first task, expected selected coverage impact | Material: selected decks have many trigger classes, but no-target/no-choice self ETB draw is the smallest safe primitive; selected `Thought Monitor` still must remain unsupported because affinity/flying are mixed into the same card. | Scoped T1 to closed self ETB draw trigger schema, provider, stack insertion, and triggered stack resolution only, with expected selected-count impact of 0. | Covered by implementation review. |
 | 2026-06-03 | M3.S4.T1 | Turing implementation review | self ETB draw provider/schema/runtime, stack source movement, adapter-shaped snapshots, runtime malformed metadata, validation evidence | Material: provider initially rejected adapter-shaped duplicate face text, initially allowed mixed unmodeled permanent types such as Artifact Battle, and runtime trigger recognition was looser than schema. | Accepted duplicate single-face text matching card Oracle text, required all card types to be modeled permanent types, mirrored exact runtime trigger/effect shape checks, and added regressions. | Targeted rereview returned no further material findings and independently reran focused validation: 102 tests, 0 failures; readiness validation: 33 tests, 0 failures. |
+| 2026-06-03 | M4.S0 / M3.S1.T4 | Volta discovery review | selected coverage report, next smallest safe primitive, behavior boundary, expected count impact | Material: provider-only `Elvish Mystic` support would incorrectly allow immediate tap activation; creature tap-mana sources need summoning-sickness enforcement first. | Selected M3.S1.T4 to add creature tap-cost mana gating, battlefield entry sickness, turn-boundary clearing, and exact whole-card `Elvish Mystic` support only. | Covered by implementation review and targeted rereview. |
+| 2026-06-03 | M4.S0 / M3.S1.T4 | Poincare implementation review | creature tap-mana summoning-sickness primitive, exact `Elvish Mystic` provider, validation evidence | Material: raw `:haste` metadata could bypass summoning sickness despite haste being deferred; plan evidence for the wave was still incomplete. | Removed the haste exception, added raw-haste and capability-built `Elvish Mystic` regressions, and recorded focused validation plus selected-table coverage evidence. | Targeted rereview returned no material findings and independently reran focused validation: 105 tests, 0 failures; readiness validation: 33 tests, 0 failures. |
 
 ## Work Ledger
 
@@ -1798,11 +1902,15 @@ Status: pending.
 | 2026-06-03 | M3.S4.T1 validation | Added closed self ETB draw trigger schema, conservative provider, triggered stack insertion, and triggered stack resolution without moving source permanents. | Focused validation passed 102 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 requirement groups. | Complete targeted rereview, run `mix precommit`, commit M3.S4.T1 checkpoint, then continue with the next triggered-ability or selected-deck capability slice. |
 | 2026-06-03 | M3.S4.T1 review closeout | Fixed implementation-review findings and closed targeted rereview. | Turing targeted rereview returned no further material findings after adapter-shaped face text, mixed unmodeled type rejection, and exact runtime trigger-shape fixes. | Run `mix precommit`, commit M3.S4.T1 checkpoint, then continue with the next capability slice. |
 | 2026-06-03 | M3.S4.T1 handoff validation | Ran required precommit after adding self ETB draw trigger support and plan closeout. | `rtk mix precommit` passed: Credo clean, 631 tests, 0 failures. | Commit M3.S4.T1 checkpoint, then continue with the next capability slice. |
+| 2026-06-03 | M4.S0 / M3.S1.T4 discovery | Selected creature tap-mana summoning-sickness support as the next smallest safe wave. | Selected-table coverage command showed 328 unsupported cards / 25 requirement groups; Volta review expects one-card reduction by supporting exact `Elvish Mystic` after adding the creature timing rule. | Implement M3.S1.T4, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-03 | M4.S0 / M3.S1.T4 validation | Added creature tap-mana summoning-sickness enforcement and exact `Elvish Mystic` provider support. | Focused validation passed 105 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected-table coverage moved from 328 to 327 unsupported cards and kept 25 requirement groups. | Complete targeted rereview, run `mix precommit`, commit M3.S1.T4 checkpoint, then continue selecting the next capability wave. |
+| 2026-06-03 | M4.S0 / M3.S1.T4 review closeout | Closed implementation rereview after removing the raw-haste bypass and adding provider-built `Elvish Mystic` integration coverage. | Poincare targeted rereview returned no material findings and reran focused validation, readiness validation, and `git diff --check` successfully. | Run `mix precommit`, commit M3.S1.T4 checkpoint, then continue selecting the next capability wave. |
+| 2026-06-03 | M4.S0 / M3.S1.T4 handoff validation | Ran required precommit after creature tap-mana support, plan closeout, Credo complexity cleanup, and OpenID test concurrency hardening. Precommit initially exposed repeated PostgreSQL deadlocks in async OpenID OAuth fixture setup, so the affected controller tests now run outside the async pool. | `rtk mix test src/test/grimoire_web/controllers/openid/jwks_controller_test.exs src/test/grimoire_web/controllers/openid/userinfo_controller_test.exs --seed 0` passed: 4 tests, 0 failures. `rtk mix precommit` passed: Credo clean, 634 tests, 0 failures. | Commit M3.S1.T4 checkpoint, then continue selecting the next capability wave. |
 
 ## Execution Handoff
 
-- First executable task: run `mix precommit`, commit M3.S3.T3 checkpoint, then
-  continue with M3.S4 triggered ability discovery.
+- Current executable task: commit the M3.S1.T4 / M4.S0 checkpoint, then select
+  the next coverage-driven capability wave.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -1823,9 +1931,14 @@ Status: pending.
   - M3.S3.T3 completed reviewed exact simple Aura provider plumbing, targeted
     Aura resolution, and Aura graveyard cleanup while keeping selected-deck
     extra-text Auras and Equipment unsupported.
+  - M3.S4.T1 completed reviewed self ETB draw trigger stack insertion while
+    keeping mixed selected trigger cards unsupported.
+  - M3.S1.T4 completed reviewed creature tap-mana summoning-sickness support
+    with exact `Elvish Mystic` provider coverage.
+  - M4.S0 selected, proved, and reviewed the first inventory-driven wave.
 - Confidence and blockers:
-  - medium confidence in M3.S4 because selected decks have many triggered
-    abilities that need deterministic trigger matching and stack insertion;
+  - high confidence in M3.S1.T4 because it reuses existing mana ability and
+    creature characteristic primitives;
   - Equipment remains blocked until equip timing, non-mana activated ability
     costs, and attachment movement semantics are fully modeled.
 - Preconditions to recheck:
@@ -1842,9 +1955,9 @@ Status: pending.
   - public API/report endpoints;
   - remote/deployed validation.
 - Cheapest validation before coding:
-  - inspect current `Game` combat damage, permanent destruction, zone movement,
-    and cleanup/SBA touchpoints;
-  - run current `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs --seed 0`.
+  - inspect current `Game` battlefield entry, untap, and mana ability
+    activation touchpoints;
+  - run current `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`.
 - Plan branches intentionally rejected:
   - exact-name-only bulk authoring;
   - fake vanilla/uncastable support;

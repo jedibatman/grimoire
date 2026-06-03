@@ -33,6 +33,40 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       snapshot("ancient-den", "Ancient Den"),
       snapshot("command-tower", "Command Tower"),
       snapshot("desolate-mire", "Desolate Mire"),
+      snapshot("elvish-mystic", "Elvish Mystic",
+        layout: "normal",
+        type_line: "Creature - Elf Druid",
+        card_types: ["Creature"],
+        subtypes: ["Elf", "Druid"],
+        mana_costs: ["{G}"],
+        oracle_text: "{T}: Add {G}.",
+        face_names: ["Elvish Mystic"],
+        face_oracle_texts: [
+          %{index: 0, name: "Elvish Mystic", oracle_text: "{T}: Add {G}."}
+        ],
+        power: "1",
+        toughness: "1"
+      ),
+      snapshot("elvish-mystic-extra", "Elvish Mystic",
+        layout: "normal",
+        type_line: "Creature - Elf Druid",
+        card_types: ["Creature"],
+        subtypes: ["Elf", "Druid"],
+        mana_costs: ["{G}"],
+        oracle_text: "{T}: Add {G}.\nWhenever this creature attacks, draw a card.",
+        power: "1",
+        toughness: "1"
+      ),
+      snapshot("fyndhorn-elves", "Fyndhorn Elves",
+        layout: "normal",
+        type_line: "Creature - Elf Druid",
+        card_types: ["Creature"],
+        subtypes: ["Elf", "Druid"],
+        mana_costs: ["{G}"],
+        oracle_text: "{T}: Add {G}.",
+        power: "1",
+        toughness: "1"
+      ),
       snapshot("izzet-signet", "Izzet Signet"),
       snapshot("thought-vessel", "Thought Vessel"),
       snapshot("adarkar-wastes", "Adarkar Wastes"),
@@ -41,7 +75,14 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     bundle = CapabilityBundle.build(snapshots, version: "mana-v1", initial_capabilities?: true)
 
-    assert bundle.unsupported_card_ids == ["adarkar-wastes", "fetid-heath", "thought-vessel"]
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "adarkar-wastes",
+               "elvish-mystic-extra",
+               "fetid-heath",
+               "fyndhorn-elves",
+               "thought-vessel"
+             ])
 
     assert [%{type: :mana_ability, produces: [%{color: "W", amount: 1}]}] =
              bundle.cards_by_oracle_id["ancient-den"].abilities
@@ -69,9 +110,18 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              }
            ] = bundle.cards_by_oracle_id["izzet-signet"].abilities
 
+    assert [
+             %{type: :mana_ability, cost: %{tap: true}, produces: [%{color: "G", amount: 1}]}
+           ] = bundle.cards_by_oracle_id["elvish-mystic"].abilities
+
+    assert [%{type: :creature_characteristics, power: "1", toughness: "1"}] =
+             bundle.cards_by_oracle_id["elvish-mystic"].effects
+
     assert bundle.cards_by_oracle_id["thought-vessel"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["adarkar-wastes"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fetid-heath"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["fyndhorn-elves"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["elvish-mystic-extra"].support_status == :unsupported
   end
 
   test "build/2 includes ordinary no-text permanent provider capabilities" do

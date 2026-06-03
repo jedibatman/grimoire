@@ -41,6 +41,17 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     "Viridescent Bog" => [%{color: "B", amount: 1}, %{color: "G", amount: 1}]
   }
 
+  @creature_tap_sources %{
+    "Elvish Mystic" => %{
+      mana_costs: ["{G}"],
+      oracle_text: "{T}: Add {G}.",
+      power: "1",
+      produces: [%{color: "G", amount: 1}],
+      subtypes: ["Elf", "Druid"],
+      toughness: "1"
+    }
+  }
+
   @doc """
   Returns a supported capability for exact mana sources the engine can execute.
   """
@@ -58,6 +69,9 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       produces = Map.get(@generic_cost_tap_sources, snapshot.name) ->
         supported_mana_source(snapshot, produces, %{tap: true, mana: %{generic: 1}})
 
+      source = Map.get(@creature_tap_sources, snapshot.name) ->
+        supported_creature_mana_source(snapshot, source)
+
       true ->
         nil
     end
@@ -74,6 +88,63 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp structurally_authored?(_snapshot), do: false
 
   defp supported_mana_source(%CatalogCardSnapshot{} = snapshot, produces, cost \\ %{tap: true}) do
+    supported_mana_source(snapshot, produces, cost, [])
+  end
+
+  defp supported_creature_mana_source(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_creature_source?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces, %{tap: true}, [
+        %{
+          type: :creature_characteristics,
+          power: source.power,
+          toughness: source.toughness
+        }
+      ])
+    end
+  end
+
+  defp exact_creature_source?(%CatalogCardSnapshot{} = snapshot, source) do
+    exact_creature_identity?(snapshot, source) and
+      exact_creature_cost_and_stats?(snapshot, source) and
+      exact_creature_text?(snapshot, source.oracle_text)
+  end
+
+  defp exact_creature_identity?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout in [nil, "normal"] and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Creature"] and
+      snapshot.subtypes == source.subtypes and
+      snapshot.keywords == []
+  end
+
+  defp exact_creature_cost_and_stats?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.mana_costs == source.mana_costs and
+      snapshot.power == source.power and
+      snapshot.toughness == source.toughness
+  end
+
+  defp exact_creature_text?(%CatalogCardSnapshot{} = snapshot, oracle_text) do
+    snapshot.oracle_text == oracle_text and single_face_text_covered?(snapshot, oracle_text)
+  end
+
+  defp single_face_text_covered?(%CatalogCardSnapshot{} = snapshot, oracle_text) do
+    length(snapshot.face_names) <= 1 and
+      Enum.all?(snapshot.face_oracle_texts, fn face ->
+        face_text = Map.get(face, :oracle_text, Map.get(face, "oracle_text"))
+        blank?(face_text) or face_text == oracle_text
+      end)
+  end
+
+  defp blank?(nil), do: true
+  defp blank?(value) when is_binary(value), do: String.trim(value) == ""
+  defp blank?(_value), do: false
+
+  defp supported_mana_source(
+         %CatalogCardSnapshot{} = snapshot,
+         produces,
+         cost,
+         effects
+       ) do
     %CardCapability{
       oracle_card_id: snapshot.oracle_card_id,
       name: snapshot.name,
@@ -91,7 +162,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
           produces: produces
         }
       ],
-      effects: []
+      effects: effects
     }
   end
 end
