@@ -284,6 +284,11 @@ defmodule Grimoire.Mtg.RulesTest do
                object_id: second_cast.args.object_id
              })
 
+    assert {:error, :engine_bound_action_arg} =
+             Rules.apply_legal_action(game, "p1", "p1", first_cast.id, game.state_hash, %{
+               "object_id" => second_cast.args.object_id
+             })
+
     assert {:error, :unexpected_action_args} =
              Rules.apply_legal_action(game, "p1", "p1", first_cast.id, game.state_hash, %{
                target_id: "p2"
@@ -920,9 +925,84 @@ defmodule Grimoire.Mtg.RulesTest do
                "p1",
                "activate_mana:p1:battlefield:0:0",
                game.state_hash,
-               %{color: "U"}
+               %{"color" => "U"}
              )
 
+    assert game.mana_pools["p1"].blue == 1
+    assert [%{id: "p1:battlefield:0", tapped?: true}] = game.players["p1"].zones.battlefield
+  end
+
+  test "finite mana color choices produce exactly one selected color" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-finite-color-choice")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-dual",
+          name: "Test Dual",
+          metadata: %{
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: :choice, choices: ["W", "U"], amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+
+    action =
+      Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :activate_mana_ability))
+
+    assert %Action{
+             id: "activate_mana:p1:battlefield:0:0",
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:white, :blue],
+                 visibility: :controller
+               }
+             ]
+           } = action
+
+    assert {:error, :mana_color_choice_required} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash
+             )
+
+    assert {:error, :mana_color_not_in_choices} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash,
+               %{color: "G"}
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:p1:battlefield:0:0",
+               game.state_hash,
+               %{"color" => "U"}
+             )
+
+    assert game.mana_pools["p1"].white == 0
     assert game.mana_pools["p1"].blue == 1
     assert [%{id: "p1:battlefield:0", tapped?: true}] = game.players["p1"].zones.battlefield
   end

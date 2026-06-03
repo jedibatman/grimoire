@@ -435,23 +435,60 @@ defmodule Grimoire.Mtg.Rules do
     end
   end
 
-  defp bind_caller_args(%Action{} = action, args) when map_size(args) == 0, do: {:ok, action}
-
   defp bind_caller_args(%Action{args: action_args, input_keys: input_keys} = action, args) do
     action_args = action_args || %{}
-    arg_keys = Map.keys(args)
 
-    cond do
-      Enum.any?(arg_keys, &Map.has_key?(action_args, &1)) ->
-        {:error, :engine_bound_action_arg}
+    with {:ok, args} <- normalize_caller_args(args, action_args, input_keys) do
+      arg_keys = Map.keys(args)
 
-      not Enum.all?(arg_keys, &(&1 in input_keys)) ->
-        {:error, :unexpected_action_args}
+      cond do
+        Enum.any?(arg_keys, &Map.has_key?(action_args, &1)) ->
+          {:error, :engine_bound_action_arg}
 
-      true ->
-        {:ok, %{action | args: Map.merge(action_args, args)}}
+        not Enum.all?(arg_keys, &(&1 in input_keys)) ->
+          {:error, :unexpected_action_args}
+
+        true ->
+          {:ok, %{action | args: Map.merge(action_args, args)}}
+      end
     end
   end
+
+  defp normalize_caller_args(args, action_args, input_keys) do
+    key_lookup =
+      (Map.keys(action_args || %{}) ++ (input_keys || []))
+      |> Enum.filter(&is_atom/1)
+      |> Map.new(&{Atom.to_string(&1), &1})
+
+    Enum.reduce_while(args, {:ok, %{}}, fn {key, value}, {:ok, normalized_args} ->
+      case normalize_caller_arg_key(key, key_lookup) do
+        {:ok, normalized_key} ->
+          put_normalized_caller_arg(normalized_args, normalized_key, value)
+
+        :error ->
+          {:halt, {:error, :unexpected_action_args}}
+      end
+    end)
+  end
+
+  defp put_normalized_caller_arg(normalized_args, normalized_key, value) do
+    if Map.has_key?(normalized_args, normalized_key) do
+      {:halt, {:error, :unexpected_action_args}}
+    else
+      {:cont, {:ok, Map.put(normalized_args, normalized_key, value)}}
+    end
+  end
+
+  defp normalize_caller_arg_key(key, _key_lookup) when is_atom(key), do: {:ok, key}
+
+  defp normalize_caller_arg_key(key, key_lookup) when is_binary(key) do
+    case Map.fetch(key_lookup, key) do
+      {:ok, normalized_key} -> {:ok, normalized_key}
+      :error -> :error
+    end
+  end
+
+  defp normalize_caller_arg_key(_key, _key_lookup), do: :error
 
   defp setup_actions(%Game{} = game, player_id) do
     kept? = player_id in (game.setup[:kept_player_ids] || [])

@@ -10,9 +10,11 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   alias Grimoire.Mtg.Rules.CardCapability
 
   @mana_colors ["W", "U", "B", "R", "G", "C"]
+  @colored_mana_colors ["W", "U", "B", "R", "G"]
   @mana_ability_keys [:cost, :produces, :timing, :type]
   @mana_cost_keys [:tap]
   @mana_entry_keys [:amount, :color]
+  @mana_choice_entry_keys [:amount, :choices, :color]
   @creature_characteristics_keys [:power, :toughness, :type]
   @draw_cards_keys [:amount, :recipient, :type]
   @damage_keys [:amount, :target, :type]
@@ -68,6 +70,9 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
       not valid_mana_entries?(Map.get(ability, :produces)) ->
         {:error, :invalid_mana_production}
+
+      not single_selectable_mana_entry?(Map.get(ability, :produces)) ->
+        {:error, :unsupported_mana_choice_shape}
 
       true ->
         :ok
@@ -168,11 +173,33 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     exact_keys?(entry, @mana_entry_keys) and positive_integer?(amount)
   end
 
+  defp valid_mana_entry?(%{color: :choice, amount: amount, choices: choices} = entry) do
+    exact_keys?(entry, @mana_choice_entry_keys) and positive_integer?(amount) and
+      valid_mana_choices?(choices)
+  end
+
   defp valid_mana_entry?(%{color: color, amount: amount} = entry) do
     exact_keys?(entry, @mana_entry_keys) and color in @mana_colors and positive_integer?(amount)
   end
 
   defp valid_mana_entry?(_entry), do: false
+
+  defp valid_mana_choices?([_choice | _rest] = choices) do
+    Enum.all?(choices, &(&1 in @colored_mana_colors)) and choices == Enum.uniq(choices)
+  end
+
+  defp valid_mana_choices?(_choices), do: false
+
+  defp single_selectable_mana_entry?(produces) when is_list(produces) do
+    selectable_count =
+      Enum.count(produces, fn entry ->
+        Map.get(entry, :color) in [:choice, :commander_identity_choice]
+      end)
+
+    selectable_count <= 1
+  end
+
+  defp single_selectable_mana_entry?(_produces), do: false
 
   defp exact_keys?(map, expected_keys) when is_map(map) do
     MapSet.new(Map.keys(map)) == MapSet.new(expected_keys)

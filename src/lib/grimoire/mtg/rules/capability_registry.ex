@@ -7,9 +7,14 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
   the overlap is resolved explicitly.
   """
 
-  alias Grimoire.Mtg.Rules.{CardCapability, CatalogCardSnapshot, InitialCapabilities}
+  alias Grimoire.Mtg.Rules.{
+    Capabilities.SelectedManaSources,
+    CardCapability,
+    CatalogCardSnapshot,
+    InitialCapabilities
+  }
 
-  @default_providers [InitialCapabilities]
+  @default_providers [InitialCapabilities, SelectedManaSources]
 
   @doc """
   Returns the default provider modules used by the current opt-in bundle path.

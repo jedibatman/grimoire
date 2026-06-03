@@ -246,10 +246,16 @@ This plan deliberately separates three tracks:
     - Task M3.S0.T2: Add cost architecture for alternate/additional costs,
       reductions, X costs, commander tax, and mana-spending restrictions.
   - Slice M3.S1: Mana sources and land behavior
-    - Task M3.S1.T1: Support nonbasic land and artifact mana abilities needed by
-      the selected decks.
-    - Task M3.S1.T2: Support tapped-entry, activation costs, and mana
-      restrictions without hidden-info leaks.
+    - Task M3.S1.T0: Normalize caller-supplied JSON action input keys for
+      already-declared action inputs without allowing forged engine-bound args.
+    - Task M3.S1.T1: Support fixed and finite-choice tap mana abilities needed
+      by selected decks when the whole card text is covered by current
+      executable behavior.
+    - Task M3.S1.T2: Support tapped-entry and untap behavior before enabling
+      lands/artifacts that enter tapped.
+    - Task M3.S1.T3: Support activation mana costs, pay-life costs, and mana
+      restrictions before enabling signets, pain lands, filter lands, or
+      spend-restricted sources.
   - Slice M3.S2: Static characteristics, state-based actions, and permanent baseline
     - Task M3.S2.T1: Support ordinary creatures/permanents with no rules text
       beyond printed characteristics.
@@ -1035,7 +1041,141 @@ Validation: rules tests for Command Tower-style restrictions, dual lands,
 tapped-entry lands, artifact rocks, activation costs, and hidden-info-safe
 available-action generation.
 Peer review gate: task-level.
-Status: pending.
+Status: in_progress.
+
+Implementation notes:
+- Treat a list of fixed `produces` entries as additive mana only. Do not encode
+  "add one of these colors" as multiple fixed entries.
+- Add a finite color-choice mana entry before authoring dual-land behavior.
+- Exact providers may only mark a card supported when the current engine covers
+  the whole relevant card text. Keep tapped-entry, conditional, pay-life,
+  spend-restricted, creature-mana summoning-sickness, and extra-activated-
+  ability sources unsupported until their primitives exist.
+- Selected safe first sources are exact-name providers for fully covered tap
+  mana behavior such as `Command Tower`, `Ancient Den`, `Seat of the Synod`,
+  and `Great Furnace`; cards such as pain lands, filter lands, bridge lands,
+  temples, signets, `Thought Vessel`, `Springleaf Drum`, and `Fellwar Stone`
+  remain blocked for later M3.S1 tasks.
+
+##### Task M3.S1.T0: Normalize JSON Action Input Keys
+
+Status: complete
+Write scope:
+- `src/lib/grimoire/mtg/rules.ex`
+- `src/test/grimoire/mtg/rules_test.exs`
+Expected files/surfaces: legal-action caller binding only.
+Depends on assumption IDs/open questions: A3, A4.
+Required approval gates: M3.S0 complete.
+Dependencies: M3.S0.T2.
+Steps:
+- Normalize caller-supplied string keys such as `"color"` to declared atom input
+  keys only when the current legal action advertises that input.
+- Continue rejecting engine-bound args such as object IDs and source zones,
+  including JSON string-key attempts.
+- Continue rejecting unknown or duplicate caller inputs.
+Validation required:
+- rules tests for JSON `"color"` on a mana action and forged string-key
+  identity overrides.
+Implementation review gate: task-level or combined M3.S1.T0-T1.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`
+  passed: 60 tests, 0 failures.
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs --seed 0`
+  passed: 27 tests, 0 failures.
+Review notes:
+- Combined M3.S1.T0-T1 implementation review found schema/runtime mismatch
+  issues in T1 but no separate T0 defects. String-key caller input coverage
+  remains in focused rules tests.
+Ledger:
+- 2026-06-03: Started after M3.S1 discovery reviewers both identified JSON
+  input binding as a prerequisite for browser/AI mana color choices.
+- 2026-06-03: Completed JSON key normalization for declared caller inputs while
+  preserving engine-bound arg rejection for atom and string keys.
+
+##### Task M3.S1.T1: Fixed And Finite-Choice Tap Mana Sources
+
+Status: complete
+Write scope:
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/lib/grimoire/mtg/rules/capabilities/selected_mana_sources.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+Expected files/surfaces: schema-backed mana ability contract, rules engine
+production, exact selected-source provider, and focused tests.
+Depends on assumption IDs/open questions: A1, A3, A4.
+Required approval gates: M3.S1.T0 complete.
+Dependencies: M3.S0, M2.S2.
+Steps:
+- Add a validated finite color-choice mana production entry so dual land
+  abilities produce exactly one chosen color, not every listed color.
+- Reuse typed `ActionInput` metadata for color choices and reject invalid or
+  forged color choices.
+- Add an exact provider for selected safe mana sources whose current behavior is
+  fully modeled.
+- Add negative tests proving partial sources with unsupported extra text are not
+  claimed by this provider.
+Validation required:
+- focused capability and rules tests.
+- coverage command proving unsupported counts drop only for supported exact
+  sources.
+Implementation review gate: task-level or combined M3.S1.T0-T1.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`
+  passed: 60 tests, 0 failures.
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs --seed 0`
+  passed: 27 tests, 0 failures.
+- Selected-table coverage command exited 0 against the four local selected
+  decks and reduced unsupported cards from 338 to 331; per-deck counts moved
+  from 89/85/82/82 to 85/84/81/81 while partial mana sources stayed blocked.
+Review notes:
+- Implementation review found two material schema/runtime mismatches: finite
+  choices accepted `"C"` although runtime rejects colorless choices, and the
+  schema allowed multiple selectable production entries despite only one
+  `:color` input. The fix rejects colorless finite choices and rejects more
+  than one selectable entry with `:unsupported_mana_choice_shape`.
+- Targeted rereview returned no further findings.
+Ledger:
+- 2026-06-03: Added finite colored mana-choice production, exact selected
+  mana-source provider coverage for fully modeled tap sources, and negative
+  provider/schema tests for unsupported partial sources.
+
+##### Task M3.S1.T2: Tapped Entry And Untap Behavior
+
+Status: pending
+Write scope: `Game` land/permanent entry, turn advancement, capability schema,
+provider tests, and rules tests.
+Expected files/surfaces: entered-tapped metadata and active-player untap.
+Depends on assumption IDs/open questions: A3, A4.
+Required approval gates: M3.S1.T1 complete.
+Dependencies: M3.S1.T1.
+Steps:
+- Model entered-tapped behavior and active-player untap.
+- Only then enable exact sources whose text includes entered-tapped clauses.
+Validation required: rules tests for immediate activation block and next-turn
+untap.
+Implementation review gate: task-level.
+Completion evidence: pending.
+
+##### Task M3.S1.T3: Activation Costs And Restricted Mana
+
+Status: pending
+Write scope: capability schema, `Cost`, `ManaPool`, `Game`, provider modules,
+and rules/playtester tests.
+Expected files/surfaces: mana ability costs beyond tap and restricted mana
+accounting.
+Depends on assumption IDs/open questions: A3, A4.
+Required approval gates: M3.S1.T1 complete; M3.S1.T2 where relevant.
+Dependencies: M3.S1.T1.
+Steps:
+- Add executable activation costs for mana abilities.
+- Add tagged/restricted mana and enforce spending restrictions during casting.
+- Only then enable signets, pain lands, filter lands, spend-restricted sources,
+  and similar partial sources.
+Validation required: payment, life-loss, restriction, and hidden-info tests.
+Implementation review gate: task-level.
+Completion evidence: pending.
 
 #### Slice M3.S2: Static Characteristics, State-Based Actions, And Permanent Baseline
 
@@ -1240,6 +1380,7 @@ Status: pending.
 | Executable capability records are validated | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic supported and unsupported capabilities | none | Actual: passed, 81 tests, 0 failures; invalid supported ability/effect shapes are downgraded, closed key sets are enforced, tap-only mana costs are required, and non-integer creature stats remain unsupported | Codex | complete | M2.S1.T1 |
 | Provider registry preserves opt-in support safely | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` | synthetic providers, snapshots, deck/readiness fixtures | none | Actual: passed, 40 tests, 0 failures; default exact-name provider remains opt-in, provider output is schema validated, conflicts stay unsupported, and provider identity mismatches keep the original snapshot unsupported | Codex | complete | M2.S2 |
 | Rules primitives are legal-action safe | `rtk mix test src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0` | synthetic game fixtures plus playtester read-model and LiveView fixtures | none | Actual for M3.S0.T1: 43 rules tests passed and 75 related rules/scenario/LiveView tests passed. Actual for M3.S0.T2: 46 rules/scenario tests passed and 72 rules/scenario/playtester tests passed. Actual for M3.S0.T3: 73 rules/scenario/playtester tests passed; cost metadata is read-only, viewer-scoped, serialized for player/AI read models, and forged cost/payment args are rejected. | Codex | complete | M3.S0 complete |
+| Mana-source choices are behavior-backed | focused capability and rules tests plus selected coverage command | synthetic mana source fixtures and local selected decks | none | Actual: focused capability/rules validation passed 60 tests, deck/playtester validation passed 27 tests, and selected coverage dropped from 338 to 331 unsupported cards by supporting only exact safe tap sources. | Codex | complete | M3.S1.T0-T1 |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
@@ -1266,6 +1407,7 @@ Status: pending.
 | 2026-06-03 | M3.S0.T1 | Turing and Epicurus implementation review | typed target contracts, action payload boundaries, target validation, UI/read-model compatibility | Material during discovery: target structs must not be stored directly in event/stack/action payloads; forged legal IDs with wrong target types needed regression coverage. | Added `Target.to_map/1` serialization for stack/event/legal-action payloads, compared legal target choices by target type and ID, and added forged target type plus string-key target-map regression tests. | Both reviewers returned no behavioral findings; Epicurus noted new target modules must be staged explicitly. |
 | 2026-06-03 | M3.S0.T2 | Turing and Epicurus implementation review | typed action input metadata, existing caller-input behavior, playtester read-model boundary, hidden-info risk | Material: Turing found combat `inputs` marked no-attack/no-block choices required even though omitted args remain legal, and `SessionState.action_view/2` did not expose typed inputs to browser/AI read models. Epicurus found no behavioral findings and noted the new module must be staged. | Set combat input metadata `required?: false`, added `ActionInput.to_map/1`, exposed serialized `inputs` from session action views, and added a session regression for bottom-hand metadata. | Turing targeted rereview returned no material findings; Epicurus had no behavioral findings beyond the staging note. |
 | 2026-06-03 | M3.S0.T3 | Heisenberg and Linnaeus implementation review | cost request contract, read-model serialization, hidden-info risk, forged payment input risk | Material: Heisenberg found `Rules.legal_actions/3` ignored `viewer`, so direct cross-viewer calls could expose another player's hand cost metadata. Linnaeus found no read-model material issue and noted the new module must be staged. | Added viewer authorization to `Rules.legal_actions/3`, preserving `{:player, player_id}` compatibility, and added a cross-viewer regression plus forged `costs`/`payment` arg rejection. | Targeted rereview returned no further material findings. |
+| 2026-06-03 | M3.S1.T0-T1 | Beauvoir implementation review | JSON caller input binding, finite mana choice schema/runtime fit, exact mana-source provider, validation evidence | Material: schema accepted colorless finite choices that runtime rejected, and schema allowed multiple selectable production entries although runtime exposes one `:color` input. | Disallowed colorless finite choices for now, added single-selectable-entry validation with `:unsupported_mana_choice_shape`, and added focused invalid-shape tests. | Targeted rereview returned no further findings. |
 
 ## Work Ledger
 
@@ -1292,10 +1434,13 @@ Status: pending.
 | 2026-06-03 | M3.S0.T2 handoff validation | Ran required precommit after adding typed action input metadata and plan closeout. | `rtk mix precommit` passed: Credo clean, 585 tests, 0 failures. | Commit M3.S0.T2 checkpoint, then start M3.S0.T3 cost request contract. |
 | 2026-06-03 | M3.S0.T3 | Completed cost request contract. | Focused validation passed: `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/scenario_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` reported 73 tests, 0 failures; `rtk mix compile --warnings-as-errors` passed; implementation rereview closed with no material findings. | Run `mix precommit`, commit M3.S0.T3 checkpoint, then decompose M3.S1.T1 before code edits. |
 | 2026-06-03 | M3.S0.T3 handoff validation | Ran required precommit after adding typed cost request metadata and M3.S0 closeout. | `rtk mix precommit` passed: Credo clean, 586 tests, 0 failures. | Commit M3.S0.T3 checkpoint, then decompose M3.S1.T1 before code edits. |
+| 2026-06-03 | M3.S1 decomposition | Decomposed M3.S1 after mana-source discovery review. | Subagents identified additive multi-color production risk, missing JSON input normalization, absent tapped-entry/untap, and absent restricted mana support; plan now splits M3.S1.T0-T3 before code edits. | Implement M3.S1.T0-T1 with focused tests and implementation peer review. |
+| 2026-06-03 | M3.S1.T0-T1 | Completed JSON-safe caller input binding and first exact safe mana-source provider wave. | Focused validation passed 60 capability/rules tests and 27 deck/playtester tests; selected coverage command dropped unsupported card count from 338 to 331; implementation review and targeted rereview closed. | Run `mix precommit`, commit M3.S1.T0-T1 checkpoint, then continue with M3.S1.T2 tapped-entry and untap behavior. |
 
 ## Execution Handoff
 
-- First executable task: decompose M3.S1.T1 mana source coverage before code edits.
+- First executable task: run M3.S1.T0-T1 precommit and commit the checkpoint,
+  then continue with M3.S1.T2 tapped-entry and untap behavior.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;

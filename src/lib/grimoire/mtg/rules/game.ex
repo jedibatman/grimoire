@@ -2371,17 +2371,14 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp mana_ability_input_keys(ability) do
-    ability
-    |> produced_mana_entries()
-    |> Enum.any?(&(Map.get(&1, :color) == :commander_identity_choice))
-    |> if(do: [:color], else: [])
+    if mana_color_choice_required?(ability), do: [:color], else: []
   end
 
   defp mana_ability_inputs(%__MODULE__{} = game, player_id, ability) do
     if :color in mana_ability_input_keys(ability) do
       [
         ActionInput.new!(:color, :mana_color,
-          options: commander_color_options(game, player_id),
+          options: mana_color_choice_options(game, player_id, ability),
           visibility: :controller
         )
       ]
@@ -2389,6 +2386,36 @@ defmodule Grimoire.Mtg.Rules.Game do
       []
     end
   end
+
+  defp mana_color_choice_required?(ability) do
+    ability
+    |> produced_mana_entries()
+    |> Enum.any?(fn entry ->
+      Map.get(entry, :color) in [:commander_identity_choice, :choice]
+    end)
+  end
+
+  defp mana_color_choice_options(%__MODULE__{} = game, player_id, ability) do
+    ability
+    |> produced_mana_entries()
+    |> Enum.flat_map(&mana_entry_color_choice_options(game, player_id, &1))
+    |> Enum.uniq()
+  end
+
+  defp mana_entry_color_choice_options(%__MODULE__{} = game, player_id, %{
+         color: :commander_identity_choice
+       }) do
+    commander_color_options(game, player_id)
+  end
+
+  defp mana_entry_color_choice_options(_game, _player_id, %{color: :choice} = entry) do
+    entry
+    |> Map.get(:choices, [])
+    |> Enum.map(&normalize_mana_color/1)
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp mana_entry_color_choice_options(_game, _player_id, _entry), do: []
 
   defp commander_color_options(%__MODULE__{} = game, player_id) do
     commander_colors = commander_color_identity(game, player_id)
@@ -2417,14 +2444,24 @@ defmodule Grimoire.Mtg.Rules.Game do
     amount = Map.get(entry, :amount) || Map.get(entry, "amount") || 0
     color = Map.get(entry, :color) || Map.get(entry, "color")
 
-    produced_mana_entry_for_color(color, amount, args, commander_colors)
+    case color do
+      :choice ->
+        choices =
+          entry
+          |> Map.get(:choices, [])
+          |> Enum.map(&normalize_mana_color/1)
+          |> Enum.reject(&is_nil/1)
+          |> MapSet.new()
+
+        validate_mana_choice(args, amount, choices, :mana_color_not_in_choices)
+
+      _color ->
+        produced_mana_entry_for_color(color, amount, args, commander_colors)
+    end
   end
 
   defp produced_mana_entry_for_color(:commander_identity_choice, amount, args, commander_colors) do
-    case Map.get(args, :color) || Map.get(args, "color") do
-      nil -> {:error, :mana_color_choice_required}
-      color -> validate_commander_mana_choice(color, amount, commander_colors)
-    end
+    validate_mana_choice(args, amount, commander_colors, :mana_color_not_in_commander_identity)
   end
 
   defp produced_mana_entry_for_color(color, amount, _args, _commander_colors) do
@@ -2434,7 +2471,14 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
-  defp validate_commander_mana_choice(color, amount, commander_colors) do
+  defp validate_mana_choice(args, amount, allowed_colors, disallowed_reason) do
+    case Map.get(args, :color) || Map.get(args, "color") do
+      nil -> {:error, :mana_color_choice_required}
+      color -> validate_mana_color_choice(color, amount, allowed_colors, disallowed_reason)
+    end
+  end
+
+  defp validate_mana_color_choice(color, amount, allowed_colors, disallowed_reason) do
     case normalize_mana_color(color) do
       nil ->
         {:error, :invalid_mana_color}
@@ -2443,10 +2487,10 @@ defmodule Grimoire.Mtg.Rules.Game do
         {:error, :invalid_mana_color}
 
       color ->
-        if MapSet.member?(commander_colors, color) do
+        if MapSet.member?(allowed_colors, color) do
           {:ok, color, normalize_mana_amount(amount)}
         else
-          {:error, :mana_color_not_in_commander_identity}
+          {:error, disallowed_reason}
         end
     end
   end
