@@ -212,6 +212,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       ],
       effects: [
         %{type: :creature_characteristics, power: "2", toughness: "2"},
+        %{type: :enters_tapped},
         %{type: :draw_cards, amount: 2, recipient: :controller},
         %{type: :damage, amount: 3, target: :any_target},
         %{type: :destroy, target: :creature},
@@ -319,6 +320,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       abilities: [],
       effects: [
         %{type: :creature_characteristics, power: "*", toughness: "2"},
+        %{type: :enters_tapped, unless: :condition},
         %{type: :draw_cards, amount: 2, recipient: :controller, optional?: true},
         %{type: :damage, amount: 3, target: :any_target, prevention_clause: :unmodeled},
         %{type: :destroy, target: :creature, condition: :nonblack},
@@ -328,10 +330,11 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert {:error, errors} = CapabilitySchema.validate(invalid)
     assert %{field: :effects, index: 0, reason: :invalid_creature_characteristics} in errors
-    assert %{field: :effects, index: 1, reason: :unsupported_draw_cards_shape} in errors
-    assert %{field: :effects, index: 2, reason: :unsupported_damage_shape} in errors
-    assert %{field: :effects, index: 3, reason: :unsupported_destroy_shape} in errors
-    assert %{field: :effects, index: 4, reason: :unsupported_counter_spell_shape} in errors
+    assert %{field: :effects, index: 1, reason: :unsupported_enters_tapped_shape} in errors
+    assert %{field: :effects, index: 2, reason: :unsupported_draw_cards_shape} in errors
+    assert %{field: :effects, index: 3, reason: :unsupported_damage_shape} in errors
+    assert %{field: :effects, index: 4, reason: :unsupported_destroy_shape} in errors
+    assert %{field: :effects, index: 5, reason: :unsupported_counter_spell_shape} in errors
   end
 
   test "from_capabilities/2 downgrades supported shapes with unmodeled fields" do

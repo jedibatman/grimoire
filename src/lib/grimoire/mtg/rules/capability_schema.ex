@@ -16,6 +16,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @mana_entry_keys [:amount, :color]
   @mana_choice_entry_keys [:amount, :choices, :color]
   @creature_characteristics_keys [:power, :toughness, :type]
+  @enters_tapped_keys [:type]
   @draw_cards_keys [:amount, :recipient, :type]
   @damage_keys [:amount, :target, :type]
   @targeted_effect_keys [:target, :type]
@@ -95,6 +96,14 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
       true ->
         :ok
+    end
+  end
+
+  defp validate_effect(%{type: :enters_tapped} = effect) do
+    if exact_keys?(effect, @enters_tapped_keys) do
+      :ok
+    else
+      {:error, :unsupported_enters_tapped_shape}
     end
   end
 

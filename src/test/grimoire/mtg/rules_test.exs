@@ -727,7 +727,7 @@ defmodule Grimoire.Mtg.RulesTest do
     assert ManaPool.total(game.mana_pools["p1"]) == 0
   end
 
-  test "capability-derived basic lands tap for mana once before untap support exists" do
+  test "capability-derived basic lands tap for mana once in the current turn" do
     assert {:ok, game} =
              Rules.new_game(
                basic_land_snapshot_bundle(),
@@ -763,6 +763,143 @@ defmodule Grimoire.Mtg.RulesTest do
                type: :activate_mana_ability,
                args: %{object_id: "p1:battlefield:0", ability_index: 0}
              })
+  end
+
+  test "lands with entered-tapped metadata enter tapped and cannot activate immediately" do
+    assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-etb-tapped")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{
+          card_id: "test-tapped-land",
+          name: "Test Tapped Land",
+          metadata: %{
+            land?: true,
+            enters_tapped?: true,
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "U", amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "play_land:p1:hand:0",
+               game.state_hash
+             )
+
+    assert [%{id: "p1:hand:0", tapped?: true}] = game.players["p1"].zones.battlefield
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == ["pass_priority"]
+
+    assert {:error, :object_tapped} =
+             Rules.apply_action(game, %Action{
+               id: "activate_mana:p1:hand:0:0",
+               player_id: "p1",
+               type: :activate_mana_ability,
+               args: %{object_id: "p1:hand:0", ability_index: 0}
+             })
+  end
+
+  test "permanent spells with entered-tapped metadata resolve tapped without deferred effects" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-tapped-permanent")
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{
+          card_id: "test-rock",
+          name: "Test Rock",
+          metadata: %{
+            castable?: true,
+            card_types: ["Artifact"],
+            enters_tapped?: true,
+            effects: [%{type: :enters_tapped}],
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "C", amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "cast:p1:hand:0", game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert [%{id: "p1:hand:0", zone: :battlefield, tapped?: true}] =
+             game.players["p1"].zones.battlefield
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "new turns untap the new active player's tapped permanents" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-turn-untap")
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "old-active-rock",
+          name: "Old Active Rock",
+          tapped?: true,
+          metadata: %{}
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "test-rock",
+          name: "Test Rock",
+          tapped?: true,
+          metadata: %{
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "C", amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+      |> Map.put(:turn, %{number: 1, phase: :ending, step: :end_step})
+      |> Map.put(:active_player_id, "p1")
+      |> Map.put(:priority_player_id, "p1")
+      |> Map.put(:priority_passes, [])
+
+    assert [%{tapped?: true}] = game.players["p1"].zones.battlefield
+    assert [%{tapped?: true}] = game.players["p2"].zones.battlefield
+
+    game = pass_priority_round!(game)
+
+    assert game.turn == %{number: 2, phase: :beginning, step: :upkeep}
+    assert game.active_player_id == "p2"
+    assert game.priority_player_id == "p2"
+    assert [%{tapped?: true}] = game.players["p1"].zones.battlefield
+    assert [%{tapped?: false}] = game.players["p2"].zones.battlefield
+    assert Enum.any?(game.events, &(&1.type == :permanents_untapped and &1.player_id == "p2"))
   end
 
   test "sorcery speed spells and land plays require empty-stack main phase" do

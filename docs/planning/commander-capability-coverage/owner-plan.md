@@ -1143,7 +1143,7 @@ Ledger:
 
 ##### Task M3.S1.T2: Tapped Entry And Untap Behavior
 
-Status: pending
+Status: complete
 Write scope: `Game` land/permanent entry, turn advancement, capability schema,
 provider tests, and rules tests.
 Expected files/surfaces: entered-tapped metadata and active-player untap.
@@ -1156,7 +1156,26 @@ Steps:
 Validation required: rules tests for immediate activation block and next-turn
 untap.
 Implementation review gate: task-level.
-Completion evidence: pending.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`
+  passed: 63 tests, 0 failures.
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs --seed 0`
+  passed: 27 tests, 0 failures.
+- Selected-table coverage command exited 0 and remained at 331 unsupported
+  cards, proving no provider expansion or accidental support-count movement.
+Review notes:
+- Implementation review found no material issues.
+- Residual test-hardening note about old active-player permanents staying
+  tapped was addressed with a focused assertion.
+Ledger:
+- 2026-06-03: Started after commit `a2db445`. Scope is the executable
+  entered-tapped primitive and active-player untap behavior; exact provider
+  expansion remains limited to cards whose full text is modeled.
+- 2026-06-03: Added `:enters_tapped` capability schema support, metadata-driven
+  battlefield entry tapping, active-player turn-boundary untap, and regression
+  tests for played lands and resolving permanent spells.
+- 2026-06-03: Closed T2 after implementation review returned no material
+  findings and focused validation remained green.
 
 ##### Task M3.S1.T3: Activation Costs And Restricted Mana
 
@@ -1408,6 +1427,7 @@ Status: pending.
 | 2026-06-03 | M3.S0.T2 | Turing and Epicurus implementation review | typed action input metadata, existing caller-input behavior, playtester read-model boundary, hidden-info risk | Material: Turing found combat `inputs` marked no-attack/no-block choices required even though omitted args remain legal, and `SessionState.action_view/2` did not expose typed inputs to browser/AI read models. Epicurus found no behavioral findings and noted the new module must be staged. | Set combat input metadata `required?: false`, added `ActionInput.to_map/1`, exposed serialized `inputs` from session action views, and added a session regression for bottom-hand metadata. | Turing targeted rereview returned no material findings; Epicurus had no behavioral findings beyond the staging note. |
 | 2026-06-03 | M3.S0.T3 | Heisenberg and Linnaeus implementation review | cost request contract, read-model serialization, hidden-info risk, forged payment input risk | Material: Heisenberg found `Rules.legal_actions/3` ignored `viewer`, so direct cross-viewer calls could expose another player's hand cost metadata. Linnaeus found no read-model material issue and noted the new module must be staged. | Added viewer authorization to `Rules.legal_actions/3`, preserving `{:player, player_id}` compatibility, and added a cross-viewer regression plus forged `costs`/`payment` arg rejection. | Targeted rereview returned no further material findings. |
 | 2026-06-03 | M3.S1.T0-T1 | Beauvoir implementation review | JSON caller input binding, finite mana choice schema/runtime fit, exact mana-source provider, validation evidence | Material: schema accepted colorless finite choices that runtime rejected, and schema allowed multiple selectable production entries although runtime exposes one `:color` input. | Disallowed colorless finite choices for now, added single-selectable-entry validation with `:unsupported_mana_choice_shape`, and added focused invalid-shape tests. | Targeted rereview returned no further findings. |
+| 2026-06-03 | M3.S1.T2 | Singer implementation review | entered-tapped schema, land/permanent battlefield entry, turn-boundary untap, validation evidence | No material findings. Residual: add direct assertion that old active-player tapped permanents remain tapped when the new active player untaps. | Added old-active-player tapped permanent assertion in the turn-untap regression test. | No rereview required; residual was test hardening only. |
 
 ## Work Ledger
 
@@ -1436,11 +1456,12 @@ Status: pending.
 | 2026-06-03 | M3.S0.T3 handoff validation | Ran required precommit after adding typed cost request metadata and M3.S0 closeout. | `rtk mix precommit` passed: Credo clean, 586 tests, 0 failures. | Commit M3.S0.T3 checkpoint, then decompose M3.S1.T1 before code edits. |
 | 2026-06-03 | M3.S1 decomposition | Decomposed M3.S1 after mana-source discovery review. | Subagents identified additive multi-color production risk, missing JSON input normalization, absent tapped-entry/untap, and absent restricted mana support; plan now splits M3.S1.T0-T3 before code edits. | Implement M3.S1.T0-T1 with focused tests and implementation peer review. |
 | 2026-06-03 | M3.S1.T0-T1 | Completed JSON-safe caller input binding and first exact safe mana-source provider wave. | Focused validation passed 60 capability/rules tests and 27 deck/playtester tests; selected coverage command dropped unsupported card count from 338 to 331; implementation review and targeted rereview closed. | Run `mix precommit`, commit M3.S1.T0-T1 checkpoint, then continue with M3.S1.T2 tapped-entry and untap behavior. |
+| 2026-06-03 | M3.S1.T2 | Completed tapped-entry and active-player untap primitive. | Focused validation passed 63 capability/rules tests and 27 deck/playtester tests; selected coverage stayed at 331 unsupported cards; implementation review found no material issues. | Run `mix precommit`, commit M3.S1.T2 checkpoint, then continue with M3.S1.T3 activation costs and restricted mana. |
 
 ## Execution Handoff
 
-- First executable task: run M3.S1.T0-T1 precommit and commit the checkpoint,
-  then continue with M3.S1.T2 tapped-entry and untap behavior.
+- First executable task: run M3.S1.T2 precommit and commit the checkpoint, then
+  continue with M3.S1.T3 activation costs and restricted mana.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;

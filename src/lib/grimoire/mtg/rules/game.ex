@@ -602,7 +602,10 @@ defmodule Grimoire.Mtg.Rules.Game do
 
       with {:ok, object, hand} <- take_object(player.zones.hand, object_id),
            :ok <- ensure_land(object) do
-        object = %{object | zone: :battlefield}
+        object =
+          object
+          |> Map.put(:zone, :battlefield)
+          |> enter_battlefield()
 
         player =
           put_in(player.zones, %{
@@ -1064,6 +1067,13 @@ defmodule Grimoire.Mtg.Rules.Game do
         metadata
       end
 
+    metadata =
+      if Enum.any?(capability.effects, &(&1.type == :enters_tapped)) do
+        Map.put_new(metadata, :enters_tapped?, true)
+      else
+        metadata
+      end
+
     case Enum.find(capability.effects, &(&1.type == :creature_characteristics)) do
       nil ->
         metadata
@@ -1277,6 +1287,10 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp apply_stack_effect(%__MODULE__{} = game, %StackItem{}, %{type: :enters_tapped}) do
+    game
+  end
+
   defp apply_stack_effect(%__MODULE__{} = game, %StackItem{} = stack_item, effect) do
     emit(
       game,
@@ -1481,11 +1495,21 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp put_object_in_zone(%Player{} = player, object, :battlefield) do
+    object = enter_battlefield(object)
+
     put_in(player.zones.battlefield, [object | player.zones.battlefield])
   end
 
   defp put_object_in_zone(%Player{} = player, object, :graveyard) do
     put_in(player.zones.graveyard, [object | player.zones.graveyard])
+  end
+
+  defp enter_battlefield(%Object{metadata: metadata} = object) do
+    if metadata_truthy?(metadata, :enters_tapped?) do
+      %{object | tapped?: true}
+    else
+      object
+    end
   end
 
   defp move_battlefield_object_to_graveyard(%__MODULE__{} = game, object_id) do
@@ -1607,7 +1631,36 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Map.put(:active_player_id, active_player_id)
     |> Map.put(:combat, %{phase: :none, attackers: %{}, blockers: %{}})
     |> Map.put(:land_plays, %{})
+    |> untap_player_permanents(active_player_id)
     |> put_turn_step(:beginning, :upkeep, (game.turn[:number] || 0) + 1)
+  end
+
+  defp untap_player_permanents(%__MODULE__{} = game, player_id) do
+    case Map.fetch(game.players, player_id) do
+      {:ok, %Player{} = player} ->
+        {battlefield, untapped_count} =
+          Enum.map_reduce(player.zones.battlefield, 0, &untap_object/2)
+
+        player = put_in(player.zones.battlefield, battlefield)
+
+        game
+        |> put_in([Access.key!(:players), player_id], player)
+        |> emit_untap(player_id, untapped_count)
+
+      :error ->
+        game
+    end
+  end
+
+  defp untap_object(%Object{tapped?: true} = object, count),
+    do: {%{object | tapped?: false}, count + 1}
+
+  defp untap_object(%Object{} = object, count), do: {object, count}
+
+  defp emit_untap(%__MODULE__{} = game, _player_id, 0), do: game
+
+  defp emit_untap(%__MODULE__{} = game, player_id, untapped_count) do
+    emit(game, :permanents_untapped, player_id, nil, :battlefield, %{count: untapped_count})
   end
 
   defp put_turn_step(%__MODULE__{} = game, phase, step, number \\ nil) do
