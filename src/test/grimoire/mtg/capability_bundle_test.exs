@@ -68,7 +68,35 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         toughness: "1"
       ),
       snapshot("izzet-signet", "Izzet Signet"),
-      snapshot("thought-vessel", "Thought Vessel"),
+      snapshot("thought-vessel", "Thought Vessel",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"],
+        oracle_text: "You have no maximum hand size.\n{T}: Add {C}.",
+        face_names: ["Thought Vessel"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Thought Vessel",
+            oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
+          }
+        ]
+      ),
+      snapshot("thought-vessel-extra", "Thought Vessel",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"],
+        oracle_text:
+          "You have no maximum hand size.\n{T}: Add {C}.\nWhenever you draw a card, gain 1 life."
+      ),
+      snapshot("thought-vessel-missing-layout", "Thought Vessel",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"],
+        oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
+      ),
       snapshot("adarkar-wastes", "Adarkar Wastes"),
       snapshot("fetid-heath", "Fetid Heath")
     ]
@@ -81,7 +109,8 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "elvish-mystic-extra",
                "fetid-heath",
                "fyndhorn-elves",
-               "thought-vessel"
+               "thought-vessel-extra",
+               "thought-vessel-missing-layout"
              ])
 
     assert [%{type: :mana_ability, produces: [%{color: "W", amount: 1}]}] =
@@ -117,11 +146,20 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert [%{type: :creature_characteristics, power: "1", toughness: "1"}] =
              bundle.cards_by_oracle_id["elvish-mystic"].effects
 
-    assert bundle.cards_by_oracle_id["thought-vessel"].support_status == :unsupported
+    assert [
+             %{type: :mana_ability, cost: %{tap: true}, produces: [%{color: "C", amount: 1}]}
+           ] = bundle.cards_by_oracle_id["thought-vessel"].abilities
+
+    assert [%{type: :no_maximum_hand_size}] = bundle.cards_by_oracle_id["thought-vessel"].effects
+
     assert bundle.cards_by_oracle_id["adarkar-wastes"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fetid-heath"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fyndhorn-elves"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["elvish-mystic-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["thought-vessel-extra"].support_status == :unsupported
+
+    assert bundle.cards_by_oracle_id["thought-vessel-missing-layout"].support_status ==
+             :unsupported
   end
 
   test "build/2 includes ordinary no-text permanent provider capabilities" do
@@ -843,11 +881,26 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{type: :draw_cards, amount: 2, recipient: :controller},
         %{type: :damage, amount: 3, target: :any_target},
         %{type: :destroy, target: :creature},
-        %{type: :counter_spell, target: :spell}
+        %{type: :counter_spell, target: :spell},
+        %{type: :no_maximum_hand_size}
       ]
     }
 
     assert :ok = CapabilitySchema.validate(capability)
+  end
+
+  test "validates no-maximum-hand-size effects as closed executable shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-hand-size",
+      name: "Invalid Hand Size Capability",
+      support_status: :supported,
+      effects: [
+        %{type: :no_maximum_hand_size, applies_to: :controller}
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :effects, index: 0, reason: :unsupported_no_maximum_hand_size_shape} in errors
   end
 
   test "validates self ETB draw triggered abilities as closed executable shapes" do

@@ -52,6 +52,16 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @static_mana_sources %{
+    "Thought Vessel" => %{
+      effects: [%{type: :no_maximum_hand_size}],
+      mana_costs: ["{2}"],
+      oracle_text: "You have no maximum hand size.\n{T}: Add {C}.",
+      produces: [%{color: "C", amount: 1}],
+      type_line: "Artifact"
+    }
+  }
+
   @doc """
   Returns a supported capability for exact mana sources the engine can execute.
   """
@@ -71,6 +81,9 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
       source = Map.get(@creature_tap_sources, snapshot.name) ->
         supported_creature_mana_source(snapshot, source)
+
+      source = Map.get(@static_mana_sources, snapshot.name) ->
+        supported_static_mana_source(snapshot, source)
 
       true ->
         nil
@@ -103,6 +116,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     end
   end
 
+  defp supported_static_mana_source(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_static_mana_source?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces, %{tap: true}, source.effects)
+    end
+  end
+
   defp exact_creature_source?(%CatalogCardSnapshot{} = snapshot, source) do
     exact_creature_identity?(snapshot, source) and
       exact_creature_cost_and_stats?(snapshot, source) and
@@ -124,6 +143,21 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   end
 
   defp exact_creature_text?(%CatalogCardSnapshot{} = snapshot, oracle_text) do
+    snapshot.oracle_text == oracle_text and single_face_text_covered?(snapshot, oracle_text)
+  end
+
+  defp exact_static_mana_source?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Artifact"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == source.mana_costs and
+      exact_static_mana_text?(snapshot, source.oracle_text)
+  end
+
+  defp exact_static_mana_text?(%CatalogCardSnapshot{} = snapshot, oracle_text) do
     snapshot.oracle_text == oracle_text and single_face_text_covered?(snapshot, oracle_text)
   end
 

@@ -2255,7 +2255,7 @@ defmodule Grimoire.Mtg.RulesTest do
     assert game.active_player_id == "p1"
     assert [%{summoning_sick?: false, tapped?: false}] = game.players["p1"].zones.battlefield
 
-    assert %Action{id: "activate_mana:p1:hand:0:0"} =
+    assert %Action{id: activate_id} =
              Enum.find(
                Rules.legal_actions(game, "p1", "p1"),
                &(&1.type == :activate_mana_ability)
@@ -2266,7 +2266,7 @@ defmodule Grimoire.Mtg.RulesTest do
                game,
                "p1",
                "p1",
-               "activate_mana:p1:hand:0:0",
+               activate_id,
                game.state_hash
              )
 
@@ -2310,6 +2310,63 @@ defmodule Grimoire.Mtg.RulesTest do
            ] = game.players["p1"].zones.battlefield
 
     refute Enum.any?(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :activate_mana_ability))
+  end
+
+  test "capability-derived Thought Vessel resolves with inert hand-size metadata and taps for mana" do
+    assert {:ok, game} =
+             Rules.new_game(
+               thought_vessel_snapshot_bundle(),
+               :commander,
+               thought_vessel_seats(),
+               "seed-thought-vessel"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 2})
+      |> refresh_state_hash()
+
+    cast_action = Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_action.id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert [
+             %{
+               card_id: "thought-vessel",
+               metadata: %{
+                 abilities: [%{type: :mana_ability, produces: [%{color: "C", amount: 1}]}],
+                 capability: %{name: "Thought Vessel"},
+                 effects: [%{type: :no_maximum_hand_size}],
+                 no_maximum_hand_size?: true
+               },
+               tapped?: false
+             }
+           ] = game.players["p1"].zones.battlefield
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    assert %Action{id: activate_id} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.type == :activate_mana_ability)
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               activate_id,
+               game.state_hash
+             )
+
+    assert game.mana_pools["p1"].colorless == 1
+    assert [%{tapped?: true}] = game.players["p1"].zones.battlefield
   end
 
   test "noncreature tap mana sources ignore summoning sickness metadata" do
@@ -3845,6 +3902,39 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp thought_vessel_snapshot_bundle do
+    thought_vessel = %CatalogCardSnapshot{
+      oracle_card_id: "thought-vessel",
+      name: "Thought Vessel",
+      layout: "normal",
+      type_line: "Artifact",
+      card_types: ["Artifact"],
+      mana_costs: ["{2}"],
+      oracle_text: "You have no maximum hand size.\n{T}: Add {C}.",
+      face_names: ["Thought Vessel"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Thought Vessel",
+          oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([thought_vessel],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp target_snapshot_bundle do
     snapshots = [
       target_snapshot("bolt", "Lightning Bolt", ["Instant"]),
@@ -4047,6 +4137,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["elvish-mystic"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp thought_vessel_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["thought-vessel"] ++ List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

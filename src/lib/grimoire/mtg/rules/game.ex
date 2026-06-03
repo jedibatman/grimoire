@@ -1213,11 +1213,7 @@ defmodule Grimoire.Mtg.Rules.Game do
       end
 
     metadata =
-      if Enum.any?(capability.effects, &(&1.type == :enters_tapped)) do
-        Map.put_new(metadata, :enters_tapped?, true)
-      else
-        metadata
-      end
+      put_capability_effect_flags(metadata, capability)
 
     metadata =
       case Enum.find(capability.effects, &(&1.type == :attachment)) do
@@ -1242,6 +1238,20 @@ defmodule Grimoire.Mtg.Rules.Game do
         |> Map.put_new(:toughness, effect.toughness)
         |> put_keyword_abilities(capability)
     end
+  end
+
+  defp put_capability_effect_flags(metadata, %CardCapability{} = capability) do
+    capability.effects
+    |> Enum.reduce(metadata, fn
+      %{type: :enters_tapped}, metadata ->
+        Map.put_new(metadata, :enters_tapped?, true)
+
+      %{type: :no_maximum_hand_size}, metadata ->
+        Map.put_new(metadata, :no_maximum_hand_size?, true)
+
+      _effect, metadata ->
+        metadata
+    end)
   end
 
   defp put_keyword_abilities(metadata, %CardCapability{} = capability) do
@@ -1501,6 +1511,12 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp apply_stack_effect(%__MODULE__{} = game, %StackItem{}, %{type: :enters_tapped}) do
+    game
+  end
+
+  defp apply_stack_effect(%__MODULE__{} = game, %StackItem{}, %{
+         type: :no_maximum_hand_size
+       }) do
     game
   end
 

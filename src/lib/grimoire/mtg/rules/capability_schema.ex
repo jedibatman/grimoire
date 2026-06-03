@@ -23,6 +23,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @combat_keywords [:defender, :flying, :reach, :vigilance]
   @creature_characteristics_keys [:power, :toughness, :type]
   @enters_tapped_keys [:type]
+  @no_maximum_hand_size_keys [:type]
   @continuous_keyword_modifier_keys [:add_keywords, :applies_to, :duration, :layer, :type]
   @continuous_pt_modifier_keys [
     :applies_to,
@@ -152,6 +153,14 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
       :ok
     else
       {:error, :unsupported_enters_tapped_shape}
+    end
+  end
+
+  defp validate_effect(%{type: :no_maximum_hand_size} = effect) do
+    if exact_keys?(effect, @no_maximum_hand_size_keys) do
+      :ok
+    else
+      {:error, :unsupported_no_maximum_hand_size_shape}
     end
   end
 
