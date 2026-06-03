@@ -644,7 +644,50 @@ Validation:
 - app-configured coverage report for four selected decks;
 - plan ledger updated with top blockers and first waves.
 Peer review gate: slice-level.
-Status: pending.
+Status: complete.
+
+##### Task M1.S2.T1: Generate Selected-Deck Coverage Snapshot
+
+Status: complete
+Write scope:
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+- optional compact baseline artifact under
+  `docs/planning/commander-capability-coverage/`
+Expected files/surfaces: app-runnable coverage report output summarized into
+the plan ledger.
+Depends on assumption IDs/open questions: A1, A6.
+Required approval gates: M1.S1 complete.
+Dependencies: M1.S1.T4.
+Steps:
+- Resolve the current local deck IDs for Counter Intelligence, Quandrix
+  Unlimited, Silverquill Influence, and Witherbloom Pestilence.
+- Run the repo-owned coverage export against those four selected decks.
+- Summarize unsupported totals and top requirement groups without committing a
+  huge raw JSON export.
+- Use the baseline to refine the first mechanic waves for M2-M4.
+Validation required:
+- app-runnable coverage command exits 0 against the selected local decks.
+- plan ledger records the command, deck IDs or names, unsupported totals, and
+  top grouped blockers.
+Implementation review gate: slice-level subagent review before marking M1.S2
+complete.
+Completion evidence:
+- `rtk mix grimoire.playtest.coverage --user-email <account-email> --human-deck-id 3fb09c0a-1878-4765-8a3f-1508c1203a17 --opponent-deck-id d8395ba7-ba42-43bd-80f9-1fca17ba4f53 --opponent-deck-id 58abe132-7b1e-47ae-b4ac-1bcaf340660a --opponent-deck-id eb3a7aa6-2763-4305-a66c-c77d10de253a`
+  exited 0 against the local app DB.
+- Baseline recorded in
+  `docs/planning/commander-capability-coverage/selected-deck-baseline-2026-06-03.md`:
+  status blocked, 338 unsupported cards, 25 requirement groups, and per-deck
+  unsupported counts of 89/85/82/82.
+Review notes:
+- Slice-level implementation review by Epicurus and Turing found no material
+  findings. Both reviewers reran the selected-table coverage command and
+  matched the recorded blocked status, 338 unsupported cards, 25 requirement
+  groups, and deck counts.
+Ledger:
+- 2026-06-03: Started M1.S2.T1 after completing and committing M1.S1.T4
+  (`9d61ef6`).
+- 2026-06-03: Added compact selected-deck baseline artifact and used the
+  grouped blocker counts to define the first mechanic wave order for M2-M4.
 
 ### Milestone M2: Capability Registry Architecture
 
@@ -910,6 +953,7 @@ Status: pending.
 | Deck/table coverage report groups unsupported cards | `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | deck/catalog fixtures | optional local report | Actual: passed, 38 tests, 0 failures; grouped unsupported cards by deck, requirement, type metadata, support status, and scoped fingerprints | Codex | complete | M1.S1.T3 |
 | App-runnable coverage export works | `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/card_snapshot_adapter_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | deck/catalog fixtures | `mix grimoire.playtest.coverage` in app DB when needed | Actual: passed, 40 tests, 0 failures; selected-table mode prints compact grouped totals, writes JSON without raw seed, and produces stable fingerprints for identical inputs; `--commander-catalog` reports taxonomy-only Commander catalog counts | Codex | complete | M1.S1.T4 |
 | Coverage reports identify target decks safely | coverage report tests | scoped deck/request fixtures | optional local report | Report includes deck IDs/request fingerprints; display names are labels only; selected-table export uses app-owned scope checks and deterministic internal seed | Codex | complete | M1.S1 |
+| Selected-deck baseline generated | `rtk mix grimoire.playtest.coverage --user-email <account-email> --human-deck-id 3fb09c0a-1878-4765-8a3f-1508c1203a17 --opponent-deck-id d8395ba7-ba42-43bd-80f9-1fca17ba4f53 --opponent-deck-id 58abe132-7b1e-47ae-b4ac-1bcaf340660a --opponent-deck-id eb3a7aa6-2763-4305-a66c-c77d10de253a` | local app DB with four selected Commander decks | compact baseline artifact | Actual: command exited 0; blocked with 338 unsupported cards, 25 requirement groups, deck blocker count 4, table blocker count 0; baseline artifact records top blocker groups and first wave order | Codex | complete | M1.S2 |
 | Existing initial capabilities preserved | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs` | synthetic snapshots | none | Existing supported cards unchanged | Codex | pending | M2 |
 | Executable capability records are validated | schema/provider tests | synthetic capabilities | none | Invalid effect/ability shapes are rejected before support status becomes supported | Codex | pending | M2 |
 | Rules primitives are legal-action safe | `rtk mix test src/test/grimoire/mtg/rules_test.exs` | synthetic game fixtures | none | No forged/stale/hidden action path | Codex | pending | M3 |
@@ -933,6 +977,7 @@ Status: pending.
 | 2026-06-02 | M1.S1.T2 | Turing implementation review | classifier taxonomy, false-positive risk, scope drift, test gaps | Material: missing taxonomy for goad, voting/political choices, static modifiers, and broader non-tap activated abilities. | Added requirement emitters and tests for those categories; kept colon-clause activated detection low confidence. | Targeted rereview returned no further material findings. |
 | 2026-06-02 | M1.S1.T3 | Epicurus implementation review | coverage report correctness, hidden-data risk, readiness behavior, grouping | Material: raw request seed exposed; planned card-type/status grouping detail missing. | Removed seed from request summary; added card type/status metadata and deterministic counts to unsupported cards and requirement groups. | Targeted rereview returned no further material findings. |
 | 2026-06-03 | M1.S1.T4 | Turing and Epicurus implementation review | Mix task export, catalog mode, determinism, output scope, validation | Material: Epicurus found selected-table mode generated a fresh request seed, making fingerprints non-deterministic. Turing found no material issues. | Added stable internal seed derived from selected table IDs and regression test for stable session fingerprints. | Targeted rereview approved the fix with no material findings. |
+| 2026-06-03 | M1.S2 | Epicurus and Turing slice review | selected-deck baseline artifact, evidence, wave order, overclaim risk | No material findings. Residual notes: baseline is tied to mutable local DB state, and raw JSON was intentionally not retained. | Replaced literal account email in the baseline command with `<account-email>` before closeout. | Both reviewers reran the coverage command and matched the recorded status/counts; approved marking M1.S2 complete. |
 
 ## Work Ledger
 
@@ -947,20 +992,23 @@ Status: pending.
 | 2026-06-02 | Handoff validation | Ran required precommit. | `rtk mix precommit` passed: Credo clean, 571 tests, 0 failures. Precommit initially exposed grouped collection representative-ID instability; fixed in `src/lib/grimoire/collection.ex` and reviewed with no material findings. | Handoff current slice; continue with M1.S1.T4 next. |
 | 2026-06-03 | M1.S1.T4 | Completed app-runnable coverage export. | New Mix task supports selected-table reports plus taxonomy-only `--commander-catalog`; focused tests passed 40/40; implementation rereview closed with no material findings. | Next unblocked task is M1.S2.T1 selected-deck coverage snapshot. |
 | 2026-06-03 | M1.S1 handoff validation | Ran required precommit for the completed inventory/export slice. | `rtk mix precommit` passed: Credo clean, 573 tests, 0 failures. | Commit M1.S1.T4 checkpoint, then continue with M1.S2.T1. |
+| 2026-06-03 | M1.S2 | Completed selected-deck coverage baseline. | Coverage command exited 0 against the four local selected decks; compact baseline artifact records 338 unsupported cards, 25 requirement groups, deck counts 89/85/82/82, and first wave order; slice review approved. | Next unblocked task is M2.S1 capability schema hardening. |
+| 2026-06-03 | M1.S2 handoff validation | Ran required precommit after adding the selected-deck baseline artifact and plan closeout. | `rtk mix precommit` passed: Credo clean, 573 tests, 0 failures. | Commit M1.S2 checkpoint, then start M2.S1 discovery/decomposition. |
 
 ## Execution Handoff
 
-- First executable task: M1.S2.T1 selected-deck coverage snapshot.
+- First executable task: M2.S1 capability schema hardening.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
-  - M1.S1 is complete, reviewed, and validated;
-  - export work now provides the reporting path needed to capture the
-    selected-deck baseline.
+  - M1.S1 and M1.S2 are complete, reviewed, and validated;
+  - selected-deck baseline identifies the high-yield mechanic groups that need
+    executable capability schema boundaries.
 - Confidence and blockers:
-  - medium confidence in next selected-deck snapshot because it depends on the
-    current local app DB containing the four target decks;
-  - runtime DB access should use the repo-owned coverage task, not ad hoc shell
-    DB assumptions.
+  - medium confidence in M2.S1 because the current `CardCapability` shape is
+    intentionally narrow and schema changes can ripple into bundle/readiness
+    tests;
+  - schema hardening should preserve current supported initial capabilities and
+    keep unsupported cards blocked until behavior-backed providers exist.
 - Preconditions to recheck:
   - `rtk git status --short`;
   - branch/upstream;
@@ -975,8 +1023,9 @@ Status: pending.
   - public API/report endpoints;
   - remote/deployed validation.
 - Cheapest validation before coding:
-  - run the coverage task against the four selected local deck IDs and record
-    the grouped blocker summary in the plan ledger.
+  - run `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs` and
+    inspect `CardCapability`, `CapabilityBundle`, and rules effect consumers
+    before changing schema.
 - Plan branches intentionally rejected:
   - exact-name-only bulk authoring;
   - fake vanilla/uncastable support;
@@ -992,5 +1041,5 @@ Status: pending.
   - task-level review for M1/M2; slice-level minimum for M3-M6.
 - Handoff skill/tool: execute-execution-plan.
 - Known blockers:
-  - selected-deck coverage snapshot needs current local deck IDs and app DB
-    access.
+  - M2.S1 still needs task-level decomposition before code edits if the schema
+    work expands beyond `CardCapability`/`CapabilityBundle` and focused tests.
