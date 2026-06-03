@@ -9,6 +9,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
 
   alias Grimoire.Mtg.Rules.{
     Capabilities.CombatKeywords,
+    Capabilities.EnterDrawTriggers,
     Capabilities.OrdinaryPermanents,
     Capabilities.SelectedManaSources,
     Capabilities.SimpleAuras,
@@ -21,6 +22,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
     InitialCapabilities,
     SelectedManaSources,
     SimpleAuras,
+    EnterDrawTriggers,
     OrdinaryPermanents,
     CombatKeywords
   ]

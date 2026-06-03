@@ -230,6 +230,120 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
            ] = bundle.cards_by_oracle_id["watchful-growth"].effects
   end
 
+  test "build/2 includes exact self ETB draw trigger capabilities" do
+    snapshots = [
+      snapshot("enter-draw-artifact", "Enter Draw Artifact",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"],
+        oracle_text: "When this artifact enters, draw a card.",
+        face_names: ["Enter Draw Artifact"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Enter Draw Artifact",
+            oracle_text: "When this artifact enters, draw a card."
+          }
+        ]
+      ),
+      snapshot("enter-draw-creature", "Enter Draw Creature",
+        layout: "normal",
+        type_line: "Artifact Creature - Construct",
+        card_types: ["Artifact", "Creature"],
+        subtypes: ["Construct"],
+        mana_costs: ["{3}"],
+        oracle_text: "When this creature enters, draw two cards.",
+        power: "2",
+        toughness: "2"
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "triggers-v1", initial_capabilities?: true)
+
+    assert bundle.unsupported_card_ids == []
+
+    assert [
+             %{
+               type: :triggered_ability,
+               event: :enters_battlefield,
+               source: :self,
+               effect: %{type: :draw_cards, amount: 1, recipient: :controller}
+             }
+           ] = bundle.cards_by_oracle_id["enter-draw-artifact"].abilities
+
+    assert [
+             %{
+               type: :triggered_ability,
+               effect: %{type: :draw_cards, amount: 2, recipient: :controller}
+             }
+           ] = bundle.cards_by_oracle_id["enter-draw-creature"].abilities
+
+    assert [%{type: :creature_characteristics, power: "2", toughness: "2"}] =
+             bundle.cards_by_oracle_id["enter-draw-creature"].effects
+  end
+
+  test "self ETB draw trigger provider rejects mixed or unsupported trigger text" do
+    snapshots = [
+      snapshot("thought-monitor", "Thought Monitor",
+        layout: "normal",
+        type_line: "Artifact Creature - Construct",
+        card_types: ["Artifact", "Creature"],
+        subtypes: ["Construct"],
+        mana_costs: ["{6}{U}"],
+        oracle_text: "Affinity for artifacts\nFlying\nWhen this creature enters, draw two cards.",
+        keywords: ["Affinity", "Flying"],
+        power: "2",
+        toughness: "2"
+      ),
+      snapshot("target-draw", "Target Draw",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"],
+        oracle_text: "When this artifact enters, target player draws a card."
+      ),
+      snapshot("may-draw", "May Draw",
+        layout: "normal",
+        type_line: "Creature - Human",
+        card_types: ["Creature"],
+        mana_costs: ["{1}{U}"],
+        oracle_text: "When this creature enters, you may draw a card.",
+        power: "1",
+        toughness: "1"
+      ),
+      snapshot("legendary-draw", "Legendary Draw",
+        layout: "normal",
+        type_line: "Legendary Creature - Human",
+        supertypes: ["Legendary"],
+        card_types: ["Creature"],
+        mana_costs: ["{1}{U}"],
+        oracle_text: "When this creature enters, draw a card.",
+        power: "1",
+        toughness: "1"
+      ),
+      snapshot("artifact-battle-draw", "Artifact Battle Draw",
+        layout: "normal",
+        type_line: "Artifact Battle",
+        card_types: ["Artifact", "Battle"],
+        mana_costs: ["{2}"],
+        oracle_text: "When this artifact enters, draw a card."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "triggers-v1", initial_capabilities?: true)
+
+    assert bundle.unsupported_card_ids == [
+             "artifact-battle-draw",
+             "legendary-draw",
+             "may-draw",
+             "target-draw",
+             "thought-monitor"
+           ]
+  end
+
   test "simple Aura provider rejects selected-like attachment cards with extra text" do
     snapshots = [
       snapshot("raffines-guidance", "Raffine's Guidance",
@@ -649,6 +763,12 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{
           type: :keyword_ability,
           keyword: :flying
+        },
+        %{
+          type: :triggered_ability,
+          event: :enters_battlefield,
+          source: :self,
+          effect: %{type: :draw_cards, amount: 1, recipient: :controller}
         }
       ],
       effects: [
@@ -678,6 +798,48 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     }
 
     assert :ok = CapabilitySchema.validate(capability)
+  end
+
+  test "validates self ETB draw triggered abilities as closed executable shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-trigger",
+      name: "Invalid Trigger Capability",
+      support_status: :supported,
+      abilities: [
+        %{
+          type: :triggered_ability,
+          event: :dies,
+          source: :self,
+          effect: %{type: :draw_cards, amount: 1, recipient: :controller}
+        },
+        %{
+          type: :triggered_ability,
+          event: :enters_battlefield,
+          source: :another_permanent,
+          effect: %{type: :draw_cards, amount: 1, recipient: :controller}
+        },
+        %{
+          type: :triggered_ability,
+          event: :enters_battlefield,
+          source: :self,
+          effect: %{type: :damage, amount: 1, target: :any_target}
+        },
+        %{
+          type: :triggered_ability,
+          event: :enters_battlefield,
+          source: :self,
+          effect: %{type: :draw_cards, amount: 1, recipient: :controller},
+          optional?: true
+        }
+      ],
+      effects: []
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :abilities, index: 0, reason: :unsupported_trigger_event} in errors
+    assert %{field: :abilities, index: 1, reason: :unsupported_trigger_source} in errors
+    assert %{field: :abilities, index: 2, reason: :unsupported_trigger_effect} in errors
+    assert %{field: :abilities, index: 3, reason: :unsupported_triggered_ability_shape} in errors
   end
 
   test "validates combat keyword abilities as closed executable shapes" do

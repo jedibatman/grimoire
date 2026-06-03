@@ -50,6 +50,8 @@ defmodule Grimoire.Mtg.Rules.Game do
   ]
 
   @combat_keywords [:defender, :flying, :reach, :vigilance]
+  @draw_cards_effect_keys [:amount, :recipient, :type]
+  @triggered_ability_keys [:effect, :event, :source, :type]
   @continuous_keyword_modifier_keys [:add_keywords, :applies_to, :duration, :layer, :type]
   @continuous_pt_modifier_keys [
     :applies_to,
@@ -1334,6 +1336,26 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> advance_empty_stack_turn_step()
   end
 
+  defp resolve_priority_round(
+         %__MODULE__{stack: [%StackItem{type: :triggered_ability} = stack_item | stack]} = game
+       ) do
+    game
+    |> Map.put(:stack, stack)
+    |> apply_stack_item_effects(stack_item)
+    |> emit(
+      :stack_item_resolved,
+      stack_item.controller_id,
+      stack_item.source_object_id,
+      nil,
+      %{
+        card_id: Map.get(stack_item.payload, :card_id),
+        resolution: :triggered_ability,
+        stack_item_id: stack_item.id
+      }
+    )
+    |> maybe_apply_stack_resolution_state_based_actions(stack_item)
+  end
+
   defp resolve_priority_round(%__MODULE__{stack: [stack_item | stack]} = game) do
     game = %{game | stack: stack}
     game = apply_stack_item_effects(game, stack_item)
@@ -1344,7 +1366,8 @@ defmodule Grimoire.Mtg.Rules.Game do
     case Map.get(game.players, stack_item.owner_id) do
       %Player{} = owner ->
         object = stack_item.object
-        owner = put_object_in_zone(owner, object, resolution_zone, put_zone_opts)
+        resolved_object = object_for_zone(object, resolution_zone, put_zone_opts)
+        owner = put_resolved_object_in_zone(owner, resolved_object, resolution_zone)
 
         game
         |> put_in([Access.key!(:players), owner.id], owner)
@@ -1363,6 +1386,7 @@ defmodule Grimoire.Mtg.Rules.Game do
           )
         )
         |> maybe_apply_stack_resolution_state_based_actions(stack_item)
+        |> maybe_put_enters_battlefield_triggers_on_stack(resolution_zone, resolved_object)
 
       nil ->
         game
@@ -1770,6 +1794,92 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp maybe_emit_attachment_resolved(%__MODULE__{} = game, %StackItem{}, _metadata), do: game
 
+  defp maybe_put_enters_battlefield_triggers_on_stack(
+         %__MODULE__{} = game,
+         :battlefield,
+         %Object{} = object
+       ) do
+    object
+    |> self_enters_battlefield_triggers()
+    |> Enum.with_index()
+    |> Enum.reverse()
+    |> Enum.reduce(game, fn {ability, index}, game ->
+      put_triggered_ability_on_stack(game, object, ability, index)
+    end)
+  end
+
+  defp maybe_put_enters_battlefield_triggers_on_stack(%__MODULE__{} = game, _zone, _object),
+    do: game
+
+  defp self_enters_battlefield_triggers(%Object{metadata: metadata}) do
+    metadata
+    |> metadata_value(:abilities, [])
+    |> List.wrap()
+    |> Enum.filter(&self_enters_battlefield_trigger?/1)
+  end
+
+  defp self_enters_battlefield_trigger?(
+         %{
+           type: :triggered_ability,
+           event: :enters_battlefield,
+           source: :self,
+           effect: %{type: :draw_cards} = effect
+         } = ability
+       ) do
+    exact_keys?(ability, @triggered_ability_keys) and valid_trigger_draw_effect?(effect)
+  end
+
+  defp self_enters_battlefield_trigger?(_ability), do: false
+
+  defp valid_trigger_draw_effect?(
+         %{type: :draw_cards, amount: amount, recipient: :controller} = effect
+       ) do
+    exact_keys?(effect, @draw_cards_effect_keys) and is_integer(amount) and amount > 0
+  end
+
+  defp valid_trigger_draw_effect?(_effect), do: false
+
+  defp put_triggered_ability_on_stack(
+         %__MODULE__{} = game,
+         %Object{} = source_object,
+         ability,
+         ability_index
+       ) do
+    stack_item = %StackItem{
+      id: "trigger:#{length(game.events)}:#{source_object.id}:#{ability_index}",
+      type: :triggered_ability,
+      controller_id: source_object.controller_id,
+      owner_id: source_object.owner_id,
+      object: source_object,
+      source_object_id: source_object.id,
+      payload: %{
+        card_id: source_object.card_id,
+        ability: ability,
+        ability_index: ability_index,
+        effects: [Map.fetch!(ability, :effect)],
+        targets: [],
+        trigger: %{
+          event: :enters_battlefield,
+          source: :self
+        }
+      }
+    }
+
+    game
+    |> Map.update!(:stack, &[stack_item | &1])
+    |> emit(
+      :triggered_ability_put_on_stack,
+      stack_item.controller_id,
+      stack_item.source_object_id,
+      nil,
+      %{
+        card_id: source_object.card_id,
+        event: :enters_battlefield,
+        stack_item_id: stack_item.id
+      }
+    )
+  end
+
   defp permanent_capability?(%CardCapability{card_types: card_types}) when card_types != [] do
     not Enum.any?(card_types, &(&1 in ["Instant", "Sorcery", "Land"]))
   end
@@ -1785,18 +1895,31 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp put_object_in_zone(player, object, zone, opts \\ [])
 
   defp put_object_in_zone(%Player{} = player, object, :battlefield, opts) do
-    object =
-      object
-      |> move_object_to_zone(:battlefield)
-      |> maybe_restore_attached_to_id(opts)
-      |> enter_battlefield()
-
-    put_in(player.zones.battlefield, [object | player.zones.battlefield])
+    put_resolved_object_in_zone(player, object_for_zone(object, :battlefield, opts), :battlefield)
   end
 
   defp put_object_in_zone(%Player{} = player, object, :graveyard, _opts) do
+    put_resolved_object_in_zone(player, object_for_zone(object, :graveyard, []), :graveyard)
+  end
+
+  defp object_for_zone(%Object{} = object, :battlefield, opts) do
+    object
+    |> move_object_to_zone(:battlefield)
+    |> maybe_restore_attached_to_id(opts)
+    |> enter_battlefield()
+  end
+
+  defp object_for_zone(%Object{} = object, :graveyard, _opts) do
+    move_object_to_zone(object, :graveyard)
+  end
+
+  defp put_resolved_object_in_zone(%Player{} = player, %Object{} = object, :battlefield) do
+    put_in(player.zones.battlefield, [object | player.zones.battlefield])
+  end
+
+  defp put_resolved_object_in_zone(%Player{} = player, %Object{} = object, :graveyard) do
     put_in(player.zones.graveyard, [
-      move_object_to_zone(object, :graveyard) | player.zones.graveyard
+      object | player.zones.graveyard
     ])
   end
 

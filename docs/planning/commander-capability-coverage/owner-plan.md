@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M3.S3.T2; pending for future tasks | Subagents | none for current task | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M3.S4.T1; pending for future tasks | Subagents | none for current task | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -1040,7 +1040,7 @@ Validation: rules tests for Command Tower-style restrictions, dual lands,
 tapped-entry lands, artifact rocks, activation costs, and hidden-info-safe
 available-action generation.
 Peer review gate: task-level.
-Status: in_progress.
+Status: complete.
 
 Implementation notes:
 - Treat a list of fixed `produces` entries as additive mana only. Do not encode
@@ -1485,7 +1485,36 @@ Dependencies: M3.S0-M3.S2.
 Validation: deterministic event/replay tests, stack/priority tests, AI choice
 tests when triggers produce choices.
 Peer review gate: task-level.
-Status: pending.
+Status: in_progress.
+
+##### Task M3.S4.T1: Self ETB Draw Trigger Stack Insertion
+
+Status: in_progress.
+Write scope: closed triggered-ability schema for self enters-battlefield draw
+effects, exact provider claims for cards whose entire rules text is that
+trigger, stack insertion after a permanent resolves, triggered-ability stack
+resolution without moving the source permanent, and regression tests for
+existing spell/permanent resolution.
+Dependencies: M3.S0 target/priority primitives and M3.S2/M3.S3 permanent/SBA
+resolution paths.
+Steps:
+- Add only no-target, no-choice self ETB draw triggers.
+- Keep death, upkeep, combat, cast, damage, targeted, opponent, token/counter,
+  life-loss, and modal triggers blocked until their owning behavior lands.
+- Do not claim selected-deck cards whose trigger text is mixed with unsupported
+  mechanics such as affinity, tokens, counters, sacrifice, search, life drain,
+  protection, or targeted effects.
+Validation required: provider/schema tests, rules stack/priority tests, selected
+coverage command, implementation review.
+Implementation review gate: task-level.
+Completion evidence: Added a closed self-ETB draw trigger shape, exact
+whole-text ETB draw provider support, stack insertion after permanent
+resolution, and triggered-ability stack resolution that leaves the source
+permanent on the battlefield. Adapter-shaped duplicate single-face Oracle text
+is supported, mixed unmodeled permanent types remain unsupported, malformed
+runtime trigger metadata is ignored, selected mixed cards such as Thought
+Monitor remain unsupported, and selected-table coverage remains blocked at 328
+unsupported cards / 25 requirement groups as expected for this primitive.
 
 #### Slice M3.S5: Counters, Tokens, And Proliferate
 
@@ -1667,13 +1696,14 @@ Status: pending.
 | Attachment state primitives are behavior-backed | `rtk mix test src/test/grimoire/mtg/rules_test.exs src/test/grimoire/mtg/capability_coverage_test.exs src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` | synthetic battlefield attachment and host objects, invalid-host cleanup fixtures, unsupported taxonomy fixtures | selected-table coverage command | Actual: focused validation passed 90 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups. | Codex | complete | M3.S3.T1; implementation review and targeted rereview complete |
 | Minimal continuous modifiers are behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0` | synthetic attachment-source modifiers, modified host views, combat, SBA, malformed runtime metadata | selected-table coverage command | Actual: focused validation passed 91 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups. | Codex | complete | M3.S3.T2; no provider enablement; implementation review and targeted rereview complete |
 | Exact simple Aura provider behavior is backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0` | synthetic simple Aura provider fixtures, targeted Aura casting fixtures, invalid target and host cleanup fixtures | selected-table coverage command | Actual: focused validation passed 97 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups. | Codex | complete | M3.S3.T3; Equipment deferred; implementation review and targeted rereview complete |
+| Self ETB draw triggers are behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0` | synthetic exact ETB draw provider fixtures, adapter-shaped duplicate face text, malformed runtime trigger metadata, stack/priority fixtures | selected-table coverage command | Actual: focused validation passed 102 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 groups. | Codex | complete | M3.S4.T1; selected mixed trigger cards remain unsupported; implementation review and targeted rereview complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 626 tests, 0 failures | Codex | complete | Current M3.S3.T3 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 631 tests, 0 failures | Codex | complete | Current M3.S4.T1 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -1710,6 +1740,8 @@ Status: pending.
 | 2026-06-03 | M3.S3.T2 | Herschel implementation review | attached-host modifier schema/runtime, view shaping, combat/SBA behavior, validation evidence | Material: view derivation was initially too broad for unmodified creatures; runtime modifier recognition was looser than schema and could crash on malformed metadata; work-ledger wording implied broader creatures-you-control scope. | Gated view derivation on applicable modifiers, mirrored runtime modifier shape checks with exact closed keys, added unmodified-view and malformed-runtime regressions, and corrected plan wording. | Targeted rereview returned no material findings and independently reran focused validation: 91 tests, 0 failures. |
 | 2026-06-03 | M3.S3.T3 | Linnaeus discovery review | selected Aura/Equipment candidates, safest provider boundary, expected coverage impact | Material: no selected-deck Aura or Equipment is safe to enable yet because each candidate has extra unsupported text such as triggers, graveyard casting, protection, goad, type/base P/T changes, or equip/activated behavior. | Scoped T3 to exact simple Aura plumbing only and deferred Equipment until non-mana activated abilities and equip timing/cost support exists. | Covered by implementation review. |
 | 2026-06-03 | M3.S3.T3 | Halley implementation review | simple Aura schema/provider, stack resolution, invalid-target handling, Aura cleanup, validation evidence | Material: attachment resolution did not initially trigger immediate state-based actions for negative modifiers; capability-derived Auras whose host left were initially only detached and left on battlefield. | Added `:attachment` to post-resolution SBA gating, added Aura graveyard cleanup metadata and cleanup path, and added shrinking-Aura plus host-leaves regressions. | Targeted rereview returned no further material findings. |
+| 2026-06-03 | M3.S4.T1 | Dewey discovery review | selected trigger taxonomy, trigger runtime surfaces, safest first task, expected selected coverage impact | Material: selected decks have many trigger classes, but no-target/no-choice self ETB draw is the smallest safe primitive; selected `Thought Monitor` still must remain unsupported because affinity/flying are mixed into the same card. | Scoped T1 to closed self ETB draw trigger schema, provider, stack insertion, and triggered stack resolution only, with expected selected-count impact of 0. | Covered by implementation review. |
+| 2026-06-03 | M3.S4.T1 | Turing implementation review | self ETB draw provider/schema/runtime, stack source movement, adapter-shaped snapshots, runtime malformed metadata, validation evidence | Material: provider initially rejected adapter-shaped duplicate face text, initially allowed mixed unmodeled permanent types such as Artifact Battle, and runtime trigger recognition was looser than schema. | Accepted duplicate single-face text matching card Oracle text, required all card types to be modeled permanent types, mirrored exact runtime trigger/effect shape checks, and added regressions. | Targeted rereview returned no further material findings and independently reran focused validation: 102 tests, 0 failures; readiness validation: 33 tests, 0 failures. |
 
 ## Work Ledger
 
@@ -1762,6 +1794,10 @@ Status: pending.
 | 2026-06-03 | M3.S3.T3 validation | Added closed `:attachment` schema, exact simple Aura provider, Aura target resolution, Aura cleanup metadata, and negative selected-like provider tests. | Focused validation passed 97 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 requirement groups. | Complete targeted rereview, run `mix precommit`, commit M3.S3.T3 checkpoint, then continue with M3.S4 triggered ability discovery. |
 | 2026-06-03 | M3.S3.T3 review closeout | Fixed implementation-review findings and closed targeted rereview. | Halley targeted rereview returned no further material findings after immediate Aura-resolution SBA and Aura graveyard cleanup fixes. | Run `mix precommit`, commit M3.S3.T3 checkpoint, then continue with M3.S4 triggered ability discovery. |
 | 2026-06-03 | M3.S3.T3 handoff validation | Ran required precommit after adding exact simple Aura provider plumbing and plan closeout. | `rtk mix precommit` passed: Credo clean, 626 tests, 0 failures. | Commit M3.S3.T3 checkpoint, then continue with M3.S4 triggered ability discovery. |
+| 2026-06-03 | M3.S4.T1 discovery | Started self ETB draw trigger primitive after M3.S3.T3 commit. | Preflight status had only the in-progress M3.S4.T1 plan/schema/provider edits; discovery found selected decks have many trigger classes and this task should not reduce selected-table unsupported counts yet. | Implement closed self ETB draw schema/provider/runtime support, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-03 | M3.S4.T1 validation | Added closed self ETB draw trigger schema, conservative provider, triggered stack insertion, and triggered stack resolution without moving source permanents. | Focused validation passed 102 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected-table coverage stayed blocked at 328 unsupported cards / 25 requirement groups. | Complete targeted rereview, run `mix precommit`, commit M3.S4.T1 checkpoint, then continue with the next triggered-ability or selected-deck capability slice. |
+| 2026-06-03 | M3.S4.T1 review closeout | Fixed implementation-review findings and closed targeted rereview. | Turing targeted rereview returned no further material findings after adapter-shaped face text, mixed unmodeled type rejection, and exact runtime trigger-shape fixes. | Run `mix precommit`, commit M3.S4.T1 checkpoint, then continue with the next capability slice. |
+| 2026-06-03 | M3.S4.T1 handoff validation | Ran required precommit after adding self ETB draw trigger support and plan closeout. | `rtk mix precommit` passed: Credo clean, 631 tests, 0 failures. | Commit M3.S4.T1 checkpoint, then continue with the next capability slice. |
 
 ## Execution Handoff
 

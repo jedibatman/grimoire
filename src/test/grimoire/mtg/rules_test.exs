@@ -121,6 +121,117 @@ defmodule Grimoire.Mtg.RulesTest do
     assert Enum.any?(game.events, &(&1.type == :capability_effect_applied))
   end
 
+  test "ETB draw triggers go on the stack and resolve without moving the source permanent" do
+    assert {:ok, game} =
+             Rules.new_game(
+               etb_draw_snapshot_bundle(),
+               Format.commander(),
+               etb_draw_seats(),
+               "seed-etb-draw"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "enter-draw-artifact")
+
+    hand_count_before_cast = length(game.players["p1"].zones.hand)
+    library_count_before_cast = length(game.players["p1"].zones.library)
+
+    draw_artifact =
+      Enum.find(game.players["p1"].zones.hand, &(&1.card_id == "enter-draw-artifact"))
+
+    assert %Object{metadata: %{abilities: [%{type: :triggered_ability}]}} = draw_artifact
+    assert {:ok, game} = Rules.apply_action(game, cast_action(draw_artifact))
+
+    assert length(game.stack) == 1
+    assert [%{type: :spell, object: %{card_id: "enter-draw-artifact"}}] = game.stack
+
+    game = pass_priority_round!(game)
+
+    assert [
+             %{
+               type: :triggered_ability,
+               source_object_id: source_object_id,
+               payload: %{effects: [%{type: :draw_cards, amount: 1}]}
+             }
+           ] = game.stack
+
+    assert [%{card_id: "enter-draw-artifact", id: ^source_object_id, zone: :battlefield}] =
+             game.players["p1"].zones.battlefield
+
+    assert hand_count_before_cast - 1 == length(game.players["p1"].zones.hand)
+    assert Enum.any?(game.events, &(&1.type == :triggered_ability_put_on_stack))
+
+    game = pass_priority_round!(game)
+
+    assert game.stack == []
+
+    assert [%{card_id: "enter-draw-artifact", id: ^source_object_id, zone: :battlefield}] =
+             game.players["p1"].zones.battlefield
+
+    assert game.players["p1"].zones.graveyard == []
+    assert length(game.players["p1"].zones.hand) == hand_count_before_cast
+    assert length(game.players["p1"].zones.library) == library_count_before_cast - 1
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :stack_item_resolved and
+                 Map.get(&1.metadata, :resolution) == :triggered_ability)
+           )
+  end
+
+  test "malformed ETB draw trigger metadata does not create a trigger stack item" do
+    assert {:ok, game} =
+             Rules.new_game(
+               snapshot_bundle(),
+               Format.commander(),
+               etb_draw_seats(),
+               "seed-bad-etb"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_hand("p1", [
+        %{
+          card_id: "malformed-trigger",
+          name: "Malformed Trigger",
+          metadata: %{
+            castable?: true,
+            card_types: ["Artifact"],
+            mana_cost: "{0}",
+            abilities: [
+              %{
+                type: :triggered_ability,
+                event: :enters_battlefield,
+                source: :self,
+                effect: %{type: :draw_cards, amount: 1}
+              }
+            ]
+          }
+        }
+      ])
+
+    [object] = game.players["p1"].zones.hand
+    hand_count_before_cast = length(game.players["p1"].zones.hand)
+    library_count_before_cast = length(game.players["p1"].zones.library)
+
+    assert {:ok, game} = Rules.apply_action(game, cast_action(object))
+    game = pass_priority_round!(game)
+
+    assert game.stack == []
+
+    assert [%{card_id: "malformed-trigger", zone: :battlefield}] =
+             game.players["p1"].zones.battlefield
+
+    assert length(game.players["p1"].zones.hand) == hand_count_before_cast - 1
+    assert length(game.players["p1"].zones.library) == library_count_before_cast
+    refute Enum.any?(game.events, &(&1.type == :triggered_ability_put_on_stack))
+  end
+
   test "advance_until_choice/2 keeps finished games finished" do
     assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-finished")
     finished_game = %{game | status: :finished}
@@ -3487,6 +3598,31 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp etb_draw_snapshot_bundle do
+    enter_draw_artifact = %CatalogCardSnapshot{
+      oracle_card_id: "enter-draw-artifact",
+      name: "Enter Draw Artifact",
+      layout: "normal",
+      type_line: "Artifact",
+      card_types: ["Artifact"],
+      mana_costs: ["{0}"],
+      oracle_text: "When this artifact enters, draw a card.",
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([enter_draw_artifact],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp basic_land_snapshot_bundle do
     island = %CatalogCardSnapshot{
       oracle_card_id: "basic-island",
@@ -3678,6 +3814,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: List.duplicate("divination", 10),
+        commanders: ["niv"]
+      },
+      %{player_id: "p2", library: [], commanders: ["tymna"]},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp etb_draw_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["enter-draw-artifact"] ++ List.duplicate("blank", 8),
         commanders: ["niv"]
       },
       %{player_id: "p2", library: [], commanders: ["tymna"]},
@@ -3930,6 +4079,40 @@ defmodule Grimoire.Mtg.RulesTest do
     game
     |> Game.apnap_order()
     |> Enum.map(&%Action{id: "pass_priority", player_id: &1, type: :pass_priority})
+  end
+
+  defp cast_action(%Object{} = object) do
+    %Action{
+      id: "cast:#{object.id}",
+      player_id: object.controller_id,
+      type: :cast_spell,
+      args: %{object_id: object.id, source_zone: :hand}
+    }
+  end
+
+  defp put_player_card_in_hand(game, player_id, card_id) do
+    player = Map.fetch!(game.players, player_id)
+
+    case Enum.find(player.zones.hand, &(&1.card_id == card_id)) do
+      %Object{} ->
+        game
+
+      nil ->
+        {matching, library} = Enum.split_with(player.zones.library, &(&1.card_id == card_id))
+        [object | rest] = matching
+        object = %{object | zone: :hand, attached_to_id: nil}
+
+        player =
+          put_in(player.zones, %{
+            player.zones
+            | hand: [object | player.zones.hand],
+              library: rest ++ library
+          })
+
+        game
+        |> put_in([Access.key!(:players), player_id], player)
+        |> refresh_state_hash()
+    end
   end
 
   defp put_test_hand(game, player_id, cards) do

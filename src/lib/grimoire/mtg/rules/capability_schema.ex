@@ -19,6 +19,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @mana_choice_restricted_entry_keys [:amount, :choices, :color, :restriction]
   @mana_restriction_keys [:card_types, :type]
   @keyword_ability_keys [:keyword, :type]
+  @triggered_ability_keys [:effect, :event, :source, :type]
   @combat_keywords [:defender, :flying, :reach, :vigilance]
   @creature_characteristics_keys [:power, :toughness, :type]
   @enters_tapped_keys [:type]
@@ -102,6 +103,25 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
       Map.get(ability, :keyword) not in @combat_keywords ->
         {:error, :unsupported_keyword_ability}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_ability(%{type: :triggered_ability} = ability) do
+    cond do
+      not exact_keys?(ability, @triggered_ability_keys) ->
+        {:error, :unsupported_triggered_ability_shape}
+
+      Map.get(ability, :event) != :enters_battlefield ->
+        {:error, :unsupported_trigger_event}
+
+      Map.get(ability, :source) != :self ->
+        {:error, :unsupported_trigger_source}
+
+      not supported_trigger_effect?(Map.get(ability, :effect)) ->
+        {:error, :unsupported_trigger_effect}
 
       true ->
         :ok
@@ -334,6 +354,12 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   end
 
   defp valid_continuous_modifier_keywords?(_keywords), do: false
+
+  defp supported_trigger_effect?(%{type: :draw_cards} = effect) do
+    validate_effect(effect) == :ok
+  end
+
+  defp supported_trigger_effect?(_effect), do: false
 
   defp single_selectable_mana_entry?(produces) when is_list(produces) do
     selectable_count =
