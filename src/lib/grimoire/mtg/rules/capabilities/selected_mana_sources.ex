@@ -62,6 +62,15 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @static_land_mana_sources %{
+    "Reliquary Tower" => %{
+      effects: [%{type: :no_maximum_hand_size}],
+      oracle_text: "You have no maximum hand size.\n{T}: Add {C}.",
+      produces: [%{color: "C", amount: 1}],
+      type_line: "Land"
+    }
+  }
+
   @tapped_choice_lands %{
     "Haunted Mire" => %{
       oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped.",
@@ -108,6 +117,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &generic_cost_tap_source/1,
       &creature_tap_source/1,
       &static_mana_source/1,
+      &static_land_mana_source/1,
       &tapped_choice_land/1,
       &damage_choice_land/1
     ]
@@ -141,6 +151,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp static_mana_source(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@static_mana_sources, snapshot.name) do
       supported_static_mana_source(snapshot, source)
+    end
+  end
+
+  defp static_land_mana_source(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@static_land_mana_sources, snapshot.name) do
+      supported_static_land_mana_source(snapshot, source)
     end
   end
 
@@ -184,6 +200,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
   defp supported_static_mana_source(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_static_mana_source?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces, %{tap: true}, source.effects)
+    end
+  end
+
+  defp supported_static_land_mana_source(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_static_land_mana_source?(snapshot, source) do
       supported_mana_source(snapshot, source.produces, %{tap: true}, source.effects)
     end
   end
@@ -255,6 +277,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
   defp exact_static_mana_text?(%CatalogCardSnapshot{} = snapshot, oracle_text) do
     snapshot.oracle_text == oracle_text and single_face_text_covered?(snapshot, oracle_text)
+  end
+
+  defp exact_static_land_mana_source?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
   end
 
   defp exact_tapped_choice_land?(%CatalogCardSnapshot{} = snapshot, source) do

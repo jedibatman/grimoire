@@ -97,6 +97,26 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         mana_costs: ["{2}"],
         oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
       ),
+      snapshot("reliquary-tower", "Reliquary Tower",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "You have no maximum hand size.\n{T}: Add {C}.",
+        face_names: ["Reliquary Tower"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Reliquary Tower",
+            oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
+          }
+        ]
+      ),
+      snapshot("reliquary-tower-extra", "Reliquary Tower",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "You have no maximum hand size.\n{T}: Add {C}.\n{3}: Draw a card."
+      ),
       snapshot("haunted-mire", "Haunted Mire",
         layout: "normal",
         type_line: "Land — Swamp Forest",
@@ -202,6 +222,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "fyndhorn-elves",
                "haunted-mire-extra",
                "llanowar-wastes-life-payment",
+               "reliquary-tower-extra",
                "thought-vessel-extra",
                "thought-vessel-missing-layout"
              ])
@@ -244,6 +265,13 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
            ] = bundle.cards_by_oracle_id["thought-vessel"].abilities
 
     assert [%{type: :no_maximum_hand_size}] = bundle.cards_by_oracle_id["thought-vessel"].effects
+
+    assert [
+             %{type: :mana_ability, cost: %{tap: true}, produces: [%{color: "C", amount: 1}]}
+           ] = bundle.cards_by_oracle_id["reliquary-tower"].abilities
+
+    assert [%{type: :no_maximum_hand_size}] =
+             bundle.cards_by_oracle_id["reliquary-tower"].effects
 
     assert [
              %{

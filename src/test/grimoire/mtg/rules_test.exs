@@ -3199,6 +3199,56 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{tapped?: true}] = game.players["p1"].zones.battlefield
   end
 
+  test "capability-derived Reliquary Tower enters with inert hand-size metadata and taps for mana" do
+    assert {:ok, game} =
+             Rules.new_game(
+               reliquary_tower_snapshot_bundle(),
+               :commander,
+               reliquary_tower_seats(),
+               "seed-reliquary-tower"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "reliquary-tower")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert [
+             %{
+               card_id: "reliquary-tower",
+               id: reliquary_tower_id,
+               metadata: %{
+                 abilities: [%{type: :mana_ability, produces: [%{color: "C", amount: 1}]}],
+                 capability: %{name: "Reliquary Tower"},
+                 effects: [%{type: :no_maximum_hand_size}],
+                 no_maximum_hand_size?: true
+               },
+               tapped?: false
+             }
+           ] = game.players["p1"].zones.battlefield
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    assert %Action{id: activate_id, type: :activate_mana_ability} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{reliquary_tower_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash)
+
+    assert game.mana_pools["p1"].colorless == 1
+    assert [%{id: ^reliquary_tower_id, tapped?: true}] = game.players["p1"].zones.battlefield
+  end
+
   test "capability-derived Chain Reaction counts creatures at resolution and sweeps them" do
     assert {:ok, game} =
              Rules.new_game(
@@ -5709,6 +5759,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp reliquary_tower_snapshot_bundle do
+    reliquary_tower = %CatalogCardSnapshot{
+      oracle_card_id: "reliquary-tower",
+      name: "Reliquary Tower",
+      layout: "normal",
+      type_line: "Land",
+      card_types: ["Land"],
+      oracle_text: "You have no maximum hand size.\n{T}: Add {C}.",
+      face_names: ["Reliquary Tower"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Reliquary Tower",
+          oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([reliquary_tower],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp enthusiastic_mechanaut_snapshot_bundle do
     enthusiastic_mechanaut = %CatalogCardSnapshot{
       oracle_card_id: "enthusiastic-mechanaut",
@@ -6287,6 +6369,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["thought-vessel"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp reliquary_tower_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("reliquary-tower", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},
