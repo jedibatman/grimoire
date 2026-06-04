@@ -1670,7 +1670,7 @@ card-to-capability manifest, behavior/scenario tests for newly supported cards,
 negative tests for partial text coverage, no `:capability_effect_deferred`
 events for modeled behaviors, readiness test, browser spot check.
 Peer review gate: slice-level.
-Status: in_progress.
+Status: complete.
 
 ##### Task M4.S1.T1: Exact Thought Vessel Static Mana Rock
 
@@ -1827,6 +1827,58 @@ Review notes:
 - Copernicus implementation review found no material issues in reducer scope,
   legal-action/payment parity, or provider exactness.
 
+##### Task M4.S1.T4: Exact Unwinding Clock Static Artifact Untap
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/capabilities/untap_effects.ex`
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M3.S1.T2 turn-boundary untap behavior, current battlefield
+object metadata, and M4.S1.T3 selected coverage baseline.
+Steps:
+- Add a closed static untap effect for "untap all artifacts you control during
+  each other player's untap step."
+- Apply the effect only from battlefield permanents controlled by the affected
+  non-active player and only during other players' untap steps.
+- Untap only artifact permanents controlled by that player; do not untap
+  non-artifacts and do not clear summoning sickness for artifact creatures on
+  other players' untap steps.
+- Support only exact whole-card `Unwinding Clock` with normal single-face
+  artifact shape, mana cost `{4}`, no supertypes/subtypes/keywords, and exact
+  Oracle text.
+- Keep same-name extra-text, wrong-cost, wrong-layout, or wrong-type snapshots
+  unsupported; do not generalize global untap, non-artifact untap, or
+  beginning-step triggers in this task.
+Validation required:
+- focused schema/provider/rules tests;
+- selected-table coverage command showing Counter Intelligence 82 to 81 and
+  total unsupported 324 to 323, with the other selected deck counts unchanged;
+- implementation peer review and rereview if material findings appear.
+Implementation review gate: task-level.
+Completion evidence:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`
+  passed: 118 tests, 0 failures.
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`
+  passed: 33 tests, 0 failures.
+- Selected-table coverage command exited 0 and moved from 324 to 323
+  unsupported cards; Counter Intelligence moved from 82 to 81 unsupported
+  cards, and the other selected deck counts were unchanged.
+Review notes:
+- Hilbert discovery review recommended finishing exact `Unwinding Clock` over
+  `Phyrexian Metamorph`; the latter still needs Phyrexian mana payment,
+  as-enters copy choices/replacement behavior, copy-layer object semantics, and
+  copied ETB/static behavior.
+- Hilbert implementation review found one material issue: provider-built
+  `Unwinding Clock` could emit a deferred-effect event during cast resolution.
+  The fix added a static-untap stack-resolution no-op plus a provider-built
+  cast/resolve regression; targeted rereview returned no remaining material
+  findings.
+
 #### Slice M4.S2: Silverquill Influence Wave
 
 Goal: Make Silverquill Influence playtester-ready.
@@ -1957,13 +2009,14 @@ Status: pending.
 | Exact Thought Vessel support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs --seed 0`; selected-table coverage command | exact `Thought Vessel`, extra-text negative fixture, missing-layout negative fixture, capability-built runtime fixture | selected-table coverage command | Actual: focused schema/provider/rules validation passed 107 tests, 0 failures; deck readiness validation passed 27 tests, 0 failures; selected unsupported count moved 327 to 326, Counter Intelligence moved 85 to 84, other deck counts unchanged | Codex | complete | M4.S1.T1; implementation review and targeted rereview complete |
 | Exact Chain Reaction support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Chain Reaction`, extra-text and wrong-cost negative fixtures, capability-built runtime fixture with resolution-time creature count | selected-table coverage command | Actual: focused schema/provider/rules validation passed 110 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 326 to 325, Counter Intelligence moved 84 to 83, other deck counts unchanged | Codex | complete | M4.S1.T2; implementation review complete |
 | Exact Etherium Sculptor support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Etherium Sculptor`, extra-text and wrong-stats negative fixtures, reduced artifact casting fixtures, opponent/non-artifact exclusions, artifact commander tax fixture | selected-table coverage command | Actual: focused schema/provider/rules validation passed 114 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 325 to 324, Counter Intelligence moved 83 to 82, other deck counts unchanged | Codex | complete | M4.S1.T3; implementation review complete |
+| Exact Unwinding Clock support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Unwinding Clock`, extra-text, wrong-cost, wrong-layout, and wrong-type negatives, other-player artifact untap fixture, provider-built cast/resolve fixture, non-artifact exclusion, artifact-creature summoning-sickness preservation | selected-table coverage command | Actual: focused schema/provider/rules validation passed 118 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 324 to 323, Counter Intelligence moved 82 to 81, other deck counts unchanged | Codex | complete | M4.S1.T4; implementation review and targeted rereview complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual: Credo clean, 643 tests, 0 failures | Codex | complete | Current M4.S1.T3 handoff gate; patch-level Credo update was required for current Elixir token metadata |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S1.T4 gate: Credo clean, 647 tests, 0 failures | Codex | complete | Current M4.S1.T4 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -2010,6 +2063,8 @@ Status: pending.
 | 2026-06-03 | M4.S1.T2 | Leibniz implementation review | exact provider boundary, dynamic damage schema/runtime, no-target behavior, SBA regression risk, validation evidence | No material findings. Residual: lethal commander damage still hits the existing commander replacement blocker, which is outside this task. | Accepted residual as a known broader replacement/prevention limitation; no code changes required. | Reviewer independently reran focused validation: 110 tests, 0 failures. |
 | 2026-06-04 | M4.S1.T3 | Hubble discovery review | next selected coverage wave, one-blocker inventory, reducer behavior boundary, expected count impact | No material blocker to exact `Etherium Sculptor`; peer candidates are riskier because `Phyrexian Metamorph` needs copy effects plus Phyrexian mana, and `Unwinding Clock` needs cross-controller untap-step static effects. | Implemented exact whole-card `Etherium Sculptor` support with a closed artifact-spell generic cost-reduction effect and shared cost request/payment path. | Covered by implementation review. |
 | 2026-06-04 | M4.S1.T3 | Copernicus implementation review | exact provider boundary, cost-reducer schema/runtime, legal-action/payment parity, reducer scope, validation evidence | No material findings. Residual: add explicit artifact-commander cost-reducer coverage with commander tax. | Added command-zone artifact commander tax regression proving base plus tax minus reducer parity, then reran focused validation. | Residual addressed; no further material findings. |
+| 2026-06-04 | M4.S1.T4 | Hilbert discovery review | next one-blocker candidate, required semantics, validation surface | No material blocker to exact `Unwinding Clock`; `Phyrexian Metamorph` is larger because it requires Phyrexian mana, as-enters copy replacement choices, copy-layer semantics, and copied behavior. | Implemented exact `Unwinding Clock` static artifact untap support with provider exactness negatives, schema validation, and runtime untap tests. | Covered by implementation review and targeted rereview. |
+| 2026-06-04 | M4.S1.T4 | Hilbert implementation review | exact provider boundary, static untap schema/runtime, cast-resolution behavior, validation evidence | Material: provider-built `Unwinding Clock` initially emitted `:capability_effect_deferred` during cast resolution because `:static_untap` had no stack-resolution no-op. | Added the no-op stack-resolution clause and a provider-built cast/resolve regression that refutes deferred effects before proving other-player artifact untap behavior. | Targeted rereview returned no remaining material findings and independently reran focused validation: 118 tests, 0 failures. |
 
 ## Work Ledger
 
@@ -2078,11 +2133,13 @@ Status: pending.
 | 2026-06-04 | M4.S1 status repair | Reopened the Counter Intelligence slice after the M4.S1.T2 checkpoint because the slice remains blocked by unsupported cards even though exact `Chain Reaction` support is complete. | Repository baseline was clean at resume; latest checkpoint is `584f42a`. | Select the next Counter Intelligence capability wave. |
 | 2026-06-04 | M4.S1.T3 discovery, validation, and review | Selected and implemented exact `Etherium Sculptor` support as the next Counter Intelligence wave. | Hubble discovery review approved the candidate; focused validation passed 114 tests, readiness/classifier validation passed 33 tests, selected coverage moved total unsupported 325 to 324 / Counter Intelligence 83 to 82 with other selected deck counts unchanged, and Copernicus implementation review returned no material findings after an artifact-commander tax regression was added. | Run `mix precommit`, commit M4.S1.T3 checkpoint, then continue selecting the next Counter Intelligence capability wave. |
 | 2026-06-04 | M4.S1.T3 handoff validation | Ran required precommit after exact `Etherium Sculptor` support. Initial precommit exposed existing warnings-as-errors in several modules and a Credo parser crash on current Elixir token metadata; warnings were cleaned up and Credo was patch-updated. | Focused validation after the reviewer residual passed 114 tests, 0 failures. `rtk mix precommit` passed: Credo clean, 643 tests, 0 failures. | Commit M4.S1.T3 checkpoint, then continue selecting the next Counter Intelligence capability wave. |
+| 2026-06-04 | M4.S1.T4 discovery, validation, and review | Selected and implemented exact `Unwinding Clock` support as the next Counter Intelligence wave. | Hilbert discovery review approved `Unwinding Clock` over `Phyrexian Metamorph`; focused validation passed 118 tests after the review fix, readiness/classifier validation passed 33 tests, selected coverage moved total unsupported 324 to 323 / Counter Intelligence 82 to 81 with other selected deck counts unchanged, and targeted rereview returned no remaining material findings. | Run `mix precommit`, commit M4.S1.T4 checkpoint, then continue selecting the next Counter Intelligence wave. |
+| 2026-06-04 | M4.S1.T4 handoff validation | Ran required precommit after exact `Unwinding Clock` static artifact untap support and the provider-built cast-resolution regression. | `rtk mix precommit` passed: Credo clean, 647 tests, 0 failures. | Commit M4.S1.T4 checkpoint, then continue selecting the next Counter Intelligence capability wave. |
 
 ## Execution Handoff
 
-- Current executable task: after committing M4.S1.T3, select and implement the
-  next coverage-driven Counter Intelligence capability wave.
+- Current executable task: commit M4.S1.T4 exact `Unwinding Clock` support,
+  then select the next coverage-driven Counter Intelligence capability wave.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -2116,12 +2173,15 @@ Status: pending.
   - M4.S1.T3 completed reviewed exact `Etherium Sculptor` support, including a
     closed artifact-spell generic cost-reduction effect and shared
     legal-action/payment cost parity.
+  - M4.S1.T4 completed reviewed exact `Unwinding Clock` support, including
+    static artifact untap during other players' untap steps, provider-built
+    cast-resolution behavior, and artifact-creature summoning-sickness
+    preservation.
 - Confidence and blockers:
-  - M4.S1.T3 is complete and ready to commit; the next task should be selected
-    from the remaining Counter Intelligence unsupported-card inventory;
-  - the cheapest known one-blocker candidates after M4.S1.T3 are likely
-    `Phyrexian Metamorph` and `Unwinding Clock`, but selected coverage should be
-    rerun before implementation because the local catalog/deck state can change;
+  - M4.S1.T4 validation, targeted rereview, and precommit are green;
+  - after M4.S1.T4, `Phyrexian Metamorph` remains the cheapest known one-blocker
+    candidate, but selected coverage should be rerun before implementation
+    because the local catalog/deck state can change;
   - lethal damage to commanders remains blocked by the existing commander
     replacement limitation until replacement/prevention choices are modeled;
   - Equipment remains blocked until equip timing, non-mana activated ability

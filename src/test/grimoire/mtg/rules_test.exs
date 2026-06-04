@@ -2037,6 +2037,171 @@ defmodule Grimoire.Mtg.RulesTest do
     assert Enum.any?(game.events, &(&1.type == :permanents_untapped and &1.player_id == "p2"))
   end
 
+  test "static artifact untap effects untap controller artifacts on other players' turns" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-static-artifact-untap")
+
+    static_untap_effect = %{
+      type: :static_untap,
+      scope: :controller_artifacts,
+      timing: :each_other_player_untap_step
+    }
+
+    game =
+      game
+      |> complete_setup()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "unwinding-clock",
+          name: "Unwinding Clock",
+          tapped?: true,
+          metadata: %{card_types: ["Artifact"], effects: [static_untap_effect]}
+        },
+        %{
+          card_id: "artifact-creature",
+          name: "Artifact Creature",
+          tapped?: true,
+          summoning_sick?: true,
+          metadata: %{card_types: ["Artifact", "Creature"]}
+        },
+        %{
+          card_id: "nonartifact-creature",
+          name: "Nonartifact Creature",
+          tapped?: true,
+          metadata: %{card_types: ["Creature"]}
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "active-player-rock",
+          name: "Active Player Rock",
+          tapped?: true,
+          metadata: %{card_types: ["Artifact"]}
+        }
+      ])
+      |> Map.put(:turn, %{number: 1, phase: :ending, step: :end_step})
+      |> Map.put(:active_player_id, "p1")
+      |> Map.put(:priority_player_id, "p1")
+      |> Map.put(:priority_passes, [])
+
+    game = pass_priority_round!(game)
+
+    assert game.turn == %{number: 2, phase: :beginning, step: :upkeep}
+    assert game.active_player_id == "p2"
+
+    assert [
+             %{card_id: "unwinding-clock", tapped?: false},
+             %{card_id: "artifact-creature", tapped?: false, summoning_sick?: true},
+             %{card_id: "nonartifact-creature", tapped?: true}
+           ] = game.players["p1"].zones.battlefield
+
+    assert [%{card_id: "active-player-rock", tapped?: false}] =
+             game.players["p2"].zones.battlefield
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :permanents_untapped and &1.player_id == "p1" and
+                 &1.metadata == %{count: 2, reason: :static_untap, scope: :controller_artifacts})
+           )
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :permanents_untapped and &1.player_id == "p2" and
+                 &1.metadata == %{count: 1})
+           )
+  end
+
+  test "capability-derived Unwinding Clock resolves without deferred effects and untaps artifacts" do
+    assert {:ok, game} =
+             Rules.new_game(
+               unwinding_clock_snapshot_bundle(),
+               :commander,
+               unwinding_clock_seats(),
+               "seed-unwinding-clock"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 4})
+      |> refresh_state_hash()
+
+    cast_action = Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_action.id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    assert [
+             %{
+               card_id: "unwinding-clock",
+               metadata: %{
+                 capability: %{name: "Unwinding Clock"},
+                 effects: [
+                   %{
+                     type: :static_untap,
+                     scope: :controller_artifacts,
+                     timing: :each_other_player_untap_step
+                   }
+                 ]
+               }
+             } = clock
+           ] = game.players["p1"].zones.battlefield
+
+    battlefield =
+      [
+        %{clock | tapped?: true},
+        %Object{
+          id: "p1:test:artifact",
+          card_id: "artifact",
+          owner_id: "p1",
+          controller_id: "p1",
+          zone: :battlefield,
+          tapped?: true,
+          metadata: %{card_types: ["Artifact"]}
+        },
+        %Object{
+          id: "p1:test:creature",
+          card_id: "creature",
+          owner_id: "p1",
+          controller_id: "p1",
+          zone: :battlefield,
+          tapped?: true,
+          metadata: %{card_types: ["Creature"]}
+        }
+      ]
+
+    game =
+      game
+      |> put_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        battlefield
+      )
+      |> Map.put(:turn, %{number: 1, phase: :ending, step: :end_step})
+      |> Map.put(:active_player_id, "p1")
+      |> Map.put(:priority_player_id, "p1")
+      |> Map.put(:priority_passes, [])
+      |> refresh_state_hash()
+
+    game = pass_priority_round!(game)
+
+    assert [
+             %{card_id: "unwinding-clock", tapped?: false},
+             %{card_id: "artifact", tapped?: false},
+             %{card_id: "creature", tapped?: true}
+           ] = game.players["p1"].zones.battlefield
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :permanents_untapped and &1.player_id == "p1" and
+                 &1.metadata == %{count: 2, reason: :static_untap, scope: :controller_artifacts})
+           )
+  end
+
   test "sorcery speed spells and land plays require empty-stack main phase" do
     assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-timing")
 
@@ -4160,6 +4325,39 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp unwinding_clock_snapshot_bundle do
+    unwinding_clock = %CatalogCardSnapshot{
+      oracle_card_id: "unwinding-clock",
+      name: "Unwinding Clock",
+      layout: "normal",
+      type_line: "Artifact",
+      card_types: ["Artifact"],
+      mana_costs: ["{4}"],
+      oracle_text: "Untap all artifacts you control during each other player's untap step.",
+      face_names: ["Unwinding Clock"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Unwinding Clock",
+          oracle_text: "Untap all artifacts you control during each other player's untap step."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([unwinding_clock],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp chain_reaction_snapshot_bundle do
     chain_reaction = %CatalogCardSnapshot{
       oracle_card_id: "chain-reaction",
@@ -4409,6 +4607,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["thought-vessel"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp unwinding_clock_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["unwinding-clock"] ++ List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},
@@ -4742,6 +4953,7 @@ defmodule Grimoire.Mtg.RulesTest do
         commander_designation_id: Map.get(card, :commander_designation_id),
         attached_to_id: Map.get(card, :attached_to_id),
         tapped?: Map.get(card, :tapped?, false),
+        summoning_sick?: Map.get(card, :summoning_sick?, false),
         metadata: Map.get(card, :metadata, %{})
       }
     end)

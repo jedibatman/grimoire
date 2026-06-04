@@ -15,6 +15,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
     Capabilities.OrdinaryPermanents,
     Capabilities.SelectedManaSources,
     Capabilities.SimpleAuras,
+    Capabilities.UntapEffects,
     CardCapability,
     CatalogCardSnapshot,
     InitialCapabilities
@@ -25,6 +26,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
     SelectedManaSources,
     ChainReaction,
     CostReducers,
+    UntapEffects,
     SimpleAuras,
     EnterDrawTriggers,
     OrdinaryPermanents,

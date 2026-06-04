@@ -63,6 +63,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   ]
   @cost_reduction_keys [:amount, :scope, :type]
   @cost_reduction_amount_keys [:generic]
+  @static_untap_keys [:scope, :timing, :type]
 
   @doc """
   Creates a deterministic game with shuffled player libraries.
@@ -1546,6 +1547,10 @@ defmodule Grimoire.Mtg.Rules.Game do
     game
   end
 
+  defp apply_stack_effect(%__MODULE__{} = game, %StackItem{}, %{type: :static_untap}) do
+    game
+  end
+
   defp apply_stack_effect(%__MODULE__{} = game, %StackItem{}, %{type: :attachment}) do
     game
   end
@@ -2121,6 +2126,7 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Map.put(:combat, %{phase: :none, attackers: %{}, blockers: %{}})
     |> Map.put(:land_plays, %{})
     |> untap_player_permanents(active_player_id)
+    |> untap_artifacts_for_other_player_static_effects(active_player_id)
     |> put_turn_step(:beginning, :upkeep, (game.turn[:number] || 0) + 1)
   end
 
@@ -2150,6 +2156,67 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp untap_artifacts_for_other_player_static_effects(%__MODULE__{} = game, active_player_id) do
+    game.turn_order
+    |> Enum.reject(&(&1 == active_player_id))
+    |> Enum.reduce(game, fn player_id, game ->
+      if controls_other_player_artifact_untap?(game, player_id) do
+        untap_player_artifacts_for_static_effect(game, player_id)
+      else
+        game
+      end
+    end)
+  end
+
+  defp controls_other_player_artifact_untap?(%__MODULE__{} = game, player_id) do
+    game.players
+    |> Map.get(player_id)
+    |> player_battlefield_objects()
+    |> Enum.any?(&other_player_artifact_untap_source?/1)
+  end
+
+  defp other_player_artifact_untap_source?(%Object{} = object) do
+    object.metadata
+    |> metadata_value(:effects, [])
+    |> List.wrap()
+    |> Enum.any?(&other_player_artifact_untap_effect?/1)
+  end
+
+  defp other_player_artifact_untap_effect?(%{type: :static_untap} = effect) do
+    exact_keys?(effect, @static_untap_keys) and
+      Map.get(effect, :scope) == :controller_artifacts and
+      Map.get(effect, :timing) == :each_other_player_untap_step
+  end
+
+  defp other_player_artifact_untap_effect?(_effect), do: false
+
+  defp untap_player_artifacts_for_static_effect(%__MODULE__{} = game, player_id) do
+    case Map.fetch(game.players, player_id) do
+      {:ok, %Player{} = player} ->
+        {battlefield, untapped_count} =
+          Enum.map_reduce(player.zones.battlefield, 0, &untap_artifact_for_static_effect/2)
+
+        player = put_in(player.zones.battlefield, battlefield)
+
+        game
+        |> put_in([Access.key!(:players), player_id], player)
+        |> emit_static_artifact_untap(player_id, untapped_count)
+
+      :error ->
+        game
+    end
+  end
+
+  defp untap_artifact_for_static_effect(%Object{tapped?: true} = object, count) do
+    if artifact_object?(object) do
+      {%{object | tapped?: false}, count + 1}
+    else
+      {object, count}
+    end
+  end
+
+  defp untap_artifact_for_static_effect(%Object{} = object, count), do: {object, count}
+
   defp untap_object(%Object{tapped?: true} = object, count),
     do: {%{object | tapped?: false, summoning_sick?: false}, count + 1}
 
@@ -2159,6 +2226,16 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp emit_untap(%__MODULE__{} = game, player_id, untapped_count) do
     emit(game, :permanents_untapped, player_id, nil, :battlefield, %{count: untapped_count})
+  end
+
+  defp emit_static_artifact_untap(%__MODULE__{} = game, _player_id, 0), do: game
+
+  defp emit_static_artifact_untap(%__MODULE__{} = game, player_id, untapped_count) do
+    emit(game, :permanents_untapped, player_id, nil, :battlefield, %{
+      count: untapped_count,
+      reason: :static_untap,
+      scope: :controller_artifacts
+    })
   end
 
   defp put_turn_step(%__MODULE__{} = game, phase, step, number \\ nil) do
@@ -3078,6 +3155,8 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> List.wrap()
     |> Enum.map(&to_string/1)
   end
+
+  defp artifact_object?(%Object{metadata: metadata}), do: "Artifact" in card_types(metadata)
 
   defp validate_cast_targets(%__MODULE__{} = game, player_id, %Object{} = object, args) do
     target_requirement = target_requirement(object)

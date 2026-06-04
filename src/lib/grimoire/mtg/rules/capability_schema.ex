@@ -26,6 +26,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @no_maximum_hand_size_keys [:type]
   @cost_reduction_keys [:amount, :scope, :type]
   @cost_reduction_amount_keys [:generic]
+  @static_untap_keys [:scope, :timing, :type]
   @continuous_keyword_modifier_keys [:add_keywords, :applies_to, :duration, :layer, :type]
   @continuous_pt_modifier_keys [
     :applies_to,
@@ -177,6 +178,22 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
       not valid_cost_reduction_amount?(Map.get(effect, :amount)) ->
         {:error, :invalid_cost_reduction_amount}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_effect(%{type: :static_untap} = effect) do
+    cond do
+      not exact_keys?(effect, @static_untap_keys) ->
+        {:error, :unsupported_static_untap_shape}
+
+      Map.get(effect, :scope) != :controller_artifacts ->
+        {:error, :unsupported_static_untap_scope}
+
+      Map.get(effect, :timing) != :each_other_player_untap_step ->
+        {:error, :unsupported_static_untap_timing}
 
       true ->
         :ok

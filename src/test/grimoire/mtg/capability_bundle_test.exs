@@ -280,6 +280,82 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              :unsupported
   end
 
+  test "build/2 includes exact Unwinding Clock static untap capabilities" do
+    snapshots = [
+      snapshot("unwinding-clock", "Unwinding Clock",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{4}"],
+        oracle_text: "Untap all artifacts you control during each other player's untap step.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Unwinding Clock",
+            oracle_text: "Untap all artifacts you control during each other player's untap step."
+          }
+        ]
+      ),
+      snapshot("unwinding-clock-extra", "Unwinding Clock",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{4}"],
+        oracle_text:
+          "Untap all artifacts you control during each other player's untap step.\nDraw a card."
+      ),
+      snapshot("unwinding-clock-wrong-cost", "Unwinding Clock",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{3}"],
+        oracle_text: "Untap all artifacts you control during each other player's untap step."
+      ),
+      snapshot("unwinding-clock-wrong-type", "Unwinding Clock",
+        layout: "normal",
+        type_line: "Enchantment",
+        card_types: ["Enchantment"],
+        mana_costs: ["{4}"],
+        oracle_text: "Untap all artifacts you control during each other player's untap step."
+      ),
+      snapshot("unwinding-clock-wrong-layout", "Unwinding Clock",
+        layout: "transform",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{4}"],
+        oracle_text: "Untap all artifacts you control during each other player's untap step."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "untap-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "unwinding-clock-extra",
+               "unwinding-clock-wrong-cost",
+               "unwinding-clock-wrong-layout",
+               "unwinding-clock-wrong-type"
+             ])
+
+    assert [
+             %{
+               type: :static_untap,
+               scope: :controller_artifacts,
+               timing: :each_other_player_untap_step
+             }
+           ] = bundle.cards_by_oracle_id["unwinding-clock"].effects
+
+    assert bundle.cards_by_oracle_id["unwinding-clock"].abilities == []
+    assert bundle.cards_by_oracle_id["unwinding-clock-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["unwinding-clock-wrong-cost"].support_status == :unsupported
+
+    assert bundle.cards_by_oracle_id["unwinding-clock-wrong-layout"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["unwinding-clock-wrong-type"].support_status == :unsupported
+  end
+
   test "build/2 includes ordinary no-text permanent provider capabilities" do
     snapshots = [
       snapshot("textless-creature", "Textless Creature",
@@ -1036,6 +1112,33 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :effects, index: 1, reason: :unsupported_cost_reduction_scope} in errors
     assert %{field: :effects, index: 2, reason: :invalid_cost_reduction_amount} in errors
     assert %{field: :effects, index: 3, reason: :invalid_cost_reduction_amount} in errors
+  end
+
+  test "validates static artifact untap effects as closed executable shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-static-untap",
+      name: "Invalid Static Untap Capability",
+      support_status: :supported,
+      effects: [
+        %{
+          type: :static_untap,
+          scope: :controller_artifacts,
+          timing: :each_other_player_untap_step,
+          applies_to: :all_permanents
+        },
+        %{
+          type: :static_untap,
+          scope: :controller_permanents,
+          timing: :each_other_player_untap_step
+        },
+        %{type: :static_untap, scope: :controller_artifacts, timing: :controller_untap_step}
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :effects, index: 0, reason: :unsupported_static_untap_shape} in errors
+    assert %{field: :effects, index: 1, reason: :unsupported_static_untap_scope} in errors
+    assert %{field: :effects, index: 2, reason: :unsupported_static_untap_timing} in errors
   end
 
   test "validates no-maximum-hand-size effects as closed executable shapes" do
