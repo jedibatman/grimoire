@@ -1530,12 +1530,14 @@ defmodule Grimoire.Mtg.Rules.Game do
          %StackItem{} = stack_item,
          %{
            type: :destroy_all_creatures,
-           scope: :all_creatures,
-           controller_life_gain_per_destroyed: life_gain_per_destroyed
-         }
+           scope: scope
+         } = effect
        )
-       when is_integer(life_gain_per_destroyed) and life_gain_per_destroyed > 0 do
-    case destroy_all_creatures(game) do
+       when scope in [:all_creatures, :unenchanted_creatures] do
+    life_gain_per_destroyed = Map.get(effect, :controller_life_gain_per_destroyed, 0)
+    regeneration = Map.get(effect, :regeneration)
+
+    case destroy_all_creatures(game, scope) do
       {:ok, game, destroyed_count} ->
         life_gained = destroyed_count * life_gain_per_destroyed
 
@@ -1548,9 +1550,10 @@ defmodule Grimoire.Mtg.Rules.Game do
           nil,
           %{
             effect: :destroy_all_creatures,
-            scope: :all_creatures,
+            scope: scope,
             destroyed_count: destroyed_count,
             life_gained: life_gained,
+            regeneration: regeneration,
             stack_item_id: stack_item.id
           }
         )
@@ -1657,8 +1660,14 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
-  defp destroy_all_creatures(%__MODULE__{} = game) do
-    case Enum.find(battlefield_creatures(game), &commander_object?/1) do
+  defp destroy_all_creatures(%__MODULE__{} = game, scope) do
+    enchanted_object_ids = enchanted_object_ids(game)
+    affected_creature? = &destroy_all_creatures_scope_match?(&1, scope, enchanted_object_ids)
+
+    case Enum.find(
+           Enum.filter(battlefield_creatures(game), affected_creature?),
+           &commander_object?/1
+         ) do
       %Object{commander_designation_id: commander_designation_id} ->
         {:error, {:commander_replacement_required, commander_designation_id}}
 
@@ -1666,7 +1675,7 @@ defmodule Grimoire.Mtg.Rules.Game do
         {players, destroyed_count} =
           Enum.map_reduce(game.players, 0, fn {player_id, %Player{} = player}, count ->
             {destroyed, battlefield} =
-              Enum.split_with(player.zones.battlefield, &creature?(&1.metadata))
+              Enum.split_with(player.zones.battlefield, affected_creature?)
 
             moved = Enum.map(destroyed, &move_object_to_zone(&1, :graveyard))
 
@@ -1683,6 +1692,37 @@ defmodule Grimoire.Mtg.Rules.Game do
         {:ok, %{game | players: Map.new(players)}, destroyed_count}
     end
   end
+
+  defp destroy_all_creatures_scope_match?(
+         %Object{} = object,
+         :all_creatures,
+         _enchanted_object_ids
+       ),
+       do: creature?(object.metadata)
+
+  defp destroy_all_creatures_scope_match?(
+         %Object{} = object,
+         :unenchanted_creatures,
+         enchanted_object_ids
+       ) do
+    creature?(object.metadata) and not MapSet.member?(enchanted_object_ids, object.id)
+  end
+
+  defp enchanted_object_ids(%__MODULE__{} = game) do
+    game
+    |> battlefield_objects()
+    |> Enum.filter(&aura_attached_to_object?/1)
+    |> Enum.map(& &1.attached_to_id)
+    |> Enum.reject(&is_nil/1)
+    |> MapSet.new()
+  end
+
+  defp aura_attached_to_object?(%Object{attached_to_id: attached_to_id, metadata: metadata})
+       when is_binary(attached_to_id) do
+    "Aura" in card_subtypes(metadata)
+  end
+
+  defp aura_attached_to_object?(%Object{}), do: false
 
   defp commander_object?(%Object{commander_designation_id: commander_designation_id}),
     do: not is_nil(commander_designation_id)
@@ -1763,13 +1803,16 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Enum.map(& &1.id)
   end
 
-  defp battlefield_creatures(%__MODULE__{} = game) do
+  defp battlefield_objects(%__MODULE__{} = game) do
     game.players
     |> Map.values()
-    |> Enum.flat_map(fn %Player{zones: zones} ->
-      zones.battlefield
-      |> Enum.filter(&creature?(&1.metadata))
-    end)
+    |> Enum.flat_map(fn %Player{zones: zones} -> zones.battlefield end)
+  end
+
+  defp battlefield_creatures(%__MODULE__{} = game) do
+    game
+    |> battlefield_objects()
+    |> Enum.filter(&creature?(&1.metadata))
   end
 
   defp deferred_target_missing(%__MODULE__{} = game, %StackItem{} = stack_item, effect) do

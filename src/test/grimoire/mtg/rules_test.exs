@@ -3102,6 +3102,223 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "capability-derived Winds of Rath destroys only unenchanted creatures" do
+    assert {:ok, game} =
+             Rules.new_game(
+               winds_of_rath_snapshot_bundle(),
+               :commander,
+               winds_of_rath_seats(),
+               "seed-winds-of-rath"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{card_id: "friendly-creature", metadata: %{creature?: true, power: 2, toughness: 2}},
+        %{card_id: "noncreature-artifact", metadata: %{card_types: ["Artifact"]}}
+      ])
+      |> put_test_battlefield("p2", [
+        %{card_id: "opposing-creature", metadata: %{creature?: true, power: 3, toughness: 3}}
+      ])
+      |> put_test_battlefield("p3", [
+        %{
+          card_id: "attached-aura",
+          attached_to_id: "p3:battlefield:1",
+          metadata: %{
+            attachment?: true,
+            attachment_cleanup: :graveyard,
+            attachment_host: :creature,
+            card_types: ["Enchantment"],
+            subtypes: ["Aura"]
+          }
+        },
+        %{card_id: "aura-host", metadata: %{creature?: true, power: 1, toughness: 1}},
+        %{
+          card_id: "attached-equipment",
+          attached_to_id: "p3:battlefield:3",
+          metadata: %{
+            attachment?: true,
+            attachment_host: :creature,
+            card_types: ["Artifact"],
+            subtypes: ["Equipment"]
+          }
+        },
+        %{card_id: "equipment-host", metadata: %{creature?: true, power: 1, toughness: 1}}
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 2, colorless: 3})
+      |> refresh_state_hash()
+
+    assert %Action{id: cast_id} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    refute String.contains?(cast_id, ":target:")
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert game.players["p1"].life == 40
+    assert [%{card_id: "noncreature-artifact"}] = game.players["p1"].zones.battlefield
+
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) |> Enum.sort() ==
+             ["friendly-creature", "winds-of-rath"]
+
+    assert Enum.map(game.players["p2"].zones.graveyard, & &1.card_id) == [
+             "opposing-creature"
+           ]
+
+    assert [
+             %{card_id: "attached-aura", attached_to_id: "p3:battlefield:1"},
+             %{card_id: "aura-host"},
+             %{card_id: "attached-equipment", attached_to_id: nil}
+           ] = game.players["p3"].zones.battlefield
+
+    assert Enum.map(game.players["p3"].zones.graveyard, & &1.card_id) == [
+             "equipment-host"
+           ]
+
+    assert Enum.any?(
+             game.state_based_actions,
+             &(&1.type == :attachment_detached and
+                 &1.object_id == "p3:battlefield:2" and
+                 &1.reason == :missing_attachment_host)
+           )
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and
+                 &1.metadata.effect == :destroy_all_creatures and
+                 &1.metadata.scope == :unenchanted_creatures and
+                 &1.metadata.destroyed_count == 3 and
+                 &1.metadata.life_gained == 0 and
+                 &1.metadata.regeneration == :prevented)
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :life_gained))
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived Winds of Rath defers only for affected commanders" do
+    assert {:ok, game} =
+             Rules.new_game(
+               winds_of_rath_snapshot_bundle(),
+               :commander,
+               winds_of_rath_seats(),
+               "seed-winds-of-rath-commander"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{card_id: "friendly-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "unenchanted-commander",
+          commander_designation_id: "p2:commander:0",
+          metadata: %{creature?: true, power: 3, toughness: 3}
+        }
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 2, colorless: 3})
+      |> refresh_state_hash()
+
+    assert %Action{id: cast_id} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert Enum.map(game.players["p1"].zones.battlefield, & &1.card_id) == [
+             "friendly-creature"
+           ]
+
+    assert Enum.map(game.players["p2"].zones.battlefield, & &1.card_id) == [
+             "unenchanted-commander"
+           ]
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and
+                 &1.metadata.effect == :destroy_all_creatures and
+                 &1.metadata.reason == {:commander_replacement_required, "p2:commander:0"})
+           )
+
+    refute Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and
+                 &1.metadata.effect == :destroy_all_creatures)
+           )
+
+    assert {:ok, game} =
+             Rules.new_game(
+               winds_of_rath_snapshot_bundle(),
+               :commander,
+               winds_of_rath_seats(),
+               "seed-winds-of-rath-enchanted-commander"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{card_id: "friendly-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "commander-aura",
+          attached_to_id: "p2:battlefield:1",
+          metadata: %{
+            attachment?: true,
+            attachment_cleanup: :graveyard,
+            attachment_host: :creature,
+            card_types: ["Enchantment"],
+            subtypes: ["Aura"]
+          }
+        },
+        %{
+          card_id: "enchanted-commander",
+          commander_designation_id: "p2:commander:0",
+          metadata: %{creature?: true, power: 3, toughness: 3}
+        }
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 2, colorless: 3})
+      |> refresh_state_hash()
+
+    assert %Action{id: cast_id} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) |> Enum.sort() ==
+             ["friendly-creature", "winds-of-rath"]
+
+    assert [
+             %{card_id: "commander-aura", attached_to_id: "p2:battlefield:1"},
+             %{card_id: "enchanted-commander"}
+           ] = game.players["p2"].zones.battlefield
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and
+                 &1.metadata.effect == :destroy_all_creatures and
+                 &1.metadata.scope == :unenchanted_creatures and
+                 &1.metadata.destroyed_count == 1)
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
   test "noncreature tap mana sources ignore summoning sickness metadata" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-rock-not-sick")
@@ -4945,6 +5162,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp winds_of_rath_snapshot_bundle do
+    winds_of_rath = %CatalogCardSnapshot{
+      oracle_card_id: "winds-of-rath",
+      name: "Winds of Rath",
+      layout: "normal",
+      type_line: "Sorcery",
+      card_types: ["Sorcery"],
+      mana_costs: ["{3}{W}{W}"],
+      oracle_text: "Destroy all creatures that aren't enchanted. They can't be regenerated.",
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Winds of Rath",
+          oracle_text: "Destroy all creatures that aren't enchanted. They can't be regenerated."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([winds_of_rath],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp target_snapshot_bundle do
     snapshots = [
       target_snapshot("bolt", "Lightning Bolt", ["Instant"]),
@@ -5225,6 +5474,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: List.duplicate("fumigate", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp winds_of_rath_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("winds-of-rath", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

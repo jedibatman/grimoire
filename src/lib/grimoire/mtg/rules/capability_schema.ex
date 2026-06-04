@@ -39,7 +39,9 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @draw_cards_keys [:amount, :recipient, :type]
   @damage_keys [:amount, :target, :type]
   @dynamic_damage_keys [:amount, :scope, :type]
-  @destroy_all_creatures_keys [:controller_life_gain_per_destroyed, :scope, :type]
+  @destroy_all_creatures_keys [:scope, :type]
+  @destroy_all_creatures_life_gain_keys [:controller_life_gain_per_destroyed, :scope, :type]
+  @destroy_all_creatures_regeneration_keys [:regeneration, :scope, :type]
   @attachment_keys [:target, :type]
   @targeted_effect_keys [:target, :type]
 
@@ -326,14 +328,17 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp validate_effect(%{type: :destroy_all_creatures} = effect) do
     cond do
-      not exact_keys?(effect, @destroy_all_creatures_keys) ->
+      not destroy_all_creatures_keys?(effect) ->
         {:error, :unsupported_destroy_all_creatures_shape}
 
-      Map.get(effect, :scope) != :all_creatures ->
+      not valid_destroy_all_creatures_scope?(effect) ->
         {:error, :invalid_destroy_all_creatures_scope}
 
-      not positive_integer?(Map.get(effect, :controller_life_gain_per_destroyed)) ->
+      not valid_destroy_all_creatures_life_gain?(effect) ->
         {:error, :invalid_destroy_all_creatures_life_gain}
+
+      not valid_destroy_all_creatures_regeneration?(effect) ->
+        {:error, :invalid_destroy_all_creatures_regeneration}
 
       true ->
         :ok
@@ -357,6 +362,32 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     do: {:error, {:unsupported_effect, type}}
 
   defp validate_effect(_effect), do: {:error, :invalid_effect_shape}
+
+  defp destroy_all_creatures_keys?(effect) do
+    exact_keys?(effect, @destroy_all_creatures_keys) or
+      exact_keys?(effect, @destroy_all_creatures_life_gain_keys) or
+      exact_keys?(effect, @destroy_all_creatures_regeneration_keys)
+  end
+
+  defp valid_destroy_all_creatures_scope?(effect),
+    do: Map.get(effect, :scope) in [:all_creatures, :unenchanted_creatures]
+
+  defp valid_destroy_all_creatures_life_gain?(effect) do
+    case Map.fetch(effect, :controller_life_gain_per_destroyed) do
+      :error -> true
+      {:ok, value} -> positive_integer?(value)
+    end
+  end
+
+  defp valid_destroy_all_creatures_regeneration?(%{
+         scope: :unenchanted_creatures,
+         regeneration: :prevented
+       }),
+       do: true
+
+  defp valid_destroy_all_creatures_regeneration?(%{scope: :unenchanted_creatures}), do: false
+  defp valid_destroy_all_creatures_regeneration?(%{regeneration: value}), do: value == :prevented
+  defp valid_destroy_all_creatures_regeneration?(_effect), do: true
 
   defp valid_cost?(%{tap: true} = cost) do
     valid_keys_subset?(cost, @mana_cost_keys) and

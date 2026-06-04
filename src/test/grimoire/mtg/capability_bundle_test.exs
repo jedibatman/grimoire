@@ -271,6 +271,81 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["fumigate-wrong-cost"].support_status == :unsupported
   end
 
+  test "build/2 includes exact Winds of Rath conditional sweeper capabilities" do
+    snapshots = [
+      snapshot("winds-of-rath", "Winds of Rath",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{3}{W}{W}"],
+        oracle_text: "Destroy all creatures that aren't enchanted. They can't be regenerated.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Winds of Rath",
+            oracle_text: "Destroy all creatures that aren't enchanted. They can't be regenerated."
+          }
+        ]
+      ),
+      snapshot("winds-of-rath-extra", "Winds of Rath",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{3}{W}{W}"],
+        oracle_text:
+          "Destroy all creatures that aren't enchanted. They can't be regenerated.\nDraw a card."
+      ),
+      snapshot("winds-of-rath-wrong-cost", "Winds of Rath",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{4}{W}"],
+        oracle_text: "Destroy all creatures that aren't enchanted. They can't be regenerated."
+      ),
+      snapshot("winds-of-rath-wrong-layout", "Winds of Rath",
+        layout: nil,
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{3}{W}{W}"],
+        oracle_text: "Destroy all creatures that aren't enchanted. They can't be regenerated."
+      ),
+      snapshot("winds-of-rath-wrong-regeneration-text", "Winds of Rath",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{3}{W}{W}"],
+        oracle_text: "Destroy all creatures that aren't enchanted."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "winds-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "winds-of-rath-extra",
+               "winds-of-rath-wrong-cost",
+               "winds-of-rath-wrong-layout",
+               "winds-of-rath-wrong-regeneration-text"
+             ])
+
+    assert [
+             %{
+               type: :destroy_all_creatures,
+               scope: :unenchanted_creatures,
+               regeneration: :prevented
+             }
+           ] = bundle.cards_by_oracle_id["winds-of-rath"].effects
+
+    assert bundle.cards_by_oracle_id["winds-of-rath"].abilities == []
+    assert bundle.cards_by_oracle_id["winds-of-rath-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["winds-of-rath-wrong-cost"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["winds-of-rath-wrong-layout"].support_status == :unsupported
+
+    assert bundle.cards_by_oracle_id["winds-of-rath-wrong-regeneration-text"].support_status ==
+             :unsupported
+  end
+
   test "build/2 includes exact Etherium Sculptor cost-reducer capabilities" do
     snapshots = [
       snapshot("etherium-sculptor", "Etherium Sculptor",
@@ -1311,6 +1386,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{type: :damage, amount: 3, target: :any_target},
         %{type: :dynamic_damage, amount: :creatures_on_battlefield, scope: :all_creatures},
         %{type: :destroy, target: :creature},
+        %{type: :destroy_all_creatures, scope: :unenchanted_creatures, regeneration: :prevented},
         %{type: :counter_spell, target: :spell},
         %{type: :no_maximum_hand_size},
         %{
@@ -1714,7 +1790,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{type: :draw_cards, amount: 2, recipient: :controller, optional?: true},
         %{type: :damage, amount: 3, target: :any_target, prevention_clause: :unmodeled},
         %{type: :destroy, target: :creature, condition: :nonblack},
-        %{type: :destroy_all_creatures, scope: :all_creatures},
+        %{type: :destroy_all_creatures, scope: :all_creatures, condition: :nonartifact},
         %{type: :counter_spell, target: :spell, unless_pays: 3}
       ]
     }
@@ -1729,6 +1805,20 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :effects, index: 5, reason: :unsupported_destroy_all_creatures_shape} in errors
 
     assert %{field: :effects, index: 6, reason: :unsupported_counter_spell_shape} in errors
+  end
+
+  test "requires regeneration marker for unenchanted creature sweepers" do
+    invalid = %CardCapability{
+      oracle_card_id: "missing-regeneration-marker",
+      name: "Missing Regeneration Marker",
+      support_status: :supported,
+      abilities: [],
+      effects: [%{type: :destroy_all_creatures, scope: :unenchanted_creatures}]
+    }
+
+    assert {:error,
+            [%{field: :effects, index: 0, reason: :invalid_destroy_all_creatures_regeneration}]} =
+             CapabilitySchema.validate(invalid)
   end
 
   test "from_capabilities/2 downgrades supported shapes with unmodeled fields" do
