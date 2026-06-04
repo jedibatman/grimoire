@@ -311,9 +311,11 @@ This plan deliberately separates three tracks:
       loss support.
     - Task M4.S4.T2: Implement exact `Infernal Grasp` targeted creature
       removal plus controller life-loss support.
-    - Task M4.S4.T3: Implement life gain/loss, sacrifice, drain, Pest tokens,
+    - Task M4.S4.T3: Implement exact `Haunted Mire` tapped finite-choice mana
+      land support.
+    - Task M4.S4.T4: Implement life gain/loss, sacrifice, drain, Pest tokens,
       graveyard, and recursion mechanics required by Witherbloom cards.
-    - Task M4.S4.T4: Prove Witherbloom unsupported count reaches zero.
+    - Task M4.S4.T5: Prove Witherbloom unsupported count reaches zero.
   - Slice M4.S5: Four-deck table start gate
     - Task M4.S5.T1: Prove selected table readiness is unblocked.
     - Task M4.S5.T2: Browser-validate start, first turn cycle, and no hidden-info
@@ -2133,7 +2135,7 @@ Validation: coverage report zero unsupported for Witherbloom Pestilence,
 card-to-capability manifest, behavior/scenario tests, no modeled-effect
 deferrals, readiness test, browser spot check.
 Peer review gate: slice-level.
-Status: in_review.
+Status: in_progress.
 
 ##### Task M4.S4.T1: Exact Night's Whisper Draw And Life Loss
 
@@ -2236,6 +2238,57 @@ Review status:
   single-target damage and counterspell effects, so the first future targeted
   damage/counter spell with an untargeted rider should add an illegal-target
   regression like the `Infernal Grasp` one.
+
+##### Task M4.S4.T3: Exact Haunted Mire Tapped Choice Land
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/selected_mana_sources.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M3.S1.T0-T3 JSON input, finite mana choices, entered-tapped, and
+pay-cost mana-source primitives.
+Steps:
+- Add exact whole-card `Haunted Mire` provider support for the current normal
+  single-face land shape, type line `Land — Swamp Forest`, no keywords, no mana
+  cost, and exact Oracle text `({T}: Add {B} or {G}.)\nThis land enters
+  tapped.`
+- Reuse the closed `:enters_tapped` effect and finite-choice `:mana_ability`
+  shape; do not infer other typed dual lands or conditional tapped lands in
+  this task.
+Validation required:
+- focused provider/rules tests including exact support, polluted-text
+  rejection, tapped battlefield entry, no immediate activation while tapped,
+  and selected black/green mana production after untap;
+- selected-table coverage command showing Witherbloom Pestilence 77 to 76 and
+  total unsupported 316 to 315, with other selected deck counts unchanged;
+- implementation peer review and rereview if material findings appear.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Planck discovery review selected exact `Haunted Mire` as the next smallest
+  Witherbloom slice after M4.S4.T2 because it composes already-modeled
+  entered-tapped and finite color-choice mana behavior without new schema or
+  runtime primitives.
+- Added exact `Haunted Mire` support after verifying the local catalog card is
+  a normal single-face `Land — Swamp Forest` with no keywords, no mana cost,
+  exact Oracle text `({T}: Add {B} or {G}.)\nThis land enters tapped.`, and
+  produced mana `B/G`.
+- Focused provider/rules validation passed: `rtk mix test
+  src/test/grimoire/mtg/capability_bundle_test.exs
+  src/test/grimoire/mtg/rules_test.exs --seed 0` returned 141 tests,
+  0 failures.
+- Readiness/classifier validation passed: `rtk mix test
+  src/test/grimoire/decks_playtest_test.exs
+  src/test/grimoire/mtg/capability_coverage_test.exs --seed 0` returned
+  33 tests, 0 failures.
+- Selected-table coverage moved total unsupported 316 to 315 and Witherbloom
+  Pestilence 77 to 76, with Counter Intelligence 79, Quandrix Unlimited 83,
+  and Silverquill Influence 77 unchanged.
+Review status:
+- Dewey implementation review found no code correctness issue and one material
+  owner-plan handoff freshness finding. The handoff and selected coverage
+  counts were updated; targeted rereview returned no further material feedback.
 
 #### Slice M4.S5: Four-Deck Table Start Gate
 
@@ -2344,13 +2397,14 @@ Status: pending.
 | Exact Winds of Rath support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Winds of Rath`, extra-text, wrong-cost, wrong-layout, and missing-regeneration-text negatives, Aura-only enchanted survival, Equipment-attached host destruction, commander-replacement filtering | selected-table coverage command | Actual: focused schema/provider/rules validation passed 130 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 320 to 319, Silverquill Influence moved 79 to 78, other deck counts unchanged | Codex | complete | M4.S2.T2; implementation review and targeted rereview complete |
 | Exact Fracture support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Fracture`, extra-text, wrong-cost, wrong-layout, wrong-target-text negatives, artifact/enchantment/planeswalker targets, creature/land target exclusions, resolution-time invalid target recheck | selected-table coverage command | Actual: focused schema/provider/rules validation passed 134 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 319 to 318, Silverquill Influence moved 78 to 77, other deck counts unchanged | Codex | complete | M4.S2.T3; implementation review and targeted rereview complete |
 | Exact Infernal Grasp support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Infernal Grasp`, extra-text, wrong-cost, wrong-layout, wrong-target-text negatives, creature-only target options, successful destroy plus controller life loss, resolution-time invalid target skipping life loss | selected-table coverage command | Actual: focused schema/provider/rules validation passed 140 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 317 to 316, Witherbloom Pestilence moved 78 to 77, other deck counts unchanged | Codex | complete | M4.S4.T2; implementation review complete |
+| Exact Haunted Mire support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Haunted Mire`, polluted-text negative, entered-tapped battlefield entry, no activation while tapped, finite black/green mana choice after untap | selected-table coverage command | Actual: focused schema/provider/rules validation passed 141 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 316 to 315, Witherbloom Pestilence moved 77 to 76, other deck counts unchanged | Codex | complete | M4.S4.T3; implementation review and targeted rereview complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S4.T2 gate: Credo clean, 669 tests, 0 failures | Codex | complete | Current M4.S4.T2 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S4.T3 gate: Credo clean, 670 tests, 0 failures | Codex | complete | Current M4.S4.T3 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -2410,6 +2464,8 @@ Status: pending.
 | 2026-06-04 | M4.S2.T3 | Helmholtz implementation review | exact provider boundary, closed target kind, target legality and resolution-time validation, plan evidence | Material to plan: accidental M0.S1 status reopening and M4.S2.T3 completion evidence was still pending. Residual test gap: Fracture target becoming invalid before resolution was not directly pinned. | Restored M0.S1 to complete, marked M4.S2.T3 complete, and added a resolution-time invalid-target regression. | Targeted rereview returned no further material feedback; reviewer reran focused validation: 134 tests, 0 failures. |
 | 2026-06-04 | M4.S4.T1 | Epicurus implementation review | exact provider boundary, closed life-loss schema/runtime, state-based player loss, validation evidence, owner-plan handoff | Material to plan only: execution handoff still pointed to implementing `Night's Whisper` and still reported the pre-implementation 318 / Witherbloom 79 selected-coverage baseline. No material code correctness findings. | Updated task status, review status, and execution handoff to the post-validation state: 317 total unsupported / Witherbloom 78, with checkpoint commit and next-target selection as the next actions. | Targeted rereview returned no further material feedback; no tests run because the fix was docs-only handoff cleanup. |
 | 2026-06-04 | M4.S4.T2 | Lovelace implementation review | exact provider boundary, destroy-plus-life-loss effect ordering, illegal-target resolution guard, test coverage, plan ledger | No material findings. Residual future-risk note: the new illegal-target preflight also covers existing single-target damage and counterspell effects. | Accepted residual; it is consistent with the existing single-target contract, and future targeted damage/counter spells with untargeted riders should add explicit illegal-target rider regressions. | Reviewer independently reran focused validation: 140 tests, 0 failures. |
+| 2026-06-04 | M4.S4.T3 | Planck discovery review | post-Infernal Grasp Witherbloom inventory, smallest exact-card slice, required primitives, expected count impact | No material blocker to exact `Haunted Mire`; broader alternatives require modal choices, sacrifice/search/shuffle, graveyard exile, or conditional targeting. | Scoped M4.S4.T3 to exact `Haunted Mire` only, using existing entered-tapped plus finite-choice mana primitives and no broad land-text inference. | Implementation review required after code. |
+| 2026-06-04 | M4.S4.T3 | Dewey implementation review | exact provider boundary, entered-tapped finite-choice mana behavior, validation evidence, owner-plan handoff | Material to plan only: execution handoff still pointed to implementing `Haunted Mire` and still reported the pre-implementation 316 / Witherbloom 77 selected-coverage baseline. No material code correctness findings. | Updated handoff to the post-validation closeout state and current selected coverage baseline: 315 total unsupported / Witherbloom 76. | Targeted rereview returned no further material feedback. |
 
 ## Work Ledger
 
@@ -2505,10 +2561,14 @@ Status: pending.
 | 2026-06-04 | M4.S4.T2 start | Selected exact `Infernal Grasp` after post-Night's Whisper selected coverage remained blocked at 317 unsupported cards / Witherbloom 78. | Hubble discovery review identified `Infernal Grasp` as the next smallest safe slice because it composes existing targeted creature destroy support with the new controller life-loss effect, plus one narrow illegal-target resolution guard. | Implement exact provider support, run focused validation and selected coverage, then close implementation review. |
 | 2026-06-04 | M4.S4.T2 validation and review closeout | Added exact `Infernal Grasp` support with a closed creature target, controller life-loss rider, and all-or-nothing illegal-target resolution guard for supported single-target stack effects. | Focused validation passed 140 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 317 to 316 / Witherbloom Pestilence 78 to 77 with other selected deck counts unchanged; implementation review returned no material findings. | Run `mix precommit`, commit M4.S4.T2 checkpoint, then select the next Witherbloom capability wave. |
 | 2026-06-04 | M4.S4.T2 handoff validation | Ran required precommit after exact `Infernal Grasp` support and owner-plan closeout. | `rtk mix precommit` passed: Credo clean, 669 tests, 0 failures. | Commit M4.S4.T2 checkpoint, then select the next Witherbloom capability wave. |
+| 2026-06-04 | M4.S4.T3 start | Selected exact `Haunted Mire` after post-Infernal Grasp selected coverage remained blocked at 316 unsupported cards / Witherbloom 77. | Planck discovery review identified `Haunted Mire` as the next smallest safe Witherbloom slice because entered-tapped land behavior and finite color-choice mana already exist. | Implement exact provider support, run focused validation and selected coverage, then close implementation review. |
+| 2026-06-04 | M4.S4.T3 validation | Added exact `Haunted Mire` support with entered-tapped battlefield entry, no same-turn tapped activation, and selected black/green mana production after untap. | Focused validation passed 141 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 316 to 315 / Witherbloom Pestilence 77 to 76 with other selected deck counts unchanged. | Close implementation review, run `mix precommit`, commit M4.S4.T3 checkpoint, then select the next Witherbloom capability wave. |
+| 2026-06-04 | M4.S4.T3 handoff validation | Ran required precommit after exact `Haunted Mire` entered-tapped finite-choice land support and owner-plan closeout. | `rtk mix precommit` passed: Credo clean, 670 tests, 0 failures. | Commit M4.S4.T3 checkpoint, then select the next Witherbloom capability wave. |
 
 ## Execution Handoff
 
-- Current executable task: commit the M4.S4.T2 checkpoint, then select the next
+- Current executable task: close M4.S4.T3 exact `Haunted Mire` support with
+  targeted rereview, precommit, and a checkpoint commit; then select the next
   Witherbloom capability wave.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
@@ -2557,13 +2617,16 @@ Status: pending.
     exact creature-target filtering, controller life loss, and all-or-nothing
     illegal-target resolution for supported single-target stack effects.
 - Confidence and blockers:
-  - M4.S4.T2 focused validation, readiness/classifier validation,
-    selected-table coverage, implementation review, and precommit are green;
-  - current selected-table coverage is blocked at 316 unsupported cards, with
+  - M4.S4.T3 focused validation, readiness/classifier validation, and
+    selected-table coverage are green; implementation review found no code
+    correctness issue and the docs-only handoff fix is awaiting targeted
+    rereview;
+  - current selected-table coverage is blocked at 315 unsupported cards, with
     Counter Intelligence 79, Quandrix Unlimited 83, Silverquill Influence 77,
-    and Witherbloom Pestilence 77 unsupported cards;
-  - the next Witherbloom capability target should be selected from the latest
-    selected-table coverage report after the M4.S4.T2 checkpoint;
+    and Witherbloom Pestilence 76 unsupported cards;
+  - after the M4.S4.T3 checkpoint commit, select the next low-risk Witherbloom
+    capability candidate from the live coverage inventory rather than assuming
+    the broad M4.S4.T4 mechanics slice can be implemented in one code pass;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and
     Phyrexian mana payment;

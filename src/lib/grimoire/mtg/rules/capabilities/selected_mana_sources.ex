@@ -4,9 +4,9 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
   This provider intentionally only claims cards whose current rules text is
   fully represented by the executable mana-ability schema. Sources with
-  entered-tapped text, damage/life-loss costs, spend restrictions, conditional
-  mana, additional activated abilities, or currently unmodeled static text
-  remain unsupported until the matching engine primitive exists.
+  damage/life-loss costs, spend restrictions, conditional mana, additional
+  activated abilities, or currently unmodeled static text remain unsupported
+  until the matching engine primitive exists.
   """
 
   @behaviour Grimoire.Mtg.Rules.CapabilityProvider
@@ -62,6 +62,15 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @tapped_choice_lands %{
+    "Haunted Mire" => %{
+      oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped.",
+      produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+      subtypes: ["Swamp", "Forest"],
+      type_line: "Land — Swamp Forest"
+    }
+  }
+
   @doc """
   Returns a supported capability for exact mana sources the engine can execute.
   """
@@ -84,6 +93,9 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
       source = Map.get(@static_mana_sources, snapshot.name) ->
         supported_static_mana_source(snapshot, source)
+
+      source = Map.get(@tapped_choice_lands, snapshot.name) ->
+        supported_tapped_choice_land(snapshot, source)
 
       true ->
         nil
@@ -119,6 +131,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp supported_static_mana_source(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_static_mana_source?(snapshot, source) do
       supported_mana_source(snapshot, source.produces, %{tap: true}, source.effects)
+    end
+  end
+
+  defp supported_tapped_choice_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_tapped_choice_land?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces, %{tap: true}, [%{type: :enters_tapped}])
     end
   end
 
@@ -159,6 +177,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
   defp exact_static_mana_text?(%CatalogCardSnapshot{} = snapshot, oracle_text) do
     snapshot.oracle_text == oracle_text and single_face_text_covered?(snapshot, oracle_text)
+  end
+
+  defp exact_tapped_choice_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == source.subtypes and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
   end
 
   defp single_face_text_covered?(%CatalogCardSnapshot{} = snapshot, oracle_text) do

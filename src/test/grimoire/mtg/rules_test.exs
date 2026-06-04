@@ -2235,6 +2235,88 @@ defmodule Grimoire.Mtg.RulesTest do
              })
   end
 
+  test "capability-derived Haunted Mire enters tapped and later produces selected mana" do
+    assert {:ok, game} =
+             Rules.new_game(
+               haunted_mire_snapshot_bundle(),
+               :commander,
+               haunted_mire_seats(),
+               "seed-haunted-mire"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "haunted-mire")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert [
+             %{
+               card_id: "haunted-mire",
+               id: haunted_mire_id,
+               tapped?: true,
+               metadata: %{
+                 effects: [%{type: :enters_tapped}],
+                 land?: true
+               }
+             }
+           ] = game.players["p1"].zones.battlefield
+
+    refute Enum.any?(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :activate_mana_ability))
+
+    assert {:error, :object_tapped} =
+             Rules.apply_action(game, %Action{
+               id: "activate_mana:#{haunted_mire_id}:0",
+               player_id: "p1",
+               type: :activate_mana_ability,
+               args: %{object_id: haunted_mire_id, ability_index: 0}
+             })
+
+    game =
+      game
+      |> Map.put(:turn, %{number: 1, phase: :ending, step: :end_step})
+      |> Map.put(:active_player_id, "p4")
+      |> Map.put(:priority_player_id, "p4")
+      |> Map.put(:priority_passes, [])
+      |> pass_priority_round!()
+
+    assert game.turn == %{number: 2, phase: :beginning, step: :upkeep}
+    assert game.active_player_id == "p1"
+    assert [%{id: ^haunted_mire_id, tapped?: false}] = game.players["p1"].zones.battlefield
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:black, :green],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.type == :activate_mana_ability)
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "G"
+             })
+
+    assert game.mana_pools["p1"].green == 1
+    assert [%{id: ^haunted_mire_id, tapped?: true}] = game.players["p1"].zones.battlefield
+  end
+
   test "permanent spells with entered-tapped metadata resolve tapped without deferred effects" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-tapped-permanent")
@@ -5255,6 +5337,39 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp haunted_mire_snapshot_bundle do
+    haunted_mire = %CatalogCardSnapshot{
+      oracle_card_id: "haunted-mire",
+      name: "Haunted Mire",
+      layout: "normal",
+      type_line: "Land — Swamp Forest",
+      card_types: ["Land"],
+      subtypes: ["Swamp", "Forest"],
+      oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped.",
+      face_names: ["Haunted Mire"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Haunted Mire",
+          oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([haunted_mire],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp elvish_mystic_snapshot_bundle do
     elvish_mystic = %CatalogCardSnapshot{
       oracle_card_id: "elvish-mystic",
@@ -5835,6 +5950,19 @@ defmodule Grimoire.Mtg.RulesTest do
   defp basic_land_seats do
     [
       %{player_id: "p1", library: [], battlefield: ["basic-island"], commanders: []},
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp haunted_mire_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("haunted-mire", 8),
+        commanders: []
+      },
       %{player_id: "p2", library: [], commanders: []},
       %{player_id: "p3", library: [], commanders: []},
       %{player_id: "p4", library: [], commanders: []}

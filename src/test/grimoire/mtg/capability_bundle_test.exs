@@ -97,6 +97,29 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         mana_costs: ["{2}"],
         oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
       ),
+      snapshot("haunted-mire", "Haunted Mire",
+        layout: "normal",
+        type_line: "Land — Swamp Forest",
+        card_types: ["Land"],
+        subtypes: ["Swamp", "Forest"],
+        oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped.",
+        face_names: ["Haunted Mire"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Haunted Mire",
+            oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped."
+          }
+        ]
+      ),
+      snapshot("haunted-mire-extra", "Haunted Mire",
+        layout: "normal",
+        type_line: "Land — Swamp Forest",
+        card_types: ["Land"],
+        subtypes: ["Swamp", "Forest"],
+        oracle_text:
+          "({T}: Add {B} or {G}.)\nThis land enters tapped unless you control a basic land."
+      ),
       snapshot("adarkar-wastes", "Adarkar Wastes"),
       snapshot("fetid-heath", "Fetid Heath")
     ]
@@ -109,6 +132,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "elvish-mystic-extra",
                "fetid-heath",
                "fyndhorn-elves",
+               "haunted-mire-extra",
                "thought-vessel-extra",
                "thought-vessel-missing-layout"
              ])
@@ -152,9 +176,20 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert [%{type: :no_maximum_hand_size}] = bundle.cards_by_oracle_id["thought-vessel"].effects
 
+    assert [
+             %{
+               type: :mana_ability,
+               cost: %{tap: true},
+               produces: [%{color: :choice, choices: ["B", "G"], amount: 1}]
+             }
+           ] = bundle.cards_by_oracle_id["haunted-mire"].abilities
+
+    assert [%{type: :enters_tapped}] = bundle.cards_by_oracle_id["haunted-mire"].effects
+
     assert bundle.cards_by_oracle_id["adarkar-wastes"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fetid-heath"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fyndhorn-elves"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["haunted-mire-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["elvish-mystic-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["thought-vessel-extra"].support_status == :unsupported
 
