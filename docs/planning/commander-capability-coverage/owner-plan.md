@@ -305,9 +305,11 @@ This plan deliberately separates three tracks:
   - Slice M4.S3: Quandrix Unlimited wave
     - Task M4.S3.T1: Implement exact `Reliquary Tower` no-maximum-hand-size land
       support.
-    - Task M4.S3.T2: Implement counters/tokens/copy/search mechanics required by
+    - Task M4.S3.T2: Implement exact `Temple of the False God` conditional mana
+      support.
+    - Task M4.S3.T3: Implement counters/tokens/copy/search mechanics required by
       Quandrix cards.
-    - Task M4.S3.T3: Prove Quandrix unsupported count reaches zero.
+    - Task M4.S3.T4: Prove Quandrix unsupported count reaches zero.
   - Slice M4.S4: Witherbloom Pestilence wave
     - Task M4.S4.T1: Implement exact `Night's Whisper` controller draw and life
       loss support.
@@ -2185,6 +2187,61 @@ Review status:
   material gate was the required precommit run and owner-plan closeout; both
   were completed before checkpoint commit.
 
+##### Task M4.S3.T2: Exact Temple of the False God Conditional Mana
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/capabilities/selected_mana_sources.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M3.S1 mana-source primitives and M4.S3.T1 selected Quandrix
+land-provider boundary.
+Steps:
+- Add one closed mana-ability activation condition shape for `min_lands`
+  controlled by the ability controller. Keep the shape exact and do not model
+  arbitrary activated-ability timing restrictions.
+- Add exact whole-card `Temple of the False God` provider support for the
+  current normal single-face land shape, no supertypes/subtypes/keywords/mana
+  cost, and exact Oracle text
+  `{T}: Add {C}{C}. Activate only if you control five or more lands.`
+- Runtime-gate activation legality and forged activation attempts until the
+  controller has at least five lands on the battlefield, then produce two
+  colorless mana.
+Validation required:
+- focused provider/schema/rules tests including exact support, polluted-text
+  rejection, condition-shape validation, activation hidden before five lands,
+  forged activation rejection before five lands, and successful activation at
+  five lands;
+- selected-table coverage command showing total unsupported 310 to 309, with
+  Quandrix Unlimited 81 to 80 and other selected deck counts unchanged;
+- implementation peer review and rereview if material findings appear.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Post-M4.S3.T1 coverage left `Temple of the False God` as a Quandrix-only
+  selected blocker. Local catalog verification confirmed normal layout, type
+  line `Land`, exact Oracle text
+  `{T}: Add {C}{C}. Activate only if you control five or more lands.`, and no
+  mana cost.
+- Local candidate review rejected filter lands for this slice because they need
+  two-mana bundle output choices; rejected `Pull from Tomorrow` and `Stroke of
+  Genius` because they need X-cost support; rejected `Path of Ancestry` because
+  it needs a spend-triggered scry rider.
+- Added a closed `:controller_controls_lands` mana-ability condition shape,
+  exact `Temple of the False God` provider support, and runtime activation
+  gating before tap/payment costs. Focused provider/schema/rules validation
+  passed 148 tests, 0 failures; readiness/classifier validation passed 33
+  tests, 0 failures.
+- Selected-table coverage moved total unsupported 310 to 309 and Quandrix
+  Unlimited 81 to 80, with Counter Intelligence 78, Silverquill Influence 76,
+  and Witherbloom Pestilence 75 unchanged.
+Review status:
+- Euler implementation review found no material findings. The only gates were
+  precommit and owner-plan closeout; the stale conditional-mana moduledoc note
+  was corrected before precommit.
+
 #### Slice M4.S4: Witherbloom Pestilence Wave
 
 Goal: Make Witherbloom Pestilence playtester-ready.
@@ -2591,13 +2648,14 @@ Status: pending.
 | Exact Llanowar Wastes support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Llanowar Wastes`, life-payment negative, closed mana-ability damage schema, colorless activation without damage, black/green activation with damage, one-life controller loss via state-based action | selected-table coverage command | Actual: focused schema/provider/rules validation passed 144 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 315 to 314, Witherbloom Pestilence moved 76 to 75, other deck counts unchanged; post-refactor coverage stayed 314 total / Witherbloom 75; precommit passed with 673 tests, 0 failures after provider-dispatcher complexity refactor | Codex | complete | M4.S4.T4; implementation review, targeted schema/handoff rereview, and narrow dispatcher-refactor rereview complete |
 | Exact selected pain-land mini-wave is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Adarkar Wastes`, `Yavimaya Coast`, `Caves of Koilos`, polluted-text negative, color-pair preservation, runtime colored activation damage | selected-table coverage command | Actual: focused provider/rules validation passed 145 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 314 to 311 with Counter Intelligence 79 to 78, Quandrix Unlimited 83 to 82, Silverquill Influence 77 to 76, Witherbloom Pestilence unchanged at 75; precommit passed with Credo clean and 674 tests, 0 failures | Codex | complete | M4.S4.T5; implementation review, targeted handoff rereview, and precommit complete |
 | Exact Reliquary Tower support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Reliquary Tower`, polluted-text negative, no-maximum-hand-size metadata, play-land runtime fixture, colorless tap mana activation, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/rules validation passed 146 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 311 to 310, Quandrix Unlimited moved 82 to 81, other selected deck counts unchanged; precommit passed with Credo clean and 675 tests, 0 failures | Codex | complete | M4.S3.T1; implementation review and precommit complete |
+| Exact Temple of the False God support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Temple of the False God`, polluted-text negative, closed min-land condition schema, legal-action hiding before five lands, forged activation rejection before five lands, successful two-colorless activation at five lands | selected-table coverage command | Actual: focused provider/schema/rules validation passed 148 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 310 to 309, Quandrix Unlimited moved 81 to 80, other selected deck counts unchanged; precommit passed with Credo clean and 677 tests, 0 failures | Codex | complete | M4.S3.T2; implementation review and precommit complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S4.T5 gate: Credo clean, 674 tests, 0 failures | Codex | complete | Current M4.S4.T5 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S3.T2 gate: Credo clean, 677 tests, 0 failures | Codex | complete | Current M4.S3.T2 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -2666,6 +2724,7 @@ Status: pending.
 | 2026-06-04 | M4.S4.T5 | Copernicus discovery review | post-Llanowar selected coverage, next exact-card reducer, pain-land mini-wave, larger candidate risks | Recommended `Adarkar Wastes`, `Yavimaya Coast`, and `Caves of Koilos` as the best next wave: three selected blockers, same behavior envelope as reviewed `Llanowar Wastes`, low risk. Called out `Phyrexian Metamorph`, `Open the Way`, `Pull from Tomorrow`, fetch lands, and `Bojuka Bog`/exile effects as larger. | Scoped M4.S4.T5 to exact selected pain-land mini-wave support only. | Implementation review required after code. |
 | 2026-06-04 | M4.S4.T5 | Bohr implementation review | exact provider boundary, provider fallthrough, color-pair payloads, runtime damage test, validation evidence, owner-plan handoff | Material to plan only: execution handoff still pointed to committing M4.S4.T4 and selecting from the 314-card blocker set despite M4.S4.T5 evidence moving coverage to 311. No material code correctness findings. | Updated handoff to the M4.S4.T5 closeout state and current selected coverage baseline: 311 total unsupported with Counter Intelligence 78, Quandrix Unlimited 82, Silverquill Influence 76, Witherbloom Pestilence 75. | Targeted rereview returned no further material findings. |
 | 2026-06-04 | M4.S3.T1 | Planck implementation review | exact `Reliquary Tower` provider boundary, no-maximum-hand-size metadata, runtime land/mana behavior, validation evidence, owner-plan closeout | No material code correctness findings. Material gate: required `rtk mix precommit` and owner-plan closeout were still pending. | Ran precommit successfully, updated task status, validation matrix, review status, work ledger, and handoff to the current 310-card selected coverage baseline. | No further material code findings; validation gate closed by precommit. |
+| 2026-06-04 | M4.S3.T2 | Euler implementation review | exact `Temple of the False God` provider boundary, closed min-land condition schema, legal-action and forged-action gating, validation evidence | No material findings. Residual gates: required `rtk mix precommit` and owner-plan closeout were still pending; non-material stale moduledoc note in `SelectedManaSources`. | Corrected the stale moduledoc wording, ran precommit successfully, and updated task status, validation matrix, review status, work ledger, and handoff evidence. | No further material code findings; validation gate closed by precommit. |
 
 ## Work Ledger
 
@@ -2776,12 +2835,15 @@ Status: pending.
 | 2026-06-04 | M4.S3.T1 start | Selected exact `Reliquary Tower` after post-pain-land selected coverage remained blocked at 311 unsupported cards / Quandrix Unlimited 82. | Local coverage and catalog verification showed `Reliquary Tower` reuses the reviewed `Thought Vessel` no-maximum-hand-size effect plus a colorless land mana source. | Implement exact provider support, run focused validation and selected coverage, then request implementation review. |
 | 2026-06-04 | M4.S3.T1 validation | Added exact `Reliquary Tower` support with a dedicated static land mana-source boundary, polluted-text negative coverage, and a play-land runtime regression for inert hand-size metadata plus colorless mana activation. | Focused provider/rules validation passed 146 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 311 to 310 / Quandrix Unlimited 82 to 81 with other selected deck counts unchanged. | Close implementation review, run `mix precommit`, commit M4.S3.T1 checkpoint, then select the next capability wave. |
 | 2026-06-04 | M4.S3.T1 review and precommit closeout | Closed implementation review and required precommit for exact `Reliquary Tower` support. | Planck found no code correctness issues and identified the expected pending precommit/plan-closeout gate; `rtk mix precommit` passed with Credo clean and 675 tests, 0 failures. | Commit M4.S3.T1 checkpoint, then select the next capability wave from the 310-card selected blocker set. |
+| 2026-06-04 | M4.S3.T2 start | Selected exact `Temple of the False God` after post-Reliquary selected coverage remained blocked at 310 unsupported cards / Quandrix Unlimited 81. | Local catalog verification showed a single normal land with exact conditional colorless mana text. Local candidate review rejected filter lands, X draw spells, and `Path of Ancestry` as larger primitive slices. | Implement exact conditional mana support, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-04 | M4.S3.T2 validation | Added exact `Temple of the False God` support with a closed controller-controls-minimum-lands mana-ability condition and runtime gating before activation costs. | Focused provider/schema/rules validation passed 148 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 310 to 309 / Quandrix Unlimited 81 to 80 with other selected deck counts unchanged. | Complete implementation review, run `mix precommit`, commit M4.S3.T2 checkpoint, then continue with the next selected blocker slice. |
+| 2026-06-04 | M4.S3.T2 review and precommit closeout | Closed implementation review and required precommit for exact `Temple of the False God` support. | Euler found no material code issues; the stale conditional-mana moduledoc note was corrected; `rtk mix precommit` passed with Credo clean and 677 tests, 0 failures. | Commit M4.S3.T2 checkpoint, then start exact `Talisman of Hierarchy` support as the next smallest reviewed selected blocker. |
 
 ## Execution Handoff
 
-- Current executable task: commit the M4.S3.T1 exact `Reliquary Tower`
-  checkpoint, then select the next capability wave from the 310-card selected
-  blocker set.
+- Current executable task: commit the M4.S3.T2 exact `Temple of the False God`
+  checkpoint, then start exact `Talisman of Hierarchy` support as the next
+  selected blocker slice.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -2838,6 +2900,10 @@ Status: pending.
   - M4.S3.T1 completed reviewed exact `Reliquary Tower` support, including a
     dedicated static land mana-source boundary, inert no-maximum-hand-size
     metadata, and a provider-built play-land/activate-mana regression.
+  - M4.S3.T2 completed reviewed exact `Temple of the False God` support,
+    including a closed controller-controls-minimum-lands mana-ability
+    condition, legal-action gating, forged-action rejection before five lands,
+    and two-colorless activation at five lands.
 - Confidence and blockers:
   - M4.S4.T3 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, precommit, and checkpoint
@@ -2850,12 +2916,17 @@ Status: pending.
     green;
   - M4.S3.T1 focused validation, readiness/classifier validation, selected
     coverage, implementation review, and precommit are green;
-  - current selected-table coverage is blocked at 310 unsupported cards, with
-    Counter Intelligence 78, Quandrix Unlimited 81, Silverquill Influence 76,
+  - M4.S3.T2 focused validation, readiness/classifier validation, selected
+    coverage, implementation review, and precommit are green;
+  - current selected-table coverage is blocked at 309 unsupported cards, with
+    Counter Intelligence 78, Quandrix Unlimited 80, Silverquill Influence 76,
     and Witherbloom Pestilence 75 unsupported cards;
   - next capability selection should use the current selected-table blocker
     inventory and prefer behavior-backed exact-card support over broad text
     inference;
+  - discovery review recommended exact `Talisman of Hierarchy` next because it
+    reuses the reviewed pain-land mana/damage primitive and should move
+    Silverquill Influence 76 to 75;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and
     Phyrexian mana payment;

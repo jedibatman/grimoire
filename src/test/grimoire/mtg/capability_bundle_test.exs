@@ -117,6 +117,27 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         card_types: ["Land"],
         oracle_text: "You have no maximum hand size.\n{T}: Add {C}.\n{3}: Draw a card."
       ),
+      snapshot("temple-of-the-false-god", "Temple of the False God",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "{T}: Add {C}{C}. Activate only if you control five or more lands.",
+        face_names: ["Temple of the False God"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Temple of the False God",
+            oracle_text: "{T}: Add {C}{C}. Activate only if you control five or more lands."
+          }
+        ]
+      ),
+      snapshot("temple-of-the-false-god-extra", "Temple of the False God",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text:
+          "{T}: Add {C}{C}. Activate only if you control five or more lands.\n{4}: Draw a card."
+      ),
       snapshot("haunted-mire", "Haunted Mire",
         layout: "normal",
         type_line: "Land — Swamp Forest",
@@ -223,6 +244,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "haunted-mire-extra",
                "llanowar-wastes-life-payment",
                "reliquary-tower-extra",
+               "temple-of-the-false-god-extra",
                "thought-vessel-extra",
                "thought-vessel-missing-layout"
              ])
@@ -272,6 +294,17 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert [%{type: :no_maximum_hand_size}] =
              bundle.cards_by_oracle_id["reliquary-tower"].effects
+
+    assert [
+             %{
+               type: :mana_ability,
+               cost: %{tap: true},
+               produces: [%{color: "C", amount: 2}],
+               condition: %{type: :controller_controls_lands, min_lands: 5}
+             }
+           ] = bundle.cards_by_oracle_id["temple-of-the-false-god"].abilities
+
+    assert bundle.cards_by_oracle_id["temple-of-the-false-god"].effects == []
 
     assert [
              %{
@@ -2176,6 +2209,13 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           cost: %{tap: true},
           produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
           effects: [%{type: :lose_life, amount: 1, recipient: :controller}]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: "C", amount: 2}],
+          condition: %{type: :controller_controls_lands, min_lands: 0}
         }
       ],
       effects: []
@@ -2193,6 +2233,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :abilities, index: 8, reason: :invalid_mana_ability_effect} in errors
     assert %{field: :abilities, index: 9, reason: :invalid_mana_ability_effect} in errors
     assert %{field: :abilities, index: 10, reason: :invalid_mana_ability_effect} in errors
+    assert %{field: :abilities, index: 11, reason: :invalid_mana_ability_condition} in errors
   end
 
   test "validates supported effects as closed executable shapes" do

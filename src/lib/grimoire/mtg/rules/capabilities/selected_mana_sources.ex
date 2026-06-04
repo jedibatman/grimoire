@@ -4,9 +4,9 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
   This provider intentionally only claims cards whose current rules text is
   fully represented by the executable mana-ability schema. Sources with
-  unmodeled damage/life-loss costs, spend restrictions, conditional mana,
-  additional activated abilities, or currently unmodeled static text remain
-  unsupported until the matching engine primitive exists.
+  unmodeled damage/life-loss costs, spend restrictions, arbitrary conditional
+  mana, additional activated abilities, or currently unmodeled static text
+  remain unsupported until the matching engine primitive exists.
   """
 
   @behaviour Grimoire.Mtg.Rules.CapabilityProvider
@@ -71,6 +71,15 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @conditional_mana_lands %{
+    "Temple of the False God" => %{
+      condition: %{type: :controller_controls_lands, min_lands: 5},
+      oracle_text: "{T}: Add {C}{C}. Activate only if you control five or more lands.",
+      produces: [%{color: "C", amount: 2}],
+      type_line: "Land"
+    }
+  }
+
   @tapped_choice_lands %{
     "Haunted Mire" => %{
       oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped.",
@@ -118,6 +127,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &creature_tap_source/1,
       &static_mana_source/1,
       &static_land_mana_source/1,
+      &conditional_mana_land/1,
       &tapped_choice_land/1,
       &damage_choice_land/1
     ]
@@ -157,6 +167,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp static_land_mana_source(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@static_land_mana_sources, snapshot.name) do
       supported_static_land_mana_source(snapshot, source)
+    end
+  end
+
+  defp conditional_mana_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@conditional_mana_lands, snapshot.name) do
+      supported_conditional_mana_land(snapshot, source)
     end
   end
 
@@ -207,6 +223,24 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp supported_static_land_mana_source(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_static_land_mana_source?(snapshot, source) do
       supported_mana_source(snapshot, source.produces, %{tap: true}, source.effects)
+    end
+  end
+
+  defp supported_conditional_mana_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_conditional_mana_land?(snapshot, source) do
+      supported_custom_mana_source(
+        snapshot,
+        [
+          %{
+            type: :mana_ability,
+            timing: :mana,
+            cost: %{tap: true},
+            produces: source.produces,
+            condition: source.condition
+          }
+        ],
+        []
+      )
     end
   end
 
@@ -280,6 +314,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   end
 
   defp exact_static_land_mana_source?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_conditional_mana_land?(%CatalogCardSnapshot{} = snapshot, source) do
     snapshot.layout == "normal" and
       snapshot.type_line == source.type_line and
       snapshot.supertypes == [] and

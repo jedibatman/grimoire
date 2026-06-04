@@ -3249,6 +3249,100 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{id: ^reliquary_tower_id, tapped?: true}] = game.players["p1"].zones.battlefield
   end
 
+  test "capability-derived Temple of the False God cannot activate before five lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               temple_of_the_false_god_snapshot_bundle(),
+               :commander,
+               temple_of_the_false_god_seats(),
+               "seed-temple-blocked"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", support_lands(3))
+      |> put_player_card_in_hand("p1", "temple-of-the-false-god")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %Object{id: temple_id, tapped?: false} =
+             Enum.find(
+               game.players["p1"].zones.battlefield,
+               &(&1.card_id == "temple-of-the-false-god")
+             )
+
+    assert 4 == controlled_land_count(game, "p1")
+
+    refute Enum.any?(
+             Rules.legal_actions(game, "p1", "p1"),
+             &(&1.id == "activate_mana:#{temple_id}:0")
+           )
+
+    assert {:error, {:condition_not_met, :controller_controls_lands}} =
+             Rules.apply_action(game, %Action{
+               id: "activate_mana:#{temple_id}:0",
+               player_id: "p1",
+               type: :activate_mana_ability,
+               args: %{object_id: temple_id, ability_index: 0}
+             })
+
+    assert %Object{tapped?: false} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.id == temple_id))
+
+    assert ManaPool.total(game.mana_pools["p1"]) == 0
+  end
+
+  test "capability-derived Temple of the False God taps for two colorless at five lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               temple_of_the_false_god_snapshot_bundle(),
+               :commander,
+               temple_of_the_false_god_seats(),
+               "seed-temple-enabled"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", support_lands(4))
+      |> put_player_card_in_hand("p1", "temple-of-the-false-god")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %Object{id: temple_id, tapped?: false} =
+             Enum.find(
+               game.players["p1"].zones.battlefield,
+               &(&1.card_id == "temple-of-the-false-god")
+             )
+
+    assert 5 == controlled_land_count(game, "p1")
+
+    assert %Action{id: activate_id, type: :activate_mana_ability} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{temple_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash)
+
+    assert game.mana_pools["p1"].colorless == 2
+
+    assert %Object{tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.id == temple_id))
+  end
+
   test "capability-derived Chain Reaction counts creatures at resolution and sweeps them" do
     assert {:ok, game} =
              Rules.new_game(
@@ -5791,6 +5885,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp temple_of_the_false_god_snapshot_bundle do
+    temple_of_the_false_god = %CatalogCardSnapshot{
+      oracle_card_id: "temple-of-the-false-god",
+      name: "Temple of the False God",
+      layout: "normal",
+      type_line: "Land",
+      card_types: ["Land"],
+      oracle_text: "{T}: Add {C}{C}. Activate only if you control five or more lands.",
+      face_names: ["Temple of the False God"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Temple of the False God",
+          oracle_text: "{T}: Add {C}{C}. Activate only if you control five or more lands."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([temple_of_the_false_god],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp enthusiastic_mechanaut_snapshot_bundle do
     enthusiastic_mechanaut = %CatalogCardSnapshot{
       oracle_card_id: "enthusiastic-mechanaut",
@@ -6390,6 +6516,19 @@ defmodule Grimoire.Mtg.RulesTest do
     ]
   end
 
+  defp temple_of_the_false_god_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("temple-of-the-false-god", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
   defp enthusiastic_mechanaut_seats do
     [
       %{
@@ -6823,6 +6962,23 @@ defmodule Grimoire.Mtg.RulesTest do
         metadata: Map.get(card, :metadata, %{})
       }
     end)
+  end
+
+  defp support_lands(count) do
+    for index <- 1..count, count > 0 do
+      %{
+        card_id: "support-land-#{index}",
+        name: "Support Land #{index}",
+        metadata: %{card_types: ["Land"], land?: true}
+      }
+    end
+  end
+
+  defp controlled_land_count(%Game{} = game, player_id) do
+    game.players
+    |> Map.fetch!(player_id)
+    |> then(& &1.zones.battlefield)
+    |> Enum.count(&("Land" in Map.get(&1.metadata, :card_types, [])))
   end
 
   defp modifier_attachment_metadata(effects) do

@@ -3728,9 +3728,42 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp pay_mana_ability_cost(%__MODULE__{} = game, player_id, %Object{} = object, ability) do
-    with :ok <- pay_tap_mana_ability_cost(game, object, ability),
+    with :ok <- mana_ability_condition_met?(game, player_id, ability),
+         :ok <- pay_tap_mana_ability_cost(game, object, ability),
          {:ok, game} <- pay_pool_mana_ability_cost(game, player_id, object, ability) do
       pay_life_mana_ability_cost(game, player_id, ability)
+    end
+  end
+
+  defp mana_ability_condition_met?(%__MODULE__{} = game, player_id, ability) do
+    case Map.get(ability, :condition, Map.get(ability, "condition")) do
+      nil ->
+        :ok
+
+      %{type: :controller_controls_lands, min_lands: min_lands}
+      when is_integer(min_lands) and min_lands > 0 ->
+        controller_controls_minimum_lands?(game, player_id, min_lands)
+
+      %{"type" => "controller_controls_lands", "min_lands" => min_lands}
+      when is_integer(min_lands) and min_lands > 0 ->
+        controller_controls_minimum_lands?(game, player_id, min_lands)
+
+      _condition ->
+        {:error, :unsupported_mana_ability_condition}
+    end
+  end
+
+  defp controller_controls_minimum_lands?(%__MODULE__{} = game, player_id, min_lands) do
+    controlled_lands =
+      game.players
+      |> Map.get(player_id)
+      |> player_battlefield_objects()
+      |> Enum.count(&("Land" in card_types(&1.metadata)))
+
+    if controlled_lands >= min_lands do
+      :ok
+    else
+      {:error, {:condition_not_met, :controller_controls_lands}}
     end
   end
 
