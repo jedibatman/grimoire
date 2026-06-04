@@ -12,6 +12,8 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @mana_colors ["W", "U", "B", "R", "G", "C"]
   @colored_mana_colors ["W", "U", "B", "R", "G"]
   @mana_ability_keys [:cost, :produces, :timing, :type]
+  @mana_ability_with_effects_keys [:cost, :effects, :produces, :timing, :type]
+  @mana_ability_damage_effect_keys [:amount, :recipient, :type]
   @mana_cost_keys [:life, :mana, :tap]
   @mana_entry_keys [:amount, :color]
   @mana_restricted_entry_keys [:amount, :color, :restriction]
@@ -85,7 +87,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp validate_ability(%{type: :mana_ability} = ability) do
     cond do
-      not exact_keys?(ability, @mana_ability_keys) ->
+      not valid_mana_ability_keys?(ability) ->
         {:error, :unsupported_mana_ability_shape}
 
       Map.get(ability, :timing) != :mana ->
@@ -99,6 +101,9 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
       not single_selectable_mana_entry?(Map.get(ability, :produces)) ->
         {:error, :unsupported_mana_choice_shape}
+
+      not valid_mana_ability_effects?(Map.get(ability, :effects, [])) ->
+        {:error, :invalid_mana_ability_effect}
 
       true ->
         :ok
@@ -480,6 +485,23 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   end
 
   defp valid_mana_choices?(_choices), do: false
+
+  defp valid_mana_ability_keys?(ability) do
+    exact_keys?(ability, @mana_ability_keys) or
+      exact_keys?(ability, @mana_ability_with_effects_keys)
+  end
+
+  defp valid_mana_ability_effects?(effects) when is_list(effects) do
+    Enum.all?(effects, &valid_mana_ability_effect?/1)
+  end
+
+  defp valid_mana_ability_effects?(_effects), do: false
+
+  defp valid_mana_ability_effect?(%{type: :damage, amount: 1, recipient: :controller} = effect) do
+    exact_keys?(effect, @mana_ability_damage_effect_keys)
+  end
+
+  defp valid_mana_ability_effect?(_effect), do: false
 
   defp valid_continuous_modifier_keywords?(keywords) when is_list(keywords) do
     Enum.all?(keywords, &(&1 in @combat_keywords)) and keywords == Enum.uniq(keywords)

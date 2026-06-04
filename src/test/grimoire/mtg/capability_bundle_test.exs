@@ -120,6 +120,26 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         oracle_text:
           "({T}: Add {B} or {G}.)\nThis land enters tapped unless you control a basic land."
       ),
+      snapshot("llanowar-wastes", "Llanowar Wastes",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you.",
+        face_names: ["Llanowar Wastes"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Llanowar Wastes",
+            oracle_text: "{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you."
+          }
+        ]
+      ),
+      snapshot("llanowar-wastes-life-payment", "Llanowar Wastes",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "{T}: Add {C}.\n{T}, Pay 1 life: Add {B} or {G}."
+      ),
       snapshot("adarkar-wastes", "Adarkar Wastes"),
       snapshot("fetid-heath", "Fetid Heath")
     ]
@@ -133,6 +153,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "fetid-heath",
                "fyndhorn-elves",
                "haunted-mire-extra",
+               "llanowar-wastes-life-payment",
                "thought-vessel-extra",
                "thought-vessel-missing-layout"
              ])
@@ -186,10 +207,30 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert [%{type: :enters_tapped}] = bundle.cards_by_oracle_id["haunted-mire"].effects
 
+    assert [
+             %{
+               type: :mana_ability,
+               cost: %{tap: true},
+               produces: [%{color: "C", amount: 1}]
+             },
+             %{
+               type: :mana_ability,
+               cost: %{tap: true},
+               produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+               effects: [%{type: :damage, amount: 1, recipient: :controller}]
+             }
+           ] = bundle.cards_by_oracle_id["llanowar-wastes"].abilities
+
+    assert bundle.cards_by_oracle_id["llanowar-wastes"].effects == []
+
     assert bundle.cards_by_oracle_id["adarkar-wastes"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fetid-heath"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fyndhorn-elves"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["haunted-mire-extra"].support_status == :unsupported
+
+    assert bundle.cards_by_oracle_id["llanowar-wastes-life-payment"].support_status ==
+             :unsupported
+
     assert bundle.cards_by_oracle_id["elvish-mystic-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["thought-vessel-extra"].support_status == :unsupported
 
@@ -1600,6 +1641,13 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           ]
         },
         %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+          effects: [%{type: :damage, amount: 1, recipient: :controller}]
+        },
+        %{
           type: :keyword_ability,
           keyword: :flying
         },
@@ -2009,6 +2057,27 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
             %{color: :commander_identity_choice, amount: 1},
             %{color: :choice, choices: ["W", "U"], amount: 1}
           ]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+          effects: [%{type: :damage, amount: 1, recipient: :opponent}]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+          effects: [%{type: :damage, amount: 2, recipient: :controller}]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+          effects: [%{type: :lose_life, amount: 1, recipient: :controller}]
         }
       ],
       effects: []
@@ -2023,6 +2092,9 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :abilities, index: 5, reason: :invalid_mana_production} in errors
     assert %{field: :abilities, index: 6, reason: :invalid_mana_production} in errors
     assert %{field: :abilities, index: 7, reason: :unsupported_mana_choice_shape} in errors
+    assert %{field: :abilities, index: 8, reason: :invalid_mana_ability_effect} in errors
+    assert %{field: :abilities, index: 9, reason: :invalid_mana_ability_effect} in errors
+    assert %{field: :abilities, index: 10, reason: :invalid_mana_ability_effect} in errors
   end
 
   test "validates supported effects as closed executable shapes" do

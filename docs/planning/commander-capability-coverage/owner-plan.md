@@ -313,9 +313,11 @@ This plan deliberately separates three tracks:
       removal plus controller life-loss support.
     - Task M4.S4.T3: Implement exact `Haunted Mire` tapped finite-choice mana
       land support.
-    - Task M4.S4.T4: Implement life gain/loss, sacrifice, drain, Pest tokens,
+    - Task M4.S4.T4: Implement exact `Llanowar Wastes` damage-producing mana
+      source support.
+    - Task M4.S4.T5: Implement life gain/loss, sacrifice, drain, Pest tokens,
       graveyard, and recursion mechanics required by Witherbloom cards.
-    - Task M4.S4.T5: Prove Witherbloom unsupported count reaches zero.
+    - Task M4.S4.T6: Prove Witherbloom unsupported count reaches zero.
   - Slice M4.S5: Four-deck table start gate
     - Task M4.S5.T1: Prove selected table readiness is unblocked.
     - Task M4.S5.T2: Browser-validate start, first turn cycle, and no hidden-info
@@ -2290,6 +2292,73 @@ Review status:
   owner-plan handoff freshness finding. The handoff and selected coverage
   counts were updated; targeted rereview returned no further material feedback.
 
+##### Task M4.S4.T4: Exact Llanowar Wastes Damage-Producing Mana Land
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/selected_mana_sources.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M3.S1.T0-T4 finite mana choices, activation costs, and creature
+tap-mana behavior; M4.S4.T1 controller life-total state-based action handling.
+Steps:
+- Add exact whole-card `Llanowar Wastes` provider support for the current
+  normal single-face land shape, no keywords, no mana cost, and exact Oracle
+  text `{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you.`
+- Extend the closed mana-ability schema with optional mana-ability effects and
+  only allow `%{type: :damage, recipient: :controller, amount: 1}` for this
+  slice. Do not model damage prevention, replacement, triggered damage, or
+  arbitrary damage-on-activation text.
+- Execute mana-ability controller damage as damage during ability resolution,
+  after mana is produced, and run existing state-based actions afterward. Do not
+  model it as a life payment.
+Validation required:
+- focused provider/schema/rules tests including exact support, polluted-text
+  rejection, wrong-cost/layout/replaced-life-payment negatives, colorless
+  activation without damage, black/green activation with one damage, insufficient
+  life behavior through state-based player loss, and selected coverage;
+- selected-table coverage command showing Witherbloom Pestilence 76 to 75 and
+  total unsupported 315 to 314, with other selected deck counts unchanged;
+- implementation peer review and rereview if material findings appear.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Raman discovery review rejected `Putrefy` as the next selected-deck reducer
+  because it is not in the selected four-deck table and would have zero current
+  coverage impact. Raman identified `Llanowar Wastes` as a plausible selected
+  reducer only if the damage-to-controller mana ability is modeled explicitly
+  rather than treated as a life-payment shortcut.
+- Added exact `Llanowar Wastes` support after verifying the local catalog card
+  is a normal single-face land with no keywords, no mana cost, exact Oracle
+  text `{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you.`,
+  and produced mana `B/G/C`.
+- Focused provider/schema/rules validation passed: `rtk mix test
+  src/test/grimoire/mtg/capability_bundle_test.exs
+  src/test/grimoire/mtg/rules_test.exs --seed 0` returned 144 tests,
+  0 failures.
+- Readiness/classifier validation passed: `rtk mix test
+  src/test/grimoire/decks_playtest_test.exs
+  src/test/grimoire/mtg/capability_coverage_test.exs --seed 0` returned
+  33 tests, 0 failures.
+- Selected-table coverage moved total unsupported 315 to 314 and Witherbloom
+  Pestilence 76 to 75, with Counter Intelligence 79, Quandrix Unlimited 83,
+  and Silverquill Influence 77 unchanged.
+- Post-dispatcher-refactor selected-table coverage still reports 314 total
+  unsupported cards, with Counter Intelligence 79, Quandrix Unlimited 83,
+  Silverquill Influence 77, and Witherbloom Pestilence 75 unsupported cards.
+Review status:
+- Lorentz implementation review found two material issues: the mana-ability
+  effect schema accepted damage amounts beyond the exact `amount: 1` scope, and
+  this execution handoff still reported the pre-implementation selected-coverage
+  baseline. The schema/test fix and handoff cleanup are applied locally;
+  targeted rereview returned no further material findings.
+- Precommit caught a provider-dispatcher complexity issue after the review fix.
+  The dispatcher was split into exact-match helper functions without changing
+  provider order; focused validation, selected-table coverage, precommit, and
+  narrow rereview passed with no further material findings.
+
 #### Slice M4.S5: Four-Deck Table Start Gate
 
 Goal: Prove the selected table can start and advance honestly.
@@ -2398,13 +2467,14 @@ Status: pending.
 | Exact Fracture support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Fracture`, extra-text, wrong-cost, wrong-layout, wrong-target-text negatives, artifact/enchantment/planeswalker targets, creature/land target exclusions, resolution-time invalid target recheck | selected-table coverage command | Actual: focused schema/provider/rules validation passed 134 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 319 to 318, Silverquill Influence moved 78 to 77, other deck counts unchanged | Codex | complete | M4.S2.T3; implementation review and targeted rereview complete |
 | Exact Infernal Grasp support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Infernal Grasp`, extra-text, wrong-cost, wrong-layout, wrong-target-text negatives, creature-only target options, successful destroy plus controller life loss, resolution-time invalid target skipping life loss | selected-table coverage command | Actual: focused schema/provider/rules validation passed 140 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 317 to 316, Witherbloom Pestilence moved 78 to 77, other deck counts unchanged | Codex | complete | M4.S4.T2; implementation review complete |
 | Exact Haunted Mire support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Haunted Mire`, polluted-text negative, entered-tapped battlefield entry, no activation while tapped, finite black/green mana choice after untap | selected-table coverage command | Actual: focused schema/provider/rules validation passed 141 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 316 to 315, Witherbloom Pestilence moved 77 to 76, other deck counts unchanged | Codex | complete | M4.S4.T3; implementation review and targeted rereview complete |
+| Exact Llanowar Wastes support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Llanowar Wastes`, life-payment negative, closed mana-ability damage schema, colorless activation without damage, black/green activation with damage, one-life controller loss via state-based action | selected-table coverage command | Actual: focused schema/provider/rules validation passed 144 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 315 to 314, Witherbloom Pestilence moved 76 to 75, other deck counts unchanged; post-refactor coverage stayed 314 total / Witherbloom 75; precommit passed with 673 tests, 0 failures after provider-dispatcher complexity refactor | Codex | complete | M4.S4.T4; implementation review, targeted schema/handoff rereview, and narrow dispatcher-refactor rereview complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S4.T3 gate: Credo clean, 670 tests, 0 failures | Codex | complete | Current M4.S4.T3 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S4.T4 gate: Credo clean, 673 tests, 0 failures | Codex | complete | Current M4.S4.T4 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -2466,6 +2536,10 @@ Status: pending.
 | 2026-06-04 | M4.S4.T2 | Lovelace implementation review | exact provider boundary, destroy-plus-life-loss effect ordering, illegal-target resolution guard, test coverage, plan ledger | No material findings. Residual future-risk note: the new illegal-target preflight also covers existing single-target damage and counterspell effects. | Accepted residual; it is consistent with the existing single-target contract, and future targeted damage/counter spells with untargeted riders should add explicit illegal-target rider regressions. | Reviewer independently reran focused validation: 140 tests, 0 failures. |
 | 2026-06-04 | M4.S4.T3 | Planck discovery review | post-Infernal Grasp Witherbloom inventory, smallest exact-card slice, required primitives, expected count impact | No material blocker to exact `Haunted Mire`; broader alternatives require modal choices, sacrifice/search/shuffle, graveyard exile, or conditional targeting. | Scoped M4.S4.T3 to exact `Haunted Mire` only, using existing entered-tapped plus finite-choice mana primitives and no broad land-text inference. | Implementation review required after code. |
 | 2026-06-04 | M4.S4.T3 | Dewey implementation review | exact provider boundary, entered-tapped finite-choice mana behavior, validation evidence, owner-plan handoff | Material to plan only: execution handoff still pointed to implementing `Haunted Mire` and still reported the pre-implementation 316 / Witherbloom 77 selected-coverage baseline. No material code correctness findings. | Updated handoff to the post-validation closeout state and current selected coverage baseline: 315 total unsupported / Witherbloom 76. | Targeted rereview returned no further material feedback. |
+| 2026-06-04 | M4.S4.T4 | Raman discovery review | post-Haunted-Mire Witherbloom inventory, next selected-card reducer, Putrefy detour, Llanowar Wastes primitive boundary | Material: `Putrefy` is not in the selected four-deck table and would not reduce current blockers; it also needs a new target kind plus targeted-regeneration marker. Nearby selected candidates are larger, while `Llanowar Wastes` is plausible only with explicit damage-to-controller mana-ability behavior, not a life-payment shortcut. | Scoped M4.S4.T4 to exact `Llanowar Wastes` support and one closed mana-ability damage effect. | Implementation review required after code. |
+| 2026-06-04 | M4.S4.T4 | Lorentz implementation review | exact provider boundary, damage-vs-life-payment behavior, schema scope, runtime event/SBA behavior, coverage evidence, owner-plan handoff | Material: schema allowed mana-ability damage amounts greater than the exact `amount: 1` slice scope; execution handoff still described the old 315 total / Witherbloom 76 baseline and implementation task. | Tightened mana-ability damage schema to exact `amount: 1`, added an `amount: 2` negative test, and updated handoff to the current 314 total / Witherbloom 75 selected-coverage state. | Targeted rereview returned no further material findings. |
+| 2026-06-04 | M4.S4.T4 | Lorentz targeted rereview | schema-scope fix and execution-handoff cleanup | No material findings. The `amount: 2` shape now returns `:invalid_mana_ability_effect`, and handoff reports 314 total unsupported / Witherbloom 75. | Accepted. | Precommit later required a narrow provider-dispatcher complexity refactor, which received a separate clean rereview. |
+| 2026-06-04 | M4.S4.T4 | Lorentz dispatcher rereview | Credo-driven provider dispatcher refactor in `SelectedManaSources` | No material findings. Structural gate and provider order are preserved, and current provider map names have no duplicates. Residual future note: a future duplicate card name across provider maps could fall through after a failed earlier exact helper. | Accepted residual; current provider set has no duplicate names and focused/coverage validation preserves behavior. | No further material feedback for M4.S4.T4. |
 
 ## Work Ledger
 
@@ -2564,12 +2638,17 @@ Status: pending.
 | 2026-06-04 | M4.S4.T3 start | Selected exact `Haunted Mire` after post-Infernal Grasp selected coverage remained blocked at 316 unsupported cards / Witherbloom 77. | Planck discovery review identified `Haunted Mire` as the next smallest safe Witherbloom slice because entered-tapped land behavior and finite color-choice mana already exist. | Implement exact provider support, run focused validation and selected coverage, then close implementation review. |
 | 2026-06-04 | M4.S4.T3 validation | Added exact `Haunted Mire` support with entered-tapped battlefield entry, no same-turn tapped activation, and selected black/green mana production after untap. | Focused validation passed 141 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 316 to 315 / Witherbloom Pestilence 77 to 76 with other selected deck counts unchanged. | Close implementation review, run `mix precommit`, commit M4.S4.T3 checkpoint, then select the next Witherbloom capability wave. |
 | 2026-06-04 | M4.S4.T3 handoff validation | Ran required precommit after exact `Haunted Mire` entered-tapped finite-choice land support and owner-plan closeout. | `rtk mix precommit` passed: Credo clean, 670 tests, 0 failures. | Commit M4.S4.T3 checkpoint, then select the next Witherbloom capability wave. |
+| 2026-06-04 | M4.S4.T4 start | Selected exact `Llanowar Wastes` after post-Haunted-Mire selected coverage remained blocked at 315 unsupported cards / Witherbloom 76. | Raman discovery review ruled out `Putrefy` for selected coverage and identified Llanowar Wastes as a selected reducer if damage during mana ability resolution is modeled explicitly. | Implement exact provider support, run focused validation and selected coverage, then close implementation review. |
+| 2026-06-04 | M4.S4.T4 validation | Added exact `Llanowar Wastes` support with two mana abilities, closed damage-to-controller mana-ability effect schema, and runtime damage after mana production. | Focused validation passed 144 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 315 to 314 / Witherbloom Pestilence 76 to 75 with other selected deck counts unchanged. | Close implementation review, run `mix precommit`, commit M4.S4.T4 checkpoint, then select the next Witherbloom capability wave. |
+| 2026-06-04 | M4.S4.T4 review fix | Addressed Lorentz material implementation-review findings for exact `Llanowar Wastes` support. | Mana-ability damage schema now accepts only the exact `amount: 1` shape for this slice, an `amount: 2` negative test was added, and this handoff now reports the current 314 total / Witherbloom Pestilence 75 selected-coverage state. | Rerun focused validation and request targeted rereview. |
+| 2026-06-04 | M4.S4.T4 precommit | Precommit initially failed on `SelectedManaSources.for_snapshot/1` cyclomatic complexity after adding the new exact land branch; refactored provider selection into small exact-match helpers preserving order. | Focused provider/schema/rules validation passed 144 tests, 0 failures after the refactor; `rtk mix precommit` passed with Credo clean and 673 tests, 0 failures. | Close narrow dispatcher-rereview, update plan to complete, and commit M4.S4.T4 checkpoint. |
+| 2026-06-04 | M4.S4.T4 coverage closeout | Re-ran selected-table coverage after the dispatcher refactor. | Coverage remained blocked at 314 total unsupported cards: Counter Intelligence 79, Quandrix Unlimited 83, Silverquill Influence 77, Witherbloom Pestilence 75. | Commit M4.S4.T4 checkpoint and select the next capability wave. |
 
 ## Execution Handoff
 
-- Current executable task: close M4.S4.T3 exact `Haunted Mire` support with
-  targeted rereview, precommit, and a checkpoint commit; then select the next
-  Witherbloom capability wave.
+- Current executable task: commit the completed M4.S4.T4 exact
+  `Llanowar Wastes` checkpoint, then select the next capability wave from the
+  current 314-card selected-table blocker set.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -2616,17 +2695,23 @@ Status: pending.
   - M4.S4.T2 completed reviewed exact `Infernal Grasp` support, including
     exact creature-target filtering, controller life loss, and all-or-nothing
     illegal-target resolution for supported single-target stack effects.
+  - M4.S4.T4 completed reviewed exact `Llanowar Wastes` support, including two
+    exact mana abilities, closed controller-damage mana-ability effects, damage
+    after mana production, state-based player-loss follow-up, and
+    provider-dispatcher complexity cleanup.
 - Confidence and blockers:
-  - M4.S4.T3 focused validation, readiness/classifier validation, and
-    selected-table coverage are green; implementation review found no code
-    correctness issue and the docs-only handoff fix is awaiting targeted
-    rereview;
-  - current selected-table coverage is blocked at 315 unsupported cards, with
+  - M4.S4.T3 focused validation, readiness/classifier validation,
+    selected-table coverage, implementation review, precommit, and checkpoint
+    commit are green;
+  - M4.S4.T4 focused validation, readiness/classifier validation,
+    selected-table coverage, targeted rereviews, precommit, and final
+    post-refactor coverage are green;
+  - current selected-table coverage is blocked at 314 unsupported cards, with
     Counter Intelligence 79, Quandrix Unlimited 83, Silverquill Influence 77,
-    and Witherbloom Pestilence 76 unsupported cards;
-  - after the M4.S4.T3 checkpoint commit, select the next low-risk Witherbloom
-    capability candidate from the live coverage inventory rather than assuming
-    the broad M4.S4.T4 mechanics slice can be implemented in one code pass;
+    and Witherbloom Pestilence 75 unsupported cards;
+  - next capability selection should use the current selected-table blocker
+    inventory and prefer behavior-backed exact-card support over broad text
+    inference;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and
     Phyrexian mana payment;

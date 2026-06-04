@@ -701,6 +701,7 @@ defmodule Grimoire.Mtg.Rules.Game do
               ability_index: ability_index,
               produced: produced_mana
             })
+            |> apply_mana_ability_effects(player_id, object, ability, ability_index)
 
           check_state_based_actions(game)
         end
@@ -3824,6 +3825,50 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp mana_ability_cost(ability), do: Map.get(ability, :cost) || Map.get(ability, "cost") || %{}
+
+  defp apply_mana_ability_effects(
+         %__MODULE__{} = game,
+         player_id,
+         %Object{} = object,
+         ability,
+         ability_index
+       ) do
+    ability
+    |> mana_ability_effects()
+    |> Enum.reduce(game, &apply_mana_ability_effect(&2, player_id, object, ability_index, &1))
+  end
+
+  defp mana_ability_effects(ability),
+    do: Map.get(ability, :effects) || Map.get(ability, "effects") || []
+
+  defp apply_mana_ability_effect(
+         %__MODULE__{} = game,
+         player_id,
+         %Object{} = object,
+         ability_index,
+         %{type: :damage, recipient: :controller} = effect
+       ) do
+    amount = effect |> Map.get(:amount, Map.get(effect, "amount", 0)) |> normalize_mana_amount()
+
+    game
+    |> update_in([Access.key!(:players), player_id, Access.key!(:life)], &(&1 - amount))
+    |> emit(:mana_ability_effect_applied, player_id, object.id, :battlefield, %{
+      ability_index: ability_index,
+      amount: amount,
+      card_id: object.card_id,
+      effect: :damage,
+      recipient: :controller
+    })
+  end
+
+  defp apply_mana_ability_effect(
+         %__MODULE__{} = game,
+         _player_id,
+         _object,
+         _ability_index,
+         _effect
+       ),
+       do: game
 
   defp mana_ability_input_keys(ability) do
     if mana_color_choice_required?(ability), do: [:color], else: []

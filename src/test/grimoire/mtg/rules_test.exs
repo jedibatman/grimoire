@@ -2317,6 +2317,158 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{id: ^haunted_mire_id, tapped?: true}] = game.players["p1"].zones.battlefield
   end
 
+  test "capability-derived Llanowar Wastes produces colorless without damage" do
+    assert {:ok, game} =
+             Rules.new_game(
+               llanowar_wastes_snapshot_bundle(),
+               :commander,
+               llanowar_wastes_seats(),
+               "seed-llanowar-wastes-colorless"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "llanowar-wastes")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert [%{card_id: "llanowar-wastes", id: llanowar_wastes_id, tapped?: false}] =
+             game.players["p1"].zones.battlefield
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [],
+             inputs: []
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{llanowar_wastes_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash)
+
+    assert game.mana_pools["p1"].colorless == 1
+    assert game.players["p1"].life == 40
+    refute game.players["p1"].lost?
+    assert [%{id: ^llanowar_wastes_id, tapped?: true}] = game.players["p1"].zones.battlefield
+    refute Enum.any?(game.events, &(&1.type == :mana_ability_effect_applied))
+  end
+
+  test "capability-derived Llanowar Wastes colored mana deals controller damage" do
+    assert {:ok, game} =
+             Rules.new_game(
+               llanowar_wastes_snapshot_bundle(),
+               :commander,
+               llanowar_wastes_seats(),
+               "seed-llanowar-wastes-colored"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "llanowar-wastes")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert [%{card_id: "llanowar-wastes", id: llanowar_wastes_id, tapped?: false}] =
+             game.players["p1"].zones.battlefield
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:black, :green],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{llanowar_wastes_id}:1")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "B"
+             })
+
+    assert game.mana_pools["p1"].black == 1
+    assert game.players["p1"].life == 39
+    refute game.players["p1"].lost?
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :mana_ability_effect_applied and &1.metadata.effect == :damage and
+                 &1.metadata.amount == 1 and &1.metadata.recipient == :controller)
+           )
+  end
+
+  test "capability-derived Llanowar Wastes damage can cause player loss" do
+    assert {:ok, game} =
+             Rules.new_game(
+               llanowar_wastes_snapshot_bundle(),
+               :commander,
+               llanowar_wastes_seats(),
+               "seed-llanowar-wastes-loss"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "llanowar-wastes")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    game =
+      game
+      |> put_in([Access.key!(:players), "p1", Access.key!(:life)], 1)
+      |> refresh_state_hash()
+
+    assert [%{id: llanowar_wastes_id}] = game.players["p1"].zones.battlefield
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:#{llanowar_wastes_id}:1",
+               game.state_hash,
+               %{color: "G"}
+             )
+
+    assert game.mana_pools["p1"].green == 1
+    assert game.players["p1"].life == 0
+    assert game.players["p1"].lost?
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :state_based_action_applied and &1.player_id == "p1" and
+                 &1.metadata.action == :player_lost)
+           )
+  end
+
   test "permanent spells with entered-tapped metadata resolve tapped without deferred effects" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-tapped-permanent")
@@ -5370,6 +5522,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp llanowar_wastes_snapshot_bundle do
+    llanowar_wastes = %CatalogCardSnapshot{
+      oracle_card_id: "llanowar-wastes",
+      name: "Llanowar Wastes",
+      layout: "normal",
+      type_line: "Land",
+      card_types: ["Land"],
+      oracle_text: "{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you.",
+      face_names: ["Llanowar Wastes"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Llanowar Wastes",
+          oracle_text: "{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([llanowar_wastes],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp elvish_mystic_snapshot_bundle do
     elvish_mystic = %CatalogCardSnapshot{
       oracle_card_id: "elvish-mystic",
@@ -5961,6 +6145,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: List.duplicate("haunted-mire", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp llanowar_wastes_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("llanowar-wastes", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

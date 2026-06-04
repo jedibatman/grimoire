@@ -4,9 +4,9 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
   This provider intentionally only claims cards whose current rules text is
   fully represented by the executable mana-ability schema. Sources with
-  damage/life-loss costs, spend restrictions, conditional mana, additional
-  activated abilities, or currently unmodeled static text remain unsupported
-  until the matching engine primitive exists.
+  unmodeled damage/life-loss costs, spend restrictions, conditional mana,
+  additional activated abilities, or currently unmodeled static text remain
+  unsupported until the matching engine primitive exists.
   """
 
   @behaviour Grimoire.Mtg.Rules.CapabilityProvider
@@ -71,34 +71,87 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @damage_choice_lands %{
+    "Llanowar Wastes" => %{
+      abilities: [
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: "C", amount: 1}]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+          effects: [%{type: :damage, amount: 1, recipient: :controller}]
+        }
+      ],
+      oracle_text: "{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you.",
+      type_line: "Land"
+    }
+  }
+
   @doc """
   Returns a supported capability for exact mana sources the engine can execute.
   """
   def for_snapshot(%CatalogCardSnapshot{} = snapshot) do
-    cond do
-      not structurally_authored?(snapshot) ->
-        nil
+    if structurally_authored?(snapshot), do: supported_capability_for(snapshot)
+  end
 
-      produces = Map.get(@fixed_tap_sources, snapshot.name) ->
-        supported_mana_source(snapshot, produces)
+  defp supported_capability_for(%CatalogCardSnapshot{} = snapshot) do
+    [
+      &fixed_tap_source/1,
+      &commander_identity_source/1,
+      &generic_cost_tap_source/1,
+      &creature_tap_source/1,
+      &static_mana_source/1,
+      &tapped_choice_land/1,
+      &damage_choice_land/1
+    ]
+    |> Enum.find_value(& &1.(snapshot))
+  end
 
-      produces = Map.get(@commander_identity_sources, snapshot.name) ->
-        supported_mana_source(snapshot, produces)
+  defp fixed_tap_source(%CatalogCardSnapshot{} = snapshot) do
+    with produces when not is_nil(produces) <- Map.get(@fixed_tap_sources, snapshot.name) do
+      supported_mana_source(snapshot, produces)
+    end
+  end
 
-      produces = Map.get(@generic_cost_tap_sources, snapshot.name) ->
-        supported_mana_source(snapshot, produces, %{tap: true, mana: %{generic: 1}})
+  defp commander_identity_source(%CatalogCardSnapshot{} = snapshot) do
+    with produces when not is_nil(produces) <- Map.get(@commander_identity_sources, snapshot.name) do
+      supported_mana_source(snapshot, produces)
+    end
+  end
 
-      source = Map.get(@creature_tap_sources, snapshot.name) ->
-        supported_creature_mana_source(snapshot, source)
+  defp generic_cost_tap_source(%CatalogCardSnapshot{} = snapshot) do
+    with produces when not is_nil(produces) <- Map.get(@generic_cost_tap_sources, snapshot.name) do
+      supported_mana_source(snapshot, produces, %{tap: true, mana: %{generic: 1}})
+    end
+  end
 
-      source = Map.get(@static_mana_sources, snapshot.name) ->
-        supported_static_mana_source(snapshot, source)
+  defp creature_tap_source(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@creature_tap_sources, snapshot.name) do
+      supported_creature_mana_source(snapshot, source)
+    end
+  end
 
-      source = Map.get(@tapped_choice_lands, snapshot.name) ->
-        supported_tapped_choice_land(snapshot, source)
+  defp static_mana_source(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@static_mana_sources, snapshot.name) do
+      supported_static_mana_source(snapshot, source)
+    end
+  end
 
-      true ->
-        nil
+  defp tapped_choice_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@tapped_choice_lands, snapshot.name) do
+      supported_tapped_choice_land(snapshot, source)
+    end
+  end
+
+  defp damage_choice_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@damage_choice_lands, snapshot.name) do
+      supported_damage_choice_land(snapshot, source)
     end
   end
 
@@ -137,6 +190,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp supported_tapped_choice_land(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_tapped_choice_land?(snapshot, source) do
       supported_mana_source(snapshot, source.produces, %{tap: true}, [%{type: :enters_tapped}])
+    end
+  end
+
+  defp supported_damage_choice_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_damage_choice_land?(snapshot, source) do
+      supported_custom_mana_source(snapshot, source.abilities, [])
     end
   end
 
@@ -191,6 +250,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       single_face_text_covered?(snapshot, source.oracle_text)
   end
 
+  defp exact_damage_choice_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
   defp single_face_text_covered?(%CatalogCardSnapshot{} = snapshot, oracle_text) do
     length(snapshot.face_names) <= 1 and
       Enum.all?(snapshot.face_oracle_texts, fn face ->
@@ -226,6 +297,22 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
           produces: produces
         }
       ],
+      effects: effects
+    }
+  end
+
+  defp supported_custom_mana_source(%CatalogCardSnapshot{} = snapshot, abilities, effects)
+       when is_list(abilities) and is_list(effects) do
+    %CardCapability{
+      oracle_card_id: snapshot.oracle_card_id,
+      name: snapshot.name,
+      support_status: :supported,
+      type_line: snapshot.type_line,
+      supertypes: snapshot.supertypes,
+      card_types: snapshot.card_types,
+      mana_costs: snapshot.mana_costs,
+      color_identity: snapshot.color_identity,
+      abilities: abilities,
       effects: effects
     }
   end
