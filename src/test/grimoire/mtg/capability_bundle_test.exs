@@ -216,6 +216,70 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["chain-reaction-wrong-cost"].support_status == :unsupported
   end
 
+  test "build/2 includes exact Etherium Sculptor cost-reducer capabilities" do
+    snapshots = [
+      snapshot("etherium-sculptor", "Etherium Sculptor",
+        layout: "normal",
+        type_line: "Artifact Creature — Vedalken Artificer",
+        card_types: ["Artifact", "Creature"],
+        subtypes: ["Vedalken", "Artificer"],
+        mana_costs: ["{1}{U}"],
+        oracle_text: "Artifact spells you cast cost {1} less to cast.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Etherium Sculptor",
+            oracle_text: "Artifact spells you cast cost {1} less to cast."
+          }
+        ],
+        power: "1",
+        toughness: "2"
+      ),
+      snapshot("etherium-sculptor-extra", "Etherium Sculptor",
+        layout: "normal",
+        type_line: "Artifact Creature — Vedalken Artificer",
+        card_types: ["Artifact", "Creature"],
+        subtypes: ["Vedalken", "Artificer"],
+        mana_costs: ["{1}{U}"],
+        oracle_text:
+          "Artifact spells you cast cost {1} less to cast.\nWhenever you cast an artifact spell, draw a card.",
+        power: "1",
+        toughness: "2"
+      ),
+      snapshot("etherium-sculptor-wrong-stats", "Etherium Sculptor",
+        layout: "normal",
+        type_line: "Artifact Creature — Vedalken Artificer",
+        card_types: ["Artifact", "Creature"],
+        subtypes: ["Vedalken", "Artificer"],
+        mana_costs: ["{1}{U}"],
+        oracle_text: "Artifact spells you cast cost {1} less to cast.",
+        power: "2",
+        toughness: "2"
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "reducers-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new(["etherium-sculptor-extra", "etherium-sculptor-wrong-stats"])
+
+    assert [
+             %{type: :creature_characteristics, power: "1", toughness: "2"},
+             %{
+               type: :cost_reduction,
+               scope: :controller_artifact_spells,
+               amount: %{generic: 1}
+             }
+           ] = bundle.cards_by_oracle_id["etherium-sculptor"].effects
+
+    assert bundle.cards_by_oracle_id["etherium-sculptor"].abilities == []
+    assert bundle.cards_by_oracle_id["etherium-sculptor-extra"].support_status == :unsupported
+
+    assert bundle.cards_by_oracle_id["etherium-sculptor-wrong-stats"].support_status ==
+             :unsupported
+  end
+
   test "build/2 includes ordinary no-text permanent provider capabilities" do
     snapshots = [
       snapshot("textless-creature", "Textless Creature",
@@ -937,11 +1001,41 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{type: :dynamic_damage, amount: :creatures_on_battlefield, scope: :all_creatures},
         %{type: :destroy, target: :creature},
         %{type: :counter_spell, target: :spell},
-        %{type: :no_maximum_hand_size}
+        %{type: :no_maximum_hand_size},
+        %{
+          type: :cost_reduction,
+          scope: :controller_artifact_spells,
+          amount: %{generic: 1}
+        }
       ]
     }
 
     assert :ok = CapabilitySchema.validate(capability)
+  end
+
+  test "validates cost-reduction effects as closed executable shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-cost-reducer",
+      name: "Invalid Cost Reducer Capability",
+      support_status: :supported,
+      effects: [
+        %{
+          type: :cost_reduction,
+          scope: :controller_artifact_spells,
+          amount: %{generic: 1},
+          applies_to: :all_spells
+        },
+        %{type: :cost_reduction, scope: :controller_spells, amount: %{generic: 1}},
+        %{type: :cost_reduction, scope: :controller_artifact_spells, amount: %{generic: 0}},
+        %{type: :cost_reduction, scope: :controller_artifact_spells, amount: %{colorless: 1}}
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :effects, index: 0, reason: :unsupported_cost_reduction_shape} in errors
+    assert %{field: :effects, index: 1, reason: :unsupported_cost_reduction_scope} in errors
+    assert %{field: :effects, index: 2, reason: :invalid_cost_reduction_amount} in errors
+    assert %{field: :effects, index: 3, reason: :invalid_cost_reduction_amount} in errors
   end
 
   test "validates no-maximum-hand-size effects as closed executable shapes" do

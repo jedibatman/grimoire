@@ -477,7 +477,7 @@ defmodule Grimoire.Decks.Import do
   end
 
   defp structured_dek_like?(text) do
-    normalized = String.downcase(String.slice(text, 0, 2_000) || "")
+    normalized = String.downcase(String.slice(text, 0, 2_000))
 
     String.contains?(normalized, "<deck") or
       String.contains?(normalized, "<cards") or

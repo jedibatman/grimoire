@@ -593,9 +593,10 @@ defmodule Grimoire.Collection do
     }
   end
 
+  defp enum_sort_key(nil), do: ""
   defp enum_sort_key(value) when is_atom(value), do: Atom.to_string(value)
   defp enum_sort_key(value) when is_binary(value), do: String.downcase(value)
-  defp enum_sort_key(value), do: value || ""
+  defp enum_sort_key(value), do: value
 
   defp notes_sort_key(nil), do: {1, ""}
   defp notes_sort_key(value), do: {0, String.downcase(value)}

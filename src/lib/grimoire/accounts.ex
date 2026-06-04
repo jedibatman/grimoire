@@ -500,7 +500,6 @@ defmodule Grimoire.Accounts do
     else
       nil -> {:error, :not_found}
       :error -> {:error, :not_found}
-      {:error, reason} -> {:error, reason}
     end
   end
 

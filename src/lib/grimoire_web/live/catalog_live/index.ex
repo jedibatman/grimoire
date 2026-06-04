@@ -582,7 +582,7 @@ defmodule GrimoireWeb.CatalogLive.Index do
           </div>
 
           <div
-            :if={@catalog_ready && !Enum.empty?(@entries)}
+            :if={!Enum.empty?(@entries)}
             id="catalog-load-more"
             phx-hook="InfiniteScroll"
             data-has-more={to_string(@has_more)}

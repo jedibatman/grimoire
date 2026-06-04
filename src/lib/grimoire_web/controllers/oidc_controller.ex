@@ -40,7 +40,7 @@ defmodule GrimoireWeb.OIDCController do
         {:linked, flash} ->
           conn
           |> put_flash(:info, flash)
-          |> redirect(to: payload["return_to"] || ~p"/users/settings")
+          |> redirect(to: payload["return_to"] || "/users/settings")
 
         {:merge_pending, flash} ->
           conn
@@ -50,7 +50,7 @@ defmodule GrimoireWeb.OIDCController do
         {:error, flash} ->
           conn
           |> put_flash(:error, flash)
-          |> redirect(to: payload["return_to"] || ~p"/users/log-in")
+          |> redirect(to: payload["return_to"] || "/users/log-in")
       end
     else
       :error ->

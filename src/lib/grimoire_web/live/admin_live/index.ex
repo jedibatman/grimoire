@@ -1491,8 +1491,6 @@ defmodule GrimoireWeb.AdminLive.Index do
     normalize_catalog_signal_positive_integer(linked_job_id)
   end
 
-  defp normalize_catalog_signal_linked_job_id(_summary), do: nil
-
   defp normalize_catalog_signal_linked_job(%JobSummary{} = snapshot_job) do
     %{
       id: snapshot_job.id,

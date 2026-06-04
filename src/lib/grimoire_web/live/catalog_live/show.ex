@@ -958,31 +958,29 @@ defmodule GrimoireWeb.CatalogLive.Show do
   defp open_add_print_with_modal?(%{return_to_card_id: nil}), do: true
   defp open_add_print_with_modal?(_query_state), do: false
 
-  defp collection_path(catalog_print_id, %{return_to_card_id: nil} = query_state) do
-    params =
-      %{catalog_print_id: catalog_print_id}
-      |> Map.merge(collection_params(query_state))
-      |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
-      |> Map.new()
+  defp collection_path(catalog_print_id, query_state) do
+    case query_state.return_to_card_id do
+      nil ->
+        params =
+          %{catalog_print_id: catalog_print_id}
+          |> Map.merge(collection_params(query_state))
+          |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
+          |> Map.new()
 
-    ~p"/cards/new?#{params}"
-  end
+        ~p"/cards/new?#{params}"
 
-  defp collection_path(catalog_print_id, %{
-         return_to_card_id: card_id,
-         return_to: return_to,
-         acquisition_context: acquisition_context
-       }) do
-    params =
-      %{
-        catalog_print_id: catalog_print_id,
-        return_to: return_to,
-        acquisition_context: acquisition_context
-      }
-      |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
-      |> Map.new()
+      card_id ->
+        params =
+          %{
+            catalog_print_id: catalog_print_id,
+            return_to: query_state.return_to,
+            acquisition_context: query_state.acquisition_context
+          }
+          |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
+          |> Map.new()
 
-    ~p"/cards/#{card_id}/edit?#{params}"
+        ~p"/cards/#{card_id}/edit?#{params}"
+    end
   end
 
   defp collection_params(%{acquisition_context: "pack"} = query_state) do

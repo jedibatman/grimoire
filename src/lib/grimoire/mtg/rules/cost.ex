@@ -50,6 +50,17 @@ defmodule Grimoire.Mtg.Rules.Cost do
   def add_generic(cost, amount) when amount in [0, nil], do: cost
 
   @doc """
+  Reduces generic mana from a cost without going below zero.
+  """
+  def reduce_generic(nil, _amount), do: nil
+
+  def reduce_generic(%__MODULE__{} = cost, amount) when is_integer(amount) and amount > 0 do
+    Map.update!(cost, :generic, &max(&1 - amount, 0))
+  end
+
+  def reduce_generic(cost, amount) when amount in [0, nil], do: cost
+
+  @doc """
   Serializes a cost for legal-action and playtester read models.
   """
   def to_map(nil), do: nil

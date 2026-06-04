@@ -477,9 +477,9 @@ defmodule Grimoire.Analytics do
 
   defp normalize_capture_source(_source), do: :system
 
+  defp normalize_identity_field(nil), do: ""
   defp normalize_identity_field(value) when is_atom(value), do: Atom.to_string(value)
   defp normalize_identity_field(value) when is_binary(value), do: String.trim(value)
-  defp normalize_identity_field(nil), do: ""
   defp normalize_identity_field(value), do: to_string(value)
 
   defp emit_capture_event(outcome, source, snapshot_date) do

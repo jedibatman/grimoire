@@ -61,6 +61,8 @@ defmodule Grimoire.Mtg.Rules.Game do
     :toughness_delta,
     :type
   ]
+  @cost_reduction_keys [:amount, :scope, :type]
+  @cost_reduction_amount_keys [:generic]
 
   @doc """
   Creates a deterministic game with shuffled player libraries.
@@ -856,7 +858,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   Returns whether a hand object is payable with the player's current mana pool.
   """
   def payable_cast?(%__MODULE__{} = game, player_id, %Object{} = object, source_zone \\ :hand) do
-    case casting_cost_for_source(game, source_zone, object) do
+    case casting_cost_for_source(game, player_id, source_zone, object) do
       {:ok, nil} ->
         true
 
@@ -883,11 +885,13 @@ defmodule Grimoire.Mtg.Rules.Game do
     with {:ok, source_zone} <- normalize_cast_source_zone(source_zone),
          {:ok, base_cost} <- casting_cost(object) do
       commander_tax = commander_tax_amount(game, source_zone, object)
-      total_cost = apply_commander_tax_to_cost(base_cost, commander_tax)
+      tax_cost = apply_commander_tax_to_cost(base_cost, commander_tax)
+      {total_cost, reductions} = apply_casting_cost_reductions(game, player_id, object, tax_cost)
 
       {:ok,
        CostRequest.casting!(source_zone, base_cost, total_cost,
          commander_tax: commander_tax,
+         reductions: reductions,
          payable?: payable_cast_cost?(total_cost, mana_pool(game, player_id), object)
        )}
     end
@@ -3020,6 +3024,20 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp continuous_modifier?(_effect), do: false
 
+  defp cost_reduction_effect?(
+         %{
+           type: :cost_reduction,
+           scope: :controller_artifact_spells,
+           amount: %{generic: amount}
+         } = effect
+       )
+       when is_integer(amount) and amount > 0 do
+    exact_keys?(effect, @cost_reduction_keys) and
+      exact_keys?(effect.amount, @cost_reduction_amount_keys)
+  end
+
+  defp cost_reduction_effect?(_effect), do: false
+
   defp executable_modifier_keywords?(keywords) when is_list(keywords) do
     keywords != [] and keywords == Enum.uniq(keywords) and
       Enum.all?(keywords, &(&1 in @combat_keywords))
@@ -3030,8 +3048,6 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp exact_keys?(map, expected_keys) when is_map(map) do
     MapSet.new(Map.keys(map)) == MapSet.new(expected_keys)
   end
-
-  defp exact_keys?(_map, _expected_keys), do: false
 
   defp modifier_applies?(%Object{} = source, effect, %Object{} = object) do
     Map.get(effect, :applies_to) == :attached_host and source.attached_to_id == object.id and
@@ -3201,9 +3217,6 @@ defmodule Grimoire.Mtg.Rules.Game do
           game.stack != [] -> {:error, :stack_not_empty}
           true -> :ok
         end
-
-      _timing ->
-        {:error, :unsupported_cast_timing}
     end
   end
 
@@ -3628,7 +3641,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp pay_casting_cost(%__MODULE__{} = game, player_id, source_zone, %Object{} = object) do
-    case casting_cost_for_source(game, source_zone, object) do
+    case casting_cost_for_source(game, player_id, source_zone, object) do
       {:ok, nil} ->
         {:ok, game}
 
@@ -3642,14 +3655,75 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
-  defp casting_cost_for_source(%__MODULE__{} = game, source_zone, %Object{} = object) do
+  defp casting_cost_for_source(%__MODULE__{} = game, player_id, source_zone, %Object{} = object) do
     with {:ok, source_zone} <- normalize_cast_source_zone(source_zone),
          {:ok, cost} <- casting_cost(object) do
-      {:ok, apply_commander_tax_to_cost(cost, commander_tax_amount(game, source_zone, object))}
+      cost = apply_commander_tax_to_cost(cost, commander_tax_amount(game, source_zone, object))
+      {cost, _reductions} = apply_casting_cost_reductions(game, player_id, object, cost)
+      {:ok, cost}
     end
   end
 
   defp apply_commander_tax_to_cost(cost, tax), do: Cost.add_generic(cost, tax)
+
+  defp apply_casting_cost_reductions(
+         %__MODULE__{} = game,
+         player_id,
+         %Object{} = object,
+         cost
+       ) do
+    game
+    |> casting_cost_reduction_effects(player_id, object)
+    |> Enum.reduce({cost, []}, &apply_casting_cost_reduction/2)
+  end
+
+  defp casting_cost_reduction_effects(%__MODULE__{} = game, player_id, %Object{} = object) do
+    if "Artifact" in card_types(object.metadata) do
+      game.players
+      |> Map.get(player_id)
+      |> player_battlefield_objects()
+      |> Enum.flat_map(&object_cost_reduction_effects/1)
+    else
+      []
+    end
+  end
+
+  defp player_battlefield_objects(%Player{} = player), do: player.zones.battlefield
+  defp player_battlefield_objects(_player), do: []
+
+  defp object_cost_reduction_effects(%Object{} = object) do
+    object.metadata
+    |> metadata_value(:effects, [])
+    |> List.wrap()
+    |> Enum.filter(&cost_reduction_effect?/1)
+    |> Enum.map(&{object, &1})
+  end
+
+  defp apply_casting_cost_reduction(
+         {%Object{} = source, %{amount: %{generic: amount}, scope: :controller_artifact_spells}},
+         {%Cost{} = cost, reductions}
+       ) do
+    applied = min(cost.generic, amount)
+    cost = Cost.reduce_generic(cost, applied)
+
+    if applied > 0 do
+      {cost, reductions ++ [cost_reduction_request(source, applied)]}
+    else
+      {cost, reductions}
+    end
+  end
+
+  defp apply_casting_cost_reduction(_effect, {cost, reductions}), do: {cost, reductions}
+
+  defp cost_reduction_request(%Object{} = source, amount) do
+    %{
+      type: :cost_reduction,
+      scope: :controller_artifact_spells,
+      source_object_id: source.id,
+      source_card_id: source.card_id,
+      generic: amount
+    }
+  end
 
   defp payable_cast_cost?(nil, %ManaPool{}, %Object{}), do: true
 

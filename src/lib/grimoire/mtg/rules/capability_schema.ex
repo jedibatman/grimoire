@@ -24,6 +24,8 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @creature_characteristics_keys [:power, :toughness, :type]
   @enters_tapped_keys [:type]
   @no_maximum_hand_size_keys [:type]
+  @cost_reduction_keys [:amount, :scope, :type]
+  @cost_reduction_amount_keys [:generic]
   @continuous_keyword_modifier_keys [:add_keywords, :applies_to, :duration, :layer, :type]
   @continuous_pt_modifier_keys [
     :applies_to,
@@ -162,6 +164,22 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
       :ok
     else
       {:error, :unsupported_no_maximum_hand_size_shape}
+    end
+  end
+
+  defp validate_effect(%{type: :cost_reduction} = effect) do
+    cond do
+      not exact_keys?(effect, @cost_reduction_keys) ->
+        {:error, :unsupported_cost_reduction_shape}
+
+      Map.get(effect, :scope) != :controller_artifact_spells ->
+        {:error, :unsupported_cost_reduction_scope}
+
+      not valid_cost_reduction_amount?(Map.get(effect, :amount)) ->
+        {:error, :invalid_cost_reduction_amount}
+
+      true ->
+        :ok
     end
   end
 
@@ -327,6 +345,12 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp valid_life_cost?(nil), do: true
   defp valid_life_cost?(amount), do: positive_integer?(amount)
 
+  defp valid_cost_reduction_amount?(%{generic: amount} = amount_map) do
+    exact_keys?(amount_map, @cost_reduction_amount_keys) and positive_integer?(amount)
+  end
+
+  defp valid_cost_reduction_amount?(_amount), do: false
+
   defp valid_mana_entries?([_entry | _rest] = entries),
     do: Enum.all?(entries, &valid_mana_entry?/1)
 
@@ -410,8 +434,6 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     |> MapSet.new()
     |> MapSet.subset?(MapSet.new(expected_keys))
   end
-
-  defp valid_keys_subset?(_map, _expected_keys), do: false
 
   defp integer_stat?(value) when is_binary(value) do
     case Integer.parse(value) do

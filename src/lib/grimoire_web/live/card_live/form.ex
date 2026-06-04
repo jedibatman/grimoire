@@ -526,7 +526,6 @@ defmodule GrimoireWeb.CardLive.Form do
   defp maybe_put_catalog_print_id(attrs, nil), do: attrs
   defp maybe_put_catalog_print_id(attrs, value), do: Map.put(attrs, "catalog_print_id", value)
 
-  defp maybe_put_game(attrs, nil), do: attrs
   defp maybe_put_game(attrs, value), do: Map.put(attrs, "game", value)
 
   defp selected_catalog_print_id(params), do: normalize_value(params["catalog_print_id"])

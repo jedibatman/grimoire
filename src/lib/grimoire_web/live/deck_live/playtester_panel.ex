@@ -854,7 +854,6 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
     end
   end
 
-  defp object_name_by_id(_table, object_id) when is_binary(object_id), do: object_id
   defp object_name_by_id(_table, _object_id), do: "Unknown card"
 
   defp stack_item_name_by_id(table, stack_item_id) when is_binary(stack_item_id) do

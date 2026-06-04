@@ -47,7 +47,7 @@ defmodule GrimoireWeb.Openid.AuthorizeControllerTest do
 
     result_conn = AuthorizeController.authorize(conn, conn.params)
 
-    assert redirected_to(result_conn) == ~p"/users/log-in?continue=authorize"
+    assert redirected_to(result_conn) == "/users/log-in?continue=authorize"
     refute get_session(result_conn, :user_token)
     assert %{"path" => stored_path} = get_session(result_conn, :authorize_return_to)
     refute stored_path =~ "prompt=login"
@@ -68,7 +68,7 @@ defmodule GrimoireWeb.Openid.AuthorizeControllerTest do
 
     result_conn = AuthorizeController.authorize(conn, conn.params)
 
-    assert redirected_to(result_conn) == ~p"/users/log-in?continue=authorize"
+    assert redirected_to(result_conn) == "/users/log-in?continue=authorize"
     refute get_session(result_conn, :user_token)
     assert %{"path" => stored_path} = get_session(result_conn, :authorize_return_to)
     refute stored_path =~ "max_age=1"
@@ -91,7 +91,7 @@ defmodule GrimoireWeb.Openid.AuthorizeControllerTest do
 
     result_conn = AuthorizeController.authorize(conn, conn.params)
 
-    assert redirected_to(result_conn) == ~p"/cards"
+    assert redirected_to(result_conn) == "/cards"
 
     assert Phoenix.Flash.get(result_conn.assigns.flash, :error) =~
              "OpenID Connect client is invalid"

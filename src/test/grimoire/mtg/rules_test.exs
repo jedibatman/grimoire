@@ -1736,6 +1736,91 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{source_object_id: "p1:hand:0"}] = game.stack
   end
 
+  test "static artifact cost reducers gate cast legality and payment" do
+    assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-reducer")
+
+    reducer_effect = %{
+      type: :cost_reduction,
+      scope: :controller_artifact_spells,
+      amount: %{generic: 1}
+    }
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "etherium-sculptor",
+          name: "Etherium Sculptor",
+          metadata: %{
+            card_types: ["Artifact", "Creature"],
+            creature?: true,
+            effects: [reducer_effect],
+            power: 1,
+            toughness: 2
+          }
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "opponent-sculptor",
+          name: "Opponent Sculptor",
+          metadata: %{effects: [reducer_effect]}
+        }
+      ])
+      |> put_test_hand("p1", [
+        %{
+          card_id: "test-artifact",
+          name: "Test Artifact",
+          metadata: %{castable?: true, mana_cost: "{3}", card_types: ["Artifact"]}
+        },
+        %{
+          card_id: "test-creature",
+          name: "Test Creature",
+          metadata: %{castable?: true, mana_cost: "{3}", card_types: ["Creature"]}
+        }
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], ManaPool.add(%ManaPool{}, %{colorless: 2}))
+
+    legal_action_ids = Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id)
+    assert "cast:p1:hand:0" in legal_action_ids
+    refute "cast:p1:hand:1" in legal_action_ids
+
+    artifact = Enum.find(game.players["p1"].zones.hand, &(&1.id == "p1:hand:0"))
+    creature = Enum.find(game.players["p1"].zones.hand, &(&1.id == "p1:hand:1"))
+
+    assert {:ok,
+            %CostRequest{
+              base: %Cost{generic: 3},
+              reductions: [
+                %{
+                  type: :cost_reduction,
+                  scope: :controller_artifact_spells,
+                  source_object_id: "p1:battlefield:0",
+                  source_card_id: "etherium-sculptor",
+                  generic: 1
+                }
+              ],
+              total: %Cost{generic: 2},
+              payable?: true
+            }} = Game.casting_cost_request(game, "p1", artifact, :hand)
+
+    assert {:ok,
+            %CostRequest{
+              base: %Cost{generic: 3},
+              reductions: [],
+              total: %Cost{generic: 3},
+              payable?: false
+            }} = Game.casting_cost_request(game, "p1", creature, :hand)
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "cast:p1:hand:0", game.state_hash)
+
+    assert ManaPool.total(game.mana_pools["p1"]) == 0
+    assert [%{source_object_id: "p1:hand:0"}] = game.stack
+  end
+
   test "mana pools clear on step advancement" do
     assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-pool-clear")
 
@@ -2629,6 +2714,87 @@ defmodule Grimoire.Mtg.RulesTest do
                Rules.legal_actions(game, "p1", "p1"),
                &(&1.id == "cast_commander:p1:command:0")
              )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast_commander:p1:command:0",
+               game.state_hash
+             )
+
+    assert game.commander_tax["p1:commander:0"] == 4
+    assert game.commander_casts["p1:commander:0"] == 2
+    assert ManaPool.total(game.mana_pools["p1"]) == 0
+  end
+
+  test "artifact commander casts apply commander tax before artifact cost reducers" do
+    assert {:ok, game} =
+             Rules.new_game(
+               snapshot_bundle(),
+               :commander,
+               commander_cast_seats(),
+               "seed-reduced-taxed-commander"
+             )
+
+    reducer_effect = %{
+      type: :cost_reduction,
+      scope: :controller_artifact_spells,
+      amount: %{generic: 1}
+    }
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:commander_tax), "p1:commander:0"], 2)
+      |> put_in([Access.key!(:commander_casts), "p1:commander:0"], 1)
+      |> update_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:command)],
+        fn [commander] ->
+          [
+            %{
+              commander
+              | metadata: Map.put(commander.metadata, :card_types, ["Artifact", "Creature"])
+            }
+          ]
+        end
+      )
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "etherium-sculptor",
+          name: "Etherium Sculptor",
+          metadata: %{effects: [reducer_effect]}
+        }
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 3})
+      |> refresh_state_hash()
+
+    [commander] = game.players["p1"].zones.command
+
+    assert {:ok,
+            %CostRequest{
+              source_zone: :command,
+              base: %Cost{generic: 2},
+              additions: [%{type: :commander_tax, generic: 2}],
+              reductions: [
+                %{
+                  type: :cost_reduction,
+                  scope: :controller_artifact_spells,
+                  source_object_id: "p1:battlefield:0",
+                  source_card_id: "etherium-sculptor",
+                  generic: 1
+                }
+              ],
+              total: %Cost{generic: 3},
+              payable?: true
+            }} = Game.casting_cost_request(game, "p1", commander, :command)
+
+    assert Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id) == [
+             "cast_commander:p1:command:0",
+             "pass_priority"
+           ]
 
     assert {:ok, game} =
              Rules.apply_legal_action(

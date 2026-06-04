@@ -2010,8 +2010,6 @@ defmodule Grimoire.Catalog do
     end)
   end
 
-  defp variation_family_representatives([]), do: []
-
   defp variation_family_representatives(prints) do
     prints
     |> build_print_families()
