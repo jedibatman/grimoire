@@ -2420,6 +2420,64 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "capability-derived selected pain lands preserve color-pair damage choices" do
+    assert {:ok, game} =
+             Rules.new_game(
+               adarkar_wastes_snapshot_bundle(),
+               :commander,
+               adarkar_wastes_seats(),
+               "seed-adarkar-wastes-colored"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "adarkar-wastes")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert [%{card_id: "adarkar-wastes", id: adarkar_wastes_id, tapped?: false}] =
+             game.players["p1"].zones.battlefield
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:white, :blue],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{adarkar_wastes_id}:1")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "U"
+             })
+
+    assert game.mana_pools["p1"].blue == 1
+    assert game.players["p1"].life == 39
+    refute game.players["p1"].lost?
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :mana_ability_effect_applied and &1.metadata.effect == :damage and
+                 &1.metadata.amount == 1 and &1.metadata.recipient == :controller)
+           )
+  end
+
   test "capability-derived Llanowar Wastes damage can cause player loss" do
     assert {:ok, game} =
              Rules.new_game(
@@ -5554,6 +5612,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp adarkar_wastes_snapshot_bundle do
+    adarkar_wastes = %CatalogCardSnapshot{
+      oracle_card_id: "adarkar-wastes",
+      name: "Adarkar Wastes",
+      layout: "normal",
+      type_line: "Land",
+      card_types: ["Land"],
+      oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you.",
+      face_names: ["Adarkar Wastes"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Adarkar Wastes",
+          oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([adarkar_wastes],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp elvish_mystic_snapshot_bundle do
     elvish_mystic = %CatalogCardSnapshot{
       oracle_card_id: "elvish-mystic",
@@ -6158,6 +6248,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: List.duplicate("llanowar-wastes", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp adarkar_wastes_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("adarkar-wastes", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

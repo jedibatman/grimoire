@@ -72,23 +72,24 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   }
 
   @damage_choice_lands %{
+    "Adarkar Wastes" => %{
+      choices: ["W", "U"],
+      oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you.",
+      type_line: "Land"
+    },
+    "Caves of Koilos" => %{
+      choices: ["W", "B"],
+      oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This land deals 1 damage to you.",
+      type_line: "Land"
+    },
     "Llanowar Wastes" => %{
-      abilities: [
-        %{
-          type: :mana_ability,
-          timing: :mana,
-          cost: %{tap: true},
-          produces: [%{color: "C", amount: 1}]
-        },
-        %{
-          type: :mana_ability,
-          timing: :mana,
-          cost: %{tap: true},
-          produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
-          effects: [%{type: :damage, amount: 1, recipient: :controller}]
-        }
-      ],
+      choices: ["B", "G"],
       oracle_text: "{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you.",
+      type_line: "Land"
+    },
+    "Yavimaya Coast" => %{
+      choices: ["G", "U"],
+      oracle_text: "{T}: Add {C}.\n{T}: Add {G} or {U}. This land deals 1 damage to you.",
       type_line: "Land"
     }
   }
@@ -195,8 +196,26 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
   defp supported_damage_choice_land(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_damage_choice_land?(snapshot, source) do
-      supported_custom_mana_source(snapshot, source.abilities, [])
+      supported_custom_mana_source(snapshot, damage_choice_land_abilities(source.choices), [])
     end
+  end
+
+  defp damage_choice_land_abilities(choices) do
+    [
+      %{
+        type: :mana_ability,
+        timing: :mana,
+        cost: %{tap: true},
+        produces: [%{color: "C", amount: 1}]
+      },
+      %{
+        type: :mana_ability,
+        timing: :mana,
+        cost: %{tap: true},
+        produces: [%{color: :choice, choices: choices, amount: 1}],
+        effects: [%{type: :damage, amount: 1, recipient: :controller}]
+      }
+    ]
   end
 
   defp exact_creature_source?(%CatalogCardSnapshot{} = snapshot, source) do

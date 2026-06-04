@@ -140,7 +140,55 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         card_types: ["Land"],
         oracle_text: "{T}: Add {C}.\n{T}, Pay 1 life: Add {B} or {G}."
       ),
-      snapshot("adarkar-wastes", "Adarkar Wastes"),
+      snapshot("adarkar-wastes", "Adarkar Wastes",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you.",
+        face_names: ["Adarkar Wastes"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Adarkar Wastes",
+            oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you."
+          }
+        ]
+      ),
+      snapshot("adarkar-wastes-extra", "Adarkar Wastes",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text:
+          "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you.\n{1}: Untap this land."
+      ),
+      snapshot("caves-of-koilos", "Caves of Koilos",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This land deals 1 damage to you.",
+        face_names: ["Caves of Koilos"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Caves of Koilos",
+            oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This land deals 1 damage to you."
+          }
+        ]
+      ),
+      snapshot("yavimaya-coast", "Yavimaya Coast",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "{T}: Add {C}.\n{T}: Add {G} or {U}. This land deals 1 damage to you.",
+        face_names: ["Yavimaya Coast"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Yavimaya Coast",
+            oracle_text: "{T}: Add {C}.\n{T}: Add {G} or {U}. This land deals 1 damage to you."
+          }
+        ]
+      ),
       snapshot("fetid-heath", "Fetid Heath")
     ]
 
@@ -148,7 +196,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert MapSet.new(bundle.unsupported_card_ids) ==
              MapSet.new([
-               "adarkar-wastes",
+               "adarkar-wastes-extra",
                "elvish-mystic-extra",
                "fetid-heath",
                "fyndhorn-elves",
@@ -223,7 +271,29 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert bundle.cards_by_oracle_id["llanowar-wastes"].effects == []
 
-    assert bundle.cards_by_oracle_id["adarkar-wastes"].support_status == :unsupported
+    for {oracle_card_id, choices} <- [
+          {"adarkar-wastes", ["W", "U"]},
+          {"caves-of-koilos", ["W", "B"]},
+          {"yavimaya-coast", ["G", "U"]}
+        ] do
+      assert [
+               %{
+                 type: :mana_ability,
+                 cost: %{tap: true},
+                 produces: [%{color: "C", amount: 1}]
+               },
+               %{
+                 type: :mana_ability,
+                 cost: %{tap: true},
+                 produces: [%{color: :choice, choices: ^choices, amount: 1}],
+                 effects: [%{type: :damage, amount: 1, recipient: :controller}]
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
+
+      assert bundle.cards_by_oracle_id[oracle_card_id].effects == []
+    end
+
+    assert bundle.cards_by_oracle_id["adarkar-wastes-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fetid-heath"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fyndhorn-elves"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["haunted-mire-extra"].support_status == :unsupported
