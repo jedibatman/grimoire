@@ -1161,6 +1161,7 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Map.put_new(:type_line, capability.type_line)
     |> Map.put_new(:supertypes, capability.supertypes)
     |> Map.put_new(:card_types, capability.card_types)
+    |> Map.put_new(:subtypes, capability.subtypes)
     |> Map.put_new(:color_identity, capability.color_identity)
     |> Map.put_new(:abilities, capability.abilities)
     |> Map.put_new(:effects, capability.effects)
@@ -3241,11 +3242,12 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp cost_reduction_effect?(
          %{
            type: :cost_reduction,
-           scope: :controller_artifact_spells,
+           scope: scope,
            amount: %{generic: amount}
          } = effect
        )
-       when is_integer(amount) and amount > 0 do
+       when scope in [:controller_artifact_spells, :controller_aura_spells] and
+              is_integer(amount) and amount > 0 do
     exact_keys?(effect, @cost_reduction_keys) and
       exact_keys?(effect.amount, @cost_reduction_amount_keys)
   end
@@ -3289,6 +3291,13 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp card_types(metadata) when is_map(metadata) do
     metadata
     |> metadata_value(:card_types, [])
+    |> List.wrap()
+    |> Enum.map(&to_string/1)
+  end
+
+  defp card_subtypes(metadata) when is_map(metadata) do
+    metadata
+    |> metadata_value(:subtypes, [])
     |> List.wrap()
     |> Enum.map(&to_string/1)
   end
@@ -3894,14 +3903,11 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp casting_cost_reduction_effects(%__MODULE__{} = game, player_id, %Object{} = object) do
-    if "Artifact" in card_types(object.metadata) do
-      game.players
-      |> Map.get(player_id)
-      |> player_battlefield_objects()
-      |> Enum.flat_map(&object_cost_reduction_effects/1)
-    else
-      []
-    end
+    game.players
+    |> Map.get(player_id)
+    |> player_battlefield_objects()
+    |> Enum.flat_map(&object_cost_reduction_effects/1)
+    |> Enum.filter(&cost_reduction_applies_to_object?(&1, object))
   end
 
   defp player_battlefield_objects(%Player{} = player), do: player.zones.battlefield
@@ -3916,14 +3922,15 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp apply_casting_cost_reduction(
-         {%Object{} = source, %{amount: %{generic: amount}, scope: :controller_artifact_spells}},
+         {%Object{} = source, %{amount: %{generic: amount}, scope: scope}},
          {%Cost{} = cost, reductions}
-       ) do
+       )
+       when scope in [:controller_artifact_spells, :controller_aura_spells] do
     applied = min(cost.generic, amount)
     cost = Cost.reduce_generic(cost, applied)
 
     if applied > 0 do
-      {cost, reductions ++ [cost_reduction_request(source, applied)]}
+      {cost, reductions ++ [cost_reduction_request(source, applied, scope)]}
     else
       {cost, reductions}
     end
@@ -3931,10 +3938,26 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp apply_casting_cost_reduction(_effect, {cost, reductions}), do: {cost, reductions}
 
-  defp cost_reduction_request(%Object{} = source, amount) do
+  defp cost_reduction_applies_to_object?(
+         {_source, %{scope: :controller_artifact_spells}},
+         %Object{metadata: metadata}
+       ) do
+    "Artifact" in card_types(metadata)
+  end
+
+  defp cost_reduction_applies_to_object?(
+         {_source, %{scope: :controller_aura_spells}},
+         %Object{metadata: metadata}
+       ) do
+    "Aura" in card_subtypes(metadata)
+  end
+
+  defp cost_reduction_applies_to_object?(_effect, _object), do: false
+
+  defp cost_reduction_request(%Object{} = source, amount, scope) do
     %{
       type: :cost_reduction,
-      scope: :controller_artifact_spells,
+      scope: scope,
       source_object_id: source.id,
       source_card_id: source.card_id,
       generic: amount

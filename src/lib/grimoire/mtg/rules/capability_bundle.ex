@@ -106,6 +106,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityBundle do
       type_line: snapshot.type_line,
       supertypes: snapshot.supertypes,
       card_types: snapshot.card_types,
+      subtypes: snapshot.subtypes,
       mana_costs: snapshot.mana_costs,
       color_identity: snapshot.color_identity,
       abilities: [
@@ -137,6 +138,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityBundle do
       type_line: snapshot.type_line,
       supertypes: snapshot.supertypes,
       card_types: snapshot.card_types,
+      subtypes: snapshot.subtypes,
       mana_costs: snapshot.mana_costs,
       color_identity: snapshot.color_identity,
       unsupported_reasons: snapshot.unsupported_reasons ++ [:capability_not_authored]

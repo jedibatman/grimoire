@@ -1821,6 +1821,112 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{source_object_id: "p1:hand:0"}] = game.stack
   end
 
+  test "static Aura cost reducers gate cast legality and payment" do
+    assert {:ok, game} =
+             Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-aura-reducer")
+
+    reducer_effect = %{
+      type: :cost_reduction,
+      scope: :controller_aura_spells,
+      amount: %{generic: 1}
+    }
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "transcendent-envoy",
+          name: "Transcendent Envoy",
+          metadata: %{
+            card_types: ["Enchantment", "Creature"],
+            creature?: true,
+            effects: [reducer_effect],
+            power: 1,
+            toughness: 2
+          }
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "opponent-envoy",
+          name: "Opponent Envoy",
+          metadata: %{effects: [reducer_effect]}
+        }
+      ])
+      |> put_test_hand("p1", [
+        %{
+          card_id: "test-aura",
+          name: "Test Aura",
+          metadata: %{
+            castable?: true,
+            mana_cost: "{3}",
+            card_types: ["Enchantment"],
+            subtypes: ["Aura"]
+          }
+        },
+        %{
+          card_id: "test-enchantment",
+          name: "Test Enchantment",
+          metadata: %{castable?: true, mana_cost: "{3}", card_types: ["Enchantment"]}
+        },
+        %{
+          card_id: "test-artifact",
+          name: "Test Artifact",
+          metadata: %{castable?: true, mana_cost: "{3}", card_types: ["Artifact"]}
+        }
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], ManaPool.add(%ManaPool{}, %{colorless: 2}))
+
+    legal_action_ids = Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id)
+    assert "cast:p1:hand:0" in legal_action_ids
+    refute "cast:p1:hand:1" in legal_action_ids
+    refute "cast:p1:hand:2" in legal_action_ids
+
+    aura = Enum.find(game.players["p1"].zones.hand, &(&1.id == "p1:hand:0"))
+    enchantment = Enum.find(game.players["p1"].zones.hand, &(&1.id == "p1:hand:1"))
+    artifact = Enum.find(game.players["p1"].zones.hand, &(&1.id == "p1:hand:2"))
+
+    assert {:ok,
+            %CostRequest{
+              base: %Cost{generic: 3},
+              reductions: [
+                %{
+                  type: :cost_reduction,
+                  scope: :controller_aura_spells,
+                  source_object_id: "p1:battlefield:0",
+                  source_card_id: "transcendent-envoy",
+                  generic: 1
+                }
+              ],
+              total: %Cost{generic: 2},
+              payable?: true
+            }} = Game.casting_cost_request(game, "p1", aura, :hand)
+
+    assert {:ok,
+            %CostRequest{
+              base: %Cost{generic: 3},
+              reductions: [],
+              total: %Cost{generic: 3},
+              payable?: false
+            }} = Game.casting_cost_request(game, "p1", enchantment, :hand)
+
+    assert {:ok,
+            %CostRequest{
+              base: %Cost{generic: 3},
+              reductions: [],
+              total: %Cost{generic: 3},
+              payable?: false
+            }} = Game.casting_cost_request(game, "p1", artifact, :hand)
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "cast:p1:hand:0", game.state_hash)
+
+    assert ManaPool.total(game.mana_pools["p1"]) == 0
+    assert [%{source_object_id: "p1:hand:0"}] = game.stack
+  end
+
   test "capability-derived Enthusiastic Mechanaut flies and reduces artifact spells" do
     assert {:ok, game} =
              Rules.new_game(
@@ -1914,6 +2020,93 @@ defmodule Grimoire.Mtg.RulesTest do
               total: %Cost{generic: 2},
               payable?: false
             }} = Game.casting_cost_request(game, "p1", creature, :hand)
+  end
+
+  test "capability-derived Transcendent Envoy flies and reduces Aura spells" do
+    assert {:ok, game} =
+             Rules.new_game(
+               transcendent_envoy_snapshot_bundle(),
+               :commander,
+               transcendent_envoy_seats(),
+               "seed-transcendent-envoy"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 1, colorless: 1})
+      |> refresh_state_hash()
+
+    assert %Action{id: cast_id} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert [
+             %{
+               card_id: "transcendent-envoy",
+               metadata: %{
+                 abilities: [%{type: :keyword_ability, keyword: :flying}],
+                 capability: %{name: "Transcendent Envoy"},
+                 creature?: true,
+                 effects: [
+                   %{type: :creature_characteristics, power: "1", toughness: "2"},
+                   %{
+                     type: :cost_reduction,
+                     scope: :controller_aura_spells,
+                     amount: %{generic: 1}
+                   }
+                 ],
+                 keywords: [:flying],
+                 power: "1",
+                 toughness: "2"
+               }
+             }
+           ] = game.players["p1"].zones.battlefield
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    game =
+      game
+      |> put_player_card_in_hand("p1", "simple-aura")
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 1})
+      |> refresh_state_hash()
+
+    aura = Enum.find(game.players["p1"].zones.hand, &(&1.card_id == "simple-aura"))
+
+    assert %{
+             metadata: %{
+               capability: %{name: "Simple Aura"},
+               card_types: ["Enchantment"],
+               subtypes: ["Aura"],
+               effects: [
+                 %{type: :attachment, target: :creature},
+                 %{type: :continuous_modifier, layer: :power_toughness},
+                 %{type: :continuous_modifier, layer: :keyword, add_keywords: [:flying]}
+               ]
+             }
+           } = aura
+
+    legal_action_ids = Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id)
+    assert Enum.any?(legal_action_ids, &String.starts_with?(&1, "cast:#{aura.id}:target:"))
+
+    assert {:ok,
+            %CostRequest{
+              reductions: [
+                %{
+                  type: :cost_reduction,
+                  scope: :controller_aura_spells,
+                  source_card_id: "transcendent-envoy",
+                  generic: 1
+                }
+              ],
+              total: %Cost{generic: 1},
+              payable?: true
+            }} = Game.casting_cost_request(game, "p1", aura, :hand)
   end
 
   test "mana pools clear on step advancement" do
@@ -4593,6 +4786,65 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp transcendent_envoy_snapshot_bundle do
+    transcendent_envoy = %CatalogCardSnapshot{
+      oracle_card_id: "transcendent-envoy",
+      name: "Transcendent Envoy",
+      layout: "normal",
+      type_line: "Enchantment Creature — Griffin",
+      card_types: ["Enchantment", "Creature"],
+      subtypes: ["Griffin"],
+      keywords: ["Flying"],
+      mana_costs: ["{1}{W}"],
+      oracle_text: "Flying\nAura spells you cast cost {1} less to cast.",
+      face_names: ["Transcendent Envoy"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Transcendent Envoy",
+          oracle_text: "Flying\nAura spells you cast cost {1} less to cast."
+        }
+      ],
+      power: "1",
+      toughness: "2",
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    simple_aura = %CatalogCardSnapshot{
+      oracle_card_id: "simple-aura",
+      name: "Simple Aura",
+      layout: "normal",
+      type_line: "Enchantment — Aura",
+      card_types: ["Enchantment"],
+      subtypes: ["Aura"],
+      keywords: ["Enchant"],
+      mana_costs: ["{2}"],
+      oracle_text: "Enchant creature\nEnchanted creature gets +1/+1 and has flying.",
+      face_names: ["Simple Aura"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Simple Aura",
+          oracle_text: "Enchant creature\nEnchanted creature gets +1/+1 and has flying."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([transcendent_envoy, simple_aura],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp unwinding_clock_snapshot_bundle do
     unwinding_clock = %CatalogCardSnapshot{
       oracle_card_id: "unwinding-clock",
@@ -4921,6 +5173,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["enthusiastic-mechanaut"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp transcendent_envoy_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("transcendent-envoy", 8) ++ ["simple-aura"],
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

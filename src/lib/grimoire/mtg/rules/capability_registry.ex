@@ -77,11 +77,17 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
 
   defp validated_identity(%CardCapability{} = capability, %CatalogCardSnapshot{} = snapshot) do
     if capability.oracle_card_id == snapshot.oracle_card_id and capability.name == snapshot.name do
-      capability
+      %{capability | subtypes: capability_subtypes(capability, snapshot)}
     else
       unsupported_capability(snapshot, [:capability_provider_identity_mismatch])
     end
   end
+
+  defp capability_subtypes(%CardCapability{subtypes: [_subtype | _rest] = subtypes}, _snapshot),
+    do: subtypes
+
+  defp capability_subtypes(%CardCapability{}, %CatalogCardSnapshot{} = snapshot),
+    do: snapshot.subtypes
 
   defp unsupported_capability(%CatalogCardSnapshot{} = snapshot, reasons) do
     %CardCapability{
@@ -91,6 +97,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
       type_line: snapshot.type_line,
       supertypes: snapshot.supertypes,
       card_types: snapshot.card_types,
+      subtypes: snapshot.subtypes,
       mana_costs: snapshot.mana_costs,
       color_identity: snapshot.color_identity,
       unsupported_reasons: reasons

@@ -174,7 +174,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
       not exact_keys?(effect, @cost_reduction_keys) ->
         {:error, :unsupported_cost_reduction_shape}
 
-      Map.get(effect, :scope) != :controller_artifact_spells ->
+      Map.get(effect, :scope) not in [:controller_artifact_spells, :controller_aura_spells] ->
         {:error, :unsupported_cost_reduction_scope}
 
       not valid_cost_reduction_amount?(Map.get(effect, :amount)) ->

@@ -424,6 +424,97 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              :unsupported
   end
 
+  test "build/2 includes exact Transcendent Envoy cost-reducer capabilities" do
+    snapshots = [
+      snapshot("transcendent-envoy", "Transcendent Envoy",
+        layout: "normal",
+        type_line: "Enchantment Creature — Griffin",
+        card_types: ["Enchantment", "Creature"],
+        subtypes: ["Griffin"],
+        keywords: ["Flying"],
+        mana_costs: ["{1}{W}"],
+        oracle_text: "Flying\nAura spells you cast cost {1} less to cast.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Transcendent Envoy",
+            oracle_text: "Flying\nAura spells you cast cost {1} less to cast."
+          }
+        ],
+        power: "1",
+        toughness: "2"
+      ),
+      snapshot("transcendent-envoy-extra", "Transcendent Envoy",
+        layout: "normal",
+        type_line: "Enchantment Creature — Griffin",
+        card_types: ["Enchantment", "Creature"],
+        subtypes: ["Griffin"],
+        keywords: ["Flying"],
+        mana_costs: ["{1}{W}"],
+        oracle_text:
+          "Flying\nAura spells you cast cost {1} less to cast.\nWhenever you cast an Aura spell, draw a card.",
+        power: "1",
+        toughness: "2"
+      ),
+      snapshot("transcendent-envoy-wrong-keyword", "Transcendent Envoy",
+        layout: "normal",
+        type_line: "Enchantment Creature — Griffin",
+        card_types: ["Enchantment", "Creature"],
+        subtypes: ["Griffin"],
+        keywords: [],
+        mana_costs: ["{1}{W}"],
+        oracle_text: "Flying\nAura spells you cast cost {1} less to cast.",
+        power: "1",
+        toughness: "2"
+      ),
+      snapshot("transcendent-envoy-wrong-stats", "Transcendent Envoy",
+        layout: "normal",
+        type_line: "Enchantment Creature — Griffin",
+        card_types: ["Enchantment", "Creature"],
+        subtypes: ["Griffin"],
+        keywords: ["Flying"],
+        mana_costs: ["{1}{W}"],
+        oracle_text: "Flying\nAura spells you cast cost {1} less to cast.",
+        power: "2",
+        toughness: "2"
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "aura-reducers-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "transcendent-envoy-extra",
+               "transcendent-envoy-wrong-keyword",
+               "transcendent-envoy-wrong-stats"
+             ])
+
+    assert [
+             %{type: :keyword_ability, keyword: :flying}
+           ] = bundle.cards_by_oracle_id["transcendent-envoy"].abilities
+
+    assert bundle.cards_by_oracle_id["transcendent-envoy"].subtypes == ["Griffin"]
+
+    assert [
+             %{type: :creature_characteristics, power: "1", toughness: "2"},
+             %{
+               type: :cost_reduction,
+               scope: :controller_aura_spells,
+               amount: %{generic: 1}
+             }
+           ] = bundle.cards_by_oracle_id["transcendent-envoy"].effects
+
+    assert bundle.cards_by_oracle_id["transcendent-envoy-extra"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["transcendent-envoy-wrong-keyword"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["transcendent-envoy-wrong-stats"].support_status ==
+             :unsupported
+  end
+
   test "build/2 includes exact Unwinding Clock static untap capabilities" do
     snapshots = [
       snapshot("unwinding-clock", "Unwinding Clock",

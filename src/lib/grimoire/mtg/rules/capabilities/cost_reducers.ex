@@ -12,6 +12,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CostReducers do
 
   @etherium_sculptor_text "Artifact spells you cast cost {1} less to cast."
   @enthusiastic_mechanaut_text "Flying\nArtifact spells you cast cost {1} less to cast."
+  @transcendent_envoy_text "Flying\nAura spells you cast cost {1} less to cast."
 
   @doc """
   Returns a supported capability for exact cost-reducer snapshots.
@@ -33,7 +34,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CostReducers do
             power: "1",
             toughness: "2"
           },
-          cost_reduction_effect()
+          cost_reduction_effect(:controller_artifact_spells)
         ]
       }
     end
@@ -62,7 +63,36 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CostReducers do
             power: "2",
             toughness: "2"
           },
-          cost_reduction_effect()
+          cost_reduction_effect(:controller_artifact_spells)
+        ]
+      }
+    end
+  end
+
+  def for_snapshot(%CatalogCardSnapshot{name: "Transcendent Envoy"} = snapshot) do
+    if exact_transcendent_envoy?(snapshot) do
+      %CardCapability{
+        oracle_card_id: snapshot.oracle_card_id,
+        name: snapshot.name,
+        support_status: :supported,
+        type_line: snapshot.type_line,
+        supertypes: snapshot.supertypes,
+        card_types: snapshot.card_types,
+        mana_costs: snapshot.mana_costs,
+        color_identity: snapshot.color_identity,
+        abilities: [
+          %{
+            type: :keyword_ability,
+            keyword: :flying
+          }
+        ],
+        effects: [
+          %{
+            type: :creature_characteristics,
+            power: "1",
+            toughness: "2"
+          },
+          cost_reduction_effect(:controller_aura_spells)
         ]
       }
     end
@@ -70,10 +100,10 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CostReducers do
 
   def for_snapshot(%CatalogCardSnapshot{}), do: nil
 
-  defp cost_reduction_effect do
+  defp cost_reduction_effect(scope) do
     %{
       type: :cost_reduction,
-      scope: :controller_artifact_spells,
+      scope: scope,
       amount: %{generic: 1}
     }
   end
@@ -88,6 +118,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CostReducers do
     structurally_authored?(snapshot) and
       exact_enthusiastic_mechanaut_shape?(snapshot) and
       exact_enthusiastic_mechanaut_text?(snapshot)
+  end
+
+  defp exact_transcendent_envoy?(%CatalogCardSnapshot{} = snapshot) do
+    structurally_authored?(snapshot) and
+      exact_transcendent_envoy_shape?(snapshot) and
+      exact_transcendent_envoy_text?(snapshot)
   end
 
   defp exact_etherium_sculptor_shape?(%CatalogCardSnapshot{} = snapshot) do
@@ -114,6 +150,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CostReducers do
       snapshot.toughness == "2"
   end
 
+  defp exact_transcendent_envoy_shape?(%CatalogCardSnapshot{} = snapshot) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == "Enchantment Creature — Griffin" and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Enchantment", "Creature"] and
+      snapshot.subtypes == ["Griffin"] and
+      snapshot.keywords == ["Flying"] and
+      snapshot.mana_costs == ["{1}{W}"] and
+      snapshot.power == "1" and
+      snapshot.toughness == "2"
+  end
+
   defp exact_etherium_sculptor_text?(%CatalogCardSnapshot{} = snapshot) do
     snapshot.oracle_text == @etherium_sculptor_text and
       single_face_text_covered?(snapshot, @etherium_sculptor_text)
@@ -122,6 +170,11 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CostReducers do
   defp exact_enthusiastic_mechanaut_text?(%CatalogCardSnapshot{} = snapshot) do
     snapshot.oracle_text == @enthusiastic_mechanaut_text and
       single_face_text_covered?(snapshot, @enthusiastic_mechanaut_text)
+  end
+
+  defp exact_transcendent_envoy_text?(%CatalogCardSnapshot{} = snapshot) do
+    snapshot.oracle_text == @transcendent_envoy_text and
+      single_face_text_covered?(snapshot, @transcendent_envoy_text)
   end
 
   defp structurally_authored?(%CatalogCardSnapshot{

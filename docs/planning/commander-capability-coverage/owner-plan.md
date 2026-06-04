@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S1.T6; pending for future tasks | Subagents | none for completed wave | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S2.T1; pending for future tasks | Subagents | none for completed wave | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -1971,7 +1971,50 @@ Validation: coverage report zero unsupported for Silverquill Influence,
 card-to-capability manifest, behavior/scenario tests, no modeled-effect
 deferrals, readiness test, browser spot check.
 Peer review gate: slice-level.
-Status: pending.
+Status: in_progress.
+
+##### Task M4.S2.T1: Exact Transcendent Envoy Aura Cost Reducer
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/cost_reducers.ex`
+- `src/lib/grimoire/mtg/rules/card_capability.ex`
+- `src/lib/grimoire/mtg/rules/capability_bundle.ex`
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M3.S2.T2 evergreen flying metadata and M4.S1.T3-M4.S1.T5
+generic spell cost-reduction plumbing.
+Steps:
+- Add exact whole-card `Transcendent Envoy` provider support for the current
+  normal single-face enchantment creature shape, mana cost `{1}{W}`, flying,
+  1/2 stats, and exact Aura spell cost-reduction Oracle text.
+- Add one closed cost-reduction scope for controller Aura spells; match Aura by
+  subtype only, not by all enchantments.
+- Preserve existing artifact-spell reducer behavior and opponent/source
+  isolation.
+Validation required:
+- focused schema/provider/rules tests;
+- selected-table coverage command showing Silverquill Influence 80 to 79 and
+  total unsupported 321 to 320, with other selected deck counts unchanged;
+- implementation peer review and rereview if material findings appear.
+Implementation review gate: task-level.
+Validation evidence so far:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`
+  passed: 126 tests, 0 failures.
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`
+  passed: 33 tests, 0 failures.
+- Selected-table coverage command exited 0 and moved from 321 to 320
+  unsupported cards; Silverquill Influence moved from 80 to 79 unsupported
+  cards, and the other selected deck counts were unchanged.
+Review status:
+- Discovery review selected `Transcendent Envoy` as the smallest next slice.
+- Implementation review found no runtime material findings after the capability
+  subtype propagation fix. The only material finding was stale plan write-scope
+  bookkeeping, now corrected.
 
 #### Slice M4.S3: Quandrix Unlimited Wave
 
@@ -2096,13 +2139,14 @@ Status: pending.
 | Exact Unwinding Clock support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Unwinding Clock`, extra-text, wrong-cost, wrong-layout, and wrong-type negatives, other-player artifact untap fixture, provider-built cast/resolve fixture, non-artifact exclusion, artifact-creature summoning-sickness preservation | selected-table coverage command | Actual: focused schema/provider/rules validation passed 118 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 324 to 323, Counter Intelligence moved 82 to 81, other deck counts unchanged | Codex | complete | M4.S1.T4; implementation review and targeted rereview complete |
 | Exact Enthusiastic Mechanaut support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Enthusiastic Mechanaut`, extra-text, wrong-keyword, wrong-stats negatives, flying keyword metadata, artifact/non-artifact cost-reduction fixture | selected-table coverage command | Actual: focused schema/provider/rules validation passed 120 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 323 to 322, Counter Intelligence moved 81 to 80, other deck counts unchanged | Codex | complete | M4.S1.T5; implementation review and targeted rereview complete |
 | Exact Fumigate support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Fumigate`, extra-text and wrong-cost negatives, all-creatures destruction, actual destroyed-count life gain, attachment cleanup, commander-replacement deferral | selected-table coverage command | Actual: focused schema/provider/rules validation passed 123 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 322 to 321, Counter Intelligence moved 80 to 79, other deck counts unchanged | Codex | complete | M4.S1.T6; implementation review complete |
+| Exact Transcendent Envoy support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Transcendent Envoy`, extra-text, wrong-keyword, wrong-stats negatives, Aura-only reducer fixture, provider-built flying/Aura reducer fixture with subtype propagation | selected-table coverage command | Actual: focused schema/provider/rules validation passed 126 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 321 to 320, Silverquill Influence moved 80 to 79, other deck counts unchanged | Codex | complete | M4.S2.T1; implementation review complete after plan bookkeeping fix |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S1.T6 gate: Credo clean, 652 tests, 0 failures | Codex | complete | Current M4.S1.T6 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S2.T1 gate: Credo clean, 655 tests, 0 failures | Codex | complete | Current M4.S2.T1 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -2155,6 +2199,8 @@ Status: pending.
 | 2026-06-04 | M4.S1.T5 | Franklin implementation review | exact provider boundary, inert stack-resolution no-ops, validation evidence, plan accuracy | Material to plan only: accidental M0.S1 status reopening and missing `game.ex` write-scope entry. Residual: broad stack-resolution no-ops for malformed raw runtime metadata. | Restored M0.S1 to complete, added `game.ex` to M4.S1.T5 write scope, and narrowed `:creature_characteristics`/`:cost_reduction` no-ops to exact modeled shapes with malformed shapes deferred. | Targeted rereview returned no material findings and independently reran focused validation: 120 tests, 0 failures; `git diff --check` clean. |
 | 2026-06-04 | M4.S1.T6 | Meitner discovery review | post-Mechanaut selected coverage, candidate blockers, safe next slice | No true provider-only next card remained. `Fumigate` is the smallest safe next slice; `Phyrexian Metamorph`, `Power Depot`, and `Pull from Tomorrow` all need larger primitives. | Scoped T6 to exact `Fumigate` with a closed creature-sweeper and life-gain effect, preserving commander replacement. | Covered by implementation review. |
 | 2026-06-04 | M4.S1.T6 | Lagrange implementation review | exact provider boundary, schema/runtime fit, commander replacement, destroyed count, life gain, attachment cleanup, validation evidence | No material findings. Residual: new `sweepers.ex` must be staged and owner-plan evidence needed updating. | Staging will include `sweepers.ex`; validation and review closeout were recorded in this plan. | Reviewer independently reran focused validation: 123 tests, 0 failures; related capability validation: 48 tests, 0 failures; `git diff --check` clean. |
+| 2026-06-04 | M4.S2.T1 | Ramanujan discovery review | post-Fumigate selected coverage, named large candidates, smaller safe exact-card alternatives | Recommended exact `Transcendent Envoy` before `Phyrexian Metamorph`, `Power Depot`, or `Pull from Tomorrow`; the latter require copy/Phyrexian mana, modular/restricted mana, or X/discard primitives. | Scoped M4.S2.T1 to exact Aura-spell cost reduction by subtype while preserving artifact reducer behavior. | Covered by implementation review. |
+| 2026-06-04 | M4.S2.T1 | Archimedes implementation review | subtype propagation fix, provider-built Aura regression, validation evidence, plan scope | Material to plan only: write scope omitted `CardCapability`, `CapabilityBundle`, and `CapabilityRegistry`; no material runtime findings after subtype propagation. | Added those files to task write scope and kept the subtype propagation regression. Runtime fix accepted. | Reviewer reran focused validation: 126 tests, 0 failures; readiness validation: 33 tests, 0 failures; selected coverage exited 0 at 320 unsupported; `git diff --check` clean. |
 
 ## Work Ledger
 
@@ -2231,11 +2277,15 @@ Status: pending.
 | 2026-06-04 | M4.S1.T6 start | Selected exact `Fumigate` as the next Counter Intelligence wave after the post-Mechanaut selected coverage remained blocked at 322 unsupported cards / Counter Intelligence 80. | Coverage shows `Fumigate` as a Counter Intelligence blocker with destroy/life-gain requirements; existing engine has targeted destroy and attachment cleanup, but needs a closed sweeper/life-gain effect and commander-replacement preservation. | Implement exact provider support, run focused validation and selected coverage, then request implementation review. |
 | 2026-06-04 | M4.S1.T6 validation and review closeout | Added exact `Fumigate` support with a closed all-creatures destroy effect, life gain per actually destroyed creature, attachment cleanup after resolution, and commander-replacement deferral. | Focused validation passed 123 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 322 to 321 / Counter Intelligence 80 to 79 with other selected deck counts unchanged; implementation review returned no material findings. | Run `mix precommit`, commit M4.S1.T6 checkpoint, then select the next capability wave. |
 | 2026-06-04 | M4.S1.T6 handoff validation | Ran required precommit after exact `Fumigate` creature sweeper support and owner-plan closeout. | `rtk mix precommit` passed: Credo clean, 652 tests, 0 failures. | Commit M4.S1.T6 checkpoint, then select the next capability wave. |
+| 2026-06-04 | M4.S2.T1 start | Selected exact `Transcendent Envoy` as the first Silverquill wave after the post-Fumigate selected coverage remained blocked at 321 unsupported cards / Silverquill 80. | Discovery review identified `Transcendent Envoy` as smaller than the named large blockers because it composes flying, creature characteristics, and generic spell cost reduction with one new Aura-spell reducer scope. | Implement exact provider support, run focused validation and selected coverage, then close implementation review. |
+| 2026-06-04 | M4.S2.T1 validation | Added exact `Transcendent Envoy` support with a closed Aura-spell cost-reduction scope matched by subtype, plus regression coverage preserving artifact reducer behavior and opponent/source isolation. | Focused validation passed 126 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 321 to 320 / Silverquill Influence 80 to 79 with other selected deck counts unchanged. | Close implementation review, run `mix precommit`, commit M4.S2.T1 checkpoint, then select the next capability wave. |
+| 2026-06-04 | M4.S2.T1 review closeout | Fixed the implementation-review plan bookkeeping finding and closed runtime review for subtype propagation. | Archimedes found no runtime material findings after `CardCapability`/registry/bundle/game subtype propagation and provider-built Aura regression coverage; stale write-scope bookkeeping was corrected. | Run `mix precommit`, commit M4.S2.T1 checkpoint, then select the next capability wave. |
+| 2026-06-04 | M4.S2.T1 handoff validation | Ran required precommit after exact `Transcendent Envoy` Aura-spell reducer support, subtype propagation, and owner-plan closeout. | `rtk mix precommit` passed: Credo clean, 655 tests, 0 failures. | Commit M4.S2.T1 checkpoint, then select the next capability wave. |
 
 ## Execution Handoff
 
-- Current executable task: commit M4.S1.T6 exact `Fumigate` creature
-  sweeper support, then select the next capability wave.
+- Current executable task: commit M4.S2.T1 exact `Transcendent Envoy` Aura
+  cost-reducer support, then select the next capability wave.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
