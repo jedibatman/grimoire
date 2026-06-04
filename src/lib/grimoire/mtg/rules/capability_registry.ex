@@ -8,6 +8,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
   """
 
   alias Grimoire.Mtg.Rules.{
+    Capabilities.CardDraw,
     Capabilities.ChainReaction,
     Capabilities.CombatKeywords,
     Capabilities.CostReducers,
@@ -26,6 +27,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
   @default_providers [
     InitialCapabilities,
     SelectedManaSources,
+    CardDraw,
     ChainReaction,
     CostReducers,
     UntapEffects,

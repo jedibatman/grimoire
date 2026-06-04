@@ -417,6 +417,75 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["fracture-wrong-target-text"].support_status == :unsupported
   end
 
+  test "build/2 includes exact Night's Whisper draw and life-loss capabilities" do
+    snapshots = [
+      snapshot("nights-whisper", "Night's Whisper",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{1}{B}"],
+        oracle_text: "You draw two cards and lose 2 life.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Night's Whisper",
+            oracle_text: "You draw two cards and lose 2 life."
+          }
+        ]
+      ),
+      snapshot("nights-whisper-extra", "Night's Whisper",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{1}{B}"],
+        oracle_text: "You draw two cards and lose 2 life.\nScry 1."
+      ),
+      snapshot("nights-whisper-wrong-cost", "Night's Whisper",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{B}"],
+        oracle_text: "You draw two cards and lose 2 life."
+      ),
+      snapshot("nights-whisper-wrong-layout", "Night's Whisper",
+        layout: nil,
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{1}{B}"],
+        oracle_text: "You draw two cards and lose 2 life."
+      ),
+      snapshot("nights-whisper-targeted", "Night's Whisper",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{1}{B}"],
+        oracle_text: "Target player draws two cards and loses 2 life."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "night-whisper-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "nights-whisper-extra",
+               "nights-whisper-wrong-cost",
+               "nights-whisper-wrong-layout",
+               "nights-whisper-targeted"
+             ])
+
+    assert [
+             %{type: :draw_cards, amount: 2, recipient: :controller},
+             %{type: :lose_life, amount: 2, recipient: :controller}
+           ] = bundle.cards_by_oracle_id["nights-whisper"].effects
+
+    assert bundle.cards_by_oracle_id["nights-whisper"].abilities == []
+    assert bundle.cards_by_oracle_id["nights-whisper-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["nights-whisper-wrong-cost"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["nights-whisper-wrong-layout"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["nights-whisper-targeted"].support_status == :unsupported
+  end
+
   test "build/2 includes exact Etherium Sculptor cost-reducer capabilities" do
     snapshots = [
       snapshot("etherium-sculptor", "Etherium Sculptor",
@@ -1913,6 +1982,40 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert {:error, [%{field: :effects, index: 0, reason: :invalid_destroy_target}]} =
              CapabilitySchema.validate(invalid)
+  end
+
+  test "validates controller life-loss effects as closed executable shapes" do
+    valid = %CardCapability{
+      oracle_card_id: "night-whisper-like",
+      name: "Night's Whisper-like",
+      support_status: :supported,
+      abilities: [],
+      effects: [%{type: :lose_life, amount: 2, recipient: :controller}]
+    }
+
+    invalid_targeted = %CardCapability{
+      oracle_card_id: "targeted-life-loss",
+      name: "Targeted Life Loss",
+      support_status: :supported,
+      abilities: [],
+      effects: [%{type: :lose_life, amount: 2, recipient: :target_player}]
+    }
+
+    invalid_optional = %CardCapability{
+      oracle_card_id: "optional-life-loss",
+      name: "Optional Life Loss",
+      support_status: :supported,
+      abilities: [],
+      effects: [%{type: :lose_life, amount: 2, optional?: true, recipient: :controller}]
+    }
+
+    assert :ok = CapabilitySchema.validate(valid)
+
+    assert {:error, [%{field: :effects, index: 0, reason: :invalid_lose_life_recipient}]} =
+             CapabilitySchema.validate(invalid_targeted)
+
+    assert {:error, [%{field: :effects, index: 0, reason: :unsupported_lose_life_shape}]} =
+             CapabilitySchema.validate(invalid_optional)
   end
 
   test "from_capabilities/2 downgrades supported shapes with unmodeled fields" do

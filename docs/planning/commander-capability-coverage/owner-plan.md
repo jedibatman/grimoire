@@ -307,9 +307,11 @@ This plan deliberately separates three tracks:
       Quandrix cards.
     - Task M4.S3.T2: Prove Quandrix unsupported count reaches zero.
   - Slice M4.S4: Witherbloom Pestilence wave
-    - Task M4.S4.T1: Implement life gain/loss, sacrifice, drain, Pest tokens,
+    - Task M4.S4.T1: Implement exact `Night's Whisper` controller draw and life
+      loss support.
+    - Task M4.S4.T2: Implement life gain/loss, sacrifice, drain, Pest tokens,
       graveyard, and recursion mechanics required by Witherbloom cards.
-    - Task M4.S4.T2: Prove Witherbloom unsupported count reaches zero.
+    - Task M4.S4.T3: Prove Witherbloom unsupported count reaches zero.
   - Slice M4.S5: Four-deck table start gate
     - Task M4.S5.T1: Prove selected table readiness is unblocked.
     - Task M4.S5.T2: Browser-validate start, first turn cycle, and no hidden-info
@@ -2129,7 +2131,56 @@ Validation: coverage report zero unsupported for Witherbloom Pestilence,
 card-to-capability manifest, behavior/scenario tests, no modeled-effect
 deferrals, readiness test, browser spot check.
 Peer review gate: slice-level.
-Status: pending.
+Status: complete.
+
+##### Task M4.S4.T1: Exact Night's Whisper Draw And Life Loss
+
+Status: in_review.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/card_draw.ex`
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M2.S1 executable schema, M2.S2 provider registry, and existing
+controller draw stack effect support.
+Steps:
+- Add exact whole-card `Night's Whisper` provider support for the current
+  normal single-face sorcery shape, mana cost `{1}{B}`, no keywords, and exact
+  Oracle text `You draw two cards and lose 2 life.`
+- Add one closed controller life-loss stack effect shape; do not model targeted
+  drain, optional draw, replacement/prevention, or life payment as part of this
+  task.
+- Preserve existing `:draw_cards` behavior and state-based player-loss handling
+  after stack resolution.
+Validation required:
+- focused provider/schema/rules tests;
+- selected-table coverage command showing Witherbloom Pestilence 79 to 78 and
+  total unsupported 318 to 317, with other selected deck counts unchanged;
+- implementation peer review and rereview if material findings appear.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Discovery review selected `Night's Whisper` as the next low-risk exact card
+  after Fracture because it composes existing controller draw with one closed
+  controller life-loss effect.
+- Implemented exact `Night's Whisper` support after verifying the local catalog
+  Oracle text is `You draw two cards and lose 2 life.`
+- Focused provider/schema/rules validation passed: `rtk mix test
+  src/test/grimoire/mtg/capability_bundle_test.exs
+  src/test/grimoire/mtg/rules_test.exs --seed 0` returned 137 tests,
+  0 failures.
+- Readiness/classifier validation passed: `rtk mix test
+  src/test/grimoire/decks_playtest_test.exs
+  src/test/grimoire/mtg/capability_coverage_test.exs --seed 0` returned
+  33 tests, 0 failures.
+- Selected-table coverage moved total unsupported 318 to 317 and Witherbloom
+  Pestilence 79 to 78, with Counter Intelligence 79, Quandrix Unlimited 83,
+  and Silverquill Influence 77 unchanged.
+Review status:
+- Implementation review found no material code issue; targeted rereview
+  confirmed the plan handoff fix and returned no further material feedback.
 
 #### Slice M4.S5: Four-Deck Table Start Gate
 
@@ -2301,6 +2352,7 @@ Status: pending.
 | 2026-06-04 | M4.S2.T2 | Kant discovery review | post-Envoy selected coverage, smallest safe Silverquill candidate, required primitives | Recommended exact `Winds of Rath` because it composes existing sweeper, attachment, and commander-replacement primitives with one new unenchanted-creature scope. | Scoped task to exact provider support, Aura-only enchanted filtering, explicit regeneration marker, runtime tests, and coverage proof. | Covered by implementation review. |
 | 2026-06-04 | M4.S2.T2 | Singer implementation review | exact provider boundary, schema/runtime fit, Aura-only enchanted predicate, commander filtering, validation evidence | Material: schema allowed hand-authored `:unenchanted_creatures` sweepers without the `regeneration: :prevented` marker, silently dropping part of Winds of Rath's text. | Added schema guard and regression requiring the marker for unenchanted creature sweepers. | Targeted rereview returned no material findings; reviewer reran focused validation: 130 tests, 0 failures. |
 | 2026-06-04 | M4.S2.T3 | Helmholtz implementation review | exact provider boundary, closed target kind, target legality and resolution-time validation, plan evidence | Material to plan: accidental M0.S1 status reopening and M4.S2.T3 completion evidence was still pending. Residual test gap: Fracture target becoming invalid before resolution was not directly pinned. | Restored M0.S1 to complete, marked M4.S2.T3 complete, and added a resolution-time invalid-target regression. | Targeted rereview returned no further material feedback; reviewer reran focused validation: 134 tests, 0 failures. |
+| 2026-06-04 | M4.S4.T1 | Epicurus implementation review | exact provider boundary, closed life-loss schema/runtime, state-based player loss, validation evidence, owner-plan handoff | Material to plan only: execution handoff still pointed to implementing `Night's Whisper` and still reported the pre-implementation 318 / Witherbloom 79 selected-coverage baseline. No material code correctness findings. | Updated task status, review status, and execution handoff to the post-validation state: 317 total unsupported / Witherbloom 78, with checkpoint commit and next-target selection as the next actions. | Targeted rereview returned no further material feedback; no tests run because the fix was docs-only handoff cleanup. |
 
 ## Work Ledger
 
@@ -2389,11 +2441,15 @@ Status: pending.
 | 2026-06-04 | M4.S2.T3 validation | Added exact `Fracture` support with a closed artifact/enchantment/planeswalker targeted-destroy kind, schema validation, target-option filtering, and resolution-time target revalidation. | Focused validation passed 134 tests, 0 failures after the invalid-target regression; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 319 to 318 / Silverquill Influence 78 to 77 with other selected deck counts unchanged. | Close targeted rereview, run `mix precommit`, commit M4.S2.T3 checkpoint, then select the next capability wave. |
 | 2026-06-04 | M4.S2.T3 review closeout | Closed the implementation review findings by restoring historical M0.S1 status, marking Fracture evidence complete, and pinning resolution-time target-kind revalidation. | Helmholtz reported no code correctness findings; targeted rereview returned no further material feedback and reran focused validation: 134 tests, 0 failures. | Run `mix precommit`, commit M4.S2.T3 checkpoint, then select the next capability wave. |
 | 2026-06-04 | M4.S2.T3 handoff validation | Ran required precommit after exact `Fracture` targeted removal support, invalid-target regression coverage, and owner-plan closeout. | `rtk mix precommit` passed: Credo clean, 663 tests, 0 failures. | Commit M4.S2.T3 checkpoint, then select the next capability wave. |
+| 2026-06-04 | M4.S4.T1 start | Selected exact `Night's Whisper` as the next low-risk Witherbloom wave after the post-Fracture selected coverage remained blocked at 318 unsupported cards / Witherbloom 79. | Discovery review identified `Night's Whisper` as a small exact slice that composes existing controller draw with one new closed controller life-loss effect. | Implement exact provider support, run focused validation and selected coverage, then close implementation review. |
+| 2026-06-04 | M4.S4.T1 validation | Added exact `Night's Whisper` support with a closed controller draw plus controller life-loss effect, preserving player-loss state-based actions after stack resolution. | Focused validation passed 137 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 318 to 317 / Witherbloom Pestilence 79 to 78 with other selected deck counts unchanged. | Close implementation review, run `mix precommit`, commit M4.S4.T1 checkpoint, then select the next Witherbloom capability wave. |
+| 2026-06-04 | M4.S4.T1 review closeout | Closed the implementation review finding by updating the owner-plan handoff from the pre-Night's Whisper baseline to the current 317 total unsupported / Witherbloom 78 state. | Epicurus reported no code correctness findings; targeted rereview returned no further material feedback. | Run `mix precommit`, commit M4.S4.T1 checkpoint, then select the next Witherbloom capability wave. |
+| 2026-06-04 | M4.S4.T1 handoff validation | Ran required precommit after exact `Night's Whisper` draw/life-loss support and owner-plan closeout. | `rtk mix precommit` passed: Credo clean, 666 tests, 0 failures. | Commit M4.S4.T1 checkpoint, then select the next Witherbloom capability wave. |
 
 ## Execution Handoff
 
-- Current executable task: checkpoint M4.S2.T3 exact `Fracture` support, then
-  select the next coverage-driven capability wave.
+- Current executable task: commit the exact `Night's Whisper` checkpoint, then
+  select the next current-coverage Witherbloom capability target.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -2438,15 +2494,14 @@ Status: pending.
     artifact/enchantment/planeswalker target kind and resolution-time target
     revalidation with an invalid-target regression.
 - Confidence and blockers:
-  - M4.S2.T3 focused validation, readiness/classifier validation,
-    selected-table coverage, targeted rereview, and precommit are green; commit
-    remains the final checkpoint action;
-  - current selected-table coverage is blocked at 318 unsupported cards, with
+  - M4.S4.T1 focused validation, readiness/classifier validation,
+    selected-table coverage, targeted rereview, and precommit are green;
+    checkpoint commit is pending;
+  - current selected-table coverage is blocked at 317 unsupported cards, with
     Counter Intelligence 79, Quandrix Unlimited 83, Silverquill Influence 77,
-    and Witherbloom Pestilence 79 unsupported cards;
-  - discovery review recommends exact `Night's Whisper` as the next low-risk
-    one-card candidate after Fracture because it needs only controller draw and
-    life-loss behavior;
+    and Witherbloom Pestilence 78 unsupported cards;
+  - the next Witherbloom capability target must be selected from the current
+    coverage report after the M4.S4.T1 checkpoint;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and
     Phyrexian mana payment;

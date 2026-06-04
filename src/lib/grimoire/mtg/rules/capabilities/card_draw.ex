@@ -1,0 +1,87 @@
+defmodule Grimoire.Mtg.Rules.Capabilities.CardDraw do
+  @moduledoc """
+  Exact card-draw capabilities for selected Commander coverage.
+
+  This provider only claims whole-card draw text whose additional effects are
+  fully represented by the current rules engine.
+  """
+
+  @behaviour Grimoire.Mtg.Rules.CapabilityProvider
+
+  alias Grimoire.Mtg.Rules.{CardCapability, CatalogCardSnapshot}
+
+  @night_whisper_text "You draw two cards and lose 2 life."
+
+  @doc """
+  Returns a supported capability for exact card-draw snapshots.
+  """
+  def for_snapshot(%CatalogCardSnapshot{name: "Night's Whisper"} = snapshot) do
+    if exact_night_whisper?(snapshot) do
+      %CardCapability{
+        oracle_card_id: snapshot.oracle_card_id,
+        name: snapshot.name,
+        support_status: :supported,
+        type_line: snapshot.type_line,
+        supertypes: snapshot.supertypes,
+        card_types: snapshot.card_types,
+        mana_costs: snapshot.mana_costs,
+        color_identity: snapshot.color_identity,
+        effects: [
+          %{
+            type: :draw_cards,
+            amount: 2,
+            recipient: :controller
+          },
+          %{
+            type: :lose_life,
+            amount: 2,
+            recipient: :controller
+          }
+        ]
+      }
+    end
+  end
+
+  def for_snapshot(%CatalogCardSnapshot{}), do: nil
+
+  defp exact_night_whisper?(%CatalogCardSnapshot{} = snapshot) do
+    structurally_authored?(snapshot) and exact_night_whisper_shape?(snapshot) and
+      exact_night_whisper_text?(snapshot)
+  end
+
+  defp exact_night_whisper_shape?(%CatalogCardSnapshot{} = snapshot) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == "Sorcery" and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Sorcery"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == ["{1}{B}"]
+  end
+
+  defp exact_night_whisper_text?(%CatalogCardSnapshot{} = snapshot) do
+    snapshot.oracle_text == @night_whisper_text and single_face_text_covered?(snapshot)
+  end
+
+  defp structurally_authored?(%CatalogCardSnapshot{
+         support_status: :unsupported,
+         unsupported_reasons: reasons
+       }) do
+    Enum.sort(reasons) == [:capability_not_authored]
+  end
+
+  defp structurally_authored?(%CatalogCardSnapshot{support_status: :supported}), do: true
+  defp structurally_authored?(_snapshot), do: false
+
+  defp single_face_text_covered?(%CatalogCardSnapshot{} = snapshot) do
+    length(snapshot.face_names) <= 1 and
+      Enum.all?(snapshot.face_oracle_texts, fn face ->
+        face_text = Map.get(face, :oracle_text, Map.get(face, "oracle_text"))
+        blank?(face_text) or face_text == @night_whisper_text
+      end)
+  end
+
+  defp blank?(nil), do: true
+  defp blank?(value) when is_binary(value), do: String.trim(value) == ""
+  defp blank?(_value), do: false
+end

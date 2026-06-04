@@ -3448,6 +3448,99 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "capability-derived Night's Whisper draws two cards and loses life" do
+    assert {:ok, game} =
+             Rules.new_game(
+               night_whisper_snapshot_bundle(),
+               :commander,
+               night_whisper_seats(),
+               "seed-night-whisper"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{black: 1, colorless: 1})
+      |> refresh_state_hash()
+
+    assert cast_id =
+             Rules.legal_actions(game, "p1", "p1")
+             |> Enum.map(& &1.id)
+             |> Enum.find(&String.starts_with?(&1, "cast:"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               cast_id,
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert length(game.players["p1"].zones.hand) == 9
+    assert length(game.players["p1"].zones.library) == 2
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["nights-whisper"]
+    assert game.players["p1"].life == 38
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :draw_cards and
+                 &1.metadata.amount == 2)
+           )
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :life_lost and &1.player_id == "p1" and &1.metadata.amount == 2)
+           )
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :lose_life and
+                 &1.metadata.amount == 2)
+           )
+
+    refute game.players["p1"].lost?
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    losing_game =
+      game
+      |> put_test_hand("p1", [
+        %{
+          card_id: "nights-whisper",
+          metadata: %{
+            castable?: true,
+            card_types: ["Sorcery"],
+            mana_cost: "{1}{B}",
+            effects: [
+              %{type: :draw_cards, amount: 2, recipient: :controller},
+              %{type: :lose_life, amount: 2, recipient: :controller}
+            ]
+          }
+        }
+      ])
+      |> put_in([Access.key!(:players), "p1", Access.key!(:life)], 2)
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{black: 1, colorless: 1})
+      |> refresh_state_hash()
+
+    assert {:ok, losing_game} =
+             Rules.apply_legal_action(
+               losing_game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0",
+               losing_game.state_hash
+             )
+
+    losing_game = pass_priority_round!(losing_game)
+
+    assert losing_game.players["p1"].life == 0
+    assert losing_game.players["p1"].lost?
+    assert %{type: :player_lost, player_id: "p1"} in losing_game.state_based_actions
+  end
+
   test "noncreature tap mana sources ignore summoning sickness metadata" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-rock-not-sick")
@@ -5355,6 +5448,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp night_whisper_snapshot_bundle do
+    night_whisper = %CatalogCardSnapshot{
+      oracle_card_id: "nights-whisper",
+      name: "Night's Whisper",
+      layout: "normal",
+      type_line: "Sorcery",
+      card_types: ["Sorcery"],
+      mana_costs: ["{1}{B}"],
+      oracle_text: "You draw two cards and lose 2 life.",
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Night's Whisper",
+          oracle_text: "You draw two cards and lose 2 life."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([night_whisper],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp target_snapshot_bundle do
     snapshots = [
       target_snapshot("bolt", "Lightning Bolt", ["Instant"]),
@@ -5661,6 +5786,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: List.duplicate("fracture", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp night_whisper_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("nights-whisper", 12),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

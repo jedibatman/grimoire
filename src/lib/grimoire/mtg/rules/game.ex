@@ -1449,6 +1449,23 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp apply_stack_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
+         %{type: :lose_life} = effect
+       ) do
+    amount = Map.get(effect, :amount, 0)
+    recipient = effect_recipient(stack_item, effect)
+
+    game
+    |> lose_life_for_effect(recipient, amount)
+    |> emit(:capability_effect_applied, recipient, stack_item.source_object_id, nil, %{
+      effect: :lose_life,
+      amount: amount,
+      stack_item_id: stack_item.id
+    })
+  end
+
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
          %{type: :damage, target: :any_target} = effect
        ) do
     amount = Map.get(effect, :amount, 0)
@@ -1748,6 +1765,20 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp lose_life_for_effect(%__MODULE__{} = game, _player_id, amount) when amount <= 0, do: game
+
+  defp lose_life_for_effect(%__MODULE__{} = game, player_id, amount) do
+    case Map.get(game.players, player_id) do
+      %Player{lost?: false} = player ->
+        game
+        |> put_in([Access.key!(:players), player_id, Access.key!(:life)], player.life - amount)
+        |> emit(:life_lost, player_id, nil, nil, %{amount: amount})
+
+      _player ->
+        game
+    end
+  end
+
   defp apply_counter_spell_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
@@ -1887,7 +1918,8 @@ defmodule Grimoire.Mtg.Rules.Game do
           :damage,
           :destroy,
           :destroy_all_creatures,
-          :dynamic_damage
+          :dynamic_damage,
+          :lose_life
         ])
     )
   end
@@ -1898,7 +1930,14 @@ defmodule Grimoire.Mtg.Rules.Game do
     Enum.find_value(effects, :state_based_actions, fn effect ->
       case effect_type(effect) do
         type
-        when type in [:attachment, :damage, :destroy, :destroy_all_creatures, :dynamic_damage] ->
+        when type in [
+               :attachment,
+               :damage,
+               :destroy,
+               :destroy_all_creatures,
+               :dynamic_damage,
+               :lose_life
+             ] ->
           type
 
         _type ->

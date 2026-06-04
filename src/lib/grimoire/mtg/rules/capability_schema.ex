@@ -37,6 +37,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     :type
   ]
   @draw_cards_keys [:amount, :recipient, :type]
+  @lose_life_keys [:amount, :recipient, :type]
   @damage_keys [:amount, :target, :type]
   @dynamic_damage_keys [:amount, :scope, :type]
   @destroy_all_creatures_keys [:scope, :type]
@@ -275,6 +276,22 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
       Map.get(effect, :recipient) != :controller ->
         {:error, :invalid_draw_recipient}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_effect(%{type: :lose_life} = effect) do
+    cond do
+      not exact_keys?(effect, @lose_life_keys) ->
+        {:error, :unsupported_lose_life_shape}
+
+      not positive_integer?(Map.get(effect, :amount)) ->
+        {:error, :invalid_lose_life_amount}
+
+      Map.get(effect, :recipient) != :controller ->
+        {:error, :invalid_lose_life_recipient}
 
       true ->
         :ok
