@@ -3448,6 +3448,138 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "capability-derived Infernal Grasp destroys a creature and loses life" do
+    assert {:ok, game} =
+             Rules.new_game(
+               infernal_grasp_snapshot_bundle(),
+               :commander,
+               infernal_grasp_seats(),
+               "seed-infernal-grasp"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", [
+        %{card_id: "target-creature", metadata: %{creature?: true, power: 2, toughness: 2}},
+        %{card_id: "artifact", metadata: %{card_types: ["Artifact"]}}
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{black: 1, colorless: 1})
+      |> refresh_state_hash()
+
+    action_ids = Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id)
+
+    assert cast_id = Enum.find(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:0"))
+    refute Enum.any?(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:1"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               cast_id,
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert Enum.map(game.players["p2"].zones.battlefield, & &1.card_id) == ["artifact"]
+    assert Enum.map(game.players["p2"].zones.graveyard, & &1.card_id) == ["target-creature"]
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["infernal-grasp"]
+    assert game.players["p1"].life == 38
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :destroy and
+                 &1.metadata.target == :creature and
+                 &1.metadata.target_id == "p2:battlefield:0")
+           )
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :life_lost and &1.player_id == "p1" and &1.metadata.amount == 2)
+           )
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :lose_life and
+                 &1.metadata.amount == 2)
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived Infernal Grasp skips life loss when target becomes illegal" do
+    assert {:ok, game} =
+             Rules.new_game(
+               infernal_grasp_snapshot_bundle(),
+               :commander,
+               infernal_grasp_seats(),
+               "seed-infernal-grasp-invalid-target"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", [
+        %{card_id: "formerly-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{black: 1, colorless: 1})
+      |> refresh_state_hash()
+
+    assert cast_id =
+             Rules.legal_actions(game, "p1", "p1")
+             |> Enum.map(& &1.id)
+             |> Enum.find(&String.ends_with?(&1, ":target:p2:battlefield:0"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               cast_id,
+               game.state_hash
+             )
+
+    game =
+      game
+      |> update_in(
+        [Access.key!(:players), "p2", Access.key!(:zones), Access.key!(:battlefield)],
+        fn battlefield ->
+          Enum.map(battlefield, fn
+            %Object{id: "p2:battlefield:0"} = object ->
+              %{object | metadata: %{card_types: ["Artifact"]}}
+
+            object ->
+              object
+          end)
+        end
+      )
+      |> refresh_state_hash()
+
+    game = pass_priority_round!(game)
+
+    assert Enum.map(game.players["p2"].zones.battlefield, & &1.card_id) == ["formerly-creature"]
+    assert game.players["p2"].zones.graveyard == []
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["infernal-grasp"]
+    assert game.players["p1"].life == 40
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and &1.metadata.effect == :destroy and
+                 &1.metadata.reason == :target_missing)
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :life_lost))
+
+    refute Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :lose_life)
+           )
+  end
+
   test "capability-derived Night's Whisper draws two cards and loses life" do
     assert {:ok, game} =
              Rules.new_game(
@@ -5448,6 +5580,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp infernal_grasp_snapshot_bundle do
+    infernal_grasp = %CatalogCardSnapshot{
+      oracle_card_id: "infernal-grasp",
+      name: "Infernal Grasp",
+      layout: "normal",
+      type_line: "Instant",
+      card_types: ["Instant"],
+      mana_costs: ["{1}{B}"],
+      oracle_text: "Destroy target creature. You lose 2 life.",
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Infernal Grasp",
+          oracle_text: "Destroy target creature. You lose 2 life."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([infernal_grasp],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp night_whisper_snapshot_bundle do
     night_whisper = %CatalogCardSnapshot{
       oracle_card_id: "nights-whisper",
@@ -5786,6 +5950,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: List.duplicate("fracture", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp infernal_grasp_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("infernal-grasp", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

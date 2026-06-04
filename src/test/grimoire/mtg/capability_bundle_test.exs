@@ -417,6 +417,78 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["fracture-wrong-target-text"].support_status == :unsupported
   end
 
+  test "build/2 includes exact Infernal Grasp destroy and life-loss capabilities" do
+    snapshots = [
+      snapshot("infernal-grasp", "Infernal Grasp",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{1}{B}"],
+        oracle_text: "Destroy target creature. You lose 2 life.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Infernal Grasp",
+            oracle_text: "Destroy target creature. You lose 2 life."
+          }
+        ]
+      ),
+      snapshot("infernal-grasp-extra", "Infernal Grasp",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{1}{B}"],
+        oracle_text: "Destroy target creature. You lose 2 life.\nDraw a card."
+      ),
+      snapshot("infernal-grasp-wrong-cost", "Infernal Grasp",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{B}"],
+        oracle_text: "Destroy target creature. You lose 2 life."
+      ),
+      snapshot("infernal-grasp-wrong-layout", "Infernal Grasp",
+        layout: nil,
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{1}{B}"],
+        oracle_text: "Destroy target creature. You lose 2 life."
+      ),
+      snapshot("infernal-grasp-wrong-target", "Infernal Grasp",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{1}{B}"],
+        oracle_text: "Destroy target nonblack creature. You lose 2 life."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots,
+        version: "infernal-grasp-v1",
+        initial_capabilities?: true
+      )
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "infernal-grasp-extra",
+               "infernal-grasp-wrong-cost",
+               "infernal-grasp-wrong-layout",
+               "infernal-grasp-wrong-target"
+             ])
+
+    assert [
+             %{type: :destroy, target: :creature},
+             %{type: :lose_life, amount: 2, recipient: :controller}
+           ] = bundle.cards_by_oracle_id["infernal-grasp"].effects
+
+    assert bundle.cards_by_oracle_id["infernal-grasp"].abilities == []
+    assert bundle.cards_by_oracle_id["infernal-grasp-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["infernal-grasp-wrong-cost"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["infernal-grasp-wrong-layout"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["infernal-grasp-wrong-target"].support_status == :unsupported
+  end
+
   test "build/2 includes exact Night's Whisper draw and life-loss capabilities" do
     snapshots = [
       snapshot("nights-whisper", "Night's Whisper",

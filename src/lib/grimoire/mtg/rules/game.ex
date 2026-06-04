@@ -1422,11 +1422,17 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp apply_stack_item_effects(%__MODULE__{} = game, %StackItem{payload: payload} = stack_item) do
-    payload
-    |> Map.get(:effects, [])
-    |> Enum.reduce(game, fn effect, game ->
-      apply_stack_effect(game, stack_item, effect)
-    end)
+    effects = Map.get(payload, :effects, [])
+
+    case illegal_target_resolution_effect(game, stack_item, effects) do
+      nil ->
+        Enum.reduce(effects, game, fn effect, game ->
+          apply_stack_effect(game, stack_item, effect)
+        end)
+
+      effect ->
+        deferred_target_missing(game, stack_item, effect)
+    end
   end
 
   defp apply_stack_effect(
@@ -1818,6 +1824,64 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp effect_recipient(%StackItem{} = stack_item, _effect), do: stack_item.controller_id
 
+  defp illegal_target_resolution_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         effects
+       ) do
+    Enum.find_value(effects, fn effect ->
+      target_resolution_failure_effect(game, stack_item, effect)
+    end)
+  end
+
+  defp target_resolution_failure_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %{type: :destroy, target: target}
+       )
+       when target in [:creature, :artifact_enchantment_or_planeswalker] do
+    case selected_target(stack_item) do
+      %{type: :object, id: object_id} ->
+        if live_destroy_target?(game, object_id, target), do: nil, else: :destroy
+
+      _target ->
+        :destroy
+    end
+  end
+
+  defp target_resolution_failure_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %{type: :damage, target: :any_target}
+       ) do
+    case selected_target(stack_item) do
+      %{type: :player, id: player_id} ->
+        if live_player_target?(game, player_id), do: nil, else: :damage
+
+      %{type: :object, id: object_id} ->
+        if live_creature_target?(game, object_id), do: nil, else: :damage
+
+      _target ->
+        :damage
+    end
+  end
+
+  defp target_resolution_failure_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %{type: :counter_spell, target: :spell}
+       ) do
+    case selected_target(stack_item) do
+      %{type: :stack_item, id: target_stack_item_id} ->
+        if live_stack_item_target?(game, target_stack_item_id), do: nil, else: :counter_spell
+
+      _target ->
+        :counter_spell
+    end
+  end
+
+  defp target_resolution_failure_effect(%__MODULE__{}, %StackItem{}, _effect), do: nil
+
   defp selected_target(%StackItem{payload: %{targets: [target | _rest]}}), do: target
   defp selected_target(_stack_item), do: nil
 
@@ -1840,6 +1904,10 @@ defmodule Grimoire.Mtg.Rules.Game do
       %Object{} = object -> destroy_target_match?(object, target)
       nil -> false
     end
+  end
+
+  defp live_stack_item_target?(%__MODULE__{} = game, stack_item_id) do
+    Enum.any?(game.stack, &(&1.id == stack_item_id))
   end
 
   defp destroy_target_match?(%Object{metadata: metadata}, :creature), do: creature?(metadata)
