@@ -1514,11 +1514,12 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp apply_stack_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
-         %{type: :destroy, target: :creature}
-       ) do
+         %{type: :destroy, target: target}
+       )
+       when target in [:creature, :artifact_enchantment_or_planeswalker] do
     case selected_target(stack_item) do
       %{type: :object, id: object_id} ->
-        apply_destroy_effect(game, stack_item, object_id)
+        apply_destroy_effect(game, stack_item, object_id, target)
 
       _target ->
         deferred_target_missing(game, stack_item, :destroy)
@@ -1642,11 +1643,17 @@ defmodule Grimoire.Mtg.Rules.Game do
     )
   end
 
-  defp apply_destroy_effect(%__MODULE__{} = game, %StackItem{} = stack_item, object_id) do
-    with true <- live_creature_target?(game, object_id),
+  defp apply_destroy_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         object_id,
+         target
+       ) do
+    with true <- live_destroy_target?(game, object_id, target),
          {:ok, game} <- move_battlefield_object_to_graveyard(game, object_id) do
       emit(game, :capability_effect_applied, nil, stack_item.source_object_id, nil, %{
         effect: :destroy,
+        target: target,
         target_id: object_id,
         target_type: :object,
         stack_item_id: stack_item.id
@@ -1795,6 +1802,19 @@ defmodule Grimoire.Mtg.Rules.Game do
       %Object{} = object -> creature?(object.metadata)
       nil -> false
     end
+  end
+
+  defp live_destroy_target?(%__MODULE__{} = game, object_id, target) do
+    case find_battlefield_object(game, object_id) do
+      %Object{} = object -> destroy_target_match?(object, target)
+      nil -> false
+    end
+  end
+
+  defp destroy_target_match?(%Object{metadata: metadata}, :creature), do: creature?(metadata)
+
+  defp destroy_target_match?(%Object{} = object, :artifact_enchantment_or_planeswalker) do
+    artifact_enchantment_or_planeswalker_object?(object)
   end
 
   defp battlefield_creature_ids(%__MODULE__{} = game) do
@@ -3347,6 +3367,12 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp artifact_object?(%Object{metadata: metadata}), do: "Artifact" in card_types(metadata)
 
+  defp artifact_enchantment_or_planeswalker_object?(%Object{metadata: metadata}) do
+    card_types = card_types(metadata)
+
+    Enum.any?(card_types, &(&1 in ["Artifact", "Enchantment", "Planeswalker"]))
+  end
+
   defp validate_cast_targets(%__MODULE__{} = game, player_id, %Object{} = object, args) do
     target_requirement = target_requirement(object)
     targets = Map.get(args, :targets, Map.get(args, "targets", []))
@@ -3397,10 +3423,18 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Enum.reject(&is_nil/1)
     |> Enum.uniq()
     |> case do
-      [] -> nil
-      [target] when target in [:any_target, :creature, :spell] -> TargetRequirement.new(target)
-      [_target] -> TargetRequirement.unsupported(:unsupported_target_type)
-      _targets -> TargetRequirement.unsupported(:multiple_targets)
+      [] ->
+        nil
+
+      [target]
+      when target in [:any_target, :artifact_enchantment_or_planeswalker, :creature, :spell] ->
+        TargetRequirement.new(target)
+
+      [_target] ->
+        TargetRequirement.unsupported(:unsupported_target_type)
+
+      _targets ->
+        TargetRequirement.unsupported(:multiple_targets)
     end
   end
 
@@ -3427,6 +3461,15 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Map.values()
     |> Enum.flat_map(& &1.zones.battlefield)
     |> Enum.filter(&creature?(&1.metadata))
+    |> Enum.sort_by(& &1.id)
+    |> Enum.map(&target!(:object, &1.id))
+  end
+
+  defp target_options(%__MODULE__{} = game, _player_id, :artifact_enchantment_or_planeswalker) do
+    game.players
+    |> Map.values()
+    |> Enum.flat_map(& &1.zones.battlefield)
+    |> Enum.filter(&artifact_enchantment_or_planeswalker_object?/1)
     |> Enum.sort_by(& &1.id)
     |> Enum.map(&target!(:object, &1.id))
   end

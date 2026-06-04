@@ -3319,6 +3319,135 @@ defmodule Grimoire.Mtg.RulesTest do
     refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
   end
 
+  test "capability-derived Fracture destroys only artifact enchantment or planeswalker targets" do
+    assert {:ok, game} =
+             Rules.new_game(
+               fracture_snapshot_bundle(),
+               :commander,
+               fracture_seats(),
+               "seed-fracture"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "creature-only",
+          metadata: %{creature?: true, power: 2, toughness: 2, card_types: ["Creature"]}
+        },
+        %{card_id: "artifact", metadata: %{card_types: ["Artifact"]}},
+        %{card_id: "enchantment", metadata: %{card_types: ["Enchantment"]}},
+        %{card_id: "planeswalker", metadata: %{card_types: ["Planeswalker"], loyalty: 4}},
+        %{card_id: "land", metadata: %{card_types: ["Land"], land?: true}}
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 1, black: 1})
+      |> refresh_state_hash()
+
+    action_ids = Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id)
+
+    refute Enum.any?(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:0"))
+
+    assert artifact_cast_id =
+             Enum.find(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:1"))
+
+    assert Enum.any?(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:2"))
+    assert Enum.any?(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:3"))
+    refute Enum.any?(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:4"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               artifact_cast_id,
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert Enum.map(game.players["p2"].zones.battlefield, & &1.card_id) ==
+             ["creature-only", "enchantment", "planeswalker", "land"]
+
+    assert Enum.map(game.players["p2"].zones.graveyard, & &1.card_id) == ["artifact"]
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["fracture"]
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :destroy and
+                 &1.metadata.target == :artifact_enchantment_or_planeswalker and
+                 &1.metadata.target_id == "p2:battlefield:1")
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived Fracture revalidates target kind at resolution" do
+    assert {:ok, game} =
+             Rules.new_game(
+               fracture_snapshot_bundle(),
+               :commander,
+               fracture_seats(),
+               "seed-fracture-invalid-target"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", [
+        %{card_id: "formerly-artifact", metadata: %{card_types: ["Artifact"]}}
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 1, black: 1})
+      |> refresh_state_hash()
+
+    assert artifact_cast_id =
+             Rules.legal_actions(game, "p1", "p1")
+             |> Enum.map(& &1.id)
+             |> Enum.find(&String.ends_with?(&1, ":target:p2:battlefield:0"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               artifact_cast_id,
+               game.state_hash
+             )
+
+    game =
+      game
+      |> update_in(
+        [Access.key!(:players), "p2", Access.key!(:zones), Access.key!(:battlefield)],
+        fn battlefield ->
+          Enum.map(battlefield, fn
+            %Object{id: "p2:battlefield:0"} = object ->
+              %{
+                object
+                | metadata: %{creature?: true, power: 2, toughness: 2, card_types: ["Creature"]}
+              }
+
+            object ->
+              object
+          end)
+        end
+      )
+      |> refresh_state_hash()
+
+    game = pass_priority_round!(game)
+
+    assert Enum.map(game.players["p2"].zones.battlefield, & &1.card_id) == ["formerly-artifact"]
+    assert game.players["p2"].zones.graveyard == []
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["fracture"]
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and &1.metadata.effect == :destroy and
+                 &1.metadata.reason == :target_missing)
+           )
+  end
+
   test "noncreature tap mana sources ignore summoning sickness metadata" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-rock-not-sick")
@@ -5194,6 +5323,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp fracture_snapshot_bundle do
+    fracture = %CatalogCardSnapshot{
+      oracle_card_id: "fracture",
+      name: "Fracture",
+      layout: "normal",
+      type_line: "Instant",
+      card_types: ["Instant"],
+      mana_costs: ["{W}{B}"],
+      oracle_text: "Destroy target artifact, enchantment, or planeswalker.",
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Fracture",
+          oracle_text: "Destroy target artifact, enchantment, or planeswalker."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([fracture],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp target_snapshot_bundle do
     snapshots = [
       target_snapshot("bolt", "Lightning Bolt", ["Instant"]),
@@ -5487,6 +5648,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: List.duplicate("winds-of-rath", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp fracture_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("fracture", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

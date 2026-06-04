@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S2.T2; pending for future tasks | Subagents | none for completed wave | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S2.T3; pending for future tasks | Subagents | none for completed wave | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -300,7 +300,8 @@ This plan deliberately separates three tracks:
       reduction.
     - Task M4.S2.T2: Implement exact `Winds of Rath` conditional creature
       sweeper support.
-    - Task M4.S2.T3: Prove Silverquill unsupported count reaches zero.
+    - Task M4.S2.T3: Implement exact `Fracture` targeted permanent removal.
+    - Task M4.S2.T4: Prove Silverquill unsupported count reaches zero.
   - Slice M4.S3: Quandrix Unlimited wave
     - Task M4.S3.T1: Implement counters/tokens/copy/search mechanics required by
       Quandrix cards.
@@ -2020,7 +2021,7 @@ Review status:
 
 ##### Task M4.S2.T2: Exact Winds of Rath Conditional Sweeper
 
-Status: in_progress.
+Status: complete.
 Write scope:
 - `src/lib/grimoire/mtg/rules/capabilities/sweepers.ex`
 - `src/lib/grimoire/mtg/rules/capability_schema.ex`
@@ -2059,6 +2060,56 @@ Review status:
 - Focused validation passed 130 tests, readiness/classifier validation passed
   33 tests, and selected-table coverage moved total unsupported 320 to 319 /
   Silverquill Influence 79 to 78 with other selected deck counts unchanged.
+
+##### Task M4.S2.T3: Exact Fracture Targeted Permanent Removal
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/targeted_removal.ex`
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/lib/grimoire/mtg/rules/target_requirement.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M3.S0 typed targets and M2.S1 executable capability schema.
+Steps:
+- Add exact whole-card `Fracture` provider support for the current normal
+  single-face instant shape, mana cost `{W}{B}`, no keywords, and exact Oracle
+  text `Destroy target artifact, enchantment, or planeswalker.`
+- Add one closed single-target requirement for artifact, enchantment, or
+  planeswalker battlefield objects; do not generalize to all permanents or
+  nonland permanents.
+- Extend targeted destroy resolution to revalidate the selected target against
+  the effect target kind at resolution before moving the object to graveyard.
+- Preserve existing creature-targeted `Murder` behavior and unsupported target
+  shapes.
+Validation required:
+- focused provider/schema/rules tests;
+- selected-table coverage command showing Silverquill Influence 78 to 77 and
+  total unsupported 319 to 318, with other selected deck counts unchanged;
+- implementation peer review and rereview if material findings appear.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Local catalog verification showed `Fracture` has normal layout, type line
+  `Instant`, cost `{W}{B}`, no keywords, and exact Oracle text `Destroy target
+  artifact, enchantment, or planeswalker.`
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`
+  passed: 134 tests, 0 failures after adding resolution-time invalid target
+  coverage.
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`
+  passed: 33 tests, 0 failures.
+- Selected-table coverage command exited 0 and moved from 319 to 318
+  unsupported cards; Silverquill Influence moved from 78 to 77 unsupported
+  cards, and the other selected deck counts were unchanged.
+Review status:
+- Local discovery selected `Fracture` as a smaller exact slice than copy,
+  library-search, X-cost, token, exile/life-gain, or broad static-tax
+  candidates.
+- Implementation review found no code correctness issues. The plan status drift
+  was corrected, and the residual resolution-time invalid target gap is now
+  pinned by a focused regression.
 
 #### Slice M4.S3: Quandrix Unlimited Wave
 
@@ -2185,13 +2236,14 @@ Status: pending.
 | Exact Fumigate support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Fumigate`, extra-text and wrong-cost negatives, all-creatures destruction, actual destroyed-count life gain, attachment cleanup, commander-replacement deferral | selected-table coverage command | Actual: focused schema/provider/rules validation passed 123 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 322 to 321, Counter Intelligence moved 80 to 79, other deck counts unchanged | Codex | complete | M4.S1.T6; implementation review complete |
 | Exact Transcendent Envoy support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Transcendent Envoy`, extra-text, wrong-keyword, wrong-stats negatives, Aura-only reducer fixture, provider-built flying/Aura reducer fixture with subtype propagation | selected-table coverage command | Actual: focused schema/provider/rules validation passed 126 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 321 to 320, Silverquill Influence moved 80 to 79, other deck counts unchanged | Codex | complete | M4.S2.T1; implementation review complete after plan bookkeeping fix |
 | Exact Winds of Rath support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Winds of Rath`, extra-text, wrong-cost, wrong-layout, and missing-regeneration-text negatives, Aura-only enchanted survival, Equipment-attached host destruction, commander-replacement filtering | selected-table coverage command | Actual: focused schema/provider/rules validation passed 130 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 320 to 319, Silverquill Influence moved 79 to 78, other deck counts unchanged | Codex | complete | M4.S2.T2; implementation review and targeted rereview complete |
+| Exact Fracture support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Fracture`, extra-text, wrong-cost, wrong-layout, wrong-target-text negatives, artifact/enchantment/planeswalker targets, creature/land target exclusions, resolution-time invalid target recheck | selected-table coverage command | Actual: focused schema/provider/rules validation passed 134 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 319 to 318, Silverquill Influence moved 78 to 77, other deck counts unchanged | Codex | complete | M4.S2.T3; implementation review and targeted rereview complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S2.T2 gate: Credo clean, 659 tests, 0 failures | Codex | complete | Current M4.S2.T2 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S2.T3 gate: Credo clean, 663 tests, 0 failures | Codex | complete | Current M4.S2.T3 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -2248,6 +2300,7 @@ Status: pending.
 | 2026-06-04 | M4.S2.T1 | Archimedes implementation review | subtype propagation fix, provider-built Aura regression, validation evidence, plan scope | Material to plan only: write scope omitted `CardCapability`, `CapabilityBundle`, and `CapabilityRegistry`; no material runtime findings after subtype propagation. | Added those files to task write scope and kept the subtype propagation regression. Runtime fix accepted. | Reviewer reran focused validation: 126 tests, 0 failures; readiness validation: 33 tests, 0 failures; selected coverage exited 0 at 320 unsupported; `git diff --check` clean. |
 | 2026-06-04 | M4.S2.T2 | Kant discovery review | post-Envoy selected coverage, smallest safe Silverquill candidate, required primitives | Recommended exact `Winds of Rath` because it composes existing sweeper, attachment, and commander-replacement primitives with one new unenchanted-creature scope. | Scoped task to exact provider support, Aura-only enchanted filtering, explicit regeneration marker, runtime tests, and coverage proof. | Covered by implementation review. |
 | 2026-06-04 | M4.S2.T2 | Singer implementation review | exact provider boundary, schema/runtime fit, Aura-only enchanted predicate, commander filtering, validation evidence | Material: schema allowed hand-authored `:unenchanted_creatures` sweepers without the `regeneration: :prevented` marker, silently dropping part of Winds of Rath's text. | Added schema guard and regression requiring the marker for unenchanted creature sweepers. | Targeted rereview returned no material findings; reviewer reran focused validation: 130 tests, 0 failures. |
+| 2026-06-04 | M4.S2.T3 | Helmholtz implementation review | exact provider boundary, closed target kind, target legality and resolution-time validation, plan evidence | Material to plan: accidental M0.S1 status reopening and M4.S2.T3 completion evidence was still pending. Residual test gap: Fracture target becoming invalid before resolution was not directly pinned. | Restored M0.S1 to complete, marked M4.S2.T3 complete, and added a resolution-time invalid-target regression. | Targeted rereview returned no further material feedback; reviewer reran focused validation: 134 tests, 0 failures. |
 
 ## Work Ledger
 
@@ -2332,11 +2385,15 @@ Status: pending.
 | 2026-06-04 | M4.S2.T2 validation | Added exact `Winds of Rath` support with a closed unenchanted-creature sweeper scope, Aura-only enchanted filtering, explicit regeneration marker metadata, and commander-replacement filtering only for affected commanders. | Focused validation passed 130 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 320 to 319 / Silverquill Influence 79 to 78 with other selected deck counts unchanged. | Close implementation review, run `mix precommit`, commit M4.S2.T2 checkpoint, then select the next capability wave. |
 | 2026-06-04 | M4.S2.T2 review closeout | Fixed the implementation-review schema-boundary finding and closed targeted rereview. | Singer found no further material findings after the schema guard and missing-regeneration-marker regression; focused validation rerun passed 130 tests, 0 failures. | Run `mix precommit`, commit M4.S2.T2 checkpoint, then select the next capability wave. |
 | 2026-06-04 | M4.S2.T2 handoff validation | Ran required precommit after exact `Winds of Rath` conditional sweeper support and the Credo helper extraction for destroy-all schema validation. | `rtk mix precommit` passed: Credo clean, 659 tests, 0 failures. | Commit M4.S2.T2 checkpoint, then select the next capability wave. |
+| 2026-06-04 | M4.S2.T3 start | Selected exact `Fracture` as the next Silverquill wave after post-Winds selected coverage remained blocked at 319 unsupported cards / Silverquill 78. | Local catalog verification found a normal single-face instant with exact target text, and the behavior can be modeled as one closed artifact/enchantment/planeswalker destroy target kind. | Implement exact provider support, run focused validation and selected coverage, then close implementation review. |
+| 2026-06-04 | M4.S2.T3 validation | Added exact `Fracture` support with a closed artifact/enchantment/planeswalker targeted-destroy kind, schema validation, target-option filtering, and resolution-time target revalidation. | Focused validation passed 134 tests, 0 failures after the invalid-target regression; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 319 to 318 / Silverquill Influence 78 to 77 with other selected deck counts unchanged. | Close targeted rereview, run `mix precommit`, commit M4.S2.T3 checkpoint, then select the next capability wave. |
+| 2026-06-04 | M4.S2.T3 review closeout | Closed the implementation review findings by restoring historical M0.S1 status, marking Fracture evidence complete, and pinning resolution-time target-kind revalidation. | Helmholtz reported no code correctness findings; targeted rereview returned no further material feedback and reran focused validation: 134 tests, 0 failures. | Run `mix precommit`, commit M4.S2.T3 checkpoint, then select the next capability wave. |
+| 2026-06-04 | M4.S2.T3 handoff validation | Ran required precommit after exact `Fracture` targeted removal support, invalid-target regression coverage, and owner-plan closeout. | `rtk mix precommit` passed: Credo clean, 663 tests, 0 failures. | Commit M4.S2.T3 checkpoint, then select the next capability wave. |
 
 ## Execution Handoff
 
-- Current executable task: select the next coverage-driven capability wave after
-  the M4.S2.T2 exact `Winds of Rath` checkpoint.
+- Current executable task: checkpoint M4.S2.T3 exact `Fracture` support, then
+  select the next coverage-driven capability wave.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -2377,12 +2434,19 @@ Status: pending.
   - M4.S2.T2 completed reviewed exact `Winds of Rath` support, including an
     unenchanted-creature sweeper scope, Aura-only enchanted filtering, and
     explicit regeneration marker validation.
+  - M4.S2.T3 completed exact `Fracture` support, including one closed
+    artifact/enchantment/planeswalker target kind and resolution-time target
+    revalidation with an invalid-target regression.
 - Confidence and blockers:
-  - M4.S2.T2 focused validation, targeted rereview, selected-table coverage,
-    and precommit are green; commit remains the final checkpoint action;
-  - current selected-table coverage is blocked at 319 unsupported cards, with
-    Counter Intelligence 79, Quandrix Unlimited 83, Silverquill Influence 78,
+  - M4.S2.T3 focused validation, readiness/classifier validation,
+    selected-table coverage, targeted rereview, and precommit are green; commit
+    remains the final checkpoint action;
+  - current selected-table coverage is blocked at 318 unsupported cards, with
+    Counter Intelligence 79, Quandrix Unlimited 83, Silverquill Influence 77,
     and Witherbloom Pestilence 79 unsupported cards;
+  - discovery review recommends exact `Night's Whisper` as the next low-risk
+    one-card candidate after Fracture because it needs only controller draw and
+    life-loss behavior;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and
     Phyrexian mana payment;

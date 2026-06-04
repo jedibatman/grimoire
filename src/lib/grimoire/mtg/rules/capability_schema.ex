@@ -318,7 +318,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
       not exact_keys?(effect, @targeted_effect_keys) ->
         {:error, :unsupported_destroy_shape}
 
-      Map.get(effect, :target) != :creature ->
+      Map.get(effect, :target) not in [:creature, :artifact_enchantment_or_planeswalker] ->
         {:error, :invalid_destroy_target}
 
       true ->

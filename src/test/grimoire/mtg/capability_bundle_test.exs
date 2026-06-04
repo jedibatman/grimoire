@@ -346,6 +346,77 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              :unsupported
   end
 
+  test "build/2 includes exact Fracture targeted removal capabilities" do
+    snapshots = [
+      snapshot("fracture", "Fracture",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{W}{B}"],
+        oracle_text: "Destroy target artifact, enchantment, or planeswalker.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Fracture",
+            oracle_text: "Destroy target artifact, enchantment, or planeswalker."
+          }
+        ]
+      ),
+      snapshot("fracture-extra", "Fracture",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{W}{B}"],
+        oracle_text: "Destroy target artifact, enchantment, or planeswalker.\nDraw a card."
+      ),
+      snapshot("fracture-wrong-cost", "Fracture",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{1}{W}"],
+        oracle_text: "Destroy target artifact, enchantment, or planeswalker."
+      ),
+      snapshot("fracture-wrong-layout", "Fracture",
+        layout: nil,
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{W}{B}"],
+        oracle_text: "Destroy target artifact, enchantment, or planeswalker."
+      ),
+      snapshot("fracture-wrong-target-text", "Fracture",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{W}{B}"],
+        oracle_text: "Destroy target permanent."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "fracture-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "fracture-extra",
+               "fracture-wrong-cost",
+               "fracture-wrong-layout",
+               "fracture-wrong-target-text"
+             ])
+
+    assert [
+             %{
+               type: :destroy,
+               target: :artifact_enchantment_or_planeswalker
+             }
+           ] = bundle.cards_by_oracle_id["fracture"].effects
+
+    assert bundle.cards_by_oracle_id["fracture"].abilities == []
+    assert bundle.cards_by_oracle_id["fracture-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["fracture-wrong-cost"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["fracture-wrong-layout"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["fracture-wrong-target-text"].support_status == :unsupported
+  end
+
   test "build/2 includes exact Etherium Sculptor cost-reducer capabilities" do
     snapshots = [
       snapshot("etherium-sculptor", "Etherium Sculptor",
@@ -1818,6 +1889,29 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert {:error,
             [%{field: :effects, index: 0, reason: :invalid_destroy_all_creatures_regeneration}]} =
+             CapabilitySchema.validate(invalid)
+  end
+
+  test "validates targeted destroy target kinds as closed executable shapes" do
+    valid = %CardCapability{
+      oracle_card_id: "fracture-like",
+      name: "Fracture-like",
+      support_status: :supported,
+      abilities: [],
+      effects: [%{type: :destroy, target: :artifact_enchantment_or_planeswalker}]
+    }
+
+    invalid = %CardCapability{
+      oracle_card_id: "generic-permanent-removal",
+      name: "Generic Permanent Removal",
+      support_status: :supported,
+      abilities: [],
+      effects: [%{type: :destroy, target: :permanent}]
+    }
+
+    assert :ok = CapabilitySchema.validate(valid)
+
+    assert {:error, [%{field: :effects, index: 0, reason: :invalid_destroy_target}]} =
              CapabilitySchema.validate(invalid)
   end
 
