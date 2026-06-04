@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S1.T5; pending for future tasks | Subagents | none for completed wave | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S1.T6; pending for future tasks | Subagents | none for completed wave | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -1922,6 +1922,47 @@ Review status:
 - Implementation review returned no material code findings. Two plan-ledger
   findings were fixed, and targeted rereview returned no material findings.
 
+##### Task M4.S1.T6: Exact Fumigate Creature Sweeper
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/sweepers.ex`
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M3.S2.T3 state-based cleanup, M3.S3.T1 attachment cleanup, and
+existing targeted destroy behavior.
+Steps:
+- Add exact whole-card `Fumigate` provider support for the current normal
+  single-face sorcery shape, mana cost `{3}{W}{W}`, and exact Oracle text.
+- Add one closed executable effect for "destroy all creatures, then controller
+  gains 1 life for each creature destroyed this way"; do not generalize to
+  regeneration, destroy subsets, enchantment-aware sweepers, or other life-gain
+  cards in this task.
+- Preserve the existing commander-replacement safety boundary: if the sweeper
+  would move a commander, defer the effect rather than silently choosing a zone.
+Validation required:
+- focused schema/provider/rules tests;
+- selected-table coverage command showing Counter Intelligence 80 to 79 and
+  total unsupported 322 to 321, with the other selected deck counts unchanged
+  unless the same exact card appears in another selected deck;
+- implementation peer review and rereview if material findings appear.
+Implementation review gate: task-level.
+Validation evidence so far:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`
+  passed: 123 tests, 0 failures.
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`
+  passed: 33 tests, 0 failures.
+- Selected-table coverage command exited 0 and moved from 322 to 321
+  unsupported cards; Counter Intelligence moved from 80 to 79 unsupported
+  cards, and the other selected deck counts were unchanged.
+Review status:
+- Discovery review and implementation review returned no material findings.
+  Residual staging and plan-evidence notes were addressed before commit.
+
 #### Slice M4.S2: Silverquill Influence Wave
 
 Goal: Make Silverquill Influence playtester-ready.
@@ -2054,13 +2095,14 @@ Status: pending.
 | Exact Etherium Sculptor support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Etherium Sculptor`, extra-text and wrong-stats negative fixtures, reduced artifact casting fixtures, opponent/non-artifact exclusions, artifact commander tax fixture | selected-table coverage command | Actual: focused schema/provider/rules validation passed 114 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 325 to 324, Counter Intelligence moved 83 to 82, other deck counts unchanged | Codex | complete | M4.S1.T3; implementation review complete |
 | Exact Unwinding Clock support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Unwinding Clock`, extra-text, wrong-cost, wrong-layout, and wrong-type negatives, other-player artifact untap fixture, provider-built cast/resolve fixture, non-artifact exclusion, artifact-creature summoning-sickness preservation | selected-table coverage command | Actual: focused schema/provider/rules validation passed 118 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 324 to 323, Counter Intelligence moved 82 to 81, other deck counts unchanged | Codex | complete | M4.S1.T4; implementation review and targeted rereview complete |
 | Exact Enthusiastic Mechanaut support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Enthusiastic Mechanaut`, extra-text, wrong-keyword, wrong-stats negatives, flying keyword metadata, artifact/non-artifact cost-reduction fixture | selected-table coverage command | Actual: focused schema/provider/rules validation passed 120 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 323 to 322, Counter Intelligence moved 81 to 80, other deck counts unchanged | Codex | complete | M4.S1.T5; implementation review and targeted rereview complete |
+| Exact Fumigate support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Fumigate`, extra-text and wrong-cost negatives, all-creatures destruction, actual destroyed-count life gain, attachment cleanup, commander-replacement deferral | selected-table coverage command | Actual: focused schema/provider/rules validation passed 123 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 322 to 321, Counter Intelligence moved 80 to 79, other deck counts unchanged | Codex | complete | M4.S1.T6; implementation review complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S1.T5 gate: Credo clean, 649 tests, 0 failures | Codex | complete | Current M4.S1.T5 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S1.T6 gate: Credo clean, 652 tests, 0 failures | Codex | complete | Current M4.S1.T6 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -2111,6 +2153,8 @@ Status: pending.
 | 2026-06-04 | M4.S1.T4 | Hilbert implementation review | exact provider boundary, static untap schema/runtime, cast-resolution behavior, validation evidence | Material: provider-built `Unwinding Clock` initially emitted `:capability_effect_deferred` during cast resolution because `:static_untap` had no stack-resolution no-op. | Added the no-op stack-resolution clause and a provider-built cast/resolve regression that refutes deferred effects before proving other-player artifact untap behavior. | Targeted rereview returned no remaining material findings and independently reran focused validation: 118 tests, 0 failures. |
 | 2026-06-04 | M4.S1.T5 | Socrates discovery review | next one-blocker candidate, safe exact-card alternative, `Phyrexian Metamorph` risk | `Phyrexian Metamorph` remains a one-blocker but is unsafe as a provider-only patch because it needs Phyrexian mana, as-enters copy choices, copy-layer semantics, and copied behavior. | Selected exact `Enthusiastic Mechanaut` locally because it composes already-modeled flying and artifact-spell cost reduction. | Covered by implementation review. |
 | 2026-06-04 | M4.S1.T5 | Franklin implementation review | exact provider boundary, inert stack-resolution no-ops, validation evidence, plan accuracy | Material to plan only: accidental M0.S1 status reopening and missing `game.ex` write-scope entry. Residual: broad stack-resolution no-ops for malformed raw runtime metadata. | Restored M0.S1 to complete, added `game.ex` to M4.S1.T5 write scope, and narrowed `:creature_characteristics`/`:cost_reduction` no-ops to exact modeled shapes with malformed shapes deferred. | Targeted rereview returned no material findings and independently reran focused validation: 120 tests, 0 failures; `git diff --check` clean. |
+| 2026-06-04 | M4.S1.T6 | Meitner discovery review | post-Mechanaut selected coverage, candidate blockers, safe next slice | No true provider-only next card remained. `Fumigate` is the smallest safe next slice; `Phyrexian Metamorph`, `Power Depot`, and `Pull from Tomorrow` all need larger primitives. | Scoped T6 to exact `Fumigate` with a closed creature-sweeper and life-gain effect, preserving commander replacement. | Covered by implementation review. |
+| 2026-06-04 | M4.S1.T6 | Lagrange implementation review | exact provider boundary, schema/runtime fit, commander replacement, destroyed count, life gain, attachment cleanup, validation evidence | No material findings. Residual: new `sweepers.ex` must be staged and owner-plan evidence needed updating. | Staging will include `sweepers.ex`; validation and review closeout were recorded in this plan. | Reviewer independently reran focused validation: 123 tests, 0 failures; related capability validation: 48 tests, 0 failures; `git diff --check` clean. |
 
 ## Work Ledger
 
@@ -2184,11 +2228,14 @@ Status: pending.
 | 2026-06-04 | M4.S1.T5 start | Selected exact `Enthusiastic Mechanaut` as the next Counter Intelligence wave after live selected-table coverage remained at 323 unsupported cards / Counter Intelligence 81. | Local coverage JSON showed `Enthusiastic Mechanaut` as a small blocker now covered by existing flying keyword and artifact-spell cost-reduction primitives; `Phyrexian Metamorph` remains a larger copy/replacement/Phyrexian-mana slice. | Implement exact provider support, run focused validation and selected coverage, then request implementation review. |
 | 2026-06-04 | M4.S1.T5 validation and review closeout | Added exact `Enthusiastic Mechanaut` support, provider-built runtime coverage, and exact-shape inert stack-resolution no-ops for modeled permanent metadata. | Focused validation passed 120 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 323 to 322 / Counter Intelligence 81 to 80 with other selected deck counts unchanged; targeted rereview returned no material findings. | Run `mix precommit`, commit M4.S1.T5 checkpoint, then continue selecting the next Counter Intelligence capability wave. |
 | 2026-06-04 | M4.S1.T5 handoff validation | Ran required precommit after exact `Enthusiastic Mechanaut` flying artifact-spell cost-reducer support and the provider-built runtime regression. | `rtk mix precommit` passed: Credo clean, 649 tests, 0 failures. | Commit M4.S1.T5 checkpoint, then select the next Counter Intelligence capability wave. |
+| 2026-06-04 | M4.S1.T6 start | Selected exact `Fumigate` as the next Counter Intelligence wave after the post-Mechanaut selected coverage remained blocked at 322 unsupported cards / Counter Intelligence 80. | Coverage shows `Fumigate` as a Counter Intelligence blocker with destroy/life-gain requirements; existing engine has targeted destroy and attachment cleanup, but needs a closed sweeper/life-gain effect and commander-replacement preservation. | Implement exact provider support, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-04 | M4.S1.T6 validation and review closeout | Added exact `Fumigate` support with a closed all-creatures destroy effect, life gain per actually destroyed creature, attachment cleanup after resolution, and commander-replacement deferral. | Focused validation passed 123 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 322 to 321 / Counter Intelligence 80 to 79 with other selected deck counts unchanged; implementation review returned no material findings. | Run `mix precommit`, commit M4.S1.T6 checkpoint, then select the next capability wave. |
+| 2026-06-04 | M4.S1.T6 handoff validation | Ran required precommit after exact `Fumigate` creature sweeper support and owner-plan closeout. | `rtk mix precommit` passed: Credo clean, 652 tests, 0 failures. | Commit M4.S1.T6 checkpoint, then select the next capability wave. |
 
 ## Execution Handoff
 
-- Current executable task: commit M4.S1.T5 exact `Enthusiastic Mechanaut`
-  support, then select the next Counter Intelligence capability wave.
+- Current executable task: commit M4.S1.T6 exact `Fumigate` creature
+  sweeper support, then select the next capability wave.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;

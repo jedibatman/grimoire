@@ -1527,6 +1527,41 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp apply_stack_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
+         %{
+           type: :destroy_all_creatures,
+           scope: :all_creatures,
+           controller_life_gain_per_destroyed: life_gain_per_destroyed
+         }
+       )
+       when is_integer(life_gain_per_destroyed) and life_gain_per_destroyed > 0 do
+    case destroy_all_creatures(game) do
+      {:ok, game, destroyed_count} ->
+        life_gained = destroyed_count * life_gain_per_destroyed
+
+        game
+        |> gain_life(stack_item.controller_id, life_gained)
+        |> emit(
+          :capability_effect_applied,
+          stack_item.controller_id,
+          stack_item.source_object_id,
+          nil,
+          %{
+            effect: :destroy_all_creatures,
+            scope: :all_creatures,
+            destroyed_count: destroyed_count,
+            life_gained: life_gained,
+            stack_item_id: stack_item.id
+          }
+        )
+
+      {:error, reason} ->
+        deferred_effect(game, stack_item, :destroy_all_creatures, reason, %{})
+    end
+  end
+
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
          %{type: :counter_spell, target: :spell}
        ) do
     case selected_target(stack_item) do
@@ -1621,6 +1656,50 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp destroy_all_creatures(%__MODULE__{} = game) do
+    case Enum.find(battlefield_creatures(game), &commander_object?/1) do
+      %Object{commander_designation_id: commander_designation_id} ->
+        {:error, {:commander_replacement_required, commander_designation_id}}
+
+      nil ->
+        {players, destroyed_count} =
+          Enum.map_reduce(game.players, 0, fn {player_id, %Player{} = player}, count ->
+            {destroyed, battlefield} =
+              Enum.split_with(player.zones.battlefield, &creature?(&1.metadata))
+
+            moved = Enum.map(destroyed, &move_object_to_zone(&1, :graveyard))
+
+            player =
+              put_in(player.zones, %{
+                player.zones
+                | battlefield: battlefield,
+                  graveyard: moved ++ player.zones.graveyard
+              })
+
+            {{player_id, player}, count + length(moved)}
+          end)
+
+        {:ok, %{game | players: Map.new(players)}, destroyed_count}
+    end
+  end
+
+  defp commander_object?(%Object{commander_designation_id: commander_designation_id}),
+    do: not is_nil(commander_designation_id)
+
+  defp gain_life(%__MODULE__{} = game, _player_id, amount) when amount <= 0, do: game
+
+  defp gain_life(%__MODULE__{} = game, player_id, amount) do
+    case Map.get(game.players, player_id) do
+      %Player{lost?: false} = player ->
+        game
+        |> put_in([Access.key!(:players), player_id, Access.key!(:life)], player.life + amount)
+        |> emit(:life_gained, player_id, nil, nil, %{amount: amount})
+
+      _player ->
+        game
+    end
+  end
+
   defp apply_counter_spell_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
@@ -1678,12 +1757,17 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp battlefield_creature_ids(%__MODULE__{} = game) do
+    game
+    |> battlefield_creatures()
+    |> Enum.map(& &1.id)
+  end
+
+  defp battlefield_creatures(%__MODULE__{} = game) do
     game.players
     |> Map.values()
     |> Enum.flat_map(fn %Player{zones: zones} ->
       zones.battlefield
       |> Enum.filter(&creature?(&1.metadata))
-      |> Enum.map(& &1.id)
     end)
   end
 
@@ -1732,7 +1816,16 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp stack_item_requires_state_based_actions?(%StackItem{payload: %{effects: effects}}) do
-    Enum.any?(effects, &(effect_type(&1) in [:attachment, :damage, :destroy, :dynamic_damage]))
+    Enum.any?(
+      effects,
+      &(effect_type(&1) in [
+          :attachment,
+          :damage,
+          :destroy,
+          :destroy_all_creatures,
+          :dynamic_damage
+        ])
+    )
   end
 
   defp stack_item_requires_state_based_actions?(_stack_item), do: false
@@ -1740,8 +1833,12 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp state_based_action_effect(%StackItem{payload: %{effects: effects}}) do
     Enum.find_value(effects, :state_based_actions, fn effect ->
       case effect_type(effect) do
-        type when type in [:attachment, :damage, :destroy, :dynamic_damage] -> type
-        _type -> nil
+        type
+        when type in [:attachment, :damage, :destroy, :destroy_all_creatures, :dynamic_damage] ->
+          type
+
+        _type ->
+          nil
       end
     end)
   end

@@ -216,6 +216,61 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["chain-reaction-wrong-cost"].support_status == :unsupported
   end
 
+  test "build/2 includes exact Fumigate sweeper provider capabilities" do
+    snapshots = [
+      snapshot("fumigate", "Fumigate",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{3}{W}{W}"],
+        oracle_text:
+          "Destroy all creatures. You gain 1 life for each creature destroyed this way.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Fumigate",
+            oracle_text:
+              "Destroy all creatures. You gain 1 life for each creature destroyed this way."
+          }
+        ]
+      ),
+      snapshot("fumigate-extra", "Fumigate",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{3}{W}{W}"],
+        oracle_text:
+          "Destroy all creatures. You gain 1 life for each creature destroyed this way.\nScry 1."
+      ),
+      snapshot("fumigate-wrong-cost", "Fumigate",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{4}{W}"],
+        oracle_text:
+          "Destroy all creatures. You gain 1 life for each creature destroyed this way."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "fumigate-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new(["fumigate-extra", "fumigate-wrong-cost"])
+
+    assert [
+             %{
+               type: :destroy_all_creatures,
+               scope: :all_creatures,
+               controller_life_gain_per_destroyed: 1
+             }
+           ] = bundle.cards_by_oracle_id["fumigate"].effects
+
+    assert bundle.cards_by_oracle_id["fumigate"].abilities == []
+    assert bundle.cards_by_oracle_id["fumigate-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["fumigate-wrong-cost"].support_status == :unsupported
+  end
+
   test "build/2 includes exact Etherium Sculptor cost-reducer capabilities" do
     snapshots = [
       snapshot("etherium-sculptor", "Etherium Sculptor",
@@ -1568,6 +1623,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{type: :draw_cards, amount: 2, recipient: :controller, optional?: true},
         %{type: :damage, amount: 3, target: :any_target, prevention_clause: :unmodeled},
         %{type: :destroy, target: :creature, condition: :nonblack},
+        %{type: :destroy_all_creatures, scope: :all_creatures},
         %{type: :counter_spell, target: :spell, unless_pays: 3}
       ]
     }
@@ -1578,7 +1634,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :effects, index: 2, reason: :unsupported_draw_cards_shape} in errors
     assert %{field: :effects, index: 3, reason: :unsupported_damage_shape} in errors
     assert %{field: :effects, index: 4, reason: :unsupported_destroy_shape} in errors
-    assert %{field: :effects, index: 5, reason: :unsupported_counter_spell_shape} in errors
+
+    assert %{field: :effects, index: 5, reason: :unsupported_destroy_all_creatures_shape} in errors
+
+    assert %{field: :effects, index: 6, reason: :unsupported_counter_spell_shape} in errors
   end
 
   test "from_capabilities/2 downgrades supported shapes with unmodeled fields" do

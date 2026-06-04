@@ -2773,6 +2773,142 @@ defmodule Grimoire.Mtg.RulesTest do
     refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
   end
 
+  test "capability-derived Fumigate destroys creatures and gains life per destroyed creature" do
+    assert {:ok, game} =
+             Rules.new_game(
+               fumigate_snapshot_bundle(),
+               :commander,
+               fumigate_seats(),
+               "seed-fumigate"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{card_id: "friendly-creature", metadata: %{creature?: true, power: 2, toughness: 2}},
+        %{card_id: "noncreature-artifact", metadata: %{card_types: ["Artifact"]}}
+      ])
+      |> put_test_battlefield("p2", [
+        %{card_id: "opposing-creature", metadata: %{creature?: true, power: 3, toughness: 3}}
+      ])
+      |> put_test_battlefield("p3", [
+        %{
+          card_id: "attached-aura",
+          attached_to_id: "p3:battlefield:1",
+          metadata: %{
+            attachment?: true,
+            attachment_cleanup: :graveyard,
+            attachment_host: :creature,
+            card_types: ["Enchantment"]
+          }
+        },
+        %{card_id: "aura-host", metadata: %{creature?: true, power: 1, toughness: 1}}
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 2, colorless: 3})
+      |> refresh_state_hash()
+
+    assert %Action{id: cast_id} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    refute String.contains?(cast_id, ":target:")
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert game.players["p1"].life == 43
+    assert [%{card_id: "noncreature-artifact"}] = game.players["p1"].zones.battlefield
+
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) |> Enum.sort() ==
+             ["friendly-creature", "fumigate"]
+
+    assert Enum.map(game.players["p2"].zones.graveyard, & &1.card_id) == [
+             "opposing-creature"
+           ]
+
+    assert Enum.map(game.players["p3"].zones.graveyard, & &1.card_id) |> Enum.sort() ==
+             ["attached-aura", "aura-host"]
+
+    assert Enum.any?(
+             game.state_based_actions,
+             &(&1.type == :attachment_put_into_graveyard and
+                 &1.object_id == "p3:battlefield:0" and
+                 &1.reason == :missing_attachment_host)
+           )
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and
+                 &1.metadata.effect == :destroy_all_creatures and
+                 &1.metadata.destroyed_count == 3 and
+                 &1.metadata.life_gained == 3)
+           )
+
+    assert Enum.any?(game.events, &(&1.type == :life_gained and &1.metadata.amount == 3))
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived Fumigate defers instead of destroying a commander" do
+    assert {:ok, game} =
+             Rules.new_game(
+               fumigate_snapshot_bundle(),
+               :commander,
+               fumigate_seats(),
+               "seed-fumigate-commander"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{card_id: "friendly-creature", metadata: %{creature?: true, power: 2, toughness: 2}}
+      ])
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "commander-creature",
+          commander_designation_id: "p2:commander:0",
+          metadata: %{creature?: true, power: 3, toughness: 3}
+        }
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 2, colorless: 3})
+      |> refresh_state_hash()
+
+    assert %Action{id: cast_id} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert Enum.map(game.players["p1"].zones.battlefield, & &1.card_id) == [
+             "friendly-creature"
+           ]
+
+    assert Enum.map(game.players["p2"].zones.battlefield, & &1.card_id) == [
+             "commander-creature"
+           ]
+
+    assert game.players["p1"].life == 40
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and
+                 &1.metadata.effect == :destroy_all_creatures and
+                 &1.metadata.reason == {:commander_replacement_required, "p2:commander:0"})
+           )
+
+    refute Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and
+                 &1.metadata.effect == :destroy_all_creatures)
+           )
+  end
+
   test "noncreature tap mana sources ignore summoning sickness metadata" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-rock-not-sick")
@@ -4524,6 +4660,39 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp fumigate_snapshot_bundle do
+    fumigate = %CatalogCardSnapshot{
+      oracle_card_id: "fumigate",
+      name: "Fumigate",
+      layout: "normal",
+      type_line: "Sorcery",
+      card_types: ["Sorcery"],
+      mana_costs: ["{3}{W}{W}"],
+      oracle_text: "Destroy all creatures. You gain 1 life for each creature destroyed this way.",
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Fumigate",
+          oracle_text:
+            "Destroy all creatures. You gain 1 life for each creature destroyed this way."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([fumigate],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp target_snapshot_bundle do
     snapshots = [
       target_snapshot("bolt", "Lightning Bolt", ["Instant"]),
@@ -4778,6 +4947,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: List.duplicate("chain-reaction", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp fumigate_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("fumigate", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},
