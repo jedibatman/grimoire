@@ -230,6 +230,30 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           }
         ]
       ),
+      snapshot("talisman-of-hierarchy", "Talisman of Hierarchy",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"],
+        oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.",
+        face_names: [],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Talisman of Hierarchy",
+            oracle_text:
+              "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you."
+          }
+        ]
+      ),
+      snapshot("talisman-of-hierarchy-extra", "Talisman of Hierarchy",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"],
+        oracle_text:
+          "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.\n{1}: Untap this artifact."
+      ),
       snapshot("fetid-heath", "Fetid Heath")
     ]
 
@@ -244,6 +268,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "haunted-mire-extra",
                "llanowar-wastes-life-payment",
                "reliquary-tower-extra",
+               "talisman-of-hierarchy-extra",
                "temple-of-the-false-god-extra",
                "thought-vessel-extra",
                "thought-vessel-missing-layout"
@@ -335,6 +360,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     for {oracle_card_id, choices} <- [
           {"adarkar-wastes", ["W", "U"]},
           {"caves-of-koilos", ["W", "B"]},
+          {"talisman-of-hierarchy", ["W", "B"]},
           {"yavimaya-coast", ["G", "U"]}
         ] do
       assert [
@@ -358,6 +384,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["fetid-heath"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fyndhorn-elves"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["haunted-mire-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["talisman-of-hierarchy-extra"].support_status == :unsupported
 
     assert bundle.cards_by_oracle_id["llanowar-wastes-life-payment"].support_status ==
              :unsupported

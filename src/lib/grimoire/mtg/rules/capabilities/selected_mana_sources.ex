@@ -62,6 +62,15 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @damage_choice_artifacts %{
+    "Talisman of Hierarchy" => %{
+      choices: ["W", "B"],
+      mana_costs: ["{2}"],
+      oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.",
+      type_line: "Artifact"
+    }
+  }
+
   @static_land_mana_sources %{
     "Reliquary Tower" => %{
       effects: [%{type: :no_maximum_hand_size}],
@@ -126,6 +135,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &generic_cost_tap_source/1,
       &creature_tap_source/1,
       &static_mana_source/1,
+      &damage_choice_artifact/1,
       &static_land_mana_source/1,
       &conditional_mana_land/1,
       &tapped_choice_land/1,
@@ -161,6 +171,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp static_mana_source(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@static_mana_sources, snapshot.name) do
       supported_static_mana_source(snapshot, source)
+    end
+  end
+
+  defp damage_choice_artifact(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@damage_choice_artifacts, snapshot.name) do
+      supported_damage_choice_artifact(snapshot, source)
     end
   end
 
@@ -220,6 +236,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     end
   end
 
+  defp supported_damage_choice_artifact(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_damage_choice_artifact?(snapshot, source) do
+      supported_custom_mana_source(snapshot, damage_choice_abilities(source.choices), [])
+    end
+  end
+
   defp supported_static_land_mana_source(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_static_land_mana_source?(snapshot, source) do
       supported_mana_source(snapshot, source.produces, %{tap: true}, source.effects)
@@ -252,11 +274,11 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
 
   defp supported_damage_choice_land(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_damage_choice_land?(snapshot, source) do
-      supported_custom_mana_source(snapshot, damage_choice_land_abilities(source.choices), [])
+      supported_custom_mana_source(snapshot, damage_choice_abilities(source.choices), [])
     end
   end
 
-  defp damage_choice_land_abilities(choices) do
+  defp damage_choice_abilities(choices) do
     [
       %{
         type: :mana_ability,
@@ -307,6 +329,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       snapshot.keywords == [] and
       snapshot.mana_costs == source.mana_costs and
       exact_static_mana_text?(snapshot, source.oracle_text)
+  end
+
+  defp exact_damage_choice_artifact?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Artifact"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == source.mana_costs and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
   end
 
   defp exact_static_mana_text?(%CatalogCardSnapshot{} = snapshot, oracle_text) do

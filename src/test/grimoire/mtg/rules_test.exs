@@ -3199,6 +3199,125 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{tapped?: true}] = game.players["p1"].zones.battlefield
   end
 
+  test "capability-derived Talisman of Hierarchy produces colorless without damage" do
+    assert {:ok, game} =
+             Rules.new_game(
+               talisman_of_hierarchy_snapshot_bundle(),
+               :commander,
+               talisman_of_hierarchy_seats(),
+               "seed-talisman-colorless"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 2})
+      |> refresh_state_hash()
+
+    cast_action = Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_action.id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert [
+             %{
+               card_id: "talisman-of-hierarchy",
+               id: talisman_id,
+               metadata: %{
+                 abilities: [
+                   %{type: :mana_ability, produces: [%{color: "C", amount: 1}]},
+                   %{
+                     type: :mana_ability,
+                     produces: [%{color: :choice, choices: ["W", "B"], amount: 1}],
+                     effects: [%{type: :damage, amount: 1, recipient: :controller}]
+                   }
+                 ],
+                 capability: %{name: "Talisman of Hierarchy"}
+               },
+               tapped?: false
+             }
+           ] = game.players["p1"].zones.battlefield
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "activate_mana:#{talisman_id}:0",
+               game.state_hash
+             )
+
+    assert game.mana_pools["p1"].colorless == 1
+    assert game.players["p1"].life == 40
+    assert [%{id: ^talisman_id, tapped?: true}] = game.players["p1"].zones.battlefield
+    refute Enum.any?(game.events, &(&1.type == :mana_ability_effect_applied))
+  end
+
+  test "capability-derived Talisman of Hierarchy colored mana deals controller damage" do
+    assert {:ok, game} =
+             Rules.new_game(
+               talisman_of_hierarchy_snapshot_bundle(),
+               :commander,
+               talisman_of_hierarchy_seats(),
+               "seed-talisman-colored"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 2})
+      |> refresh_state_hash()
+
+    cast_action = Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_action.id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert [%{card_id: "talisman-of-hierarchy", id: talisman_id, tapped?: false}] =
+             game.players["p1"].zones.battlefield
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:white, :black],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{talisman_id}:1")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "B"
+             })
+
+    assert game.mana_pools["p1"].black == 1
+    assert game.players["p1"].life == 39
+    assert [%{id: ^talisman_id, tapped?: true}] = game.players["p1"].zones.battlefield
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :mana_ability_effect_applied and &1.metadata.effect == :damage and
+                 &1.metadata.amount == 1 and &1.metadata.recipient == :controller)
+           )
+  end
+
   test "capability-derived Reliquary Tower enters with inert hand-size metadata and taps for mana" do
     assert {:ok, game} =
              Rules.new_game(
@@ -5853,6 +5972,39 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp talisman_of_hierarchy_snapshot_bundle do
+    talisman_of_hierarchy = %CatalogCardSnapshot{
+      oracle_card_id: "talisman-of-hierarchy",
+      name: "Talisman of Hierarchy",
+      layout: "normal",
+      type_line: "Artifact",
+      card_types: ["Artifact"],
+      mana_costs: ["{2}"],
+      oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.",
+      face_names: [],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Talisman of Hierarchy",
+          oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([talisman_of_hierarchy],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp reliquary_tower_snapshot_bundle do
     reliquary_tower = %CatalogCardSnapshot{
       oracle_card_id: "reliquary-tower",
@@ -6495,6 +6647,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["thought-vessel"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp talisman_of_hierarchy_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["talisman-of-hierarchy"] ++ List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},
