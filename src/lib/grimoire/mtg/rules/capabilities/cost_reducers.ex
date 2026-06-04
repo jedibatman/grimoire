@@ -11,6 +11,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CostReducers do
   alias Grimoire.Mtg.Rules.{CardCapability, CatalogCardSnapshot}
 
   @etherium_sculptor_text "Artifact spells you cast cost {1} less to cast."
+  @enthusiastic_mechanaut_text "Flying\nArtifact spells you cast cost {1} less to cast."
 
   @doc """
   Returns a supported capability for exact cost-reducer snapshots.
@@ -32,11 +33,36 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CostReducers do
             power: "1",
             toughness: "2"
           },
+          cost_reduction_effect()
+        ]
+      }
+    end
+  end
+
+  def for_snapshot(%CatalogCardSnapshot{name: "Enthusiastic Mechanaut"} = snapshot) do
+    if exact_enthusiastic_mechanaut?(snapshot) do
+      %CardCapability{
+        oracle_card_id: snapshot.oracle_card_id,
+        name: snapshot.name,
+        support_status: :supported,
+        type_line: snapshot.type_line,
+        supertypes: snapshot.supertypes,
+        card_types: snapshot.card_types,
+        mana_costs: snapshot.mana_costs,
+        color_identity: snapshot.color_identity,
+        abilities: [
           %{
-            type: :cost_reduction,
-            scope: :controller_artifact_spells,
-            amount: %{generic: 1}
+            type: :keyword_ability,
+            keyword: :flying
           }
+        ],
+        effects: [
+          %{
+            type: :creature_characteristics,
+            power: "2",
+            toughness: "2"
+          },
+          cost_reduction_effect()
         ]
       }
     end
@@ -44,10 +70,24 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CostReducers do
 
   def for_snapshot(%CatalogCardSnapshot{}), do: nil
 
+  defp cost_reduction_effect do
+    %{
+      type: :cost_reduction,
+      scope: :controller_artifact_spells,
+      amount: %{generic: 1}
+    }
+  end
+
   defp exact_etherium_sculptor?(%CatalogCardSnapshot{} = snapshot) do
     structurally_authored?(snapshot) and
       exact_etherium_sculptor_shape?(snapshot) and
       exact_etherium_sculptor_text?(snapshot)
+  end
+
+  defp exact_enthusiastic_mechanaut?(%CatalogCardSnapshot{} = snapshot) do
+    structurally_authored?(snapshot) and
+      exact_enthusiastic_mechanaut_shape?(snapshot) and
+      exact_enthusiastic_mechanaut_text?(snapshot)
   end
 
   defp exact_etherium_sculptor_shape?(%CatalogCardSnapshot{} = snapshot) do
@@ -62,9 +102,26 @@ defmodule Grimoire.Mtg.Rules.Capabilities.CostReducers do
       snapshot.toughness == "2"
   end
 
+  defp exact_enthusiastic_mechanaut_shape?(%CatalogCardSnapshot{} = snapshot) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == "Artifact Creature — Goblin Artificer" and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Artifact", "Creature"] and
+      snapshot.subtypes == ["Goblin", "Artificer"] and
+      snapshot.keywords == ["Flying"] and
+      snapshot.mana_costs == ["{U}{R}"] and
+      snapshot.power == "2" and
+      snapshot.toughness == "2"
+  end
+
   defp exact_etherium_sculptor_text?(%CatalogCardSnapshot{} = snapshot) do
     snapshot.oracle_text == @etherium_sculptor_text and
       single_face_text_covered?(snapshot, @etherium_sculptor_text)
+  end
+
+  defp exact_enthusiastic_mechanaut_text?(%CatalogCardSnapshot{} = snapshot) do
+    snapshot.oracle_text == @enthusiastic_mechanaut_text and
+      single_face_text_covered?(snapshot, @enthusiastic_mechanaut_text)
   end
 
   defp structurally_authored?(%CatalogCardSnapshot{

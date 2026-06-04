@@ -1821,6 +1821,101 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{source_object_id: "p1:hand:0"}] = game.stack
   end
 
+  test "capability-derived Enthusiastic Mechanaut flies and reduces artifact spells" do
+    assert {:ok, game} =
+             Rules.new_game(
+               enthusiastic_mechanaut_snapshot_bundle(),
+               :commander,
+               enthusiastic_mechanaut_seats(),
+               "seed-enthusiastic-mechanaut"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{blue: 1, red: 1})
+      |> refresh_state_hash()
+
+    assert %Action{id: cast_id} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :cast_spell))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert [
+             %{
+               card_id: "enthusiastic-mechanaut",
+               metadata: %{
+                 abilities: [%{type: :keyword_ability, keyword: :flying}],
+                 capability: %{name: "Enthusiastic Mechanaut"},
+                 creature?: true,
+                 effects: [
+                   %{type: :creature_characteristics, power: "2", toughness: "2"},
+                   %{
+                     type: :cost_reduction,
+                     scope: :controller_artifact_spells,
+                     amount: %{generic: 1}
+                   }
+                 ],
+                 keywords: [:flying],
+                 power: "2",
+                 toughness: "2"
+               }
+             }
+           ] = game.players["p1"].zones.battlefield
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    game =
+      game
+      |> put_test_hand("p1", [
+        %{
+          card_id: "test-artifact",
+          name: "Test Artifact",
+          metadata: %{castable?: true, mana_cost: "{2}", card_types: ["Artifact"]}
+        },
+        %{
+          card_id: "test-creature",
+          name: "Test Creature",
+          metadata: %{castable?: true, mana_cost: "{2}", card_types: ["Creature"]}
+        }
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 1})
+      |> refresh_state_hash()
+
+    legal_action_ids = Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id)
+    assert "cast:p1:hand:0" in legal_action_ids
+    refute "cast:p1:hand:1" in legal_action_ids
+
+    artifact = Enum.find(game.players["p1"].zones.hand, &(&1.id == "p1:hand:0"))
+    creature = Enum.find(game.players["p1"].zones.hand, &(&1.id == "p1:hand:1"))
+
+    assert {:ok,
+            %CostRequest{
+              reductions: [
+                %{
+                  type: :cost_reduction,
+                  scope: :controller_artifact_spells,
+                  source_object_id: "p1:library:0",
+                  source_card_id: "enthusiastic-mechanaut",
+                  generic: 1
+                }
+              ],
+              total: %Cost{generic: 1},
+              payable?: true
+            }} = Game.casting_cost_request(game, "p1", artifact, :hand)
+
+    assert {:ok,
+            %CostRequest{
+              reductions: [],
+              total: %Cost{generic: 2},
+              payable?: false
+            }} = Game.casting_cost_request(game, "p1", creature, :hand)
+  end
+
   test "mana pools clear on step advancement" do
     assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-pool-clear")
 
@@ -4325,6 +4420,43 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp enthusiastic_mechanaut_snapshot_bundle do
+    enthusiastic_mechanaut = %CatalogCardSnapshot{
+      oracle_card_id: "enthusiastic-mechanaut",
+      name: "Enthusiastic Mechanaut",
+      layout: "normal",
+      type_line: "Artifact Creature — Goblin Artificer",
+      card_types: ["Artifact", "Creature"],
+      subtypes: ["Goblin", "Artificer"],
+      keywords: ["Flying"],
+      mana_costs: ["{U}{R}"],
+      oracle_text: "Flying\nArtifact spells you cast cost {1} less to cast.",
+      face_names: ["Enthusiastic Mechanaut"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Enthusiastic Mechanaut",
+          oracle_text: "Flying\nArtifact spells you cast cost {1} less to cast."
+        }
+      ],
+      power: "2",
+      toughness: "2",
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([enthusiastic_mechanaut],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp unwinding_clock_snapshot_bundle do
     unwinding_clock = %CatalogCardSnapshot{
       oracle_card_id: "unwinding-clock",
@@ -4607,6 +4739,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["thought-vessel"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp enthusiastic_mechanaut_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["enthusiastic-mechanaut"] ++ List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

@@ -280,6 +280,95 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              :unsupported
   end
 
+  test "build/2 includes exact Enthusiastic Mechanaut cost-reducer capabilities" do
+    snapshots = [
+      snapshot("enthusiastic-mechanaut", "Enthusiastic Mechanaut",
+        layout: "normal",
+        type_line: "Artifact Creature — Goblin Artificer",
+        card_types: ["Artifact", "Creature"],
+        subtypes: ["Goblin", "Artificer"],
+        keywords: ["Flying"],
+        mana_costs: ["{U}{R}"],
+        oracle_text: "Flying\nArtifact spells you cast cost {1} less to cast.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Enthusiastic Mechanaut",
+            oracle_text: "Flying\nArtifact spells you cast cost {1} less to cast."
+          }
+        ],
+        power: "2",
+        toughness: "2"
+      ),
+      snapshot("enthusiastic-mechanaut-extra", "Enthusiastic Mechanaut",
+        layout: "normal",
+        type_line: "Artifact Creature — Goblin Artificer",
+        card_types: ["Artifact", "Creature"],
+        subtypes: ["Goblin", "Artificer"],
+        keywords: ["Flying"],
+        mana_costs: ["{U}{R}"],
+        oracle_text:
+          "Flying\nArtifact spells you cast cost {1} less to cast.\nWhenever you cast an artifact spell, draw a card.",
+        power: "2",
+        toughness: "2"
+      ),
+      snapshot("enthusiastic-mechanaut-wrong-keyword", "Enthusiastic Mechanaut",
+        layout: "normal",
+        type_line: "Artifact Creature — Goblin Artificer",
+        card_types: ["Artifact", "Creature"],
+        subtypes: ["Goblin", "Artificer"],
+        keywords: ["Flying", "Haste"],
+        mana_costs: ["{U}{R}"],
+        oracle_text: "Flying\nArtifact spells you cast cost {1} less to cast.",
+        power: "2",
+        toughness: "2"
+      ),
+      snapshot("enthusiastic-mechanaut-wrong-stats", "Enthusiastic Mechanaut",
+        layout: "normal",
+        type_line: "Artifact Creature — Goblin Artificer",
+        card_types: ["Artifact", "Creature"],
+        subtypes: ["Goblin", "Artificer"],
+        keywords: ["Flying"],
+        mana_costs: ["{U}{R}"],
+        oracle_text: "Flying\nArtifact spells you cast cost {1} less to cast.",
+        power: "1",
+        toughness: "2"
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "reducers-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "enthusiastic-mechanaut-extra",
+               "enthusiastic-mechanaut-wrong-keyword",
+               "enthusiastic-mechanaut-wrong-stats"
+             ])
+
+    assert [
+             %{type: :keyword_ability, keyword: :flying}
+           ] = bundle.cards_by_oracle_id["enthusiastic-mechanaut"].abilities
+
+    assert [
+             %{type: :creature_characteristics, power: "2", toughness: "2"},
+             %{
+               type: :cost_reduction,
+               scope: :controller_artifact_spells,
+               amount: %{generic: 1}
+             }
+           ] = bundle.cards_by_oracle_id["enthusiastic-mechanaut"].effects
+
+    assert bundle.cards_by_oracle_id["enthusiastic-mechanaut-extra"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["enthusiastic-mechanaut-wrong-keyword"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["enthusiastic-mechanaut-wrong-stats"].support_status ==
+             :unsupported
+  end
+
   test "build/2 includes exact Unwinding Clock static untap capabilities" do
     snapshots = [
       snapshot("unwinding-clock", "Unwinding Clock",

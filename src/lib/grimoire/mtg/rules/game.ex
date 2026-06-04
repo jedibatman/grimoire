@@ -53,6 +53,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   @draw_cards_effect_keys [:amount, :recipient, :type]
   @triggered_ability_keys [:effect, :event, :source, :type]
   @continuous_keyword_modifier_keys [:add_keywords, :applies_to, :duration, :layer, :type]
+  @creature_characteristics_keys [:power, :toughness, :type]
   @continuous_pt_modifier_keys [
     :applies_to,
     :duration,
@@ -1541,10 +1542,34 @@ defmodule Grimoire.Mtg.Rules.Game do
     game
   end
 
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %{type: :creature_characteristics} = effect
+       ) do
+    if creature_characteristics_effect?(effect) do
+      game
+    else
+      apply_unmodeled_stack_effect(game, stack_item, effect)
+    end
+  end
+
   defp apply_stack_effect(%__MODULE__{} = game, %StackItem{}, %{
          type: :no_maximum_hand_size
        }) do
     game
+  end
+
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %{type: :cost_reduction} = effect
+       ) do
+    if cost_reduction_effect?(effect) do
+      game
+    else
+      apply_unmodeled_stack_effect(game, stack_item, effect)
+    end
   end
 
   defp apply_stack_effect(%__MODULE__{} = game, %StackItem{}, %{type: :static_untap}) do
@@ -1560,6 +1585,10 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp apply_stack_effect(%__MODULE__{} = game, %StackItem{} = stack_item, effect) do
+    apply_unmodeled_stack_effect(game, stack_item, effect)
+  end
+
+  defp apply_unmodeled_stack_effect(%__MODULE__{} = game, %StackItem{} = stack_item, effect) do
     emit(
       game,
       :capability_effect_deferred,
@@ -3100,6 +3129,17 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp continuous_modifier?(_effect), do: false
+
+  defp creature_characteristics_effect?(
+         %{type: :creature_characteristics, power: power, toughness: toughness} = effect
+       )
+       when is_binary(power) and is_binary(toughness) do
+    exact_keys?(effect, @creature_characteristics_keys) and
+      match?({_power, ""}, Integer.parse(power)) and
+      match?({_toughness, ""}, Integer.parse(toughness))
+  end
+
+  defp creature_characteristics_effect?(_effect), do: false
 
   defp cost_reduction_effect?(
          %{

@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S1.T3; pending for future tasks | Subagents | none for completed wave | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S1.T5; pending for future tasks | Subagents | none for completed wave | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -1879,6 +1879,49 @@ Review notes:
   cast/resolve regression; targeted rereview returned no remaining material
   findings.
 
+##### Task M4.S1.T5: Exact Enthusiastic Mechanaut Flying Cost Reducer
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/cost_reducers.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M3.S2.T2 combat keyword behavior, M4.S1.T3 artifact-spell
+cost-reduction support, and M4.S1.T4 selected coverage baseline.
+Steps:
+- Extend the exact cost-reducer provider to support only whole-card
+  `Enthusiastic Mechanaut` with normal single-face artifact creature shape,
+  mana cost `{U}{R}`, Goblin Artificer subtypes, `Flying`, 2/2 stats, and exact
+  Oracle text.
+- Emit an explicit flying keyword ability plus the existing closed
+  artifact-spell generic cost-reduction effect.
+- Keep same-name extra-text, wrong-keyword, wrong-stats, or mismatched-shape
+  snapshots unsupported; do not generalize to other flying reducers, affinity,
+  improvise, alternate costs, or non-artifact cost reduction in this task.
+Validation required:
+- focused schema/provider/rules tests;
+- selected-table coverage command showing Counter Intelligence 81 to 80 and
+  total unsupported 323 to 322, with the other selected deck counts unchanged
+  unless the same exact card appears in another selected deck;
+- implementation peer review and rereview if material findings appear.
+Implementation review gate: task-level.
+Validation evidence so far:
+- `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`
+  passed: 120 tests, 0 failures.
+- `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`
+  passed: 33 tests, 0 failures.
+- Selected-table coverage command exited 0 and moved from 323 to 322
+  unsupported cards; Counter Intelligence moved from 81 to 80 unsupported
+  cards, and the other selected deck counts were unchanged.
+- `Enthusiastic Mechanaut` dropped out of Counter Intelligence unsupported
+  cards. `Phyrexian Metamorph` remains blocked for the larger copy/replacement
+  and Phyrexian-mana slice.
+Review status:
+- Implementation review returned no material code findings. Two plan-ledger
+  findings were fixed, and targeted rereview returned no material findings.
+
 #### Slice M4.S2: Silverquill Influence Wave
 
 Goal: Make Silverquill Influence playtester-ready.
@@ -2010,13 +2053,14 @@ Status: pending.
 | Exact Chain Reaction support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Chain Reaction`, extra-text and wrong-cost negative fixtures, capability-built runtime fixture with resolution-time creature count | selected-table coverage command | Actual: focused schema/provider/rules validation passed 110 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 326 to 325, Counter Intelligence moved 84 to 83, other deck counts unchanged | Codex | complete | M4.S1.T2; implementation review complete |
 | Exact Etherium Sculptor support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Etherium Sculptor`, extra-text and wrong-stats negative fixtures, reduced artifact casting fixtures, opponent/non-artifact exclusions, artifact commander tax fixture | selected-table coverage command | Actual: focused schema/provider/rules validation passed 114 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 325 to 324, Counter Intelligence moved 83 to 82, other deck counts unchanged | Codex | complete | M4.S1.T3; implementation review complete |
 | Exact Unwinding Clock support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Unwinding Clock`, extra-text, wrong-cost, wrong-layout, and wrong-type negatives, other-player artifact untap fixture, provider-built cast/resolve fixture, non-artifact exclusion, artifact-creature summoning-sickness preservation | selected-table coverage command | Actual: focused schema/provider/rules validation passed 118 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 324 to 323, Counter Intelligence moved 82 to 81, other deck counts unchanged | Codex | complete | M4.S1.T4; implementation review and targeted rereview complete |
+| Exact Enthusiastic Mechanaut support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Enthusiastic Mechanaut`, extra-text, wrong-keyword, wrong-stats negatives, flying keyword metadata, artifact/non-artifact cost-reduction fixture | selected-table coverage command | Actual: focused schema/provider/rules validation passed 120 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 323 to 322, Counter Intelligence moved 81 to 80, other deck counts unchanged | Codex | complete | M4.S1.T5; implementation review and targeted rereview complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S1.T4 gate: Credo clean, 647 tests, 0 failures | Codex | complete | Current M4.S1.T4 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for latest M4.S1.T5 gate: Credo clean, 649 tests, 0 failures | Codex | complete | Current M4.S1.T5 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -2065,6 +2109,8 @@ Status: pending.
 | 2026-06-04 | M4.S1.T3 | Copernicus implementation review | exact provider boundary, cost-reducer schema/runtime, legal-action/payment parity, reducer scope, validation evidence | No material findings. Residual: add explicit artifact-commander cost-reducer coverage with commander tax. | Added command-zone artifact commander tax regression proving base plus tax minus reducer parity, then reran focused validation. | Residual addressed; no further material findings. |
 | 2026-06-04 | M4.S1.T4 | Hilbert discovery review | next one-blocker candidate, required semantics, validation surface | No material blocker to exact `Unwinding Clock`; `Phyrexian Metamorph` is larger because it requires Phyrexian mana, as-enters copy replacement choices, copy-layer semantics, and copied behavior. | Implemented exact `Unwinding Clock` static artifact untap support with provider exactness negatives, schema validation, and runtime untap tests. | Covered by implementation review and targeted rereview. |
 | 2026-06-04 | M4.S1.T4 | Hilbert implementation review | exact provider boundary, static untap schema/runtime, cast-resolution behavior, validation evidence | Material: provider-built `Unwinding Clock` initially emitted `:capability_effect_deferred` during cast resolution because `:static_untap` had no stack-resolution no-op. | Added the no-op stack-resolution clause and a provider-built cast/resolve regression that refutes deferred effects before proving other-player artifact untap behavior. | Targeted rereview returned no remaining material findings and independently reran focused validation: 118 tests, 0 failures. |
+| 2026-06-04 | M4.S1.T5 | Socrates discovery review | next one-blocker candidate, safe exact-card alternative, `Phyrexian Metamorph` risk | `Phyrexian Metamorph` remains a one-blocker but is unsafe as a provider-only patch because it needs Phyrexian mana, as-enters copy choices, copy-layer semantics, and copied behavior. | Selected exact `Enthusiastic Mechanaut` locally because it composes already-modeled flying and artifact-spell cost reduction. | Covered by implementation review. |
+| 2026-06-04 | M4.S1.T5 | Franklin implementation review | exact provider boundary, inert stack-resolution no-ops, validation evidence, plan accuracy | Material to plan only: accidental M0.S1 status reopening and missing `game.ex` write-scope entry. Residual: broad stack-resolution no-ops for malformed raw runtime metadata. | Restored M0.S1 to complete, added `game.ex` to M4.S1.T5 write scope, and narrowed `:creature_characteristics`/`:cost_reduction` no-ops to exact modeled shapes with malformed shapes deferred. | Targeted rereview returned no material findings and independently reran focused validation: 120 tests, 0 failures; `git diff --check` clean. |
 
 ## Work Ledger
 
@@ -2135,11 +2181,14 @@ Status: pending.
 | 2026-06-04 | M4.S1.T3 handoff validation | Ran required precommit after exact `Etherium Sculptor` support. Initial precommit exposed existing warnings-as-errors in several modules and a Credo parser crash on current Elixir token metadata; warnings were cleaned up and Credo was patch-updated. | Focused validation after the reviewer residual passed 114 tests, 0 failures. `rtk mix precommit` passed: Credo clean, 643 tests, 0 failures. | Commit M4.S1.T3 checkpoint, then continue selecting the next Counter Intelligence capability wave. |
 | 2026-06-04 | M4.S1.T4 discovery, validation, and review | Selected and implemented exact `Unwinding Clock` support as the next Counter Intelligence wave. | Hilbert discovery review approved `Unwinding Clock` over `Phyrexian Metamorph`; focused validation passed 118 tests after the review fix, readiness/classifier validation passed 33 tests, selected coverage moved total unsupported 324 to 323 / Counter Intelligence 82 to 81 with other selected deck counts unchanged, and targeted rereview returned no remaining material findings. | Run `mix precommit`, commit M4.S1.T4 checkpoint, then continue selecting the next Counter Intelligence wave. |
 | 2026-06-04 | M4.S1.T4 handoff validation | Ran required precommit after exact `Unwinding Clock` static artifact untap support and the provider-built cast-resolution regression. | `rtk mix precommit` passed: Credo clean, 647 tests, 0 failures. | Commit M4.S1.T4 checkpoint, then continue selecting the next Counter Intelligence capability wave. |
+| 2026-06-04 | M4.S1.T5 start | Selected exact `Enthusiastic Mechanaut` as the next Counter Intelligence wave after live selected-table coverage remained at 323 unsupported cards / Counter Intelligence 81. | Local coverage JSON showed `Enthusiastic Mechanaut` as a small blocker now covered by existing flying keyword and artifact-spell cost-reduction primitives; `Phyrexian Metamorph` remains a larger copy/replacement/Phyrexian-mana slice. | Implement exact provider support, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-04 | M4.S1.T5 validation and review closeout | Added exact `Enthusiastic Mechanaut` support, provider-built runtime coverage, and exact-shape inert stack-resolution no-ops for modeled permanent metadata. | Focused validation passed 120 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 323 to 322 / Counter Intelligence 81 to 80 with other selected deck counts unchanged; targeted rereview returned no material findings. | Run `mix precommit`, commit M4.S1.T5 checkpoint, then continue selecting the next Counter Intelligence capability wave. |
+| 2026-06-04 | M4.S1.T5 handoff validation | Ran required precommit after exact `Enthusiastic Mechanaut` flying artifact-spell cost-reducer support and the provider-built runtime regression. | `rtk mix precommit` passed: Credo clean, 649 tests, 0 failures. | Commit M4.S1.T5 checkpoint, then select the next Counter Intelligence capability wave. |
 
 ## Execution Handoff
 
-- Current executable task: commit M4.S1.T4 exact `Unwinding Clock` support,
-  then select the next coverage-driven Counter Intelligence capability wave.
+- Current executable task: commit M4.S1.T5 exact `Enthusiastic Mechanaut`
+  support, then select the next Counter Intelligence capability wave.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -2178,10 +2227,13 @@ Status: pending.
     cast-resolution behavior, and artifact-creature summoning-sickness
     preservation.
 - Confidence and blockers:
-  - M4.S1.T4 validation, targeted rereview, and precommit are green;
-  - after M4.S1.T4, `Phyrexian Metamorph` remains the cheapest known one-blocker
-    candidate, but selected coverage should be rerun before implementation
-    because the local catalog/deck state can change;
+  - M4.S1.T4 validation, targeted rereview, precommit, and commit are green;
+  - `Enthusiastic Mechanaut` is the current small exact candidate because its
+    behavior composes existing flying and artifact-spell cost-reduction
+    primitives;
+  - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
+    copy replacement, copy-layer object semantics, copied behavior, and
+    Phyrexian mana payment;
   - lethal damage to commanders remains blocked by the existing commander
     replacement limitation until replacement/prevention choices are modeled;
   - Equipment remains blocked until equip timing, non-mana activated ability
