@@ -241,6 +241,38 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         ]
       end)
 
+    opponent_land_choice_source_cases = [
+      {"exotic-orchard", "Exotic Orchard", "Land", ["Land"], [],
+       "{T}: Add one mana of any color that a land an opponent controls could produce."},
+      {"fellwar-stone", "Fellwar Stone", "Artifact", ["Artifact"], ["{2}"],
+       "{T}: Add one mana of any color that a land an opponent controls could produce."}
+    ]
+
+    opponent_land_choice_source_snapshots =
+      Enum.flat_map(
+        opponent_land_choice_source_cases,
+        fn {id, name, type_line, card_types, mana_costs, oracle_text} ->
+          [
+            snapshot(id, name,
+              layout: "normal",
+              type_line: type_line,
+              card_types: card_types,
+              mana_costs: mana_costs,
+              oracle_text: oracle_text,
+              face_names: [name],
+              face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+            ),
+            snapshot("#{id}-extra", name,
+              layout: "normal",
+              type_line: type_line,
+              card_types: card_types,
+              mana_costs: mana_costs,
+              oracle_text: oracle_text <> "\n{1}: Untap this permanent."
+            )
+          ]
+        end
+      )
+
     snapshots =
       [
         snapshot("ancient-den", "Ancient Den"),
@@ -553,7 +585,9 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         tapped_choice_land_snapshots ++
         check_land_snapshots ++
         basic_count_dual_land_snapshots ++
-        slow_land_snapshots ++ turbulent_land_snapshots ++ artifact_bridge_land_snapshots
+        slow_land_snapshots ++
+        turbulent_land_snapshots ++
+        artifact_bridge_land_snapshots ++ opponent_land_choice_source_snapshots
 
     bundle = CapabilityBundle.build(snapshots, version: "mana-v1", initial_capabilities?: true)
 
@@ -564,6 +598,8 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "clifftop-retreat-extra",
                "eclipsed-steppe-extra",
                "elvish-mystic-extra",
+               "exotic-orchard-extra",
+               "fellwar-stone-extra",
                "fetid-heath-extra",
                "flooded-grove-extra",
                "fyndhorn-elves",
@@ -606,6 +642,19 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                produces: [%{color: :commander_identity_choice, amount: 1}]
              }
            ] = bundle.cards_by_oracle_id["command-tower"].abilities
+
+    for {oracle_card_id, _name, _type_line, _card_types, _mana_costs, _oracle_text} <-
+          opponent_land_choice_source_cases do
+      assert [
+               %{
+                 type: :mana_ability,
+                 cost: %{tap: true},
+                 produces: [%{color: :opponent_land_choice, amount: 1}]
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
+
+      assert bundle.cards_by_oracle_id[oracle_card_id].effects == []
+    end
 
     assert [
              %{
@@ -2383,6 +2432,14 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{
           type: :mana_ability,
           timing: :mana,
+          cost: %{tap: true},
+          produces: [
+            %{color: :opponent_land_choice, amount: 1}
+          ]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
           cost: %{tap: true, mana: %{generic: 1}, life: 1},
           produces: [
             %{
@@ -2896,6 +2953,27 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           cost: %{tap: true},
           produces: [%{color: "C", amount: 2}],
           condition: %{type: :controller_controls_lands, min_lands: 0}
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: :opponent_land_choice, choices: ["W"], amount: 1}]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [%{color: :unknown_dynamic_choice, amount: 1}]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true},
+          produces: [
+            %{color: :opponent_land_choice, amount: 1},
+            %{color: :choice, choices: ["W", "U"], amount: 1}
+          ]
         }
       ],
       effects: []
@@ -2914,6 +2992,9 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :abilities, index: 9, reason: :invalid_mana_ability_effect} in errors
     assert %{field: :abilities, index: 10, reason: :invalid_mana_ability_effect} in errors
     assert %{field: :abilities, index: 11, reason: :invalid_mana_ability_condition} in errors
+    assert %{field: :abilities, index: 12, reason: :invalid_mana_production} in errors
+    assert %{field: :abilities, index: 13, reason: :invalid_mana_production} in errors
+    assert %{field: :abilities, index: 14, reason: :unsupported_mana_choice_shape} in errors
   end
 
   test "validates supported activated abilities as closed executable shapes" do

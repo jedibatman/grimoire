@@ -4542,7 +4542,13 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp mana_ability(_object, _ability_index), do: {:error, :unknown_mana_ability}
 
   defp mana_ability_activatable?(%__MODULE__{} = game, player_id, %Object{} = object, ability) do
-    match?({:ok, _game}, pay_mana_ability_cost(game, player_id, object, ability))
+    match?({:ok, _game}, pay_mana_ability_cost(game, player_id, object, ability)) and
+      mana_ability_inputs_available?(game, player_id, ability)
+  end
+
+  defp mana_ability_inputs_available?(%__MODULE__{} = game, player_id, ability) do
+    not mana_color_choice_required?(ability) or
+      not Enum.empty?(mana_color_choice_options(game, player_id, ability))
   end
 
   defp pay_mana_ability_cost(%__MODULE__{} = game, player_id, %Object{} = object, ability) do
@@ -4742,7 +4748,11 @@ defmodule Grimoire.Mtg.Rules.Game do
     ability
     |> produced_mana_entries()
     |> Enum.any?(fn entry ->
-      Map.get(entry, :color) in [:commander_identity_choice, :choice]
+      Map.get(entry, :color) in [
+        :commander_identity_choice,
+        :choice,
+        :opponent_land_choice
+      ]
     end)
   end
 
@@ -4757,6 +4767,12 @@ defmodule Grimoire.Mtg.Rules.Game do
          color: :commander_identity_choice
        }) do
     commander_color_options(game, player_id)
+  end
+
+  defp mana_entry_color_choice_options(%__MODULE__{} = game, player_id, %{
+         color: :opponent_land_choice
+       }) do
+    opponent_land_mana_color_options(game, player_id)
   end
 
   defp mana_entry_color_choice_options(_game, _player_id, %{color: :choice} = entry) do
@@ -4775,13 +4791,89 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Enum.filter(&MapSet.member?(commander_colors, &1))
   end
 
+  defp opponent_land_mana_color_options(%__MODULE__{} = game, player_id) do
+    opponent_land_mana_color_options(game, player_id, MapSet.new())
+  end
+
+  defp opponent_land_mana_color_options(%__MODULE__{} = game, player_id, visited_player_ids) do
+    if MapSet.member?(visited_player_ids, player_id) do
+      []
+    else
+      opponent_land_mana_color_options_unvisited(
+        game,
+        player_id,
+        MapSet.put(visited_player_ids, player_id)
+      )
+    end
+  end
+
+  defp opponent_land_mana_color_options_unvisited(
+         %__MODULE__{} = game,
+         player_id,
+         visited_player_ids
+       ) do
+    color_set =
+      game
+      |> opponent_battlefield_objects(player_id)
+      |> Enum.filter(&land_object?/1)
+      |> Enum.flat_map(&land_mana_colors(game, &1, visited_player_ids))
+      |> Enum.reject(&(&1 in [nil, :colorless]))
+      |> MapSet.new()
+
+    [:white, :blue, :black, :red, :green]
+    |> Enum.filter(&MapSet.member?(color_set, &1))
+  end
+
+  defp land_mana_colors(%__MODULE__{} = game, %Object{} = land, visited_player_ids) do
+    land
+    |> mana_abilities()
+    |> Enum.flat_map(
+      &mana_ability_producible_colors(game, land.controller_id, &1, visited_player_ids)
+    )
+  end
+
+  defp mana_ability_producible_colors(
+         %__MODULE__{} = game,
+         controller_id,
+         ability,
+         visited_player_ids
+       ) do
+    ability
+    |> produced_mana_entries()
+    |> Enum.flat_map(&mana_entry_producible_colors(game, controller_id, &1, visited_player_ids))
+  end
+
+  defp mana_entry_producible_colors(
+         %__MODULE__{} = game,
+         controller_id,
+         entry,
+         visited_player_ids
+       ) do
+    case Map.get(entry, :color) || Map.get(entry, "color") do
+      :choice ->
+        entry
+        |> Map.get(:choices, [])
+        |> Enum.map(&normalize_mana_color/1)
+
+      :commander_identity_choice ->
+        commander_color_options(game, controller_id)
+
+      :opponent_land_choice ->
+        opponent_land_mana_color_options(game, controller_id, visited_player_ids)
+
+      color ->
+        [normalize_mana_color(color)]
+    end
+  end
+
   defp produced_mana_for_ability(%__MODULE__{} = game, player_id, ability, args) do
     commander_colors = commander_color_identity(game, player_id)
+    opponent_land_colors = opponent_land_mana_color_options(game, player_id) |> MapSet.new()
 
     ability
     |> produced_mana_entries()
     |> Enum.reduce_while({:ok, %{}}, fn entry, {:ok, mana} ->
-      case produced_mana_entry(entry, args, commander_colors) do
+      case produced_mana_entry(entry, args, commander_colors, opponent_land_colors) do
         {:ok, color, amount, restriction} ->
           {:cont, {:ok, add_produced_mana(mana, color, amount, restriction)}}
 
@@ -4794,7 +4886,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp produced_mana_entries(ability),
     do: Map.get(ability, :produces) || Map.get(ability, "produces") || []
 
-  defp produced_mana_entry(entry, args, commander_colors) do
+  defp produced_mana_entry(entry, args, commander_colors, opponent_land_colors) do
     amount = Map.get(entry, :amount) || Map.get(entry, "amount") || 0
     color = Map.get(entry, :color) || Map.get(entry, "color")
 
@@ -4812,6 +4904,15 @@ defmodule Grimoire.Mtg.Rules.Game do
           amount,
           choices,
           :mana_color_not_in_choices,
+          mana_entry_restriction(entry)
+        )
+
+      :opponent_land_choice ->
+        validate_mana_choice(
+          args,
+          amount,
+          opponent_land_colors,
+          :mana_color_not_in_opponent_land_choices,
           mana_entry_restriction(entry)
         )
 

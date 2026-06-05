@@ -551,6 +551,11 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
       valid_mana_restriction?(Map.get(entry, :restriction))
   end
 
+  defp valid_mana_entry?(%{color: :opponent_land_choice, amount: amount} = entry) do
+    valid_mana_entry_keys?(entry) and positive_integer?(amount) and
+      valid_mana_restriction?(Map.get(entry, :restriction))
+  end
+
   defp valid_mana_entry?(%{color: :choice, amount: amount, choices: choices} = entry) do
     valid_mana_choice_entry_keys?(entry) and positive_integer?(amount) and
       valid_mana_choices?(choices) and valid_mana_restriction?(Map.get(entry, :restriction))
@@ -693,7 +698,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp single_selectable_mana_entry?(produces) when is_list(produces) do
     selectable_count =
       Enum.count(produces, fn entry ->
-        Map.get(entry, :color) in [:choice, :commander_identity_choice]
+        Map.get(entry, :color) in [:choice, :commander_identity_choice, :opponent_land_choice]
       end)
 
     selectable_count <= 1

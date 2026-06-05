@@ -25,6 +25,25 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     "Command Tower" => [%{color: :commander_identity_choice, amount: 1}]
   }
 
+  @opponent_land_choice_sources %{
+    "Exotic Orchard" => %{
+      card_types: ["Land"],
+      mana_costs: [],
+      oracle_text:
+        "{T}: Add one mana of any color that a land an opponent controls could produce.",
+      produces: [%{color: :opponent_land_choice, amount: 1}],
+      type_line: "Land"
+    },
+    "Fellwar Stone" => %{
+      card_types: ["Artifact"],
+      mana_costs: ["{2}"],
+      oracle_text:
+        "{T}: Add one mana of any color that a land an opponent controls could produce.",
+      produces: [%{color: :opponent_land_choice, amount: 1}],
+      type_line: "Artifact"
+    }
+  }
+
   @generic_cost_tap_sources %{
     "Azorius Signet" => [%{color: "W", amount: 1}, %{color: "U", amount: 1}],
     "Boros Signet" => [%{color: "R", amount: 1}, %{color: "W", amount: 1}],
@@ -324,6 +343,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     [
       &fixed_tap_source/1,
       &commander_identity_source/1,
+      &opponent_land_choice_source/1,
       &generic_cost_tap_source/1,
       &creature_tap_source/1,
       &static_mana_source/1,
@@ -351,6 +371,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp commander_identity_source(%CatalogCardSnapshot{} = snapshot) do
     with produces when not is_nil(produces) <- Map.get(@commander_identity_sources, snapshot.name) do
       supported_mana_source(snapshot, produces)
+    end
+  end
+
+  defp opponent_land_choice_source(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@opponent_land_choice_sources, snapshot.name) do
+      supported_opponent_land_choice_source(snapshot, source)
     end
   end
 
@@ -473,6 +499,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp supported_damage_choice_artifact(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_damage_choice_artifact?(snapshot, source) do
       supported_custom_mana_source(snapshot, damage_choice_abilities(source.choices), [])
+    end
+  end
+
+  defp supported_opponent_land_choice_source(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_opponent_land_choice_source?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces)
     end
   end
 
@@ -663,6 +695,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       snapshot.type_line == source.type_line and
       snapshot.supertypes == [] and
       snapshot.card_types == ["Artifact"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == source.mana_costs and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_opponent_land_choice_source?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == source.card_types and
       snapshot.subtypes == [] and
       snapshot.keywords == [] and
       snapshot.mana_costs == source.mana_costs and

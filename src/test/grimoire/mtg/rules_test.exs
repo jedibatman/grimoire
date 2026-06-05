@@ -3118,6 +3118,299 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{id: "p1:battlefield:0", tapped?: true}] = game.players["p1"].zones.battlefield
   end
 
+  test "opponent-land mana choices derive colors from supported opponent lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               opponent_land_mana_source_snapshot_bundle(),
+               :commander,
+               opponent_land_mana_source_seats(),
+               "seed-opponent-land-choice"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "controller-forest",
+          name: "Controller Forest",
+          metadata: %{
+            card_types: ["Land"],
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "G", amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "opponent-island",
+          name: "Opponent Island",
+          metadata: %{
+            card_types: ["Land"],
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "U", amount: 1}]
+              }
+            ]
+          }
+        },
+        %{
+          card_id: "opponent-dual",
+          name: "Opponent Dual",
+          metadata: %{
+            card_types: ["Land"],
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: :choice, choices: ["W", "B"], amount: 1}]
+              }
+            ]
+          }
+        },
+        %{
+          card_id: "opponent-orchard",
+          name: "Opponent Exotic Orchard",
+          metadata: %{
+            card_types: ["Land"],
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: :opponent_land_choice, amount: 1}]
+              }
+            ]
+          }
+        },
+        %{
+          card_id: "opponent-colorless",
+          name: "Opponent Colorless Land",
+          metadata: %{
+            card_types: ["Land"],
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "C", amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+      |> put_test_battlefield("p3", [
+        %{
+          card_id: "opponent-artifact",
+          name: "Opponent Artifact",
+          metadata: %{
+            card_types: ["Artifact"],
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "G", amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+
+    orchard_hand_id = hand_object_id(game, "p1", "exotic-orchard")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{orchard_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{
+             id: orchard_id,
+             metadata: %{abilities: [%{produces: [%{color: :opponent_land_choice}]}]}
+           } =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "exotic-orchard"))
+
+    assert %Action{
+             id: activate_orchard_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:white, :blue, :black, :green],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{orchard_id}:0")
+             )
+
+    assert {:error, :mana_color_choice_required} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_orchard_id, game.state_hash)
+
+    assert {:error, :mana_color_not_in_opponent_land_choices} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               activate_orchard_id,
+               game.state_hash,
+               %{color: "R"}
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               activate_orchard_id,
+               game.state_hash,
+               %{color: "B"}
+             )
+
+    assert game.mana_pools["p1"].black == 1
+
+    assert %{tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.id == orchard_id))
+
+    game =
+      game
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 2})
+      |> refresh_state_hash()
+
+    assert %Action{id: cast_stone_id, type: :cast_spell} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), fn
+               %Action{type: :cast_spell, args: %{object_id: object_id}} ->
+                 object_id == hand_object_id(game, "p1", "fellwar-stone")
+
+               _action ->
+                 false
+             end)
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_stone_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert %{id: stone_id, card_id: "fellwar-stone", tapped?: false} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "fellwar-stone"))
+
+    assert %Action{
+             id: activate_stone_id,
+             inputs: [%ActionInput{options: [:white, :blue, :black, :green]}]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{stone_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_stone_id, game.state_hash, %{
+               color: "W"
+             })
+
+    assert game.mana_pools["p1"].white == 1
+
+    assert %{tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.id == stone_id))
+  end
+
+  test "opponent-land mana choices are unavailable without colored opponent land production" do
+    assert {:ok, game} =
+             Rules.new_game(
+               snapshot_bundle(),
+               :commander,
+               seats(),
+               "seed-no-opponent-land-colors"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        %{
+          card_id: "test-orchard",
+          name: "Test Orchard",
+          metadata: %{
+            card_types: ["Land"],
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: :opponent_land_choice, amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "opponent-colorless",
+          name: "Opponent Colorless Land",
+          metadata: %{
+            card_types: ["Land"],
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "C", amount: 1}]
+              }
+            ]
+          }
+        },
+        %{
+          card_id: "opponent-artifact",
+          name: "Opponent Artifact",
+          metadata: %{
+            card_types: ["Artifact"],
+            abilities: [
+              %{
+                type: :mana_ability,
+                timing: :mana,
+                cost: %{tap: true},
+                produces: [%{color: "G", amount: 1}]
+              }
+            ]
+          }
+        }
+      ])
+
+    refute Enum.any?(
+             Rules.legal_actions(game, "p1", "p1"),
+             &(&1.id == "activate_mana:p1:battlefield:0:0")
+           )
+
+    assert {:error, :mana_color_not_in_opponent_land_choices} =
+             Game.activate_mana_ability(
+               game,
+               "p1",
+               "p1:battlefield:0",
+               0,
+               %{color: "U"}
+             )
+  end
+
   test "creature tap mana abilities respect summoning sickness" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-creature-mana-sick")
@@ -7969,6 +8262,61 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp opponent_land_mana_source_snapshot_bundle do
+    oracle_text =
+      "{T}: Add one mana of any color that a land an opponent controls could produce."
+
+    exotic_orchard = %CatalogCardSnapshot{
+      oracle_card_id: "exotic-orchard",
+      name: "Exotic Orchard",
+      layout: "normal",
+      type_line: "Land",
+      card_types: ["Land"],
+      oracle_text: oracle_text,
+      face_names: ["Exotic Orchard"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Exotic Orchard",
+          oracle_text: oracle_text
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    fellwar_stone = %CatalogCardSnapshot{
+      oracle_card_id: "fellwar-stone",
+      name: "Fellwar Stone",
+      layout: "normal",
+      type_line: "Artifact",
+      card_types: ["Artifact"],
+      mana_costs: ["{2}"],
+      oracle_text: oracle_text,
+      face_names: ["Fellwar Stone"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Fellwar Stone",
+          oracle_text: oracle_text
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([exotic_orchard, fellwar_stone],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp reliquary_tower_snapshot_bundle do
     reliquary_tower = %CatalogCardSnapshot{
       oracle_card_id: "reliquary-tower",
@@ -8740,6 +9088,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["talisman-of-hierarchy"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp opponent_land_mana_source_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["exotic-orchard", "fellwar-stone"] ++ List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},
