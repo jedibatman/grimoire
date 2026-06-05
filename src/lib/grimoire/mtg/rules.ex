@@ -98,7 +98,9 @@ defmodule Grimoire.Mtg.Rules do
         id: "play_land:#{object.id}",
         player_id: player_id,
         type: :play_land,
-        args: %{object_id: object.id}
+        args: %{object_id: object.id},
+        input_keys: Game.land_play_input_keys(object),
+        inputs: Game.land_play_inputs(game, player_id, object)
       }
     end)
   end
@@ -137,7 +139,7 @@ defmodule Grimoire.Mtg.Rules do
   end
 
   defp apply_action_by_type(:play_land, game, action),
-    do: Game.play_land(game, action.player_id, Map.get(action.args, :object_id))
+    do: Game.play_land(game, action.player_id, Map.get(action.args, :object_id), action.args)
 
   defp apply_action_by_type(:activate_mana_ability, game, action) do
     Game.activate_mana_ability(

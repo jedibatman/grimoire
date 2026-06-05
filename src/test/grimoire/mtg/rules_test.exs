@@ -3997,6 +3997,187 @@ defmodule Grimoire.Mtg.RulesTest do
              Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "glacial-fortress"))
   end
 
+  test "capability-derived reveal land exposes reveal input and enters untapped when revealed" do
+    assert {:ok, game} =
+             Rules.new_game(
+               reveal_land_snapshot_bundle(),
+               :commander,
+               reveal_land_seats(),
+               "seed-reveal-land-untapped"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "basic-island")
+      |> put_player_card_in_hand("p1", "basic-plains")
+      |> put_player_card_in_hand("p1", "vineglimmer-snarl")
+
+    snarl_hand_id = hand_object_id(game, "p1", "vineglimmer-snarl")
+    island_hand_id = hand_object_id(game, "p1", "basic-island")
+    plains_hand_id = hand_object_id(game, "p1", "basic-plains")
+
+    assert %Action{
+             id: play_land_id,
+             type: :play_land,
+             input_keys: [:reveal_card_id],
+             inputs: [
+               %ActionInput{
+                 key: :reveal_card_id,
+                 kind: :object_id,
+                 required?: false,
+                 visibility: :controller,
+                 options: reveal_options
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{snarl_hand_id}")
+             )
+
+    assert Enum.any?(
+             reveal_options,
+             &(&1.id == island_hand_id and &1.card_id == "basic-island" and
+                 &1.subtypes == ["Island"])
+           )
+
+    assert Enum.any?(
+             reveal_options,
+             &(&1.card_id == "basic-forest" and &1.subtypes == ["Forest"])
+           )
+
+    refute Enum.any?(reveal_options, &(&1.id == plains_hand_id))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash, %{
+               reveal_card_id: island_hand_id
+             })
+
+    assert %{
+             id: snarl_id,
+             tapped?: false,
+             metadata: %{
+               effects: [
+                 %{
+                   type: :enters_tapped_unless_reveals_land_subtype,
+                   land_subtypes: ["Forest", "Island"]
+                 }
+               ],
+               land?: true
+             }
+           } =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "vineglimmer-snarl"))
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :card_revealed and &1.object_id == island_hand_id and
+                 &1.zone == :hand and
+                 &1.metadata == %{reason: :land_entry, source_object_id: snarl_id})
+           )
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:green, :blue],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{snarl_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "U"
+             })
+
+    assert game.mana_pools["p1"].blue == 1
+  end
+
+  test "capability-derived reveal land enters tapped without a reveal and rejects invalid reveals" do
+    assert {:ok, game} =
+             Rules.new_game(
+               reveal_land_snapshot_bundle(),
+               :commander,
+               reveal_land_seats(),
+               "seed-reveal-land-tapped"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "basic-plains")
+      |> put_player_card_in_hand("p1", "vineglimmer-snarl")
+
+    snarl_hand_id = hand_object_id(game, "p1", "vineglimmer-snarl")
+    plains_hand_id = hand_object_id(game, "p1", "basic-plains")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{snarl_hand_id}")
+             )
+
+    assert {:error, :invalid_reveal_card_choice} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash, %{
+               reveal_card_id: plains_hand_id
+             })
+
+    assert {:error, :invalid_reveal_card_choice} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash, %{
+               reveal_card_id: snarl_hand_id
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{id: snarl_id, tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "vineglimmer-snarl"))
+
+    refute Enum.any?(game.events, &(&1.type == :card_revealed))
+
+    refute Enum.any?(
+             Rules.legal_actions(game, "p1", "p1"),
+             &(&1.id == "activate_mana:#{snarl_id}:0")
+           )
+  end
+
+  test "ordinary land play rejects unexpected reveal args" do
+    assert {:ok, game} =
+             Rules.new_game(
+               check_land_snapshot_bundle(),
+               :commander,
+               check_land_seats(),
+               "seed-ordinary-land-reveal-arg"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "glacial-fortress")
+
+    land_id = hand_object_id(game, "p1", "glacial-fortress")
+
+    assert {:error, :unexpected_action_args} =
+             Rules.apply_action(game, %Action{
+               id: "play_land:#{land_id}",
+               player_id: "p1",
+               type: :play_land,
+               args: %{object_id: land_id, reveal_card_id: "p1:hand:999"}
+             })
+  end
+
   test "capability-derived basic-count dual land enters tapped with fewer than two own basic lands" do
     assert {:ok, game} =
              Rules.new_game(
@@ -7844,6 +8025,63 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp reveal_land_snapshot_bundle do
+    vineglimmer_snarl = %CatalogCardSnapshot{
+      oracle_card_id: "vineglimmer-snarl",
+      name: "Vineglimmer Snarl",
+      layout: "normal",
+      type_line: "Land",
+      card_types: ["Land"],
+      oracle_text:
+        "As this land enters, you may reveal a Forest or Island card from your hand. If you don't, this land enters tapped.\n{T}: Add {G} or {U}.",
+      face_names: ["Vineglimmer Snarl"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Vineglimmer Snarl",
+          oracle_text:
+            "As this land enters, you may reveal a Forest or Island card from your hand. If you don't, this land enters tapped.\n{T}: Add {G} or {U}."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build(
+          [
+            vineglimmer_snarl,
+            basic_land_snapshot("basic-forest", "Forest", "G"),
+            basic_land_snapshot("basic-island", "Island", "U"),
+            basic_land_snapshot("basic-plains", "Plains", "W")
+          ],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
+  defp basic_land_snapshot(oracle_card_id, name, produced_color) do
+    %CatalogCardSnapshot{
+      oracle_card_id: oracle_card_id,
+      name: name,
+      type_line: "Basic Land - #{name}",
+      supertypes: ["Basic"],
+      card_types: ["Land"],
+      subtypes: [name],
+      color_identity: [],
+      produced_mana_colors: [produced_color],
+      basic_land?: true,
+      land?: true,
+      support_status: :supported,
+      unsupported_reasons: []
+    }
+  end
+
   defp basic_count_dual_land_snapshot(oracle_card_id, name, type_line, subtypes, oracle_text) do
     %CatalogCardSnapshot{
       oracle_card_id: oracle_card_id,
@@ -8907,6 +9145,21 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["haunted-mire", "sunlit-marsh", "tangled-islet"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp reveal_land_seats do
+    [
+      %{
+        player_id: "p1",
+        library:
+          ["vineglimmer-snarl", "basic-island", "basic-forest", "basic-plains"] ++
+            List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

@@ -802,6 +802,39 @@ defmodule Grimoire.DecksPlaytestTest do
       assert Enum.all?(decision.input_args.object_ids, &String.starts_with?(&1, "p2:hand:"))
     end
 
+    test "generates legal reveal-land input from published action options" do
+      context = %{
+        player_id: "p2",
+        seed: "reveal-land-seed",
+        table: %{players: %{"p2" => %{zones: %{hand: []}}}},
+        legal_actions: [
+          %{
+            id: "play_land:p2:hand:0",
+            player_id: "p2",
+            type: :play_land,
+            args: %{object_id: "p2:hand:0"},
+            inputs: [
+              %{
+                key: :reveal_card_id,
+                kind: :object_id,
+                options: [
+                  %{id: "p2:hand:3", card_id: "basic-forest"},
+                  %{"id" => "p2:hand:1", "card_id" => "basic-island"}
+                ]
+              }
+            ]
+          },
+          %{id: "pass_priority", player_id: "p2", type: :pass_priority, args: %{}}
+        ],
+        action_log: []
+      }
+
+      assert {:ok, decision} = OpponentPolicy.choose_action(context)
+      assert decision.action_id == "play_land:p2:hand:0"
+      assert decision.reason == :play_available_land
+      assert decision.input_args == %{reveal_card_id: "p2:hand:1"}
+    end
+
     test "rejects raw omniscient game state as policy input" do
       %{scope: scope, request: request} = ready_playtest_table_fixture()
       assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
@@ -856,6 +889,73 @@ defmodule Grimoire.DecksPlaytestTest do
 
       assert {:error, {:replay_state_hash_mismatch, 0}} =
                SessionState.replay_action_log(advanced_state.session, [tampered_log | rest_logs])
+    end
+
+    test "AI can decline optional reveal-land input and play the land tapped" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      snarl = %Object{
+        id: "p2:hand:0",
+        card_id: "vineglimmer-snarl",
+        owner_id: "p2",
+        controller_id: "p2",
+        name: "Vineglimmer Snarl",
+        zone: :hand,
+        metadata: %{
+          land?: true,
+          card_types: ["Land"],
+          type_line: "Land",
+          effects: [
+            %{
+              type: :enters_tapped_unless_reveals_land_subtype,
+              land_subtypes: ["Forest", "Island"]
+            }
+          ],
+          enters_tapped_unless_reveals_land_subtype: ["Forest", "Island"],
+          abilities: [
+            %{
+              type: :mana_ability,
+              timing: :mana,
+              cost: %{tap: true},
+              produces: [%{color: :choice, choices: ["G", "U"], amount: 1}]
+            }
+          ]
+        }
+      }
+
+      game =
+        state.game
+        |> put_in([Access.key!(:setup), :phase], :complete)
+        |> put_in([Access.key!(:players), "p2", Access.key!(:zones), Access.key!(:hand)], [
+          snarl
+        ])
+        |> Map.merge(%{
+          active_player_id: "p2",
+          priority_player_id: "p2",
+          priority_passes: [],
+          status: :waiting,
+          turn: %{number: 1, phase: :main, step: :precombat_main}
+        })
+        |> refresh_game_state_hash()
+
+      state = %{state | game: game, status: :waiting}
+
+      assert {:ok, advanced_state, %{stop_reason: :budget_exhausted, steps: 1}} =
+               SessionState.advance_ai_until_human_choice(state, max_steps: 1)
+
+      assert [
+               %{
+                 player_id: "p2",
+                 action_id: "play_land:p2:hand:0",
+                 action_type: :play_land,
+                 engine_input: %{},
+                 public: %{actor: :ai, reason: :play_available_land, result: :applied}
+               }
+             ] = advanced_state.action_log
+
+      assert [%{card_id: "vineglimmer-snarl", tapped?: true}] =
+               advanced_state.game.players["p2"].zones.battlefield
     end
 
     test "stops at the explicit AI step budget" do

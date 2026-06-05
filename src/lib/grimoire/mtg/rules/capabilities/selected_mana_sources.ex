@@ -297,6 +297,30 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @reveal_lands %{
+    "Necroblossom Snarl" => %{
+      oracle_text:
+        "As this land enters, you may reveal a Swamp or Forest card from your hand. If you don't, this land enters tapped.\n{T}: Add {B} or {G}.",
+      produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+      reveal_subtypes: ["Swamp", "Forest"],
+      type_line: "Land"
+    },
+    "Shineshadow Snarl" => %{
+      oracle_text:
+        "As this land enters, you may reveal a Plains or Swamp card from your hand. If you don't, this land enters tapped.\n{T}: Add {W} or {B}.",
+      produces: [%{color: :choice, choices: ["W", "B"], amount: 1}],
+      reveal_subtypes: ["Plains", "Swamp"],
+      type_line: "Land"
+    },
+    "Vineglimmer Snarl" => %{
+      oracle_text:
+        "As this land enters, you may reveal a Forest or Island card from your hand. If you don't, this land enters tapped.\n{T}: Add {G} or {U}.",
+      produces: [%{color: :choice, choices: ["G", "U"], amount: 1}],
+      reveal_subtypes: ["Forest", "Island"],
+      type_line: "Land"
+    }
+  }
+
   @turbulent_lands %{
     "Turbulent Fen" => %{
       min_lands: 8,
@@ -357,6 +381,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &check_land/1,
       &basic_count_dual_land/1,
       &slow_land/1,
+      &reveal_land/1,
       &turbulent_land/1
     ]
     |> Enum.find_value(& &1.(snapshot))
@@ -455,6 +480,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp slow_land(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@slow_lands, snapshot.name) do
       supported_slow_land(snapshot, source)
+    end
+  end
+
+  defp reveal_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@reveal_lands, snapshot.name) do
+      supported_reveal_land(snapshot, source)
     end
   end
 
@@ -587,6 +618,17 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
         %{
           type: :enters_tapped_unless_controller_controls_other_lands,
           min_lands: source.min_lands
+        }
+      ])
+    end
+  end
+
+  defp supported_reveal_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_reveal_land?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces, %{tap: true}, [
+        %{
+          type: :enters_tapped_unless_reveals_land_subtype,
+          land_subtypes: source.reveal_subtypes
         }
       ])
     end
@@ -815,6 +857,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   end
 
   defp exact_slow_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_reveal_land?(%CatalogCardSnapshot{} = snapshot, source) do
     snapshot.layout == "normal" and
       snapshot.type_line == source.type_line and
       snapshot.supertypes == [] and

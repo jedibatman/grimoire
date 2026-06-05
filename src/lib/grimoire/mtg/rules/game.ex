@@ -616,16 +616,17 @@ defmodule Grimoire.Mtg.Rules.Game do
   @doc """
   Plays a land from hand onto the battlefield as a special action.
   """
-  def play_land(%__MODULE__{} = game, player_id, object_id) do
+  def play_land(%__MODULE__{} = game, player_id, object_id, args \\ %{}) do
     with :ok <- validate_land_play_window(game, player_id) do
       player = Map.fetch!(game.players, player_id)
 
       with {:ok, object, hand} <- take_object(player.zones.hand, object_id),
-           :ok <- ensure_land(object) do
+           :ok <- ensure_land(object),
+           {:ok, entry_opts} <- validate_land_play_inputs(object, hand, args) do
         object =
           object
           |> move_object_to_zone(:battlefield)
-          |> enter_battlefield(game, player)
+          |> enter_battlefield(game, player, entry_opts)
 
         player =
           put_in(player.zones, %{
@@ -639,6 +640,7 @@ defmodule Grimoire.Mtg.Rules.Game do
           |> put_in([Access.key!(:players), player_id], player)
           |> update_in([Access.key!(:land_plays), player_id], &((&1 || 0) + 1))
           |> Map.put(:priority_passes, [])
+          |> maybe_emit_land_entry_reveal(player_id, object, entry_opts)
           |> emit(:land_played, player_id, object.id, :battlefield, %{card_id: object.card_id})
 
         {:ok, game}
@@ -658,6 +660,57 @@ defmodule Grimoire.Mtg.Rules.Game do
       true -> :ok
     end
   end
+
+  defp validate_land_play_inputs(%Object{} = object, hand, args) when is_list(hand) do
+    reveal_subtypes = land_entry_reveal_subtypes(object)
+
+    cond do
+      reveal_subtypes == [] and has_reveal_card_arg?(args) ->
+        {:error, :unexpected_action_args}
+
+      reveal_subtypes == [] ->
+        {:ok, []}
+
+      true ->
+        validate_land_entry_reveal_input(hand, reveal_subtypes, args)
+    end
+  end
+
+  defp validate_land_entry_reveal_input(hand, reveal_subtypes, args) do
+    case selected_reveal_card_id(args) do
+      reveal_card_id when is_binary(reveal_card_id) ->
+        if Enum.any?(hand, &land_entry_reveal_card?(&1, reveal_subtypes, reveal_card_id)) do
+          {:ok, [entry_reveal_satisfied?: true, revealed_card_id: reveal_card_id]}
+        else
+          {:error, :invalid_reveal_card_choice}
+        end
+
+      _missing ->
+        {:ok, [entry_reveal_satisfied?: false]}
+    end
+  end
+
+  defp has_reveal_card_arg?(args),
+    do: Map.has_key?(args, :reveal_card_id) or Map.has_key?(args, "reveal_card_id")
+
+  defp selected_reveal_card_id(args),
+    do: Map.get(args, :reveal_card_id) || Map.get(args, "reveal_card_id")
+
+  defp maybe_emit_land_entry_reveal(%__MODULE__{} = game, player_id, %Object{} = object, opts)
+       when is_list(opts) do
+    case Keyword.get(opts, :revealed_card_id) do
+      revealed_card_id when is_binary(revealed_card_id) ->
+        emit(game, :card_revealed, player_id, revealed_card_id, :hand, %{
+          reason: :land_entry,
+          source_object_id: object.id
+        })
+
+      _missing ->
+        game
+    end
+  end
+
+  defp maybe_emit_land_entry_reveal(%__MODULE__{} = game, _player_id, _object, _opts), do: game
 
   @doc """
   Activates a modeled mana ability and adds produced mana to the player's pool.
@@ -898,6 +951,72 @@ defmodule Grimoire.Mtg.Rules.Game do
       not draw_step_pending?(game, player_id) and
       land_play_count(game, player_id) < 1 and
       land?(object)
+  end
+
+  @doc """
+  Returns action input keys for playing a land from hand.
+  """
+  def land_play_input_keys(%Object{} = object) do
+    if land_entry_reveal_subtypes(object) == [], do: [], else: [:reveal_card_id]
+  end
+
+  @doc """
+  Returns typed action inputs for playing a land from hand.
+  """
+  def land_play_inputs(%__MODULE__{} = game, player_id, %Object{} = object) do
+    case land_entry_reveal_subtypes(object) do
+      [] ->
+        []
+
+      subtypes ->
+        [
+          ActionInput.new!(:reveal_card_id, :object_id,
+            required?: false,
+            options: land_entry_reveal_options(game, player_id, object, subtypes),
+            visibility: :controller
+          )
+        ]
+    end
+  end
+
+  defp land_entry_reveal_subtypes(%Object{metadata: metadata}) do
+    case metadata_value(metadata, :enters_tapped_unless_reveals_land_subtype, []) do
+      [_subtype | _rest] = subtypes -> Enum.map(subtypes, &to_string/1)
+      _value -> []
+    end
+  end
+
+  defp land_entry_reveal_options(%__MODULE__{} = game, player_id, %Object{} = land, subtypes) do
+    case Map.get(game.players, player_id) do
+      %Player{} = player ->
+        player.zones.hand
+        |> Enum.reject(&(&1.id == land.id))
+        |> Enum.filter(&land_entry_reveal_card?(&1, subtypes))
+        |> Enum.sort_by(& &1.id)
+        |> Enum.map(&land_entry_reveal_option/1)
+
+      _missing ->
+        []
+    end
+  end
+
+  defp land_entry_reveal_card?(%Object{} = object, subtypes) do
+    land_object?(object) and Enum.any?(card_subtypes(object.metadata), &(&1 in subtypes))
+  end
+
+  defp land_entry_reveal_card?(%Object{} = object, subtypes, reveal_card_id) do
+    object.id == reveal_card_id and land_entry_reveal_card?(object, subtypes)
+  end
+
+  defp land_entry_reveal_option(%Object{} = object) do
+    %{
+      id: object.id,
+      card_id: object.card_id,
+      name: object.name || object.card_id,
+      type_line: metadata_value(object.metadata, :type_line),
+      card_types: card_types(object.metadata),
+      subtypes: card_subtypes(object.metadata)
+    }
   end
 
   @doc """
@@ -1392,6 +1511,13 @@ defmodule Grimoire.Mtg.Rules.Game do
           :enters_tapped_unless_controller_controls_land_subtype,
           land_subtypes
         )
+
+      %{
+        type: :enters_tapped_unless_reveals_land_subtype,
+        land_subtypes: land_subtypes
+      },
+      metadata ->
+        Map.put_new(metadata, :enters_tapped_unless_reveals_land_subtype, land_subtypes)
 
       %{type: :no_maximum_hand_size}, metadata ->
         Map.put_new(metadata, :no_maximum_hand_size?, true)
@@ -2645,16 +2771,21 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp enter_battlefield(%Object{} = object, %Player{} = controller) do
-    enter_battlefield(object, nil, controller)
+    enter_battlefield(object, nil, controller, [])
   end
 
-  defp enter_battlefield(%Object{} = object, game, %Player{} = controller) do
+  defp enter_battlefield(%Object{} = object, game, %Player{} = controller, opts \\ []) do
     object
-    |> maybe_enter_tapped(game, controller)
+    |> maybe_enter_tapped(game, controller, opts)
     |> maybe_enter_summoning_sick()
   end
 
-  defp maybe_enter_tapped(%Object{metadata: metadata} = object, game, %Player{} = controller) do
+  defp maybe_enter_tapped(
+         %Object{metadata: metadata} = object,
+         game,
+         %Player{} = controller,
+         opts
+       ) do
     cond do
       metadata_truthy?(metadata, :enters_tapped?) ->
         %{object | tapped?: true}
@@ -2671,6 +2802,9 @@ defmodule Grimoire.Mtg.Rules.Game do
       enters_tapped_unless_land_subtype?(metadata, controller) ->
         %{object | tapped?: true}
 
+      enters_tapped_unless_revealed_land_subtype?(metadata, opts) ->
+        %{object | tapped?: true}
+
       true ->
         object
     end
@@ -2680,6 +2814,16 @@ defmodule Grimoire.Mtg.Rules.Game do
     case metadata_value(metadata, :enters_tapped_unless_controller_controls_land_subtype, []) do
       [_subtype | _rest] = subtypes ->
         not controller_controls_land_subtype?(controller, subtypes)
+
+      _value ->
+        false
+    end
+  end
+
+  defp enters_tapped_unless_revealed_land_subtype?(metadata, opts) do
+    case metadata_value(metadata, :enters_tapped_unless_reveals_land_subtype, []) do
+      [_subtype | _rest] when is_list(opts) ->
+        not Keyword.get(opts, :entry_reveal_satisfied?, false)
 
       _value ->
         false

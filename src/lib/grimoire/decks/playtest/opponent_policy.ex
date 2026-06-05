@@ -61,7 +61,9 @@ defmodule Grimoire.Decks.Playtest.OpponentPolicy do
   end
 
   defp score_for_type(:draw, _context, _action), do: {900, :draw_required_card, %{}}
-  defp score_for_type(:play_land, _context, _action), do: {800, :play_available_land, %{}}
+
+  defp score_for_type(:play_land, _context, action),
+    do: {800, :play_available_land, reveal_land_input_args(action)}
 
   defp score_for_type(:activate_mana_ability, _context, _action),
     do: {700, :develop_mana, %{}}
@@ -94,6 +96,43 @@ defmodule Grimoire.Decks.Playtest.OpponentPolicy do
   end
 
   defp bottom_hand_object_ids(_context, _required_count), do: []
+
+  defp reveal_land_input_args(action) do
+    action
+    |> action_value(:inputs)
+    |> case do
+      inputs when is_list(inputs) ->
+        inputs
+        |> Enum.find(fn input ->
+          action_value(input, :key) in [:reveal_card_id, "reveal_card_id"]
+        end)
+        |> reveal_input_arg()
+
+      _missing ->
+        %{}
+    end
+  end
+
+  defp reveal_input_arg(nil), do: %{}
+
+  defp reveal_input_arg(input) do
+    input
+    |> action_value(:options)
+    |> case do
+      options when is_list(options) -> options
+      _missing -> []
+    end
+    |> Enum.sort_by(&option_id/1)
+    |> case do
+      [option | _rest] -> %{reveal_card_id: option_id(option)}
+      [] -> %{}
+    end
+  end
+
+  defp option_id(option) when is_map(option),
+    do: Map.get(option, :id) || Map.get(option, "id") || ""
+
+  defp option_id(_option), do: ""
 
   defp own_hand(%{table: %{players: players}, player_id: player_id}) do
     players

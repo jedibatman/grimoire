@@ -314,15 +314,48 @@ defmodule Grimoire.Decks.Playtest.SessionState do
 
   defp ensure_decision_input_complete(%Decision{} = decision, legal_actions) do
     legal_action = Enum.find(legal_actions, &(&1.id == decision.action_id))
-    input_keys = (legal_action && legal_action.input_keys) || []
+    input_keys = required_input_keys(legal_action)
     provided_keys = Map.keys(decision.input_args || %{})
 
-    if Enum.all?(input_keys, &(&1 in provided_keys)) do
+    if Enum.all?(input_keys, &input_provided?(&1, provided_keys)) do
       :ok
     else
       {:error, :ai_action_input_required}
     end
   end
+
+  defp required_input_keys(nil), do: []
+
+  defp required_input_keys(legal_action) do
+    inputs = Map.get(legal_action, :inputs) || Map.get(legal_action, "inputs") || []
+
+    if inputs == [] do
+      Map.get(legal_action, :input_keys) || Map.get(legal_action, "input_keys") || []
+    else
+      inputs
+      |> Enum.filter(&input_required?/1)
+      |> Enum.map(&input_key/1)
+      |> Enum.reject(&is_nil/1)
+    end
+  end
+
+  defp input_required?(input) when is_map(input),
+    do: Map.get(input, :required?, Map.get(input, "required?", true))
+
+  defp input_required?(_input), do: true
+
+  defp input_key(input) when is_map(input), do: Map.get(input, :key) || Map.get(input, "key")
+  defp input_key(_input), do: nil
+
+  defp input_provided?(key, provided_keys) when is_atom(key) do
+    key in provided_keys or Atom.to_string(key) in provided_keys
+  end
+
+  defp input_provided?(key, provided_keys) when is_binary(key) do
+    key in provided_keys or Enum.any?(provided_keys, &(is_atom(&1) and Atom.to_string(&1) == key))
+  end
+
+  defp input_provided?(key, provided_keys), do: key in provided_keys
 
   defp apply_ai_decision(%__MODULE__{} = state, player_id, %Decision{} = decision) do
     case Rules.apply_legal_action(

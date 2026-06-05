@@ -173,6 +173,38 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         ]
       end)
 
+    reveal_land_cases = [
+      {"necroblossom-snarl", "Necroblossom Snarl",
+       "As this land enters, you may reveal a Swamp or Forest card from your hand. If you don't, this land enters tapped.\n{T}: Add {B} or {G}.",
+       ["B", "G"], ["Swamp", "Forest"]},
+      {"shineshadow-snarl", "Shineshadow Snarl",
+       "As this land enters, you may reveal a Plains or Swamp card from your hand. If you don't, this land enters tapped.\n{T}: Add {W} or {B}.",
+       ["W", "B"], ["Plains", "Swamp"]},
+      {"vineglimmer-snarl", "Vineglimmer Snarl",
+       "As this land enters, you may reveal a Forest or Island card from your hand. If you don't, this land enters tapped.\n{T}: Add {G} or {U}.",
+       ["G", "U"], ["Forest", "Island"]}
+    ]
+
+    reveal_land_snapshots =
+      Enum.flat_map(reveal_land_cases, fn {id, name, oracle_text, _choices, _land_subtypes} ->
+        [
+          snapshot(id, name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            oracle_text: oracle_text,
+            face_names: [name],
+            face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+          ),
+          snapshot("#{id}-extra", name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            oracle_text: oracle_text <> "\n{1}: Untap this land."
+          )
+        ]
+      end)
+
     turbulent_land_cases = [
       {"turbulent-fen", "Turbulent Fen",
        "({T}: Add {B} or {G}.)\nThis land enters tapped unless your opponents control eight or more lands.",
@@ -586,6 +618,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         check_land_snapshots ++
         basic_count_dual_land_snapshots ++
         slow_land_snapshots ++
+        reveal_land_snapshots ++
         turbulent_land_snapshots ++
         artifact_bridge_land_snapshots ++ opponent_land_choice_source_snapshots
 
@@ -608,10 +641,12 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "hinterland-harbor-extra",
                "isolated-chapel-extra",
                "llanowar-wastes-life-payment",
+               "necroblossom-snarl-extra",
                "radiant-summit-extra",
                "reliquary-tower-extra",
                "rugged-prairie-extra",
                "razortide-bridge-extra",
+               "shineshadow-snarl-extra",
                "sodden-verdure-extra",
                "rustvale-bridge-extra",
                "silverbluff-bridge-extra",
@@ -629,6 +664,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "turbulent-moor-extra",
                "turbulent-steppe-extra",
                "turbulent-wilderness-extra",
+               "vineglimmer-snarl-extra",
                "vernal-fen-extra",
                "woodland-cemetery-extra"
              ])
@@ -834,6 +870,24 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                %{
                  type: :enters_tapped_unless_controller_controls_other_lands,
                  min_lands: 2
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].effects
+    end
+
+    for {oracle_card_id, _name, _oracle_text, choices, land_subtypes} <- reveal_land_cases do
+      assert [
+               %{
+                 type: :mana_ability,
+                 timing: :mana,
+                 cost: %{tap: true},
+                 produces: [%{color: :choice, choices: ^choices, amount: 1}]
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
+
+      assert [
+               %{
+                 type: :enters_tapped_unless_reveals_land_subtype,
+                 land_subtypes: ^land_subtypes
                }
              ] = bundle.cards_by_oracle_id[oracle_card_id].effects
     end
@@ -3177,6 +3231,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{
           type: :enters_tapped_unless_opponents_control_lands,
           min_lands: 8
+        },
+        %{
+          type: :enters_tapped_unless_reveals_land_subtype,
+          land_subtypes: ["Plains", "Swamp"]
         }
       ]
     }
@@ -3225,6 +3283,16 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           type: :enters_tapped_unless_opponents_control_lands,
           min_lands: 8,
           optional?: true
+        },
+        %{type: :enters_tapped_unless_reveals_land_subtype, land_subtypes: []},
+        %{
+          type: :enters_tapped_unless_reveals_land_subtype,
+          land_subtypes: ["Plains", "Gate"]
+        },
+        %{
+          type: :enters_tapped_unless_reveals_land_subtype,
+          land_subtypes: ["Plains", "Swamp"],
+          optional?: true
         }
       ]
     }
@@ -3266,6 +3334,12 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :effects, index: 16, reason: :unsupported_conditional_enters_tapped_shape} in errors
 
     assert %{field: :effects, index: 17, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 18, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 19, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 20, reason: :unsupported_conditional_enters_tapped_shape} in errors
   end
 
   test "requires regeneration marker for unenchanted creature sweepers" do
