@@ -3275,6 +3275,7 @@ Validation evidence so far:
   68 to 67.
 - `git diff --check` was clean.
 - Required precommit passed: Credo clean, 716 tests, 0 failures.
+- Checkpoint commit `c463c20`.
 Review status:
 - Averroes discovery review recommended the higher-yield exact Temple
   scry-land wave, expected to move selected coverage 270 to 264. Owner
@@ -3642,7 +3643,7 @@ Status: pending.
 | 2026-06-05 | M4.S4.T15 start | Selected exact `Exotic Orchard` and `Fellwar Stone` after post-Forest-search selected coverage remained blocked at 274 unsupported cards. | Kepler discovery review and local catalog verification showed both cards share one bounded opponent-land colored-mana choice primitive and should reduce selected blockers by 4 if inventory is unchanged. | Implement exact provider/schema/runtime support, run focused validation and selected coverage, then request implementation review. |
 | 2026-06-05 | M4.S4.T15 validation and review closeout | Added exact `Exotic Orchard` and `Fellwar Stone` support with a closed opponent-land colored-mana choice primitive. | Focused provider/schema/rules validation passed 182 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 274 to 270 with deck counts 65, 71, 66, and 68; Lagrange implementation review found a nested supported-opponent-Orchard derivation gap that was fixed before targeted rereview; `git diff --check` clean; `rtk mix precommit` passed with Credo clean and 711 tests, 0 failures; checkpoint commit `ccff350`. | Select the next capability wave from the 270-card selected blocker set. |
 | 2026-06-05 | M4.S4.T16 start | Selected exact reveal-land Snarl support for `Vineglimmer Snarl`, `Shineshadow Snarl`, and `Necroblossom Snarl` after refreshing selected coverage at 270 unsupported cards. | Local catalog and runtime discovery showed the three selected Snarls share one bounded reveal-from-hand entry replacement primitive; scry lands, `Path of Ancestry`, `Study Hall`, `Bojuka Bog`, `Springleaf Drum`, and shock lands require larger primitives. Expected selected movement is 270 to 267 if inventory is unchanged. | Implement exact provider/schema/runtime/play-land input support, run focused validation and selected coverage, then request implementation review. |
-| 2026-06-05 | M4.S4.T16 validation and review closeout | Added exact reveal-land Snarl support with optional typed land-play reveal input, tapped/untapped entry behavior, and AI optional-input handling. | Focused provider/schema/rules/policy validation passed 220 tests, 0 failures; selected coverage moved total unsupported 270 to 267 with deck counts 65, 70, 65, and 67; Faraday found a session optional-input bug that was fixed and targeted-rereviewed; `git diff --check` clean; `rtk mix precommit` passed with Credo clean and 716 tests, 0 failures. | Commit M4.S4.T16 checkpoint, then select the next capability wave from the 267-card selected blocker set. |
+| 2026-06-05 | M4.S4.T16 validation and review closeout | Added exact reveal-land Snarl support with optional typed land-play reveal input, tapped/untapped entry behavior, and AI optional-input handling. | Focused provider/schema/rules/policy validation passed 220 tests, 0 failures; selected coverage moved total unsupported 270 to 267 with deck counts 65, 70, 65, and 67; Faraday found a session optional-input bug that was fixed and targeted-rereviewed; `git diff --check` clean; `rtk mix precommit` passed with Credo clean and 716 tests, 0 failures; checkpoint commit `c463c20`. | Select the next capability wave from the 267-card selected blocker set. |
 
 ## Execution Handoff
 
@@ -3753,7 +3754,7 @@ Status: pending.
     clean and 711 tests, 0 failures, with checkpoint commit `ccff350`.
   - M4.S4.T16 has focused validation, selected-table coverage, implementation
     review, targeted rereview, and precommit green for exact reveal-land Snarl
-    support.
+    support, with checkpoint commit `c463c20`.
 - Confidence and blockers:
   - M4.S4.T3 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, precommit, and checkpoint
