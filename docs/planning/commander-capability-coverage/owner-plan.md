@@ -4108,6 +4108,61 @@ Validation evidence so far:
   existing fixture/job warnings only.
 Review status: complete.
 
+##### Task M4.S4.T30: Exact Sacrifice-Outlet Activated Ability Mini-Wave
+
+Status: pending. Selected as the next executable wave; implementation has not
+started.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/sacrifice_outlets.ex`
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/activation_cost_request.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/lib/grimoire/decks/playtest/opponent_policy.ex`
+- `src/lib/grimoire_web/live/deck_live/show.ex`
+- `src/lib/grimoire_web/live/deck_live/playtester_panel.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `src/test/grimoire/decks_playtest_test.exs`
+- `src/test/grimoire_web/live/deck_live_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: existing battlefield activated ability support, existing
+controller life-gain/draw/scry effects, existing finite land mana support, and
+checkpoint `9c6ff27`.
+Steps:
+- Add a closed activated-cost primitive for selecting and sacrificing one
+  noncommander creature the activating player controls.
+- Add exact provider support for:
+  - `High Market`: `{T}: Add {C}.` plus `{T}, Sacrifice a creature: You gain 1
+    life.`
+  - `Grim Backwoods`: `{T}: Add {C}.` plus `{2}{B}{G}, {T}, Sacrifice a
+    creature: Draw a card.`
+  - `Viscera Seer`: `Sacrifice a creature: Scry 1.`
+- Keep generic sacrifice outlets, sacrifice any-noncreature costs, token
+  sacrifice, opponent sacrifice, commander replacement choices, and multi-card
+  death-trigger consequences outside this slice.
+Validation required:
+- focused provider/schema/rules tests for exact provider positives,
+  polluted/wrong-shape negatives, malformed broad sacrifice cost rejection,
+  controller-only creature options, missing/invalid/forged sacrifice input
+  rejection, noncommander creature moving to graveyard as a cost before stack
+  resolution, commander sacrifice exclusion, High Market life gain, Grim
+  Backwoods draw, Viscera Seer scry, and no modeled-effect deferral;
+- playtester/browser coverage for required `sacrifice_object_id` input
+  submission and AI choice handling;
+- selected-table coverage command showing total unsupported cards 243 to 240
+  and Witherbloom Pestilence 62 to 59 if the current selected-deck inventory is
+  unchanged;
+- implementation peer review and targeted rereview if material findings appear;
+- `rtk mix precommit`.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Heisenberg discovery review rejected exact `Putrefy` because it is not in the
+  current selected unsupported set, so it would not reduce selected coverage.
+- Heisenberg recommended exact `High Market`, `Grim Backwoods`, and `Viscera
+  Seer` as a bounded three-card mini-wave with one reusable sacrifice-input
+  primitive and expected selected movement 243 to 240.
+
 #### Slice M4.S5: Four-Deck Table Start Gate
 
 Goal: Prove the selected table can start and advance honestly.
@@ -4243,6 +4298,7 @@ Status: pending.
 | Exact Stroke of Genius X target-player draw support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Stroke of Genius`, polluted-text and wrong-shape negatives, closed top-level `amount: :x` target-player draw schema, activated/triggered ability X draw rejection, finite `x_value` cast input metadata, missing/invalid/string X handling, legal `X = 0` no-draw resolution, selected X payment, stack payload storage, any-live-player target options, lost-target deferral, AI largest-X choice, browser X choice rendering/submission | selected-table coverage command | Actual: focused provider/schema/rules/playtester/LiveView validation passed 299 tests, 0 failures; selected unsupported count moved 246 to 245 with Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 59, Witherbloom Pestilence 63; implementation review found X-zero and ability-context schema findings, both fixed before targeted rereview; final Credo-refactor rereview found no further material findings; precommit passed with Credo clean and 772 tests, 0 failures, with existing fixture/job warnings only. | Codex | complete | M4.S4.T27; checkpoint commit `3a72d56` |
 | Exact War Room commander-identity life-cost draw support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; selected-table coverage command; implementation review; `rtk mix precommit` | exact `War Room`, polluted-text and wrong-shape negatives, `{T}: Add {C}`, dynamic activated life cost equal to commander color identity count, controller draw, insufficient-life rejection, colorless commander zero-life-cost behavior, and life-paid-to-zero state-based action behavior | selected-table coverage command | Actual: focused provider/schema/rules validation passed 228 tests, 0 failures; selected unsupported count moved 245 to 244 with Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 58, Witherbloom Pestilence 63; implementation review found no material correctness findings; precommit passed with Credo clean and 775 tests, 0 failures. | Codex | complete | M4.S4.T28 |
 | Exact Sakura-Tribe Elder sacrifice-search support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; selected-table coverage command; implementation review; `rtk mix precommit` | exact `Sakura-Tribe Elder`, wrong-shape negatives, battlefield activated `sacrifice_self` cost, basic-land library choice, selected land entering tapped, shuffle, invalid/missing search input rejection, and no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 230 tests, 0 failures before and after the Credo helper refactor; selected unsupported count moved 244 to 243 with Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 58, Witherbloom Pestilence 62; implementation review found no material code findings and one expected plan closeout finding; precommit passed with Credo clean and 777 tests, 0 failures. | Codex | complete | M4.S4.T29; checkpoint commit `3373edc` |
+| Exact sacrifice-outlet activated ability mini-wave is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0`; selected-table coverage command; implementation review; `rtk mix precommit` | exact `High Market`, `Grim Backwoods`, and `Viscera Seer`, closed required `sacrifice_object_id` input, controller-only noncommander creature options, missing/invalid/forged input rejection, sacrifice as activation cost before stack resolution, High Market life gain, Grim Backwoods draw, Viscera Seer scry, AI/browser input handling, and no modeled-effect deferral | selected-table coverage command | Expected: selected unsupported count moves 243 to 240 with Witherbloom Pestilence 62 to 59 if current selected inventory is unchanged. | Codex | pending | M4.S4.T30; selected but paused before code edits |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
@@ -4354,6 +4410,7 @@ Status: pending.
 | 2026-06-05 | M4.S4.T28 | Heisenberg implementation review | exact `War Room` provider/schema/runtime support, tests, validation evidence, and plan status | No material correctness findings. Residual low risk: no War Room-specific runtime assertion for the emitted `{T}: Add {C}` mana ability. | Accepted as nonblocking because the emitted shape is identical to existing covered colorless tap sources and War Room provider emission is directly asserted. `rtk mix precommit` passed after review. | No further material findings; task ready to commit. |
 | 2026-06-05 | M4.S4.T29 | Heisenberg discovery review | next selected-card wave after exact `War Room`, repeated blockers, implementation size, and expected selected-count impact | Material selection risks: `Path of Ancestry` and `Study Hall` need source-tagged spent-mana triggers; `Astral Cornucopia` needs X permanents and charge counters; `Pull from Tomorrow` needs discard choice at resolution; `Springleaf Drum` needs a new tap-other-creature mana cost primitive. | Scoped M4.S4.T29 to exact `Sakura-Tribe Elder`, reusing existing activated sacrifice and basic-land search runtime. | Implementation review required after code and validation. |
 | 2026-06-05 | M4.S4.T29 | Heisenberg implementation review | exact `Sakura-Tribe Elder` provider/runtime support, Credo helper refactor, tests, validation evidence, and plan status | No material code findings. Material closeout finding: owner-plan status, validation matrix, Work Ledger, and Execution Handoff still needed to record review/precommit evidence before marking complete. | Recorded implementation review, focused validation after refactor, selected coverage, and precommit evidence; accepted residual that no browser-specific test is needed because the slice reuses existing activated `library_card_id` input plumbing. | No further material code findings; task ready to commit after plan closeout. |
+| 2026-06-05 | M4.S4.T30 | Heisenberg discovery review | next selected-card wave after exact `Sakura-Tribe Elder`, current 243-card selected blocker set, repeated blocker risks, and candidate comparison | Material selection finding: exact `Putrefy` is not in the selected unsupported set, so it would likely move selected coverage 243 to 243. Other one-card candidates need larger primitives: true colors for `Vanishing Verse`, tokens for `Beast Within`/`Rapid Hybridization`, opponent search for `Assassin's Trophy`, and search-to-hand for `Cultivate`. | Scoped M4.S4.T30 to exact `High Market`, `Grim Backwoods`, and `Viscera Seer`, adding one closed required sacrifice-controlled-creature input primitive. | Implementation review required after code and validation. |
 
 ## Work Ledger
 
@@ -4541,11 +4598,14 @@ Status: pending.
 | 2026-06-05 | M4.S4.T29 validation in progress | Added exact `Sakura-Tribe Elder` support with 1/1 creature characteristics and a battlefield activated sacrifice ability that searches a selected basic land onto the battlefield tapped. | Focused provider/schema/rules validation passed 230 tests, 0 failures; selected coverage moved total unsupported 244 to 243 with Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 58, and Witherbloom Pestilence 62. | Await implementation review, fix material findings if any, then run `rtk mix precommit`. |
 | 2026-06-05 | M4.S4.T29 validation and review closeout | Completed exact `Sakura-Tribe Elder` sacrifice-to-basic-land support without broad creature sacrifice-search inference. | Focused provider/schema/rules validation passed 230 tests, 0 failures after the Credo helper refactor; selected coverage moved total unsupported 244 to 243; Heisenberg found no material code findings; `rtk mix precommit` passed with Credo clean and 777 tests, 0 failures, with existing fixture/job warnings only. | Commit M4.S4.T29 checkpoint, then select the next capability wave from the 243-card selected blocker set. |
 | 2026-06-05 | M4.S4.T29 checkpoint | Committed exact `Sakura-Tribe Elder` sacrifice-to-basic-land support. | Checkpoint commit `3373edc`; commit was created with `--no-gpg-sign` after prior local signing failures in this workstream. | Select the next capability wave from the 243-card selected blocker set. |
+| 2026-06-05 | M4.S4.T30 start | Selected exact sacrifice-outlet activated ability mini-wave after refreshing selected coverage at 243 unsupported cards. | Heisenberg rejected exact `Putrefy` as non-moving for current selected coverage and recommended exact `High Market`, `Grim Backwoods`, and `Viscera Seer`, expected to move 243 to 240 by adding one closed sacrifice-controlled-creature input primitive. | Implement exact providers and input/runtime support, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-05 | M4.S4.T30 pause checkpoint | Paused before any code edits for the selected exact sacrifice-outlet mini-wave. | Worktree handoff now contains plan-only selection state; no implementation files for T30 have been modified. | Resume with M4.S4.T30 implementation when the workstream is picked back up. |
 
 ## Execution Handoff
 
-- Current executable task: select the next exact capability wave from the
-  243-card selected blocker set after the M4.S4.T29 checkpoint.
+- Current executable task: resume M4.S4.T30 exact sacrifice-outlet activated
+  ability mini-wave from the 243-card selected blocker set; no T30 code edits
+  have started.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
