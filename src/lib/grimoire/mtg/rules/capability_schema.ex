@@ -26,7 +26,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @mana_ability_condition_keys [:min_lands, :type]
   @mana_cost_keys [:life, :mana, :tap]
   @activated_ability_keys [:cost, :effects, :timing, :type]
-  @activated_ability_cost_keys [:life, :sacrifice_self, :tap]
+  @activated_ability_cost_keys [:life, :mana, :sacrifice_self, :tap]
   @search_library_to_battlefield_keys [:enters, :selector, :shuffle, :type]
   @search_library_to_battlefield_untap_keys [:enters, :selector, :shuffle, :type, :untap_if]
   @search_selector_keys [:type]
@@ -566,12 +566,22 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp valid_life_cost?(nil), do: true
   defp valid_life_cost?(amount), do: positive_integer?(amount)
 
-  defp valid_activated_cost?(%{tap: true, sacrifice_self: true} = cost) do
+  defp valid_activated_cost?(%{tap: true} = cost) do
     valid_keys_subset?(cost, @activated_ability_cost_keys) and
+      valid_activated_sacrifice_self_cost?(cost) and
+      valid_activated_non_tap_cost?(cost) and
+      valid_activation_mana_cost?(Map.get(cost, :mana)) and
       valid_life_cost?(Map.get(cost, :life))
   end
 
   defp valid_activated_cost?(_cost), do: false
+
+  defp valid_activated_sacrifice_self_cost?(%{sacrifice_self: value}), do: value == true
+  defp valid_activated_sacrifice_self_cost?(_cost), do: true
+
+  defp valid_activated_non_tap_cost?(%{sacrifice_self: true}), do: true
+  defp valid_activated_non_tap_cost?(%{mana: mana}) when not is_nil(mana), do: true
+  defp valid_activated_non_tap_cost?(_cost), do: false
 
   defp valid_cost_reduction_amount?(%{generic: amount} = amount_map) do
     exact_keys?(amount_map, @cost_reduction_amount_keys) and positive_integer?(amount)
@@ -677,6 +687,10 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp valid_activated_ability_effect?(%{type: :search_library_to_battlefield} = effect) do
     valid_search_library_to_battlefield_effect?(effect)
+  end
+
+  defp valid_activated_ability_effect?(%{type: :scry} = effect) do
+    validate_effect(effect) == :ok
   end
 
   defp valid_activated_ability_effect?(_effect), do: false

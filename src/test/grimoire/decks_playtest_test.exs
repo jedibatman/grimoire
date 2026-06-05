@@ -1145,6 +1145,89 @@ defmodule Grimoire.DecksPlaytestTest do
              end)
     end
 
+    test "AI can pass through an optional activated scry ability with the keep-top default" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      top_card = %Object{
+        id: "p2:library:0",
+        card_id: "top-card",
+        owner_id: "p2",
+        controller_id: "p2",
+        name: "Top Card",
+        zone: :library,
+        metadata: %{card_types: ["Artifact"], type_line: "Artifact"}
+      }
+
+      second_card = %Object{
+        id: "p2:library:1",
+        card_id: "second-card",
+        owner_id: "p2",
+        controller_id: "p2",
+        name: "Second Card",
+        zone: :library,
+        metadata: %{card_types: ["Artifact"], type_line: "Artifact"}
+      }
+
+      stack_item = %StackItem{
+        id: "stack:activated-scry",
+        type: :activated_ability,
+        controller_id: "p2",
+        owner_id: "p2",
+        source_object_id: "p2:battlefield:0",
+        payload: %{
+          card_id: "quandrix-campus",
+          effects: [%{type: :scry, amount: 1}]
+        }
+      }
+
+      game =
+        state.game
+        |> put_in([Access.key!(:setup), :phase], :complete)
+        |> put_in(
+          [Access.key!(:players), "p2", Access.key!(:zones), Access.key!(:library)],
+          [top_card, second_card]
+        )
+        |> Map.merge(%{
+          active_player_id: "p1",
+          priority_player_id: "p2",
+          priority_passes: ["p3", "p4", "p1"],
+          stack: [stack_item],
+          status: :waiting,
+          turn: %{number: 1, phase: :main, step: :precombat_main}
+        })
+        |> refresh_game_state_hash()
+
+      state = %{state | game: game, status: :waiting}
+
+      assert {:ok, advanced_state, %{stop_reason: :human_choice, steps: 1}} =
+               SessionState.advance_ai_until_human_choice(state, max_steps: 3)
+
+      assert [
+               %{
+                 player_id: "p2",
+                 action_id: "pass_priority",
+                 action_type: :pass_priority,
+                 engine_input: %{},
+                 public: %{actor: :ai, reason: :pass_no_useful_action, result: :applied}
+               }
+             ] = advanced_state.action_log
+
+      assert Enum.map(advanced_state.game.players["p2"].zones.library, & &1.id) == [
+               "p2:library:0",
+               "p2:library:1"
+             ]
+
+      assert advanced_state.game.stack == []
+
+      assert Enum.any?(advanced_state.game.events, fn event ->
+               event.type == :capability_effect_applied and
+                 event.metadata.effect == :scry and
+                 event.metadata.moved_to_bottom? == false and
+                 event.metadata.top_card_id == "p2:library:0"
+             end)
+    end
+
     test "AI can choose a target player for a graveyard-exile trigger" do
       %{scope: scope, request: request} = ready_playtest_table_fixture()
       assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())

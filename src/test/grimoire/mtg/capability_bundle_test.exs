@@ -248,6 +248,40 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         ]
       end)
 
+    campus_land_cases = [
+      {"quandrix-campus", "Quandrix Campus",
+       "This land enters tapped.\n{T}: Add {G} or {U}.\n{4}, {T}: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+       ["G", "U"]},
+      {"silverquill-campus", "Silverquill Campus",
+       "This land enters tapped.\n{T}: Add {W} or {B}.\n{4}, {T}: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+       ["W", "B"]},
+      {"witherbloom-campus", "Witherbloom Campus",
+       "This land enters tapped.\n{T}: Add {B} or {G}.\n{4}, {T}: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+       ["B", "G"]}
+    ]
+
+    campus_land_snapshots =
+      Enum.flat_map(campus_land_cases, fn {id, name, oracle_text, _choices} ->
+        [
+          snapshot(id, name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            keywords: ["Scry"],
+            oracle_text: oracle_text,
+            face_names: [name],
+            face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+          ),
+          snapshot("#{id}-extra", name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            keywords: ["Scry"],
+            oracle_text: oracle_text <> "\n{1}: Untap this land."
+          )
+        ]
+      end)
+
     graveyard_exile_land_cases = [
       {"bojuka-bog", "Bojuka Bog",
        "This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}."}
@@ -688,6 +722,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         slow_land_snapshots ++
         reveal_land_snapshots ++
         scry_land_snapshots ++
+        campus_land_snapshots ++
         graveyard_exile_land_snapshots ++
         turbulent_land_snapshots ++
         artifact_bridge_land_snapshots ++ opponent_land_choice_source_snapshots
@@ -713,6 +748,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "isolated-chapel-extra",
                "llanowar-wastes-life-payment",
                "necroblossom-snarl-extra",
+               "quandrix-campus-extra",
                "radiant-summit-extra",
                "reliquary-tower-extra",
                "rugged-prairie-extra",
@@ -720,6 +756,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "shineshadow-snarl-extra",
                "sodden-verdure-extra",
                "rustvale-bridge-extra",
+               "silverquill-campus-extra",
                "silverbluff-bridge-extra",
                "sulfur-falls-extra",
                "sunlit-marsh-extra",
@@ -743,6 +780,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "turbulent-wilderness-extra",
                "vineglimmer-snarl-extra",
                "vernal-fen-extra",
+               "witherbloom-campus-extra",
                "woodland-cemetery-extra"
              ])
 
@@ -988,6 +1026,25 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       assert [%{type: :enters_tapped}] = bundle.cards_by_oracle_id[oracle_card_id].effects
     end
 
+    for {oracle_card_id, _name, _oracle_text, choices} <- campus_land_cases do
+      assert [
+               %{
+                 type: :mana_ability,
+                 timing: :mana,
+                 cost: %{tap: true},
+                 produces: [%{color: :choice, choices: ^choices, amount: 1}]
+               },
+               %{
+                 type: :activated_ability,
+                 timing: :activated,
+                 cost: %{tap: true, mana: %{generic: 4}},
+                 effects: [%{type: :scry, amount: 1}]
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
+
+      assert [%{type: :enters_tapped}] = bundle.cards_by_oracle_id[oracle_card_id].effects
+    end
+
     for {oracle_card_id, _name, _oracle_text} <- graveyard_exile_land_cases do
       assert [
                %{
@@ -1050,10 +1107,12 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["haunted-mire-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["hinterland-harbor-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["isolated-chapel-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["quandrix-campus-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["radiant-summit-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["razortide-bridge-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["rugged-prairie-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["rustvale-bridge-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["silverquill-campus-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["silverbluff-bridge-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["sodden-verdure-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["sulfur-falls-extra"].support_status == :unsupported
@@ -1077,6 +1136,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["turbulent-steppe-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["turbulent-wilderness-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["vernal-fen-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["witherbloom-campus-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["woodland-cemetery-extra"].support_status == :unsupported
 
     assert bundle.cards_by_oracle_id["llanowar-wastes-life-payment"].support_status ==
@@ -2889,6 +2949,30 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           event: :enters_battlefield,
           source: :self,
           effect: %{type: :scry, amount: 1, optional?: true}
+        },
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, mana: %{generic: 4}},
+          effects: [%{type: :scry, amount: 2}]
+        },
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, mana: %{generic: 4}},
+          effects: [%{type: :scry, amount: 1, optional?: true}]
+        },
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true},
+          effects: [%{type: :scry, amount: 1}]
+        },
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, mana: nil},
+          effects: [%{type: :scry, amount: 1}]
         }
       ],
       effects: [
@@ -2900,6 +2984,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert {:error, errors} = CapabilitySchema.validate(invalid)
     assert %{field: :abilities, index: 0, reason: :unsupported_trigger_effect} in errors
     assert %{field: :abilities, index: 1, reason: :unsupported_trigger_effect} in errors
+    assert %{field: :abilities, index: 2, reason: :invalid_activated_ability_effect} in errors
+    assert %{field: :abilities, index: 3, reason: :invalid_activated_ability_effect} in errors
+    assert %{field: :abilities, index: 4, reason: :invalid_activated_ability_cost} in errors
+    assert %{field: :abilities, index: 5, reason: :invalid_activated_ability_cost} in errors
     assert %{field: :effects, index: 0, reason: :unsupported_scry_amount} in errors
     assert %{field: :effects, index: 1, reason: :unsupported_scry_shape} in errors
   end

@@ -354,6 +354,24 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @campus_lands %{
+    "Quandrix Campus" => %{
+      oracle_text:
+        "This land enters tapped.\n{T}: Add {G} or {U}.\n{4}, {T}: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+      produces: [%{color: :choice, choices: ["G", "U"], amount: 1}]
+    },
+    "Silverquill Campus" => %{
+      oracle_text:
+        "This land enters tapped.\n{T}: Add {W} or {B}.\n{4}, {T}: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+      produces: [%{color: :choice, choices: ["W", "B"], amount: 1}]
+    },
+    "Witherbloom Campus" => %{
+      oracle_text:
+        "This land enters tapped.\n{T}: Add {B} or {G}.\n{4}, {T}: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+      produces: [%{color: :choice, choices: ["B", "G"], amount: 1}]
+    }
+  }
+
   @graveyard_exile_lands %{
     "Bojuka Bog" => %{
       oracle_text:
@@ -424,6 +442,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &slow_land/1,
       &reveal_land/1,
       &scry_land/1,
+      &campus_land/1,
       &graveyard_exile_land/1,
       &turbulent_land/1
     ]
@@ -535,6 +554,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp scry_land(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@scry_lands, snapshot.name) do
       supported_scry_land(snapshot, source)
+    end
+  end
+
+  defp campus_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@campus_lands, snapshot.name) do
+      supported_campus_land(snapshot, source)
     end
   end
 
@@ -705,6 +730,29 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
             event: :enters_battlefield,
             source: :self,
             effect: %{type: :scry, amount: 1}
+          }
+        ],
+        [%{type: :enters_tapped}]
+      )
+    end
+  end
+
+  defp supported_campus_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_campus_land?(snapshot, source) do
+      supported_custom_mana_source(
+        snapshot,
+        [
+          %{
+            type: :mana_ability,
+            timing: :mana,
+            cost: %{tap: true},
+            produces: source.produces
+          },
+          %{
+            type: :activated_ability,
+            timing: :activated,
+            cost: %{tap: true, mana: %{generic: 4}},
+            effects: [%{type: :scry, amount: 1}]
           }
         ],
         [%{type: :enters_tapped}]
@@ -982,6 +1030,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   end
 
   defp exact_scry_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == "Land" and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == ["Scry"] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_campus_land?(%CatalogCardSnapshot{} = snapshot, source) do
     snapshot.layout == "normal" and
       snapshot.type_line == "Land" and
       snapshot.supertypes == [] and

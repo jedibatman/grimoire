@@ -4349,6 +4349,212 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "capability-derived Campus land enters tapped and can activate paid scry" do
+    assert {:ok, game} =
+             Rules.new_game(
+               campus_land_snapshot_bundle(),
+               :commander,
+               campus_land_seats(),
+               "seed-campus-scry-paid"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "quandrix-campus")
+      |> put_test_library("p1", [
+        %{card_id: "top-card", name: "Top Card"},
+        %{card_id: "second-card", name: "Second Card"}
+      ])
+
+    campus_hand_id = hand_object_id(game, "p1", "quandrix-campus")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{campus_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert [%{card_id: "quandrix-campus", id: campus_id, tapped?: true}] =
+             game.players["p1"].zones.battlefield
+
+    refute Enum.any?(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :activate_ability))
+
+    game =
+      game
+      |> put_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        [%{hd(game.players["p1"].zones.battlefield) | tapped?: false}]
+      )
+      |> refresh_state_hash()
+
+    assert %Action{
+             id: mana_activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:green, :blue],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{campus_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", mana_activate_id, game.state_hash, %{
+               color: "G"
+             })
+
+    assert game.mana_pools["p1"].green == 1
+
+    assert [%{card_id: "quandrix-campus", id: ^campus_id, tapped?: true}] =
+             game.players["p1"].zones.battlefield
+
+    game =
+      game
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{})
+      |> put_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        [%{hd(game.players["p1"].zones.battlefield) | tapped?: false}]
+      )
+      |> refresh_state_hash()
+
+    refute Enum.any?(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :activate_ability))
+
+    assert {:error, :insufficient_mana} =
+             Rules.apply_action(game, %Action{
+               id: "activate:#{campus_id}:0",
+               player_id: "p1",
+               type: :activate_ability,
+               args: %{object_id: campus_id, ability_index: 0}
+             })
+
+    game =
+      game
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 4})
+      |> refresh_state_hash()
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_ability,
+             costs: [
+               %ActivationCostRequest{
+                 mana: %Cost{generic: 4},
+                 payment: :mana_pool,
+                 tap?: true
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate:#{campus_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash)
+
+    assert game.mana_pools["p1"] == %ManaPool{}
+
+    assert [%{card_id: "quandrix-campus", id: ^campus_id, tapped?: true}] =
+             game.players["p1"].zones.battlefield
+
+    assert [
+             %{
+               type: :activated_ability,
+               controller_id: "p1",
+               source_object_id: ^campus_id,
+               payload: %{effects: [%{type: :scry, amount: 1}]}
+             }
+           ] = game.stack
+
+    assert %Action{input_keys: [:scry_bottom]} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.id == "pass_priority"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "pass_priority", game.state_hash, %{
+               scry_bottom: true
+             })
+
+    game = pass_priority_for_players!(game, ["p2", "p3", "p4"])
+
+    assert game.stack == []
+    assert Enum.map(game.players["p1"].zones.library, & &1.card_id) == ["second-card", "top-card"]
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :scry and
+                 &1.metadata.moved_to_bottom? == true)
+           )
+  end
+
+  test "capability-derived Campus paid scry resolves without input for an empty library" do
+    assert {:ok, game} =
+             Rules.new_game(
+               campus_land_snapshot_bundle(),
+               :commander,
+               campus_land_seats(),
+               "seed-campus-scry-empty"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "silverquill-campus")
+      |> put_test_library("p1", [])
+
+    campus_hand_id = hand_object_id(game, "p1", "silverquill-campus")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{campus_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    [%{id: campus_id} = campus] = game.players["p1"].zones.battlefield
+
+    game =
+      game
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 4})
+      |> put_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        [%{campus | tapped?: false}]
+      )
+      |> refresh_state_hash()
+
+    assert %Action{id: activate_id} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate:#{campus_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash)
+
+    assert %Action{input_keys: [], inputs: []} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.id == "pass_priority"))
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert game.stack == []
+    assert game.players["p1"].zones.library == []
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
   test "capability-derived Bojuka Bog enters tapped and exiles a target player's graveyard" do
     assert {:ok, game} =
              Rules.new_game(
@@ -8445,6 +8651,59 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp campus_land_snapshot_bundle do
+    campuses = [
+      campus_land_snapshot(
+        "quandrix-campus",
+        "Quandrix Campus",
+        "This land enters tapped.\n{T}: Add {G} or {U}.\n{4}, {T}: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)"
+      ),
+      campus_land_snapshot(
+        "silverquill-campus",
+        "Silverquill Campus",
+        "This land enters tapped.\n{T}: Add {W} or {B}.\n{4}, {T}: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)"
+      ),
+      campus_land_snapshot(
+        "witherbloom-campus",
+        "Witherbloom Campus",
+        "This land enters tapped.\n{T}: Add {B} or {G}.\n{4}, {T}: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)"
+      )
+    ]
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build(campuses,
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
+  defp campus_land_snapshot(oracle_card_id, name, oracle_text) do
+    %CatalogCardSnapshot{
+      oracle_card_id: oracle_card_id,
+      name: name,
+      layout: "normal",
+      type_line: "Land",
+      card_types: ["Land"],
+      keywords: ["Scry"],
+      oracle_text: oracle_text,
+      face_names: [name],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: name,
+          oracle_text: oracle_text
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+  end
+
   defp bojuka_bog_snapshot_bundle do
     oracle_text =
       "This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}."
@@ -9592,6 +9851,24 @@ defmodule Grimoire.Mtg.RulesTest do
             "temple-of-mystery",
             "temple-of-silence",
             "temple-of-triumph"
+          ] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp campus_land_seats do
+    [
+      %{
+        player_id: "p1",
+        library:
+          [
+            "quandrix-campus",
+            "silverquill-campus",
+            "witherbloom-campus"
           ] ++ List.duplicate("blank", 8),
         commanders: []
       },

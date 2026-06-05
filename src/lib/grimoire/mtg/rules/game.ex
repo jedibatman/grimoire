@@ -873,6 +873,7 @@ defmodule Grimoire.Mtg.Rules.Game do
              {:ok, ability} <- activated_ability(object, ability_index),
              :ok <- validate_activated_ability_inputs(game, player_id, ability, args),
              :ok <- validate_activated_ability_cost(game, player_id, object, ability),
+             {:ok, game} <- pay_activated_mana_cost(game, player_id, object, ability),
              {:ok, game} <- pay_activated_life_cost(game, player_id, ability),
              {:ok, game, source_zone} <-
                pay_activated_source_cost(game, player_id, object, battlefield, ability) do
@@ -1143,7 +1144,8 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp top_scry_stack_item(%__MODULE__{}), do: nil
 
-  defp scry_stack_item?(%StackItem{type: :triggered_ability, payload: payload}) do
+  defp scry_stack_item?(%StackItem{type: type, payload: payload})
+       when type in [:triggered_ability, :activated_ability] do
     payload
     |> Map.get(:effects, [])
     |> Enum.any?(&match?(%{type: :scry, amount: 1}, &1))
@@ -4841,6 +4843,9 @@ defmodule Grimoire.Mtg.Rules.Game do
       activated_ability_life_cost(ability) > Map.fetch!(game.players, player_id).life ->
         {:error, :insufficient_life}
 
+      not activated_mana_cost_payable?(game, player_id, object, ability) ->
+        {:error, :insufficient_mana}
+
       true ->
         :ok
     end
@@ -4857,6 +4862,38 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp activated_tap_cost_error(%Object{tapped?: true}), do: {:error, :object_tapped}
   defp activated_tap_cost_error(%Object{}), do: {:error, :summoning_sick}
+
+  defp activated_mana_cost_payable?(%__MODULE__{} = game, player_id, %Object{} = object, ability) do
+    case activated_ability_mana_cost(ability) do
+      {:ok, nil} ->
+        true
+
+      {:ok, %Cost{} = cost} ->
+        match?(
+          {:ok, _pool},
+          Cost.pay(cost, mana_pool(game, player_id), activated_ability_spend_context(object))
+        )
+
+      {:error, _reason} ->
+        false
+    end
+  end
+
+  defp pay_activated_mana_cost(%__MODULE__{} = game, player_id, %Object{} = object, ability) do
+    case activated_ability_mana_cost(ability) do
+      {:ok, nil} ->
+        {:ok, game}
+
+      {:ok, %Cost{} = cost} ->
+        with {:ok, pool} <-
+               Cost.pay(cost, mana_pool(game, player_id), activated_ability_spend_context(object)) do
+          {:ok, put_in(game.mana_pools[player_id], pool)}
+        end
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
 
   defp pay_activated_life_cost(%__MODULE__{} = game, player_id, ability) do
     life_cost = activated_ability_life_cost(ability)
@@ -5652,6 +5689,9 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp activation_spend_context(%Object{} = object),
     do: %{action: :activate_mana_ability, card_types: card_types(object.metadata)}
+
+  defp activated_ability_spend_context(%Object{} = object),
+    do: %{action: :activate_ability, card_types: card_types(object.metadata)}
 
   defp commander_tax_amount(%__MODULE__{} = game, :command, %Object{
          commander_designation_id: commander_designation_id
