@@ -4483,11 +4483,12 @@ Status: pending.
 | 2026-06-05 | M4.S4.T28 start | Selected exact `War Room` support after refreshing selected coverage at 245 unsupported cards. | Heisenberg discovery review and local catalog verification showed a bounded one-card shape: fixed colorless tap mana plus `{3}, {T}`, dynamic commander-color-identity life cost, and controller draw. Expected selected movement is 245 to 244 with Silverquill Influence 59 to 58 if inventory is unchanged. | Implement exact provider/schema/runtime support, run focused validation and selected coverage, then request implementation review. |
 | 2026-06-05 | M4.S4.T28 validation in progress | Added exact `War Room` support with fixed colorless tap mana plus paid `{3}, {T}` controller draw whose life cost is evaluated from the activating player's commander color identity. | Focused provider/schema/rules validation passed 228 tests, 0 failures; selected coverage moved total unsupported 245 to 244 with Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 58, and Witherbloom Pestilence 63. | Await implementation review, fix material findings if any, then run `rtk mix precommit`. |
 | 2026-06-05 | M4.S4.T28 validation and review closeout | Completed exact `War Room` commander-color-identity life-cost draw support without broad dynamic cost parsing or commander-spend support. | Heisenberg found no material correctness findings; `rtk mix precommit` passed with Credo clean and 775 tests, 0 failures, with existing fixture/job warnings only. | Commit M4.S4.T28 checkpoint, then select the next capability wave from the 244-card selected blocker set. |
+| 2026-06-05 | M4.S4.T28 checkpoint | Committed exact `War Room` commander-color-identity life-cost draw support. | Checkpoint commit `aa8c4ba`; commit was created with `--no-gpg-sign` after prior local signing failures in this workstream. | Select the next capability wave from the 244-card selected blocker set. |
 
 ## Execution Handoff
 
-- Current executable task: commit M4.S4.T28 exact `War Room` support, then
-  select the next capability wave from the 244-card selected blocker set.
+- Current executable task: select the next capability wave from the 244-card
+  selected blocker set after M4.S4.T28 exact `War Room` support.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
