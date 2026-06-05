@@ -121,6 +121,39 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @filter_lands %{
+    "Cascade Bluffs" => %{
+      cost_colors: ["U", "R"],
+      oracle_text: "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}.",
+      outputs: [["U", "U"], ["U", "R"], ["R", "R"]],
+      type_line: "Land"
+    },
+    "Fetid Heath" => %{
+      cost_colors: ["W", "B"],
+      oracle_text: "{T}: Add {C}.\n{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}.",
+      outputs: [["W", "W"], ["W", "B"], ["B", "B"]],
+      type_line: "Land"
+    },
+    "Flooded Grove" => %{
+      cost_colors: ["G", "U"],
+      oracle_text: "{T}: Add {C}.\n{G/U}, {T}: Add {G}{G}, {G}{U}, or {U}{U}.",
+      outputs: [["G", "G"], ["G", "U"], ["U", "U"]],
+      type_line: "Land"
+    },
+    "Rugged Prairie" => %{
+      cost_colors: ["R", "W"],
+      oracle_text: "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.",
+      outputs: [["R", "R"], ["R", "W"], ["W", "W"]],
+      type_line: "Land"
+    },
+    "Twilight Mire" => %{
+      cost_colors: ["B", "G"],
+      oracle_text: "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}.",
+      outputs: [["B", "B"], ["B", "G"], ["G", "G"]],
+      type_line: "Land"
+    }
+  }
+
   @doc """
   Returns a supported capability for exact mana sources the engine can execute.
   """
@@ -139,7 +172,8 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &static_land_mana_source/1,
       &conditional_mana_land/1,
       &tapped_choice_land/1,
-      &damage_choice_land/1
+      &damage_choice_land/1,
+      &filter_land/1
     ]
     |> Enum.find_value(& &1.(snapshot))
   end
@@ -201,6 +235,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp damage_choice_land(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@damage_choice_lands, snapshot.name) do
       supported_damage_choice_land(snapshot, source)
+    end
+  end
+
+  defp filter_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@filter_lands, snapshot.name) do
+      supported_filter_land(snapshot, source)
     end
   end
 
@@ -278,6 +318,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     end
   end
 
+  defp supported_filter_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_filter_land?(snapshot, source) do
+      supported_custom_mana_source(snapshot, filter_land_abilities(source), [])
+    end
+  end
+
   defp damage_choice_abilities(choices) do
     [
       %{
@@ -295,6 +341,40 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       }
     ]
   end
+
+  defp filter_land_abilities(source) do
+    colorless_ability = %{
+      type: :mana_ability,
+      timing: :mana,
+      cost: %{tap: true},
+      produces: [%{color: "C", amount: 1}]
+    }
+
+    filter_abilities =
+      for cost_color <- source.cost_colors,
+          output <- source.outputs do
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true, mana: %{mana_cost_key(cost_color) => 1}},
+          produces: output_mana_entries(output)
+        }
+      end
+
+    [colorless_ability | filter_abilities]
+  end
+
+  defp output_mana_entries(colors) do
+    colors
+    |> Enum.frequencies()
+    |> Enum.map(fn {color, amount} -> %{color: color, amount: amount} end)
+  end
+
+  defp mana_cost_key("W"), do: :white
+  defp mana_cost_key("U"), do: :blue
+  defp mana_cost_key("B"), do: :black
+  defp mana_cost_key("R"), do: :red
+  defp mana_cost_key("G"), do: :green
 
   defp exact_creature_source?(%CatalogCardSnapshot{} = snapshot, source) do
     exact_creature_identity?(snapshot, source) and
@@ -384,6 +464,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   end
 
   defp exact_damage_choice_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_filter_land?(%CatalogCardSnapshot{} = snapshot, source) do
     snapshot.layout == "normal" and
       snapshot.type_line == source.type_line and
       snapshot.supertypes == [] and

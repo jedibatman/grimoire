@@ -3368,6 +3368,80 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{id: ^reliquary_tower_id, tapped?: true}] = game.players["p1"].zones.battlefield
   end
 
+  test "capability-derived filter land pays colored activation cost and produces selected pair" do
+    assert {:ok, game} =
+             Rules.new_game(
+               filter_land_snapshot_bundle(),
+               :commander,
+               filter_land_seats(),
+               "seed-filter-land"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "cascade-bluffs")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert [
+             %{
+               card_id: "cascade-bluffs",
+               id: cascade_bluffs_id,
+               metadata: %{
+                 abilities: [
+                   %{type: :mana_ability, produces: [%{color: "C", amount: 1}]}
+                   | filter_abilities
+                 ],
+                 capability: %{name: "Cascade Bluffs"}
+               },
+               tapped?: false
+             }
+           ] = game.players["p1"].zones.battlefield
+
+    assert length(filter_abilities) == 6
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    legal_ids = game |> Rules.legal_actions("p1", "p1") |> Enum.map(& &1.id) |> MapSet.new()
+
+    assert MapSet.member?(legal_ids, "activate_mana:#{cascade_bluffs_id}:0")
+    refute MapSet.member?(legal_ids, "activate_mana:#{cascade_bluffs_id}:5")
+
+    game =
+      game
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{red: 1})
+      |> refresh_state_hash()
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [],
+             costs: [
+               %ActivationCostRequest{
+                 tap?: true,
+                 mana: %Cost{red: 1},
+                 payable?: true
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{cascade_bluffs_id}:5")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash)
+
+    assert game.mana_pools["p1"].blue == 1
+    assert game.mana_pools["p1"].red == 1
+    assert [%{id: ^cascade_bluffs_id, tapped?: true}] = game.players["p1"].zones.battlefield
+  end
+
   test "capability-derived Temple of the False God cannot activate before five lands" do
     assert {:ok, game} =
              Rules.new_game(
@@ -5907,6 +5981,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp filter_land_snapshot_bundle do
+    cascade_bluffs = %CatalogCardSnapshot{
+      oracle_card_id: "cascade-bluffs",
+      name: "Cascade Bluffs",
+      layout: "normal",
+      type_line: "Land",
+      card_types: ["Land"],
+      oracle_text: "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}.",
+      face_names: ["Cascade Bluffs"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Cascade Bluffs",
+          oracle_text: "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([cascade_bluffs],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp elvish_mystic_snapshot_bundle do
     elvish_mystic = %CatalogCardSnapshot{
       oracle_card_id: "elvish-mystic",
@@ -6621,6 +6727,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: List.duplicate("adarkar-wastes", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp filter_land_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("cascade-bluffs", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

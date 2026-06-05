@@ -254,7 +254,111 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         oracle_text:
           "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.\n{1}: Untap this artifact."
       ),
-      snapshot("fetid-heath", "Fetid Heath")
+      snapshot("cascade-bluffs", "Cascade Bluffs",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}.",
+        face_names: ["Cascade Bluffs"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Cascade Bluffs",
+            oracle_text: "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}."
+          }
+        ]
+      ),
+      snapshot("cascade-bluffs-extra", "Cascade Bluffs",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text:
+          "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}.\n{1}: Untap this land."
+      ),
+      snapshot("rugged-prairie", "Rugged Prairie",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.",
+        face_names: ["Rugged Prairie"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Rugged Prairie",
+            oracle_text: "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}."
+          }
+        ]
+      ),
+      snapshot("rugged-prairie-extra", "Rugged Prairie",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text:
+          "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.\n{1}: Untap this land."
+      ),
+      snapshot("flooded-grove", "Flooded Grove",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "{T}: Add {C}.\n{G/U}, {T}: Add {G}{G}, {G}{U}, or {U}{U}.",
+        face_names: ["Flooded Grove"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Flooded Grove",
+            oracle_text: "{T}: Add {C}.\n{G/U}, {T}: Add {G}{G}, {G}{U}, or {U}{U}."
+          }
+        ]
+      ),
+      snapshot("flooded-grove-extra", "Flooded Grove",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text:
+          "{T}: Add {C}.\n{G/U}, {T}: Add {G}{G}, {G}{U}, or {U}{U}.\n{1}: Untap this land."
+      ),
+      snapshot("fetid-heath", "Fetid Heath",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "{T}: Add {C}.\n{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}.",
+        face_names: ["Fetid Heath"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Fetid Heath",
+            oracle_text: "{T}: Add {C}.\n{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}."
+          }
+        ]
+      ),
+      snapshot("fetid-heath-extra", "Fetid Heath",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text:
+          "{T}: Add {C}.\n{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}.\n{1}: Untap this land."
+      ),
+      snapshot("twilight-mire", "Twilight Mire",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}.",
+        face_names: ["Twilight Mire"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Twilight Mire",
+            oracle_text: "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}."
+          }
+        ]
+      ),
+      snapshot("twilight-mire-extra", "Twilight Mire",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text:
+          "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}.\n{1}: Untap this land."
+      )
     ]
 
     bundle = CapabilityBundle.build(snapshots, version: "mana-v1", initial_capabilities?: true)
@@ -262,16 +366,20 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert MapSet.new(bundle.unsupported_card_ids) ==
              MapSet.new([
                "adarkar-wastes-extra",
+               "cascade-bluffs-extra",
                "elvish-mystic-extra",
-               "fetid-heath",
+               "fetid-heath-extra",
+               "flooded-grove-extra",
                "fyndhorn-elves",
                "haunted-mire-extra",
                "llanowar-wastes-life-payment",
                "reliquary-tower-extra",
+               "rugged-prairie-extra",
                "talisman-of-hierarchy-extra",
                "temple-of-the-false-god-extra",
                "thought-vessel-extra",
-               "thought-vessel-missing-layout"
+               "thought-vessel-missing-layout",
+               "twilight-mire-extra"
              ])
 
     assert [%{type: :mana_ability, produces: [%{color: "W", amount: 1}]}] =
@@ -380,11 +488,45 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       assert bundle.cards_by_oracle_id[oracle_card_id].effects == []
     end
 
+    for {oracle_card_id, cost_colors, outputs} <- [
+          {"cascade-bluffs", [:blue, :red], [%{"U" => 2}, %{"U" => 1, "R" => 1}, %{"R" => 2}]},
+          {"rugged-prairie", [:red, :white], [%{"R" => 2}, %{"R" => 1, "W" => 1}, %{"W" => 2}]},
+          {"flooded-grove", [:green, :blue], [%{"G" => 2}, %{"G" => 1, "U" => 1}, %{"U" => 2}]},
+          {"fetid-heath", [:white, :black], [%{"W" => 2}, %{"W" => 1, "B" => 1}, %{"B" => 2}]},
+          {"twilight-mire", [:black, :green], [%{"B" => 2}, %{"B" => 1, "G" => 1}, %{"G" => 2}]}
+        ] do
+      assert [
+               %{
+                 type: :mana_ability,
+                 timing: :mana,
+                 cost: %{tap: true},
+                 produces: [%{color: "C", amount: 1}]
+               }
+               | filter_abilities
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
+
+      assert length(filter_abilities) == 6
+
+      assert Enum.all?(
+               filter_abilities,
+               &(Map.keys(&1) |> Enum.sort() == [:cost, :produces, :timing, :type])
+             )
+
+      assert filter_signature(filter_abilities) ==
+               filter_expectation(cost_colors, outputs)
+
+      assert bundle.cards_by_oracle_id[oracle_card_id].effects == []
+    end
+
     assert bundle.cards_by_oracle_id["adarkar-wastes-extra"].support_status == :unsupported
-    assert bundle.cards_by_oracle_id["fetid-heath"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["cascade-bluffs-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["fetid-heath-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["flooded-grove-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fyndhorn-elves"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["haunted-mire-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["rugged-prairie-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["talisman-of-hierarchy-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["twilight-mire-extra"].support_status == :unsupported
 
     assert bundle.cards_by_oracle_id["llanowar-wastes-life-payment"].support_status ==
              :unsupported
@@ -2497,6 +2639,28 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     end
 
     def for_snapshot(%CatalogCardSnapshot{}), do: nil
+  end
+
+  defp filter_signature(abilities) do
+    abilities
+    |> Enum.map(fn %{
+                     type: :mana_ability,
+                     timing: :mana,
+                     cost: %{tap: true, mana: cost},
+                     produces: produces
+                   } ->
+      {cost, produced_mana_signature(produces)}
+    end)
+  end
+
+  defp filter_expectation(cost_colors, outputs) do
+    Enum.flat_map(cost_colors, fn cost_color ->
+      Enum.map(outputs, &{%{cost_color => 1}, &1})
+    end)
+  end
+
+  defp produced_mana_signature(produces) do
+    Map.new(produces, fn %{color: color, amount: amount} -> {color, amount} end)
   end
 
   defp snapshot(id, name, attrs \\ []) do
