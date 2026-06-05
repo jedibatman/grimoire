@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S4.T28 | Subagents | none for completed T28; next wave not selected | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S4.T29 | Subagents | none for completed T29; next wave not selected | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -4058,6 +4058,56 @@ Validation evidence so far:
   existing fixture/job warnings only.
 Review status: complete.
 
+##### Task M4.S4.T29: Exact Sakura-Tribe Elder Sacrifice-Search Support
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/basic_land_searchers.ex`
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: existing activated battlefield ability support,
+`sacrifice_self` source cost support, existing basic-land
+`search_library_to_battlefield` runtime, and checkpoint `daa1e41`.
+Steps:
+- Add exact `Sakura-Tribe Elder` support only for the current local Oracle
+  shape: `{1}{G}` 1/1 Creature - Snake Shaman with
+  "Sacrifice this creature: Search your library for a basic land card, put that
+  card onto the battlefield tapped, then shuffle."
+- Emit one battlefield activated ability with
+  `cost: %{sacrifice_self: true}` and the existing basic-land tapped search
+  effect.
+- Keep broad creature sacrifice-search inference, optional search templates,
+  nonbasic searchers, and AI search heuristics outside this slice.
+Validation required:
+- focused provider/schema/rules tests for exact `Sakura-Tribe Elder`,
+  wrong-shape negatives, missing/invalid `library_card_id` rejection, sacrifice
+  as activation cost, selected basic land entering tapped, deterministic
+  shuffle, and no modeled-effect deferral;
+- selected-table coverage command showing total unsupported cards 244 to 243
+  and Witherbloom Pestilence 63 to 62 if the current selected-deck inventory is
+  unchanged;
+- implementation peer review and targeted rereview if material findings appear;
+- `rtk mix precommit`.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Heisenberg discovery review ranked exact `Sakura-Tribe Elder` as the safest
+  next one-card wave because the current runtime already has the needed
+  activated sacrifice and basic-land search primitives.
+- Focused provider/schema/rules validation passed 230 tests, 0 failures.
+- Selected-table coverage command exited 0 and moved total unsupported cards
+  244 to 243, with Counter Intelligence 58, Quandrix Unlimited 65,
+  Silverquill Influence 58, and Witherbloom Pestilence 62.
+- `rtk mix precommit` initially failed on provider predicate complexity; the
+  exactness guard was split into smaller helper predicates without widening
+  accepted shapes.
+- Heisenberg implementation review found no material code findings after the
+  Credo refactor. The only finding was this expected owner-plan closeout gap.
+- `rtk mix precommit` passed with Credo clean and 777 tests, 0 failures, with
+  existing fixture/job warnings only.
+Review status: complete.
+
 #### Slice M4.S5: Four-Deck Table Start Gate
 
 Goal: Prove the selected table can start and advance honestly.
@@ -4192,13 +4242,14 @@ Status: pending.
 | Exact Secret Rendezvous target-opponent draw support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Secret Rendezvous`, polluted-text and wrong-shape negatives, closed `:opponent_player` target schema, opponent-only target options, controller and selected-opponent draw, lost-target resolution deferral before controller draw | selected-table coverage command | Actual: focused provider/schema/rules validation passed 221 tests, 0 failures; selected unsupported count moved 247 to 246 with Counter Intelligence 58, Quandrix Unlimited 66, Silverquill Influence 59, Witherbloom Pestilence 63; implementation review found no material code correctness findings and one expected closeout-gate finding, now fixed; precommit passed with Credo clean and 766 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | M4.S4.T26; checkpoint commit `5079269` |
 | Exact Stroke of Genius X target-player draw support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Stroke of Genius`, polluted-text and wrong-shape negatives, closed top-level `amount: :x` target-player draw schema, activated/triggered ability X draw rejection, finite `x_value` cast input metadata, missing/invalid/string X handling, legal `X = 0` no-draw resolution, selected X payment, stack payload storage, any-live-player target options, lost-target deferral, AI largest-X choice, browser X choice rendering/submission | selected-table coverage command | Actual: focused provider/schema/rules/playtester/LiveView validation passed 299 tests, 0 failures; selected unsupported count moved 246 to 245 with Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 59, Witherbloom Pestilence 63; implementation review found X-zero and ability-context schema findings, both fixed before targeted rereview; final Credo-refactor rereview found no further material findings; precommit passed with Credo clean and 772 tests, 0 failures, with existing fixture/job warnings only. | Codex | complete | M4.S4.T27; checkpoint commit `3a72d56` |
 | Exact War Room commander-identity life-cost draw support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; selected-table coverage command; implementation review; `rtk mix precommit` | exact `War Room`, polluted-text and wrong-shape negatives, `{T}: Add {C}`, dynamic activated life cost equal to commander color identity count, controller draw, insufficient-life rejection, colorless commander zero-life-cost behavior, and life-paid-to-zero state-based action behavior | selected-table coverage command | Actual: focused provider/schema/rules validation passed 228 tests, 0 failures; selected unsupported count moved 245 to 244 with Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 58, Witherbloom Pestilence 63; implementation review found no material correctness findings; precommit passed with Credo clean and 775 tests, 0 failures. | Codex | complete | M4.S4.T28 |
+| Exact Sakura-Tribe Elder sacrifice-search support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; selected-table coverage command; implementation review; `rtk mix precommit` | exact `Sakura-Tribe Elder`, wrong-shape negatives, battlefield activated `sacrifice_self` cost, basic-land library choice, selected land entering tapped, shuffle, invalid/missing search input rejection, and no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 230 tests, 0 failures before and after the Credo helper refactor; selected unsupported count moved 244 to 243 with Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 58, Witherbloom Pestilence 62; implementation review found no material code findings and one expected plan closeout finding; precommit passed with Credo clean and 777 tests, 0 failures. | Codex | complete | M4.S4.T29 |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T28: Credo clean, 775 tests, 0 failures, with existing fixture/job warnings only. | Codex | complete | Current M4.S4.T28 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T29: Credo clean, 777 tests, 0 failures, with existing fixture/job warnings only. | Codex | complete | Current M4.S4.T29 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -4301,6 +4352,8 @@ Status: pending.
 | 2026-06-05 | M4.S4.T27 | Heisenberg implementation review | exact `Stroke of Genius` provider/schema/runtime, finite X cast input/payment, target-player draw resolution, AI/browser `x_value` handling, validation evidence, and plan-led scope | Material findings: legal `X = 0` behavior was not explicitly pinned, and schema changes risked making `amount: :x` target-player draw valid inside activated/triggered ability contexts that the runtime cannot execute. Residual gates: update plan evidence and run precommit. | Added explicit `X = 0` runtime coverage, added activated/triggered ability schema negatives, scoped ability draw validation to fixed controller-only draws, reran focused validation, fixed Credo nesting via helper extraction, and ran full precommit. | Targeted rereview confirmed both material findings were resolved; final Credo-refactor rereview found no further material findings. |
 | 2026-06-05 | M4.S4.T28 | Heisenberg discovery review | next selected-card wave after exact `Stroke of Genius`, repeated blockers, implementation size, and expected selected-count impact | Material selection risks: `Path of Ancestry` and `Study Hall` need source-tagged spent-mana triggers; `Pull from Tomorrow` needs discard choice at resolution; `Astral Cornucopia` needs X permanents and charge counters; `Vanishing Verse` needs true color metadata. | Scoped M4.S4.T28 to exact `War Room` only, with one closed dynamic life-cost token evaluated from commander color identity count. | Implementation review required after code and validation. |
 | 2026-06-05 | M4.S4.T28 | Heisenberg implementation review | exact `War Room` provider/schema/runtime support, tests, validation evidence, and plan status | No material correctness findings. Residual low risk: no War Room-specific runtime assertion for the emitted `{T}: Add {C}` mana ability. | Accepted as nonblocking because the emitted shape is identical to existing covered colorless tap sources and War Room provider emission is directly asserted. `rtk mix precommit` passed after review. | No further material findings; task ready to commit. |
+| 2026-06-05 | M4.S4.T29 | Heisenberg discovery review | next selected-card wave after exact `War Room`, repeated blockers, implementation size, and expected selected-count impact | Material selection risks: `Path of Ancestry` and `Study Hall` need source-tagged spent-mana triggers; `Astral Cornucopia` needs X permanents and charge counters; `Pull from Tomorrow` needs discard choice at resolution; `Springleaf Drum` needs a new tap-other-creature mana cost primitive. | Scoped M4.S4.T29 to exact `Sakura-Tribe Elder`, reusing existing activated sacrifice and basic-land search runtime. | Implementation review required after code and validation. |
+| 2026-06-05 | M4.S4.T29 | Heisenberg implementation review | exact `Sakura-Tribe Elder` provider/runtime support, Credo helper refactor, tests, validation evidence, and plan status | No material code findings. Material closeout finding: owner-plan status, validation matrix, Work Ledger, and Execution Handoff still needed to record review/precommit evidence before marking complete. | Recorded implementation review, focused validation after refactor, selected coverage, and precommit evidence; accepted residual that no browser-specific test is needed because the slice reuses existing activated `library_card_id` input plumbing. | No further material code findings; task ready to commit after plan closeout. |
 
 ## Work Ledger
 
@@ -4484,11 +4537,14 @@ Status: pending.
 | 2026-06-05 | M4.S4.T28 validation in progress | Added exact `War Room` support with fixed colorless tap mana plus paid `{3}, {T}` controller draw whose life cost is evaluated from the activating player's commander color identity. | Focused provider/schema/rules validation passed 228 tests, 0 failures; selected coverage moved total unsupported 245 to 244 with Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 58, and Witherbloom Pestilence 63. | Await implementation review, fix material findings if any, then run `rtk mix precommit`. |
 | 2026-06-05 | M4.S4.T28 validation and review closeout | Completed exact `War Room` commander-color-identity life-cost draw support without broad dynamic cost parsing or commander-spend support. | Heisenberg found no material correctness findings; `rtk mix precommit` passed with Credo clean and 775 tests, 0 failures, with existing fixture/job warnings only. | Commit M4.S4.T28 checkpoint, then select the next capability wave from the 244-card selected blocker set. |
 | 2026-06-05 | M4.S4.T28 checkpoint | Committed exact `War Room` commander-color-identity life-cost draw support. | Checkpoint commit `aa8c4ba`; commit was created with `--no-gpg-sign` after prior local signing failures in this workstream. | Select the next capability wave from the 244-card selected blocker set. |
+| 2026-06-05 | M4.S4.T29 start | Selected exact `Sakura-Tribe Elder` support after refreshing selected coverage at 244 unsupported cards. | Heisenberg discovery review showed this is a bounded one-card shape that can reuse existing battlefield activated ability, `sacrifice_self`, and basic-land tapped search primitives. Expected selected movement is 244 to 243 with Witherbloom Pestilence 63 to 62 if inventory is unchanged. | Implement exact provider support, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-05 | M4.S4.T29 validation in progress | Added exact `Sakura-Tribe Elder` support with 1/1 creature characteristics and a battlefield activated sacrifice ability that searches a selected basic land onto the battlefield tapped. | Focused provider/schema/rules validation passed 230 tests, 0 failures; selected coverage moved total unsupported 244 to 243 with Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 58, and Witherbloom Pestilence 62. | Await implementation review, fix material findings if any, then run `rtk mix precommit`. |
+| 2026-06-05 | M4.S4.T29 validation and review closeout | Completed exact `Sakura-Tribe Elder` sacrifice-to-basic-land support without broad creature sacrifice-search inference. | Focused provider/schema/rules validation passed 230 tests, 0 failures after the Credo helper refactor; selected coverage moved total unsupported 244 to 243; Heisenberg found no material code findings; `rtk mix precommit` passed with Credo clean and 777 tests, 0 failures, with existing fixture/job warnings only. | Commit M4.S4.T29 checkpoint, then select the next capability wave from the 243-card selected blocker set. |
 
 ## Execution Handoff
 
-- Current executable task: select the next capability wave from the 244-card
-  selected blocker set after M4.S4.T28 exact `War Room` support.
+- Current executable task: select the next exact capability wave from the
+  243-card selected blocker set after the M4.S4.T29 checkpoint.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -4637,6 +4693,14 @@ Status: pending.
     with focused provider/schema/rules/playtester/LiveView validation,
     selected-table coverage, implementation review, targeted rereviews,
     precommit green, and checkpoint commit `3a72d56`.
+  - M4.S4.T28 completed exact `War Room` commander-color-identity life-cost
+    draw support with focused provider/schema/rules validation,
+    selected-table coverage, implementation review, precommit green, and
+    checkpoint commit `aa8c4ba`.
+  - M4.S4.T29 completed exact `Sakura-Tribe Elder`
+    sacrifice-to-basic-land support with focused provider/schema/rules
+    validation, selected-table coverage, implementation review, and precommit
+    green.
 - Confidence and blockers:
   - M4.S4.T3 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, precommit, and checkpoint
@@ -4676,9 +4740,9 @@ Status: pending.
   - M4.S4.T13 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, targeted rereview, and
     precommit are green;
-  - current selected-table coverage is blocked at 245 unsupported cards, with
-    Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 59,
-    and Witherbloom Pestilence 63 unsupported cards;
+  - current selected-table coverage is blocked at 243 unsupported cards, with
+    Counter Intelligence 58, Quandrix Unlimited 65, Silverquill Influence 58,
+    and Witherbloom Pestilence 62 unsupported cards;
   - M4.S4.T18 reduced the selected blocker count from 261 to 259 under the
     current selected-deck inventory;
   - M4.S4.T19 reduced the selected blocker count from 259 to 256 under the
@@ -4698,6 +4762,10 @@ Status: pending.
   - M4.S4.T26 reduced the selected blocker count from 247 to 246 under the
     current selected-deck inventory;
   - M4.S4.T27 reduced the selected blocker count from 246 to 245 under the
+    current selected-deck inventory;
+  - M4.S4.T28 reduced the selected blocker count from 245 to 244 under the
+    current selected-deck inventory;
+  - M4.S4.T29 reduced the selected blocker count from 244 to 243 under the
     current selected-deck inventory;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and

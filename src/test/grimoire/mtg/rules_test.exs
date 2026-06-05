@@ -6040,6 +6040,95 @@ defmodule Grimoire.Mtg.RulesTest do
     refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
   end
 
+  test "capability-derived Sakura-Tribe Elder sacrifices to search a basic land tapped" do
+    assert {:ok, game} =
+             Rules.new_game(
+               basic_land_searcher_snapshot_bundle(),
+               :commander,
+               basic_land_searcher_seats(),
+               "seed-sakura-search"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_on_battlefield("p1", "sakura-tribe-elder")
+      |> put_test_library("p1", [
+        basic_land_card("basic-forest", "Forest", ["Forest"]),
+        basic_land_card("basic-swamp", "Swamp", ["Swamp"]),
+        nonland_card("nonland-artifact")
+      ])
+
+    assert %Object{id: sakura_id} = battlefield_object(game, "p1", "sakura-tribe-elder")
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_ability,
+             input_keys: [:library_card_id],
+             inputs: [
+               %ActionInput{
+                 key: :library_card_id,
+                 kind: :library_card,
+                 options: options,
+                 visibility: :controller
+               }
+             ],
+             costs: [
+               %ActivationCostRequest{
+                 tap?: false,
+                 sacrifice_self?: true,
+                 life: 0
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate:#{sakura_id}:0")
+             )
+
+    assert Enum.map(options, & &1.id) == ["p1:library:0", "p1:library:1"]
+
+    assert {:error, :library_card_choice_required} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash)
+
+    assert {:error, :invalid_library_card_choice} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               library_card_id: "p1:library:2"
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               "library_card_id" => "p1:library:0"
+             })
+
+    assert [%{card_id: "sakura-tribe-elder", id: ^sakura_id, zone: :graveyard}] =
+             game.players["p1"].zones.graveyard
+
+    assert [%{type: :activated_ability}] = game.stack
+
+    expected_remaining_library_order =
+      game.players["p1"].zones.library
+      |> Enum.reject(&(&1.id == "p1:library:0"))
+      |> deterministic_test_shuffle({game.seed, hd(game.stack).id, :library_search}, "p1")
+      |> Enum.map(& &1.card_id)
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert %Object{card_id: "basic-forest", zone: :battlefield, tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "basic-forest"))
+
+    refute Enum.any?(
+             game.players["p1"].zones.battlefield,
+             &(&1.card_id == "sakura-tribe-elder")
+           )
+
+    assert Enum.map(game.players["p1"].zones.library, & &1.card_id) ==
+             expected_remaining_library_order
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
   test "capability-derived Nature's Lore casts with an explicit Forest choice" do
     assert {:ok, game} =
              Rules.new_game(
@@ -10646,6 +10735,41 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp basic_land_searcher_snapshot_bundle do
+    oracle_text =
+      "Sacrifice this creature: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+
+    sakura_tribe_elder = %CatalogCardSnapshot{
+      oracle_card_id: "sakura-tribe-elder",
+      name: "Sakura-Tribe Elder",
+      layout: "normal",
+      type_line: "Creature — Snake Shaman",
+      card_types: ["Creature"],
+      subtypes: ["Snake", "Shaman"],
+      mana_costs: ["{1}{G}"],
+      oracle_text: oracle_text,
+      face_names: ["Sakura-Tribe Elder"],
+      face_oracle_texts: [
+        %{index: 0, name: "Sakura-Tribe Elder", oracle_text: oracle_text}
+      ],
+      power: "1",
+      toughness: "1",
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([sakura_tribe_elder],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp elvish_mystic_snapshot_bundle do
     elvish_mystic = %CatalogCardSnapshot{
       oracle_card_id: "elvish-mystic",
@@ -11846,6 +11970,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["natures-lore", "three-visits"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp basic_land_searcher_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["sakura-tribe-elder"] ++ List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

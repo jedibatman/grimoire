@@ -1448,6 +1448,99 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     end
   end
 
+  test "build/2 includes exact Sakura-Tribe Elder basic-land searcher capability" do
+    oracle_text =
+      "Sacrifice this creature: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+
+    snapshots = [
+      snapshot("sakura-tribe-elder", "Sakura-Tribe Elder",
+        layout: "normal",
+        type_line: "Creature — Snake Shaman",
+        card_types: ["Creature"],
+        subtypes: ["Snake", "Shaman"],
+        mana_costs: ["{1}{G}"],
+        oracle_text: oracle_text,
+        power: "1",
+        toughness: "1",
+        face_names: ["Sakura-Tribe Elder"],
+        face_oracle_texts: [%{index: 0, name: "Sakura-Tribe Elder", oracle_text: oracle_text}]
+      ),
+      snapshot("sakura-tribe-elder-extra", "Sakura-Tribe Elder",
+        layout: "normal",
+        type_line: "Creature — Snake Shaman",
+        card_types: ["Creature"],
+        subtypes: ["Snake", "Shaman"],
+        mana_costs: ["{1}{G}"],
+        oracle_text: oracle_text <> "\nDraw a card.",
+        power: "1",
+        toughness: "1"
+      ),
+      snapshot("sakura-tribe-elder-wrong-cost", "Sakura-Tribe Elder",
+        layout: "normal",
+        type_line: "Creature — Snake Shaman",
+        card_types: ["Creature"],
+        subtypes: ["Snake", "Shaman"],
+        mana_costs: ["{G}"],
+        oracle_text: oracle_text,
+        power: "1",
+        toughness: "1"
+      ),
+      snapshot("sakura-tribe-elder-wrong-stats", "Sakura-Tribe Elder",
+        layout: "normal",
+        type_line: "Creature — Snake Shaman",
+        card_types: ["Creature"],
+        subtypes: ["Snake", "Shaman"],
+        mana_costs: ["{1}{G}"],
+        oracle_text: oracle_text,
+        power: "2",
+        toughness: "1"
+      ),
+      snapshot("sakura-tribe-elder-wrong-type", "Sakura-Tribe Elder",
+        layout: "normal",
+        type_line: "Creature — Snake",
+        card_types: ["Creature"],
+        subtypes: ["Snake"],
+        mana_costs: ["{1}{G}"],
+        oracle_text: oracle_text,
+        power: "1",
+        toughness: "1"
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots,
+        version: "basic-land-searcher-v1",
+        initial_capabilities?: true
+      )
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "sakura-tribe-elder-extra",
+               "sakura-tribe-elder-wrong-cost",
+               "sakura-tribe-elder-wrong-stats",
+               "sakura-tribe-elder-wrong-type"
+             ])
+
+    assert [
+             %{
+               type: :activated_ability,
+               timing: :activated,
+               cost: %{sacrifice_self: true},
+               effects: [
+                 %{
+                   type: :search_library_to_battlefield,
+                   selector: %{type: :basic_land},
+                   enters: :tapped,
+                   shuffle: true
+                 }
+               ]
+             }
+           ] = bundle.cards_by_oracle_id["sakura-tribe-elder"].abilities
+
+    assert [%{type: :creature_characteristics, power: "1", toughness: "1"}] =
+             bundle.cards_by_oracle_id["sakura-tribe-elder"].effects
+  end
+
   test "build/2 includes exact Chain Reaction provider capabilities" do
     snapshots = [
       snapshot("chain-reaction", "Chain Reaction",

@@ -8,6 +8,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
   """
 
   alias Grimoire.Mtg.Rules.{
+    Capabilities.BasicLandSearchers,
     Capabilities.CardDraw,
     Capabilities.ChainReaction,
     Capabilities.CombatKeywords,
@@ -29,6 +30,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
   @default_providers [
     InitialCapabilities,
     SelectedManaSources,
+    BasicLandSearchers,
     FetchLands,
     ForestSearchSpells,
     CardDraw,
