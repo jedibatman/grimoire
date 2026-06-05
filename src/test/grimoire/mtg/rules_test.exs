@@ -4148,6 +4148,202 @@ defmodule Grimoire.Mtg.RulesTest do
              Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "sundown-pass"))
   end
 
+  test "capability-derived turbulent land enters tapped below eight opponent lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               turbulent_land_snapshot_bundle(),
+               :commander,
+               turbulent_land_seats(),
+               "seed-turbulent-land-tapped"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", support_lands(7))
+      |> put_player_card_in_hand("p1", "turbulent-steppe")
+
+    turbulent_steppe_hand_id = hand_object_id(game, "p1", "turbulent-steppe")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{turbulent_steppe_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{
+             id: turbulent_steppe_id,
+             tapped?: true,
+             metadata: %{
+               effects: [
+                 %{
+                   type: :enters_tapped_unless_opponents_control_lands,
+                   min_lands: 8
+                 }
+               ],
+               land?: true
+             }
+           } =
+             Enum.find(
+               game.players["p1"].zones.battlefield,
+               &(&1.card_id == "turbulent-steppe")
+             )
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    refute Enum.any?(
+             Rules.legal_actions(game, "p1", "p1"),
+             &(&1.id == "activate_mana:#{turbulent_steppe_id}:0")
+           )
+
+    assert {:error, :object_tapped} =
+             Rules.apply_action(game, %Action{
+               id: "activate_mana:#{turbulent_steppe_id}:0",
+               player_id: "p1",
+               type: :activate_mana_ability,
+               args: %{object_id: turbulent_steppe_id, ability_index: 0}
+             })
+  end
+
+  test "capability-derived turbulent land enters untapped at eight opponent lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               turbulent_land_snapshot_bundle(),
+               :commander,
+               turbulent_land_seats(),
+               "seed-turbulent-land-untapped"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", support_lands(8))
+      |> put_player_card_in_hand("p1", "turbulent-wilderness")
+
+    turbulent_wilderness_hand_id = hand_object_id(game, "p1", "turbulent-wilderness")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{turbulent_wilderness_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{
+             id: turbulent_wilderness_id,
+             tapped?: false
+           } =
+             Enum.find(
+               game.players["p1"].zones.battlefield,
+               &(&1.card_id == "turbulent-wilderness")
+             )
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:green, :blue],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{turbulent_wilderness_id}:0")
+             )
+
+    assert {:error, :mana_color_not_in_choices} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "B"
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "G"
+             })
+
+    assert game.mana_pools["p1"].green == 1
+
+    assert %{tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.id == turbulent_wilderness_id))
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived turbulent land ignores controller lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               turbulent_land_snapshot_bundle(),
+               :commander,
+               turbulent_land_seats(),
+               "seed-turbulent-land-controller"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", support_lands(8))
+      |> put_player_card_in_hand("p1", "turbulent-moor")
+
+    turbulent_moor_hand_id = hand_object_id(game, "p1", "turbulent-moor")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{turbulent_moor_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "turbulent-moor"))
+  end
+
+  test "capability-derived turbulent land counts opponent lands collectively" do
+    assert {:ok, game} =
+             Rules.new_game(
+               turbulent_land_snapshot_bundle(),
+               :commander,
+               turbulent_land_seats(),
+               "seed-turbulent-land-collective"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", support_lands(4))
+      |> put_test_battlefield("p3", support_lands(4))
+      |> put_player_card_in_hand("p1", "turbulent-fen")
+
+    turbulent_fen_hand_id = hand_object_id(game, "p1", "turbulent-fen")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{turbulent_fen_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{tapped?: false} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "turbulent-fen"))
+  end
+
   test "capability-derived Terramorphic Expanse searches a basic land tapped" do
     assert {:ok, game} =
              Rules.new_game(
@@ -7152,6 +7348,72 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp turbulent_land_snapshot_bundle do
+    lands = [
+      turbulent_land_snapshot(
+        "turbulent-fen",
+        "Turbulent Fen",
+        "Land — Swamp Forest",
+        ["Swamp", "Forest"],
+        "({T}: Add {B} or {G}.)\nThis land enters tapped unless your opponents control eight or more lands."
+      ),
+      turbulent_land_snapshot(
+        "turbulent-moor",
+        "Turbulent Moor",
+        "Land — Plains Swamp",
+        ["Plains", "Swamp"],
+        "({T}: Add {W} or {B}.)\nThis land enters tapped unless your opponents control eight or more lands."
+      ),
+      turbulent_land_snapshot(
+        "turbulent-steppe",
+        "Turbulent Steppe",
+        "Land — Mountain Plains",
+        ["Mountain", "Plains"],
+        "({T}: Add {R} or {W}.)\nThis land enters tapped unless your opponents control eight or more lands."
+      ),
+      turbulent_land_snapshot(
+        "turbulent-wilderness",
+        "Turbulent Wilderness",
+        "Land — Forest Island",
+        ["Forest", "Island"],
+        "({T}: Add {G} or {U}.)\nThis land enters tapped unless your opponents control eight or more lands."
+      )
+    ]
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build(lands,
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
+  defp turbulent_land_snapshot(oracle_card_id, name, type_line, subtypes, oracle_text) do
+    %CatalogCardSnapshot{
+      oracle_card_id: oracle_card_id,
+      name: name,
+      layout: "normal",
+      type_line: type_line,
+      card_types: ["Land"],
+      subtypes: subtypes,
+      oracle_text: oracle_text,
+      face_names: [name],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: name,
+          oracle_text: oracle_text
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+  end
+
   defp fetch_land_snapshot_bundle do
     fetch_lands = [
       %CatalogCardSnapshot{
@@ -7996,6 +8258,25 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["stormcarved-coast", "sundown-pass"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp turbulent_land_seats do
+    [
+      %{
+        player_id: "p1",
+        library:
+          [
+            "turbulent-fen",
+            "turbulent-moor",
+            "turbulent-steppe",
+            "turbulent-wilderness"
+          ] ++ List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

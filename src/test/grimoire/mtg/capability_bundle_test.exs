@@ -173,6 +173,43 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         ]
       end)
 
+    turbulent_land_cases = [
+      {"turbulent-fen", "Turbulent Fen",
+       "({T}: Add {B} or {G}.)\nThis land enters tapped unless your opponents control eight or more lands.",
+       ["B", "G"], ["Swamp", "Forest"]},
+      {"turbulent-moor", "Turbulent Moor",
+       "({T}: Add {W} or {B}.)\nThis land enters tapped unless your opponents control eight or more lands.",
+       ["W", "B"], ["Plains", "Swamp"]},
+      {"turbulent-steppe", "Turbulent Steppe",
+       "({T}: Add {R} or {W}.)\nThis land enters tapped unless your opponents control eight or more lands.",
+       ["R", "W"], ["Mountain", "Plains"]},
+      {"turbulent-wilderness", "Turbulent Wilderness",
+       "({T}: Add {G} or {U}.)\nThis land enters tapped unless your opponents control eight or more lands.",
+       ["G", "U"], ["Forest", "Island"]}
+    ]
+
+    turbulent_land_snapshots =
+      Enum.flat_map(turbulent_land_cases, fn {id, name, oracle_text, _choices, subtypes} ->
+        [
+          snapshot(id, name,
+            layout: "normal",
+            type_line: "Land — #{Enum.join(subtypes, " ")}",
+            card_types: ["Land"],
+            subtypes: subtypes,
+            oracle_text: oracle_text,
+            face_names: [name],
+            face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+          ),
+          snapshot("#{id}-extra", name,
+            layout: "normal",
+            type_line: "Land — #{Enum.join(subtypes, " ")}",
+            card_types: ["Land"],
+            subtypes: subtypes,
+            oracle_text: oracle_text <> "\n{1}: Untap this land."
+          )
+        ]
+      end)
+
     snapshots =
       [
         snapshot("ancient-den", "Ancient Den"),
@@ -483,7 +520,8 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         )
       ] ++
         tapped_choice_land_snapshots ++
-        check_land_snapshots ++ basic_count_dual_land_snapshots ++ slow_land_snapshots
+        check_land_snapshots ++
+        basic_count_dual_land_snapshots ++ slow_land_snapshots ++ turbulent_land_snapshots
 
     bundle = CapabilityBundle.build(snapshots, version: "mana-v1", initial_capabilities?: true)
 
@@ -516,6 +554,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "thought-vessel-extra",
                "thought-vessel-missing-layout",
                "twilight-mire-extra",
+               "turbulent-fen-extra",
+               "turbulent-moor-extra",
+               "turbulent-steppe-extra",
+               "turbulent-wilderness-extra",
                "vernal-fen-extra",
                "woodland-cemetery-extra"
              ])
@@ -712,6 +754,24 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              ] = bundle.cards_by_oracle_id[oracle_card_id].effects
     end
 
+    for {oracle_card_id, _name, _oracle_text, choices, _subtypes} <- turbulent_land_cases do
+      assert [
+               %{
+                 type: :mana_ability,
+                 timing: :mana,
+                 cost: %{tap: true},
+                 produces: [%{color: :choice, choices: ^choices, amount: 1}]
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
+
+      assert [
+               %{
+                 type: :enters_tapped_unless_opponents_control_lands,
+                 min_lands: 8
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].effects
+    end
+
     assert bundle.cards_by_oracle_id["adarkar-wastes-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["cascade-bluffs-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["clifftop-retreat-extra"].support_status == :unsupported
@@ -733,6 +793,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["talisman-of-hierarchy-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["tangled-islet-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["twilight-mire-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["turbulent-fen-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["turbulent-moor-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["turbulent-steppe-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["turbulent-wilderness-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["vernal-fen-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["woodland-cemetery-extra"].support_status == :unsupported
 
@@ -2853,6 +2917,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{
           type: :enters_tapped_unless_controller_controls_other_lands,
           min_lands: 2
+        },
+        %{
+          type: :enters_tapped_unless_opponents_control_lands,
+          min_lands: 8
         }
       ]
     }
@@ -2892,6 +2960,15 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           type: :enters_tapped_unless_controller_controls_other_lands,
           min_lands: 2,
           optional?: true
+        },
+        %{type: :enters_tapped_unless_opponents_control_lands, min_lands: 0},
+        %{type: :enters_tapped_unless_opponents_control_lands, min_lands: 7},
+        %{type: :enters_tapped_unless_opponents_control_lands, min_lands: 9},
+        %{type: :enters_tapped_unless_opponents_control_lands, min_lands: "8"},
+        %{
+          type: :enters_tapped_unless_opponents_control_lands,
+          min_lands: 8,
+          optional?: true
         }
       ]
     }
@@ -2923,6 +3000,16 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :effects, index: 11, reason: :unsupported_conditional_enters_tapped_shape} in errors
 
     assert %{field: :effects, index: 12, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 13, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 14, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 15, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 16, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 17, reason: :unsupported_conditional_enters_tapped_shape} in errors
   end
 
   test "requires regeneration marker for unenchanted creature sweepers" do

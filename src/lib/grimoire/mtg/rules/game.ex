@@ -623,7 +623,7 @@ defmodule Grimoire.Mtg.Rules.Game do
         object =
           object
           |> move_object_to_zone(:battlefield)
-          |> enter_battlefield(player)
+          |> enter_battlefield(game, player)
 
         player =
           put_in(player.zones, %{
@@ -1344,6 +1344,9 @@ defmodule Grimoire.Mtg.Rules.Game do
           min_lands
         )
 
+      %{type: :enters_tapped_unless_opponents_control_lands, min_lands: min_lands}, metadata ->
+        Map.put_new(metadata, :enters_tapped_unless_opponents_control_lands, min_lands)
+
       %{
         type: :enters_tapped_unless_controller_controls_land_subtype,
         land_subtypes: land_subtypes
@@ -1506,7 +1509,7 @@ defmodule Grimoire.Mtg.Rules.Game do
       %Player{} = owner ->
         object = stack_item.object
         resolved_object = object_for_zone(object, resolution_zone, put_zone_opts)
-        owner = put_resolved_object_in_zone(owner, resolved_object, resolution_zone)
+        owner = put_resolved_object_in_zone(game, owner, resolved_object, resolution_zone)
 
         game
         |> put_in([Access.key!(:players), owner.id], owner)
@@ -2214,7 +2217,8 @@ defmodule Grimoire.Mtg.Rules.Game do
       player =
         player
         |> put_in([Access.key!(:zones), Access.key!(:library)], library)
-        |> put_resolved_object_in_zone(object, :battlefield)
+
+      player = put_resolved_object_in_zone(game, player, object, :battlefield)
 
       game =
         game
@@ -2517,6 +2521,26 @@ defmodule Grimoire.Mtg.Rules.Game do
     ])
   end
 
+  defp put_resolved_object_in_zone(
+         %__MODULE__{} = game,
+         %Player{} = player,
+         %Object{} = object,
+         :battlefield
+       ) do
+    object = enter_battlefield(object, game, player)
+
+    put_in(player.zones.battlefield, [object | player.zones.battlefield])
+  end
+
+  defp put_resolved_object_in_zone(
+         %__MODULE__{},
+         %Player{} = player,
+         %Object{} = object,
+         zone
+       ) do
+    put_resolved_object_in_zone(player, object, zone)
+  end
+
   defp maybe_restore_attached_to_id(%Object{} = object, opts) do
     case Keyword.get(opts, :attached_to_id) do
       attached_to_id when is_binary(attached_to_id) -> %{object | attached_to_id: attached_to_id}
@@ -2529,12 +2553,16 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp enter_battlefield(%Object{} = object, %Player{} = controller) do
+    enter_battlefield(object, nil, controller)
+  end
+
+  defp enter_battlefield(%Object{} = object, game, %Player{} = controller) do
     object
-    |> maybe_enter_tapped(controller)
+    |> maybe_enter_tapped(game, controller)
     |> maybe_enter_summoning_sick()
   end
 
-  defp maybe_enter_tapped(%Object{metadata: metadata} = object, %Player{} = controller) do
+  defp maybe_enter_tapped(%Object{metadata: metadata} = object, game, %Player{} = controller) do
     cond do
       metadata_truthy?(metadata, :enters_tapped?) ->
         %{object | tapped?: true}
@@ -2543,6 +2571,9 @@ defmodule Grimoire.Mtg.Rules.Game do
         %{object | tapped?: true}
 
       enters_tapped_unless_other_lands?(metadata, controller) ->
+        %{object | tapped?: true}
+
+      enters_tapped_unless_opponents_lands?(metadata, game, controller) ->
         %{object | tapped?: true}
 
       enters_tapped_unless_land_subtype?(metadata, controller) ->
@@ -2586,6 +2617,30 @@ defmodule Grimoire.Mtg.Rules.Game do
 
       _value ->
         false
+    end
+  end
+
+  defp enters_tapped_unless_opponents_lands?(
+         metadata,
+         %__MODULE__{} = game,
+         %Player{} = controller
+       ) do
+    case metadata_value(metadata, :enters_tapped_unless_opponents_control_lands, nil) do
+      min_lands when is_integer(min_lands) and min_lands > 0 ->
+        game
+        |> opponent_battlefield_objects(controller.id)
+        |> Enum.count(&land_object?/1)
+        |> Kernel.<(min_lands)
+
+      _value ->
+        false
+    end
+  end
+
+  defp enters_tapped_unless_opponents_lands?(metadata, _game, %Player{}) do
+    case metadata_value(metadata, :enters_tapped_unless_opponents_control_lands, nil) do
+      min_lands when is_integer(min_lands) and min_lands > 0 -> true
+      _value -> false
     end
   end
 
@@ -4791,6 +4846,12 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp player_battlefield_objects(%Player{} = player), do: player.zones.battlefield
   defp player_battlefield_objects(_player), do: []
+
+  defp opponent_battlefield_objects(%__MODULE__{} = game, controller_id) do
+    game.players
+    |> Enum.reject(fn {player_id, _player} -> player_id == controller_id end)
+    |> Enum.flat_map(fn {_player_id, player} -> player_battlefield_objects(player) end)
+  end
 
   defp object_cost_reduction_effects(%Object{} = object) do
     object.metadata

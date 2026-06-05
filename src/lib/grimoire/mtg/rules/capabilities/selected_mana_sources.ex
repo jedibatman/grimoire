@@ -263,6 +263,41 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @turbulent_lands %{
+    "Turbulent Fen" => %{
+      min_lands: 8,
+      oracle_text:
+        "({T}: Add {B} or {G}.)\nThis land enters tapped unless your opponents control eight or more lands.",
+      produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+      subtypes: ["Swamp", "Forest"],
+      type_line: "Land — Swamp Forest"
+    },
+    "Turbulent Moor" => %{
+      min_lands: 8,
+      oracle_text:
+        "({T}: Add {W} or {B}.)\nThis land enters tapped unless your opponents control eight or more lands.",
+      produces: [%{color: :choice, choices: ["W", "B"], amount: 1}],
+      subtypes: ["Plains", "Swamp"],
+      type_line: "Land — Plains Swamp"
+    },
+    "Turbulent Steppe" => %{
+      min_lands: 8,
+      oracle_text:
+        "({T}: Add {R} or {W}.)\nThis land enters tapped unless your opponents control eight or more lands.",
+      produces: [%{color: :choice, choices: ["R", "W"], amount: 1}],
+      subtypes: ["Mountain", "Plains"],
+      type_line: "Land — Mountain Plains"
+    },
+    "Turbulent Wilderness" => %{
+      min_lands: 8,
+      oracle_text:
+        "({T}: Add {G} or {U}.)\nThis land enters tapped unless your opponents control eight or more lands.",
+      produces: [%{color: :choice, choices: ["G", "U"], amount: 1}],
+      subtypes: ["Forest", "Island"],
+      type_line: "Land — Forest Island"
+    }
+  }
+
   @doc """
   Returns a supported capability for exact mana sources the engine can execute.
   """
@@ -285,7 +320,8 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &filter_land/1,
       &check_land/1,
       &basic_count_dual_land/1,
-      &slow_land/1
+      &slow_land/1,
+      &turbulent_land/1
     ]
     |> Enum.find_value(& &1.(snapshot))
   end
@@ -371,6 +407,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp slow_land(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@slow_lands, snapshot.name) do
       supported_slow_land(snapshot, source)
+    end
+  end
+
+  defp turbulent_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@turbulent_lands, snapshot.name) do
+      supported_turbulent_land(snapshot, source)
     end
   end
 
@@ -481,6 +523,17 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       supported_mana_source(snapshot, source.produces, %{tap: true}, [
         %{
           type: :enters_tapped_unless_controller_controls_other_lands,
+          min_lands: source.min_lands
+        }
+      ])
+    end
+  end
+
+  defp supported_turbulent_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_turbulent_land?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces, %{tap: true}, [
+        %{
+          type: :enters_tapped_unless_opponents_control_lands,
           min_lands: source.min_lands
         }
       ])
@@ -680,6 +733,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       snapshot.supertypes == [] and
       snapshot.card_types == ["Land"] and
       snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_turbulent_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == source.subtypes and
       snapshot.keywords == [] and
       snapshot.mana_costs == [] and
       snapshot.oracle_text == source.oracle_text and
