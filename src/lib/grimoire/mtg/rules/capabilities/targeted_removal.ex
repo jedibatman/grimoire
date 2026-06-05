@@ -12,6 +12,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.TargetedRemoval do
 
   @fracture_text "Destroy target artifact, enchantment, or planeswalker."
   @infernal_grasp_text "Destroy target creature. You lose 2 life."
+  @swords_to_plowshares_text "Exile target creature. Its controller gains life equal to its power."
 
   @doc """
   Returns a supported capability for exact targeted removal snapshots.
@@ -63,6 +64,28 @@ defmodule Grimoire.Mtg.Rules.Capabilities.TargetedRemoval do
     end
   end
 
+  def for_snapshot(%CatalogCardSnapshot{name: "Swords to Plowshares"} = snapshot) do
+    if exact_swords_to_plowshares?(snapshot) do
+      %CardCapability{
+        oracle_card_id: snapshot.oracle_card_id,
+        name: snapshot.name,
+        support_status: :supported,
+        type_line: snapshot.type_line,
+        supertypes: snapshot.supertypes,
+        card_types: snapshot.card_types,
+        mana_costs: snapshot.mana_costs,
+        color_identity: snapshot.color_identity,
+        effects: [
+          %{
+            type: :exile,
+            target: :creature,
+            target_controller_gains_life: :power
+          }
+        ]
+      }
+    end
+  end
+
   def for_snapshot(%CatalogCardSnapshot{}), do: nil
 
   defp exact_fracture?(%CatalogCardSnapshot{} = snapshot) do
@@ -73,6 +96,11 @@ defmodule Grimoire.Mtg.Rules.Capabilities.TargetedRemoval do
   defp exact_infernal_grasp?(%CatalogCardSnapshot{} = snapshot) do
     structurally_authored?(snapshot) and exact_infernal_grasp_shape?(snapshot) and
       exact_infernal_grasp_text?(snapshot)
+  end
+
+  defp exact_swords_to_plowshares?(%CatalogCardSnapshot{} = snapshot) do
+    structurally_authored?(snapshot) and exact_swords_to_plowshares_shape?(snapshot) and
+      exact_swords_to_plowshares_text?(snapshot)
   end
 
   defp exact_fracture_shape?(%CatalogCardSnapshot{} = snapshot) do
@@ -95,6 +123,16 @@ defmodule Grimoire.Mtg.Rules.Capabilities.TargetedRemoval do
       snapshot.mana_costs == ["{1}{B}"]
   end
 
+  defp exact_swords_to_plowshares_shape?(%CatalogCardSnapshot{} = snapshot) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == "Instant" and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Instant"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == ["{W}"]
+  end
+
   defp exact_fracture_text?(%CatalogCardSnapshot{} = snapshot) do
     snapshot.oracle_text == @fracture_text and single_face_text_covered?(snapshot, @fracture_text)
   end
@@ -102,6 +140,11 @@ defmodule Grimoire.Mtg.Rules.Capabilities.TargetedRemoval do
   defp exact_infernal_grasp_text?(%CatalogCardSnapshot{} = snapshot) do
     snapshot.oracle_text == @infernal_grasp_text and
       single_face_text_covered?(snapshot, @infernal_grasp_text)
+  end
+
+  defp exact_swords_to_plowshares_text?(%CatalogCardSnapshot{} = snapshot) do
+    snapshot.oracle_text == @swords_to_plowshares_text and
+      single_face_text_covered?(snapshot, @swords_to_plowshares_text)
   end
 
   defp structurally_authored?(%CatalogCardSnapshot{

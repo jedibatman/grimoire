@@ -2207,6 +2207,20 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp apply_stack_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
+         %{type: :exile, target: :creature} = effect
+       ) do
+    case selected_target(stack_item) do
+      %{type: :object, id: object_id} ->
+        apply_exile_effect(game, stack_item, object_id, effect)
+
+      _target ->
+        deferred_target_missing(game, stack_item, :exile)
+    end
+  end
+
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
          %{type: :untap, target: :artifact}
        ) do
     case selected_target(stack_item) do
@@ -2449,6 +2463,71 @@ defmodule Grimoire.Mtg.Rules.Game do
     emit(game, :capability_effect_applied, nil, stack_item.source_object_id, nil, metadata)
   end
 
+  defp apply_exile_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         object_id,
+         effect
+       ) do
+    case find_battlefield_object(game, object_id) do
+      nil ->
+        deferred_target_missing(game, stack_item, :exile)
+
+      %Object{} = object ->
+        apply_exile_effect_to_object(game, stack_item, object, effect)
+    end
+  end
+
+  defp apply_exile_effect_to_object(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %Object{} = object,
+         effect
+       ) do
+    if creature?(object.metadata) do
+      life_gained = targeted_exile_life_gain(game, object, effect)
+      life_gain_player_id = object.controller_id
+
+      case move_battlefield_object_to_exile(game, object.id) do
+        {:ok, game} ->
+          game
+          |> gain_life(life_gain_player_id, life_gained)
+          |> emit_exile_applied(stack_item, object.id, life_gain_player_id, life_gained)
+
+        {:error, reason} ->
+          deferred_effect(game, stack_item, :exile, reason, %{target_id: object.id})
+      end
+    else
+      deferred_target_missing(game, stack_item, :exile)
+    end
+  end
+
+  defp targeted_exile_life_gain(%__MODULE__{} = game, %Object{} = object, %{
+         target_controller_gains_life: :power
+       }) do
+    max(power(game, object), 0)
+  end
+
+  defp targeted_exile_life_gain(%__MODULE__{}, %Object{}, _effect), do: 0
+
+  defp emit_exile_applied(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         object_id,
+         life_gain_player_id,
+         life_gained
+       ) do
+    emit(game, :capability_effect_applied, nil, stack_item.source_object_id, nil, %{
+      effect: :exile,
+      target: :creature,
+      target_id: object_id,
+      target_type: :object,
+      life_gain_player_id: life_gain_player_id,
+      life_gained: life_gained,
+      stack_item_id: stack_item.id
+    })
+  end
+
   defp destroy_all_creatures(%__MODULE__{} = game, scope) do
     enchanted_object_ids = enchanted_object_ids(game)
     affected_creature? = &destroy_all_creatures_scope_match?(&1, scope, enchanted_object_ids)
@@ -2641,6 +2720,20 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp target_resolution_failure_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
+         %{type: :exile, target: :creature}
+       ) do
+    case selected_target(stack_item) do
+      %{type: :object, id: object_id} ->
+        if live_creature_target?(game, object_id), do: nil, else: :exile
+
+      _target ->
+        :exile
+    end
+  end
+
+  defp target_resolution_failure_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
          %{type: :damage, target: :any_target}
        ) do
     case selected_target(stack_item) do
@@ -2797,6 +2890,7 @@ defmodule Grimoire.Mtg.Rules.Game do
           :destroy,
           :destroy_all_creatures,
           :dynamic_damage,
+          :exile,
           :lose_life
         ])
     )
@@ -2814,6 +2908,7 @@ defmodule Grimoire.Mtg.Rules.Game do
                :destroy,
                :destroy_all_creatures,
                :dynamic_damage,
+               :exile,
                :lose_life
              ] ->
           type
@@ -3454,6 +3549,31 @@ defmodule Grimoire.Mtg.Rules.Game do
             player.zones
             | battlefield: battlefield,
               graveyard: moved ++ player.zones.graveyard
+          })
+
+        {:ok, put_in(game.players[object.owner_id], player)}
+    end
+  end
+
+  defp move_battlefield_object_to_exile(%__MODULE__{} = game, object_id) do
+    case find_battlefield_object(game, object_id) do
+      nil ->
+        {:error, :target_missing}
+
+      %Object{commander_designation_id: commander_designation_id}
+      when not is_nil(commander_designation_id) ->
+        {:error, {:commander_replacement_required, commander_designation_id}}
+
+      %Object{} = object ->
+        player = Map.fetch!(game.players, object.owner_id)
+        {moved, battlefield} = Enum.split_with(player.zones.battlefield, &(&1.id == object_id))
+        moved = Enum.map(moved, &move_object_to_zone(&1, :exile))
+
+        player =
+          put_in(player.zones, %{
+            player.zones
+            | battlefield: battlefield,
+              exile: moved ++ player.zones.exile
           })
 
         {:ok, put_in(game.players[object.owner_id], player)}

@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S4.T22 | Subagents | none for completed wave | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S4.T23; next wave not yet selected | Subagents | none for completed wave | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -3703,6 +3703,63 @@ Review status:
 
 Checkpoint commit: `d40953d`.
 
+##### Task M4.S4.T23: Exact Swords to Plowshares Targeted-Exile Support
+
+Status: complete; checkpoint commit pending.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/targeted_removal.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M4.S4.T22 checkpoint `d40953d`, existing creature target
+selection, existing life-gain event accounting, and existing commander
+replacement gates for battlefield zone movement.
+Steps:
+- Add exact `Swords to Plowshares` provider support for "Exile target
+  creature. Its controller gains life equal to its power."
+- Add a closed targeted `:exile` effect shape limited to creature object
+  targets, with an optional target-controller power life-gain rider.
+- Move exiled non-commander creature targets from battlefield to exile while
+  preserving the current commander replacement blocker behavior.
+- Run post-resolution state-based cleanup after exile so attached Auras clean
+  up before priority resumes.
+- Preserve no support for generic targeted exile, noncreature targets,
+  monocolor conditions, token replacement, or controller-created tokens.
+Validation required:
+- focused provider/schema/rules tests covering exact `Swords to Plowshares`,
+  polluted-text rejection, closed exile and target-power life-gain schema
+  validation, creature-only target options, exile-zone movement, target
+  controller life gain equal to power, illegal-target revalidation, commander
+  replacement deferral, indestructible target exile, Aura cleanup after exile,
+  and no modeled-effect deferral;
+- selected-table coverage command showing total unsupported cards 250 to 249
+  if the current selected-deck inventory is unchanged;
+- implementation peer review and rereview if material findings appear;
+- `rtk mix precommit`.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Selected-table coverage is blocked at 250 unsupported cards with Counter
+  Intelligence 59, Quandrix Unlimited 67, Silverquill Influence 61, and
+  Witherbloom Pestilence 63.
+- Local discovery selected exact `Swords to Plowshares` because it adds a
+  high-value targeted-exile primitive while avoiding commander-mana provenance,
+  X-cost support, modal choices, token creation, and broad exile inference.
+- Focused provider/schema/rules/playtester validation passed:
+  `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`
+  reported 251 tests, 0 failures.
+- Selected-table coverage moved total unsupported cards 250 to 249 with deck
+  counts Counter Intelligence 58, Quandrix Unlimited 67, Silverquill Influence
+  61, and Witherbloom Pestilence 63.
+- `rtk mix precommit` passed with Credo clean and 757 tests, 0 failures, with
+  existing catalog/operations fixture warnings only.
+Review status: implementation review found no code correctness findings; the
+plan-evidence finding was corrected in this closeout and targeted ledger
+rereview found no further material findings.
+
+Checkpoint commit: pending.
+
 #### Slice M4.S5: Four-Deck Table Start Gate
 
 Goal: Prove the selected table can start and advance honestly.
@@ -3933,6 +3990,7 @@ Status: pending.
 | 2026-06-05 | M4.S4.T20 | Heisenberg implementation review | exact typed cycling-land provider/schema/runtime, hand-zone activated ability source costs, AI/session behavior, validation evidence, and plan-led scope | Material findings: hand-zone activated ability schema accepted too many non-cycling shapes, empty-library cycling behavior lacked a runtime regression, and the task write scope omitted `activation_cost_request.ex`. | Restricted hand-zone activation costs to discard-self plus positive generic-only mana, added schema negatives and empty-library cycling coverage, and corrected the T20 write scope. | Final targeted rereview returned no further material findings. |
 | 2026-06-05 | M4.S4.T21 | Heisenberg implementation review | exact shock-land provider/schema/runtime, pay-life land-entry choice, browser playtester input handling, validation evidence, and plan-led scope | Material findings: paying exactly two life for shock-land entry did not immediately run state-based loss checks, and browser playtester controls could not submit the optional pay-life branch. | Added land-play state-based-action check with exact-life-zero regression, added pay-life choice buttons/parser/error handling, and added LiveView invalid/mixed/valid pay-life coverage. | Targeted rereview found no further material findings. |
 | 2026-06-05 | M4.S4.T22 | Heisenberg implementation review | exact Voltaic Key provider/schema/runtime, target-object browser plumbing, AI opponent input handling, validation evidence, and plan-led scope | Material findings: AI could prefer activated abilities with unsupported required inputs, and browser target-object plumbing lacked direct LiveView regression coverage. | Added activated-ability required-input gating to `OpponentPolicy`, added unsupported `library_card_id` input regression coverage, added browser Voltaic target-object missing/invalid/mixed/valid coverage, and corrected the T22 write scope. | Targeted rereview found no further material findings. |
+| 2026-06-05 | M4.S4.T23 | Heisenberg implementation review | exact Swords provider/schema/runtime, targeted exile, life-gain rider, commander deferral, post-exile cleanup, validation evidence, and plan-led scope | Material plan finding: T23 validation and closeout evidence had not yet been recorded in the owner plan. No code correctness findings. Residual risks: modified-power and owner/controller divergence are not directly pinned by new tests, and future providers must keep the reusable exile schema exact-card gated. | Recorded focused validation, selected-table coverage, precommit, review evidence, and handoff updates; accepted residuals because current runtime uses `power/2` and `controller_id`, and no broad text inference was added. | Targeted ledger rereview found no further material findings. |
 
 ## Work Ledger
 
@@ -4089,11 +4147,16 @@ Status: pending.
 | 2026-06-05 | M4.S4.T22 review fixes | Fixed implementation-review findings by preventing AI from choosing activated abilities whose required inputs are unsupported and adding direct browser target-object coverage for Voltaic Key. | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0` passed 244 tests; `rtk mix test src/test/grimoire_web/live/deck_live_test.exs --seed 0` passed 33 tests with existing catalog fixture deprecation warnings; selected coverage remained at 250 unsupported with deck counts 59, 67, 61, and 63. | Await targeted rereview, then run `rtk mix precommit` and commit if clean. |
 | 2026-06-05 | M4.S4.T22 targeted rereview | Heisenberg targeted rereview found no further material findings after the AI required-input and LiveView target-object fixes. | Reviewer noted `rtk mix precommit` remains the next required gate and that future multi-input activated abilities will need separate policy/input support. | Run `rtk mix precommit`, update closeout evidence, and commit if clean. |
 | 2026-06-05 | M4.S4.T22 validation and review closeout | Completed exact `Voltaic Key` targeted-untap support, including artifact target choices for browser and AI playtester actions. | Targeted rereview found no further material findings; `rtk mix precommit` passed with Credo clean and 750 tests, 0 failures, with existing catalog/operations fixture warnings only; checkpoint commit `d40953d`. | Select the next capability wave from the 250-card selected blocker set. |
+| 2026-06-05 | M4.S4.T23 start | Selected exact `Swords to Plowshares` support after refreshing selected coverage at 250 unsupported cards. | Local discovery showed `Swords to Plowshares` is a bounded targeted-exile wave that can reuse creature target options and life-gain accounting while adding a closed target-power life-gain primitive. | Implement exact provider/schema/runtime support, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-05 | M4.S4.T23 validation | Added exact `Swords to Plowshares` support with closed targeted exile, target-controller power life gain, commander replacement deferral, and post-exile state-based cleanup for attached Auras. | Focused provider/schema/rules/playtester validation passed 251 tests, 0 failures; selected coverage moved total unsupported cards 250 to 249 with deck counts 58, 67, 61, and 63; `rtk mix precommit` passed with Credo clean and 757 tests, 0 failures, with existing catalog/operations fixture warnings only. | Record implementation review closeout, run targeted ledger rereview, and commit if clean. |
+| 2026-06-05 | M4.S4.T23 implementation review | Heisenberg found no material code correctness findings for exact Swords support and one plan-evidence finding. | Review noted the implementation remains exact-card gated, revalidates live creature targets, defers commander replacement cases, captures power before movement, grants life to target controller, and includes exile in post-resolution cleanup. | Corrected owner-plan task evidence, Review Ledger, Work Ledger, and execution handoff; send targeted rereview for ledger closeout. |
+| 2026-06-05 | M4.S4.T23 targeted ledger rereview | Heisenberg confirmed the prior plan-evidence finding is resolved. | Targeted rereview found no material findings and confirmed task evidence, Review Ledger, Work Ledger, and Execution Handoff now support marking T23 complete and committing the checkpoint. | Commit M4.S4.T23 checkpoint, then select the next capability wave from the 249-card selected blocker set. |
 
 ## Execution Handoff
 
-- Current executable task: select the next capability wave from the 250-card
-  selected blocker set.
+- Current executable task: commit M4.S4.T23 exact `Swords to Plowshares`
+  targeted-exile support, then select the next capability wave from the
+  249-card selected blocker set.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -4224,6 +4287,10 @@ Status: pending.
     focused provider/schema/rules/session/LiveView validation, selected-table
     coverage, implementation review, targeted rereview, precommit green, and
     checkpoint commit `d40953d`.
+  - M4.S4.T23 completed exact `Swords to Plowshares` targeted-exile support
+    with focused provider/schema/rules/playtester validation, selected-table
+    coverage, implementation review, precommit green, and checkpoint commit
+    pending.
 - Confidence and blockers:
   - M4.S4.T3 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, precommit, and checkpoint
@@ -4263,8 +4330,8 @@ Status: pending.
   - M4.S4.T13 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, targeted rereview, and
     precommit are green;
-  - current selected-table coverage is blocked at 250 unsupported cards, with
-    Counter Intelligence 59, Quandrix Unlimited 67, Silverquill Influence 61,
+  - current selected-table coverage is blocked at 249 unsupported cards, with
+    Counter Intelligence 58, Quandrix Unlimited 67, Silverquill Influence 61,
     and Witherbloom Pestilence 63 unsupported cards;
   - M4.S4.T18 reduced the selected blocker count from 261 to 259 under the
     current selected-deck inventory;
@@ -4275,6 +4342,8 @@ Status: pending.
   - M4.S4.T21 reduced the selected blocker count from 252 to 251 under the
     current selected-deck inventory;
   - M4.S4.T22 reduced the selected blocker count from 251 to 250 under the
+    current selected-deck inventory;
+  - M4.S4.T23 reduced the selected blocker count from 250 to 249 under the
     current selected-deck inventory;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and

@@ -1733,6 +1733,90 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["infernal-grasp-wrong-target"].support_status == :unsupported
   end
 
+  test "build/2 includes exact Swords to Plowshares exile and life-gain capabilities" do
+    snapshots = [
+      snapshot("swords-to-plowshares", "Swords to Plowshares",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{W}"],
+        oracle_text: "Exile target creature. Its controller gains life equal to its power.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Swords to Plowshares",
+            oracle_text: "Exile target creature. Its controller gains life equal to its power."
+          }
+        ]
+      ),
+      snapshot("swords-to-plowshares-extra", "Swords to Plowshares",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{W}"],
+        oracle_text:
+          "Exile target creature. Its controller gains life equal to its power.\nDraw a card."
+      ),
+      snapshot("swords-to-plowshares-wrong-cost", "Swords to Plowshares",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{1}{W}"],
+        oracle_text: "Exile target creature. Its controller gains life equal to its power."
+      ),
+      snapshot("swords-to-plowshares-wrong-layout", "Swords to Plowshares",
+        layout: nil,
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{W}"],
+        oracle_text: "Exile target creature. Its controller gains life equal to its power."
+      ),
+      snapshot("swords-to-plowshares-wrong-target", "Swords to Plowshares",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{W}"],
+        oracle_text: "Exile target permanent. Its controller gains life equal to its power."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots,
+        version: "swords-to-plowshares-v1",
+        initial_capabilities?: true
+      )
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "swords-to-plowshares-extra",
+               "swords-to-plowshares-wrong-cost",
+               "swords-to-plowshares-wrong-layout",
+               "swords-to-plowshares-wrong-target"
+             ])
+
+    assert [
+             %{
+               type: :exile,
+               target: :creature,
+               target_controller_gains_life: :power
+             }
+           ] = bundle.cards_by_oracle_id["swords-to-plowshares"].effects
+
+    assert bundle.cards_by_oracle_id["swords-to-plowshares"].abilities == []
+
+    assert bundle.cards_by_oracle_id["swords-to-plowshares-extra"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["swords-to-plowshares-wrong-cost"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["swords-to-plowshares-wrong-layout"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["swords-to-plowshares-wrong-target"].support_status ==
+             :unsupported
+  end
+
   test "build/2 includes exact Night's Whisper draw and life-loss capabilities" do
     snapshots = [
       snapshot("nights-whisper", "Night's Whisper",
@@ -3984,6 +4068,45 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert {:error, [%{field: :effects, index: 0, reason: :invalid_destroy_target}]} =
              CapabilitySchema.validate(invalid)
+  end
+
+  test "validates targeted exile target kinds and life-gain rider as closed executable shapes" do
+    valid_simple_exile = %CardCapability{
+      oracle_card_id: "creature-exile",
+      name: "Creature Exile",
+      support_status: :supported,
+      abilities: [],
+      effects: [%{type: :exile, target: :creature}]
+    }
+
+    valid_exile_with_life = %CardCapability{
+      oracle_card_id: "swords-like",
+      name: "Swords-like",
+      support_status: :supported,
+      abilities: [],
+      effects: [%{type: :exile, target: :creature, target_controller_gains_life: :power}]
+    }
+
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-exile",
+      name: "Invalid Exile",
+      support_status: :supported,
+      abilities: [],
+      effects: [
+        %{type: :exile, target: :permanent},
+        %{type: :exile, target: :creature, target_controller_gains_life: :toughness},
+        %{type: :exile, target: :creature, controller_life_gain: :power}
+      ]
+    }
+
+    assert :ok = CapabilitySchema.validate(valid_simple_exile)
+    assert :ok = CapabilitySchema.validate(valid_exile_with_life)
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+
+    assert %{field: :effects, index: 0, reason: :invalid_exile_target} in errors
+    assert %{field: :effects, index: 1, reason: :invalid_exile_life_gain} in errors
+    assert %{field: :effects, index: 2, reason: :unsupported_exile_shape} in errors
   end
 
   test "validates controller life-loss effects as closed executable shapes" do

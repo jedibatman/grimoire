@@ -75,6 +75,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @destroy_all_creatures_regeneration_keys [:regeneration, :scope, :type]
   @attachment_keys [:target, :type]
   @targeted_effect_keys [:target, :type]
+  @targeted_exile_life_gain_keys [:target, :target_controller_gains_life, :type]
 
   @doc """
   Validates a capability record.
@@ -515,6 +516,22 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     end
   end
 
+  defp validate_effect(%{type: :exile} = effect) do
+    cond do
+      not targeted_exile_keys?(effect) ->
+        {:error, :unsupported_exile_shape}
+
+      Map.get(effect, :target) != :creature ->
+        {:error, :invalid_exile_target}
+
+      not valid_targeted_exile_life_gain?(effect) ->
+        {:error, :invalid_exile_life_gain}
+
+      true ->
+        :ok
+    end
+  end
+
   defp validate_effect(%{type: :destroy_all_creatures} = effect) do
     cond do
       not destroy_all_creatures_keys?(effect) ->
@@ -551,6 +568,18 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     do: {:error, {:unsupported_effect, type}}
 
   defp validate_effect(_effect), do: {:error, :invalid_effect_shape}
+
+  defp targeted_exile_keys?(effect) do
+    exact_keys?(effect, @targeted_effect_keys) or
+      exact_keys?(effect, @targeted_exile_life_gain_keys)
+  end
+
+  defp valid_targeted_exile_life_gain?(effect) do
+    case Map.fetch(effect, :target_controller_gains_life) do
+      {:ok, value} -> value == :power
+      :error -> true
+    end
+  end
 
   defp destroy_all_creatures_keys?(effect) do
     exact_keys?(effect, @destroy_all_creatures_keys) or
