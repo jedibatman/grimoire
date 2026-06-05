@@ -2697,6 +2697,13 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp effect_recipient(%StackItem{} = stack_item, %{recipient: :controller}),
     do: stack_item.controller_id
 
+  defp effect_recipient(%StackItem{} = stack_item, %{recipient: :target_player}) do
+    case selected_target(stack_item) do
+      %{type: :player, id: player_id} -> player_id
+      _target -> nil
+    end
+  end
+
   defp effect_recipient(%StackItem{} = stack_item, _effect), do: stack_item.controller_id
 
   defp illegal_target_resolution_effect(
@@ -2777,6 +2784,24 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp target_resolution_failure_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
+         %{type: :draw_cards, recipient: :target_player, target: :opponent_player}
+       ) do
+    case selected_target(stack_item) do
+      %{type: :player, id: player_id} ->
+        if live_opponent_player_target?(game, stack_item.controller_id, player_id) do
+          nil
+        else
+          :draw_cards
+        end
+
+      _target ->
+        :draw_cards
+    end
+  end
+
+  defp target_resolution_failure_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
          %{type: :counter_spell, target: :spell}
        ) do
     case selected_target(stack_item) do
@@ -2812,6 +2837,10 @@ defmodule Grimoire.Mtg.Rules.Game do
       %Player{lost?: false} -> true
       _player -> false
     end
+  end
+
+  defp live_opponent_player_target?(%__MODULE__{} = game, controller_id, player_id) do
+    player_id != controller_id and live_player_target?(game, player_id)
   end
 
   defp live_creature_target?(%__MODULE__{} = game, object_id) do
@@ -4866,6 +4895,7 @@ defmodule Grimoire.Mtg.Rules.Game do
              :artifact_enchantment_or_planeswalker,
              :creature,
              :nonland_permanent,
+             :opponent_player,
              :spell
            ] ->
         TargetRequirement.new(target)
@@ -4894,6 +4924,16 @@ defmodule Grimoire.Mtg.Rules.Game do
       |> Enum.map(fn {player_id, _player} -> target!(:player, player_id) end)
 
     player_targets ++ target_options(game, nil, :creature)
+  end
+
+  defp target_options(%__MODULE__{} = game, player_id, :opponent_player) do
+    game.players
+    |> Enum.reject(fn
+      {^player_id, _player} -> true
+      {_player_id, player} -> player.lost?
+    end)
+    |> Enum.sort_by(fn {player_id, _player} -> player_id end)
+    |> Enum.map(fn {player_id, _player} -> target!(:player, player_id) end)
   end
 
   defp target_options(%__MODULE__{} = game, _player_id, :creature) do

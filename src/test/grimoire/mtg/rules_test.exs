@@ -7688,6 +7688,127 @@ defmodule Grimoire.Mtg.RulesTest do
     assert %{type: :player_lost, player_id: "p1"} in losing_game.state_based_actions
   end
 
+  test "capability-derived Secret Rendezvous targets an opponent and both players draw" do
+    assert {:ok, game} =
+             Rules.new_game(
+               secret_rendezvous_snapshot_bundle(),
+               :commander,
+               secret_rendezvous_seats(),
+               "seed-secret-rendezvous"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 2, colorless: 1})
+      |> refresh_state_hash()
+
+    [hand_object | _rest] = game.players["p1"].zones.hand
+
+    target_options = Game.cast_target_options(game, "p1", hand_object)
+    assert %Target{id: "p2", type: :player} in target_options
+    assert %Target{id: "p3", type: :player} in target_options
+    assert %Target{id: "p4", type: :player} in target_options
+    refute %Target{id: "p1", type: :player} in target_options
+
+    cast_ids =
+      game
+      |> Rules.legal_actions("p1", "p1")
+      |> Enum.map(& &1.id)
+
+    assert Enum.any?(cast_ids, &String.ends_with?(&1, ":target:p2"))
+    refute Enum.any?(cast_ids, &String.ends_with?(&1, ":target:p1"))
+
+    cast_id = Enum.find(cast_ids, &String.ends_with?(&1, ":target:p2"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert length(game.players["p1"].zones.hand) == 10
+    assert length(game.players["p1"].zones.library) == 1
+    assert length(game.players["p2"].zones.hand) == 10
+    assert length(game.players["p2"].zones.library) == 2
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["secret-rendezvous"]
+
+    assert Enum.count(
+             game.events,
+             &(&1.type == :card_drawn and &1.player_id == "p1" and
+                 Map.get(&1.metadata, :source) == :effect)
+           ) == 3
+
+    assert Enum.count(
+             game.events,
+             &(&1.type == :card_drawn and &1.player_id == "p2" and
+                 Map.get(&1.metadata, :source) == :effect)
+           ) == 3
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.player_id == "p1" and
+                 &1.metadata.effect == :draw_cards and &1.metadata.amount == 3)
+           )
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.player_id == "p2" and
+                 &1.metadata.effect == :draw_cards and &1.metadata.amount == 3)
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived Secret Rendezvous defers all draws when target opponent is illegal" do
+    assert {:ok, game} =
+             Rules.new_game(
+               secret_rendezvous_snapshot_bundle(),
+               :commander,
+               secret_rendezvous_seats(),
+               "seed-secret-rendezvous-lost-target"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 2, colorless: 1})
+      |> refresh_state_hash()
+
+    assert cast_id =
+             Rules.legal_actions(game, "p1", "p1")
+             |> Enum.map(& &1.id)
+             |> Enum.find(&String.ends_with?(&1, ":target:p2"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game =
+      game
+      |> put_in([Access.key!(:players), "p2", Access.key!(:lost?)], true)
+      |> refresh_state_hash()
+
+    game = pass_priority_round!(game)
+
+    assert length(game.players["p1"].zones.hand) == 7
+    assert length(game.players["p1"].zones.library) == 4
+    assert length(game.players["p2"].zones.hand) == 7
+    assert length(game.players["p2"].zones.library) == 5
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["secret-rendezvous"]
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and &1.metadata.effect == :draw_cards and
+                 &1.metadata.reason == :target_missing)
+           )
+
+    refute Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :draw_cards)
+           )
+  end
+
   test "noncreature tap mana sources ignore summoning sickness metadata" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-rock-not-sick")
@@ -10881,6 +11002,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp secret_rendezvous_snapshot_bundle do
+    secret_rendezvous = %CatalogCardSnapshot{
+      oracle_card_id: "secret-rendezvous",
+      name: "Secret Rendezvous",
+      layout: "normal",
+      type_line: "Sorcery",
+      card_types: ["Sorcery"],
+      mana_costs: ["{1}{W}{W}"],
+      oracle_text: "You and target opponent each draw three cards.",
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Secret Rendezvous",
+          oracle_text: "You and target opponent each draw three cards."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([secret_rendezvous],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp target_snapshot_bundle do
     snapshots = [
       target_snapshot("bolt", "Lightning Bolt", ["Instant"]),
@@ -11556,6 +11709,19 @@ defmodule Grimoire.Mtg.RulesTest do
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp secret_rendezvous_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("secret-rendezvous", 12),
+        commanders: []
+      },
+      %{player_id: "p2", library: List.duplicate("secret-rendezvous", 12), commanders: []},
       %{player_id: "p3", library: [], commanders: []},
       %{player_id: "p4", library: [], commanders: []}
     ]

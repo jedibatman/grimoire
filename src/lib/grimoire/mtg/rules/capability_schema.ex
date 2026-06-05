@@ -64,6 +64,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     :type
   ]
   @draw_cards_keys [:amount, :recipient, :type]
+  @target_player_draw_cards_keys [:amount, :recipient, :target, :type]
   @scry_keys [:amount, :type]
   @exile_graveyard_keys [:target, :type]
   @lose_life_keys [:amount, :recipient, :type]
@@ -402,17 +403,17 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp validate_effect(%{type: :draw_cards} = effect) do
     cond do
-      not exact_keys?(effect, @draw_cards_keys) ->
-        {:error, :unsupported_draw_cards_shape}
+      exact_keys?(effect, @draw_cards_keys) ->
+        validate_controller_draw_effect(effect)
+
+      exact_keys?(effect, @target_player_draw_cards_keys) ->
+        validate_target_player_draw_effect(effect)
 
       not positive_integer?(Map.get(effect, :amount)) ->
         {:error, :invalid_draw_amount}
 
-      Map.get(effect, :recipient) != :controller ->
-        {:error, :invalid_draw_recipient}
-
       true ->
-        :ok
+        {:error, :unsupported_draw_cards_shape}
     end
   end
 
@@ -568,6 +569,35 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     do: {:error, {:unsupported_effect, type}}
 
   defp validate_effect(_effect), do: {:error, :invalid_effect_shape}
+
+  defp validate_controller_draw_effect(effect) do
+    cond do
+      not positive_integer?(Map.get(effect, :amount)) ->
+        {:error, :invalid_draw_amount}
+
+      Map.get(effect, :recipient) != :controller ->
+        {:error, :invalid_draw_recipient}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_target_player_draw_effect(effect) do
+    cond do
+      not positive_integer?(Map.get(effect, :amount)) ->
+        {:error, :invalid_draw_amount}
+
+      Map.get(effect, :recipient) != :target_player ->
+        {:error, :invalid_draw_recipient}
+
+      Map.get(effect, :target) != :opponent_player ->
+        {:error, :invalid_draw_target}
+
+      true ->
+        :ok
+    end
+  end
 
   defp targeted_exile_keys?(effect) do
     exact_keys?(effect, @targeted_effect_keys) or

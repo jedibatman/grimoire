@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S4.T25 | Subagents | none for completed T25; next wave not selected | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S4.T26 | Subagents | none for completed T26; next wave not selected | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -3868,6 +3868,60 @@ review, and handoff evidence before committing.
 
 Checkpoint commit: `6972a6a`.
 
+##### Task M4.S4.T26: Exact Secret Rendezvous Target-Opponent Draw Support
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/card_draw.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/lib/grimoire/mtg/rules/target_requirement.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M3.S0.T1 typed target contracts, M4.S4.T1 controller draw
+runtime, M4.S4.T18 target-player runtime plumbing, and M4.S4.T25 checkpoint
+`6972a6a`.
+Steps:
+- Add a closed `:opponent_player` spell target requirement for single-target
+  effects that only target a live opponent, never the caster or a lost player.
+- Extend executable draw effects to support `recipient: :target_player` only
+  when paired with `target: :opponent_player`.
+- Add exact `Secret Rendezvous` support as two draw effects: controller draws
+  three and the selected opponent draws three, with all effects deferred if the
+  selected target opponent is illegal at resolution.
+- Keep broader target-player draw, "target player", multiplayer political
+  choices, X-spells, copy effects, counters/proliferate, and commander-spend
+  land behavior unsupported.
+Validation required:
+- focused provider/schema/rules tests for exact `Secret Rendezvous`;
+- selected-table coverage command showing total unsupported cards 247 to 246
+  and Silverquill Influence 60 to 59 if the current selected-deck inventory is
+  unchanged;
+- implementation peer review and rereview if material findings appear;
+- `rtk mix precommit`.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Selected-table baseline is blocked at 247 unsupported cards with Counter
+  Intelligence 58, Quandrix Unlimited 66, Silverquill Influence 60, and
+  Witherbloom Pestilence 63.
+- Local discovery rejected higher-count candidates because they require larger
+  X-cost, copy, proliferate/counter, commander-spend, or dynamic replacement
+  primitives. Exact `Secret Rendezvous` is a bounded one-card wave that reuses
+  draw and existing target contracts while adding one closed opponent-player
+  target shape.
+- Focused provider/schema/rules validation passed 221 tests, 0 failures.
+- Selected-table coverage moved total unsupported cards 247 to 246 with
+  Counter Intelligence 58, Quandrix Unlimited 66, Silverquill Influence 59, and
+  Witherbloom Pestilence 63.
+- `rtk mix precommit` passed with Credo clean and 766 tests, 0 failures, with
+  existing catalog/operations fixture warnings only.
+Review status: complete. Heisenberg found no material code correctness
+findings. The only finding was the expected closeout gate: record review,
+precommit, validation matrix, and handoff evidence before committing.
+
+Checkpoint commit: pending.
+
 #### Slice M4.S5: Four-Deck Table Start Gate
 
 Goal: Prove the selected table can start and advance honestly.
@@ -3999,13 +4053,14 @@ Status: pending.
 | Exact Swords to Plowshares targeted-exile support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Swords to Plowshares`, polluted-text and wrong-shape negatives, closed creature-target exile schema, target-controller power life gain, creature-only target options, exile-zone movement, indestructible creature exile, Aura cleanup after exile, illegal-target revalidation, commander replacement deferral, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules/playtester validation passed 251 tests, 0 failures; selected unsupported count moved 250 to 249 with Counter Intelligence 58, Quandrix Unlimited 67, Silverquill Influence 61, Witherbloom Pestilence 63; implementation review found no code correctness findings and one plan-evidence finding, corrected before targeted ledger rereview; precommit passed with Credo clean and 757 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | M4.S4.T23; checkpoint commit `4cfce48` |
 | Exact Anguished Unmaking targeted-exile support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Anguished Unmaking`, polluted-text and wrong-shape negatives, closed nonland-permanent target schema, artifact/enchantment/planeswalker target options, land and `land?: true` target exclusion, exile-zone movement, controller life loss, illegal-target revalidation, commander replacement deferral before life loss, shared targeted destroy/exile all-or-nothing regression coverage | selected-table coverage command | Actual: focused provider/schema/rules/playtester validation passed 256 tests, 0 failures; selected unsupported count moved 249 to 248 with Counter Intelligence 58, Quandrix Unlimited 67, Silverquill Influence 60, Witherbloom Pestilence 63; implementation review found a land-flag target semantics gap and one plan-evidence finding, both fixed; targeted rereview found no further material findings; precommit passed with Credo clean and 762 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | M4.S4.T24; checkpoint commit `c75766a` |
 | Exact Three Visits current Oracle text support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Nature's Lore` and `Three Visits` Forest-search provider fixtures with card-specific current local Oracle text, preserving the closed Forest subtype selector, untapped entry, and shuffle behavior | selected-table coverage command | Actual: focused provider/rules validation passed 217 tests, 0 failures; selected unsupported count moved 248 to 247 with Counter Intelligence 58, Quandrix Unlimited 66, Silverquill Influence 60, Witherbloom Pestilence 63; implementation review found no material code correctness findings and one expected closeout-gate finding, now fixed; precommit passed with Credo clean and 762 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | M4.S4.T25; checkpoint commit `6972a6a` |
+| Exact Secret Rendezvous target-opponent draw support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Secret Rendezvous`, polluted-text and wrong-shape negatives, closed `:opponent_player` target schema, opponent-only target options, controller and selected-opponent draw, lost-target resolution deferral before controller draw | selected-table coverage command | Actual: focused provider/schema/rules validation passed 221 tests, 0 failures; selected unsupported count moved 247 to 246 with Counter Intelligence 58, Quandrix Unlimited 66, Silverquill Influence 59, Witherbloom Pestilence 63; implementation review found no material code correctness findings and one expected closeout-gate finding, now fixed; precommit passed with Credo clean and 766 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | M4.S4.T26; checkpoint commit pending |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T25: Credo clean, 762 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | Current M4.S4.T25 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T26: Credo clean, 766 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | Current M4.S4.T26 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -4104,6 +4159,7 @@ Status: pending.
 | 2026-06-05 | M4.S4.T23 | Heisenberg implementation review | exact Swords provider/schema/runtime, targeted exile, life-gain rider, commander deferral, post-exile cleanup, validation evidence, and plan-led scope | Material plan finding: T23 validation and closeout evidence had not yet been recorded in the owner plan. No code correctness findings. Residual risks: modified-power and owner/controller divergence are not directly pinned by new tests, and future providers must keep the reusable exile schema exact-card gated. | Recorded focused validation, selected-table coverage, precommit, review evidence, and handoff updates; accepted residuals because current runtime uses `power/2` and `controller_id`, and no broad text inference was added. | Targeted ledger rereview found no further material findings. |
 | 2026-06-05 | M4.S4.T24 | Heisenberg implementation review | exact Anguished provider/schema/runtime, nonland-permanent target semantics, controller life-loss rider, commander deferral, validation evidence, and plan-led scope | Material findings: `:nonland_permanent` initially treated `land?: true` objects without `"Land"` in `card_types` as legal targets; owner-plan validation/precommit evidence was not yet recorded. | Routed `land_object?/1` through the engine's broader `land?/1` predicate, added legal-target and resolution-revalidation regressions for land-flagged objects, recorded focused validation, selected coverage, precommit, and review evidence. | Targeted rereview found no further material findings for the code fix. |
 | 2026-06-05 | M4.S4.T25 | Heisenberg implementation review | exact `Three Visits` current Oracle text drift fix, Forest-search provider exactness, card-specific fixture coverage, validation evidence, and plan-led scope | No material code correctness findings. Material closeout finding: owner-plan precommit/review/handoff evidence was not yet recorded before commit. Residual: swapped-wording negative tests would make the exactness boundary more explicit, but current equality guard and per-card fixtures are sufficient for the narrow drift fix. | Recorded precommit, review, validation matrix, and handoff evidence; accepted residual because no broad text inference was added and exact per-card positive fixtures exercise the current catalog wording. | No further material code findings; closeout gate closed by precommit evidence. |
+| 2026-06-05 | M4.S4.T26 | Heisenberg implementation review | exact `Secret Rendezvous` provider/schema/runtime, closed opponent-player target support, target-player draw resolution, validation evidence, and plan-led scope | No material code correctness findings. Material closeout finding: owner-plan review/precommit/handoff evidence was not yet recorded before marking complete. Residual: no LiveView-specific test needed because this reuses existing cast-target action plumbing instead of new browser input fields. | Recorded review, focused validation, selected coverage, precommit, validation matrix, and handoff evidence; accepted residual because target selection is covered at the rules/action layer and no new LiveView input form was added. | Targeted ledger rereview found no further material findings. |
 
 ## Work Ledger
 
@@ -4273,11 +4329,15 @@ Status: pending.
 | 2026-06-05 | M4.S4.T25 start | Selected a narrow `Three Visits` text-drift fix after refreshing selected coverage at 248 unsupported cards. | Local catalog probe showed `Three Visits` uses current Oracle text "put it onto the battlefield" while the exact Forest-search provider still expected the older shared wording; `Nature's Lore` still uses the older wording. | Patch card-specific exact text, rerun focused validation and selected coverage, then request implementation review. |
 | 2026-06-05 | M4.S4.T25 validation and review closeout | Completed the exact `Three Visits` current Oracle text drift fix while preserving the existing Forest-search runtime primitive. | Focused provider/rules validation passed 217 tests, 0 failures; selected coverage moved total unsupported 248 to 247 with deck counts 58, 66, 60, and 63; Heisenberg found no material code correctness findings; `rtk mix precommit` passed with Credo clean and 762 tests, 0 failures, with existing catalog/operations fixture warnings only. | Commit M4.S4.T25 checkpoint, then select the next capability wave from the 247-card selected blocker set. |
 | 2026-06-05 | M4.S4.T25 checkpoint | Committed exact `Three Visits` current Oracle text support. | Checkpoint commit `6972a6a`; commit was created with `--no-gpg-sign` after prior local signing failures in this workstream. | Select the next capability wave from the 247-card selected blocker set. |
+| 2026-06-05 | M4.S4.T26 start | Selected exact `Secret Rendezvous` support after refreshing selected coverage at 247 unsupported cards. | Local discovery showed a bounded shape: `{1}{W}{W}` sorcery, "You and target opponent each draw three cards." Larger candidates such as `Path of Ancestry`, `Study Hall`, `Astral Cornucopia`, `Pull from Tomorrow`, `Phyrexian Metamorph`, and proliferate/counter cards require broader primitives. | Implement exact provider/schema/runtime support, add focused provider/rules coverage, run selected coverage, then request implementation review. |
+| 2026-06-05 | M4.S4.T26 validation in progress | Added exact `Secret Rendezvous` support with a closed opponent-player target requirement, target-player draw recipient, opponent-only legal targets, and all-or-nothing resolution deferral if the selected opponent is illegal. | Focused provider/schema/rules validation passed 221 tests, 0 failures; selected coverage moved total unsupported 247 to 246 with deck counts 58, 66, 59, and 63. | Await implementation review, fix material findings if any, then run `rtk mix precommit`. |
+| 2026-06-05 | M4.S4.T26 validation and review closeout | Completed exact `Secret Rendezvous` support with closed target-opponent draw behavior and no broader target-player draw inference. | Heisenberg found no material code correctness findings; `rtk mix precommit` passed with Credo clean and 766 tests, 0 failures, with existing catalog/operations fixture warnings only. | Run targeted ledger rereview, commit M4.S4.T26 checkpoint, then select the next capability wave from the 246-card selected blocker set. |
+| 2026-06-05 | M4.S4.T26 targeted ledger rereview | Closed the T26 owner-plan evidence gate after recording review, validation, precommit, matrix, and handoff updates. | Heisenberg targeted rereview found no further material findings and confirmed the plan supports marking T26 complete and committing the checkpoint. | Commit M4.S4.T26 checkpoint, then select the next capability wave from the 246-card selected blocker set. |
 
 ## Execution Handoff
 
 - Current executable task: select the next M4.S4 exact-card capability wave
-  from the 247-card selected blocker set, then add the next task block before
+  from the 246-card selected blocker set, then add the next task block before
   coding.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
@@ -4420,6 +4480,9 @@ Status: pending.
   - M4.S4.T25 completed exact `Three Visits` current Oracle text support with
     focused provider/rules validation, selected-table coverage, implementation
     review, precommit green, and checkpoint commit `6972a6a`.
+  - M4.S4.T26 completed exact `Secret Rendezvous` target-opponent draw support
+    with focused provider/schema/rules validation, selected-table coverage,
+    implementation review, precommit green, and checkpoint commit pending.
 - Confidence and blockers:
   - M4.S4.T3 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, precommit, and checkpoint
@@ -4459,8 +4522,8 @@ Status: pending.
   - M4.S4.T13 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, targeted rereview, and
     precommit are green;
-  - current selected-table coverage is blocked at 247 unsupported cards, with
-    Counter Intelligence 58, Quandrix Unlimited 66, Silverquill Influence 60,
+  - current selected-table coverage is blocked at 246 unsupported cards, with
+    Counter Intelligence 58, Quandrix Unlimited 66, Silverquill Influence 59,
     and Witherbloom Pestilence 63 unsupported cards;
   - M4.S4.T18 reduced the selected blocker count from 261 to 259 under the
     current selected-deck inventory;
@@ -4477,6 +4540,8 @@ Status: pending.
   - M4.S4.T24 reduced the selected blocker count from 249 to 248 under the
     current selected-deck inventory;
   - M4.S4.T25 reduced the selected blocker count from 248 to 247 under the
+    current selected-deck inventory;
+  - M4.S4.T26 reduced the selected blocker count from 247 to 246 under the
     current selected-deck inventory;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and

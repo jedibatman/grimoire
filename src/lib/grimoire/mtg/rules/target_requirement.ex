@@ -13,6 +13,7 @@ defmodule Grimoire.Mtg.Rules.TargetRequirement do
           | :artifact_enchantment_or_planeswalker
           | :creature
           | :nonland_permanent
+          | :opponent_player
           | :spell
           | :unsupported
   @type t :: %__MODULE__{
@@ -31,6 +32,7 @@ defmodule Grimoire.Mtg.Rules.TargetRequirement do
     :artifact_enchantment_or_planeswalker,
     :creature,
     :nonland_permanent,
+    :opponent_player,
     :spell
   ]
 

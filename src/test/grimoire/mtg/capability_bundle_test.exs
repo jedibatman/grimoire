@@ -1965,6 +1965,86 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["nights-whisper-targeted"].support_status == :unsupported
   end
 
+  test "build/2 includes exact Secret Rendezvous target-opponent draw capabilities" do
+    snapshots = [
+      snapshot("secret-rendezvous", "Secret Rendezvous",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{1}{W}{W}"],
+        oracle_text: "You and target opponent each draw three cards.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Secret Rendezvous",
+            oracle_text: "You and target opponent each draw three cards."
+          }
+        ]
+      ),
+      snapshot("secret-rendezvous-extra", "Secret Rendezvous",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{1}{W}{W}"],
+        oracle_text: "You and target opponent each draw three cards.\nScry 1."
+      ),
+      snapshot("secret-rendezvous-wrong-cost", "Secret Rendezvous",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{2}{W}"],
+        oracle_text: "You and target opponent each draw three cards."
+      ),
+      snapshot("secret-rendezvous-wrong-layout", "Secret Rendezvous",
+        layout: nil,
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{1}{W}{W}"],
+        oracle_text: "You and target opponent each draw three cards."
+      ),
+      snapshot("secret-rendezvous-target-player", "Secret Rendezvous",
+        layout: "normal",
+        type_line: "Sorcery",
+        card_types: ["Sorcery"],
+        mana_costs: ["{1}{W}{W}"],
+        oracle_text: "You and target player each draw three cards."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "secret-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "secret-rendezvous-extra",
+               "secret-rendezvous-wrong-cost",
+               "secret-rendezvous-wrong-layout",
+               "secret-rendezvous-target-player"
+             ])
+
+    assert [
+             %{type: :draw_cards, amount: 3, recipient: :controller},
+             %{
+               type: :draw_cards,
+               amount: 3,
+               recipient: :target_player,
+               target: :opponent_player
+             }
+           ] = bundle.cards_by_oracle_id["secret-rendezvous"].effects
+
+    assert bundle.cards_by_oracle_id["secret-rendezvous"].abilities == []
+    assert bundle.cards_by_oracle_id["secret-rendezvous-extra"].support_status == :unsupported
+
+    assert bundle.cards_by_oracle_id["secret-rendezvous-wrong-cost"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["secret-rendezvous-wrong-layout"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["secret-rendezvous-target-player"].support_status ==
+             :unsupported
+  end
+
   test "build/2 includes exact Etherium Sculptor cost-reducer capabilities" do
     snapshots = [
       snapshot("etherium-sculptor", "Etherium Sculptor",
@@ -3942,6 +4022,43 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert %{field: :effects, index: 6, reason: :unsupported_counter_spell_shape} in errors
     assert %{field: :effects, index: 7, reason: :unsupported_indestructible_shape} in errors
+  end
+
+  test "validates target-opponent draw effects as closed executable shapes" do
+    valid = %CardCapability{
+      oracle_card_id: "secret-rendezvous-like",
+      name: "Secret Rendezvous-like",
+      support_status: :supported,
+      abilities: [],
+      effects: [
+        %{type: :draw_cards, amount: 3, recipient: :controller},
+        %{type: :draw_cards, amount: 3, recipient: :target_player, target: :opponent_player}
+      ]
+    }
+
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-target-draw",
+      name: "Invalid Target Draw",
+      support_status: :supported,
+      abilities: [],
+      effects: [
+        %{type: :draw_cards, amount: 3, recipient: :target_player},
+        %{type: :draw_cards, amount: 3, recipient: :target_player, target: :player},
+        %{
+          type: :draw_cards,
+          amount: 3,
+          recipient: :controller,
+          target: :opponent_player
+        }
+      ]
+    }
+
+    assert :ok = CapabilitySchema.validate(valid)
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :effects, index: 0, reason: :invalid_draw_recipient} in errors
+    assert %{field: :effects, index: 1, reason: :invalid_draw_target} in errors
+    assert %{field: :effects, index: 2, reason: :invalid_draw_recipient} in errors
   end
 
   test "validates conditional tapped-entry effects as closed executable shapes" do
