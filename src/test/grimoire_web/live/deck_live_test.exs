@@ -11,6 +11,7 @@ defmodule GrimoireWeb.DeckLiveTest do
   alias Grimoire.Decks
   alias Grimoire.Mtg
   alias Grimoire.Repo
+  alias GrimoireWeb.DeckLive.PlaytesterPanel
 
   @create_attrs %{
     name: "Jeskai Spells",
@@ -1261,6 +1262,76 @@ defmodule GrimoireWeb.DeckLiveTest do
       assert target_html =~ "Playtest action applied."
       refute target_html =~ "The playtest action could not be applied."
       assert has_element?(show_live, "#playtest-stack", "Target Sol Ring")
+    end
+
+    test "renders X value cast choices in the playtester panel" do
+      html =
+        render_component(&PlaytesterPanel.panel/1, %{
+          deck: %{format: :commander},
+          opponent_candidates: [],
+          selected_opponent_ids: [],
+          readiness: nil,
+          selection_error: nil,
+          session_view: %{
+            status: :waiting,
+            player_id: "p1",
+            action_log: [],
+            legal_actions: [
+              %{
+                id: "cast:p1:hand:0:target:p1",
+                player_id: "p1",
+                type: :cast_spell,
+                object_name: "Stroke of Genius",
+                args: %{
+                  object_id: "p1:hand:0",
+                  targets: [%{type: :player, id: "p1"}]
+                },
+                input_keys: [:x_value],
+                inputs: [
+                  %{
+                    key: :x_value,
+                    kind: :integer,
+                    required?: true,
+                    options: [
+                      %{value: 0, label: "X = 0"},
+                      %{value: 3, label: "X = 3"}
+                    ]
+                  }
+                ],
+                costs: []
+              }
+            ],
+            table: %{
+              priority_player_id: "p1",
+              stack: [],
+              turn: %{number: 1, phase: :precombat_main, step: nil},
+              players: %{
+                "p1" => %{
+                  id: "p1",
+                  seat_index: 0,
+                  life: 40,
+                  zones: %{
+                    command: [],
+                    hand: [%{id: "p1:hand:0", name: "Stroke of Genius"}],
+                    battlefield: [],
+                    graveyard: [],
+                    exile: [],
+                    library_count: 92
+                  }
+                },
+                "p2" => %{id: "p2", seat_index: 1, life: 40, zones: %{}},
+                "p3" => %{id: "p3", seat_index: 2, life: 40, zones: %{}},
+                "p4" => %{id: "p4", seat_index: 3, life: 40, zones: %{}}
+              }
+            }
+          }
+        })
+
+      assert html =~ "Cast Stroke of Genius"
+      assert html =~ "X = 0"
+      assert html =~ "X = 3"
+      assert html =~ ~s(phx-value-x-value="3")
+      assert html =~ "Choose how to apply this action."
     end
 
     test "renders and submits required target-player choices from the browser", %{

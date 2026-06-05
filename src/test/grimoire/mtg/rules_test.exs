@@ -7809,6 +7809,155 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "capability-derived Stroke of Genius chooses X and target player draw amount" do
+    assert {:ok, game} =
+             Rules.new_game(
+               stroke_of_genius_snapshot_bundle(),
+               :commander,
+               stroke_of_genius_seats(),
+               "seed-stroke-of-genius"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{blue: 1, colorless: 5})
+      |> refresh_state_hash()
+
+    [hand_object | _rest] = game.players["p1"].zones.hand
+
+    target_options = Game.cast_target_options(game, "p1", hand_object)
+    assert %Target{id: "p1", type: :player} in target_options
+    assert %Target{id: "p2", type: :player} in target_options
+    assert %Target{id: "p3", type: :player} in target_options
+    assert %Target{id: "p4", type: :player} in target_options
+
+    assert %Action{input_keys: [:x_value], inputs: [x_input]} =
+             cast_action =
+             Rules.legal_actions(game, "p1", "p1")
+             |> Enum.find(&String.ends_with?(&1.id, ":target:p1"))
+
+    assert x_input.key == :x_value
+    assert x_input.kind == :integer
+    assert Enum.map(x_input.options, & &1.value) == [0, 1, 2, 3]
+
+    assert {:ok, zero_game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_action.id, game.state_hash, %{
+               x_value: 0
+             })
+
+    assert [%{payload: %{x_value: 0, targets: [%{id: "p1", type: :player}]}}] =
+             zero_game.stack
+
+    assert zero_game.mana_pools["p1"] == %ManaPool{colorless: 3}
+
+    zero_game = pass_priority_round!(zero_game)
+
+    assert length(zero_game.players["p1"].zones.library) == 4
+    assert Enum.map(zero_game.players["p1"].zones.graveyard, & &1.card_id) == ["stroke-of-genius"]
+
+    refute Enum.any?(
+             zero_game.events,
+             &(&1.type == :card_drawn and &1.player_id == "p1" and
+                 Map.get(&1.metadata, :source) == :effect)
+           )
+
+    assert Enum.any?(
+             zero_game.events,
+             &(&1.type == :capability_effect_applied and &1.player_id == "p1" and
+                 &1.metadata.effect == :draw_cards and &1.metadata.amount == 0)
+           )
+
+    refute Enum.any?(zero_game.events, &(&1.type == :capability_effect_deferred))
+
+    assert {:error, :x_value_required} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_action.id, game.state_hash)
+
+    assert {:error, :invalid_x_value} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_action.id, game.state_hash, %{
+               x_value: 4
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_action.id, game.state_hash, %{
+               "x_value" => "3"
+             })
+
+    assert [%{payload: %{x_value: 3, targets: [%{id: "p1", type: :player}]}}] = game.stack
+    assert game.mana_pools["p1"] == %ManaPool{}
+
+    game = pass_priority_round!(game)
+
+    assert length(game.players["p1"].zones.hand) == 10
+    assert length(game.players["p1"].zones.library) == 1
+    assert length(game.players["p2"].zones.hand) == 7
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["stroke-of-genius"]
+
+    assert Enum.count(
+             game.events,
+             &(&1.type == :card_drawn and &1.player_id == "p1" and
+                 Map.get(&1.metadata, :source) == :effect)
+           ) == 3
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.player_id == "p1" and
+                 &1.metadata.effect == :draw_cards and &1.metadata.amount == 3)
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived Stroke of Genius defers draw when target player is illegal" do
+    assert {:ok, game} =
+             Rules.new_game(
+               stroke_of_genius_snapshot_bundle(),
+               :commander,
+               stroke_of_genius_seats(),
+               "seed-stroke-lost-target"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{blue: 1, colorless: 4})
+      |> refresh_state_hash()
+
+    assert %Action{} =
+             cast_action =
+             Rules.legal_actions(game, "p1", "p1")
+             |> Enum.find(&String.ends_with?(&1.id, ":target:p2"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_action.id, game.state_hash, %{
+               x_value: 2
+             })
+
+    game =
+      game
+      |> put_in([Access.key!(:players), "p2", Access.key!(:lost?)], true)
+      |> refresh_state_hash()
+
+    game = pass_priority_round!(game)
+
+    assert length(game.players["p2"].zones.hand) == 7
+    assert length(game.players["p2"].zones.library) == 5
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["stroke-of-genius"]
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and &1.metadata.effect == :draw_cards and
+                 &1.metadata.reason == :target_missing)
+           )
+
+    refute Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :draw_cards)
+           )
+  end
+
   test "noncreature tap mana sources ignore summoning sickness metadata" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-rock-not-sick")
@@ -11034,6 +11183,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp stroke_of_genius_snapshot_bundle do
+    stroke_of_genius = %CatalogCardSnapshot{
+      oracle_card_id: "stroke-of-genius",
+      name: "Stroke of Genius",
+      layout: "normal",
+      type_line: "Instant",
+      card_types: ["Instant"],
+      mana_costs: ["{X}{2}{U}"],
+      oracle_text: "Target player draws X cards.",
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Stroke of Genius",
+          oracle_text: "Target player draws X cards."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([stroke_of_genius],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp target_snapshot_bundle do
     snapshots = [
       target_snapshot("bolt", "Lightning Bolt", ["Instant"]),
@@ -11722,6 +11903,19 @@ defmodule Grimoire.Mtg.RulesTest do
         commanders: []
       },
       %{player_id: "p2", library: List.duplicate("secret-rendezvous", 12), commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp stroke_of_genius_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("stroke-of-genius", 12),
+        commanders: []
+      },
+      %{player_id: "p2", library: List.duplicate("stroke-of-genius", 12), commanders: []},
       %{player_id: "p3", library: [], commanders: []},
       %{player_id: "p4", library: [], commanders: []}
     ]

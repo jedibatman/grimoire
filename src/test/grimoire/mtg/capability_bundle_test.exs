@@ -2045,6 +2045,85 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              :unsupported
   end
 
+  test "build/2 includes exact Stroke of Genius X target-player draw capabilities" do
+    snapshots = [
+      snapshot("stroke-of-genius", "Stroke of Genius",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{X}{2}{U}"],
+        oracle_text: "Target player draws X cards.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Stroke of Genius",
+            oracle_text: "Target player draws X cards."
+          }
+        ]
+      ),
+      snapshot("stroke-of-genius-extra", "Stroke of Genius",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{X}{2}{U}"],
+        oracle_text: "Target player draws X cards.\nYou gain 1 life."
+      ),
+      snapshot("stroke-of-genius-wrong-cost", "Stroke of Genius",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{X}{U}"],
+        oracle_text: "Target player draws X cards."
+      ),
+      snapshot("stroke-of-genius-wrong-layout", "Stroke of Genius",
+        layout: nil,
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{X}{2}{U}"],
+        oracle_text: "Target player draws X cards."
+      ),
+      snapshot("stroke-of-genius-target-opponent", "Stroke of Genius",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{X}{2}{U}"],
+        oracle_text: "Target opponent draws X cards."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "stroke-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "stroke-of-genius-extra",
+               "stroke-of-genius-wrong-cost",
+               "stroke-of-genius-wrong-layout",
+               "stroke-of-genius-target-opponent"
+             ])
+
+    assert [
+             %{
+               type: :draw_cards,
+               amount: :x,
+               recipient: :target_player,
+               target: :player
+             }
+           ] = bundle.cards_by_oracle_id["stroke-of-genius"].effects
+
+    assert bundle.cards_by_oracle_id["stroke-of-genius"].abilities == []
+    assert bundle.cards_by_oracle_id["stroke-of-genius-extra"].support_status == :unsupported
+
+    assert bundle.cards_by_oracle_id["stroke-of-genius-wrong-cost"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["stroke-of-genius-wrong-layout"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["stroke-of-genius-target-opponent"].support_status ==
+             :unsupported
+  end
+
   test "build/2 includes exact Etherium Sculptor cost-reducer capabilities" do
     snapshots = [
       snapshot("etherium-sculptor", "Etherium Sculptor",
@@ -4036,6 +4115,16 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       ]
     }
 
+    valid_x = %CardCapability{
+      oracle_card_id: "stroke-like",
+      name: "Stroke-like",
+      support_status: :supported,
+      abilities: [],
+      effects: [
+        %{type: :draw_cards, amount: :x, recipient: :target_player, target: :player}
+      ]
+    }
+
     invalid = %CardCapability{
       oracle_card_id: "invalid-target-draw",
       name: "Invalid Target Draw",
@@ -4044,6 +4133,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       effects: [
         %{type: :draw_cards, amount: 3, recipient: :target_player},
         %{type: :draw_cards, amount: 3, recipient: :target_player, target: :player},
+        %{type: :draw_cards, amount: :x, recipient: :target_player, target: :opponent_player},
         %{
           type: :draw_cards,
           amount: 3,
@@ -4054,11 +4144,53 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     }
 
     assert :ok = CapabilitySchema.validate(valid)
+    assert :ok = CapabilitySchema.validate(valid_x)
 
     assert {:error, errors} = CapabilitySchema.validate(invalid)
     assert %{field: :effects, index: 0, reason: :invalid_draw_recipient} in errors
-    assert %{field: :effects, index: 1, reason: :invalid_draw_target} in errors
-    assert %{field: :effects, index: 2, reason: :invalid_draw_recipient} in errors
+    assert %{field: :effects, index: 1, reason: :invalid_draw_amount} in errors
+    assert %{field: :effects, index: 2, reason: :invalid_draw_amount} in errors
+    assert %{field: :effects, index: 3, reason: :invalid_draw_recipient} in errors
+  end
+
+  test "rejects X target-player draw effects inside ability contexts" do
+    activated = %CardCapability{
+      oracle_card_id: "activated-x-draw",
+      name: "Activated X Draw",
+      support_status: :supported,
+      abilities: [
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{mana: %{generic: 1, blue: 1}},
+          effects: [
+            %{type: :draw_cards, amount: :x, recipient: :target_player, target: :player}
+          ]
+        }
+      ],
+      effects: []
+    }
+
+    triggered = %CardCapability{
+      oracle_card_id: "triggered-x-draw",
+      name: "Triggered X Draw",
+      support_status: :supported,
+      abilities: [
+        %{
+          type: :triggered_ability,
+          event: :enters_battlefield,
+          source: :self,
+          effect: %{type: :draw_cards, amount: :x, recipient: :target_player, target: :player}
+        }
+      ],
+      effects: []
+    }
+
+    assert {:error, [%{field: :abilities, index: 0, reason: :invalid_activated_ability_effect}]} =
+             CapabilitySchema.validate(activated)
+
+    assert {:error, [%{field: :abilities, index: 0, reason: :unsupported_trigger_effect}]} =
+             CapabilitySchema.validate(triggered)
   end
 
   test "validates conditional tapped-entry effects as closed executable shapes" do

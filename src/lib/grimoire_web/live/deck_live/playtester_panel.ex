@@ -429,6 +429,7 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
                       phx-value-target-player-id={action_choice_target_player_id(choice)}
                       phx-value-target-object-id={action_choice_target_object_id(choice)}
                       phx-value-pay-life={action_choice_pay_life_value(choice)}
+                      phx-value-x-value={action_choice_x_value(choice)}
                     >
                       {action_choice_label(choice)}
                     </button>
@@ -724,8 +725,14 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
     case target_player_choice_buttons(action) do
       [] ->
         case target_object_choice_buttons(action) do
-          [] -> action |> scry_choice_buttons() |> maybe_pay_life_choice_buttons(action)
-          choices -> choices
+          [] ->
+            action
+            |> x_value_choice_buttons()
+            |> maybe_scry_choice_buttons(action)
+            |> maybe_pay_life_choice_buttons(action)
+
+          choices ->
+            choices
         end
 
       choices ->
@@ -751,6 +758,12 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
     |> tagged_choice_buttons(:scry, &scry_choice_option?/1)
   end
 
+  defp x_value_choice_buttons(action) do
+    action
+    |> x_value_input()
+    |> tagged_choice_buttons(:x_value, &x_value_choice_option?/1)
+  end
+
   defp tagged_choice_buttons(nil, _choice_kind, _filter), do: []
 
   defp tagged_choice_buttons(input, choice_kind, filter) do
@@ -766,6 +779,9 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
         []
     end
   end
+
+  defp maybe_scry_choice_buttons([], action), do: scry_choice_buttons(action)
+  defp maybe_scry_choice_buttons(choices, _action), do: choices
 
   defp maybe_pay_life_choice_buttons([], action), do: pay_life_choice_buttons(action)
   defp maybe_pay_life_choice_buttons(choices, _action), do: choices
@@ -848,8 +864,31 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
     map_value(input, :key) in [:pay_life, "pay_life"] and !action_input_required?(input)
   end
 
+  defp x_value_input(action) do
+    if map_value(action, :type) in [:cast_spell, "cast_spell"],
+      do: find_x_value_input(map_value(action, :inputs))
+  end
+
+  defp find_x_value_input(inputs) when is_list(inputs),
+    do: Enum.find(inputs, &x_value_input?/1)
+
+  defp find_x_value_input(_inputs), do: nil
+
+  defp x_value_input?(input) do
+    map_value(input, :key) in [:x_value, "x_value"] and action_input_required?(input)
+  end
+
   defp scry_choice_option?(choice) when is_map(choice), do: is_boolean(map_value(choice, :value))
   defp scry_choice_option?(_choice), do: false
+
+  defp x_value_choice_option?(choice) when is_map(choice) do
+    case map_value(choice, :value) do
+      value when is_integer(value) and value >= 0 -> true
+      _value -> false
+    end
+  end
+
+  defp x_value_choice_option?(_choice), do: false
 
   defp pay_life_choice_option?(choice) when is_boolean(choice), do: true
 
@@ -885,6 +924,9 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
 
       :pay_life ->
         if map_value(choice, :value), do: "Pay 2 life", else: "Enter tapped"
+
+      :x_value ->
+        "X = #{map_value(choice, :value)}"
 
       _kind ->
         map_value(choice, :label) ||
@@ -937,6 +979,14 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
   defp action_choice_pay_life_value(choice) do
     if map_value(choice, :choice_kind) == :pay_life do
       if map_value(choice, :value), do: "true", else: "false"
+    end
+  end
+
+  defp action_choice_x_value(choice) do
+    if map_value(choice, :choice_kind) == :x_value do
+      choice
+      |> map_value(:value)
+      |> to_string()
     end
   end
 

@@ -1724,6 +1724,9 @@ defmodule GrimoireWeb.DeckLive.Show do
       :pay_life ->
         playtest_pay_life_input_args(params)
 
+      {:x_value, input} ->
+        playtest_x_value_input_args(input, params)
+
       nil ->
         playtest_no_browser_input_args(params)
     end
@@ -1735,6 +1738,7 @@ defmodule GrimoireWeb.DeckLive.Show do
       input = playtest_target_player_input(action) -> {:target_player, input}
       playtest_scry_bottom_input(action) -> :scry_bottom
       playtest_pay_life_input(action) -> :pay_life
+      input = playtest_x_value_input(action) -> {:x_value, input}
       true -> nil
     end
   end
@@ -1748,15 +1752,16 @@ defmodule GrimoireWeb.DeckLive.Show do
   end
 
   defp playtest_browser_params?(params) do
-    Enum.any?(["scry-bottom", "target-player-id", "target-object-id", "pay-life"], fn key ->
-      Map.has_key?(params, key)
-    end)
+    Enum.any?(
+      ["scry-bottom", "target-player-id", "target-object-id", "pay-life", "x-value"],
+      fn key -> Map.has_key?(params, key) end
+    )
   end
 
   defp playtest_target_player_input_args(input, params) do
     cond do
       Map.has_key?(params, "scry-bottom") or Map.has_key?(params, "pay-life") or
-          Map.has_key?(params, "target-object-id") ->
+        Map.has_key?(params, "target-object-id") or Map.has_key?(params, "x-value") ->
         {:error, :unexpected_action_args}
 
       Map.has_key?(params, "target-player-id") ->
@@ -1785,7 +1790,7 @@ defmodule GrimoireWeb.DeckLive.Show do
   defp playtest_target_object_input_args(input, params) do
     cond do
       Map.has_key?(params, "scry-bottom") or Map.has_key?(params, "pay-life") or
-          Map.has_key?(params, "target-player-id") ->
+        Map.has_key?(params, "target-player-id") or Map.has_key?(params, "x-value") ->
         {:error, :unexpected_action_args}
 
       Map.has_key?(params, "target-object-id") ->
@@ -1813,7 +1818,7 @@ defmodule GrimoireWeb.DeckLive.Show do
 
   defp playtest_scry_bottom_input_args(params) do
     if Map.has_key?(params, "target-player-id") or Map.has_key?(params, "target-object-id") or
-         Map.has_key?(params, "pay-life") do
+         Map.has_key?(params, "pay-life") or Map.has_key?(params, "x-value") do
       {:error, :unexpected_action_args}
     else
       case Map.fetch(params, "scry-bottom") do
@@ -1827,7 +1832,7 @@ defmodule GrimoireWeb.DeckLive.Show do
 
   defp playtest_pay_life_input_args(params) do
     if Map.has_key?(params, "target-player-id") or Map.has_key?(params, "target-object-id") or
-         Map.has_key?(params, "scry-bottom") do
+         Map.has_key?(params, "scry-bottom") or Map.has_key?(params, "x-value") do
       {:error, :unexpected_action_args}
     else
       case Map.fetch(params, "pay-life") do
@@ -1838,6 +1843,38 @@ defmodule GrimoireWeb.DeckLive.Show do
       end
     end
   end
+
+  defp playtest_x_value_input_args(input, params) do
+    cond do
+      Map.has_key?(params, "target-player-id") or Map.has_key?(params, "target-object-id") or
+        Map.has_key?(params, "scry-bottom") or Map.has_key?(params, "pay-life") ->
+        {:error, :unexpected_action_args}
+
+      Map.has_key?(params, "x-value") ->
+        params
+        |> Map.fetch!("x-value")
+        |> validate_playtest_x_value_arg(playtest_x_value_options(input))
+
+      true ->
+        {:error, :x_value_required}
+    end
+  end
+
+  defp validate_playtest_x_value_arg(x_value, legal_values) when is_binary(x_value) do
+    case Integer.parse(x_value) do
+      {integer, ""} ->
+        if integer in legal_values do
+          {:ok, %{x_value: integer}}
+        else
+          {:error, :invalid_x_value}
+        end
+
+      _invalid ->
+        {:error, :invalid_x_value}
+    end
+  end
+
+  defp validate_playtest_x_value_arg(_x_value, _legal_values), do: {:error, :invalid_x_value}
 
   defp playtest_target_player_input(action) do
     if playtest_action_value(action, :type) in [:pass_priority, "pass_priority"],
@@ -1925,6 +1962,35 @@ defmodule GrimoireWeb.DeckLive.Show do
   defp playtest_pay_life_input?(input) do
     playtest_action_value(input, :key) in [:pay_life, "pay_life"] and
       !playtest_action_input_required?(input)
+  end
+
+  defp playtest_x_value_input(action) do
+    if playtest_action_value(action, :type) in [:cast_spell, "cast_spell"],
+      do: find_playtest_x_value_input(playtest_action_value(action, :inputs))
+  end
+
+  defp find_playtest_x_value_input(inputs) when is_list(inputs),
+    do: Enum.find(inputs, &playtest_x_value_input?/1)
+
+  defp find_playtest_x_value_input(_inputs), do: nil
+
+  defp playtest_x_value_input?(input) do
+    playtest_action_value(input, :key) in [:x_value, "x_value"] and
+      playtest_action_input_required?(input)
+  end
+
+  defp playtest_x_value_options(input) do
+    input
+    |> playtest_action_value(:options)
+    |> case do
+      options when is_list(options) ->
+        options
+        |> Enum.map(&(playtest_action_value(&1, :value) || &1))
+        |> Enum.filter(&(is_integer(&1) and &1 >= 0))
+
+      _options ->
+        []
+    end
   end
 
   defp playtest_action_requires_browser_input?(action) do
@@ -2054,6 +2120,12 @@ defmodule GrimoireWeb.DeckLive.Show do
 
   defp playtest_action_error_message(:invalid_pay_life_choice),
     do: "Choose whether to pay life for that action."
+
+  defp playtest_action_error_message(:x_value_required),
+    do: "Choose an X value before applying that action."
+
+  defp playtest_action_error_message(:invalid_x_value),
+    do: "Choose one of the legal X values for that action."
 
   defp playtest_action_error_message({:unexpected_input, _key}),
     do: "That action rejected an unexpected input."

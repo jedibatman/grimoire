@@ -585,14 +585,18 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp validate_target_player_draw_effect(effect) do
     cond do
-      not positive_integer?(Map.get(effect, :amount)) ->
-        {:error, :invalid_draw_amount}
-
       Map.get(effect, :recipient) != :target_player ->
         {:error, :invalid_draw_recipient}
 
-      Map.get(effect, :target) != :opponent_player ->
+      Map.get(effect, :target) not in [:opponent_player, :player] ->
         {:error, :invalid_draw_target}
+
+      Map.get(effect, :target) == :opponent_player and
+          not positive_integer?(Map.get(effect, :amount)) ->
+        {:error, :invalid_draw_amount}
+
+      Map.get(effect, :target) == :player and Map.get(effect, :amount) != :x ->
+        {:error, :invalid_draw_amount}
 
       true ->
         :ok
@@ -813,7 +817,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   end
 
   defp valid_activated_ability_effect?(%{type: :draw_cards} = effect) do
-    validate_effect(effect) == :ok
+    valid_ability_draw_effect?(effect)
   end
 
   defp valid_activated_ability_effect?(%{type: :untap} = effect) do
@@ -869,7 +873,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp valid_continuous_modifier_keywords?(_keywords), do: false
 
   defp supported_trigger_effect?(%{type: :draw_cards} = effect) do
-    validate_effect(effect) == :ok
+    valid_ability_draw_effect?(effect)
   end
 
   defp supported_trigger_effect?(%{type: :scry} = effect) do
@@ -881,6 +885,14 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   end
 
   defp supported_trigger_effect?(_effect), do: false
+
+  defp valid_ability_draw_effect?(
+         %{type: :draw_cards, amount: amount, recipient: :controller} = effect
+       ) do
+    exact_keys?(effect, @draw_cards_keys) and positive_integer?(amount)
+  end
+
+  defp valid_ability_draw_effect?(_effect), do: false
 
   defp single_selectable_mana_entry?(produces) when is_list(produces) do
     selectable_count =

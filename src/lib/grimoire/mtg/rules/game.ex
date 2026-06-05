@@ -645,10 +645,11 @@ defmodule Grimoire.Mtg.Rules.Game do
              :ok <- ensure_cast_timing(game, player_id, object),
              {:ok, targets} <- validate_cast_targets(game, player_id, object, args),
              :ok <- validate_cast_inputs(game, player_id, object, args),
-             {:ok, game} <- pay_casting_cost(game, player_id, source_zone, object),
+             {:ok, game} <- pay_casting_cost(game, player_id, source_zone, object, args),
              {:ok, game} <- record_commander_cast(game, player_id, source_zone, object) do
           object = move_object_to_zone(object, :stack)
           serialized_targets = Enum.map(targets, &Target.to_map/1)
+          selected_x_value = selected_x_value(args)
 
           stack_item = %StackItem{
             id: "stack:#{length(game.events)}:#{object.id}",
@@ -663,6 +664,7 @@ defmodule Grimoire.Mtg.Rules.Game do
               commander_designation_id: object.commander_designation_id,
               targets: serialized_targets,
               selected_library_card_id: selected_library_card_id(args),
+              x_value: selected_x_value,
               capability: Map.get(object.metadata, :capability),
               effects: Map.get(object.metadata, :effects, []),
               abilities: Map.get(object.metadata, :abilities, [])
@@ -681,6 +683,7 @@ defmodule Grimoire.Mtg.Rules.Game do
               source_zone: source_zone,
               commander_designation_id: object.commander_designation_id,
               targets: serialized_targets,
+              x_value: selected_x_value,
               stack_item_id: stack_item.id
             })
 
@@ -2060,16 +2063,21 @@ defmodule Grimoire.Mtg.Rules.Game do
          %StackItem{} = stack_item,
          %{type: :draw_cards} = effect
        ) do
-    amount = Map.get(effect, :amount, 0)
-    recipient = effect_recipient(stack_item, effect)
+    case draw_effect_amount(stack_item, effect) do
+      amount when is_integer(amount) and amount >= 0 ->
+        recipient = effect_recipient(stack_item, effect)
 
-    game
-    |> draw_cards_for_effect(recipient, amount)
-    |> emit(:capability_effect_applied, recipient, stack_item.source_object_id, nil, %{
-      effect: :draw_cards,
-      amount: amount,
-      stack_item_id: stack_item.id
-    })
+        game
+        |> draw_cards_for_effect(recipient, amount)
+        |> emit(:capability_effect_applied, recipient, stack_item.source_object_id, nil, %{
+          effect: :draw_cards,
+          amount: amount,
+          stack_item_id: stack_item.id
+        })
+
+      _amount ->
+        deferred_effect(game, stack_item, :draw_cards, :x_value_missing, %{})
+    end
   end
 
   defp apply_stack_effect(
@@ -2706,6 +2714,11 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp effect_recipient(%StackItem{} = stack_item, _effect), do: stack_item.controller_id
 
+  defp draw_effect_amount(%StackItem{payload: payload}, %{amount: :x}),
+    do: Map.get(payload, :x_value)
+
+  defp draw_effect_amount(%StackItem{}, %{amount: amount}), do: amount
+
   defp illegal_target_resolution_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
@@ -2793,6 +2806,20 @@ defmodule Grimoire.Mtg.Rules.Game do
         else
           :draw_cards
         end
+
+      _target ->
+        :draw_cards
+    end
+  end
+
+  defp target_resolution_failure_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %{type: :draw_cards, recipient: :target_player, target: :player}
+       ) do
+    case selected_target(stack_item) do
+      %{type: :player, id: player_id} ->
+        if live_player_target?(game, player_id), do: nil, else: :draw_cards
 
       _target ->
         :draw_cards
@@ -4833,13 +4860,54 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp validate_cast_inputs(%__MODULE__{} = game, player_id, %Object{} = object, args) do
-    case spell_search_effect(object) do
-      nil ->
-        if has_library_card_arg?(args), do: {:error, :unexpected_action_args}, else: :ok
-
-      effect ->
-        validate_library_card_input(game, player_id, Map.fetch!(effect, :selector), args)
+    with :ok <- validate_x_value_input(game, player_id, object, args) do
+      validate_cast_library_card_input(game, player_id, object, args)
     end
+  end
+
+  defp validate_x_value_input(%__MODULE__{} = game, player_id, %Object{} = object, args) do
+    cond do
+      spell_x_value_required?(object) ->
+        validate_required_x_value_input(game, player_id, object, args)
+
+      has_x_value_arg?(args) ->
+        {:error, :unexpected_action_args}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_cast_library_card_input(%__MODULE__{} = game, player_id, %Object{} = object, args) do
+    case spell_search_effect(object) do
+      nil -> reject_unexpected_library_card_arg(args)
+      effect -> validate_library_card_input(game, player_id, Map.fetch!(effect, :selector), args)
+    end
+  end
+
+  defp reject_unexpected_library_card_arg(args) do
+    if has_library_card_arg?(args), do: {:error, :unexpected_action_args}, else: :ok
+  end
+
+  defp validate_required_x_value_input(%__MODULE__{} = game, player_id, %Object{} = object, args) do
+    case selected_x_value(args) do
+      nil ->
+        {:error, :x_value_required}
+
+      x_value when is_integer(x_value) and x_value >= 0 ->
+        validate_legal_x_value(game, player_id, object, x_value)
+
+      _x_value ->
+        {:error, :invalid_x_value}
+    end
+  end
+
+  defp validate_legal_x_value(%__MODULE__{} = game, player_id, %Object{} = object, x_value) do
+    if legal_x_value?(game, player_id, object, x_value), do: :ok, else: {:error, :invalid_x_value}
+  end
+
+  defp legal_x_value?(%__MODULE__{} = game, player_id, %Object{} = object, x_value) do
+    Enum.any?(x_value_options(game, player_id, object), &(Map.get(&1, :value) == x_value))
   end
 
   defp validate_cast_target_list(_game, _player_id, nil, targets) when targets in [[], nil],
@@ -4896,6 +4964,7 @@ defmodule Grimoire.Mtg.Rules.Game do
              :creature,
              :nonland_permanent,
              :opponent_player,
+             :player,
              :spell
            ] ->
         TargetRequirement.new(target)
@@ -4932,6 +5001,13 @@ defmodule Grimoire.Mtg.Rules.Game do
       {^player_id, _player} -> true
       {_player_id, player} -> player.lost?
     end)
+    |> Enum.sort_by(fn {player_id, _player} -> player_id end)
+    |> Enum.map(fn {player_id, _player} -> target!(:player, player_id) end)
+  end
+
+  defp target_options(%__MODULE__{} = game, _player_id, :player) do
+    game.players
+    |> Enum.reject(fn {_player_id, player} -> player.lost? end)
     |> Enum.sort_by(fn {player_id, _player} -> player_id end)
     |> Enum.map(fn {player_id, _player} -> target!(:player, player_id) end)
   end
@@ -5144,28 +5220,85 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp spell_input_keys(%Object{} = object) do
-    if spell_search_effect(object), do: [:library_card_id], else: []
+    []
+    |> maybe_add_spell_input_key(spell_x_value_required?(object), :x_value)
+    |> maybe_add_spell_input_key(spell_search_effect(object), :library_card_id)
   end
 
   defp spell_inputs(%__MODULE__{} = game, player_id, %Object{} = object) do
-    case spell_search_effect(object) do
-      nil ->
-        []
+    []
+    |> maybe_add_spell_x_value_input(game, player_id, object)
+    |> maybe_add_spell_search_input(game, player_id, spell_search_effect(object))
+  end
 
-      effect ->
+  defp maybe_add_spell_input_key(keys, nil, _key), do: keys
+  defp maybe_add_spell_input_key(keys, false, _key), do: keys
+  defp maybe_add_spell_input_key(keys, _present, key), do: keys ++ [key]
+
+  defp maybe_add_spell_x_value_input(inputs, %__MODULE__{} = game, player_id, %Object{} = object) do
+    if spell_x_value_required?(object) do
+      inputs ++
         [
-          ActionInput.new!(:library_card_id, :library_card,
-            options: library_card_options(game, player_id, Map.fetch!(effect, :selector)),
+          ActionInput.new!(:x_value, :integer,
+            min: 0,
+            options: x_value_options(game, player_id, object),
             visibility: :controller
           )
         ]
+    else
+      inputs
     end
+  end
+
+  defp maybe_add_spell_search_input(inputs, _game, _player_id, nil), do: inputs
+
+  defp maybe_add_spell_search_input(inputs, %__MODULE__{} = game, player_id, effect) do
+    inputs ++
+      [
+        ActionInput.new!(:library_card_id, :library_card,
+          options: library_card_options(game, player_id, Map.fetch!(effect, :selector)),
+          visibility: :controller
+        )
+      ]
   end
 
   defp spell_search_effect(%Object{metadata: metadata}) do
     metadata
     |> metadata_value(:effects, [])
     |> Enum.find(&search_library_to_battlefield_effect?/1)
+  end
+
+  defp spell_x_value_required?(%Object{} = object) do
+    mana_cost_includes_x?(object) and
+      Enum.any?(spell_effects(object), &x_draw_effect?/1)
+  end
+
+  defp spell_effects(%Object{metadata: metadata}) do
+    metadata
+    |> metadata_value(:effects, [])
+    |> List.wrap()
+  end
+
+  defp x_draw_effect?(%{
+         type: :draw_cards,
+         amount: :x,
+         recipient: :target_player,
+         target: :player
+       }),
+       do: true
+
+  defp x_draw_effect?(_effect), do: false
+
+  defp mana_cost_includes_x?(%Object{} = object) do
+    object.metadata
+    |> Map.get(
+      :mana_cost,
+      Map.get(object.metadata, "mana_cost", first_mana_cost(object.metadata))
+    )
+    |> case do
+      cost when is_binary(cost) -> String.contains?(cost, "{X}")
+      _cost -> false
+    end
   end
 
   defp activated_ability_input_keys(ability) do
@@ -5325,6 +5458,26 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp has_library_card_arg?(args),
     do: Map.has_key?(args, :library_card_id) or Map.has_key?(args, "library_card_id")
+
+  defp has_x_value_arg?(args),
+    do: Map.has_key?(args, :x_value) or Map.has_key?(args, "x_value")
+
+  defp selected_x_value(args) do
+    args
+    |> Map.get(:x_value, Map.get(args, "x_value"))
+    |> normalize_x_value()
+  end
+
+  defp normalize_x_value(value) when is_integer(value) and value >= 0, do: value
+
+  defp normalize_x_value(value) when is_binary(value) do
+    case Integer.parse(value) do
+      {integer, ""} when integer >= 0 -> integer
+      _invalid -> value
+    end
+  end
+
+  defp normalize_x_value(value), do: value
 
   defp selected_library_card_id(args),
     do: Map.get(args, :library_card_id) || Map.get(args, "library_card_id")
@@ -6215,8 +6368,8 @@ defmodule Grimoire.Mtg.Rules.Game do
     Map.put(game, :mana_pools, Map.new(game.turn_order, &{&1, %ManaPool{}}))
   end
 
-  defp pay_casting_cost(%__MODULE__{} = game, player_id, source_zone, %Object{} = object) do
-    case casting_cost_for_source(game, player_id, source_zone, object) do
+  defp pay_casting_cost(%__MODULE__{} = game, player_id, source_zone, %Object{} = object, args) do
+    case casting_cost_for_source(game, player_id, source_zone, object, cast_x_value(object, args)) do
       {:ok, nil} ->
         {:ok, game}
 
@@ -6230,13 +6383,24 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
-  defp casting_cost_for_source(%__MODULE__{} = game, player_id, source_zone, %Object{} = object) do
+  defp casting_cost_for_source(
+         %__MODULE__{} = game,
+         player_id,
+         source_zone,
+         %Object{} = object,
+         x_value \\ 0
+       ) do
     with {:ok, source_zone} <- normalize_cast_source_zone(source_zone),
          {:ok, cost} <- casting_cost(object) do
+      cost = Cost.add_generic(cost, x_value)
       cost = apply_commander_tax_to_cost(cost, commander_tax_amount(game, source_zone, object))
       {cost, _reductions} = apply_casting_cost_reductions(game, player_id, object, cost)
       {:ok, cost}
     end
+  end
+
+  defp cast_x_value(%Object{} = object, args) do
+    if spell_x_value_required?(object), do: selected_x_value(args), else: 0
   end
 
   defp apply_commander_tax_to_cost(cost, tax), do: Cost.add_generic(cost, tax)
@@ -6324,6 +6488,32 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp payable_cast_cost?(%Cost{} = cost, %ManaPool{} = pool, %Object{} = object),
     do: match?({:ok, _pool}, Cost.pay(cost, pool, cast_spend_context(object)))
+
+  defp x_value_options(%__MODULE__{} = game, player_id, %Object{} = object) do
+    case max_x_value(game, player_id, object) do
+      max when is_integer(max) and max >= 0 ->
+        Enum.map(0..max, &%{value: &1, label: "X = #{&1}"})
+
+      _max ->
+        []
+    end
+  end
+
+  defp max_x_value(%__MODULE__{} = game, player_id, %Object{} = object) do
+    pool = mana_pool(game, player_id)
+    spend_context = cast_spend_context(object)
+    upper_bound = ManaPool.payable_total(pool, spend_context)
+
+    Enum.find(Enum.reverse(0..upper_bound), fn x_value ->
+      with {:ok, %Cost{} = cost} <-
+             casting_cost_for_source(game, player_id, :hand, object, x_value),
+           {:ok, _pool} <- Cost.pay(cost, pool, spend_context) do
+        true
+      else
+        _error -> false
+      end
+    end)
+  end
 
   defp cast_spend_context(%Object{} = object),
     do: %{action: :cast, card_types: card_types(object.metadata)}
@@ -6419,6 +6609,9 @@ defmodule Grimoire.Mtg.Rules.Game do
     cond do
       Regex.match?(~r/^\d+$/, symbol) ->
         {:ok, Map.update!(cost, :generic, &(&1 + String.to_integer(symbol)))}
+
+      symbol == "X" ->
+        {:ok, cost}
 
       symbol in ["W", "U", "B", "R", "G", "C"] ->
         {:ok, Map.update!(cost, mana_symbol_key(symbol), &(&1 + 1))}

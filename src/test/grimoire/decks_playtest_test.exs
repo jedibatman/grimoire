@@ -1040,6 +1040,46 @@ defmodule Grimoire.DecksPlaytestTest do
       assert decision.input_args == %{}
     end
 
+    test "chooses the largest published X value for X spell cast inputs" do
+      context = %{
+        player_id: "p2",
+        seed: "x-spell-input-seed",
+        table: %{players: %{"p2" => %{zones: %{hand: []}}}},
+        legal_actions: [
+          %{
+            id: "cast:p2:hand:0:target:p2",
+            player_id: "p2",
+            type: :cast_spell,
+            args: %{
+              object_id: "p2:hand:0",
+              source_zone: :hand,
+              targets: [%{id: "p2", type: "player"}]
+            },
+            input_keys: [:x_value],
+            inputs: [
+              %{
+                key: :x_value,
+                kind: :integer,
+                required?: true,
+                options: [
+                  %{value: 0, label: "X = 0"},
+                  %{value: 1, label: "X = 1"},
+                  %{value: 3, label: "X = 3"}
+                ]
+              }
+            ]
+          },
+          %{id: "pass_priority", player_id: "p2", type: :pass_priority, args: %{}}
+        ],
+        action_log: []
+      }
+
+      assert {:ok, decision} = OpponentPolicy.choose_action(context)
+      assert decision.action_id == "cast:p2:hand:0:target:p2"
+      assert decision.reason == :cast_supported_spell
+      assert decision.input_args == %{x_value: 3}
+    end
+
     test "rejects raw omniscient game state as policy input" do
       %{scope: scope, request: request} = ready_playtest_table_fixture()
       assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())

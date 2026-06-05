@@ -14,6 +14,7 @@ defmodule Grimoire.Mtg.Rules.TargetRequirement do
           | :creature
           | :nonland_permanent
           | :opponent_player
+          | :player
           | :spell
           | :unsupported
   @type t :: %__MODULE__{
@@ -33,6 +34,7 @@ defmodule Grimoire.Mtg.Rules.TargetRequirement do
     :creature,
     :nonland_permanent,
     :opponent_player,
+    :player,
     :spell
   ]
 

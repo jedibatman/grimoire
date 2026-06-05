@@ -79,10 +79,16 @@ defmodule Grimoire.Decks.Playtest.OpponentPolicy do
   defp score_for_type(:cast_spell, _context, action) do
     action_id = action_value(action, :id) || ""
 
-    if String.starts_with?(action_id, "cast_commander") do
-      {650, :cast_commander, %{}}
-    else
-      {600, :cast_supported_spell, %{}}
+    case cast_spell_input_args(action) do
+      {:ok, input_args} ->
+        if String.starts_with?(action_id, "cast_commander") do
+          {650, :cast_commander, input_args}
+        else
+          {600, :cast_supported_spell, input_args}
+        end
+
+      {:error, :unsupported_required_input} ->
+        {-2, :unsupported_required_input, %{}}
     end
   end
 
@@ -223,6 +229,59 @@ defmodule Grimoire.Decks.Playtest.OpponentPolicy do
     end
   end
 
+  defp cast_spell_input_args(action) do
+    action
+    |> required_input_keys()
+    |> Enum.uniq()
+    |> case do
+      [] ->
+        {:ok, %{}}
+
+      [:x_value] ->
+        case x_value_input_args(action) do
+          args when args == %{} -> {:error, :unsupported_required_input}
+          args -> {:ok, args}
+        end
+
+      _unsupported_keys ->
+        {:error, :unsupported_required_input}
+    end
+  end
+
+  defp x_value_input_args(action) do
+    action
+    |> action_value(:inputs)
+    |> case do
+      inputs when is_list(inputs) ->
+        inputs
+        |> Enum.find(fn input ->
+          action_value(input, :key) in [:x_value, "x_value"]
+        end)
+        |> x_value_input_arg()
+
+      _missing ->
+        %{}
+    end
+  end
+
+  defp x_value_input_arg(nil), do: %{}
+
+  defp x_value_input_arg(input) do
+    input
+    |> action_value(:options)
+    |> case do
+      options when is_list(options) -> options
+      _missing -> []
+    end
+    |> Enum.map(&option_value/1)
+    |> Enum.filter(&(is_integer(&1) and &1 >= 0))
+    |> Enum.max(fn -> nil end)
+    |> case do
+      nil -> %{}
+      x_value -> %{x_value: x_value}
+    end
+  end
+
   defp required_input_keys(action) do
     case action_value(action, :inputs) do
       inputs when is_list(inputs) and inputs != [] ->
@@ -293,6 +352,9 @@ defmodule Grimoire.Decks.Playtest.OpponentPolicy do
     do: Map.get(option, :id) || Map.get(option, "id") || ""
 
   defp option_id(_option), do: ""
+
+  defp option_value(option) when is_map(option), do: action_value(option, :value)
+  defp option_value(option), do: option
 
   defp option_graveyard_count(option) when is_map(option) do
     case Map.get(option, :graveyard_count, Map.get(option, "graveyard_count", 0)) do
