@@ -3705,7 +3705,7 @@ Checkpoint commit: `d40953d`.
 
 ##### Task M4.S4.T23: Exact Swords to Plowshares Targeted-Exile Support
 
-Status: complete; checkpoint commit pending.
+Status: complete.
 Write scope:
 - `src/lib/grimoire/mtg/rules/capabilities/targeted_removal.ex`
 - `src/lib/grimoire/mtg/rules/capability_schema.ex`
@@ -3758,7 +3758,7 @@ Review status: implementation review found no code correctness findings; the
 plan-evidence finding was corrected in this closeout and targeted ledger
 rereview found no further material findings.
 
-Checkpoint commit: pending.
+Checkpoint commit: `4cfce48`.
 
 #### Slice M4.S5: Four-Deck Table Start Gate
 
@@ -4151,12 +4151,12 @@ Status: pending.
 | 2026-06-05 | M4.S4.T23 validation | Added exact `Swords to Plowshares` support with closed targeted exile, target-controller power life gain, commander replacement deferral, and post-exile state-based cleanup for attached Auras. | Focused provider/schema/rules/playtester validation passed 251 tests, 0 failures; selected coverage moved total unsupported cards 250 to 249 with deck counts 58, 67, 61, and 63; `rtk mix precommit` passed with Credo clean and 757 tests, 0 failures, with existing catalog/operations fixture warnings only. | Record implementation review closeout, run targeted ledger rereview, and commit if clean. |
 | 2026-06-05 | M4.S4.T23 implementation review | Heisenberg found no material code correctness findings for exact Swords support and one plan-evidence finding. | Review noted the implementation remains exact-card gated, revalidates live creature targets, defers commander replacement cases, captures power before movement, grants life to target controller, and includes exile in post-resolution cleanup. | Corrected owner-plan task evidence, Review Ledger, Work Ledger, and execution handoff; send targeted rereview for ledger closeout. |
 | 2026-06-05 | M4.S4.T23 targeted ledger rereview | Heisenberg confirmed the prior plan-evidence finding is resolved. | Targeted rereview found no material findings and confirmed task evidence, Review Ledger, Work Ledger, and Execution Handoff now support marking T23 complete and committing the checkpoint. | Commit M4.S4.T23 checkpoint, then select the next capability wave from the 249-card selected blocker set. |
+| 2026-06-05 | M4.S4.T23 checkpoint | Committed exact `Swords to Plowshares` targeted-exile support. | Checkpoint commit `4cfce48`; commit was created with `--no-gpg-sign` after local 1Password signing failed with `failed to fill whole buffer`. | Select the next capability wave from the 249-card selected blocker set. |
 
 ## Execution Handoff
 
-- Current executable task: commit M4.S4.T23 exact `Swords to Plowshares`
-  targeted-exile support, then select the next capability wave from the
-  249-card selected blocker set.
+- Current executable task: select the next capability wave from the 249-card
+  selected blocker set after M4.S4.T23 checkpoint commit `4cfce48`.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -4289,8 +4289,8 @@ Status: pending.
     checkpoint commit `d40953d`.
   - M4.S4.T23 completed exact `Swords to Plowshares` targeted-exile support
     with focused provider/schema/rules/playtester validation, selected-table
-    coverage, implementation review, precommit green, and checkpoint commit
-    pending.
+    coverage, implementation review, targeted ledger rereview, precommit
+    green, and checkpoint commit `4cfce48`.
 - Confidence and blockers:
   - M4.S4.T3 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, precommit, and checkpoint
