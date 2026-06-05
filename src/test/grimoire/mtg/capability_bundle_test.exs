@@ -248,6 +248,31 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         ]
       end)
 
+    graveyard_exile_land_cases = [
+      {"bojuka-bog", "Bojuka Bog",
+       "This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}."}
+    ]
+
+    graveyard_exile_land_snapshots =
+      Enum.flat_map(graveyard_exile_land_cases, fn {id, name, oracle_text} ->
+        [
+          snapshot(id, name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            oracle_text: oracle_text,
+            face_names: [name],
+            face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+          ),
+          snapshot("#{id}-extra", name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            oracle_text: oracle_text <> "\n{1}: Untap this land."
+          )
+        ]
+      end)
+
     turbulent_land_cases = [
       {"turbulent-fen", "Turbulent Fen",
        "({T}: Add {B} or {G}.)\nThis land enters tapped unless your opponents control eight or more lands.",
@@ -663,6 +688,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         slow_land_snapshots ++
         reveal_land_snapshots ++
         scry_land_snapshots ++
+        graveyard_exile_land_snapshots ++
         turbulent_land_snapshots ++
         artifact_bridge_land_snapshots ++ opponent_land_choice_source_snapshots
 
@@ -671,6 +697,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert MapSet.new(bundle.unsupported_card_ids) ==
              MapSet.new([
                "adarkar-wastes-extra",
+               "bojuka-bog-extra",
                "cascade-bluffs-extra",
                "clifftop-retreat-extra",
                "eclipsed-steppe-extra",
@@ -955,6 +982,25 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                  event: :enters_battlefield,
                  source: :self,
                  effect: %{type: :scry, amount: 1}
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
+
+      assert [%{type: :enters_tapped}] = bundle.cards_by_oracle_id[oracle_card_id].effects
+    end
+
+    for {oracle_card_id, _name, _oracle_text} <- graveyard_exile_land_cases do
+      assert [
+               %{
+                 type: :mana_ability,
+                 timing: :mana,
+                 cost: %{tap: true},
+                 produces: [%{color: "B", amount: 1}]
+               },
+               %{
+                 type: :triggered_ability,
+                 event: :enters_battlefield,
+                 source: :self,
+                 effect: %{type: :exile_graveyard, target: :player}
                }
              ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
 
@@ -2856,6 +2902,38 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :abilities, index: 1, reason: :unsupported_trigger_effect} in errors
     assert %{field: :effects, index: 0, reason: :unsupported_scry_amount} in errors
     assert %{field: :effects, index: 1, reason: :unsupported_scry_shape} in errors
+  end
+
+  test "validates graveyard exile effects as closed target-player shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-graveyard-exile",
+      name: "Invalid Graveyard Exile Capability",
+      support_status: :supported,
+      abilities: [
+        %{
+          type: :triggered_ability,
+          event: :enters_battlefield,
+          source: :self,
+          effect: %{type: :exile_graveyard, target: :opponent}
+        },
+        %{
+          type: :triggered_ability,
+          event: :enters_battlefield,
+          source: :self,
+          effect: %{type: :exile_graveyard, target: :player, optional?: true}
+        }
+      ],
+      effects: [
+        %{type: :exile_graveyard, target: :opponent},
+        %{type: :exile_graveyard, target: :player, optional?: true}
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :abilities, index: 0, reason: :unsupported_trigger_effect} in errors
+    assert %{field: :abilities, index: 1, reason: :unsupported_trigger_effect} in errors
+    assert %{field: :effects, index: 0, reason: :unsupported_exile_graveyard_target} in errors
+    assert %{field: :effects, index: 1, reason: :unsupported_exile_graveyard_shape} in errors
   end
 
   test "validates combat keyword abilities as closed executable shapes" do

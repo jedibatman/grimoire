@@ -1063,6 +1063,15 @@ defmodule GrimoireWeb.DeckLiveTest do
                "Put on bottom"
              )
 
+      forged_html =
+        render_click(show_live, "apply_playtest_action", %{
+          "action-id" => "pass_priority",
+          "scry-bottom" => "false",
+          "target-player-id" => "p2"
+        })
+
+      assert forged_html =~ "That action rejected an unexpected input."
+
       scry_html =
         show_live
         |> element("#playtest-action-pass-priority-put-on-bottom")
@@ -1070,6 +1079,70 @@ defmodule GrimoireWeb.DeckLiveTest do
 
       assert scry_html =~ "Playtest action applied."
       refute scry_html =~ "The playtest action could not be applied."
+    end
+
+    test "renders and submits required target-player choices from the browser", %{
+      conn: conn,
+      scope: scope
+    } do
+      catalog_import = playtest_runtime_inputs_fixture()
+
+      %{human_deck: human_deck, opponents: opponents} =
+        bojuka_playtest_table_fixture(scope, catalog_import)
+
+      seed = seed_with_opening_hand_card!(scope, human_deck, opponents, "Bojuka Bog")
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
+
+      render_click(show_live, "start_playtest", %{"seed" => seed})
+
+      show_live
+      |> element("#playtest-action-keep-hand")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-draw")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-legal-actions button", "Play Bojuka Bog")
+      |> render_click()
+
+      assert has_element?(
+               show_live,
+               "#playtest-action-pass-priority-target-p2-graveyard-0",
+               "Target p2 - graveyard 0"
+             )
+
+      forged_html =
+        render_click(show_live, "apply_playtest_action", %{
+          "action-id" => "pass_priority",
+          "target-player-id" => "p2",
+          "scry-bottom" => "true"
+        })
+
+      assert forged_html =~ "That action rejected an unexpected input."
+
+      target_html =
+        show_live
+        |> element("#playtest-action-pass-priority-target-p2-graveyard-0")
+        |> render_click()
+
+      assert target_html =~ "Playtest action applied."
+      refute target_html =~ "The playtest action could not be applied."
     end
 
     test "surfaces unsupported playtester cards as grouped selected-deck blockers", %{
@@ -1518,6 +1591,46 @@ defmodule GrimoireWeb.DeckLiveTest do
       deck_with_playtest_cards(scope, "Opponent Scry A", commander, [{island, 99}]),
       deck_with_playtest_cards(scope, "Opponent Scry B", commander, [{island, 99}]),
       deck_with_playtest_cards(scope, "Opponent Scry C", commander, [{island, 99}])
+    ]
+
+    %{human_deck: human_deck, opponents: opponents}
+  end
+
+  defp bojuka_playtest_table_fixture(scope, catalog_import) do
+    commander =
+      playtest_oracle_card_fixture(catalog_import, "Grizzly Bears", "Legendary Creature - Bear",
+        mana_cost: "{1}{B}",
+        cmc: 2,
+        color_identity: ["B"],
+        power: "2",
+        toughness: "2"
+      )
+
+    swamp =
+      playtest_oracle_card_fixture(catalog_import, "Swamp", "Basic Land - Swamp",
+        cmc: 0,
+        color_identity: []
+      )
+
+    bojuka =
+      playtest_oracle_card_fixture(catalog_import, "Bojuka Bog", "Land",
+        cmc: 0,
+        color_identity: ["B"],
+        layout: "normal",
+        oracle_text:
+          "This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}."
+      )
+
+    human_deck =
+      deck_with_playtest_cards(scope, "Human Bojuka", commander, [
+        {bojuka, 1},
+        {swamp, 98}
+      ])
+
+    opponents = [
+      deck_with_playtest_cards(scope, "Opponent Bojuka A", commander, [{swamp, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Bojuka B", commander, [{swamp, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Bojuka C", commander, [{swamp, 99}])
     ]
 
     %{human_deck: human_deck, opponents: opponents}

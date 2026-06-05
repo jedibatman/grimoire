@@ -52,6 +52,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   @combat_keywords [:defender, :flying, :reach, :vigilance]
   @draw_cards_effect_keys [:amount, :recipient, :type]
   @scry_effect_keys [:amount, :type]
+  @exile_graveyard_effect_keys [:target, :type]
   @triggered_ability_keys [:effect, :event, :source, :type]
   @continuous_keyword_modifier_keys [:add_keywords, :applies_to, :duration, :layer, :type]
   @creature_characteristics_keys [:power, :toughness, :type]
@@ -535,38 +536,65 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp bind_priority_pass_inputs(%__MODULE__{} = game, player_id, args) when is_map(args) do
-    cond do
-      unknown_scry_pass_args?(args) ->
-        {:error, :unexpected_action_args}
+    case pass_priority_input_mode(game, player_id) do
+      :target_player ->
+        bind_target_player_pass_input(game, player_id, args)
 
-      scry_choice_available?(game, player_id) ->
+      :scry ->
         bind_scry_pass_input(game, args)
 
-      has_scry_bottom_arg?(args) ->
-        {:error, :unexpected_action_args}
-
-      true ->
-        {:ok, game}
+      nil ->
+        if args == %{}, do: {:ok, game}, else: {:error, :unexpected_action_args}
     end
   end
 
   defp bind_priority_pass_inputs(%__MODULE__{}, _player_id, _args),
     do: {:error, :unexpected_action_args}
 
-  defp unknown_scry_pass_args?(args) do
-    Enum.any?(Map.keys(args), fn key -> key not in [:scry_bottom, "scry_bottom"] end)
+  defp pass_priority_input_mode(%__MODULE__{} = game, player_id) do
+    cond do
+      target_player_choice_available?(game, player_id) -> :target_player
+      scry_choice_available?(game, player_id) -> :scry
+      true -> nil
+    end
   end
 
-  defp has_scry_bottom_arg?(args),
-    do: Map.has_key?(args, :scry_bottom) or Map.has_key?(args, "scry_bottom")
-
   defp bind_scry_pass_input(%__MODULE__{} = game, args) do
-    scry_bottom = Map.get(args, :scry_bottom, Map.get(args, "scry_bottom", false))
-
-    if is_boolean(scry_bottom) do
-      {:ok, update_top_stack_item_payload(game, :scry_bottom, scry_bottom)}
+    if Enum.any?(Map.keys(args), fn key -> key not in [:scry_bottom, "scry_bottom"] end) do
+      {:error, :unexpected_action_args}
     else
-      {:error, :invalid_scry_choice}
+      scry_bottom = Map.get(args, :scry_bottom, Map.get(args, "scry_bottom", false))
+
+      if is_boolean(scry_bottom) do
+        {:ok, update_top_stack_item_payload(game, :scry_bottom, scry_bottom)}
+      else
+        {:error, :invalid_scry_choice}
+      end
+    end
+  end
+
+  defp bind_target_player_pass_input(%__MODULE__{} = game, player_id, args) when is_map(args) do
+    if Enum.any?(Map.keys(args), fn key -> key not in [:target_player_id, "target_player_id"] end) do
+      {:error, :unexpected_action_args}
+    else
+      case Map.get(args, :target_player_id, Map.get(args, "target_player_id")) do
+        nil ->
+          {:error, :target_player_required}
+
+        target_player_id when is_binary(target_player_id) ->
+          bind_target_player_pass_input(game, player_id, target_player_id)
+
+        _target_player_id ->
+          {:error, :invalid_target_player}
+      end
+    end
+  end
+
+  defp bind_target_player_pass_input(%__MODULE__{} = game, player_id, target_player_id) do
+    if Enum.any?(target_player_options(game, player_id), &(&1.id == target_player_id)) do
+      {:ok, update_top_stack_item_payload(game, :target_player_id, target_player_id)}
+    else
+      {:error, :invalid_target_player}
     end
   end
 
@@ -1032,24 +1060,76 @@ defmodule Grimoire.Mtg.Rules.Game do
   Returns caller-supplied input keys for the current pass-priority action.
   """
   def pass_priority_input_keys(%__MODULE__{} = game, player_id) do
-    if scry_choice_available?(game, player_id), do: [:scry_bottom], else: []
+    case pass_priority_input_mode(game, player_id) do
+      :target_player -> [:target_player_id]
+      :scry -> [:scry_bottom]
+      nil -> []
+    end
   end
 
   @doc """
   Returns typed input metadata for the current pass-priority action.
   """
   def pass_priority_inputs(%__MODULE__{} = game, player_id) do
-    if scry_choice_available?(game, player_id) do
-      [
-        ActionInput.new!(:scry_bottom, :boolean,
-          required?: false,
-          options: scry_choice_options(game, player_id),
-          visibility: :controller
-        )
-      ]
-    else
-      []
+    case pass_priority_input_mode(game, player_id) do
+      :target_player ->
+        [
+          ActionInput.new!(:target_player_id, :player,
+            options: target_player_options(game, player_id),
+            visibility: :controller
+          )
+        ]
+
+      :scry ->
+        [
+          ActionInput.new!(:scry_bottom, :boolean,
+            required?: false,
+            options: scry_choice_options(game, player_id),
+            visibility: :controller
+          )
+        ]
+
+      nil ->
+        []
     end
+  end
+
+  defp target_player_choice_available?(%__MODULE__{} = game, player_id) do
+    match?(%StackItem{controller_id: ^player_id}, top_target_player_stack_item(game))
+  end
+
+  defp top_target_player_stack_item(%__MODULE__{stack: [%StackItem{} = stack_item | _rest]}) do
+    if target_player_stack_item?(stack_item), do: stack_item
+  end
+
+  defp top_target_player_stack_item(%__MODULE__{}), do: nil
+
+  defp target_player_stack_item?(%StackItem{type: :triggered_ability, payload: payload}) do
+    payload
+    |> Map.get(:effects, [])
+    |> Enum.any?(&match?(%{type: :exile_graveyard, target: :player}, &1))
+  end
+
+  defp target_player_stack_item?(%StackItem{}), do: false
+
+  defp target_player_options(%__MODULE__{} = game, _player_id) do
+    game.turn_order
+    |> Enum.filter(fn player_id ->
+      case Map.get(game.players, player_id) do
+        %Player{lost?: false} -> true
+        %Player{} -> false
+        nil -> false
+      end
+    end)
+    |> Enum.map(fn player_id ->
+      player = Map.fetch!(game.players, player_id)
+
+      %{
+        id: player_id,
+        label: player_id,
+        graveyard_count: length(player.zones.graveyard)
+      }
+    end)
   end
 
   defp scry_choice_available?(%__MODULE__{} = game, player_id) do
@@ -1891,6 +1971,20 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp apply_stack_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
+         %{type: :exile_graveyard, target: :player}
+       ) do
+    case Map.get(stack_item.payload, :target_player_id) do
+      target_player_id when is_binary(target_player_id) ->
+        exile_target_player_graveyard(game, stack_item, target_player_id)
+
+      _missing_target ->
+        deferred_effect(game, stack_item, :exile_graveyard, :target_player_missing, %{})
+    end
+  end
+
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
          %{type: :lose_life} = effect
        ) do
     amount = Map.get(effect, :amount, 0)
@@ -2584,6 +2678,49 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp exile_target_player_graveyard(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         target_player_id
+       ) do
+    case Map.get(game.players, target_player_id) do
+      %Player{} = player ->
+        {exiled_objects, exiled_card_ids} = exile_graveyard_objects(player.zones.graveyard)
+
+        player =
+          put_in(player.zones, %{
+            player.zones
+            | graveyard: [],
+              exile: exiled_objects ++ player.zones.exile
+          })
+
+        game
+        |> put_in([Access.key!(:players), target_player_id], player)
+        |> emit(
+          :capability_effect_applied,
+          stack_item.controller_id,
+          stack_item.source_object_id,
+          nil,
+          %{
+            effect: :exile_graveyard,
+            target_player_id: target_player_id,
+            exiled_count: length(exiled_objects),
+            exiled_card_ids: exiled_card_ids,
+            stack_item_id: stack_item.id
+          }
+        )
+
+      nil ->
+        deferred_effect(game, stack_item, :exile_graveyard, :target_player_missing, %{})
+    end
+  end
+
+  defp exile_graveyard_objects(graveyard) when is_list(graveyard) do
+    objects = Enum.map(graveyard, &move_object_to_zone(&1, :exile))
+    card_ids = Enum.map(objects, & &1.card_id)
+    {objects, card_ids}
+  end
+
   defp search_library_to_battlefield(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
@@ -2823,6 +2960,18 @@ defmodule Grimoire.Mtg.Rules.Game do
     exact_keys?(ability, @triggered_ability_keys) and valid_trigger_scry_effect?(effect)
   end
 
+  defp self_enters_battlefield_trigger?(
+         %{
+           type: :triggered_ability,
+           event: :enters_battlefield,
+           source: :self,
+           effect: %{type: :exile_graveyard} = effect
+         } = ability
+       ) do
+    exact_keys?(ability, @triggered_ability_keys) and
+      valid_trigger_exile_graveyard_effect?(effect)
+  end
+
   defp self_enters_battlefield_trigger?(_ability), do: false
 
   defp valid_trigger_draw_effect?(
@@ -2837,6 +2986,11 @@ defmodule Grimoire.Mtg.Rules.Game do
     do: exact_keys?(effect, @scry_effect_keys)
 
   defp valid_trigger_scry_effect?(_effect), do: false
+
+  defp valid_trigger_exile_graveyard_effect?(%{type: :exile_graveyard, target: :player} = effect),
+    do: exact_keys?(effect, @exile_graveyard_effect_keys)
+
+  defp valid_trigger_exile_graveyard_effect?(_effect), do: false
 
   defp put_triggered_ability_on_stack(
          %__MODULE__{} = game,

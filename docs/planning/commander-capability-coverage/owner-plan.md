@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S4.T17 | Subagents | none for completed wave | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S4.T18 | Subagents | none for completed wave | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -3373,6 +3373,83 @@ Review status:
   scry args are rejected outside active scry actions, and session tests cover a
   real scry stack item. Targeted rereview returned no further material findings.
 
+##### Task M4.S4.T18: Exact Bojuka Bog Graveyard-Exile Land Support
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/capabilities/selected_mana_sources.ex`
+- `src/lib/grimoire/decks/playtest/opponent_policy.ex`
+- `src/lib/grimoire_web/live/deck_live/playtester_panel.ex`
+- `src/lib/grimoire_web/live/deck_live/show.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `src/test/grimoire/decks_playtest_test.exs`
+- `src/test/grimoire_web/live/deck_live_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M4.S4.T17 checkpoint `7b6759e`.
+Steps:
+- Add exact selected support for `Bojuka Bog`.
+- Add a closed ETB trigger effect for "exile target player's graveyard" that
+  moves all cards from the target player's graveyard into that player's exile.
+- Keep `Bojuka Bog` entering tapped and preserving the existing fixed black
+  land mana behavior.
+- Expose a required target-player input only to the controller while the
+  matching graveyard-exile stack item is the current top stack item.
+- Give AI opponents a deterministic legal target-player default; prefer an
+  opponent with graveyard cards and fall back to the first legal opponent.
+- Preserve no broad graveyard-exile inference and no support for cards with
+  sacrifice, optional graveyard effects, modal graveyard choices, or self-exile.
+Validation required:
+- focused provider/schema/rules tests covering exact support, polluted-text
+  rejection, closed graveyard-exile schema validation, ETB trigger stack
+  insertion, controller-visible target-player input metadata, invalid target
+  rejection, graveyard-to-exile movement, empty-graveyard behavior, and no
+  modeled-effect deferral;
+- opponent-policy/session test showing AI can resolve the required target
+  input without blocking session advancement;
+- LiveView regression showing the human browser can submit a target-player
+  choice for the required input;
+- selected-table coverage command showing total unsupported cards 261 to 259
+  if the current selected-deck inventory is unchanged;
+- implementation peer review and rereview if material findings appear;
+- `rtk mix precommit`.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Current selected-table coverage is blocked at 261 unsupported cards:
+  Counter Intelligence 62, Quandrix Unlimited 69, Silverquill Influence 64,
+  Witherbloom Pestilence 66.
+- Local coverage report shows `Bojuka Bog` in Silverquill Influence and
+  Witherbloom Pestilence.
+- Local catalog verification showed `Bojuka Bog` is a normal-layout `Land`
+  with no keywords, no mana cost, color identity `B`, and exact Oracle text
+  `This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}.`
+- Reused-subagent discovery review was requested but had not returned before
+  implementation start. Owner local discovery selected this slice because it
+  is a two-card selected reduction that reuses land ETB trigger insertion,
+  tapped-entry land support, and fixed black mana support, while avoiding the
+  larger spend-tracking/X-cost/counter primitives required by higher-count
+  candidates.
+- Focused provider/schema/rules/session/LiveView validation passed 257 tests,
+  0 failures after review fixes. This covered exact `Bojuka Bog` support,
+  polluted-text rejection, closed graveyard-exile schema validation, ETB trigger
+  stack insertion, target-player input metadata and rejection paths,
+  graveyard-to-exile resolution, empty-graveyard resolution, AI target
+  defaulting and first-legal-opponent fallback, browser target choice
+  submission, and forged mixed target-player/scry argument rejection.
+- Selected-table coverage moved from 261 to 259 unsupported cards:
+  Counter Intelligence 62, Quandrix Unlimited 69, Silverquill Influence 63,
+  Witherbloom Pestilence 65.
+- Implementation review found two material issues: browser input parsing
+  accepted valid target-player or scry choices while ignoring stray forged
+  params, and the AI empty-graveyard fallback did not preserve the first legal
+  non-self option. Both were fixed with direct regressions. Targeted rereview
+  returned no further material findings.
+- Required precommit passed: Credo clean, 730 tests, 0 failures.
+Review status:
+- Implementation review and targeted rereview complete.
+
 #### Slice M4.S5: Four-Deck Table Start Gate
 
 Goal: Prove the selected table can start and advance honestly.
@@ -3496,13 +3573,14 @@ Status: pending.
 | Exact selected Artifact-Bridge cleanup is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Razortide Bridge`, `Rustvale Bridge`, `Silverbluff Bridge`, polluted-text negative for all three, closed `:indestructible` schema effect, entered-tapped finite color choice behavior, targeted destroy prevention, destroy-all-creatures filtering, lethal-damage SBA preservation, zero-toughness cleanup preservation, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 177 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 278 to 275 with Counter Intelligence 68 to 65 and Quandrix Unlimited 73, Silverquill Influence 68, Witherbloom Pestilence 69 unchanged; implementation review found Credo nesting and stale-plan findings, both corrected before final validation; targeted rereview found no material findings; precommit passed with Credo clean and 706 tests, 0 failures | Codex | complete | M4.S4.T13; checkpoint commit pending |
 | Exact opponent-land mana-source support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Exotic Orchard`, exact `Fellwar Stone`, polluted-text negative for both, closed `:opponent_land_choice` mana-entry schema, opponent controlled-land color aggregation, colorless and nonland exclusions, nested supported opponent `Exotic Orchard` derivation, missing/invalid color rejection, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 182 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 274 to 270 with Counter Intelligence 65 unchanged, Quandrix Unlimited 72 to 71, Silverquill Influence 68 to 66, Witherbloom Pestilence 69 to 68; implementation review found a recursive opponent-Orchard derivation gap that was fixed before targeted rereview; precommit passed with Credo clean and 711 tests, 0 failures | Codex | complete | M4.S4.T15; checkpoint commit `ccff350` |
 | Exact Temple scry-land support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Temple of Enlightenment`, `Temple of Epiphany`, `Temple of Triumph`, `Temple of Mystery`, `Temple of Silence`, `Temple of Malady`, polluted-text negative, closed `scry 1` schema/runtime effect, ETB trigger insertion, controller-visible optional pass-priority scry input, keep-top and put-bottom branches, AI default keep-top, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules/session/LiveView validation passed 250 tests, 0 failures; selected unsupported count moved 267 to 261 with Counter Intelligence 62, Quandrix Unlimited 69, Silverquill Influence 64, Witherbloom Pestilence 66; implementation review found browser-choice and session-regression gaps, both fixed before targeted rereview; precommit passed with Credo clean and 723 tests, 0 failures | Codex | complete | M4.S4.T17; checkpoint commit `7b6759e` |
+| Exact Bojuka Bog support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Bojuka Bog`, polluted-text negative, closed `exile target player's graveyard` schema/runtime effect, ETB trigger insertion, controller-visible required pass-priority target-player input, invalid/missing target rejection, mixed forged-arg rejection, graveyard-to-exile movement, empty-graveyard resolution, AI target default and first-legal-opponent fallback, browser target choice submission, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules/session/LiveView validation passed 257 tests, 0 failures after review fixes; selected unsupported count moved 261 to 259 with Counter Intelligence 62, Quandrix Unlimited 69, Silverquill Influence 63, Witherbloom Pestilence 65; implementation review found browser mixed-param and AI fallback issues, both fixed; targeted rereview found no further material findings; precommit passed with Credo clean and 730 tests, 0 failures | Codex | complete | M4.S4.T18; checkpoint commit pending |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T17: Credo clean, 723 tests, 0 failures. | Codex | complete | Current M4.S4.T17 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T18: Credo clean, 730 tests, 0 failures. | Codex | complete | Current M4.S4.T18 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -3593,6 +3671,7 @@ Status: pending.
 | 2026-06-05 | M4.S4.T16 | Faraday implementation review | exact reveal-land Snarl provider/schema/runtime/session/policy tests and validation evidence | Material finding: session AI advancement treated every `input_key` as mandatory, so AI seats could fail legal no-reveal Snarl plays before the rules engine could apply the tapped-entry path. | Updated `SessionState` to require only typed inputs where `required?` is true, preserving legacy `input_keys` fallback; added an integrated AI no-reveal Snarl play regression. | Targeted rereview returned no further material findings. |
 | 2026-06-05 | M4.S4.T17 | Maxwell discovery review | post-Snarl selected coverage, exact Temple wave fit, scry primitive, pass-priority input path, and UI/session guard risks | Confirmed six exact Temple blockers and expected 267 to 261 selected-count movement. Material risks: `pass_priority` needs args-aware input binding, land play must enqueue ETB triggers, the existing trigger/effect path was draw-only, and optional scry input must not block browser/AI no-input execution. | Added those risks to the task scope and implementation path: pass-priority scry input, land ETB trigger insertion, closed scry schema/runtime support, and optional-input browser/AI guard updates. | Implementation peer review required after code and validation. |
 | 2026-06-05 | M4.S4.T17 | Heisenberg implementation review | exact Temple provider/schema/runtime, optional scry input UI/session handling, validation evidence, and plan-led scope | Material findings: browser users could only accept the default keep-top branch, and AI/session coverage needed a real scry-trigger regression rather than only provider/rules tests. | Added explicit LiveView buttons for keep-top and put-bottom choices, browser arg parsing/forgery guards, a real SessionState scry-trigger regression, and focused validation. | Targeted rereview returned no further material findings. |
+| 2026-06-05 | M4.S4.T18 | Feynman implementation review | exact Bojuka provider/schema/runtime, required target-player input, AI/browser target choice behavior, validation evidence, and plan-led scope | Material findings: browser input parsing accepted valid target-player or scry choices while ignoring stray forged params, and AI fallback did not preserve first legal non-self option when all non-self graveyards were empty. | Added mixed-param rejection in both target-player and scry browser parsers, direct LiveView regressions, first-legal-opponent fallback preservation, and direct opponent-policy coverage. | Targeted rereview returned no further material findings. |
 
 ## Work Ledger
 
@@ -3734,11 +3813,13 @@ Status: pending.
 | 2026-06-05 | M4.S4.T17 start | Selected exact Temple scry-land support for six selected blockers after refreshing coverage at 267 unsupported cards. | Local coverage and catalog verification showed `Temple of Enlightenment`, `Temple of Epiphany`, `Temple of Triumph`, `Temple of Mystery`, `Temple of Silence`, and `Temple of Malady` share one bounded enters-tapped plus ETB `scry 1` plus finite mana-choice shape. Expected selected movement is 267 to 261 if inventory is unchanged. | Implement exact provider/schema/runtime/pass-priority scry input support, fold in Maxwell discovery feedback when available, run focused validation and selected coverage, then request implementation review. |
 | 2026-06-05 | M4.S4.T17 discovery review | Maxwell reviewed post-Snarl selected coverage, the Temple scry primitive, and runtime/UI input risks before implementation closeout. | Review confirmed the six exact Temple blockers should reduce selected coverage 267 to 261, and flagged `pass_priority` args binding, land ETB trigger insertion, draw-only trigger/schema support, and optional-input browser/AI guard handling as the material implementation risks. | Incorporated the findings into the task scope and implementation path: controller-visible optional scry input on `pass_priority`, land-play ETB trigger insertion, closed scry schema/runtime support, and optional-input browser/AI guard updates. Implementation peer review remains required before T17 closeout. |
 | 2026-06-05 | M4.S4.T17 validation and review closeout | Added exact Temple scry-land support with ETB scry triggers, controller-visible optional pass-priority scry input, AI keep-top defaults, and browser keep/bottom choices. | Focused provider/schema/rules/session/LiveView validation passed 250 tests, 0 failures; selected coverage moved total unsupported 267 to 261 with deck counts 62, 69, 64, and 66; Heisenberg found the browser-choice and session-regression gaps, both fixed before targeted rereview; `rtk mix precommit` passed with Credo clean and 723 tests, 0 failures; checkpoint commit `7b6759e`. | Select the next capability wave from the 261-card selected blocker set. |
+| 2026-06-05 | M4.S4.T18 start | Selected exact `Bojuka Bog` support after refreshing selected coverage at 261 unsupported cards. | Local catalog verification showed one bounded land shape: enters tapped, ETB target-player graveyard exile, and fixed black mana. Expected selected movement is 261 to 259 if inventory is unchanged. Reused-subagent discovery review was requested but had not returned before start. | Implement exact provider/schema/runtime/pass-priority target-player input support, add AI and LiveView target submission coverage, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-05 | M4.S4.T18 validation and review closeout | Added exact `Bojuka Bog` support with ETB target-player graveyard exile, controller-visible required target-player pass-priority input, AI target defaulting, and browser target choice submission. | Focused provider/schema/rules/session/LiveView validation passed 257 tests, 0 failures after review fixes; selected coverage moved total unsupported 261 to 259 with deck counts 62, 69, 63, and 65; Feynman found browser mixed-param and AI fallback issues, both fixed before targeted rereview; `rtk mix precommit` passed with Credo clean and 730 tests, 0 failures. | Commit M4.S4.T18 checkpoint, then select the next capability wave from the 259-card selected blocker set. |
 
 ## Execution Handoff
 
-- Current executable task: select the next capability wave from the 261-card
-  selected blocker set after the M4.S4.T17 Temple scry-land checkpoint.
+- Current executable task: commit the completed M4.S4.T18 checkpoint, then
+  select the next capability wave from the 259-card selected blocker set.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -3849,6 +3930,9 @@ Status: pending.
     selected-table coverage, implementation review, targeted rereview, and
     precommit green for exact Temple scry-land support, with checkpoint commit
     `7b6759e`.
+  - M4.S4.T18 completed exact `Bojuka Bog` support with focused
+    provider/schema/rules/session/LiveView validation, selected-table coverage,
+    implementation review, targeted rereview, and precommit green.
 - Confidence and blockers:
   - M4.S4.T3 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, precommit, and checkpoint
@@ -3888,9 +3972,11 @@ Status: pending.
   - M4.S4.T13 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, targeted rereview, and
     precommit are green;
-  - current selected-table coverage is blocked at 261 unsupported cards, with
-    Counter Intelligence 62, Quandrix Unlimited 69, Silverquill Influence 64,
-    and Witherbloom Pestilence 66 unsupported cards;
+  - current selected-table coverage is blocked at 259 unsupported cards, with
+    Counter Intelligence 62, Quandrix Unlimited 69, Silverquill Influence 63,
+    and Witherbloom Pestilence 65 unsupported cards;
+  - M4.S4.T18 reduced the selected blocker count from 261 to 259 under the
+    current selected-deck inventory;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and
     Phyrexian mana payment;
@@ -3912,8 +3998,8 @@ Status: pending.
   - public API/report endpoints;
   - remote/deployed validation.
 - Cheapest validation before coding:
-  - inspect current `Game` battlefield entry, untap, and mana ability
-    activation touchpoints;
+  - refresh selected-table coverage and inspect the highest-leverage remaining
+    exact-card candidates by shared requirement group;
   - run current `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`.
 - Plan branches intentionally rejected:
   - exact-name-only bulk authoring;

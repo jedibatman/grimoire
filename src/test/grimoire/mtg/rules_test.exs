@@ -4349,6 +4349,147 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "capability-derived Bojuka Bog enters tapped and exiles a target player's graveyard" do
+    assert {:ok, game} =
+             Rules.new_game(
+               bojuka_bog_snapshot_bundle(),
+               :commander,
+               bojuka_bog_seats(),
+               "seed-bojuka-bog-target"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "bojuka-bog")
+      |> put_test_graveyard("p2", [
+        %{card_id: "p2-grave-card-a", name: "P2 Grave Card A"},
+        %{card_id: "p2-grave-card-b", name: "P2 Grave Card B"}
+      ])
+
+    bojuka_hand_id = hand_object_id(game, "p1", "bojuka-bog")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{bojuka_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert [%{card_id: "bojuka-bog", id: bojuka_id, tapped?: true}] =
+             game.players["p1"].zones.battlefield
+
+    assert [
+             %{
+               type: :triggered_ability,
+               controller_id: "p1",
+               source_object_id: ^bojuka_id,
+               payload: %{effects: [%{type: :exile_graveyard, target: :player}]}
+             }
+           ] = game.stack
+
+    assert %Action{
+             id: "pass_priority",
+             input_keys: [:target_player_id],
+             inputs: [
+               %ActionInput{
+                 key: :target_player_id,
+                 kind: :player,
+                 required?: true,
+                 visibility: :controller,
+                 options: target_options
+               }
+             ]
+           } = Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.id == "pass_priority"))
+
+    assert Enum.map(target_options, &{&1.id, &1.graveyard_count}) == [
+             {"p1", 0},
+             {"p2", 2},
+             {"p3", 0},
+             {"p4", 0}
+           ]
+
+    assert {:error, :target_player_required} =
+             Rules.apply_legal_action(game, "p1", "p1", "pass_priority", game.state_hash)
+
+    assert {:error, :invalid_target_player} =
+             Rules.apply_legal_action(game, "p1", "p1", "pass_priority", game.state_hash, %{
+               target_player_id: "p9"
+             })
+
+    assert {:error, :unexpected_action_args} =
+             Rules.apply_legal_action(game, "p1", "p1", "pass_priority", game.state_hash, %{
+               target_player_id: "p2",
+               scry_bottom: true
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "pass_priority", game.state_hash, %{
+               target_player_id: "p2"
+             })
+
+    game = pass_priority_for_players!(game, ["p2", "p3", "p4"])
+
+    assert game.stack == []
+    assert game.players["p2"].zones.graveyard == []
+
+    assert Enum.map(game.players["p2"].zones.exile, &{&1.card_id, &1.zone}) == [
+             {"p2-grave-card-a", :exile},
+             {"p2-grave-card-b", :exile}
+           ]
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and
+                 &1.metadata.effect == :exile_graveyard and
+                 &1.metadata.target_player_id == "p2" and
+                 &1.metadata.exiled_count == 2 and
+                 &1.metadata.exiled_card_ids == ["p2-grave-card-a", "p2-grave-card-b"])
+           )
+  end
+
+  test "capability-derived Bojuka Bog can target an empty graveyard" do
+    assert {:ok, game} =
+             Rules.new_game(
+               bojuka_bog_snapshot_bundle(),
+               :commander,
+               bojuka_bog_seats(),
+               "seed-bojuka-bog-empty"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "bojuka-bog")
+
+    bojuka_hand_id = hand_object_id(game, "p1", "bojuka-bog")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{bojuka_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "pass_priority", game.state_hash, %{
+               target_player_id: "p3"
+             })
+
+    game = pass_priority_for_players!(game, ["p2", "p3", "p4"])
+
+    assert game.stack == []
+    assert game.players["p3"].zones.graveyard == []
+    assert game.players["p3"].zones.exile == []
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
   test "capability-derived basic-count dual land enters tapped with fewer than two own basic lands" do
     assert {:ok, game} =
              Rules.new_game(
@@ -8304,6 +8445,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp bojuka_bog_snapshot_bundle do
+    oracle_text =
+      "This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}."
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build(
+          [
+            %CatalogCardSnapshot{
+              oracle_card_id: "bojuka-bog",
+              name: "Bojuka Bog",
+              layout: "normal",
+              type_line: "Land",
+              card_types: ["Land"],
+              oracle_text: oracle_text,
+              face_names: ["Bojuka Bog"],
+              face_oracle_texts: [
+                %{index: 0, name: "Bojuka Bog", oracle_text: oracle_text}
+              ],
+              support_status: :unsupported,
+              unsupported_reasons: [:capability_not_authored]
+            }
+          ],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp basic_land_snapshot(oracle_card_id, name, produced_color) do
     %CatalogCardSnapshot{
       oracle_card_id: oracle_card_id,
@@ -9428,6 +9601,19 @@ defmodule Grimoire.Mtg.RulesTest do
     ]
   end
 
+  defp bojuka_bog_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["bojuka-bog"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
   defp llanowar_wastes_seats do
     [
       %{
@@ -10072,6 +10258,15 @@ defmodule Grimoire.Mtg.RulesTest do
     |> put_in(
       [Access.key!(:players), player_id, Access.key!(:zones), Access.key!(:library)],
       test_objects(player_id, :library, cards)
+    )
+    |> refresh_state_hash()
+  end
+
+  defp put_test_graveyard(game, player_id, cards) do
+    game
+    |> put_in(
+      [Access.key!(:players), player_id, Access.key!(:zones), Access.key!(:graveyard)],
+      test_objects(player_id, :graveyard, cards)
     )
     |> refresh_state_hash()
   end

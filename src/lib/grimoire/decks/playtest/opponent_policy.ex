@@ -84,7 +84,13 @@ defmodule Grimoire.Decks.Playtest.OpponentPolicy do
   defp score_for_type(:declare_blockers, _context, _action),
     do: {450, :decline_unmodeled_blocks, %{blockers: []}}
 
-  defp score_for_type(:pass_priority, _context, _action), do: {0, :pass_no_useful_action, %{}}
+  defp score_for_type(:pass_priority, context, action) do
+    case target_player_input_args(context, action) do
+      args when args == %{} -> {0, :pass_no_useful_action, %{}}
+      args -> {0, :pass_with_target_player, args}
+    end
+  end
+
   defp score_for_type(_type, _context, _action), do: {-1, :unknown_action_type, %{}}
 
   defp bottom_hand_object_ids(context, required_count) when required_count > 0 do
@@ -129,10 +135,64 @@ defmodule Grimoire.Decks.Playtest.OpponentPolicy do
     end
   end
 
+  defp target_player_input_args(context, action) do
+    action
+    |> action_value(:inputs)
+    |> case do
+      inputs when is_list(inputs) ->
+        inputs
+        |> Enum.find(fn input ->
+          action_value(input, :key) in [:target_player_id, "target_player_id"]
+        end)
+        |> target_player_input_arg(context)
+
+      _missing ->
+        %{}
+    end
+  end
+
+  defp target_player_input_arg(nil, _context), do: %{}
+
+  defp target_player_input_arg(input, context) do
+    input
+    |> action_value(:options)
+    |> case do
+      options when is_list(options) -> options
+      _missing -> []
+    end
+    |> preferred_target_player_options(context)
+    |> case do
+      [option | _rest] -> %{target_player_id: option_id(option)}
+      [] -> %{}
+    end
+  end
+
+  defp preferred_target_player_options(options, context) do
+    non_self_options = Enum.reject(options, &(option_id(&1) == context.player_id))
+    candidate_options = if non_self_options == [], do: options, else: non_self_options
+
+    if Enum.any?(candidate_options, &(option_graveyard_count(&1) > 0)) do
+      Enum.sort_by(candidate_options, fn option ->
+        {-option_graveyard_count(option), tie_breaker(context, option_id(option))}
+      end)
+    else
+      candidate_options
+    end
+  end
+
   defp option_id(option) when is_map(option),
     do: Map.get(option, :id) || Map.get(option, "id") || ""
 
   defp option_id(_option), do: ""
+
+  defp option_graveyard_count(option) when is_map(option) do
+    case Map.get(option, :graveyard_count, Map.get(option, "graveyard_count", 0)) do
+      count when is_integer(count) and count >= 0 -> count
+      _count -> 0
+    end
+  end
+
+  defp option_graveyard_count(_option), do: 0
 
   defp own_hand(%{table: %{players: players}, player_id: player_id}) do
     players

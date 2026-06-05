@@ -867,6 +867,78 @@ defmodule Grimoire.DecksPlaytestTest do
       assert decision.input_args == %{}
     end
 
+    test "chooses a target player from published pass-priority options" do
+      context = %{
+        player_id: "p2",
+        seed: "target-player-seed",
+        table: %{players: %{"p2" => %{zones: %{hand: []}}}},
+        legal_actions: [
+          %{
+            id: "pass_priority",
+            player_id: "p2",
+            type: :pass_priority,
+            args: %{},
+            input_keys: [:target_player_id],
+            inputs: [
+              %{
+                key: :target_player_id,
+                kind: :player,
+                required?: true,
+                options: [
+                  %{id: "p1", label: "p1", graveyard_count: 0},
+                  %{id: "p2", label: "p2", graveyard_count: 4},
+                  %{id: "p3", label: "p3", graveyard_count: 2},
+                  %{id: "p4", label: "p4", graveyard_count: 1}
+                ]
+              }
+            ]
+          }
+        ],
+        action_log: []
+      }
+
+      assert {:ok, decision} = OpponentPolicy.choose_action(context)
+      assert decision.action_id == "pass_priority"
+      assert decision.reason == :pass_with_target_player
+      assert decision.input_args == %{target_player_id: "p3"}
+    end
+
+    test "falls back to the first legal opponent target when opponent graveyards are empty" do
+      context = %{
+        player_id: "p2",
+        seed: "target-player-empty-graveyards",
+        table: %{players: %{"p2" => %{zones: %{hand: []}}}},
+        legal_actions: [
+          %{
+            id: "pass_priority",
+            player_id: "p2",
+            type: :pass_priority,
+            args: %{},
+            input_keys: [:target_player_id],
+            inputs: [
+              %{
+                key: :target_player_id,
+                kind: :player,
+                required?: true,
+                options: [
+                  %{id: "p1", label: "p1", graveyard_count: 0},
+                  %{id: "p2", label: "p2", graveyard_count: 3},
+                  %{id: "p3", label: "p3", graveyard_count: 0},
+                  %{id: "p4", label: "p4", graveyard_count: 0}
+                ]
+              }
+            ]
+          }
+        ],
+        action_log: []
+      }
+
+      assert {:ok, decision} = OpponentPolicy.choose_action(context)
+      assert decision.action_id == "pass_priority"
+      assert decision.reason == :pass_with_target_player
+      assert decision.input_args == %{target_player_id: "p1"}
+    end
+
     test "rejects raw omniscient game state as policy input" do
       %{scope: scope, request: request} = ready_playtest_table_fixture()
       assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
@@ -1070,6 +1142,78 @@ defmodule Grimoire.DecksPlaytestTest do
                  event.metadata.effect == :scry and
                  event.metadata.moved_to_bottom? == false and
                  event.metadata.top_card_id == "p2:library:0"
+             end)
+    end
+
+    test "AI can choose a target player for a graveyard-exile trigger" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      graveyard_card = %Object{
+        id: "p3:graveyard:0",
+        card_id: "target-graveyard-card",
+        owner_id: "p3",
+        controller_id: "p3",
+        name: "Target Graveyard Card",
+        zone: :graveyard,
+        metadata: %{card_types: ["Instant"], type_line: "Instant"}
+      }
+
+      stack_item = %StackItem{
+        id: "stack:bojuka",
+        type: :triggered_ability,
+        controller_id: "p2",
+        owner_id: "p2",
+        source_object_id: "p2:battlefield:0",
+        payload: %{
+          card_id: "bojuka-bog",
+          effects: [%{type: :exile_graveyard, target: :player}]
+        }
+      }
+
+      game =
+        state.game
+        |> put_in([Access.key!(:setup), :phase], :complete)
+        |> put_in(
+          [Access.key!(:players), "p3", Access.key!(:zones), Access.key!(:graveyard)],
+          [graveyard_card]
+        )
+        |> Map.merge(%{
+          active_player_id: "p1",
+          priority_player_id: "p2",
+          priority_passes: ["p3", "p4", "p1"],
+          stack: [stack_item],
+          status: :waiting,
+          turn: %{number: 1, phase: :main, step: :precombat_main}
+        })
+        |> refresh_game_state_hash()
+
+      state = %{state | game: game, status: :waiting}
+
+      assert {:ok, advanced_state, advance_result} =
+               SessionState.advance_ai_until_human_choice(state, max_steps: 3)
+
+      assert advance_result.steps >= 1
+
+      assert Enum.any?(advanced_state.action_log, fn log ->
+               log.player_id == "p2" and
+                 log.action_id == "pass_priority" and
+                 log.action_type == :pass_priority and
+                 log.engine_input == %{target_player_id: "p3"} and
+                 log.public == %{actor: :ai, reason: :pass_with_target_player, result: :applied}
+             end)
+
+      assert advanced_state.game.stack == []
+      assert advanced_state.game.players["p3"].zones.graveyard == []
+
+      assert [%{card_id: "target-graveyard-card", zone: :exile}] =
+               advanced_state.game.players["p3"].zones.exile
+
+      assert Enum.any?(advanced_state.game.events, fn event ->
+               event.type == :capability_effect_applied and
+                 event.metadata.effect == :exile_graveyard and
+                 event.metadata.target_player_id == "p3" and
+                 event.metadata.exiled_count == 1
              end)
     end
 

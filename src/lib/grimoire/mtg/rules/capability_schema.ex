@@ -63,6 +63,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   ]
   @draw_cards_keys [:amount, :recipient, :type]
   @scry_keys [:amount, :type]
+  @exile_graveyard_keys [:target, :type]
   @lose_life_keys [:amount, :recipient, :type]
   @damage_keys [:amount, :target, :type]
   @dynamic_damage_keys [:amount, :scope, :type]
@@ -407,6 +408,19 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     end
   end
 
+  defp validate_effect(%{type: :exile_graveyard} = effect) do
+    cond do
+      not exact_keys?(effect, @exile_graveyard_keys) ->
+        {:error, :unsupported_exile_graveyard_shape}
+
+      Map.get(effect, :target) != :player ->
+        {:error, :unsupported_exile_graveyard_target}
+
+      true ->
+        :ok
+    end
+  end
+
   defp validate_effect(%{type: :lose_life} = effect) do
     cond do
       not exact_keys?(effect, @lose_life_keys) ->
@@ -718,6 +732,10 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   end
 
   defp supported_trigger_effect?(%{type: :scry} = effect) do
+    validate_effect(effect) == :ok
+  end
+
+  defp supported_trigger_effect?(%{type: :exile_graveyard} = effect) do
     validate_effect(effect) == :ok
   end
 

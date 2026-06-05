@@ -1302,8 +1302,8 @@ defmodule GrimoireWeb.DeckLive.Show do
     expected_state_hash = socket.assigns.playtest_session_view.table.state_hash
 
     with {:ok, action} <- fetch_playtest_browser_action(socket, action_id),
-         :ok <- ensure_playtest_action_has_no_browser_input(action),
          {:ok, input_args} <- playtest_browser_action_input_args(action, params),
+         :ok <- ensure_playtest_action_browser_input_satisfied(action, input_args),
          {:ok, deck_fingerprints} <-
            Decks.current_playtest_deck_fingerprints(
              socket.assigns.current_scope,
@@ -1704,28 +1704,95 @@ defmodule GrimoireWeb.DeckLive.Show do
     end
   end
 
-  defp ensure_playtest_action_has_no_browser_input(action) do
-    if playtest_action_requires_browser_input?(action),
+  defp ensure_playtest_action_browser_input_satisfied(action, input_args) do
+    if playtest_action_requires_browser_input?(action) and input_args == %{},
       do: {:error, :action_requires_input},
       else: :ok
   end
 
   defp playtest_browser_action_input_args(action, params) do
-    action
-    |> playtest_scry_bottom_input()
-    |> case do
-      nil ->
-        if Map.has_key?(params, "scry-bottom"),
-          do: {:error, :unexpected_action_args},
-          else: {:ok, %{}}
+    cond do
+      input = playtest_target_player_input(action) ->
+        playtest_target_player_input_args(input, params)
 
-      _input ->
-        case Map.fetch(params, "scry-bottom") do
-          {:ok, "true"} -> {:ok, %{scry_bottom: true}}
-          {:ok, "false"} -> {:ok, %{scry_bottom: false}}
-          :error -> {:ok, %{}}
-          {:ok, _value} -> {:error, :invalid_scry_choice}
-        end
+      playtest_scry_bottom_input(action) ->
+        playtest_scry_bottom_input_args(params)
+
+      Map.has_key?(params, "scry-bottom") or Map.has_key?(params, "target-player-id") ->
+        {:error, :unexpected_action_args}
+
+      true ->
+        {:ok, %{}}
+    end
+  end
+
+  defp playtest_target_player_input_args(input, params) do
+    cond do
+      Map.has_key?(params, "scry-bottom") ->
+        {:error, :unexpected_action_args}
+
+      Map.has_key?(params, "target-player-id") ->
+        params
+        |> Map.fetch!("target-player-id")
+        |> validate_playtest_target_player_arg(playtest_target_player_option_ids(input))
+
+      true ->
+        {:error, :target_player_required}
+    end
+  end
+
+  defp validate_playtest_target_player_arg(target_player_id, target_player_ids)
+       when is_binary(target_player_id) do
+    if target_player_id in target_player_ids do
+      {:ok, %{target_player_id: target_player_id}}
+    else
+      {:error, :invalid_target_player}
+    end
+  end
+
+  defp validate_playtest_target_player_arg(_target_player_id, _target_player_ids) do
+    {:error, :invalid_target_player}
+  end
+
+  defp playtest_scry_bottom_input_args(params) do
+    if Map.has_key?(params, "target-player-id") do
+      {:error, :unexpected_action_args}
+    else
+      case Map.fetch(params, "scry-bottom") do
+        {:ok, "true"} -> {:ok, %{scry_bottom: true}}
+        {:ok, "false"} -> {:ok, %{scry_bottom: false}}
+        :error -> {:ok, %{}}
+        {:ok, _value} -> {:error, :invalid_scry_choice}
+      end
+    end
+  end
+
+  defp playtest_target_player_input(action) do
+    if playtest_action_value(action, :type) in [:pass_priority, "pass_priority"],
+      do: find_playtest_target_player_input(playtest_action_value(action, :inputs))
+  end
+
+  defp find_playtest_target_player_input(inputs) when is_list(inputs),
+    do: Enum.find(inputs, &playtest_target_player_input?/1)
+
+  defp find_playtest_target_player_input(_inputs), do: nil
+
+  defp playtest_target_player_input?(input) do
+    playtest_action_value(input, :key) in [:target_player_id, "target_player_id"] and
+      playtest_action_input_required?(input)
+  end
+
+  defp playtest_target_player_option_ids(input) do
+    input
+    |> playtest_action_value(:options)
+    |> case do
+      options when is_list(options) ->
+        options
+        |> Enum.map(&(playtest_action_value(&1, :id) || playtest_action_value(&1, :value)))
+        |> Enum.filter(&is_binary/1)
+
+      _options ->
+        []
     end
   end
 
@@ -1853,6 +1920,15 @@ defmodule GrimoireWeb.DeckLive.Show do
 
   defp playtest_action_error_message(:unknown_action),
     do: "That action is no longer legal."
+
+  defp playtest_action_error_message(:unexpected_action_args),
+    do: "That action rejected an unexpected input."
+
+  defp playtest_action_error_message(:target_player_required),
+    do: "Choose a target player before applying that action."
+
+  defp playtest_action_error_message(:invalid_target_player),
+    do: "Choose one of the legal target players for that action."
 
   defp playtest_action_error_message({:unexpected_input, _key}),
     do: "That action rejected an unexpected input."

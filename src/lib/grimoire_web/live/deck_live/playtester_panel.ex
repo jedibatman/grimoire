@@ -425,7 +425,8 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
                       class="rounded-lg border border-base-300 bg-base-100 px-3 py-2 text-left text-xs font-semibold text-base-content transition hover:border-primary/50 hover:bg-primary/10"
                       phx-click="apply_playtest_action"
                       phx-value-action-id={map_value(action, :id)}
-                      phx-value-scry-bottom={action_choice_value_string(choice)}
+                      phx-value-scry-bottom={action_choice_scry_value(choice)}
+                      phx-value-target-player-id={action_choice_target_player_id(choice)}
                     >
                       {action_choice_label(choice)}
                     </button>
@@ -718,18 +719,51 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
   defp action_input_required?(_input), do: true
 
   defp action_choice_buttons(action) do
-    case scry_bottom_input(action) do
-      nil ->
-        []
-
-      input ->
+    cond do
+      input = target_player_input(action) ->
         input
         |> map_value(:options)
         |> case do
-          options when is_list(options) -> Enum.filter(options, &scry_choice_option?/1)
-          _options -> []
+          options when is_list(options) ->
+            options
+            |> Enum.filter(&target_player_choice_option?/1)
+            |> Enum.map(&Map.put(&1, :choice_kind, :target_player))
+
+          _options ->
+            []
         end
+
+      input = scry_bottom_input(action) ->
+        input
+        |> map_value(:options)
+        |> case do
+          options when is_list(options) ->
+            options
+            |> Enum.filter(&scry_choice_option?/1)
+            |> Enum.map(&Map.put(&1, :choice_kind, :scry))
+
+          _options ->
+            []
+        end
+
+      true ->
+        []
     end
+  end
+
+  defp target_player_input(action) do
+    if map_value(action, :type) in [:pass_priority, "pass_priority"],
+      do: find_target_player_input(map_value(action, :inputs))
+  end
+
+  defp find_target_player_input(inputs) when is_list(inputs),
+    do: Enum.find(inputs, &target_player_input?/1)
+
+  defp find_target_player_input(_inputs), do: nil
+
+  defp target_player_input?(input) do
+    map_value(input, :key) in [:target_player_id, "target_player_id"] and
+      action_input_required?(input)
   end
 
   defp scry_bottom_input(action) do
@@ -749,13 +783,45 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
   defp scry_choice_option?(choice) when is_map(choice), do: is_boolean(map_value(choice, :value))
   defp scry_choice_option?(_choice), do: false
 
+  defp target_player_choice_option?(choice) when is_map(choice),
+    do: is_binary(map_value(choice, :id) || map_value(choice, :value))
+
+  defp target_player_choice_option?(_choice), do: false
+
   defp action_choice_label(choice) do
-    map_value(choice, :label) ||
-      if map_value(choice, :value), do: "Put on bottom", else: "Keep on top"
+    case map_value(choice, :choice_kind) do
+      :target_player ->
+        target_player_choice_label(choice)
+
+      _kind ->
+        map_value(choice, :label) ||
+          if map_value(choice, :value), do: "Put on bottom", else: "Keep on top"
+    end
   end
 
-  defp action_choice_value_string(choice) do
-    if map_value(choice, :value), do: "true", else: "false"
+  defp target_player_choice_label(choice) do
+    player_label =
+      map_value(choice, :label) || map_value(choice, :id) || map_value(choice, :value)
+
+    graveyard_count = map_value(choice, :graveyard_count)
+
+    if is_integer(graveyard_count) do
+      "Target #{player_label} - graveyard #{graveyard_count}"
+    else
+      "Target #{player_label}"
+    end
+  end
+
+  defp action_choice_scry_value(choice) do
+    if map_value(choice, :choice_kind) == :scry do
+      if map_value(choice, :value), do: "true", else: "false"
+    end
+  end
+
+  defp action_choice_target_player_id(choice) do
+    if map_value(choice, :choice_kind) == :target_player do
+      map_value(choice, :id) || map_value(choice, :value)
+    end
   end
 
   defp action_label(action, table) do
@@ -791,13 +857,14 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
   defp action_detail(action, table) do
     input_keys = required_action_input_keys(action)
     target_text = action_target_text(action, table)
+    choice_buttons = action_choice_buttons(action)
 
     cond do
+      choice_buttons != [] ->
+        action_choice_detail(choice_buttons)
+
       input_keys != [] ->
         "Needs #{Enum.map_join(input_keys, ", ", &humanize_value/1)} before it can be applied."
-
-      action_choice_buttons(action) != [] ->
-        "Resolve scry 1."
 
       target_text ->
         target_text
@@ -815,6 +882,14 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
         action
         |> map_value(:args)
         |> action_args_detail()
+    end
+  end
+
+  defp action_choice_detail([choice | _rest]) do
+    case map_value(choice, :choice_kind) do
+      :target_player -> "Choose a target player."
+      :scry -> "Resolve scry 1."
+      _kind -> "Choose how to apply this action."
     end
   end
 
