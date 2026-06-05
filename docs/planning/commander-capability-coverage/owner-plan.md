@@ -195,12 +195,13 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S4.T12; pending for future tasks | Subagents | none for completed wave | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S4.T13; pending for future tasks | Subagents | none for completed wave | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
 
-- Commit policy: do not commit unless the user asks.
+- Commit policy: commit completed reviewed checkpoints when useful after the
+  user allowed commits as needed on 2026-06-05.
 - Push/PR policy: do not push or open PRs unless explicitly requested.
 - Deploy/staging policy: no remote deploy in this plan; validate locally and via
   browser where UI changes are made.
@@ -3031,6 +3032,65 @@ Review status:
 - Implementation review complete; targeted plan-handoff rereview pending after
   precommit closeout.
 
+Checkpoint commit: `abea4ac`.
+
+##### Task M4.S4.T13: Exact Selected Artifact-Bridge Cleanup
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/lib/grimoire/mtg/rules/capabilities/selected_mana_sources.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M4.S4.T12 checkpoint `abea4ac`.
+Steps:
+- Add a closed `:indestructible` static effect.
+- Add exact selected support for `Razortide Bridge`, `Rustvale Bridge`, and
+  `Silverbluff Bridge`.
+- Reuse `:enters_tapped` and finite color-choice tap mana; model
+  indestructible for targeted destroy, destroy-all-creatures, and lethal-damage
+  state-based actions while preserving zero-toughness cleanup.
+- Preserve exact normal single-face artifact-land shape checks, keyword
+  matching, empty mana costs, exact Oracle text, polluted-text rejection, and no
+  broad inference for other Bridges or arbitrary indestructible text.
+Validation required:
+- focused provider/schema/rules tests covering exact support and polluted-text
+  rejection for all three Bridges; schema accepts only
+  `%{type: :indestructible}`; runtime proves entered tapped, finite
+  color-choice activation, targeted destroy no-op with
+  `prevented_by: :indestructible`, sweepers skip indestructible creatures in
+  destroyed counts, lethal damage does not destroy indestructible creatures,
+  zero toughness still does, and no modeled-effect deferrals appear;
+- selected-table coverage command showing total unsupported 278 to 275, with
+  Counter Intelligence 68 to 65 and other selected deck counts unchanged;
+- implementation peer review and rereview if material findings appear;
+- `rtk mix precommit`.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Sartre discovery review recommended exact Artifact Bridge support for
+  `Razortide Bridge`, `Rustvale Bridge`, and `Silverbluff Bridge` because the
+  mana side reuses finite choice and entered-tapped behavior while the only new
+  primitive is closed indestructible destruction/lethal-damage protection.
+  Sartre rejected `Exotic Orchard`/`Fellwar Stone`, scry lands, `Bojuka Bog`,
+  `Pull from Tomorrow`, and `Astral Cornucopia` as broader primitives.
+- Focused provider/schema/rules validation passed 177 tests, 0 failures:
+  `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`.
+- Readiness/classifier validation passed 33 tests, 0 failures:
+  `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`.
+- Selected-table coverage command exited 0 and moved total unsupported cards
+  278 to 275: Counter Intelligence 68 to 65; Quandrix Unlimited stayed 73;
+  Silverquill Influence stayed 68; Witherbloom Pestilence stayed 69.
+- Feynman implementation review found no provider/schema/runtime correctness
+  bugs; material findings were Credo nesting and stale plan handoff. The Credo
+  nesting was fixed by extracting destroy helpers, indestructible detection was
+  narrowed to modeled capability metadata, and focused validation reran green.
+- `rtk mix precommit` passed with Credo clean and 706 tests, 0 failures.
+Review status:
+- Implementation review complete; targeted rereview returned no material
+  findings after plan and precommit closeout.
+
 #### Slice M4.S5: Four-Deck Table Start Gate
 
 Goal: Prove the selected table can start and advance honestly.
@@ -3151,13 +3211,14 @@ Status: pending.
 | Provider-only selected typed dual cleanup is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Tangled Islet`, `Sunlit Marsh`, `Vernal Fen`, polluted-text negative for all three, reused entered-tapped finite color choice behavior, reused two-basic-land conditional entry, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/rules validation passed 168 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 287 to 284 with Counter Intelligence unchanged at 71, Quandrix Unlimited 75 to 74, Silverquill Influence 70 to 69, Witherbloom Pestilence 71 to 70; implementation review and targeted ledger rereview complete; precommit passed with Credo clean and 697 tests, 0 failures | Codex | complete | M4.S4.T10; checkpoint commit pending |
 | Exact selected slow-land cleanup is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Stormcarved Coast`, `Sundown Pass`, polluted-text negative for both, closed two-other-lands tapped-entry schema, own-land counting excluding entering land and opponent lands, finite color-choice activation, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 171 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 284 to 282 with Counter Intelligence 71 to 69 and other selected deck counts unchanged; implementation review found no material code/runtime findings; targeted ledger rereview returned no further material findings; precommit passed with Credo clean and 700 tests, 0 failures | Codex | complete | M4.S4.T11; checkpoint commit pending |
 | Exact selected Turbulent-land cleanup is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Turbulent Steppe`, `Turbulent Wilderness`, `Turbulent Moor`, `Turbulent Fen`, polluted-text negative for all four, closed eight-opponent-land tapped-entry schema, collective opponent-land counting, controller-land exclusion, finite color-choice activation, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 175 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 282 to 278 with Counter Intelligence 69 to 68, Quandrix Unlimited 74 to 73, Silverquill Influence 69 to 68, Witherbloom Pestilence 70 to 69; implementation review found no material code/runtime/schema findings and one stale-handoff plan finding, corrected before precommit; precommit passed with Credo clean and 704 tests, 0 failures | Codex | complete | M4.S4.T12; checkpoint commit pending |
+| Exact selected Artifact-Bridge cleanup is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Razortide Bridge`, `Rustvale Bridge`, `Silverbluff Bridge`, polluted-text negative for all three, closed `:indestructible` schema effect, entered-tapped finite color choice behavior, targeted destroy prevention, destroy-all-creatures filtering, lethal-damage SBA preservation, zero-toughness cleanup preservation, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 177 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 278 to 275 with Counter Intelligence 68 to 65 and Quandrix Unlimited 73, Silverquill Influence 68, Witherbloom Pestilence 69 unchanged; implementation review found Credo nesting and stale-plan findings, both corrected before final validation; targeted rereview found no material findings; precommit passed with Credo clean and 706 tests, 0 failures | Codex | complete | M4.S4.T13; checkpoint commit pending |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T12: Credo clean, 704 tests, 0 failures. | Codex | complete | Current M4.S4.T12 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T13: Credo clean, 706 tests, 0 failures. | Codex | complete | Current M4.S4.T13 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -3240,6 +3301,8 @@ Status: pending.
 | 2026-06-05 | M4.S4.T11 | Ptolemy implementation review | exact slow-land provider boundary, closed two-other-lands tapped-entry schema/runtime, controller-only land counting, coverage math, owner-plan honesty | No material code/runtime findings. Ledger finding: owner-plan still showed stale pending validation and the old 284-card selected-coverage baseline. | Updated task status, validation matrix, work ledger, and handoff evidence to the actual focused tests, coverage movement, implementation review, and precommit results. | Targeted ledger rereview returned no further material findings. |
 | 2026-06-05 | M4.S4.T12 | Banach discovery review | post-slow-land selected coverage, next exact-card reducer, Turbulent-land primitive boundary, rejected alternatives | Recommended exact `Turbulent Steppe`, `Turbulent Wilderness`, `Turbulent Moor`, and `Turbulent Fen` support with a closed opponents-control-eight-lands tapped-entry primitive; expected selected coverage to move 282 to 278. | Scoped M4.S4.T12 to exact selected Turbulent lands only; rejected Temples/Campuses, `Exotic Orchard`, `Fellwar Stone`, `Path of Ancestry`/`Study Hall`, `Bojuka Bog`, artifact bridges, Snarls, and shock/cycling lands as broader primitive slices. | Implementation review required after code. |
 | 2026-06-05 | M4.S4.T12 | Plato implementation review | exact Turbulent-land provider boundary, closed eight-opponent-land tapped-entry schema/runtime, collective opponent counting, controller-land exclusion, coverage math, owner-plan honesty | No material code/runtime/schema findings. Ledger finding: owner-plan handoff still pointed at T11 and did not reflect current T12 validation/review evidence. | Updated task evidence, validation matrix, work ledger, and execution handoff to the actual T12 validation and review state before precommit. | Targeted plan-handoff rereview pending if required after closeout/precommit. |
+| 2026-06-05 | M4.S4.T13 | Sartre discovery review | post-Turbulent-land selected coverage, next exact-card reducer, artifact Bridge primitive boundary, rejected alternatives | Recommended exact `Razortide Bridge`, `Rustvale Bridge`, and `Silverbluff Bridge` support because finite-choice tapped mana was already modeled and the only new behavior is closed indestructible destruction/lethal-damage protection; expected selected coverage to move 278 to 275. | Scoped M4.S4.T13 to exact selected Artifact Bridges only; rejected opponent-produced-color mana, scry lands, graveyard exile, X draw/discard, variable artifact mana, and broad indestructible inference as larger primitive slices. | Implementation review required after code. |
+| 2026-06-05 | M4.S4.T13 | Feynman implementation review | exact Artifact Bridge provider boundary, closed indestructible schema/runtime, targeted destroy, sweepers, lethal-damage SBA, coverage math, owner-plan honesty | No provider/schema/runtime correctness bugs. Material findings: Credo nesting in destroy resolution and stale owner-plan handoff. Residual risk: raw keyword metadata should not widen indestructible behavior beyond modeled capabilities. | Extracted destroy helpers, narrowed indestructible detection to modeled capability metadata, updated task evidence, validation matrix, work ledger, and execution handoff to the actual T13 validation state. | Targeted rereview returned no material findings after plan and precommit closeout. |
 
 ## Work Ledger
 
@@ -3371,11 +3434,13 @@ Status: pending.
 | 2026-06-05 | M4.S4.T11 validation and review closeout | Added exact `Stormcarved Coast` and `Sundown Pass` support with a closed controller-controls-two-other-lands tapped-entry effect. | Focused provider/schema/rules validation passed 171 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 284 to 282 with Counter Intelligence 71 to 69 and other selected deck counts unchanged; Ptolemy found no material code/runtime issues; targeted ledger rereview returned no further material findings; `rtk mix precommit` passed with Credo clean and 700 tests, 0 failures. | Commit M4.S4.T11 checkpoint, then select the next capability wave from the 282-card selected blocker set. |
 | 2026-06-05 | M4.S4.T11 checkpoint and M4.S4.T12 start | Committed exact selected slow-land support and selected exact Turbulent-land support as the next focused capability wave. | Checkpoint commit `a1aabb2`; Banach discovery review expects selected coverage to move 282 to 278 if `Turbulent Steppe`, `Turbulent Wilderness`, `Turbulent Moor`, and `Turbulent Fen` are behavior-backed. | Implement M4.S4.T12, run focused validation and selected coverage, then request task-level implementation review. |
 | 2026-06-05 | M4.S4.T12 validation and review closeout | Added exact selected Turbulent-land support with a closed opponents-control-eight-or-more-lands tapped-entry effect. | Focused provider/schema/rules validation passed 175 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 282 to 278 with deck counts 68, 73, 68, and 69; Plato found no material code/runtime/schema issues and one stale-handoff plan finding, corrected in this closeout; `rtk mix precommit` passed with Credo clean and 704 tests, 0 failures. | Commit M4.S4.T12 checkpoint, then select the next capability wave from the 278-card selected blocker set. |
+| 2026-06-05 | M4.S4.T12 checkpoint and M4.S4.T13 start | Committed exact selected Turbulent-land support and selected exact Artifact-Bridge support as the next focused capability wave. | Checkpoint commit `abea4ac`; Sartre discovery review expects selected coverage to move 278 to 275 if `Razortide Bridge`, `Rustvale Bridge`, and `Silverbluff Bridge` are behavior-backed. | Implement M4.S4.T13, run focused validation and selected coverage, then request task-level implementation review. |
+| 2026-06-05 | M4.S4.T13 validation and review closeout | Added exact selected Artifact-Bridge support with a closed indestructible static effect and destruction/lethal-damage prevention behavior. | Focused provider/schema/rules validation passed 177 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 278 to 275 with deck counts 65, 73, 68, and 69; Feynman found no provider/schema/runtime correctness bugs and the Credo nesting/stale-plan findings were corrected before final validation; targeted rereview found no material findings; `rtk mix precommit` passed with Credo clean and 706 tests, 0 failures. | Commit M4.S4.T13 checkpoint, then select the next capability wave from the 275-card selected blocker set. |
 
 ## Execution Handoff
 
-- Current executable task: commit the M4.S4.T12 exact selected Turbulent-land
-  checkpoint, then select the next capability wave from the 278-card selected
+- Current executable task: commit the M4.S4.T13 exact selected Artifact-Bridge
+  checkpoint, then select the next capability wave from the 275-card selected
   blocker set.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
@@ -3468,6 +3533,11 @@ Status: pending.
     selected-table coverage, implementation review, and precommit green for
     exact selected Turbulent-land cleanup and a closed
     opponents-control-eight-lands tapped-entry primitive.
+  - M4.S4.T13 has focused validation, readiness/classifier validation,
+    selected-table coverage, and implementation review green for exact selected
+    Artifact-Bridge cleanup, including a closed indestructible effect,
+    targeted-destroy prevention, sweeper filtering, and lethal-damage SBA
+    preservation without raw keyword inference.
 - Confidence and blockers:
   - M4.S4.T3 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, precommit, and checkpoint
@@ -3504,11 +3574,14 @@ Status: pending.
     and precommit are green;
   - M4.S4.T12 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, and precommit are green;
-  - current selected-table coverage is blocked at 278 unsupported cards, with
-    Counter Intelligence 68, Quandrix Unlimited 73, Silverquill Influence 68,
+  - M4.S4.T13 focused validation, readiness/classifier validation,
+    selected-table coverage, implementation review, targeted rereview, and
+    precommit are green;
+  - current selected-table coverage is blocked at 275 unsupported cards, with
+    Counter Intelligence 65, Quandrix Unlimited 73, Silverquill Influence 68,
     and Witherbloom Pestilence 69 unsupported cards;
-  - next capability selection after the M4.S4.T12 checkpoint should use the
-    post-Turbulent-land selected-table blocker inventory and prefer
+  - next capability selection after the M4.S4.T13 checkpoint should use the
+    post-Artifact-Bridge selected-table blocker inventory and prefer
     behavior-backed exact-card support over broad text inference;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and

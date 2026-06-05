@@ -110,6 +110,21 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @artifact_bridge_lands %{
+    "Razortide Bridge" => %{
+      oracle_text: "This land enters tapped.\nIndestructible\n{T}: Add {W} or {U}.",
+      produces: [%{color: :choice, choices: ["W", "U"], amount: 1}]
+    },
+    "Rustvale Bridge" => %{
+      oracle_text: "This land enters tapped.\nIndestructible\n{T}: Add {R} or {W}.",
+      produces: [%{color: :choice, choices: ["R", "W"], amount: 1}]
+    },
+    "Silverbluff Bridge" => %{
+      oracle_text: "This land enters tapped.\nIndestructible\n{T}: Add {U} or {R}.",
+      produces: [%{color: :choice, choices: ["U", "R"], amount: 1}]
+    }
+  }
+
   @damage_choice_lands %{
     "Adarkar Wastes" => %{
       choices: ["W", "U"],
@@ -316,6 +331,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &static_land_mana_source/1,
       &conditional_mana_land/1,
       &tapped_choice_land/1,
+      &artifact_bridge_land/1,
       &damage_choice_land/1,
       &filter_land/1,
       &check_land/1,
@@ -377,6 +393,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp tapped_choice_land(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@tapped_choice_lands, snapshot.name) do
       supported_tapped_choice_land(snapshot, source)
+    end
+  end
+
+  defp artifact_bridge_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@artifact_bridge_lands, snapshot.name) do
+      supported_artifact_bridge_land(snapshot, source)
     end
   end
 
@@ -481,6 +503,15 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp supported_tapped_choice_land(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_tapped_choice_land?(snapshot, source) do
       supported_mana_source(snapshot, source.produces, %{tap: true}, [%{type: :enters_tapped}])
+    end
+  end
+
+  defp supported_artifact_bridge_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_artifact_bridge_land?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces, %{tap: true}, [
+        %{type: :enters_tapped},
+        %{type: :indestructible}
+      ])
     end
   end
 
@@ -674,6 +705,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       snapshot.card_types == ["Land"] and
       snapshot.subtypes == source.subtypes and
       snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_artifact_bridge_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == "Artifact Land" and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Artifact", "Land"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == ["Indestructible"] and
       snapshot.mana_costs == [] and
       snapshot.oracle_text == source.oracle_text and
       single_face_text_covered?(snapshot, source.oracle_text)

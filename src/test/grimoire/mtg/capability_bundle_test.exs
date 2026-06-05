@@ -210,6 +210,37 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         ]
       end)
 
+    artifact_bridge_land_cases = [
+      {"razortide-bridge", "Razortide Bridge",
+       "This land enters tapped.\nIndestructible\n{T}: Add {W} or {U}.", ["W", "U"]},
+      {"rustvale-bridge", "Rustvale Bridge",
+       "This land enters tapped.\nIndestructible\n{T}: Add {R} or {W}.", ["R", "W"]},
+      {"silverbluff-bridge", "Silverbluff Bridge",
+       "This land enters tapped.\nIndestructible\n{T}: Add {U} or {R}.", ["U", "R"]}
+    ]
+
+    artifact_bridge_land_snapshots =
+      Enum.flat_map(artifact_bridge_land_cases, fn {id, name, oracle_text, _choices} ->
+        [
+          snapshot(id, name,
+            layout: "normal",
+            type_line: "Artifact Land",
+            card_types: ["Artifact", "Land"],
+            keywords: ["Indestructible"],
+            oracle_text: oracle_text,
+            face_names: [name],
+            face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+          ),
+          snapshot("#{id}-extra", name,
+            layout: "normal",
+            type_line: "Artifact Land",
+            card_types: ["Artifact", "Land"],
+            keywords: ["Indestructible"],
+            oracle_text: oracle_text <> "\n{1}: Untap this land."
+          )
+        ]
+      end)
+
     snapshots =
       [
         snapshot("ancient-den", "Ancient Den"),
@@ -521,7 +552,8 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       ] ++
         tapped_choice_land_snapshots ++
         check_land_snapshots ++
-        basic_count_dual_land_snapshots ++ slow_land_snapshots ++ turbulent_land_snapshots
+        basic_count_dual_land_snapshots ++
+        slow_land_snapshots ++ turbulent_land_snapshots ++ artifact_bridge_land_snapshots
 
     bundle = CapabilityBundle.build(snapshots, version: "mana-v1", initial_capabilities?: true)
 
@@ -543,7 +575,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "radiant-summit-extra",
                "reliquary-tower-extra",
                "rugged-prairie-extra",
+               "razortide-bridge-extra",
                "sodden-verdure-extra",
+               "rustvale-bridge-extra",
+               "silverbluff-bridge-extra",
                "sulfur-falls-extra",
                "sunlit-marsh-extra",
                "stormcarved-coast-extra",
@@ -772,6 +807,20 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              ] = bundle.cards_by_oracle_id[oracle_card_id].effects
     end
 
+    for {oracle_card_id, _name, _oracle_text, choices} <- artifact_bridge_land_cases do
+      assert [
+               %{
+                 type: :mana_ability,
+                 timing: :mana,
+                 cost: %{tap: true},
+                 produces: [%{color: :choice, choices: ^choices, amount: 1}]
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
+
+      assert [%{type: :enters_tapped}, %{type: :indestructible}] =
+               bundle.cards_by_oracle_id[oracle_card_id].effects
+    end
+
     assert bundle.cards_by_oracle_id["adarkar-wastes-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["cascade-bluffs-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["clifftop-retreat-extra"].support_status == :unsupported
@@ -784,7 +833,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["hinterland-harbor-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["isolated-chapel-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["radiant-summit-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["razortide-bridge-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["rugged-prairie-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["rustvale-bridge-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["silverbluff-bridge-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["sodden-verdure-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["sulfur-falls-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["sunlit-marsh-extra"].support_status == :unsupported
@@ -2322,6 +2374,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{type: :destroy_all_creatures, scope: :unenchanted_creatures, regeneration: :prevented},
         %{type: :counter_spell, target: :spell},
         %{type: :no_maximum_hand_size},
+        %{type: :indestructible},
         %{
           type: :cost_reduction,
           scope: :controller_artifact_spells,
@@ -2883,7 +2936,8 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{type: :damage, amount: 3, target: :any_target, prevention_clause: :unmodeled},
         %{type: :destroy, target: :creature, condition: :nonblack},
         %{type: :destroy_all_creatures, scope: :all_creatures, condition: :nonartifact},
-        %{type: :counter_spell, target: :spell, unless_pays: 3}
+        %{type: :counter_spell, target: :spell, unless_pays: 3},
+        %{type: :indestructible, duration: :until_end_of_turn}
       ]
     }
 
@@ -2897,6 +2951,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :effects, index: 5, reason: :unsupported_destroy_all_creatures_shape} in errors
 
     assert %{field: :effects, index: 6, reason: :unsupported_counter_spell_shape} in errors
+    assert %{field: :effects, index: 7, reason: :unsupported_indestructible_shape} in errors
   end
 
   test "validates conditional tapped-entry effects as closed executable shapes" do

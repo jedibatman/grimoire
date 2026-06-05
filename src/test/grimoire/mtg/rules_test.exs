@@ -4344,6 +4344,113 @@ defmodule Grimoire.Mtg.RulesTest do
              Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "turbulent-fen"))
   end
 
+  test "capability-derived artifact Bridge enters tapped, produces mana, and survives destroy" do
+    assert {:ok, game} =
+             Rules.new_game(
+               artifact_bridge_land_snapshot_bundle(),
+               :commander,
+               artifact_bridge_land_seats(),
+               "seed-artifact-bridge"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "razortide-bridge")
+
+    bridge_hand_id = hand_object_id(game, "p1", "razortide-bridge")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{bridge_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{
+             id: bridge_id,
+             tapped?: true,
+             metadata: %{
+               card_types: ["Artifact", "Land"],
+               effects: [%{type: :enters_tapped}, %{type: :indestructible}],
+               indestructible?: true,
+               land?: true
+             }
+           } =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "razortide-bridge"))
+
+    game =
+      game
+      |> update_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        fn battlefield ->
+          Enum.map(battlefield, fn
+            %Object{id: ^bridge_id} = object -> %{object | tapped?: false}
+            object -> object
+          end)
+        end
+      )
+      |> refresh_state_hash()
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:white, :blue],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{bridge_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "U"
+             })
+
+    assert game.mana_pools["p1"].blue == 1
+
+    game =
+      game
+      |> put_player_card_in_hand("p1", "fracture")
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 1, black: 1})
+      |> refresh_state_hash()
+
+    assert destroy_bridge_id =
+             Rules.legal_actions(game, "p1", "p1")
+             |> Enum.map(& &1.id)
+             |> Enum.find(&String.ends_with?(&1, ":target:#{bridge_id}"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", destroy_bridge_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert [%{card_id: "razortide-bridge", id: ^bridge_id}] =
+             game.players["p1"].zones.battlefield
+
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["fracture"]
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :destroy and
+                 &1.metadata.prevented_by == :indestructible and
+                 &1.metadata.target_id == bridge_id)
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
   test "capability-derived Terramorphic Expanse searches a basic land tapped" do
     assert {:ok, game} =
              Rules.new_game(
@@ -4775,7 +4882,17 @@ defmodule Grimoire.Mtg.RulesTest do
         %{card_id: "noncreature-artifact", metadata: %{card_types: ["Artifact"]}}
       ])
       |> put_test_battlefield("p2", [
-        %{card_id: "opposing-creature", metadata: %{creature?: true, power: 3, toughness: 3}}
+        %{card_id: "opposing-creature", metadata: %{creature?: true, power: 3, toughness: 3}},
+        %{
+          card_id: "indestructible-creature",
+          metadata: %{
+            creature?: true,
+            power: 3,
+            toughness: 3,
+            effects: [%{type: :indestructible}],
+            indestructible?: true
+          }
+        }
       ])
       |> put_test_battlefield("p3", [
         %{
@@ -4811,6 +4928,10 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert Enum.map(game.players["p2"].zones.graveyard, & &1.card_id) == [
              "opposing-creature"
+           ]
+
+    assert Enum.map(game.players["p2"].zones.battlefield, & &1.card_id) == [
+             "indestructible-creature"
            ]
 
     assert Enum.map(game.players["p3"].zones.graveyard, & &1.card_id) |> Enum.sort() ==
@@ -6426,6 +6547,72 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{id: "p2:battlefield:0"}] = game.players["p2"].zones.graveyard
   end
 
+  test "indestructible creatures survive lethal damage but not zero toughness" do
+    assert {:ok, game} =
+             Rules.new_game(
+               target_snapshot_bundle(),
+               :commander,
+               targeted_spell_seats(),
+               "seed-indestructible-sba"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "indestructible-creature",
+          metadata: %{
+            creature?: true,
+            power: 2,
+            toughness: 2,
+            effects: [%{type: :indestructible}]
+          }
+        }
+      ])
+      |> put_test_hand("p1", [
+        %{card_id: "bolt", name: "Lightning Bolt", metadata: target_card_metadata(:bolt)}
+      ])
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(
+               game,
+               "p1",
+               "p1",
+               "cast:p1:hand:0:target:p2:battlefield:0",
+               game.state_hash
+             )
+
+    game = pass_priority_round!(game)
+
+    assert [%{card_id: "indestructible-creature", damage: 3}] =
+             game.players["p2"].zones.battlefield
+
+    assert game.players["p2"].zones.graveyard == []
+
+    game =
+      game
+      |> update_in(
+        [Access.key!(:players), "p2", Access.key!(:zones), Access.key!(:battlefield)],
+        fn battlefield ->
+          Enum.map(battlefield, fn
+            %Object{id: "p2:battlefield:0"} = object ->
+              put_in(object.metadata[:toughness], 0)
+
+            object ->
+              object
+          end)
+        end
+      )
+      |> refresh_state_hash()
+
+    assert {:ok, game} = Rules.check_state_based_actions(game)
+
+    assert game.players["p2"].zones.battlefield == []
+    assert [%{card_id: "indestructible-creature"}] = game.players["p2"].zones.graveyard
+  end
+
   test "lethal commander combat damage is explicitly blocked until replacement actions exist" do
     assert {:ok, game} =
              Rules.new_game(
@@ -7414,6 +7601,78 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp artifact_bridge_land_snapshot_bundle do
+    bridge_lands = [
+      artifact_bridge_land_snapshot(
+        "razortide-bridge",
+        "Razortide Bridge",
+        "This land enters tapped.\nIndestructible\n{T}: Add {W} or {U}."
+      ),
+      artifact_bridge_land_snapshot(
+        "rustvale-bridge",
+        "Rustvale Bridge",
+        "This land enters tapped.\nIndestructible\n{T}: Add {R} or {W}."
+      ),
+      artifact_bridge_land_snapshot(
+        "silverbluff-bridge",
+        "Silverbluff Bridge",
+        "This land enters tapped.\nIndestructible\n{T}: Add {U} or {R}."
+      )
+    ]
+
+    fracture = %CatalogCardSnapshot{
+      oracle_card_id: "fracture",
+      name: "Fracture",
+      layout: "normal",
+      type_line: "Instant",
+      card_types: ["Instant"],
+      mana_costs: ["{W}{B}"],
+      oracle_text: "Destroy target artifact, enchantment, or planeswalker.",
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Fracture",
+          oracle_text: "Destroy target artifact, enchantment, or planeswalker."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([fracture | bridge_lands],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
+  defp artifact_bridge_land_snapshot(oracle_card_id, name, oracle_text) do
+    %CatalogCardSnapshot{
+      oracle_card_id: oracle_card_id,
+      name: name,
+      layout: "normal",
+      type_line: "Artifact Land",
+      card_types: ["Artifact", "Land"],
+      keywords: ["Indestructible"],
+      oracle_text: oracle_text,
+      face_names: [name],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: name,
+          oracle_text: oracle_text
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+  end
+
   defp fetch_land_snapshot_bundle do
     fetch_lands = [
       %CatalogCardSnapshot{
@@ -8277,6 +8536,21 @@ defmodule Grimoire.Mtg.RulesTest do
             "turbulent-steppe",
             "turbulent-wilderness"
           ] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp artifact_bridge_land_seats do
+    [
+      %{
+        player_id: "p1",
+        library:
+          ["razortide-bridge", "rustvale-bridge", "silverbluff-bridge", "fracture"] ++
+            List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

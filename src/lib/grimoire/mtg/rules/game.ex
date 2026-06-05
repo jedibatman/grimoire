@@ -1361,6 +1361,9 @@ defmodule Grimoire.Mtg.Rules.Game do
       %{type: :no_maximum_hand_size}, metadata ->
         Map.put_new(metadata, :no_maximum_hand_size?, true)
 
+      %{type: :indestructible}, metadata ->
+        Map.put_new(metadata, :indestructible?, true)
+
       _effect, metadata ->
         metadata
     end)
@@ -1768,6 +1771,10 @@ defmodule Grimoire.Mtg.Rules.Game do
     game
   end
 
+  defp apply_stack_effect(%__MODULE__{} = game, %StackItem{}, %{type: :indestructible}) do
+    game
+  end
+
   defp apply_stack_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
@@ -1817,30 +1824,76 @@ defmodule Grimoire.Mtg.Rules.Game do
          object_id,
          target
        ) do
-    with true <- live_destroy_target?(game, object_id, target),
-         {:ok, game} <- move_battlefield_object_to_graveyard(game, object_id) do
-      emit(game, :capability_effect_applied, nil, stack_item.source_object_id, nil, %{
-        effect: :destroy,
-        target: target,
-        target_id: object_id,
-        target_type: :object,
-        stack_item_id: stack_item.id
-      })
-    else
-      false ->
+    case find_battlefield_object(game, object_id) do
+      nil ->
         deferred_target_missing(game, stack_item, :destroy)
+
+      %Object{} = object ->
+        apply_destroy_effect_to_object(game, stack_item, object, target)
+    end
+  end
+
+  defp apply_destroy_effect_to_object(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %Object{} = object,
+         target
+       ) do
+    cond do
+      not destroy_target_match?(object, target) ->
+        deferred_target_missing(game, stack_item, :destroy)
+
+      indestructible?(object) ->
+        emit_destroy_applied(game, stack_item, object.id, target, prevented_by: :indestructible)
+
+      true ->
+        move_destroyed_object_to_graveyard(game, stack_item, object.id, target)
+    end
+  end
+
+  defp move_destroyed_object_to_graveyard(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         object_id,
+         target
+       ) do
+    case move_battlefield_object_to_graveyard(game, object_id) do
+      {:ok, game} ->
+        emit_destroy_applied(game, stack_item, object_id, target, [])
 
       {:error, reason} ->
         deferred_effect(game, stack_item, :destroy, reason, %{target_id: object_id})
     end
   end
 
+  defp emit_destroy_applied(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         object_id,
+         target,
+         metadata
+       ) do
+    metadata =
+      metadata
+      |> Map.new()
+      |> Map.merge(%{
+        effect: :destroy,
+        target: target,
+        target_id: object_id,
+        target_type: :object,
+        stack_item_id: stack_item.id
+      })
+
+    emit(game, :capability_effect_applied, nil, stack_item.source_object_id, nil, metadata)
+  end
+
   defp destroy_all_creatures(%__MODULE__{} = game, scope) do
     enchanted_object_ids = enchanted_object_ids(game)
     affected_creature? = &destroy_all_creatures_scope_match?(&1, scope, enchanted_object_ids)
+    destroyable_creature? = &destroyable_creature?(&1, affected_creature?)
 
     case Enum.find(
-           Enum.filter(battlefield_creatures(game), affected_creature?),
+           Enum.filter(battlefield_creatures(game), destroyable_creature?),
            &commander_object?/1
          ) do
       %Object{commander_designation_id: commander_designation_id} ->
@@ -1850,7 +1903,7 @@ defmodule Grimoire.Mtg.Rules.Game do
         {players, destroyed_count} =
           Enum.map_reduce(game.players, 0, fn {player_id, %Player{} = player}, count ->
             {destroyed, battlefield} =
-              Enum.split_with(player.zones.battlefield, affected_creature?)
+              Enum.split_with(player.zones.battlefield, destroyable_creature?)
 
             moved = Enum.map(destroyed, &move_object_to_zone(&1, :graveyard))
 
@@ -1881,6 +1934,10 @@ defmodule Grimoire.Mtg.Rules.Game do
          enchanted_object_ids
        ) do
     creature?(object.metadata) and not MapSet.member?(enchanted_object_ids, object.id)
+  end
+
+  defp destroyable_creature?(%Object{} = object, affected_creature?) do
+    affected_creature?.(object) and not indestructible?(object)
   end
 
   defp enchanted_object_ids(%__MODULE__{} = game) do
@@ -3649,10 +3706,25 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp lethal_damage?(%__MODULE__{} = game, %Object{} = object),
-    do: creature?(object.metadata) and object.damage >= toughness(game, object)
+    do:
+      creature?(object.metadata) and
+        (toughness(game, object) <= 0 or
+           (object.damage >= toughness(game, object) and not indestructible?(object)))
 
   defp creature?(metadata),
     do: Map.get(metadata, :creature?) || Map.get(metadata, "creature?") || false
+
+  defp indestructible?(%Object{metadata: metadata}) do
+    metadata_truthy?(metadata, :indestructible?) or
+      metadata_has_effect?(metadata, :indestructible)
+  end
+
+  defp metadata_has_effect?(metadata, type) do
+    metadata
+    |> metadata_value(:effects, [])
+    |> List.wrap()
+    |> Enum.any?(&(effect_type(&1) == type))
+  end
 
   defp summoning_sick_creature?(%Object{} = object),
     do: object.summoning_sick? and creature?(object.metadata)

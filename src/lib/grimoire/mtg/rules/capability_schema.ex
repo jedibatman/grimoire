@@ -46,6 +46,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @enters_tapped_unless_land_subtype_keys [:land_subtypes, :type]
   @enters_tapped_unless_other_lands_keys [:min_lands, :type]
   @enters_tapped_unless_opponents_lands_keys [:min_lands, :type]
+  @indestructible_keys [:type]
   @no_maximum_hand_size_keys [:type]
   @cost_reduction_keys [:amount, :scope, :type]
   @cost_reduction_amount_keys [:generic]
@@ -253,6 +254,14 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
       :ok
     else
       {:error, :unsupported_no_maximum_hand_size_shape}
+    end
+  end
+
+  defp validate_effect(%{type: :indestructible} = effect) do
+    if exact_keys?(effect, @indestructible_keys) do
+      :ok
+    else
+      {:error, :unsupported_indestructible_shape}
     end
   end
 
