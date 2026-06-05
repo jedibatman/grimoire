@@ -246,6 +246,23 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @slow_lands %{
+    "Stormcarved Coast" => %{
+      min_lands: 2,
+      oracle_text:
+        "This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {R}.",
+      produces: [%{color: :choice, choices: ["U", "R"], amount: 1}],
+      type_line: "Land"
+    },
+    "Sundown Pass" => %{
+      min_lands: 2,
+      oracle_text:
+        "This land enters tapped unless you control two or more other lands.\n{T}: Add {R} or {W}.",
+      produces: [%{color: :choice, choices: ["R", "W"], amount: 1}],
+      type_line: "Land"
+    }
+  }
+
   @doc """
   Returns a supported capability for exact mana sources the engine can execute.
   """
@@ -267,7 +284,8 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &damage_choice_land/1,
       &filter_land/1,
       &check_land/1,
-      &basic_count_dual_land/1
+      &basic_count_dual_land/1,
+      &slow_land/1
     ]
     |> Enum.find_value(& &1.(snapshot))
   end
@@ -347,6 +365,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp basic_count_dual_land(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@basic_count_dual_lands, snapshot.name) do
       supported_basic_count_dual_land(snapshot, source)
+    end
+  end
+
+  defp slow_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@slow_lands, snapshot.name) do
+      supported_slow_land(snapshot, source)
     end
   end
 
@@ -446,6 +470,17 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       supported_mana_source(snapshot, source.produces, %{tap: true}, [
         %{
           type: :enters_tapped_unless_controller_controls_basic_lands,
+          min_lands: source.min_lands
+        }
+      ])
+    end
+  end
+
+  defp supported_slow_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_slow_land?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces, %{tap: true}, [
+        %{
+          type: :enters_tapped_unless_controller_controls_other_lands,
           min_lands: source.min_lands
         }
       ])
@@ -633,6 +668,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       snapshot.supertypes == [] and
       snapshot.card_types == ["Land"] and
       snapshot.subtypes == source.subtypes and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_slow_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == [] and
       snapshot.keywords == [] and
       snapshot.mana_costs == [] and
       snapshot.oracle_text == source.oracle_text and
