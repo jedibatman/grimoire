@@ -13,6 +13,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
     Capabilities.CombatKeywords,
     Capabilities.CostReducers,
     Capabilities.EnterDrawTriggers,
+    Capabilities.FetchLands,
     Capabilities.OrdinaryPermanents,
     Capabilities.SelectedManaSources,
     Capabilities.SimpleAuras,
@@ -27,6 +28,7 @@ defmodule Grimoire.Mtg.Rules.CapabilityRegistry do
   @default_providers [
     InitialCapabilities,
     SelectedManaSources,
+    FetchLands,
     CardDraw,
     ChainReaction,
     CostReducers,

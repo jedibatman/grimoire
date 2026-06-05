@@ -610,6 +610,72 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              :unsupported
   end
 
+  test "build/2 includes exact fetch-land provider capabilities" do
+    fetch_cases = [
+      {"terramorphic-expanse", "Terramorphic Expanse",
+       "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+       %{tap: true, sacrifice_self: true}, %{type: :basic_land}, :tapped, nil},
+      {"fabled-passage", "Fabled Passage",
+       "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.",
+       %{tap: true, sacrifice_self: true}, %{type: :basic_land}, :tapped,
+       %{type: :controller_controls_lands, min_lands: 4}},
+      {"flooded-strand", "Flooded Strand",
+       "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Island card, put it onto the battlefield, then shuffle.",
+       %{tap: true, sacrifice_self: true, life: 1},
+       %{type: :land_subtype, land_subtypes: ["Plains", "Island"]}, :untapped, nil}
+    ]
+
+    snapshots =
+      Enum.flat_map(fetch_cases, fn {id, name, oracle_text, _cost, _selector, _enters, _untap_if} ->
+        [
+          snapshot(id, name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            oracle_text: oracle_text,
+            face_names: [name],
+            face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+          ),
+          snapshot("#{id}-extra", name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            oracle_text: oracle_text <> "\n{T}: Add {C}."
+          )
+        ]
+      end)
+
+    bundle = CapabilityBundle.build(snapshots, version: "fetch-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "fabled-passage-extra",
+               "flooded-strand-extra",
+               "terramorphic-expanse-extra"
+             ])
+
+    for {id, _name, _oracle_text, cost, selector, enters, untap_if} <- fetch_cases do
+      assert [
+               %{
+                 type: :activated_ability,
+                 timing: :activated,
+                 cost: ^cost,
+                 effects: [
+                   %{
+                     type: :search_library_to_battlefield,
+                     selector: ^selector,
+                     enters: ^enters,
+                     shuffle: true
+                   } = effect
+                 ]
+               }
+             ] = bundle.cards_by_oracle_id[id].abilities
+
+      assert Map.get(effect, :untap_if) == untap_if
+      assert bundle.cards_by_oracle_id[id].effects == []
+    end
+  end
+
   test "build/2 includes exact Chain Reaction provider capabilities" do
     snapshots = [
       snapshot("chain-reaction", "Chain Reaction",
@@ -2475,6 +2541,133 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :abilities, index: 9, reason: :invalid_mana_ability_effect} in errors
     assert %{field: :abilities, index: 10, reason: :invalid_mana_ability_effect} in errors
     assert %{field: :abilities, index: 11, reason: :invalid_mana_ability_condition} in errors
+  end
+
+  test "validates supported activated abilities as closed executable shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-activated",
+      name: "Invalid Activated Capability",
+      support_status: :supported,
+      abilities: [
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, sacrifice_self: true},
+          effects: [
+            %{
+              type: :search_library_to_battlefield,
+              selector: %{type: :basic_land},
+              enters: :tapped,
+              shuffle: true
+            }
+          ],
+          activation_limit: :once_per_turn
+        },
+        %{
+          type: :activated_ability,
+          timing: :sorcery,
+          cost: %{tap: true, sacrifice_self: true},
+          effects: [
+            %{
+              type: :search_library_to_battlefield,
+              selector: %{type: :basic_land},
+              enters: :tapped,
+              shuffle: true
+            }
+          ]
+        },
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true},
+          effects: [
+            %{
+              type: :search_library_to_battlefield,
+              selector: %{type: :basic_land},
+              enters: :tapped,
+              shuffle: true
+            }
+          ]
+        },
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, sacrifice_self: true, pay_life: 1},
+          effects: [
+            %{
+              type: :search_library_to_battlefield,
+              selector: %{type: :basic_land},
+              enters: :tapped,
+              shuffle: true
+            }
+          ]
+        },
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, sacrifice_self: true},
+          effects: [
+            %{
+              type: :search_library_to_battlefield,
+              selector: %{type: :land_subtype, land_subtypes: ["Swamp", "Forest"]},
+              enters: :tapped,
+              shuffle: true
+            }
+          ]
+        },
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, sacrifice_self: true},
+          effects: [
+            %{
+              type: :search_library_to_battlefield,
+              selector: %{type: :land_subtype, land_subtypes: ["Island"]},
+              enters: :tapped,
+              shuffle: true
+            }
+          ]
+        },
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, sacrifice_self: true},
+          effects: [
+            %{
+              type: :search_library_to_battlefield,
+              selector: %{type: :basic_land},
+              enters: :tapped,
+              shuffle: false
+            }
+          ]
+        },
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, sacrifice_self: true},
+          effects: [
+            %{
+              type: :search_library_to_battlefield,
+              selector: %{type: :basic_land},
+              enters: :tapped,
+              shuffle: true,
+              untap_if: %{type: :controller_controls_lands, min_lands: 0}
+            }
+          ]
+        }
+      ],
+      effects: []
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :abilities, index: 0, reason: :unsupported_activated_ability_shape} in errors
+    assert %{field: :abilities, index: 1, reason: :invalid_activated_timing} in errors
+    assert %{field: :abilities, index: 2, reason: :invalid_activated_ability_cost} in errors
+    assert %{field: :abilities, index: 3, reason: :invalid_activated_ability_cost} in errors
+    assert %{field: :abilities, index: 4, reason: :invalid_activated_ability_effect} in errors
+    assert %{field: :abilities, index: 5, reason: :invalid_activated_ability_effect} in errors
+    assert %{field: :abilities, index: 6, reason: :invalid_activated_ability_effect} in errors
+    assert %{field: :abilities, index: 7, reason: :invalid_activated_ability_effect} in errors
   end
 
   test "validates supported effects as closed executable shapes" do

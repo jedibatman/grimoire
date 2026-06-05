@@ -3610,6 +3610,266 @@ defmodule Grimoire.Mtg.RulesTest do
              Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "glacial-fortress"))
   end
 
+  test "capability-derived Terramorphic Expanse searches a basic land tapped" do
+    assert {:ok, game} =
+             Rules.new_game(
+               fetch_land_snapshot_bundle(),
+               :commander,
+               fetch_land_seats(),
+               "seed-fetch"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "terramorphic-expanse")
+      |> put_test_library("p1", [
+        basic_land_card("basic-island", "Island", ["Island"]),
+        basic_land_card("basic-plains", "Plains", ["Plains"]),
+        nonland_card("nonland-artifact")
+      ])
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %Object{id: terramorphic_id} =
+             Enum.find(
+               game.players["p1"].zones.battlefield,
+               &(&1.card_id == "terramorphic-expanse")
+             )
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_ability,
+             input_keys: [:library_card_id],
+             inputs: [
+               %ActionInput{
+                 key: :library_card_id,
+                 kind: :library_card,
+                 options: options,
+                 visibility: :controller
+               }
+             ],
+             costs: [
+               %ActivationCostRequest{
+                 tap?: true,
+                 sacrifice_self?: true,
+                 life: 0
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate:#{terramorphic_id}:0")
+             )
+
+    option_ids = Enum.map(options, & &1.id)
+    assert option_ids == ["p1:library:0", "p1:library:1"]
+
+    assert {:error, :invalid_library_card_choice} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               library_card_id: "p1:library:2"
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               "library_card_id" => "p1:library:0"
+             })
+
+    assert [%{id: ^terramorphic_id, zone: :graveyard}] = game.players["p1"].zones.graveyard
+    assert [%{type: :activated_ability}] = game.stack
+
+    expected_remaining_library_order =
+      game.players["p1"].zones.library
+      |> Enum.reject(&(&1.id == "p1:library:0"))
+      |> deterministic_test_shuffle({game.seed, hd(game.stack).id, :library_search}, "p1")
+      |> Enum.map(& &1.card_id)
+
+    assert [%{id: public_stack_id, targets: []} = public_stack_item] =
+             Rules.view(game, :public).stack
+
+    refute Map.has_key?(public_stack_item, :payload)
+    refute Map.has_key?(public_stack_item, :selected_library_card_id)
+    assert public_stack_id == hd(game.stack).id
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert %Object{card_id: "basic-island", zone: :battlefield, tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "basic-island"))
+
+    assert Enum.map(game.players["p1"].zones.library, & &1.card_id) ==
+             expected_remaining_library_order
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived Fabled Passage untaps the fetched land at four lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               fetch_land_snapshot_bundle(),
+               :commander,
+               fetch_land_seats(),
+               "seed-fabled"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", support_lands(3))
+      |> put_player_card_in_hand("p1", "fabled-passage")
+      |> put_test_library("p1", [basic_land_card("basic-island", "Island", ["Island"])])
+
+    fabled_hand_id = hand_object_id(game, "p1", "fabled-passage")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{fabled_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %Object{id: fabled_id} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "fabled-passage"))
+
+    assert %Action{id: activate_id} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate:#{fabled_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               library_card_id: "p1:library:0"
+             })
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert %Object{card_id: "basic-island", tapped?: false} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "basic-island"))
+
+    assert controlled_land_count(game, "p1") == 4
+  end
+
+  test "capability-derived Fabled Passage leaves the fetched land tapped below four lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               fetch_land_snapshot_bundle(),
+               :commander,
+               fetch_land_seats(),
+               "seed-fabled-below-four"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", support_lands(2))
+      |> put_player_card_in_hand("p1", "fabled-passage")
+      |> put_test_library("p1", [basic_land_card("basic-island", "Island", ["Island"])])
+
+    fabled_hand_id = hand_object_id(game, "p1", "fabled-passage")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{fabled_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %Object{id: fabled_id} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "fabled-passage"))
+
+    assert %Action{id: activate_id} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate:#{fabled_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               library_card_id: "p1:library:0"
+             })
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert %Object{card_id: "basic-island", tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "basic-island"))
+
+    assert controlled_land_count(game, "p1") == 3
+  end
+
+  test "capability-derived Flooded Strand pays life and searches Plains or Island lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               fetch_land_snapshot_bundle(),
+               :commander,
+               fetch_land_seats(),
+               "seed-flooded-strand"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "flooded-strand")
+      |> put_test_library("p1", [
+        subtype_land("hallowed-fountain", ["Plains", "Island"]),
+        basic_land_card("basic-swamp", "Swamp", ["Swamp"]),
+        basic_land_card("basic-island", "Island", ["Island"])
+      ])
+
+    flooded_hand_id = hand_object_id(game, "p1", "flooded-strand")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{flooded_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %Object{id: flooded_id} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "flooded-strand"))
+
+    assert %Action{
+             id: activate_id,
+             inputs: [%ActionInput{options: options}],
+             costs: [%ActivationCostRequest{life: 1, sacrifice_self?: true}]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate:#{flooded_id}:0")
+             )
+
+    assert Enum.map(options, & &1.id) == ["p1:library:0", "p1:library:2"]
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               library_card_id: "p1:library:0"
+             })
+
+    assert game.players["p1"].life == 39
+    assert Enum.any?(game.events, &(&1.type == :life_paid and &1.metadata.amount == 1))
+    assert [%{id: ^flooded_id, zone: :graveyard}] = game.players["p1"].zones.graveyard
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert %Object{card_id: "hallowed-fountain", zone: :battlefield, tapped?: false} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "hallowed-fountain"))
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
   test "capability-derived Temple of the False God cannot activate before five lands" do
     assert {:ok, game} =
              Rules.new_game(
@@ -6215,6 +6475,82 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp fetch_land_snapshot_bundle do
+    fetch_lands = [
+      %CatalogCardSnapshot{
+        oracle_card_id: "terramorphic-expanse",
+        name: "Terramorphic Expanse",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text:
+          "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+        face_names: ["Terramorphic Expanse"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Terramorphic Expanse",
+            oracle_text:
+              "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
+          }
+        ],
+        support_status: :unsupported,
+        unsupported_reasons: [:capability_not_authored]
+      },
+      %CatalogCardSnapshot{
+        oracle_card_id: "fabled-passage",
+        name: "Fabled Passage",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text:
+          "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.",
+        face_names: ["Fabled Passage"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Fabled Passage",
+            oracle_text:
+              "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land."
+          }
+        ],
+        support_status: :unsupported,
+        unsupported_reasons: [:capability_not_authored]
+      },
+      %CatalogCardSnapshot{
+        oracle_card_id: "flooded-strand",
+        name: "Flooded Strand",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text:
+          "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Island card, put it onto the battlefield, then shuffle.",
+        face_names: ["Flooded Strand"],
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Flooded Strand",
+            oracle_text:
+              "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Island card, put it onto the battlefield, then shuffle."
+          }
+        ],
+        support_status: :unsupported,
+        unsupported_reasons: [:capability_not_authored]
+      }
+    ]
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build(fetch_lands,
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp elvish_mystic_snapshot_bundle do
     elvish_mystic = %CatalogCardSnapshot{
       oracle_card_id: "elvish-mystic",
@@ -6963,6 +7299,21 @@ defmodule Grimoire.Mtg.RulesTest do
     ]
   end
 
+  defp fetch_land_seats do
+    [
+      %{
+        player_id: "p1",
+        library:
+          ["terramorphic-expanse", "fabled-passage", "flooded-strand"] ++
+            List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
   defp elvish_mystic_seats do
     [
       %{
@@ -7416,11 +7767,27 @@ defmodule Grimoire.Mtg.RulesTest do
     end
   end
 
+  defp hand_object_id(game, player_id, card_id) do
+    game.players
+    |> Map.fetch!(player_id)
+    |> then(&Enum.find(&1.zones.hand, fn object -> object.card_id == card_id end))
+    |> Map.fetch!(:id)
+  end
+
   defp put_test_hand(game, player_id, cards) do
     game
     |> put_in(
       [Access.key!(:players), player_id, Access.key!(:zones), Access.key!(:hand)],
       test_objects(player_id, :hand, cards)
+    )
+    |> refresh_state_hash()
+  end
+
+  defp put_test_library(game, player_id, cards) do
+    game
+    |> put_in(
+      [Access.key!(:players), player_id, Access.key!(:zones), Access.key!(:library)],
+      test_objects(player_id, :library, cards)
     )
     |> refresh_state_hash()
   end
@@ -7473,12 +7840,41 @@ defmodule Grimoire.Mtg.RulesTest do
     end
   end
 
+  defp basic_land_card(card_id, name, subtypes) do
+    %{
+      card_id: card_id,
+      name: name,
+      metadata: %{
+        basic_land?: true,
+        card_types: ["Land"],
+        land?: true,
+        subtypes: subtypes,
+        supertypes: ["Basic"],
+        type_line: "Basic Land - #{name}"
+      }
+    }
+  end
+
+  defp nonland_card(card_id) do
+    %{
+      card_id: card_id,
+      name: String.replace(card_id, "-", " "),
+      metadata: %{card_types: ["Artifact"], type_line: "Artifact"}
+    }
+  end
+
   defp subtype_land(card_id, subtypes) do
     %{
       card_id: card_id,
       name: String.replace(card_id, "-", " "),
       metadata: %{card_types: ["Land"], land?: true, subtypes: subtypes}
     }
+  end
+
+  defp deterministic_test_shuffle(objects, seed, player_id) do
+    Enum.sort_by(objects, fn object ->
+      :crypto.hash(:sha256, :erlang.term_to_binary({seed, player_id, object.id}))
+    end)
   end
 
   defp controlled_land_count(%Game{} = game, player_id) do

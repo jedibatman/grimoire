@@ -328,9 +328,11 @@ This plan deliberately separates three tracks:
     - Task M4.S4.T7: Implement exact selected check-land mini-wave support for
       `Clifftop Retreat`, `Glacial Fortress`, `Hinterland Harbor`, `Isolated
       Chapel`, `Sulfur Falls`, and `Woodland Cemetery`.
-    - Task M4.S4.T8: Implement life gain/loss, sacrifice, drain, Pest tokens,
+    - Task M4.S4.T8: Implement exact selected fetch-land mini-wave support for
+      `Terramorphic Expanse`, `Fabled Passage`, and `Flooded Strand`.
+    - Task M4.S4.T9: Implement life gain/loss, sacrifice, drain, Pest tokens,
       graveyard, and recursion mechanics required by Witherbloom cards.
-    - Task M4.S4.T9: Prove Witherbloom unsupported count reaches zero.
+    - Task M4.S4.T10: Prove Witherbloom unsupported count reaches zero.
   - Slice M4.S5: Four-deck table start gate
     - Task M4.S5.T1: Prove selected table readiness is unblocked.
     - Task M4.S5.T2: Browser-validate start, first turn cycle, and no hidden-info
@@ -2655,7 +2657,7 @@ Review status:
 
 ##### Task M4.S4.T7: Exact Selected Check-Land Mini-Wave
 
-Status: in_progress.
+Status: complete.
 Write scope:
 - `src/lib/grimoire/mtg/rules/capability_schema.ex`
 - `src/lib/grimoire/mtg/rules/game.ex`
@@ -2707,6 +2709,85 @@ Validation evidence so far:
 - `rtk mix precommit` passed with Credo clean and 685 tests, 0 failures.
 Review status:
 - Erdos implementation review found no material findings; no rereview needed.
+Checkpoint commit: `304b421`.
+
+##### Task M4.S4.T8: Exact Selected Fetch-Land Mini-Wave
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/lib/grimoire/mtg/rules/activation_cost_request.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/lib/grimoire/mtg/rules.ex`
+- `src/lib/grimoire/mtg/rules/capabilities/fetch_lands.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M3.S0 typed action input metadata, M3.S0 cost metadata,
+M3.S1 land battlefield entry and shuffle determinism, M4.S4.T1 life-total
+state-based actions, and M4.S4.T7 controller-only land-subtype checks.
+Steps:
+- Add a real non-mana activated-ability path instead of routing fetch lands
+  through mana-source shortcuts. Activating the ability must validate priority,
+  controller ownership, battlefield zone, tap/life/sacrifice-self costs, and
+  any controller-only library-card input before adding an activated ability to
+  the stack.
+- Add one closed activated-ability effect for library search to battlefield.
+  Supported selectors are exact `basic land` and exact `Plains or Island`
+  land-subtype search. The effect must move the selected object from the
+  controller's library to the battlefield, apply tapped/untapped entry
+  semantics, shuffle the remaining library deterministically, and avoid leaking
+  hidden library choices in public stack read models.
+- Add exact provider support for selected fetch lands:
+  - `Terramorphic Expanse`: `{T}, Sacrifice this land: Search your library for
+    a basic land card, put it onto the battlefield tapped, then shuffle.`
+  - `Fabled Passage`: `{T}, Sacrifice this land: Search your library for a
+    basic land card, put it onto the battlefield tapped, then shuffle. Then if
+    you control four or more lands, untap that land.`
+  - `Flooded Strand`: `{T}, Pay 1 life, Sacrifice this land: Search your
+    library for a Plains or Island card, put it onto the battlefield, then
+    shuffle.`
+- Preserve exact normal single-face land shape checks, empty mana costs,
+  exact Oracle text, polluted-text rejection, and no broad search/shuffle
+  inference.
+Validation required:
+- focused provider/schema/rules tests covering exact support and polluted-text
+  rejection for all three fetch lands; invalid activated-ability effect and
+  selector shapes; legal action inputs exposing only controller-owned eligible
+  library cards; tap plus sacrifice-self costs; Flooded Strand life payment;
+  stack resolution moving the selected land to the battlefield and source land
+  to the graveyard; Terramorphic/Fabled tapped entry; Fabled untapping only when
+  four or more lands are controlled after resolution; deterministic shuffle;
+  invalid forged library-card choices rejected; and no modeled-effect deferrals;
+- selected-table coverage command showing total unsupported 297 to 290, with
+  Counter Intelligence 73 to 72, Quandrix Unlimited 78 to 76, Silverquill
+  Influence 73 to 71, and Witherbloom Pestilence 73 to 71;
+- implementation peer review and rereview if material findings appear.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Dirac discovery review selected the exact fetch-land mini-wave as the next
+  behavior-cohesive selected-card reducer after M4.S4.T7 and rejected
+  `Exotic Orchard`, `Path of Ancestry`, `Study Hall`, `Bojuka Bog`, `Astral
+  Cornucopia`, and `Sakura-Tribe Elder` as either lower-yield or broader than
+  this slice.
+- Focused provider/schema/rules validation passed 162 tests, 0 failures after
+  narrowing land-subtype search to the exact `Plains or Island` selector,
+  adding the invalid `[Swamp, Forest]` schema regression, adding a deterministic
+  post-fetch library-order assertion, and adding a below-four Fabled Passage
+  tapped-entry regression.
+- Readiness/classifier validation passed 33 tests, 0 failures.
+- Selected-table coverage moved total unsupported 297 to 290, with Counter
+  Intelligence 73 to 72, Quandrix Unlimited 78 to 76, Silverquill Influence 73
+  to 71, and Witherbloom Pestilence 73 to 71.
+- `rtk mix precommit` passed with Credo clean and 691 tests, 0 failures after
+  the review fixes.
+Review status:
+- Curie implementation review found two material issues: stale plan-ledger
+  evidence and a schema boundary that was broader than exact Flooded Strand
+  scope. The schema issue and residual deterministic/Fabled test gaps were
+  fixed, targeted code rereview returned no new material code findings, and
+  final ledger-only rereview returned no further material findings.
 
 #### Slice M4.S5: Four-Deck Table Start Gate
 
@@ -2823,6 +2904,7 @@ Status: pending.
 | Exact Talisman of Hierarchy support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Talisman of Hierarchy`, polluted-text negative, colorless activation without damage, white/black color-choice metadata, colored activation with controller damage, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/rules validation passed 150 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 309 to 308, Silverquill Influence moved 76 to 75, other selected deck counts unchanged; precommit passed with Credo clean and 679 tests, 0 failures | Codex | complete | M4.S2.T4; implementation review and precommit complete |
 | Exact selected filter-land mini-wave is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Cascade Bluffs`, `Rugged Prairie`, `Flooded Grove`, `Fetid Heath`, `Twilight Mire`, polluted-text negative for all five, deterministic seven-ability hybrid-cost expansion, colorless activation, colored activation-cost gating and payment before production, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/rules validation passed 151 tests, 0 failures before and after review-fix hardening; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 308 to 303 with Counter Intelligence 78 to 76, Quandrix Unlimited 80 to 79, Silverquill Influence 75 to 74, Witherbloom Pestilence 75 to 74; precommit passed with Credo clean and 680 tests, 0 failures | Codex | complete | M4.S4.T6; implementation review, targeted rereview, and precommit complete |
 | Exact selected check-land mini-wave is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Clifftop Retreat`, `Glacial Fortress`, `Hinterland Harbor`, `Isolated Chapel`, `Sulfur Falls`, `Woodland Cemetery`, polluted-text negative for all six, closed conditional tapped-entry schema, own basic and typed nonbasic subtype entry, opponent subtype exclusion, finite choice activation, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 156 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 303 to 297 with Counter Intelligence 76 to 73, Quandrix Unlimited 79 to 78, Silverquill Influence 74 to 73, Witherbloom Pestilence 74 to 73; precommit passed with Credo clean and 685 tests, 0 failures | Codex | complete | M4.S4.T7; implementation review and precommit complete |
+| Exact selected fetch-land mini-wave is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Terramorphic Expanse`, `Fabled Passage`, `Flooded Strand`, polluted-text negative for all three, closed non-mana activated ability schema, controller-only library-card input, tap/life/sacrifice costs, stack resolution search-to-battlefield, deterministic shuffle, Fabled four-land untap rider, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 162 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 297 to 290 with Counter Intelligence 73 to 72, Quandrix Unlimited 78 to 76, Silverquill Influence 73 to 71, Witherbloom Pestilence 73 to 71; precommit passed with Credo clean and 691 tests, 0 failures | Codex | complete | M4.S4.T8; implementation review, targeted code rereview, ledger-only rereview, and precommit complete |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
@@ -2902,6 +2984,8 @@ Status: pending.
 | 2026-06-04 | M4.S2.T4 | McClintock implementation review | exact `Talisman of Hierarchy` provider boundary, colorless/no-damage and colored/controller-damage behavior, test coverage, owner-plan honesty | No material findings. Residual gate: `rtk mix precommit` and owner-plan closeout were still pending. | Ran precommit successfully and updated task status, validation matrix, review status, work ledger, and handoff evidence. | No further material findings; validation gate closed by precommit. |
 | 2026-06-04 | M4.S4.T6 | Hume implementation review | exact selected filter-land provider boundary, deterministic ability expansion, runtime activation-cost behavior, validation evidence, owner-plan bookkeeping | No runtime/schema correctness findings. Material findings: provider tests used set comparison that could hide duplicate/missing abilities, only representative polluted-text rejection was covered, and the generic precommit-gate row still named M4.S2.T4. | Added exact seven-ability shape assertions for all five filter lands, table-driven polluted-text rejection for all five filter lands, corrected the precommit-gate row, and reran focused provider/rules validation: 151 tests, 0 failures. | Targeted rereview returned no further material findings; precommit gate closed. |
 | 2026-06-04 | M4.S4.T7 | Erdos implementation review | exact selected check-land provider boundary, closed conditional tapped-entry schema/runtime, controller-only subtype evaluation, validation evidence, owner-plan closeout | No material findings. Residual gate: `rtk mix precommit` and owner-plan closeout were still pending. | Ran precommit successfully and updated task status, validation matrix, review status, work ledger, and handoff evidence. | No further material findings; validation gate closed by precommit. |
+| 2026-06-05 | M4.S4.T8 | Dirac discovery review | post-check-land selected coverage, next exact-card reducer, fetch-land primitive boundary, rejected alternatives | Recommended exact `Terramorphic Expanse`, `Fabled Passage`, and `Flooded Strand` support as the next behavior-cohesive selected-card reducer; called out `Flooded Strand` as the scope edge because it adds life payment and typed land-subtype search. | Scoped M4.S4.T8 to exact selected fetch lands with real non-mana activated abilities, controller-only library search, deterministic shuffle, and no broad search/shuffle inference. | Implementation review required after code. |
+| 2026-06-05 | M4.S4.T8 | Curie implementation review | exact selected fetch-land provider boundary, non-mana activated ability runtime, hidden library choice handling, source sacrifice, search resolution, validation evidence, owner-plan closeout | Material findings: owner-plan still showed stale pending validation and the land-subtype search schema was broader than exact Flooded Strand scope. Residual gaps: deterministic remaining-library assertion and below-four Fabled Passage tapped-entry regression. | Narrowed land-subtype search validation to exact `Plains`/`Island`, added `[Swamp, Forest]` schema rejection, added deterministic remaining-library-order assertion, added below-four Fabled Passage regression, reran focused validation, readiness/classifier validation, selected coverage, and precommit. | Targeted code rereview resolved schema/runtime/test findings; final ledger-only rereview returned no further material findings. |
 
 ## Work Ledger
 
@@ -3022,12 +3106,14 @@ Status: pending.
 | 2026-06-04 | M4.S4.T6 review and precommit closeout | Closed implementation review findings by hardening exact ability-shape and polluted-text negative tests, then closed targeted rereview and required precommit. | Hume targeted rereview returned no further material findings; focused provider/rules validation passed 151 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; `rtk mix precommit` passed with Credo clean and 680 tests, 0 failures. | Commit M4.S4.T6 checkpoint, then select the next capability wave from the 303-card selected blocker set. |
 | 2026-06-04 | M4.S4.T7 validation | Added exact `Clifftop Retreat`, `Glacial Fortress`, `Hinterland Harbor`, `Isolated Chapel`, `Sulfur Falls`, and `Woodland Cemetery` support with a closed conditional tapped-entry effect based on controller-controlled land subtypes. | Focused provider/schema/rules validation passed 156 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 303 to 297 with Counter Intelligence 76 to 73, Quandrix Unlimited 79 to 78, Silverquill Influence 74 to 73, Witherbloom Pestilence 74 to 73. | Complete implementation review, run `mix precommit`, commit M4.S4.T7 checkpoint, then select the next capability wave from the 297-card selected blocker set. |
 | 2026-06-04 | M4.S4.T7 review and precommit closeout | Closed implementation review and required precommit for exact selected check-land mini-wave support. | Erdos found no material implementation issues; `rtk mix precommit` passed with Credo clean and 685 tests, 0 failures. | Commit M4.S4.T7 checkpoint, then select the next capability wave from the 297-card selected blocker set. |
+| 2026-06-05 | M4.S4.T7 checkpoint and M4.S4.T8 start | Committed exact selected check-land support and selected exact fetch-land support as the next focused capability wave. | Checkpoint commit `304b421`; Dirac discovery review expects selected coverage to move 297 to 290 if `Terramorphic Expanse`, `Fabled Passage`, and `Flooded Strand` are behavior-backed. | Implement M4.S4.T8, run focused validation and selected coverage, then request task-level implementation review. |
+| 2026-06-05 | M4.S4.T8 validation and review-fix closeout | Added exact fetch-land support plus a real non-mana activated ability path, then closed Curie's code/schema findings and residual test gaps. | Focused provider/schema/rules validation passed 162 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 297 to 290; `rtk mix precommit` passed with Credo clean and 691 tests, 0 failures; Curie final ledger-only rereview returned no further material findings. | Commit M4.S4.T8 checkpoint, then select the next capability wave from the 290-card selected blocker set. |
 
 ## Execution Handoff
 
-- Current executable task: commit the M4.S4.T7 exact selected check-land
-  mini-wave checkpoint, then select the next capability wave from the 297-card
-  selected blocker set.
+- Current executable task: commit the M4.S4.T8 exact selected fetch-land support
+  checkpoint, then select the next capability wave from the 290-card blocker
+  inventory.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -3098,7 +3184,11 @@ Status: pending.
   - M4.S4.T7 completed reviewed exact selected check-land support for `Clifftop
     Retreat`, `Glacial Fortress`, `Hinterland Harbor`, `Isolated Chapel`,
     `Sulfur Falls`, and `Woodland Cemetery`, including closed controller-only
-    land-subtype conditional tapped entry and finite color-choice activation.
+    land-subtype conditional tapped entry and finite color-choice activation,
+    with checkpoint commit `304b421`.
+  - M4.S4.T8 has focused validation, selected-table coverage, readiness
+    validation, implementation review fixes, and precommit green for exact
+    selected fetch-land support and a real non-mana activated ability path.
 - Confidence and blockers:
   - M4.S4.T3 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, precommit, and checkpoint
@@ -3119,13 +3209,17 @@ Status: pending.
     coverage, implementation review, targeted rereview, and precommit are
     green;
   - M4.S4.T7 focused validation, readiness/classifier validation, selected
-    coverage, implementation review, and precommit are green;
-  - current selected-table coverage is blocked at 297 unsupported cards, with
-    Counter Intelligence 73, Quandrix Unlimited 78, Silverquill Influence 73,
-    and Witherbloom Pestilence 73 unsupported cards;
-  - next capability selection after the M4.S4.T7 checkpoint should use the
-    current selected-table blocker inventory and prefer behavior-backed
-    exact-card support over broad text inference;
+    coverage, implementation review, precommit, and checkpoint commit are
+    green;
+  - M4.S4.T8 focused validation, readiness/classifier validation,
+    selected-table coverage, implementation review, targeted code rereview,
+    ledger-only rereview, and precommit are green;
+  - current selected-table coverage is blocked at 290 unsupported cards, with
+    Counter Intelligence 72, Quandrix Unlimited 76, Silverquill Influence 71,
+    and Witherbloom Pestilence 71 unsupported cards;
+  - next capability selection after the M4.S4.T8 checkpoint should use the
+    290-card post-fetch selected-table blocker inventory and prefer
+    behavior-backed exact-card support over broad text inference;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and
     Phyrexian mana payment;

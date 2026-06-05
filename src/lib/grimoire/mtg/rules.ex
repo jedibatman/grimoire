@@ -83,6 +83,7 @@ defmodule Grimoire.Mtg.Rules do
 
     land_actions(game, player_id, player) ++
       Game.mana_ability_actions(game, player_id) ++
+      Game.activated_ability_actions(game, player_id) ++
       commander_cast_actions(game, player_id, player) ++
       hand_cast_actions(game, player_id, player) ++
       [%Action{id: "pass_priority", player_id: player_id, type: :pass_priority}]
@@ -140,6 +141,16 @@ defmodule Grimoire.Mtg.Rules do
 
   defp apply_action_by_type(:activate_mana_ability, game, action) do
     Game.activate_mana_ability(
+      game,
+      action.player_id,
+      Map.get(action.args, :object_id),
+      Map.get(action.args, :ability_index),
+      action.args
+    )
+  end
+
+  defp apply_action_by_type(:activate_ability, game, action) do
+    Game.activate_ability(
       game,
       action.player_id,
       Map.get(action.args, :object_id),

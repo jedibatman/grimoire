@@ -709,6 +709,60 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   @doc """
+  Activates a modeled non-mana activated ability and puts it on the stack.
+  """
+  def activate_ability(
+        %__MODULE__{} = game,
+        player_id,
+        object_id,
+        ability_index,
+        args \\ %{}
+      ) do
+    cond do
+      game.priority_player_id != player_id ->
+        {:error, :not_priority_player}
+
+      not Map.has_key?(game.players, player_id) ->
+        {:error, :unknown_player}
+
+      lost_player?(game, player_id) ->
+        {:error, :player_lost}
+
+      setup_open?(game) ->
+        {:error, :setup_phase_open}
+
+      draw_step_pending?(game, player_id) ->
+        {:error, :draw_step_pending}
+
+      true ->
+        player = Map.fetch!(game.players, player_id)
+
+        with {:ok, object, battlefield} <- take_object(player.zones.battlefield, object_id),
+             {:ok, ability} <- activated_ability(object, ability_index),
+             :ok <- validate_activated_ability_inputs(game, player_id, ability, args),
+             :ok <- validate_activated_ability_cost(game, player_id, object, ability),
+             {:ok, game} <- pay_activated_life_cost(game, player_id, ability),
+             {:ok, game, source_zone} <-
+               pay_activated_source_cost(game, player_id, object, battlefield, ability) do
+          stack_item =
+            activated_ability_stack_item(game, player_id, object, ability, ability_index, args)
+
+          game =
+            game
+            |> Map.update!(:stack, &[stack_item | &1])
+            |> Map.put(:priority_passes, [])
+            |> emit(:activated_ability_activated, player_id, object.id, source_zone, %{
+              card_id: object.card_id,
+              ability_index: ability_index,
+              stack_item_id: stack_item.id
+            })
+
+          check_state_based_actions(game)
+        end
+    end
+  end
+
+  @doc """
   Applies the current state-based-action framework.
   """
   def check_state_based_actions(%__MODULE__{} = game) do
@@ -854,6 +908,20 @@ defmodule Grimoire.Mtg.Rules.Game do
       setup_open?(game) -> []
       draw_step_pending?(game, player_id) -> []
       true -> mana_ability_actions_for_player(game, player_id)
+    end
+  end
+
+  @doc """
+  Returns legal non-mana activated ability actions for battlefield permanents
+  controlled by a player.
+  """
+  def activated_ability_actions(%__MODULE__{} = game, player_id) do
+    cond do
+      game.status != :waiting -> []
+      game.priority_player_id != player_id -> []
+      setup_open?(game) -> []
+      draw_step_pending?(game, player_id) -> []
+      true -> activated_ability_actions_for_player(game, player_id)
     end
   end
 
@@ -1385,6 +1453,26 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> maybe_apply_stack_resolution_state_based_actions(stack_item)
   end
 
+  defp resolve_priority_round(
+         %__MODULE__{stack: [%StackItem{type: :activated_ability} = stack_item | stack]} = game
+       ) do
+    game
+    |> Map.put(:stack, stack)
+    |> apply_stack_item_effects(stack_item)
+    |> emit(
+      :stack_item_resolved,
+      stack_item.controller_id,
+      stack_item.source_object_id,
+      nil,
+      %{
+        card_id: Map.get(stack_item.payload, :card_id),
+        resolution: :activated_ability,
+        stack_item_id: stack_item.id
+      }
+    )
+    |> maybe_apply_stack_resolution_state_based_actions(stack_item)
+  end
+
   defp resolve_priority_round(%__MODULE__{stack: [stack_item | stack]} = game) do
     game = %{game | stack: stack}
     game = apply_stack_item_effects(game, stack_item)
@@ -1610,6 +1698,26 @@ defmodule Grimoire.Mtg.Rules.Game do
 
       _target ->
         deferred_target_missing(game, stack_item, :counter_spell)
+    end
+  end
+
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %{type: :search_library_to_battlefield} = effect
+       ) do
+    case Map.get(stack_item.payload, :selected_library_card_id) do
+      object_id when is_binary(object_id) ->
+        search_library_to_battlefield(game, stack_item, effect, object_id)
+
+      _missing ->
+        deferred_effect(
+          game,
+          stack_item,
+          :search_library_to_battlefield,
+          :library_card_missing,
+          %{}
+        )
     end
   end
 
@@ -2063,6 +2171,103 @@ defmodule Grimoire.Mtg.Rules.Game do
       _player ->
         emit(game, :draw_effect_failed, player_id, nil, nil, %{reason: :empty_library})
     end
+  end
+
+  defp search_library_to_battlefield(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         effect,
+         object_id
+       ) do
+    player_id = stack_item.controller_id
+
+    with %Player{} = player <- Map.get(game.players, player_id),
+         {:ok, object, library} <- take_library_object(player, object_id),
+         true <- search_selector_matches?(object, Map.get(effect, :selector)) do
+      library =
+        deterministic_shuffle(library, {game.seed, stack_item.id, :library_search}, player_id)
+
+      object = object_for_search_battlefield(object, effect)
+
+      player =
+        player
+        |> put_in([Access.key!(:zones), Access.key!(:library)], library)
+        |> put_resolved_object_in_zone(object, :battlefield)
+
+      game =
+        game
+        |> put_in([Access.key!(:players), player_id], player)
+        |> maybe_untap_searched_object(player_id, object.id, effect)
+
+      emit(game, :capability_effect_applied, player_id, stack_item.source_object_id, nil, %{
+        effect: :search_library_to_battlefield,
+        selected_object_id: object.id,
+        selected_card_id: object.card_id,
+        stack_item_id: stack_item.id,
+        tapped?: searched_object_tapped?(game, player_id, object.id)
+      })
+    else
+      nil ->
+        deferred_effect(game, stack_item, :search_library_to_battlefield, :player_missing, %{})
+
+      {:error, reason} ->
+        deferred_effect(game, stack_item, :search_library_to_battlefield, reason, %{})
+
+      false ->
+        deferred_effect(
+          game,
+          stack_item,
+          :search_library_to_battlefield,
+          :invalid_library_card,
+          %{}
+        )
+    end
+  end
+
+  defp take_library_object(%Player{} = player, object_id) do
+    case take_object(player.zones.library, object_id) do
+      {:ok, object, library} -> {:ok, object, library}
+      {:error, _reason} -> {:error, :library_card_not_found}
+    end
+  end
+
+  defp object_for_search_battlefield(%Object{} = object, effect) do
+    object =
+      case Map.get(effect, :enters) do
+        :tapped -> %{object | tapped?: true}
+        _enters -> %{object | tapped?: false}
+      end
+
+    object_for_zone(object, :battlefield, [])
+  end
+
+  defp maybe_untap_searched_object(%__MODULE__{} = game, player_id, object_id, %{
+         untap_if: %{type: :controller_controls_lands, min_lands: min_lands}
+       }) do
+    case controller_controls_minimum_lands?(game, player_id, min_lands) do
+      :ok -> update_battlefield_object(game, player_id, object_id, &%{&1 | tapped?: false})
+      {:error, _reason} -> game
+    end
+  end
+
+  defp maybe_untap_searched_object(%__MODULE__{} = game, _player_id, _object_id, _effect),
+    do: game
+
+  defp searched_object_tapped?(%__MODULE__{} = game, player_id, object_id) do
+    game.players
+    |> Map.fetch!(player_id)
+    |> then(&Enum.find(&1.zones.battlefield, fn object -> object.id == object_id end))
+    |> case do
+      %Object{} = object -> object.tapped?
+      nil -> nil
+    end
+  end
+
+  defp update_battlefield_object(%__MODULE__{} = game, player_id, object_id, fun) do
+    update_in(
+      game.players[player_id].zones.battlefield,
+      &Enum.map(&1, fn object -> if object.id == object_id, do: fun.(object), else: object end)
+    )
   end
 
   defp stack_resolution_zone(%StackItem{
@@ -3721,6 +3926,309 @@ defmodule Grimoire.Mtg.Rules.Game do
     card_types != [] and
       not Enum.any?(card_types, &(&1 in ["Instant", "Sorcery", "Land"]))
   end
+
+  defp activated_ability_actions_for_player(%__MODULE__{} = game, player_id) do
+    game.players
+    |> Map.fetch!(player_id)
+    |> Map.get(:zones)
+    |> Map.fetch!(:battlefield)
+    |> Enum.flat_map(fn object ->
+      object
+      |> activated_abilities()
+      |> Enum.with_index()
+      |> Enum.filter(fn {ability, _index} ->
+        activated_ability_activatable?(game, player_id, object, ability)
+      end)
+      |> Enum.map(fn {ability, index} ->
+        %Grimoire.Mtg.Rules.Action{
+          id: "activate:#{object.id}:#{index}",
+          player_id: player_id,
+          type: :activate_ability,
+          args: %{object_id: object.id, ability_index: index},
+          input_keys: activated_ability_input_keys(ability),
+          inputs: activated_ability_inputs(game, player_id, ability),
+          costs: [activated_ability_cost_request(object, ability, index)]
+        }
+      end)
+    end)
+  end
+
+  defp activated_abilities(%Object{metadata: metadata}) do
+    metadata
+    |> Map.get(:abilities, Map.get(metadata, "abilities", []))
+    |> Enum.filter(&(Map.get(&1, :type) == :activated_ability))
+  end
+
+  defp activated_ability(%Object{} = object, ability_index) when is_integer(ability_index) do
+    case Enum.at(activated_abilities(object), ability_index) do
+      nil -> {:error, :unknown_activated_ability}
+      ability -> {:ok, ability}
+    end
+  end
+
+  defp activated_ability(_object, _ability_index), do: {:error, :unknown_activated_ability}
+
+  defp activated_ability_activatable?(
+         %__MODULE__{} = game,
+         player_id,
+         %Object{} = object,
+         ability
+       ) do
+    match?(:ok, validate_activated_ability_cost(game, player_id, object, ability)) and
+      activated_ability_inputs_available?(game, player_id, ability)
+  end
+
+  defp activated_ability_inputs_available?(%__MODULE__{} = game, player_id, ability) do
+    game
+    |> activated_ability_inputs(player_id, ability)
+    |> Enum.all?(fn %ActionInput{options: options} -> options != [] end)
+  end
+
+  defp activated_ability_input_keys(ability) do
+    if activated_search_effect(ability), do: [:library_card_id], else: []
+  end
+
+  defp activated_ability_inputs(%__MODULE__{} = game, player_id, ability) do
+    case activated_search_effect(ability) do
+      nil ->
+        []
+
+      effect ->
+        [
+          ActionInput.new!(:library_card_id, :library_card,
+            options: library_card_options(game, player_id, Map.fetch!(effect, :selector)),
+            visibility: :controller
+          )
+        ]
+    end
+  end
+
+  defp activated_search_effect(ability) do
+    ability
+    |> activated_ability_effects()
+    |> Enum.find(&(Map.get(&1, :type) == :search_library_to_battlefield))
+  end
+
+  defp activated_ability_effects(ability),
+    do: Map.get(ability, :effects) || Map.get(ability, "effects") || []
+
+  defp library_card_options(%__MODULE__{} = game, player_id, selector) do
+    game.players
+    |> Map.get(player_id)
+    |> case do
+      %Player{} = player -> player.zones.library
+      _missing -> []
+    end
+    |> Enum.filter(&search_selector_matches?(&1, selector))
+    |> Enum.sort_by(& &1.id)
+    |> Enum.map(&library_card_option/1)
+  end
+
+  defp library_card_option(%Object{} = object) do
+    %{
+      id: object.id,
+      card_id: object.card_id,
+      name: object.name || object.card_id,
+      type_line: metadata_value(object.metadata, :type_line),
+      card_types: card_types(object.metadata),
+      subtypes: card_subtypes(object.metadata)
+    }
+  end
+
+  defp validate_activated_ability_inputs(%__MODULE__{} = game, player_id, ability, args) do
+    case activated_search_effect(ability) do
+      nil ->
+        if has_library_card_arg?(args), do: {:error, :unexpected_action_args}, else: :ok
+
+      effect ->
+        validate_library_card_input(game, player_id, Map.fetch!(effect, :selector), args)
+    end
+  end
+
+  defp has_library_card_arg?(args),
+    do: Map.has_key?(args, :library_card_id) or Map.has_key?(args, "library_card_id")
+
+  defp validate_library_card_input(%__MODULE__{} = game, player_id, selector, args) do
+    case Map.get(args, :library_card_id) || Map.get(args, "library_card_id") do
+      object_id when is_binary(object_id) ->
+        if library_card_choice_valid?(game, player_id, selector, object_id) do
+          :ok
+        else
+          {:error, :invalid_library_card_choice}
+        end
+
+      _missing ->
+        {:error, :library_card_choice_required}
+    end
+  end
+
+  defp library_card_choice_valid?(%__MODULE__{} = game, player_id, selector, object_id) do
+    game.players
+    |> Map.get(player_id)
+    |> case do
+      %Player{} = player -> Enum.find(player.zones.library, &(&1.id == object_id))
+      _missing -> nil
+    end
+    |> case do
+      %Object{} = object -> search_selector_matches?(object, selector)
+      nil -> false
+    end
+  end
+
+  defp validate_activated_ability_cost(
+         %__MODULE__{} = game,
+         player_id,
+         %Object{} = object,
+         ability
+       ) do
+    cond do
+      not activated_tap_cost_payable?(object, ability) ->
+        activated_tap_cost_error(object)
+
+      activated_ability_life_cost(ability) > Map.fetch!(game.players, player_id).life ->
+        {:error, :insufficient_life}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp activated_tap_cost_payable?(%Object{} = object, ability) do
+    cond do
+      not activated_taps_for_cost?(ability) -> true
+      object.tapped? -> false
+      summoning_sick_creature?(object) -> false
+      true -> true
+    end
+  end
+
+  defp activated_tap_cost_error(%Object{tapped?: true}), do: {:error, :object_tapped}
+  defp activated_tap_cost_error(%Object{}), do: {:error, :summoning_sick}
+
+  defp pay_activated_life_cost(%__MODULE__{} = game, player_id, ability) do
+    life_cost = activated_ability_life_cost(ability)
+
+    if life_cost == 0 do
+      {:ok, game}
+    else
+      game =
+        game
+        |> update_in([Access.key!(:players), player_id, Access.key!(:life)], &(&1 - life_cost))
+        |> emit(:life_paid, player_id, nil, nil, %{amount: life_cost})
+
+      {:ok, game}
+    end
+  end
+
+  defp pay_activated_source_cost(
+         %__MODULE__{} = game,
+         player_id,
+         %Object{} = object,
+         battlefield,
+         ability
+       ) do
+    object = %{object | tapped?: activated_taps_for_cost?(ability)}
+    player = Map.fetch!(game.players, player_id)
+
+    if activated_sacrifices_self?(ability) do
+      object = move_object_to_zone(object, :graveyard)
+
+      player =
+        put_in(player.zones, %{
+          player.zones
+          | battlefield: battlefield,
+            graveyard: [object | player.zones.graveyard]
+        })
+
+      {:ok, put_in(game.players[player_id], player), :graveyard}
+    else
+      player = put_in(player.zones.battlefield, [object | battlefield])
+      {:ok, put_in(game.players[player_id], player), :battlefield}
+    end
+  end
+
+  defp activated_ability_stack_item(
+         %__MODULE__{} = game,
+         player_id,
+         %Object{} = object,
+         ability,
+         ability_index,
+         args
+       ) do
+    %StackItem{
+      id: "ability:#{length(game.events)}:#{object.id}:#{ability_index}",
+      type: :activated_ability,
+      controller_id: player_id,
+      owner_id: object.owner_id,
+      object: nil,
+      source_object_id: object.id,
+      payload: %{
+        card_id: object.card_id,
+        ability: ability,
+        ability_index: ability_index,
+        effects: activated_ability_effects(ability),
+        selected_library_card_id:
+          Map.get(args, :library_card_id) || Map.get(args, "library_card_id")
+      }
+    }
+  end
+
+  defp activated_ability_cost_request(%Object{} = object, ability, ability_index) do
+    {:ok, mana_cost} = activated_ability_mana_cost(ability)
+
+    ActivationCostRequest.activation!(object.id, ability_index,
+      tap?: activated_taps_for_cost?(ability),
+      sacrifice_self?: activated_sacrifices_self?(ability),
+      mana: mana_cost,
+      life: activated_ability_life_cost(ability),
+      payable?: true
+    )
+  end
+
+  defp activated_taps_for_cost?(ability) do
+    ability
+    |> activated_ability_cost()
+    |> then(&(Map.get(&1, :tap) || Map.get(&1, "tap") || false))
+  end
+
+  defp activated_sacrifices_self?(ability) do
+    ability
+    |> activated_ability_cost()
+    |> then(&(Map.get(&1, :sacrifice_self) || Map.get(&1, "sacrifice_self") || false))
+  end
+
+  defp activated_ability_mana_cost(ability) do
+    ability
+    |> activated_ability_cost()
+    |> Map.get(:mana, Map.get(activated_ability_cost(ability), "mana"))
+    |> normalize_casting_cost()
+  end
+
+  defp activated_ability_life_cost(ability) do
+    ability
+    |> activated_ability_cost()
+    |> then(&(Map.get(&1, :life) || Map.get(&1, "life") || 0))
+    |> normalize_mana_amount()
+  end
+
+  defp activated_ability_cost(ability),
+    do: Map.get(ability, :cost) || Map.get(ability, "cost") || %{}
+
+  defp search_selector_matches?(%Object{} = object, %{type: :basic_land}) do
+    metadata_truthy?(object.metadata, :basic_land?) or
+      ("Basic" in metadata_value(object.metadata, :supertypes, []) and
+         "Land" in card_types(object.metadata))
+  end
+
+  defp search_selector_matches?(%Object{} = object, %{
+         type: :land_subtype,
+         land_subtypes: subtypes
+       }) do
+    "Land" in card_types(object.metadata) and
+      Enum.any?(card_subtypes(object.metadata), &(&1 in subtypes))
+  end
+
+  defp search_selector_matches?(%Object{}, _selector), do: false
 
   defp mana_ability_actions_for_player(%__MODULE__{} = game, player_id) do
     game.players

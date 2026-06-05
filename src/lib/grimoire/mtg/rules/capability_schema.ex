@@ -25,6 +25,13 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @mana_ability_damage_effect_keys [:amount, :recipient, :type]
   @mana_ability_condition_keys [:min_lands, :type]
   @mana_cost_keys [:life, :mana, :tap]
+  @activated_ability_keys [:cost, :effects, :timing, :type]
+  @activated_ability_cost_keys [:life, :sacrifice_self, :tap]
+  @search_library_to_battlefield_keys [:enters, :selector, :shuffle, :type]
+  @search_library_to_battlefield_untap_keys [:enters, :selector, :shuffle, :type, :untap_if]
+  @search_selector_keys [:type]
+  @search_selector_land_subtype_keys [:land_subtypes, :type]
+  @search_untap_condition_keys [:min_lands, :type]
   @mana_entry_keys [:amount, :color]
   @mana_restricted_entry_keys [:amount, :color, :restriction]
   @mana_choice_entry_keys [:amount, :choices, :color]
@@ -118,6 +125,25 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
       not valid_mana_ability_effects?(Map.get(ability, :effects, [])) ->
         {:error, :invalid_mana_ability_effect}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_ability(%{type: :activated_ability} = ability) do
+    cond do
+      not exact_keys?(ability, @activated_ability_keys) ->
+        {:error, :unsupported_activated_ability_shape}
+
+      Map.get(ability, :timing) != :activated ->
+        {:error, :invalid_activated_timing}
+
+      not valid_activated_cost?(Map.get(ability, :cost)) ->
+        {:error, :invalid_activated_ability_cost}
+
+      not valid_activated_ability_effects?(Map.get(ability, :effects)) ->
+        {:error, :invalid_activated_ability_effect}
 
       true ->
         :ok
@@ -455,6 +481,13 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp valid_life_cost?(nil), do: true
   defp valid_life_cost?(amount), do: positive_integer?(amount)
 
+  defp valid_activated_cost?(%{tap: true, sacrifice_self: true} = cost) do
+    valid_keys_subset?(cost, @activated_ability_cost_keys) and
+      valid_life_cost?(Map.get(cost, :life))
+  end
+
+  defp valid_activated_cost?(_cost), do: false
+
   defp valid_cost_reduction_amount?(%{generic: amount} = amount_map) do
     exact_keys?(amount_map, @cost_reduction_amount_keys) and positive_integer?(amount)
   end
@@ -545,6 +578,47 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   end
 
   defp valid_mana_ability_effect?(_effect), do: false
+
+  defp valid_activated_ability_effects?([_effect | _rest] = effects) do
+    Enum.all?(effects, &valid_activated_ability_effect?/1)
+  end
+
+  defp valid_activated_ability_effects?(_effects), do: false
+
+  defp valid_activated_ability_effect?(%{type: :search_library_to_battlefield} = effect) do
+    search_library_to_battlefield_keys?(effect) and
+      valid_search_selector?(Map.get(effect, :selector)) and
+      Map.get(effect, :enters) in [:tapped, :untapped] and
+      Map.get(effect, :shuffle) == true and
+      valid_search_untap_condition?(Map.get(effect, :untap_if))
+  end
+
+  defp valid_activated_ability_effect?(_effect), do: false
+
+  defp search_library_to_battlefield_keys?(effect) do
+    exact_keys?(effect, @search_library_to_battlefield_keys) or
+      exact_keys?(effect, @search_library_to_battlefield_untap_keys)
+  end
+
+  defp valid_search_selector?(%{type: :basic_land} = selector),
+    do: exact_keys?(selector, @search_selector_keys)
+
+  defp valid_search_selector?(%{type: :land_subtype, land_subtypes: subtypes} = selector) do
+    exact_keys?(selector, @search_selector_land_subtype_keys) and
+      subtypes == ["Plains", "Island"]
+  end
+
+  defp valid_search_selector?(_selector), do: false
+
+  defp valid_search_untap_condition?(nil), do: true
+
+  defp valid_search_untap_condition?(
+         %{type: :controller_controls_lands, min_lands: min_lands} = condition
+       ) do
+    exact_keys?(condition, @search_untap_condition_keys) and positive_integer?(min_lands)
+  end
+
+  defp valid_search_untap_condition?(_condition), do: false
 
   defp valid_continuous_modifier_keywords?(keywords) when is_list(keywords) do
     Enum.all?(keywords, &(&1 in @combat_keywords)) and keywords == Enum.uniq(keywords)
