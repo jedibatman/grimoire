@@ -385,25 +385,53 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
             </div>
 
             <div :if={@session_view.legal_actions != []} class="mt-4 space-y-2">
-              <button
-                :for={action <- @session_view.legal_actions}
-                type="button"
-                id={playtest_action_dom_id(action)}
-                class={[
-                  "w-full rounded-xl border border-base-300 bg-base-50 px-3 py-3 text-left transition hover:border-primary/50 hover:bg-base-100 disabled:cursor-not-allowed disabled:opacity-55",
-                  !action_requires_input?(action) && "hover:shadow-sm"
-                ]}
-                disabled={action_requires_input?(action)}
-                phx-click="apply_playtest_action"
-                phx-value-action-id={map_value(action, :id)}
-              >
-                <span class="block text-sm font-semibold text-base-content">
-                  {action_label(action, @table)}
-                </span>
-                <span class="mt-1 block text-xs leading-5 text-base-content/60">
-                  {action_detail(action, @table)}
-                </span>
-              </button>
+              <div :for={action <- @session_view.legal_actions}>
+                <button
+                  :if={action_choice_buttons(action) == []}
+                  type="button"
+                  id={playtest_action_dom_id(action)}
+                  class={[
+                    "w-full rounded-xl border border-base-300 bg-base-50 px-3 py-3 text-left transition hover:border-primary/50 hover:bg-base-100 disabled:cursor-not-allowed disabled:opacity-55",
+                    !action_requires_input?(action) && "hover:shadow-sm"
+                  ]}
+                  disabled={action_requires_input?(action)}
+                  phx-click="apply_playtest_action"
+                  phx-value-action-id={map_value(action, :id)}
+                >
+                  <span class="block text-sm font-semibold text-base-content">
+                    {action_label(action, @table)}
+                  </span>
+                  <span class="mt-1 block text-xs leading-5 text-base-content/60">
+                    {action_detail(action, @table)}
+                  </span>
+                </button>
+
+                <div
+                  :if={action_choice_buttons(action) != []}
+                  id={playtest_action_dom_id(action)}
+                  class="rounded-xl border border-base-300 bg-base-50 px-3 py-3"
+                >
+                  <span class="block text-sm font-semibold text-base-content">
+                    {action_label(action, @table)}
+                  </span>
+                  <span class="mt-1 block text-xs leading-5 text-base-content/60">
+                    {action_detail(action, @table)}
+                  </span>
+                  <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                    <button
+                      :for={choice <- action_choice_buttons(action)}
+                      type="button"
+                      id={playtest_action_choice_dom_id(action, choice)}
+                      class="rounded-lg border border-base-300 bg-base-100 px-3 py-2 text-left text-xs font-semibold text-base-content transition hover:border-primary/50 hover:bg-primary/10"
+                      phx-click="apply_playtest_action"
+                      phx-value-action-id={map_value(action, :id)}
+                      phx-value-scry-bottom={action_choice_value_string(choice)}
+                    >
+                      {action_choice_label(choice)}
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -661,13 +689,73 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
     "playtest-action-#{dom_id_fragment(map_value(action, :id) || map_value(action, :type))}"
   end
 
+  defp playtest_action_choice_dom_id(action, choice) do
+    "#{playtest_action_dom_id(action)}-#{dom_id_fragment(action_choice_label(choice))}"
+  end
+
   defp action_requires_input?(action) do
-    action
-    |> map_value(:input_keys)
-    |> case do
-      keys when is_list(keys) -> keys != []
-      _keys -> false
+    case map_value(action, :inputs) do
+      inputs when is_list(inputs) and inputs != [] ->
+        Enum.any?(inputs, &action_input_required?/1)
+
+      _inputs ->
+        action
+        |> map_value(:input_keys)
+        |> case do
+          keys when is_list(keys) -> keys != []
+          _keys -> false
+        end
     end
+  end
+
+  defp action_input_required?(input) when is_map(input) do
+    case Map.fetch(input, :required?) do
+      {:ok, required?} -> required? != false
+      :error -> Map.get(input, "required?") != false
+    end
+  end
+
+  defp action_input_required?(_input), do: true
+
+  defp action_choice_buttons(action) do
+    case scry_bottom_input(action) do
+      nil ->
+        []
+
+      input ->
+        input
+        |> map_value(:options)
+        |> case do
+          options when is_list(options) -> Enum.filter(options, &scry_choice_option?/1)
+          _options -> []
+        end
+    end
+  end
+
+  defp scry_bottom_input(action) do
+    if map_value(action, :type) in [:pass_priority, "pass_priority"],
+      do: find_scry_bottom_input(map_value(action, :inputs))
+  end
+
+  defp find_scry_bottom_input(inputs) when is_list(inputs),
+    do: Enum.find(inputs, &scry_bottom_input?/1)
+
+  defp find_scry_bottom_input(_inputs), do: nil
+
+  defp scry_bottom_input?(input) do
+    map_value(input, :key) in [:scry_bottom, "scry_bottom"] and !action_input_required?(input)
+  end
+
+  defp scry_choice_option?(choice) when is_map(choice), do: is_boolean(map_value(choice, :value))
+  defp scry_choice_option?(_choice), do: false
+
+  defp action_choice_label(choice) do
+    map_value(choice, :label) ||
+      if map_value(choice, :value), do: "Put on bottom", else: "Keep on top"
+  end
+
+  defp action_choice_value_string(choice) do
+    if map_value(choice, :value), do: "true", else: "false"
   end
 
   defp action_label(action, table) do
@@ -701,12 +789,15 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
   defp action_label_for_type(type, _action, _table), do: humanize_value(type)
 
   defp action_detail(action, table) do
-    input_keys = map_value(action, :input_keys) || []
+    input_keys = required_action_input_keys(action)
     target_text = action_target_text(action, table)
 
     cond do
       input_keys != [] ->
         "Needs #{Enum.map_join(input_keys, ", ", &humanize_value/1)} before it can be applied."
+
+      action_choice_buttons(action) != [] ->
+        "Resolve scry 1."
 
       target_text ->
         target_text
@@ -1119,7 +1210,31 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
 
   defp map_value(nil, _key), do: nil
   defp map_value(%_struct{} = map, key), do: Map.get(map, key)
-  defp map_value(map, key) when is_map(map), do: Map.get(map, key) || Map.get(map, to_string(key))
+
+  defp map_value(map, key) when is_map(map) do
+    case Map.fetch(map, key) do
+      {:ok, value} -> value
+      :error -> Map.get(map, to_string(key))
+    end
+  end
+
+  defp required_action_input_keys(action) do
+    case map_value(action, :inputs) do
+      inputs when is_list(inputs) and inputs != [] ->
+        inputs
+        |> Enum.filter(&action_input_required?/1)
+        |> Enum.map(&map_value(&1, :key))
+        |> Enum.reject(&is_nil/1)
+
+      _inputs ->
+        action
+        |> map_value(:input_keys)
+        |> case do
+          keys when is_list(keys) -> keys
+          _keys -> []
+        end
+    end
+  end
 
   defp commander_deck?(%{format: :commander}), do: true
   defp commander_deck?(_deck), do: false

@@ -62,6 +62,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     :type
   ]
   @draw_cards_keys [:amount, :recipient, :type]
+  @scry_keys [:amount, :type]
   @lose_life_keys [:amount, :recipient, :type]
   @damage_keys [:amount, :target, :type]
   @dynamic_damage_keys [:amount, :scope, :type]
@@ -393,6 +394,19 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     end
   end
 
+  defp validate_effect(%{type: :scry} = effect) do
+    cond do
+      not exact_keys?(effect, @scry_keys) ->
+        {:error, :unsupported_scry_shape}
+
+      Map.get(effect, :amount) != 1 ->
+        {:error, :unsupported_scry_amount}
+
+      true ->
+        :ok
+    end
+  end
+
   defp validate_effect(%{type: :lose_life} = effect) do
     cond do
       not exact_keys?(effect, @lose_life_keys) ->
@@ -700,6 +714,10 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp valid_continuous_modifier_keywords?(_keywords), do: false
 
   defp supported_trigger_effect?(%{type: :draw_cards} = effect) do
+    validate_effect(effect) == :ok
+  end
+
+  defp supported_trigger_effect?(%{type: :scry} = effect) do
     validate_effect(effect) == :ok
   end
 

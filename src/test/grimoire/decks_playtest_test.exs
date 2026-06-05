@@ -20,7 +20,8 @@ defmodule Grimoire.DecksPlaytestTest do
     ManaPool,
     Object,
     RulesetManifest,
-    SnapshotBundle
+    SnapshotBundle,
+    StackItem
   }
 
   alias Mix.Tasks.Grimoire.Playtest.Coverage, as: PlaytestCoverageTask
@@ -835,6 +836,37 @@ defmodule Grimoire.DecksPlaytestTest do
       assert decision.input_args == %{reveal_card_id: "p2:hand:1"}
     end
 
+    test "defaults optional scry input to keeping the top card" do
+      context = %{
+        player_id: "p2",
+        seed: "scry-seed",
+        table: %{players: %{"p2" => %{zones: %{hand: []}}}},
+        legal_actions: [
+          %{
+            id: "pass_priority",
+            player_id: "p2",
+            type: :pass_priority,
+            args: %{},
+            input_keys: [:scry_bottom],
+            inputs: [
+              %{
+                key: :scry_bottom,
+                kind: :boolean,
+                required?: false,
+                options: [%{value: false}, %{value: true}]
+              }
+            ]
+          }
+        ],
+        action_log: []
+      }
+
+      assert {:ok, decision} = OpponentPolicy.choose_action(context)
+      assert decision.action_id == "pass_priority"
+      assert decision.reason == :pass_no_useful_action
+      assert decision.input_args == %{}
+    end
+
     test "rejects raw omniscient game state as policy input" do
       %{scope: scope, request: request} = ready_playtest_table_fixture()
       assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
@@ -956,6 +988,89 @@ defmodule Grimoire.DecksPlaytestTest do
 
       assert [%{card_id: "vineglimmer-snarl", tapped?: true}] =
                advanced_state.game.players["p2"].zones.battlefield
+    end
+
+    test "AI can pass through an optional scry trigger with the keep-top default" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      top_card = %Object{
+        id: "p2:library:0",
+        card_id: "top-card",
+        owner_id: "p2",
+        controller_id: "p2",
+        name: "Top Card",
+        zone: :library,
+        metadata: %{card_types: ["Artifact"], type_line: "Artifact"}
+      }
+
+      second_card = %Object{
+        id: "p2:library:1",
+        card_id: "second-card",
+        owner_id: "p2",
+        controller_id: "p2",
+        name: "Second Card",
+        zone: :library,
+        metadata: %{card_types: ["Artifact"], type_line: "Artifact"}
+      }
+
+      stack_item = %StackItem{
+        id: "stack:scry",
+        type: :triggered_ability,
+        controller_id: "p2",
+        owner_id: "p2",
+        source_object_id: "p2:battlefield:0",
+        payload: %{
+          card_id: "temple-of-mystery",
+          effects: [%{type: :scry, amount: 1}]
+        }
+      }
+
+      game =
+        state.game
+        |> put_in([Access.key!(:setup), :phase], :complete)
+        |> put_in(
+          [Access.key!(:players), "p2", Access.key!(:zones), Access.key!(:library)],
+          [top_card, second_card]
+        )
+        |> Map.merge(%{
+          active_player_id: "p1",
+          priority_player_id: "p2",
+          priority_passes: ["p3", "p4", "p1"],
+          stack: [stack_item],
+          status: :waiting,
+          turn: %{number: 1, phase: :main, step: :precombat_main}
+        })
+        |> refresh_game_state_hash()
+
+      state = %{state | game: game, status: :waiting}
+
+      assert {:ok, advanced_state, %{stop_reason: :human_choice, steps: 1}} =
+               SessionState.advance_ai_until_human_choice(state, max_steps: 3)
+
+      assert [
+               %{
+                 player_id: "p2",
+                 action_id: "pass_priority",
+                 action_type: :pass_priority,
+                 engine_input: %{},
+                 public: %{actor: :ai, reason: :pass_no_useful_action, result: :applied}
+               }
+             ] = advanced_state.action_log
+
+      assert Enum.map(advanced_state.game.players["p2"].zones.library, & &1.id) == [
+               "p2:library:0",
+               "p2:library:1"
+             ]
+
+      assert advanced_state.game.stack == []
+
+      assert Enum.any?(advanced_state.game.events, fn event ->
+               event.type == :capability_effect_applied and
+                 event.metadata.effect == :scry and
+                 event.metadata.moved_to_bottom? == false and
+                 event.metadata.top_card_id == "p2:library:0"
+             end)
     end
 
     test "stops at the explicit AI step budget" do

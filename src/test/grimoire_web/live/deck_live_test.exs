@@ -1018,6 +1018,60 @@ defmodule GrimoireWeb.DeckLiveTest do
       refute forged_html =~ "Target player Seat 3 (p3)"
     end
 
+    test "renders and submits optional scry choices from the browser", %{conn: conn, scope: scope} do
+      catalog_import = playtest_runtime_inputs_fixture()
+
+      %{human_deck: human_deck, opponents: opponents} =
+        scry_playtest_table_fixture(scope, catalog_import)
+
+      seed = seed_with_opening_hand_card!(scope, human_deck, opponents, "Temple of Mystery")
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
+
+      render_click(show_live, "start_playtest", %{"seed" => seed})
+
+      show_live
+      |> element("#playtest-action-keep-hand")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-draw")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-legal-actions button", "Play Temple of Mystery")
+      |> render_click()
+
+      assert has_element?(show_live, "#playtest-action-pass-priority-keep-on-top", "Keep on top")
+
+      assert has_element?(
+               show_live,
+               "#playtest-action-pass-priority-put-on-bottom",
+               "Put on bottom"
+             )
+
+      scry_html =
+        show_live
+        |> element("#playtest-action-pass-priority-put-on-bottom")
+        |> render_click()
+
+      assert scry_html =~ "Playtest action applied."
+      refute scry_html =~ "The playtest action could not be applied."
+    end
+
     test "surfaces unsupported playtester cards as grouped selected-deck blockers", %{
       conn: conn,
       scope: scope
@@ -1428,6 +1482,68 @@ defmodule GrimoireWeb.DeckLiveTest do
     %{human_deck: human_deck, opponents: opponents}
   end
 
+  defp scry_playtest_table_fixture(scope, catalog_import) do
+    commander =
+      playtest_oracle_card_fixture(catalog_import, "Grizzly Bears", "Legendary Creature - Bear",
+        mana_cost: "{1}{G}{U}",
+        cmc: 3,
+        color_identity: ["G", "U"],
+        power: "2",
+        toughness: "2"
+      )
+
+    island =
+      playtest_oracle_card_fixture(catalog_import, "Island", "Basic Land - Island",
+        cmc: 0,
+        color_identity: []
+      )
+
+    temple =
+      playtest_oracle_card_fixture(catalog_import, "Temple of Mystery", "Land",
+        cmc: 0,
+        color_identity: ["G", "U"],
+        keywords: ["Scry"],
+        layout: "normal",
+        oracle_text:
+          "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {G} or {U}."
+      )
+
+    human_deck =
+      deck_with_playtest_cards(scope, "Human Scry", commander, [
+        {temple, 1},
+        {island, 98}
+      ])
+
+    opponents = [
+      deck_with_playtest_cards(scope, "Opponent Scry A", commander, [{island, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Scry B", commander, [{island, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Scry C", commander, [{island, 99}])
+    ]
+
+    %{human_deck: human_deck, opponents: opponents}
+  end
+
+  defp seed_with_opening_hand_card!(scope, human_deck, opponents, card_name) do
+    opponent_ids = Enum.map(opponents, & &1.id)
+
+    Enum.find_value(0..500, fn index ->
+      seed = "liveview-scry-seed-#{index}"
+
+      if opening_hand_contains_card?(scope, human_deck.id, opponent_ids, seed, card_name),
+        do: seed
+    end) || flunk("expected to find an opening-hand seed for #{card_name}")
+  end
+
+  defp opening_hand_contains_card?(scope, human_deck_id, opponent_ids, seed, card_name) do
+    with {:ok, request} <-
+           Decks.build_playtest_request(scope, human_deck_id, opponent_ids, seed: seed),
+         {:ok, state} <- Decks.start_playtest_session(scope, request) do
+      Enum.any?(state.game.players["p1"].zones.hand, &(&1.name == card_name))
+    else
+      _result -> false
+    end
+  end
+
   defp playtest_oracle_card_fixture(catalog_import, name, type_line, opts) do
     catalog_oracle_card_fixture(%{
       catalog_import: catalog_import,
@@ -1438,6 +1554,8 @@ defmodule GrimoireWeb.DeckLiveTest do
         "mana_cost" => Keyword.get(opts, :mana_cost),
         "cmc" => Keyword.get(opts, :cmc, 0),
         "oracle_text" => Keyword.get(opts, :oracle_text, ""),
+        "keywords" => Keyword.get(opts, :keywords, []),
+        "layout" => Keyword.get(opts, :layout, "normal"),
         "color_identity" => Keyword.get(opts, :color_identity, []),
         "legalities" => %{"commander" => "legal"},
         "power" => Keyword.get(opts, :power),

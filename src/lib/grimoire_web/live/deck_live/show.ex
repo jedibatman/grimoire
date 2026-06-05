@@ -1296,12 +1296,14 @@ defmodule GrimoireWeb.DeckLive.Show do
   @impl true
   def handle_event(
         "apply_playtest_action",
-        %{"action-id" => action_id},
+        %{"action-id" => action_id} = params,
         %{assigns: %{playtest_session_state: %SessionState{} = state}} = socket
       ) do
     expected_state_hash = socket.assigns.playtest_session_view.table.state_hash
 
-    with :ok <- ensure_playtest_action_has_no_browser_input(socket, action_id),
+    with {:ok, action} <- fetch_playtest_browser_action(socket, action_id),
+         :ok <- ensure_playtest_action_has_no_browser_input(action),
+         {:ok, input_args} <- playtest_browser_action_input_args(action, params),
          {:ok, deck_fingerprints} <-
            Decks.current_playtest_deck_fingerprints(
              socket.assigns.current_scope,
@@ -1313,7 +1315,7 @@ defmodule GrimoireWeb.DeckLive.Show do
              "p1",
              action_id,
              expected_state_hash,
-             %{},
+             input_args,
              deck_fingerprints: deck_fingerprints
            ),
          {:ok, %SessionState{} = state, _advance_result} <-
@@ -1692,25 +1694,80 @@ defmodule GrimoireWeb.DeckLive.Show do
     |> put_flash(:error, playtest_action_error_message(:stale_playtest_session))
   end
 
-  defp ensure_playtest_action_has_no_browser_input(socket, action_id) do
-    action =
-      socket.assigns.playtest_session_view.legal_actions
-      |> Enum.find(&(playtest_action_value(&1, :id) == action_id))
-
-    cond do
-      is_nil(action) ->
-        {:error, :unknown_action}
-
-      playtest_action_value(action, :input_keys) not in [nil, []] ->
-        {:error, :action_requires_input}
-
-      true ->
-        :ok
+  defp fetch_playtest_browser_action(socket, action_id) do
+    case Enum.find(
+           socket.assigns.playtest_session_view.legal_actions,
+           &(playtest_action_value(&1, :id) == action_id)
+         ) do
+      nil -> {:error, :unknown_action}
+      action -> {:ok, action}
     end
   end
 
+  defp ensure_playtest_action_has_no_browser_input(action) do
+    if playtest_action_requires_browser_input?(action),
+      do: {:error, :action_requires_input},
+      else: :ok
+  end
+
+  defp playtest_browser_action_input_args(action, params) do
+    action
+    |> playtest_scry_bottom_input()
+    |> case do
+      nil ->
+        if Map.has_key?(params, "scry-bottom"),
+          do: {:error, :unexpected_action_args},
+          else: {:ok, %{}}
+
+      _input ->
+        case Map.fetch(params, "scry-bottom") do
+          {:ok, "true"} -> {:ok, %{scry_bottom: true}}
+          {:ok, "false"} -> {:ok, %{scry_bottom: false}}
+          :error -> {:ok, %{}}
+          {:ok, _value} -> {:error, :invalid_scry_choice}
+        end
+    end
+  end
+
+  defp playtest_scry_bottom_input(action) do
+    if playtest_action_value(action, :type) in [:pass_priority, "pass_priority"],
+      do: find_playtest_scry_bottom_input(playtest_action_value(action, :inputs))
+  end
+
+  defp find_playtest_scry_bottom_input(inputs) when is_list(inputs),
+    do: Enum.find(inputs, &playtest_scry_bottom_input?/1)
+
+  defp find_playtest_scry_bottom_input(_inputs), do: nil
+
+  defp playtest_scry_bottom_input?(input) do
+    playtest_action_value(input, :key) in [:scry_bottom, "scry_bottom"] and
+      !playtest_action_input_required?(input)
+  end
+
+  defp playtest_action_requires_browser_input?(action) do
+    case playtest_action_value(action, :inputs) do
+      inputs when is_list(inputs) and inputs != [] ->
+        Enum.any?(inputs, &playtest_action_input_required?/1)
+
+      _inputs ->
+        playtest_action_value(action, :input_keys) not in [nil, []]
+    end
+  end
+
+  defp playtest_action_input_required?(input) when is_map(input) do
+    case Map.fetch(input, :required?) do
+      {:ok, required?} -> required? != false
+      :error -> Map.get(input, "required?") != false
+    end
+  end
+
+  defp playtest_action_input_required?(_input), do: true
+
   defp playtest_action_value(map, key) when is_map(map) do
-    Map.get(map, key) || Map.get(map, to_string(key))
+    case Map.fetch(map, key) do
+      {:ok, value} -> value
+      :error -> Map.get(map, to_string(key))
+    end
   end
 
   defp prune_selected_playtest_opponents(socket, candidates) do

@@ -51,6 +51,7 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   @combat_keywords [:defender, :flying, :reach, :vigilance]
   @draw_cards_effect_keys [:amount, :recipient, :type]
+  @scry_effect_keys [:amount, :type]
   @triggered_ability_keys [:effect, :event, :source, :type]
   @continuous_keyword_modifier_keys [:add_keywords, :applies_to, :duration, :layer, :type]
   @creature_characteristics_keys [:power, :toughness, :type]
@@ -501,7 +502,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   @doc """
   Records an explicit pass-priority action.
   """
-  def pass_priority(%__MODULE__{} = game, player_id) do
+  def pass_priority(%__MODULE__{} = game, player_id, args \\ %{}) do
     cond do
       game.priority_player_id != player_id ->
         {:error, :not_priority_player}
@@ -522,13 +523,60 @@ defmodule Grimoire.Mtg.Rules.Game do
         {:error, :combat_declaration_pending}
 
       true ->
-        game =
-          game
-          |> emit(:priority_passed, player_id, nil, nil, %{})
-          |> update_in([Access.key!(:priority_passes)], &append_pass(&1, player_id))
+        with {:ok, game} <- bind_priority_pass_inputs(game, player_id, args) do
+          game =
+            game
+            |> emit(:priority_passed, player_id, nil, nil, %{})
+            |> update_in([Access.key!(:priority_passes)], &append_pass(&1, player_id))
 
-        {:ok, advance_priority_after_pass(game)}
+          {:ok, advance_priority_after_pass(game)}
+        end
     end
+  end
+
+  defp bind_priority_pass_inputs(%__MODULE__{} = game, player_id, args) when is_map(args) do
+    cond do
+      unknown_scry_pass_args?(args) ->
+        {:error, :unexpected_action_args}
+
+      scry_choice_available?(game, player_id) ->
+        bind_scry_pass_input(game, args)
+
+      has_scry_bottom_arg?(args) ->
+        {:error, :unexpected_action_args}
+
+      true ->
+        {:ok, game}
+    end
+  end
+
+  defp bind_priority_pass_inputs(%__MODULE__{}, _player_id, _args),
+    do: {:error, :unexpected_action_args}
+
+  defp unknown_scry_pass_args?(args) do
+    Enum.any?(Map.keys(args), fn key -> key not in [:scry_bottom, "scry_bottom"] end)
+  end
+
+  defp has_scry_bottom_arg?(args),
+    do: Map.has_key?(args, :scry_bottom) or Map.has_key?(args, "scry_bottom")
+
+  defp bind_scry_pass_input(%__MODULE__{} = game, args) do
+    scry_bottom = Map.get(args, :scry_bottom, Map.get(args, "scry_bottom", false))
+
+    if is_boolean(scry_bottom) do
+      {:ok, update_top_stack_item_payload(game, :scry_bottom, scry_bottom)}
+    else
+      {:error, :invalid_scry_choice}
+    end
+  end
+
+  defp update_top_stack_item_payload(
+         %__MODULE__{stack: [%StackItem{} = item | rest]} = game,
+         key,
+         value
+       ) do
+    item = %{item | payload: Map.put(item.payload || %{}, key, value)}
+    %{game | stack: [item | rest]} |> recompute_state_hash()
   end
 
   @doc """
@@ -642,6 +690,7 @@ defmodule Grimoire.Mtg.Rules.Game do
           |> Map.put(:priority_passes, [])
           |> maybe_emit_land_entry_reveal(player_id, object, entry_opts)
           |> emit(:land_played, player_id, object.id, :battlefield, %{card_id: object.card_id})
+          |> maybe_put_enters_battlefield_triggers_on_stack(:battlefield, object)
 
         {:ok, game}
       end
@@ -977,6 +1026,80 @@ defmodule Grimoire.Mtg.Rules.Game do
           )
         ]
     end
+  end
+
+  @doc """
+  Returns caller-supplied input keys for the current pass-priority action.
+  """
+  def pass_priority_input_keys(%__MODULE__{} = game, player_id) do
+    if scry_choice_available?(game, player_id), do: [:scry_bottom], else: []
+  end
+
+  @doc """
+  Returns typed input metadata for the current pass-priority action.
+  """
+  def pass_priority_inputs(%__MODULE__{} = game, player_id) do
+    if scry_choice_available?(game, player_id) do
+      [
+        ActionInput.new!(:scry_bottom, :boolean,
+          required?: false,
+          options: scry_choice_options(game, player_id),
+          visibility: :controller
+        )
+      ]
+    else
+      []
+    end
+  end
+
+  defp scry_choice_available?(%__MODULE__{} = game, player_id) do
+    match?(%StackItem{controller_id: ^player_id}, top_scry_stack_item(game)) and
+      scry_top_card(game, player_id) != nil
+  end
+
+  defp top_scry_stack_item(%__MODULE__{stack: [%StackItem{} = stack_item | _rest]}) do
+    if scry_stack_item?(stack_item), do: stack_item
+  end
+
+  defp top_scry_stack_item(%__MODULE__{}), do: nil
+
+  defp scry_stack_item?(%StackItem{type: :triggered_ability, payload: payload}) do
+    payload
+    |> Map.get(:effects, [])
+    |> Enum.any?(&match?(%{type: :scry, amount: 1}, &1))
+  end
+
+  defp scry_stack_item?(%StackItem{}), do: false
+
+  defp scry_choice_options(%__MODULE__{} = game, player_id) do
+    case scry_top_card(game, player_id) do
+      %Object{} = object ->
+        [
+          %{value: false, label: "Keep on top", card: scry_card_option(object)},
+          %{value: true, label: "Put on bottom", card: scry_card_option(object)}
+        ]
+
+      nil ->
+        []
+    end
+  end
+
+  defp scry_top_card(%__MODULE__{} = game, player_id) do
+    case Map.get(game.players, player_id) do
+      %Player{zones: %{library: [%Object{} = object | _rest]}} -> object
+      _missing -> nil
+    end
+  end
+
+  defp scry_card_option(%Object{} = object) do
+    %{
+      id: object.id,
+      card_id: object.card_id,
+      name: object.name || object.card_id,
+      type_line: metadata_value(object.metadata, :type_line),
+      card_types: card_types(object.metadata),
+      subtypes: card_subtypes(object.metadata)
+    }
   end
 
   defp land_entry_reveal_subtypes(%Object{metadata: metadata}) do
@@ -1744,6 +1867,30 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp apply_stack_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
+         %{type: :scry, amount: 1}
+       ) do
+    {game, moved?, top_card_id} =
+      scry_one(game, stack_item.controller_id, stack_item_scry_bottom?(stack_item))
+
+    emit(
+      game,
+      :capability_effect_applied,
+      stack_item.controller_id,
+      stack_item.source_object_id,
+      nil,
+      %{
+        effect: :scry,
+        amount: 1,
+        moved_to_bottom?: moved?,
+        top_card_id: top_card_id,
+        stack_item_id: stack_item.id
+      }
+    )
+  end
+
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
          %{type: :lose_life} = effect
        ) do
     amount = Map.get(effect, :amount, 0)
@@ -1977,6 +2124,27 @@ defmodule Grimoire.Mtg.Rules.Game do
         stack_item_id: stack_item.id
       }
     )
+  end
+
+  defp scry_one(%__MODULE__{} = game, player_id, bottom?) do
+    case Map.get(game.players, player_id) do
+      %Player{zones: %{library: [%Object{} = object | rest]}} ->
+        library = if bottom?, do: rest ++ [object], else: [object | rest]
+
+        game =
+          game
+          |> put_in([Access.key!(:players), player_id, Access.key!(:zones), :library], library)
+          |> recompute_state_hash()
+
+        {game, bottom?, object.id}
+
+      _missing_or_empty ->
+        {game, false, nil}
+    end
+  end
+
+  defp stack_item_scry_bottom?(%StackItem{payload: payload}) do
+    Map.get(payload || %{}, :scry_bottom, Map.get(payload || %{}, "scry_bottom", false)) == true
   end
 
   defp apply_destroy_effect(
@@ -2644,6 +2812,17 @@ defmodule Grimoire.Mtg.Rules.Game do
     exact_keys?(ability, @triggered_ability_keys) and valid_trigger_draw_effect?(effect)
   end
 
+  defp self_enters_battlefield_trigger?(
+         %{
+           type: :triggered_ability,
+           event: :enters_battlefield,
+           source: :self,
+           effect: %{type: :scry} = effect
+         } = ability
+       ) do
+    exact_keys?(ability, @triggered_ability_keys) and valid_trigger_scry_effect?(effect)
+  end
+
   defp self_enters_battlefield_trigger?(_ability), do: false
 
   defp valid_trigger_draw_effect?(
@@ -2653,6 +2832,11 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp valid_trigger_draw_effect?(_effect), do: false
+
+  defp valid_trigger_scry_effect?(%{type: :scry, amount: 1} = effect),
+    do: exact_keys?(effect, @scry_effect_keys)
+
+  defp valid_trigger_scry_effect?(_effect), do: false
 
   defp put_triggered_ability_on_stack(
          %__MODULE__{} = game,

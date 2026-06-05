@@ -205,6 +205,49 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         ]
       end)
 
+    scry_land_cases = [
+      {"temple-of-enlightenment", "Temple of Enlightenment",
+       "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {W} or {U}.",
+       ["W", "U"]},
+      {"temple-of-epiphany", "Temple of Epiphany",
+       "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {U} or {R}.",
+       ["U", "R"]},
+      {"temple-of-malady", "Temple of Malady",
+       "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {B} or {G}.",
+       ["B", "G"]},
+      {"temple-of-mystery", "Temple of Mystery",
+       "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {G} or {U}.",
+       ["G", "U"]},
+      {"temple-of-silence", "Temple of Silence",
+       "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {W} or {B}.",
+       ["W", "B"]},
+      {"temple-of-triumph", "Temple of Triumph",
+       "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {R} or {W}.",
+       ["R", "W"]}
+    ]
+
+    scry_land_snapshots =
+      Enum.flat_map(scry_land_cases, fn {id, name, oracle_text, _choices} ->
+        [
+          snapshot(id, name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            keywords: ["Scry"],
+            oracle_text: oracle_text,
+            face_names: [name],
+            face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+          ),
+          snapshot("#{id}-extra", name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            keywords: ["Scry"],
+            oracle_text: oracle_text <> "\n{1}: Untap this land."
+          )
+        ]
+      end)
+
     turbulent_land_cases = [
       {"turbulent-fen", "Turbulent Fen",
        "({T}: Add {B} or {G}.)\nThis land enters tapped unless your opponents control eight or more lands.",
@@ -619,6 +662,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         basic_count_dual_land_snapshots ++
         slow_land_snapshots ++
         reveal_land_snapshots ++
+        scry_land_snapshots ++
         turbulent_land_snapshots ++
         artifact_bridge_land_snapshots ++ opponent_land_choice_source_snapshots
 
@@ -656,7 +700,13 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "sundown-pass-extra",
                "talisman-of-hierarchy-extra",
                "tangled-islet-extra",
+               "temple-of-enlightenment-extra",
+               "temple-of-epiphany-extra",
+               "temple-of-malady-extra",
+               "temple-of-mystery-extra",
+               "temple-of-silence-extra",
                "temple-of-the-false-god-extra",
+               "temple-of-triumph-extra",
                "thought-vessel-extra",
                "thought-vessel-missing-layout",
                "twilight-mire-extra",
@@ -892,6 +942,25 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              ] = bundle.cards_by_oracle_id[oracle_card_id].effects
     end
 
+    for {oracle_card_id, _name, _oracle_text, choices} <- scry_land_cases do
+      assert [
+               %{
+                 type: :mana_ability,
+                 timing: :mana,
+                 cost: %{tap: true},
+                 produces: [%{color: :choice, choices: ^choices, amount: 1}]
+               },
+               %{
+                 type: :triggered_ability,
+                 event: :enters_battlefield,
+                 source: :self,
+                 effect: %{type: :scry, amount: 1}
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
+
+      assert [%{type: :enters_tapped}] = bundle.cards_by_oracle_id[oracle_card_id].effects
+    end
+
     for {oracle_card_id, _name, _oracle_text, choices, _subtypes} <- turbulent_land_cases do
       assert [
                %{
@@ -947,6 +1016,15 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["sundown-pass-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["talisman-of-hierarchy-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["tangled-islet-extra"].support_status == :unsupported
+
+    assert bundle.cards_by_oracle_id["temple-of-enlightenment-extra"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["temple-of-epiphany-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["temple-of-malady-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["temple-of-mystery-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["temple-of-silence-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["temple-of-triumph-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["twilight-mire-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["turbulent-fen-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["turbulent-moor-extra"].support_status == :unsupported
@@ -2746,6 +2824,38 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :abilities, index: 1, reason: :unsupported_trigger_source} in errors
     assert %{field: :abilities, index: 2, reason: :unsupported_trigger_effect} in errors
     assert %{field: :abilities, index: 3, reason: :unsupported_triggered_ability_shape} in errors
+  end
+
+  test "validates scry effects as closed scry-one shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-scry",
+      name: "Invalid Scry Capability",
+      support_status: :supported,
+      abilities: [
+        %{
+          type: :triggered_ability,
+          event: :enters_battlefield,
+          source: :self,
+          effect: %{type: :scry, amount: 2}
+        },
+        %{
+          type: :triggered_ability,
+          event: :enters_battlefield,
+          source: :self,
+          effect: %{type: :scry, amount: 1, optional?: true}
+        }
+      ],
+      effects: [
+        %{type: :scry, amount: 2},
+        %{type: :scry, amount: 1, optional?: true}
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :abilities, index: 0, reason: :unsupported_trigger_effect} in errors
+    assert %{field: :abilities, index: 1, reason: :unsupported_trigger_effect} in errors
+    assert %{field: :effects, index: 0, reason: :unsupported_scry_amount} in errors
+    assert %{field: :effects, index: 1, reason: :unsupported_scry_shape} in errors
   end
 
   test "validates combat keyword abilities as closed executable shapes" do

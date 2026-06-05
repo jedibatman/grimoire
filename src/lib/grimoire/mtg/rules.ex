@@ -86,7 +86,18 @@ defmodule Grimoire.Mtg.Rules do
       Game.activated_ability_actions(game, player_id) ++
       commander_cast_actions(game, player_id, player) ++
       hand_cast_actions(game, player_id, player) ++
-      [%Action{id: "pass_priority", player_id: player_id, type: :pass_priority}]
+      [pass_priority_action(game, player_id)]
+  end
+
+  defp pass_priority_action(%Game{} = game, player_id) do
+    %Action{
+      id: "pass_priority",
+      player_id: player_id,
+      type: :pass_priority,
+      args: %{},
+      input_keys: Game.pass_priority_input_keys(game, player_id),
+      inputs: Game.pass_priority_inputs(game, player_id)
+    }
   end
 
   defp land_actions(%Game{} = game, player_id, player) do
@@ -197,7 +208,7 @@ defmodule Grimoire.Mtg.Rules do
   end
 
   defp apply_action_by_type(:pass_priority, game, action),
-    do: Game.pass_priority(game, action.player_id)
+    do: Game.pass_priority(game, action.player_id, action.args)
 
   defp apply_action_by_type(_type, _game, _action), do: {:error, :unsupported_action}
 

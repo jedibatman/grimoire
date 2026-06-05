@@ -321,6 +321,39 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @scry_lands %{
+    "Temple of Enlightenment" => %{
+      oracle_text:
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {W} or {U}.",
+      produces: [%{color: :choice, choices: ["W", "U"], amount: 1}]
+    },
+    "Temple of Epiphany" => %{
+      oracle_text:
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {U} or {R}.",
+      produces: [%{color: :choice, choices: ["U", "R"], amount: 1}]
+    },
+    "Temple of Malady" => %{
+      oracle_text:
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {B} or {G}.",
+      produces: [%{color: :choice, choices: ["B", "G"], amount: 1}]
+    },
+    "Temple of Mystery" => %{
+      oracle_text:
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {G} or {U}.",
+      produces: [%{color: :choice, choices: ["G", "U"], amount: 1}]
+    },
+    "Temple of Silence" => %{
+      oracle_text:
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {W} or {B}.",
+      produces: [%{color: :choice, choices: ["W", "B"], amount: 1}]
+    },
+    "Temple of Triumph" => %{
+      oracle_text:
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {R} or {W}.",
+      produces: [%{color: :choice, choices: ["R", "W"], amount: 1}]
+    }
+  }
+
   @turbulent_lands %{
     "Turbulent Fen" => %{
       min_lands: 8,
@@ -382,6 +415,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &basic_count_dual_land/1,
       &slow_land/1,
       &reveal_land/1,
+      &scry_land/1,
       &turbulent_land/1
     ]
     |> Enum.find_value(& &1.(snapshot))
@@ -486,6 +520,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp reveal_land(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@reveal_lands, snapshot.name) do
       supported_reveal_land(snapshot, source)
+    end
+  end
+
+  defp scry_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@scry_lands, snapshot.name) do
+      supported_scry_land(snapshot, source)
     end
   end
 
@@ -631,6 +671,29 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
           land_subtypes: source.reveal_subtypes
         }
       ])
+    end
+  end
+
+  defp supported_scry_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_scry_land?(snapshot, source) do
+      supported_custom_mana_source(
+        snapshot,
+        [
+          %{
+            type: :mana_ability,
+            timing: :mana,
+            cost: %{tap: true},
+            produces: source.produces
+          },
+          %{
+            type: :triggered_ability,
+            event: :enters_battlefield,
+            source: :self,
+            effect: %{type: :scry, amount: 1}
+          }
+        ],
+        [%{type: :enters_tapped}]
+      )
     end
   end
 
@@ -875,6 +938,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       snapshot.card_types == ["Land"] and
       snapshot.subtypes == [] and
       snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_scry_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == "Land" and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == ["Scry"] and
       snapshot.mana_costs == [] and
       snapshot.oracle_text == source.oracle_text and
       single_face_text_covered?(snapshot, source.oracle_text)

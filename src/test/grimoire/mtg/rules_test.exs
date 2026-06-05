@@ -4178,6 +4178,177 @@ defmodule Grimoire.Mtg.RulesTest do
              })
   end
 
+  test "capability-derived Temple scry land enters tapped and keeps top card by default" do
+    assert {:ok, game} =
+             Rules.new_game(
+               temple_scry_land_snapshot_bundle(),
+               :commander,
+               temple_scry_land_seats(),
+               "seed-temple-scry-keep"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "temple-of-enlightenment")
+      |> put_test_library("p1", [
+        %{card_id: "top-card", name: "Top Card", metadata: %{type_line: "Creature"}},
+        %{card_id: "second-card", name: "Second Card", metadata: %{type_line: "Instant"}}
+      ])
+
+    temple_hand_id = hand_object_id(game, "p1", "temple-of-enlightenment")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{temple_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert [%{card_id: "temple-of-enlightenment", id: temple_id, tapped?: true}] =
+             game.players["p1"].zones.battlefield
+
+    assert [
+             %{
+               type: :triggered_ability,
+               controller_id: "p1",
+               source_object_id: ^temple_id,
+               payload: %{effects: [%{type: :scry, amount: 1}]}
+             }
+           ] = game.stack
+
+    assert %Action{
+             id: "pass_priority",
+             input_keys: [:scry_bottom],
+             inputs: [
+               %ActionInput{
+                 key: :scry_bottom,
+                 kind: :boolean,
+                 required?: false,
+                 visibility: :controller,
+                 options: [
+                   %{value: false, card: %{card_id: "top-card"}},
+                   %{value: true, card: %{card_id: "top-card"}}
+                 ]
+               }
+             ]
+           } = Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.id == "pass_priority"))
+
+    assert {:error, :invalid_scry_choice} =
+             Rules.apply_legal_action(game, "p1", "p1", "pass_priority", game.state_hash, %{
+               scry_bottom: "yes"
+             })
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert game.stack == []
+    assert Enum.map(game.players["p1"].zones.library, & &1.card_id) == ["top-card", "second-card"]
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :scry and
+                 &1.metadata.moved_to_bottom? == false and
+                 &1.metadata.top_card_id == "p1:library:0")
+           )
+  end
+
+  test "capability-derived Temple scry land can move top card to bottom" do
+    assert {:ok, game} =
+             Rules.new_game(
+               temple_scry_land_snapshot_bundle(),
+               :commander,
+               temple_scry_land_seats(),
+               "seed-temple-scry-bottom"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "temple-of-triumph")
+      |> put_test_library("p1", [
+        %{card_id: "top-card", name: "Top Card"},
+        %{card_id: "second-card", name: "Second Card"}
+      ])
+
+    temple_hand_id = hand_object_id(game, "p1", "temple-of-triumph")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{temple_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", "pass_priority", game.state_hash, %{
+               scry_bottom: true
+             })
+
+    game = pass_priority_for_players!(game, ["p2", "p3", "p4"])
+
+    assert game.stack == []
+    assert Enum.map(game.players["p1"].zones.library, & &1.card_id) == ["second-card", "top-card"]
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :scry and
+                 &1.metadata.moved_to_bottom? == true)
+           )
+  end
+
+  test "capability-derived Temple scry land has no scry input with empty library" do
+    assert {:ok, game} =
+             Rules.new_game(
+               temple_scry_land_snapshot_bundle(),
+               :commander,
+               temple_scry_land_seats(),
+               "seed-temple-scry-empty"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "temple-of-mystery")
+      |> put_test_library("p1", [])
+
+    assert {:error, :unexpected_action_args} =
+             Rules.apply_legal_action(game, "p1", "p1", "pass_priority", game.state_hash, %{
+               scry_bottom: true
+             })
+
+    temple_hand_id = hand_object_id(game, "p1", "temple-of-mystery")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{temple_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %Action{input_keys: [], inputs: []} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.id == "pass_priority"))
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert game.stack == []
+    assert game.players["p1"].zones.library == []
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :scry and
+                 &1.metadata.moved_to_bottom? == false and is_nil(&1.metadata.top_card_id))
+           )
+  end
+
   test "capability-derived basic-count dual land enters tapped with fewer than two own basic lands" do
     assert {:ok, game} =
              Rules.new_game(
@@ -8065,6 +8236,74 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp temple_scry_land_snapshot_bundle do
+    temples = [
+      temple_scry_land_snapshot(
+        "temple-of-enlightenment",
+        "Temple of Enlightenment",
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {W} or {U}."
+      ),
+      temple_scry_land_snapshot(
+        "temple-of-epiphany",
+        "Temple of Epiphany",
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {U} or {R}."
+      ),
+      temple_scry_land_snapshot(
+        "temple-of-malady",
+        "Temple of Malady",
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {B} or {G}."
+      ),
+      temple_scry_land_snapshot(
+        "temple-of-mystery",
+        "Temple of Mystery",
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {G} or {U}."
+      ),
+      temple_scry_land_snapshot(
+        "temple-of-silence",
+        "Temple of Silence",
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {W} or {B}."
+      ),
+      temple_scry_land_snapshot(
+        "temple-of-triumph",
+        "Temple of Triumph",
+        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {R} or {W}."
+      )
+    ]
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build(temples,
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
+  defp temple_scry_land_snapshot(oracle_card_id, name, oracle_text) do
+    %CatalogCardSnapshot{
+      oracle_card_id: oracle_card_id,
+      name: name,
+      layout: "normal",
+      type_line: "Land",
+      card_types: ["Land"],
+      keywords: ["Scry"],
+      oracle_text: oracle_text,
+      face_names: [name],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: name,
+          oracle_text: oracle_text
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+  end
+
   defp basic_land_snapshot(oracle_card_id, name, produced_color) do
     %CatalogCardSnapshot{
       oracle_card_id: oracle_card_id,
@@ -9168,6 +9407,27 @@ defmodule Grimoire.Mtg.RulesTest do
     ]
   end
 
+  defp temple_scry_land_seats do
+    [
+      %{
+        player_id: "p1",
+        library:
+          [
+            "temple-of-enlightenment",
+            "temple-of-epiphany",
+            "temple-of-malady",
+            "temple-of-mystery",
+            "temple-of-silence",
+            "temple-of-triumph"
+          ] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
   defp llanowar_wastes_seats do
     [
       %{
@@ -9723,6 +9983,21 @@ defmodule Grimoire.Mtg.RulesTest do
 
   defp pass_priority_round_via_legal!(game) do
     Enum.reduce(Game.apnap_order(game), game, fn player_id, game ->
+      assert {:ok, game} =
+               Rules.apply_legal_action(
+                 game,
+                 player_id,
+                 player_id,
+                 "pass_priority",
+                 game.state_hash
+               )
+
+      game
+    end)
+  end
+
+  defp pass_priority_for_players!(game, player_ids) do
+    Enum.reduce(player_ids, game, fn player_id, game ->
       assert {:ok, game} =
                Rules.apply_legal_action(
                  game,

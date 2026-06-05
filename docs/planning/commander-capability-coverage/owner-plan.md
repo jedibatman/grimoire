@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S4.T16 | Subagents | none for completed wave | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S4.T17 | Subagents | none for completed wave | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -3289,6 +3289,89 @@ Review status:
   covers AI declining the reveal and playing `Vineglimmer Snarl` tapped.
   Targeted rereview returned no further material findings.
 
+##### Task M4.S4.T17: Exact Temple Scry-Land Support
+
+Status: complete.
+Write scope:
+- `src/lib/grimoire/mtg/rules.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/capabilities/selected_mana_sources.ex`
+- `src/lib/grimoire_web/live/deck_live/playtester_panel.ex`
+- `src/lib/grimoire_web/live/deck_live/show.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `src/test/grimoire/decks_playtest_test.exs`
+- `src/test/grimoire_web/live/deck_live_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M4.S4.T16 checkpoint `c463c20`.
+Steps:
+- Add exact selected support for `Temple of Enlightenment`,
+  `Temple of Epiphany`, `Temple of Triumph`, `Temple of Mystery`,
+  `Temple of Silence`, and `Temple of Malady`.
+- Add a closed `scry 1` triggered-effect shape that moves the top library
+  object to the bottom only when the controller supplies that resolution input.
+- Keep Temple lands entering tapped and preserving the existing finite
+  color-choice land mana behavior.
+- Expose the scry choice only to the controller while the matching scry stack
+  item is the current top stack item; AI opponents default to keeping the top
+  card.
+- Preserve no broad scry inference and no support for Campuses, `Path of
+  Ancestry`, `Study Hall`, or other scry-plus-extra cards.
+Validation required:
+- focused provider/schema/rules tests covering exact support for all six
+  Temples, polluted-text rejection, closed `scry` schema validation, ETB trigger
+  stack insertion, controller-visible pass-priority scry input metadata,
+  top-card keep behavior, top-card-to-bottom behavior, and empty-library scry;
+- opponent-policy/session test showing AI can pass through a scry trigger using
+  the deterministic keep-top default;
+- LiveView regression showing the human browser can submit either optional scry
+  choice instead of being limited to the default keep-top action;
+- selected-table coverage command showing total unsupported cards 267 to 261
+  if the current selected-deck inventory is unchanged;
+- implementation peer review and rereview if material findings appear;
+- `rtk mix precommit`.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Current selected-table coverage is blocked at 267 unsupported cards:
+  Counter Intelligence 65, Quandrix Unlimited 70, Silverquill Influence 65,
+  Witherbloom Pestilence 67.
+- Local coverage report shows six exact selected Temple blockers:
+  Counter Intelligence has `Temple of Enlightenment`, `Temple of Epiphany`,
+  and `Temple of Triumph`; Quandrix Unlimited has `Temple of Mystery`;
+  Silverquill Influence has `Temple of Silence`; Witherbloom Pestilence has
+  `Temple of Malady`.
+- Local catalog verification showed all six are normal-layout `Land` cards with
+  the exact shape "This land enters tapped. When this land enters, scry 1. ...
+  {T}: Add <color> or <color>."
+- Runtime discovery found no separate resolve-with-choice action; this task will
+  attach a controller-visible optional scry input to `pass_priority` when the
+  controller is passing with their scry stack item on top, then store that input
+  on the stack item for resolution.
+- Focused provider/schema/rules/session/LiveView validation passed:
+  `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0`
+  reported 250 tests, 0 failures.
+- Selected-table coverage command exited 0 and moved total unsupported cards
+  267 to 261, with Counter Intelligence 65 to 62, Quandrix Unlimited
+  70 to 69, Silverquill Influence 65 to 64, and Witherbloom Pestilence
+  67 to 66.
+- `rtk mix precommit` passed: Credo clean, 723 tests, 0 failures.
+Review status:
+- Maxwell discovery review confirmed the six Temple blockers as the right next
+  exact-card wave and the expected 267 to 261 selected-count movement. It also
+  flagged the material implementation risks: `pass_priority` needs args-aware
+  input binding, land play must enqueue ETB triggers, the prior trigger/effect
+  path was draw-only, and optional scry input must not make browser/AI action
+  execution look blocked. This task incorporates those findings through the
+  pass-priority scry input path, land ETB trigger insertion, closed scry
+  schema/runtime support, and optional-input UI/session guard updates.
+- Heisenberg implementation review found two material closeout gaps: browser
+  users could not choose the "put on bottom" scry branch, and session AI needed
+  a regression proving a real scry trigger resolves through the no-input
+  keep-top default. The UI now renders explicit keep/bottom choices, forged
+  scry args are rejected outside active scry actions, and session tests cover a
+  real scry stack item. Targeted rereview returned no further material findings.
+
 #### Slice M4.S5: Four-Deck Table Start Gate
 
 Goal: Prove the selected table can start and advance honestly.
@@ -3411,13 +3494,14 @@ Status: pending.
 | Exact selected Turbulent-land cleanup is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Turbulent Steppe`, `Turbulent Wilderness`, `Turbulent Moor`, `Turbulent Fen`, polluted-text negative for all four, closed eight-opponent-land tapped-entry schema, collective opponent-land counting, controller-land exclusion, finite color-choice activation, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 175 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 282 to 278 with Counter Intelligence 69 to 68, Quandrix Unlimited 74 to 73, Silverquill Influence 69 to 68, Witherbloom Pestilence 70 to 69; implementation review found no material code/runtime/schema findings and one stale-handoff plan finding, corrected before precommit; precommit passed with Credo clean and 704 tests, 0 failures | Codex | complete | M4.S4.T12; checkpoint commit pending |
 | Exact selected Artifact-Bridge cleanup is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Razortide Bridge`, `Rustvale Bridge`, `Silverbluff Bridge`, polluted-text negative for all three, closed `:indestructible` schema effect, entered-tapped finite color choice behavior, targeted destroy prevention, destroy-all-creatures filtering, lethal-damage SBA preservation, zero-toughness cleanup preservation, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 177 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 278 to 275 with Counter Intelligence 68 to 65 and Quandrix Unlimited 73, Silverquill Influence 68, Witherbloom Pestilence 69 unchanged; implementation review found Credo nesting and stale-plan findings, both corrected before final validation; targeted rereview found no material findings; precommit passed with Credo clean and 706 tests, 0 failures | Codex | complete | M4.S4.T13; checkpoint commit pending |
 | Exact opponent-land mana-source support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`; `rtk mix test src/test/grimoire/decks_playtest_test.exs src/test/grimoire/mtg/capability_coverage_test.exs --seed 0`; selected-table coverage command | exact `Exotic Orchard`, exact `Fellwar Stone`, polluted-text negative for both, closed `:opponent_land_choice` mana-entry schema, opponent controlled-land color aggregation, colorless and nonland exclusions, nested supported opponent `Exotic Orchard` derivation, missing/invalid color rejection, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules validation passed 182 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected unsupported count moved 274 to 270 with Counter Intelligence 65 unchanged, Quandrix Unlimited 72 to 71, Silverquill Influence 68 to 66, Witherbloom Pestilence 69 to 68; implementation review found a recursive opponent-Orchard derivation gap that was fixed before targeted rereview; precommit passed with Credo clean and 711 tests, 0 failures | Codex | complete | M4.S4.T15; checkpoint commit `ccff350` |
+| Exact Temple scry-land support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Temple of Enlightenment`, `Temple of Epiphany`, `Temple of Triumph`, `Temple of Mystery`, `Temple of Silence`, `Temple of Malady`, polluted-text negative, closed `scry 1` schema/runtime effect, ETB trigger insertion, controller-visible optional pass-priority scry input, keep-top and put-bottom branches, AI default keep-top, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules/session/LiveView validation passed 250 tests, 0 failures; selected unsupported count moved 267 to 261 with Counter Intelligence 62, Quandrix Unlimited 69, Silverquill Influence 64, Witherbloom Pestilence 66; implementation review found browser-choice and session-regression gaps, both fixed before targeted rereview; precommit passed with Credo clean and 723 tests, 0 failures | Codex | complete | M4.S4.T17; checkpoint commit pending |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T15: Credo clean, 711 tests, 0 failures. | Codex | complete | Current M4.S4.T15 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T17: Credo clean, 723 tests, 0 failures. | Codex | complete | Current M4.S4.T17 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -3506,6 +3590,8 @@ Status: pending.
 | 2026-06-05 | M4.S4.T15 | Lagrange implementation review | exact opponent-land mana-source provider boundary, dynamic color-choice schema, opponent battlefield derivation, coverage math, owner-plan honesty | Material runtime finding: opponent-controlled `Exotic Orchard` was ignored during derivation, so nested supported opponent-land color production was under-modeled. | Added recursive derivation for supported opponent `:opponent_land_choice` lands with player-cycle protection and a nested-opponent-Orchard regression; updated validation and handoff evidence. | Targeted rereview returned no further material findings. |
 | 2026-06-05 | M4.S4.T16 | Averroes discovery review | post-opponent-land selected coverage, next selected blocker wave, yield and primitive risk | Recommended exact Temple scry lands as highest yield, expected 270 to 264 movement. Called out `Path of Ancestry`, `Study Hall`, Campuses, `Bojuka Bog`, `Astral Cornucopia`, `Pull from Tomorrow`, and `Phyrexian Metamorph` as larger. | Owner selected exact Snarl reveal lands instead because Temples require a real scry-choice primitive and Snarls keep the first post-T15 slice focused on land-play entry inputs. | Faraday implementation review complete; targeted rereview clean. |
 | 2026-06-05 | M4.S4.T16 | Faraday implementation review | exact reveal-land Snarl provider/schema/runtime/session/policy tests and validation evidence | Material finding: session AI advancement treated every `input_key` as mandatory, so AI seats could fail legal no-reveal Snarl plays before the rules engine could apply the tapped-entry path. | Updated `SessionState` to require only typed inputs where `required?` is true, preserving legacy `input_keys` fallback; added an integrated AI no-reveal Snarl play regression. | Targeted rereview returned no further material findings. |
+| 2026-06-05 | M4.S4.T17 | Maxwell discovery review | post-Snarl selected coverage, exact Temple wave fit, scry primitive, pass-priority input path, and UI/session guard risks | Confirmed six exact Temple blockers and expected 267 to 261 selected-count movement. Material risks: `pass_priority` needs args-aware input binding, land play must enqueue ETB triggers, the existing trigger/effect path was draw-only, and optional scry input must not block browser/AI no-input execution. | Added those risks to the task scope and implementation path: pass-priority scry input, land ETB trigger insertion, closed scry schema/runtime support, and optional-input browser/AI guard updates. | Implementation peer review required after code and validation. |
+| 2026-06-05 | M4.S4.T17 | Heisenberg implementation review | exact Temple provider/schema/runtime, optional scry input UI/session handling, validation evidence, and plan-led scope | Material findings: browser users could only accept the default keep-top branch, and AI/session coverage needed a real scry-trigger regression rather than only provider/rules tests. | Added explicit LiveView buttons for keep-top and put-bottom choices, browser arg parsing/forgery guards, a real SessionState scry-trigger regression, and focused validation. | Targeted rereview returned no further material findings. |
 
 ## Work Ledger
 
@@ -3644,11 +3730,14 @@ Status: pending.
 | 2026-06-05 | M4.S4.T15 validation and review closeout | Added exact `Exotic Orchard` and `Fellwar Stone` support with a closed opponent-land colored-mana choice primitive. | Focused provider/schema/rules validation passed 182 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 274 to 270 with deck counts 65, 71, 66, and 68; Lagrange implementation review found a nested supported-opponent-Orchard derivation gap that was fixed before targeted rereview; `git diff --check` clean; `rtk mix precommit` passed with Credo clean and 711 tests, 0 failures; checkpoint commit `ccff350`. | Select the next capability wave from the 270-card selected blocker set. |
 | 2026-06-05 | M4.S4.T16 start | Selected exact reveal-land Snarl support for `Vineglimmer Snarl`, `Shineshadow Snarl`, and `Necroblossom Snarl` after refreshing selected coverage at 270 unsupported cards. | Local catalog and runtime discovery showed the three selected Snarls share one bounded reveal-from-hand entry replacement primitive; scry lands, `Path of Ancestry`, `Study Hall`, `Bojuka Bog`, `Springleaf Drum`, and shock lands require larger primitives. Expected selected movement is 270 to 267 if inventory is unchanged. | Implement exact provider/schema/runtime/play-land input support, run focused validation and selected coverage, then request implementation review. |
 | 2026-06-05 | M4.S4.T16 validation and review closeout | Added exact reveal-land Snarl support with optional typed land-play reveal input, tapped/untapped entry behavior, and AI optional-input handling. | Focused provider/schema/rules/policy validation passed 220 tests, 0 failures; selected coverage moved total unsupported 270 to 267 with deck counts 65, 70, 65, and 67; Faraday found a session optional-input bug that was fixed and targeted-rereviewed; `git diff --check` clean; `rtk mix precommit` passed with Credo clean and 716 tests, 0 failures; checkpoint commit `c463c20`. | Select the next capability wave from the 267-card selected blocker set. |
+| 2026-06-05 | M4.S4.T17 start | Selected exact Temple scry-land support for six selected blockers after refreshing coverage at 267 unsupported cards. | Local coverage and catalog verification showed `Temple of Enlightenment`, `Temple of Epiphany`, `Temple of Triumph`, `Temple of Mystery`, `Temple of Silence`, and `Temple of Malady` share one bounded enters-tapped plus ETB `scry 1` plus finite mana-choice shape. Expected selected movement is 267 to 261 if inventory is unchanged. | Implement exact provider/schema/runtime/pass-priority scry input support, fold in Maxwell discovery feedback when available, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-05 | M4.S4.T17 discovery review | Maxwell reviewed post-Snarl selected coverage, the Temple scry primitive, and runtime/UI input risks before implementation closeout. | Review confirmed the six exact Temple blockers should reduce selected coverage 267 to 261, and flagged `pass_priority` args binding, land ETB trigger insertion, draw-only trigger/schema support, and optional-input browser/AI guard handling as the material implementation risks. | Incorporated the findings into the task scope and implementation path: controller-visible optional scry input on `pass_priority`, land-play ETB trigger insertion, closed scry schema/runtime support, and optional-input browser/AI guard updates. Implementation peer review remains required before T17 closeout. |
+| 2026-06-05 | M4.S4.T17 validation and review closeout | Added exact Temple scry-land support with ETB scry triggers, controller-visible optional pass-priority scry input, AI keep-top defaults, and browser keep/bottom choices. | Focused provider/schema/rules/session/LiveView validation passed 250 tests, 0 failures; selected coverage moved total unsupported 267 to 261 with deck counts 62, 69, 64, and 66; Heisenberg found the browser-choice and session-regression gaps, both fixed before targeted rereview; `rtk mix precommit` passed with Credo clean and 723 tests, 0 failures. | Commit M4.S4.T17 checkpoint, then select the next capability wave from the 261-card selected blocker set. |
 
 ## Execution Handoff
 
-- Current executable task: select the next capability wave from the 267-card
-  selected blocker set after M4.S4.T16 checkpointing.
+- Current executable task: select the next capability wave from the 261-card
+  selected blocker set after the M4.S4.T17 Temple scry-land checkpoint.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -3755,6 +3844,10 @@ Status: pending.
   - M4.S4.T16 has focused validation, selected-table coverage, implementation
     review, targeted rereview, and precommit green for exact reveal-land Snarl
     support, with checkpoint commit `c463c20`.
+  - M4.S4.T17 has focused provider/schema/rules/session/LiveView validation,
+    selected-table coverage, implementation review, targeted rereview, and
+    precommit green for exact Temple scry-land support. The checkpoint commit
+    is pending.
 - Confidence and blockers:
   - M4.S4.T3 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, precommit, and checkpoint
@@ -3794,11 +3887,9 @@ Status: pending.
   - M4.S4.T13 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, targeted rereview, and
     precommit are green;
-  - current selected-table coverage is blocked at 267 unsupported cards, with
-    Counter Intelligence 65, Quandrix Unlimited 70, Silverquill Influence 65,
-    and Witherbloom Pestilence 67 unsupported cards;
-  - M4.S4.T16 focused validation, selected-table coverage, implementation
-    review, targeted rereview, and precommit are green;
+  - current selected-table coverage is blocked at 261 unsupported cards, with
+    Counter Intelligence 62, Quandrix Unlimited 69, Silverquill Influence 64,
+    and Witherbloom Pestilence 66 unsupported cards;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and
     Phyrexian mana payment;
