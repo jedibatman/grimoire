@@ -19,7 +19,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.ForestSearchSpells do
     "Three Visits" => %{
       mana_costs: ["{1}{G}"],
       oracle_text:
-        "Search your library for a Forest card, put that card onto the battlefield, then shuffle."
+        "Search your library for a Forest card, put it onto the battlefield, then shuffle."
     }
   }
 

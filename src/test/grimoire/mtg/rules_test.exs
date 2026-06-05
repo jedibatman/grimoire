@@ -10183,15 +10183,14 @@ defmodule Grimoire.Mtg.RulesTest do
   end
 
   defp forest_search_snapshot_bundle do
-    oracle_text =
-      "Search your library for a Forest card, put that card onto the battlefield, then shuffle."
-
     forest_search_spells =
       [
-        {"natures-lore", "Nature's Lore"},
-        {"three-visits", "Three Visits"}
+        {"natures-lore", "Nature's Lore",
+         "Search your library for a Forest card, put that card onto the battlefield, then shuffle."},
+        {"three-visits", "Three Visits",
+         "Search your library for a Forest card, put it onto the battlefield, then shuffle."}
       ]
-      |> Enum.map(fn {card_id, name} ->
+      |> Enum.map(fn {card_id, name, oracle_text} ->
         %CatalogCardSnapshot{
           oracle_card_id: card_id,
           name: name,

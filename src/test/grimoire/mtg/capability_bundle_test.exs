@@ -1346,15 +1346,14 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
   test "build/2 includes exact Forest search spell provider capabilities" do
     forest_search_cases = [
-      {"natures-lore", "Nature's Lore"},
-      {"three-visits", "Three Visits"}
+      {"natures-lore", "Nature's Lore",
+       "Search your library for a Forest card, put that card onto the battlefield, then shuffle."},
+      {"three-visits", "Three Visits",
+       "Search your library for a Forest card, put it onto the battlefield, then shuffle."}
     ]
 
-    oracle_text =
-      "Search your library for a Forest card, put that card onto the battlefield, then shuffle."
-
     snapshots =
-      Enum.flat_map(forest_search_cases, fn {id, name} ->
+      Enum.flat_map(forest_search_cases, fn {id, name, oracle_text} ->
         [
           snapshot(id, name,
             layout: "normal",
@@ -1392,7 +1391,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "three-visits-wrong-cost"
              ])
 
-    for {id, _name} <- forest_search_cases do
+    for {id, _name, _oracle_text} <- forest_search_cases do
       assert [
                %{
                  type: :search_library_to_battlefield,
