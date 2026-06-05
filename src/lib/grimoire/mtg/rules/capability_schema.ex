@@ -35,6 +35,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @combat_keywords [:defender, :flying, :reach, :vigilance]
   @creature_characteristics_keys [:power, :toughness, :type]
   @enters_tapped_keys [:type]
+  @enters_tapped_unless_land_subtype_keys [:land_subtypes, :type]
   @no_maximum_hand_size_keys [:type]
   @cost_reduction_keys [:amount, :scope, :type]
   @cost_reduction_amount_keys [:generic]
@@ -179,6 +180,15 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
       :ok
     else
       {:error, :unsupported_enters_tapped_shape}
+    end
+  end
+
+  defp validate_effect(%{type: :enters_tapped_unless_controller_controls_land_subtype} = effect) do
+    if exact_keys?(effect, @enters_tapped_unless_land_subtype_keys) and
+         valid_basic_land_subtype_pair?(Map.get(effect, :land_subtypes)) do
+      :ok
+    else
+      {:error, :unsupported_conditional_enters_tapped_shape}
     end
   end
 
@@ -515,6 +525,14 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   end
 
   defp valid_mana_ability_condition?(_condition), do: false
+
+  defp valid_basic_land_subtype_pair?(subtypes) when is_list(subtypes) do
+    length(subtypes) == 2 and
+      subtypes == Enum.uniq(subtypes) and
+      Enum.all?(subtypes, &(&1 in ["Plains", "Island", "Swamp", "Mountain", "Forest"]))
+  end
+
+  defp valid_basic_land_subtype_pair?(_subtypes), do: false
 
   defp valid_mana_ability_effects?(effects) when is_list(effects) do
     Enum.all?(effects, &valid_mana_ability_effect?/1)

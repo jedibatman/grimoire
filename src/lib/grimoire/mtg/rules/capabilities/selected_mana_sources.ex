@@ -154,6 +154,51 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @check_lands %{
+    "Clifftop Retreat" => %{
+      land_subtypes: ["Mountain", "Plains"],
+      oracle_text:
+        "This land enters tapped unless you control a Mountain or a Plains.\n{T}: Add {R} or {W}.",
+      produces: [%{color: :choice, choices: ["R", "W"], amount: 1}],
+      type_line: "Land"
+    },
+    "Glacial Fortress" => %{
+      land_subtypes: ["Plains", "Island"],
+      oracle_text:
+        "This land enters tapped unless you control a Plains or an Island.\n{T}: Add {W} or {U}.",
+      produces: [%{color: :choice, choices: ["W", "U"], amount: 1}],
+      type_line: "Land"
+    },
+    "Hinterland Harbor" => %{
+      land_subtypes: ["Forest", "Island"],
+      oracle_text:
+        "This land enters tapped unless you control a Forest or an Island.\n{T}: Add {G} or {U}.",
+      produces: [%{color: :choice, choices: ["G", "U"], amount: 1}],
+      type_line: "Land"
+    },
+    "Isolated Chapel" => %{
+      land_subtypes: ["Plains", "Swamp"],
+      oracle_text:
+        "This land enters tapped unless you control a Plains or a Swamp.\n{T}: Add {W} or {B}.",
+      produces: [%{color: :choice, choices: ["W", "B"], amount: 1}],
+      type_line: "Land"
+    },
+    "Sulfur Falls" => %{
+      land_subtypes: ["Island", "Mountain"],
+      oracle_text:
+        "This land enters tapped unless you control an Island or a Mountain.\n{T}: Add {U} or {R}.",
+      produces: [%{color: :choice, choices: ["U", "R"], amount: 1}],
+      type_line: "Land"
+    },
+    "Woodland Cemetery" => %{
+      land_subtypes: ["Swamp", "Forest"],
+      oracle_text:
+        "This land enters tapped unless you control a Swamp or a Forest.\n{T}: Add {B} or {G}.",
+      produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+      type_line: "Land"
+    }
+  }
+
   @doc """
   Returns a supported capability for exact mana sources the engine can execute.
   """
@@ -173,7 +218,8 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &conditional_mana_land/1,
       &tapped_choice_land/1,
       &damage_choice_land/1,
-      &filter_land/1
+      &filter_land/1,
+      &check_land/1
     ]
     |> Enum.find_value(& &1.(snapshot))
   end
@@ -241,6 +287,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp filter_land(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@filter_lands, snapshot.name) do
       supported_filter_land(snapshot, source)
+    end
+  end
+
+  defp check_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@check_lands, snapshot.name) do
+      supported_check_land(snapshot, source)
     end
   end
 
@@ -321,6 +373,17 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp supported_filter_land(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_filter_land?(snapshot, source) do
       supported_custom_mana_source(snapshot, filter_land_abilities(source), [])
+    end
+  end
+
+  defp supported_check_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_check_land?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces, %{tap: true}, [
+        %{
+          type: :enters_tapped_unless_controller_controls_land_subtype,
+          land_subtypes: source.land_subtypes
+        }
+      ])
     end
   end
 
@@ -476,6 +539,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   end
 
   defp exact_filter_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_check_land?(%CatalogCardSnapshot{} = snapshot, source) do
     snapshot.layout == "normal" and
       snapshot.type_line == source.type_line and
       snapshot.supertypes == [] and

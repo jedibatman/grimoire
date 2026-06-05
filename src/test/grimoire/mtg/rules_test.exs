@@ -3442,6 +3442,174 @@ defmodule Grimoire.Mtg.RulesTest do
     assert [%{id: ^cascade_bluffs_id, tapped?: true}] = game.players["p1"].zones.battlefield
   end
 
+  test "capability-derived check land enters tapped without a controller subtype land" do
+    assert {:ok, game} =
+             Rules.new_game(
+               check_land_snapshot_bundle(),
+               :commander,
+               check_land_seats(),
+               "seed-check-land-tapped"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "glacial-fortress")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{
+             id: glacial_fortress_id,
+             tapped?: true,
+             metadata: %{
+               effects: [
+                 %{
+                   type: :enters_tapped_unless_controller_controls_land_subtype,
+                   land_subtypes: ["Plains", "Island"]
+                 }
+               ],
+               land?: true
+             }
+           } =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "glacial-fortress"))
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    refute Enum.any?(
+             Rules.legal_actions(game, "p1", "p1"),
+             &(&1.id == "activate_mana:#{glacial_fortress_id}:0")
+           )
+
+    assert {:error, :object_tapped} =
+             Rules.apply_action(game, %Action{
+               id: "activate_mana:#{glacial_fortress_id}:0",
+               player_id: "p1",
+               type: :activate_mana_ability,
+               args: %{object_id: glacial_fortress_id, ability_index: 0}
+             })
+  end
+
+  test "capability-derived check land enters untapped with own basic subtype land" do
+    assert {:ok, game} =
+             Rules.new_game(
+               check_land_snapshot_bundle(),
+               :commander,
+               check_land_seats(),
+               "seed-check-land-basic"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [subtype_land("support-plains", ["Plains"])])
+      |> put_player_card_in_hand("p1", "glacial-fortress")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{
+             id: glacial_fortress_id,
+             tapped?: false
+           } =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "glacial-fortress"))
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:white, :blue],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{glacial_fortress_id}:0")
+             )
+
+    assert {:error, :mana_color_not_in_choices} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "R"
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "U"
+             })
+
+    assert game.mana_pools["p1"].blue == 1
+
+    assert %{tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.id == glacial_fortress_id))
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived check land counts own typed nonbasic subtype land" do
+    assert {:ok, game} =
+             Rules.new_game(
+               check_land_snapshot_bundle(),
+               :commander,
+               check_land_seats(),
+               "seed-check-land-nonbasic"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [subtype_land("hallowed-fountain", ["Plains", "Island"])])
+      |> put_player_card_in_hand("p1", "glacial-fortress")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{tapped?: false} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "glacial-fortress"))
+  end
+
+  test "capability-derived check land ignores opponent subtype lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               check_land_snapshot_bundle(),
+               :commander,
+               check_land_seats(),
+               "seed-check-land-opponent"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", [subtype_land("opponent-island", ["Island"])])
+      |> put_player_card_in_hand("p1", "glacial-fortress")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "glacial-fortress"))
+  end
+
   test "capability-derived Temple of the False God cannot activate before five lands" do
     assert {:ok, game} =
              Rules.new_game(
@@ -6013,6 +6181,40 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp check_land_snapshot_bundle do
+    glacial_fortress = %CatalogCardSnapshot{
+      oracle_card_id: "glacial-fortress",
+      name: "Glacial Fortress",
+      layout: "normal",
+      type_line: "Land",
+      card_types: ["Land"],
+      oracle_text:
+        "This land enters tapped unless you control a Plains or an Island.\n{T}: Add {W} or {U}.",
+      face_names: ["Glacial Fortress"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Glacial Fortress",
+          oracle_text:
+            "This land enters tapped unless you control a Plains or an Island.\n{T}: Add {W} or {U}."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([glacial_fortress],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp elvish_mystic_snapshot_bundle do
     elvish_mystic = %CatalogCardSnapshot{
       oracle_card_id: "elvish-mystic",
@@ -6748,6 +6950,19 @@ defmodule Grimoire.Mtg.RulesTest do
     ]
   end
 
+  defp check_land_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("glacial-fortress", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
   defp elvish_mystic_seats do
     [
       %{
@@ -7256,6 +7471,14 @@ defmodule Grimoire.Mtg.RulesTest do
         metadata: %{card_types: ["Land"], land?: true}
       }
     end
+  end
+
+  defp subtype_land(card_id, subtypes) do
+    %{
+      card_id: card_id,
+      name: String.replace(card_id, "-", " "),
+      metadata: %{card_types: ["Land"], land?: true, subtypes: subtypes}
+    }
   end
 
   defp controlled_land_count(%Game{} = game, player_id) do

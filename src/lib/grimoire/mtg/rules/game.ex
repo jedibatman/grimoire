@@ -623,7 +623,7 @@ defmodule Grimoire.Mtg.Rules.Game do
         object =
           object
           |> move_object_to_zone(:battlefield)
-          |> enter_battlefield()
+          |> enter_battlefield(player)
 
         player =
           put_in(player.zones, %{
@@ -1253,6 +1253,17 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Enum.reduce(metadata, fn
       %{type: :enters_tapped}, metadata ->
         Map.put_new(metadata, :enters_tapped?, true)
+
+      %{
+        type: :enters_tapped_unless_controller_controls_land_subtype,
+        land_subtypes: land_subtypes
+      },
+      metadata ->
+        Map.put_new(
+          metadata,
+          :enters_tapped_unless_controller_controls_land_subtype,
+          land_subtypes
+        )
 
       %{type: :no_maximum_hand_size}, metadata ->
         Map.put_new(metadata, :no_maximum_hand_size?, true)
@@ -2261,7 +2272,6 @@ defmodule Grimoire.Mtg.Rules.Game do
     object
     |> move_object_to_zone(:battlefield)
     |> maybe_restore_attached_to_id(opts)
-    |> enter_battlefield()
   end
 
   defp object_for_zone(%Object{} = object, :graveyard, _opts) do
@@ -2269,6 +2279,8 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp put_resolved_object_in_zone(%Player{} = player, %Object{} = object, :battlefield) do
+    object = enter_battlefield(object, player)
+
     put_in(player.zones.battlefield, [object | player.zones.battlefield])
   end
 
@@ -2289,14 +2301,42 @@ defmodule Grimoire.Mtg.Rules.Game do
     %{object | zone: zone, attached_to_id: nil}
   end
 
-  defp enter_battlefield(%Object{} = object) do
+  defp enter_battlefield(%Object{} = object, %Player{} = controller) do
     object
-    |> maybe_enter_tapped()
+    |> maybe_enter_tapped(controller)
     |> maybe_enter_summoning_sick()
   end
 
-  defp maybe_enter_tapped(%Object{metadata: metadata} = object) do
-    if metadata_truthy?(metadata, :enters_tapped?), do: %{object | tapped?: true}, else: object
+  defp maybe_enter_tapped(%Object{metadata: metadata} = object, %Player{} = controller) do
+    cond do
+      metadata_truthy?(metadata, :enters_tapped?) ->
+        %{object | tapped?: true}
+
+      enters_tapped_unless_land_subtype?(metadata, controller) ->
+        %{object | tapped?: true}
+
+      true ->
+        object
+    end
+  end
+
+  defp enters_tapped_unless_land_subtype?(metadata, %Player{} = controller) do
+    case metadata_value(metadata, :enters_tapped_unless_controller_controls_land_subtype, []) do
+      [_subtype | _rest] = subtypes ->
+        not controller_controls_land_subtype?(controller, subtypes)
+
+      _value ->
+        false
+    end
+  end
+
+  defp controller_controls_land_subtype?(%Player{} = controller, subtypes) do
+    controller
+    |> player_battlefield_objects()
+    |> Enum.any?(fn object ->
+      "Land" in card_types(object.metadata) and
+        Enum.any?(card_subtypes(object.metadata), &(&1 in subtypes))
+    end)
   end
 
   defp maybe_enter_summoning_sick(%Object{metadata: metadata} = object) do

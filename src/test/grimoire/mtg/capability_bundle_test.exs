@@ -29,337 +29,379 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
   end
 
   test "build/2 includes exact selected mana-source provider capabilities" do
-    snapshots = [
-      snapshot("ancient-den", "Ancient Den"),
-      snapshot("command-tower", "Command Tower"),
-      snapshot("desolate-mire", "Desolate Mire"),
-      snapshot("elvish-mystic", "Elvish Mystic",
-        layout: "normal",
-        type_line: "Creature - Elf Druid",
-        card_types: ["Creature"],
-        subtypes: ["Elf", "Druid"],
-        mana_costs: ["{G}"],
-        oracle_text: "{T}: Add {G}.",
-        face_names: ["Elvish Mystic"],
-        face_oracle_texts: [
-          %{index: 0, name: "Elvish Mystic", oracle_text: "{T}: Add {G}."}
-        ],
-        power: "1",
-        toughness: "1"
-      ),
-      snapshot("elvish-mystic-extra", "Elvish Mystic",
-        layout: "normal",
-        type_line: "Creature - Elf Druid",
-        card_types: ["Creature"],
-        subtypes: ["Elf", "Druid"],
-        mana_costs: ["{G}"],
-        oracle_text: "{T}: Add {G}.\nWhenever this creature attacks, draw a card.",
-        power: "1",
-        toughness: "1"
-      ),
-      snapshot("fyndhorn-elves", "Fyndhorn Elves",
-        layout: "normal",
-        type_line: "Creature - Elf Druid",
-        card_types: ["Creature"],
-        subtypes: ["Elf", "Druid"],
-        mana_costs: ["{G}"],
-        oracle_text: "{T}: Add {G}.",
-        power: "1",
-        toughness: "1"
-      ),
-      snapshot("izzet-signet", "Izzet Signet"),
-      snapshot("thought-vessel", "Thought Vessel",
-        layout: "normal",
-        type_line: "Artifact",
-        card_types: ["Artifact"],
-        mana_costs: ["{2}"],
-        oracle_text: "You have no maximum hand size.\n{T}: Add {C}.",
-        face_names: ["Thought Vessel"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Thought Vessel",
-            oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
-          }
-        ]
-      ),
-      snapshot("thought-vessel-extra", "Thought Vessel",
-        layout: "normal",
-        type_line: "Artifact",
-        card_types: ["Artifact"],
-        mana_costs: ["{2}"],
-        oracle_text:
-          "You have no maximum hand size.\n{T}: Add {C}.\nWhenever you draw a card, gain 1 life."
-      ),
-      snapshot("thought-vessel-missing-layout", "Thought Vessel",
-        type_line: "Artifact",
-        card_types: ["Artifact"],
-        mana_costs: ["{2}"],
-        oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
-      ),
-      snapshot("reliquary-tower", "Reliquary Tower",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "You have no maximum hand size.\n{T}: Add {C}.",
-        face_names: ["Reliquary Tower"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Reliquary Tower",
-            oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
-          }
-        ]
-      ),
-      snapshot("reliquary-tower-extra", "Reliquary Tower",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "You have no maximum hand size.\n{T}: Add {C}.\n{3}: Draw a card."
-      ),
-      snapshot("temple-of-the-false-god", "Temple of the False God",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "{T}: Add {C}{C}. Activate only if you control five or more lands.",
-        face_names: ["Temple of the False God"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Temple of the False God",
-            oracle_text: "{T}: Add {C}{C}. Activate only if you control five or more lands."
-          }
-        ]
-      ),
-      snapshot("temple-of-the-false-god-extra", "Temple of the False God",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text:
-          "{T}: Add {C}{C}. Activate only if you control five or more lands.\n{4}: Draw a card."
-      ),
-      snapshot("haunted-mire", "Haunted Mire",
-        layout: "normal",
-        type_line: "Land — Swamp Forest",
-        card_types: ["Land"],
-        subtypes: ["Swamp", "Forest"],
-        oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped.",
-        face_names: ["Haunted Mire"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Haunted Mire",
-            oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped."
-          }
-        ]
-      ),
-      snapshot("haunted-mire-extra", "Haunted Mire",
-        layout: "normal",
-        type_line: "Land — Swamp Forest",
-        card_types: ["Land"],
-        subtypes: ["Swamp", "Forest"],
-        oracle_text:
-          "({T}: Add {B} or {G}.)\nThis land enters tapped unless you control a basic land."
-      ),
-      snapshot("llanowar-wastes", "Llanowar Wastes",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you.",
-        face_names: ["Llanowar Wastes"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Llanowar Wastes",
-            oracle_text: "{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you."
-          }
-        ]
-      ),
-      snapshot("llanowar-wastes-life-payment", "Llanowar Wastes",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "{T}: Add {C}.\n{T}, Pay 1 life: Add {B} or {G}."
-      ),
-      snapshot("adarkar-wastes", "Adarkar Wastes",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you.",
-        face_names: ["Adarkar Wastes"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Adarkar Wastes",
-            oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you."
-          }
-        ]
-      ),
-      snapshot("adarkar-wastes-extra", "Adarkar Wastes",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text:
-          "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you.\n{1}: Untap this land."
-      ),
-      snapshot("caves-of-koilos", "Caves of Koilos",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This land deals 1 damage to you.",
-        face_names: ["Caves of Koilos"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Caves of Koilos",
-            oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This land deals 1 damage to you."
-          }
-        ]
-      ),
-      snapshot("yavimaya-coast", "Yavimaya Coast",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "{T}: Add {C}.\n{T}: Add {G} or {U}. This land deals 1 damage to you.",
-        face_names: ["Yavimaya Coast"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Yavimaya Coast",
-            oracle_text: "{T}: Add {C}.\n{T}: Add {G} or {U}. This land deals 1 damage to you."
-          }
-        ]
-      ),
-      snapshot("talisman-of-hierarchy", "Talisman of Hierarchy",
-        layout: "normal",
-        type_line: "Artifact",
-        card_types: ["Artifact"],
-        mana_costs: ["{2}"],
-        oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.",
-        face_names: [],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Talisman of Hierarchy",
-            oracle_text:
-              "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you."
-          }
-        ]
-      ),
-      snapshot("talisman-of-hierarchy-extra", "Talisman of Hierarchy",
-        layout: "normal",
-        type_line: "Artifact",
-        card_types: ["Artifact"],
-        mana_costs: ["{2}"],
-        oracle_text:
-          "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.\n{1}: Untap this artifact."
-      ),
-      snapshot("cascade-bluffs", "Cascade Bluffs",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}.",
-        face_names: ["Cascade Bluffs"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Cascade Bluffs",
-            oracle_text: "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}."
-          }
-        ]
-      ),
-      snapshot("cascade-bluffs-extra", "Cascade Bluffs",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text:
-          "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}.\n{1}: Untap this land."
-      ),
-      snapshot("rugged-prairie", "Rugged Prairie",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.",
-        face_names: ["Rugged Prairie"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Rugged Prairie",
-            oracle_text: "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}."
-          }
-        ]
-      ),
-      snapshot("rugged-prairie-extra", "Rugged Prairie",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text:
-          "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.\n{1}: Untap this land."
-      ),
-      snapshot("flooded-grove", "Flooded Grove",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "{T}: Add {C}.\n{G/U}, {T}: Add {G}{G}, {G}{U}, or {U}{U}.",
-        face_names: ["Flooded Grove"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Flooded Grove",
-            oracle_text: "{T}: Add {C}.\n{G/U}, {T}: Add {G}{G}, {G}{U}, or {U}{U}."
-          }
-        ]
-      ),
-      snapshot("flooded-grove-extra", "Flooded Grove",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text:
-          "{T}: Add {C}.\n{G/U}, {T}: Add {G}{G}, {G}{U}, or {U}{U}.\n{1}: Untap this land."
-      ),
-      snapshot("fetid-heath", "Fetid Heath",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "{T}: Add {C}.\n{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}.",
-        face_names: ["Fetid Heath"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Fetid Heath",
-            oracle_text: "{T}: Add {C}.\n{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}."
-          }
-        ]
-      ),
-      snapshot("fetid-heath-extra", "Fetid Heath",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text:
-          "{T}: Add {C}.\n{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}.\n{1}: Untap this land."
-      ),
-      snapshot("twilight-mire", "Twilight Mire",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text: "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}.",
-        face_names: ["Twilight Mire"],
-        face_oracle_texts: [
-          %{
-            index: 0,
-            name: "Twilight Mire",
-            oracle_text: "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}."
-          }
-        ]
-      ),
-      snapshot("twilight-mire-extra", "Twilight Mire",
-        layout: "normal",
-        type_line: "Land",
-        card_types: ["Land"],
-        oracle_text:
-          "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}.\n{1}: Untap this land."
-      )
+    check_land_cases = [
+      {"clifftop-retreat", "Clifftop Retreat",
+       "This land enters tapped unless you control a Mountain or a Plains.\n{T}: Add {R} or {W}.",
+       ["R", "W"], ["Mountain", "Plains"]},
+      {"glacial-fortress", "Glacial Fortress",
+       "This land enters tapped unless you control a Plains or an Island.\n{T}: Add {W} or {U}.",
+       ["W", "U"], ["Plains", "Island"]},
+      {"hinterland-harbor", "Hinterland Harbor",
+       "This land enters tapped unless you control a Forest or an Island.\n{T}: Add {G} or {U}.",
+       ["G", "U"], ["Forest", "Island"]},
+      {"isolated-chapel", "Isolated Chapel",
+       "This land enters tapped unless you control a Plains or a Swamp.\n{T}: Add {W} or {B}.",
+       ["W", "B"], ["Plains", "Swamp"]},
+      {"sulfur-falls", "Sulfur Falls",
+       "This land enters tapped unless you control an Island or a Mountain.\n{T}: Add {U} or {R}.",
+       ["U", "R"], ["Island", "Mountain"]},
+      {"woodland-cemetery", "Woodland Cemetery",
+       "This land enters tapped unless you control a Swamp or a Forest.\n{T}: Add {B} or {G}.",
+       ["B", "G"], ["Swamp", "Forest"]}
     ]
+
+    check_land_snapshots =
+      Enum.flat_map(check_land_cases, fn {id, name, oracle_text, _choices, _land_subtypes} ->
+        [
+          snapshot(id, name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            oracle_text: oracle_text,
+            face_names: [name],
+            face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+          ),
+          snapshot("#{id}-extra", name,
+            layout: "normal",
+            type_line: "Land",
+            card_types: ["Land"],
+            oracle_text: oracle_text <> "\n{1}: Untap this land."
+          )
+        ]
+      end)
+
+    snapshots =
+      [
+        snapshot("ancient-den", "Ancient Den"),
+        snapshot("command-tower", "Command Tower"),
+        snapshot("desolate-mire", "Desolate Mire"),
+        snapshot("elvish-mystic", "Elvish Mystic",
+          layout: "normal",
+          type_line: "Creature - Elf Druid",
+          card_types: ["Creature"],
+          subtypes: ["Elf", "Druid"],
+          mana_costs: ["{G}"],
+          oracle_text: "{T}: Add {G}.",
+          face_names: ["Elvish Mystic"],
+          face_oracle_texts: [
+            %{index: 0, name: "Elvish Mystic", oracle_text: "{T}: Add {G}."}
+          ],
+          power: "1",
+          toughness: "1"
+        ),
+        snapshot("elvish-mystic-extra", "Elvish Mystic",
+          layout: "normal",
+          type_line: "Creature - Elf Druid",
+          card_types: ["Creature"],
+          subtypes: ["Elf", "Druid"],
+          mana_costs: ["{G}"],
+          oracle_text: "{T}: Add {G}.\nWhenever this creature attacks, draw a card.",
+          power: "1",
+          toughness: "1"
+        ),
+        snapshot("fyndhorn-elves", "Fyndhorn Elves",
+          layout: "normal",
+          type_line: "Creature - Elf Druid",
+          card_types: ["Creature"],
+          subtypes: ["Elf", "Druid"],
+          mana_costs: ["{G}"],
+          oracle_text: "{T}: Add {G}.",
+          power: "1",
+          toughness: "1"
+        ),
+        snapshot("izzet-signet", "Izzet Signet"),
+        snapshot("thought-vessel", "Thought Vessel",
+          layout: "normal",
+          type_line: "Artifact",
+          card_types: ["Artifact"],
+          mana_costs: ["{2}"],
+          oracle_text: "You have no maximum hand size.\n{T}: Add {C}.",
+          face_names: ["Thought Vessel"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Thought Vessel",
+              oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
+            }
+          ]
+        ),
+        snapshot("thought-vessel-extra", "Thought Vessel",
+          layout: "normal",
+          type_line: "Artifact",
+          card_types: ["Artifact"],
+          mana_costs: ["{2}"],
+          oracle_text:
+            "You have no maximum hand size.\n{T}: Add {C}.\nWhenever you draw a card, gain 1 life."
+        ),
+        snapshot("thought-vessel-missing-layout", "Thought Vessel",
+          type_line: "Artifact",
+          card_types: ["Artifact"],
+          mana_costs: ["{2}"],
+          oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
+        ),
+        snapshot("reliquary-tower", "Reliquary Tower",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "You have no maximum hand size.\n{T}: Add {C}.",
+          face_names: ["Reliquary Tower"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Reliquary Tower",
+              oracle_text: "You have no maximum hand size.\n{T}: Add {C}."
+            }
+          ]
+        ),
+        snapshot("reliquary-tower-extra", "Reliquary Tower",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "You have no maximum hand size.\n{T}: Add {C}.\n{3}: Draw a card."
+        ),
+        snapshot("temple-of-the-false-god", "Temple of the False God",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "{T}: Add {C}{C}. Activate only if you control five or more lands.",
+          face_names: ["Temple of the False God"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Temple of the False God",
+              oracle_text: "{T}: Add {C}{C}. Activate only if you control five or more lands."
+            }
+          ]
+        ),
+        snapshot("temple-of-the-false-god-extra", "Temple of the False God",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text:
+            "{T}: Add {C}{C}. Activate only if you control five or more lands.\n{4}: Draw a card."
+        ),
+        snapshot("haunted-mire", "Haunted Mire",
+          layout: "normal",
+          type_line: "Land — Swamp Forest",
+          card_types: ["Land"],
+          subtypes: ["Swamp", "Forest"],
+          oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped.",
+          face_names: ["Haunted Mire"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Haunted Mire",
+              oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped."
+            }
+          ]
+        ),
+        snapshot("haunted-mire-extra", "Haunted Mire",
+          layout: "normal",
+          type_line: "Land — Swamp Forest",
+          card_types: ["Land"],
+          subtypes: ["Swamp", "Forest"],
+          oracle_text:
+            "({T}: Add {B} or {G}.)\nThis land enters tapped unless you control a basic land."
+        ),
+        snapshot("llanowar-wastes", "Llanowar Wastes",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you.",
+          face_names: ["Llanowar Wastes"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Llanowar Wastes",
+              oracle_text: "{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you."
+            }
+          ]
+        ),
+        snapshot("llanowar-wastes-life-payment", "Llanowar Wastes",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "{T}: Add {C}.\n{T}, Pay 1 life: Add {B} or {G}."
+        ),
+        snapshot("adarkar-wastes", "Adarkar Wastes",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you.",
+          face_names: ["Adarkar Wastes"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Adarkar Wastes",
+              oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you."
+            }
+          ]
+        ),
+        snapshot("adarkar-wastes-extra", "Adarkar Wastes",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text:
+            "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you.\n{1}: Untap this land."
+        ),
+        snapshot("caves-of-koilos", "Caves of Koilos",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This land deals 1 damage to you.",
+          face_names: ["Caves of Koilos"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Caves of Koilos",
+              oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This land deals 1 damage to you."
+            }
+          ]
+        ),
+        snapshot("yavimaya-coast", "Yavimaya Coast",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "{T}: Add {C}.\n{T}: Add {G} or {U}. This land deals 1 damage to you.",
+          face_names: ["Yavimaya Coast"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Yavimaya Coast",
+              oracle_text: "{T}: Add {C}.\n{T}: Add {G} or {U}. This land deals 1 damage to you."
+            }
+          ]
+        ),
+        snapshot("talisman-of-hierarchy", "Talisman of Hierarchy",
+          layout: "normal",
+          type_line: "Artifact",
+          card_types: ["Artifact"],
+          mana_costs: ["{2}"],
+          oracle_text: "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.",
+          face_names: [],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Talisman of Hierarchy",
+              oracle_text:
+                "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you."
+            }
+          ]
+        ),
+        snapshot("talisman-of-hierarchy-extra", "Talisman of Hierarchy",
+          layout: "normal",
+          type_line: "Artifact",
+          card_types: ["Artifact"],
+          mana_costs: ["{2}"],
+          oracle_text:
+            "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.\n{1}: Untap this artifact."
+        ),
+        snapshot("cascade-bluffs", "Cascade Bluffs",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}.",
+          face_names: ["Cascade Bluffs"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Cascade Bluffs",
+              oracle_text: "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}."
+            }
+          ]
+        ),
+        snapshot("cascade-bluffs-extra", "Cascade Bluffs",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text:
+            "{T}: Add {C}.\n{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}.\n{1}: Untap this land."
+        ),
+        snapshot("rugged-prairie", "Rugged Prairie",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.",
+          face_names: ["Rugged Prairie"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Rugged Prairie",
+              oracle_text: "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}."
+            }
+          ]
+        ),
+        snapshot("rugged-prairie-extra", "Rugged Prairie",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text:
+            "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.\n{1}: Untap this land."
+        ),
+        snapshot("flooded-grove", "Flooded Grove",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "{T}: Add {C}.\n{G/U}, {T}: Add {G}{G}, {G}{U}, or {U}{U}.",
+          face_names: ["Flooded Grove"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Flooded Grove",
+              oracle_text: "{T}: Add {C}.\n{G/U}, {T}: Add {G}{G}, {G}{U}, or {U}{U}."
+            }
+          ]
+        ),
+        snapshot("flooded-grove-extra", "Flooded Grove",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text:
+            "{T}: Add {C}.\n{G/U}, {T}: Add {G}{G}, {G}{U}, or {U}{U}.\n{1}: Untap this land."
+        ),
+        snapshot("fetid-heath", "Fetid Heath",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "{T}: Add {C}.\n{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}.",
+          face_names: ["Fetid Heath"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Fetid Heath",
+              oracle_text: "{T}: Add {C}.\n{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}."
+            }
+          ]
+        ),
+        snapshot("fetid-heath-extra", "Fetid Heath",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text:
+            "{T}: Add {C}.\n{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}.\n{1}: Untap this land."
+        ),
+        snapshot("twilight-mire", "Twilight Mire",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text: "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}.",
+          face_names: ["Twilight Mire"],
+          face_oracle_texts: [
+            %{
+              index: 0,
+              name: "Twilight Mire",
+              oracle_text: "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}."
+            }
+          ]
+        ),
+        snapshot("twilight-mire-extra", "Twilight Mire",
+          layout: "normal",
+          type_line: "Land",
+          card_types: ["Land"],
+          oracle_text:
+            "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}.\n{1}: Untap this land."
+        )
+      ] ++ check_land_snapshots
 
     bundle = CapabilityBundle.build(snapshots, version: "mana-v1", initial_capabilities?: true)
 
@@ -367,19 +409,25 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              MapSet.new([
                "adarkar-wastes-extra",
                "cascade-bluffs-extra",
+               "clifftop-retreat-extra",
                "elvish-mystic-extra",
                "fetid-heath-extra",
                "flooded-grove-extra",
                "fyndhorn-elves",
+               "glacial-fortress-extra",
                "haunted-mire-extra",
+               "hinterland-harbor-extra",
+               "isolated-chapel-extra",
                "llanowar-wastes-life-payment",
                "reliquary-tower-extra",
                "rugged-prairie-extra",
+               "sulfur-falls-extra",
                "talisman-of-hierarchy-extra",
                "temple-of-the-false-god-extra",
                "thought-vessel-extra",
                "thought-vessel-missing-layout",
-               "twilight-mire-extra"
+               "twilight-mire-extra",
+               "woodland-cemetery-extra"
              ])
 
     assert [%{type: :mana_ability, produces: [%{color: "W", amount: 1}]}] =
@@ -518,15 +566,39 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       assert bundle.cards_by_oracle_id[oracle_card_id].effects == []
     end
 
+    for {oracle_card_id, _name, _oracle_text, choices, land_subtypes} <- check_land_cases do
+      assert [
+               %{
+                 type: :mana_ability,
+                 timing: :mana,
+                 cost: %{tap: true},
+                 produces: [%{color: :choice, choices: ^choices, amount: 1}]
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
+
+      assert [
+               %{
+                 type: :enters_tapped_unless_controller_controls_land_subtype,
+                 land_subtypes: ^land_subtypes
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].effects
+    end
+
     assert bundle.cards_by_oracle_id["adarkar-wastes-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["cascade-bluffs-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["clifftop-retreat-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fetid-heath-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["flooded-grove-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fyndhorn-elves"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["glacial-fortress-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["haunted-mire-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["hinterland-harbor-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["isolated-chapel-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["rugged-prairie-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["sulfur-falls-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["talisman-of-hierarchy-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["twilight-mire-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["woodland-cemetery-extra"].support_status == :unsupported
 
     assert bundle.cards_by_oracle_id["llanowar-wastes-life-payment"].support_status ==
              :unsupported
@@ -2432,6 +2504,50 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :effects, index: 5, reason: :unsupported_destroy_all_creatures_shape} in errors
 
     assert %{field: :effects, index: 6, reason: :unsupported_counter_spell_shape} in errors
+  end
+
+  test "validates conditional tapped-entry effects as closed executable shapes" do
+    valid = %CardCapability{
+      oracle_card_id: "check-land",
+      name: "Check Land",
+      support_status: :supported,
+      abilities: [],
+      effects: [
+        %{
+          type: :enters_tapped_unless_controller_controls_land_subtype,
+          land_subtypes: ["Plains", "Island"]
+        }
+      ]
+    }
+
+    assert :ok = CapabilitySchema.validate(valid)
+
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-check-land",
+      name: "Invalid Check Land",
+      support_status: :supported,
+      abilities: [],
+      effects: [
+        %{type: :enters_tapped_unless_controller_controls_land_subtype, land_subtypes: []},
+        %{
+          type: :enters_tapped_unless_controller_controls_land_subtype,
+          land_subtypes: ["Plains", "Gate"]
+        },
+        %{
+          type: :enters_tapped_unless_controller_controls_land_subtype,
+          land_subtypes: ["Plains", "Island"],
+          optional?: true
+        }
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+
+    assert %{field: :effects, index: 0, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 1, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 2, reason: :unsupported_conditional_enters_tapped_shape} in errors
   end
 
   test "requires regeneration marker for unenchanted creature sweepers" do
