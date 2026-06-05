@@ -4548,6 +4548,91 @@ defmodule Grimoire.Mtg.RulesTest do
     refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
   end
 
+  test "capability-derived Nature's Lore casts with an explicit Forest choice" do
+    assert {:ok, game} =
+             Rules.new_game(
+               forest_search_snapshot_bundle(),
+               :commander,
+               forest_search_seats(),
+               "seed-forest-search"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "natures-lore")
+      |> put_test_library("p1", [
+        subtype_land("stomping-ground", ["Mountain", "Forest"]),
+        basic_land_card("basic-forest", "Forest", ["Forest"]),
+        basic_land_card("basic-island", "Island", ["Island"])
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{green: 1, colorless: 1})
+      |> refresh_state_hash()
+
+    assert %Action{
+             id: cast_id,
+             type: :cast_spell,
+             input_keys: [:library_card_id],
+             inputs: [
+               %ActionInput{
+                 key: :library_card_id,
+                 kind: :library_card,
+                 options: options,
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.type == :cast_spell and
+                   &1.args.object_id == hand_object_id(game, "p1", "natures-lore"))
+             )
+
+    assert Enum.map(options, & &1.id) == ["p1:library:0", "p1:library:1"]
+
+    assert {:error, :library_card_choice_required} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    assert {:error, :invalid_library_card_choice} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash, %{
+               library_card_id: "p1:library:2"
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash, %{
+               "library_card_id" => "p1:library:0"
+             })
+
+    assert [%{type: :spell, object: %{card_id: "natures-lore"}}] = game.stack
+    assert ManaPool.total(game.mana_pools["p1"]) == 0
+
+    expected_remaining_library_order =
+      game.players["p1"].zones.library
+      |> Enum.reject(&(&1.id == "p1:library:0"))
+      |> deterministic_test_shuffle({game.seed, hd(game.stack).id, :library_search}, "p1")
+      |> Enum.map(& &1.card_id)
+
+    assert [%{id: public_stack_id, targets: []} = public_stack_item] =
+             Rules.view(game, :public).stack
+
+    refute Map.has_key?(public_stack_item, :payload)
+    refute Map.has_key?(public_stack_item, :selected_library_card_id)
+    assert public_stack_id == hd(game.stack).id
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert %Object{card_id: "stomping-ground", zone: :battlefield, tapped?: false} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "stomping-ground"))
+
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["natures-lore"]
+
+    assert Enum.map(game.players["p1"].zones.library, & &1.card_id) ==
+             expected_remaining_library_order
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
   test "capability-derived Fabled Passage untaps the fetched land at four lands" do
     assert {:ok, game} =
              Rules.new_game(
@@ -7749,6 +7834,43 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp forest_search_snapshot_bundle do
+    oracle_text =
+      "Search your library for a Forest card, put that card onto the battlefield, then shuffle."
+
+    forest_search_spells =
+      [
+        {"natures-lore", "Nature's Lore"},
+        {"three-visits", "Three Visits"}
+      ]
+      |> Enum.map(fn {card_id, name} ->
+        %CatalogCardSnapshot{
+          oracle_card_id: card_id,
+          name: name,
+          layout: "normal",
+          type_line: "Sorcery",
+          card_types: ["Sorcery"],
+          mana_costs: ["{1}{G}"],
+          oracle_text: oracle_text,
+          face_names: [name],
+          face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}],
+          support_status: :unsupported,
+          unsupported_reasons: [:capability_not_authored]
+        }
+      end)
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build(forest_search_spells,
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp elvish_mystic_snapshot_bundle do
     elvish_mystic = %CatalogCardSnapshot{
       oracle_card_id: "elvish-mystic",
@@ -8566,6 +8688,19 @@ defmodule Grimoire.Mtg.RulesTest do
         library:
           ["terramorphic-expanse", "fabled-passage", "flooded-strand"] ++
             List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp forest_search_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["natures-lore", "three-visits"] ++ List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

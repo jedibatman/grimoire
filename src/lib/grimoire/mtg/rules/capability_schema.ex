@@ -281,6 +281,14 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     end
   end
 
+  defp validate_effect(%{type: :search_library_to_battlefield} = effect) do
+    if valid_forest_search_spell_effect?(effect) do
+      :ok
+    else
+      {:error, :unsupported_search_library_to_battlefield_shape}
+    end
+  end
+
   defp validate_effect(%{type: :static_untap} = effect) do
     cond do
       not exact_keys?(effect, @static_untap_keys) ->
@@ -625,6 +633,12 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp valid_activated_ability_effects?(_effects), do: false
 
   defp valid_activated_ability_effect?(%{type: :search_library_to_battlefield} = effect) do
+    valid_search_library_to_battlefield_effect?(effect)
+  end
+
+  defp valid_activated_ability_effect?(_effect), do: false
+
+  defp valid_search_library_to_battlefield_effect?(effect) do
     search_library_to_battlefield_keys?(effect) and
       valid_search_selector?(Map.get(effect, :selector)) and
       Map.get(effect, :enters) in [:tapped, :untapped] and
@@ -632,7 +646,12 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
       valid_search_untap_condition?(Map.get(effect, :untap_if))
   end
 
-  defp valid_activated_ability_effect?(_effect), do: false
+  defp valid_forest_search_spell_effect?(effect) do
+    exact_keys?(effect, @search_library_to_battlefield_keys) and
+      Map.get(effect, :selector) == %{type: :land_subtype, land_subtypes: ["Forest"]} and
+      Map.get(effect, :enters) == :untapped and
+      Map.get(effect, :shuffle) == true
+  end
 
   defp search_library_to_battlefield_keys?(effect) do
     exact_keys?(effect, @search_library_to_battlefield_keys) or

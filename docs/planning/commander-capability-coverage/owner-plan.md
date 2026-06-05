@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S4.T13; pending for future tasks | Subagents | none for completed wave | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S4.T13; M4.S4.T14 in progress | Subagents | none for completed wave | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -3091,6 +3091,67 @@ Review status:
 - Implementation review complete; targeted rereview returned no material
   findings after plan and precommit closeout.
 
+Checkpoint commit: `71e5599`.
+
+##### Task M4.S4.T14: Exact Forest Search Spell Support
+
+Status: complete; checkpoint commit pending.
+Write scope:
+- `src/lib/grimoire/mtg/rules.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/lib/grimoire/mtg/rules/capability_registry.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/capabilities/forest_search_spells.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M4.S4.T13 checkpoint `71e5599`.
+Steps:
+- Add exact selected support for `Nature's Lore` and `Three Visits`.
+- Reuse the existing `:search_library_to_battlefield` resolver and
+  deterministic shuffle path, but add cast-time `library_card_id` inputs for
+  spells with modeled library search effects.
+- Add a closed Forest-card selector boundary for these spells. Forest lands can
+  be basic or nonbasic, but arbitrary single-subtype search remains unsupported.
+- Preserve private library-choice visibility and public stack redaction. Do not
+  add reveal behavior, Cultivate-style multi-search, X search, or broad
+  search-library inference.
+Validation required:
+- focused provider/schema/rules tests covering exact support for both spells,
+  polluted-text and wrong-shape rejection, exact Forest selector validation,
+  cast action private library-card options, Forest/non-Forest filtering
+  including nonbasic Forest lands, missing/invalid choice rejection, public
+  stack redaction, untapped battlefield entry, deterministic shuffle of the
+  remainder, and no modeled-effect deferrals;
+- selected-table coverage command showing measured selected-deck impact;
+- implementation peer review and rereview if material findings appear;
+- `rtk mix precommit`.
+Implementation review gate: task-level.
+Validation evidence so far:
+- James discovery review recommended exact `Nature's Lore` and `Three Visits`
+  as the next behavior-backed slice because they reuse existing
+  search-library-to-battlefield resolution, land-subtype matching,
+  deterministic shuffle, and hidden library-card action inputs. The main new
+  primitive is cast-time library-card input and an exact Forest selector.
+  James rejected Temples/Campuses, `Exotic Orchard`/`Fellwar Stone`, graveyard
+  cards, `Pull from Tomorrow`, proliferate spells, `Open the Way`, and
+  `Phyrexian Metamorph` as larger primitives.
+- Focused provider/schema/rules validation passed 180 tests, 0 failures:
+  `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs --seed 0`.
+- Selected-table coverage command exited 0 and moved total unsupported cards
+  275 to 274, with Quandrix Unlimited 73 to 72 and Counter Intelligence 65,
+  Silverquill Influence 68, and Witherbloom Pestilence 69 unchanged. This was
+  lower than the discovery estimate because only one of the two exact
+  Forest-search cards appears in the current selected table.
+- Ramanujan implementation review found no material runtime/provider/test
+  correctness issues, but flagged two P3 boundary/ledger issues: activated
+  Forest-subtype search schema widening and a stale T13 execution handoff. Both
+  were corrected; targeted rereview returned no further material feedback.
+- Required precommit passed: Credo clean, 709 tests, 0 failures.
+Review status:
+- Discovery and implementation review complete; targeted rereview returned no
+  further material feedback.
+
 #### Slice M4.S5: Four-Deck Table Start Gate
 
 Goal: Prove the selected table can start and advance honestly.
@@ -3436,12 +3497,13 @@ Status: pending.
 | 2026-06-05 | M4.S4.T12 validation and review closeout | Added exact selected Turbulent-land support with a closed opponents-control-eight-or-more-lands tapped-entry effect. | Focused provider/schema/rules validation passed 175 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 282 to 278 with deck counts 68, 73, 68, and 69; Plato found no material code/runtime/schema issues and one stale-handoff plan finding, corrected in this closeout; `rtk mix precommit` passed with Credo clean and 704 tests, 0 failures. | Commit M4.S4.T12 checkpoint, then select the next capability wave from the 278-card selected blocker set. |
 | 2026-06-05 | M4.S4.T12 checkpoint and M4.S4.T13 start | Committed exact selected Turbulent-land support and selected exact Artifact-Bridge support as the next focused capability wave. | Checkpoint commit `abea4ac`; Sartre discovery review expects selected coverage to move 278 to 275 if `Razortide Bridge`, `Rustvale Bridge`, and `Silverbluff Bridge` are behavior-backed. | Implement M4.S4.T13, run focused validation and selected coverage, then request task-level implementation review. |
 | 2026-06-05 | M4.S4.T13 validation and review closeout | Added exact selected Artifact-Bridge support with a closed indestructible static effect and destruction/lethal-damage prevention behavior. | Focused provider/schema/rules validation passed 177 tests, 0 failures; readiness/classifier validation passed 33 tests, 0 failures; selected coverage moved total unsupported 278 to 275 with deck counts 65, 73, 68, and 69; Feynman found no provider/schema/runtime correctness bugs and the Credo nesting/stale-plan findings were corrected before final validation; targeted rereview found no material findings; `rtk mix precommit` passed with Credo clean and 706 tests, 0 failures. | Commit M4.S4.T13 checkpoint, then select the next capability wave from the 275-card selected blocker set. |
+| 2026-06-05 | M4.S4.T14 validation and review closeout | Added exact `Nature's Lore` and `Three Visits` support with cast-time private Forest-card selection and a closed top-level Forest-search effect shape. | Focused provider/schema/rules validation passed 180 tests, 0 failures; selected coverage moved total unsupported 275 to 274 with Quandrix Unlimited 73 to 72 and other selected deck counts unchanged; Ramanujan found no material runtime/provider/test correctness issues and the schema-boundary/stale-handoff P3 findings were corrected; targeted rereview found no further material feedback; `rtk mix precommit` passed with Credo clean and 709 tests, 0 failures. | Commit M4.S4.T14 checkpoint, then select the next capability wave from the 274-card selected blocker set. |
 
 ## Execution Handoff
 
-- Current executable task: commit the M4.S4.T13 exact selected Artifact-Bridge
-  checkpoint, then select the next capability wave from the 275-card selected
-  blocker set.
+- Current executable task: close M4.S4.T14 exact Forest-search spell support,
+  commit its checkpoint, then select the next capability wave from the 274-card
+  selected blocker set.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -3577,11 +3639,11 @@ Status: pending.
   - M4.S4.T13 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, targeted rereview, and
     precommit are green;
-  - current selected-table coverage is blocked at 275 unsupported cards, with
-    Counter Intelligence 65, Quandrix Unlimited 73, Silverquill Influence 68,
+  - current selected-table coverage is blocked at 274 unsupported cards, with
+    Counter Intelligence 65, Quandrix Unlimited 72, Silverquill Influence 68,
     and Witherbloom Pestilence 69 unsupported cards;
-  - next capability selection after the M4.S4.T13 checkpoint should use the
-    post-Artifact-Bridge selected-table blocker inventory and prefer
+  - next capability selection after the M4.S4.T14 checkpoint should use the
+    post-Forest-search selected-table blocker inventory and prefer
     behavior-backed exact-card support over broad text inference;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and

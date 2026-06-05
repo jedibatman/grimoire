@@ -568,6 +568,7 @@ defmodule Grimoire.Mtg.Rules.Game do
              :ok <- ensure_cast_source(game, player_id, source_zone, object),
              :ok <- ensure_cast_timing(game, player_id, object),
              {:ok, targets} <- validate_cast_targets(game, player_id, object, args),
+             :ok <- validate_cast_inputs(game, player_id, object, args),
              {:ok, game} <- pay_casting_cost(game, player_id, source_zone, object),
              {:ok, game} <- record_commander_cast(game, player_id, source_zone, object) do
           object = move_object_to_zone(object, :stack)
@@ -585,6 +586,7 @@ defmodule Grimoire.Mtg.Rules.Game do
               source_zone: source_zone,
               commander_designation_id: object.commander_designation_id,
               targets: serialized_targets,
+              selected_library_card_id: selected_library_card_id(args),
               capability: Map.get(object.metadata, :capability),
               effects: Map.get(object.metadata, :effects, []),
               abilities: Map.get(object.metadata, :abilities, [])
@@ -996,7 +998,8 @@ defmodule Grimoire.Mtg.Rules.Game do
              :ok <- ensure_castable(object),
              :ok <- ensure_cast_source(game, player_id, source_zone, object),
              :ok <- ensure_cast_timing(game, player_id, object) do
-          payable_cast?(game, player_id, object, source_zone)
+          payable_cast?(game, player_id, object, source_zone) and
+            cast_spell_inputs_available?(game, player_id, object)
         else
           _error -> false
         end
@@ -1022,6 +1025,38 @@ defmodule Grimoire.Mtg.Rules.Game do
         nil -> [nil]
         target -> target_options(game, player_id, target)
       end
+    else
+      []
+    end
+  end
+
+  @doc """
+  Returns caller-supplied input keys for a currently castable object.
+  """
+  def cast_input_keys(
+        %__MODULE__{} = game,
+        player_id,
+        %Object{} = object,
+        source_zone \\ :hand
+      ) do
+    if cast_spell_legal?(game, player_id, object, source_zone) do
+      spell_input_keys(object)
+    else
+      []
+    end
+  end
+
+  @doc """
+  Returns caller-supplied input metadata for a currently castable object.
+  """
+  def cast_inputs(
+        %__MODULE__{} = game,
+        player_id,
+        %Object{} = object,
+        source_zone \\ :hand
+      ) do
+    if cast_spell_legal?(game, player_id, object, source_zone) do
+      spell_inputs(game, player_id, object)
     else
       []
     end
@@ -3920,6 +3955,16 @@ defmodule Grimoire.Mtg.Rules.Game do
     validate_cast_target_list(game, player_id, target_requirement, targets)
   end
 
+  defp validate_cast_inputs(%__MODULE__{} = game, player_id, %Object{} = object, args) do
+    case spell_search_effect(object) do
+      nil ->
+        if has_library_card_arg?(args), do: {:error, :unexpected_action_args}, else: :ok
+
+      effect ->
+        validate_library_card_input(game, player_id, Map.fetch!(effect, :selector), args)
+    end
+  end
+
   defp validate_cast_target_list(_game, _player_id, nil, targets) when targets in [[], nil],
     do: {:ok, []}
 
@@ -4171,6 +4216,37 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Enum.all?(fn %ActionInput{options: options} -> options != [] end)
   end
 
+  defp cast_spell_inputs_available?(%__MODULE__{} = game, player_id, %Object{} = object) do
+    game
+    |> spell_inputs(player_id, object)
+    |> Enum.all?(fn %ActionInput{options: options} -> options != [] end)
+  end
+
+  defp spell_input_keys(%Object{} = object) do
+    if spell_search_effect(object), do: [:library_card_id], else: []
+  end
+
+  defp spell_inputs(%__MODULE__{} = game, player_id, %Object{} = object) do
+    case spell_search_effect(object) do
+      nil ->
+        []
+
+      effect ->
+        [
+          ActionInput.new!(:library_card_id, :library_card,
+            options: library_card_options(game, player_id, Map.fetch!(effect, :selector)),
+            visibility: :controller
+          )
+        ]
+    end
+  end
+
+  defp spell_search_effect(%Object{metadata: metadata}) do
+    metadata
+    |> metadata_value(:effects, [])
+    |> Enum.find(&search_library_to_battlefield_effect?/1)
+  end
+
   defp activated_ability_input_keys(ability) do
     if activated_search_effect(ability), do: [:library_card_id], else: []
   end
@@ -4193,8 +4269,13 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp activated_search_effect(ability) do
     ability
     |> activated_ability_effects()
-    |> Enum.find(&(Map.get(&1, :type) == :search_library_to_battlefield))
+    |> Enum.find(&search_library_to_battlefield_effect?/1)
   end
+
+  defp search_library_to_battlefield_effect?(effect) when is_map(effect),
+    do: Map.get(effect, :type, Map.get(effect, "type")) == :search_library_to_battlefield
+
+  defp search_library_to_battlefield_effect?(_effect), do: false
 
   defp activated_ability_effects(ability),
     do: Map.get(ability, :effects) || Map.get(ability, "effects") || []
@@ -4234,6 +4315,9 @@ defmodule Grimoire.Mtg.Rules.Game do
 
   defp has_library_card_arg?(args),
     do: Map.has_key?(args, :library_card_id) or Map.has_key?(args, "library_card_id")
+
+  defp selected_library_card_id(args),
+    do: Map.get(args, :library_card_id) || Map.get(args, "library_card_id")
 
   defp validate_library_card_input(%__MODULE__{} = game, player_id, selector, args) do
     case Map.get(args, :library_card_id) || Map.get(args, "library_card_id") do
@@ -4354,8 +4438,7 @@ defmodule Grimoire.Mtg.Rules.Game do
         ability: ability,
         ability_index: ability_index,
         effects: activated_ability_effects(ability),
-        selected_library_card_id:
-          Map.get(args, :library_card_id) || Map.get(args, "library_card_id")
+        selected_library_card_id: selected_library_card_id(args)
       }
     }
   end

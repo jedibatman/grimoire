@@ -928,6 +928,68 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     end
   end
 
+  test "build/2 includes exact Forest search spell provider capabilities" do
+    forest_search_cases = [
+      {"natures-lore", "Nature's Lore"},
+      {"three-visits", "Three Visits"}
+    ]
+
+    oracle_text =
+      "Search your library for a Forest card, put that card onto the battlefield, then shuffle."
+
+    snapshots =
+      Enum.flat_map(forest_search_cases, fn {id, name} ->
+        [
+          snapshot(id, name,
+            layout: "normal",
+            type_line: "Sorcery",
+            card_types: ["Sorcery"],
+            mana_costs: ["{1}{G}"],
+            oracle_text: oracle_text,
+            face_names: [name],
+            face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+          ),
+          snapshot("#{id}-extra", name,
+            layout: "normal",
+            type_line: "Sorcery",
+            card_types: ["Sorcery"],
+            mana_costs: ["{1}{G}"],
+            oracle_text: oracle_text <> "\nDraw a card."
+          ),
+          snapshot("#{id}-wrong-cost", name,
+            layout: "normal",
+            type_line: "Sorcery",
+            card_types: ["Sorcery"],
+            mana_costs: ["{G}"],
+            oracle_text: oracle_text
+          )
+        ]
+      end)
+
+    bundle = CapabilityBundle.build(snapshots, version: "forest-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "natures-lore-extra",
+               "natures-lore-wrong-cost",
+               "three-visits-extra",
+               "three-visits-wrong-cost"
+             ])
+
+    for {id, _name} <- forest_search_cases do
+      assert [
+               %{
+                 type: :search_library_to_battlefield,
+                 selector: %{type: :land_subtype, land_subtypes: ["Forest"]},
+                 enters: :untapped,
+                 shuffle: true
+               }
+             ] = bundle.cards_by_oracle_id[id].effects
+
+      assert bundle.cards_by_oracle_id[id].abilities == []
+    end
+  end
+
   test "build/2 includes exact Chain Reaction provider capabilities" do
     snapshots = [
       snapshot("chain-reaction", "Chain Reaction",
@@ -2376,6 +2438,12 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{type: :no_maximum_hand_size},
         %{type: :indestructible},
         %{
+          type: :search_library_to_battlefield,
+          selector: %{type: :land_subtype, land_subtypes: ["Forest"]},
+          enters: :untapped,
+          shuffle: true
+        },
+        %{
           type: :cost_reduction,
           scope: :controller_artifact_spells,
           amount: %{generic: 1}
@@ -2409,6 +2477,58 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :effects, index: 1, reason: :unsupported_cost_reduction_scope} in errors
     assert %{field: :effects, index: 2, reason: :invalid_cost_reduction_amount} in errors
     assert %{field: :effects, index: 3, reason: :invalid_cost_reduction_amount} in errors
+  end
+
+  test "validates top-level library search effects as closed Forest-search spell shapes" do
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-forest-search",
+      name: "Invalid Forest Search Capability",
+      support_status: :supported,
+      abilities: [],
+      effects: [
+        %{
+          type: :search_library_to_battlefield,
+          selector: %{type: :basic_land},
+          enters: :untapped,
+          shuffle: true
+        },
+        %{
+          type: :search_library_to_battlefield,
+          selector: %{type: :land_subtype, land_subtypes: ["Forest"]},
+          enters: :tapped,
+          shuffle: true
+        },
+        %{
+          type: :search_library_to_battlefield,
+          selector: %{type: :land_subtype, land_subtypes: ["Forest"]},
+          enters: :untapped,
+          shuffle: false
+        },
+        %{
+          type: :search_library_to_battlefield,
+          selector: %{type: :land_subtype, land_subtypes: ["Plains", "Island"]},
+          enters: :untapped,
+          shuffle: true
+        },
+        %{
+          type: :search_library_to_battlefield,
+          selector: %{type: :land_subtype, land_subtypes: ["Forest"]},
+          enters: :untapped,
+          shuffle: true,
+          untap_if: %{type: :controller_controls_lands, min_lands: 4}
+        }
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+
+    for index <- 0..4 do
+      assert %{
+               field: :effects,
+               index: index,
+               reason: :unsupported_search_library_to_battlefield_shape
+             } in errors
+    end
   end
 
   test "validates static artifact untap effects as closed executable shapes" do

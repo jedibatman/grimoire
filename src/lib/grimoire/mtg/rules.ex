@@ -351,6 +351,8 @@ defmodule Grimoire.Mtg.Rules do
         player_id: player_id,
         type: :cast_spell,
         args: args,
+        input_keys: Game.cast_input_keys(game, player_id, object, source_zone),
+        inputs: Game.cast_inputs(game, player_id, object, source_zone),
         costs: cast_cost_requests(game, player_id, object, source_zone)
       }
     end)
