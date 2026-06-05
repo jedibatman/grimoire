@@ -1711,28 +1711,52 @@ defmodule GrimoireWeb.DeckLive.Show do
   end
 
   defp playtest_browser_action_input_args(action, params) do
-    cond do
-      input = playtest_target_player_input(action) ->
+    case playtest_browser_action_input(action) do
+      {:target_object, input} ->
+        playtest_target_object_input_args(input, params)
+
+      {:target_player, input} ->
         playtest_target_player_input_args(input, params)
 
-      playtest_scry_bottom_input(action) ->
+      :scry_bottom ->
         playtest_scry_bottom_input_args(params)
 
-      playtest_pay_life_input(action) ->
+      :pay_life ->
         playtest_pay_life_input_args(params)
 
-      Map.has_key?(params, "scry-bottom") or Map.has_key?(params, "target-player-id") or
-          Map.has_key?(params, "pay-life") ->
-        {:error, :unexpected_action_args}
-
-      true ->
-        {:ok, %{}}
+      nil ->
+        playtest_no_browser_input_args(params)
     end
+  end
+
+  defp playtest_browser_action_input(action) do
+    cond do
+      input = playtest_target_object_input(action) -> {:target_object, input}
+      input = playtest_target_player_input(action) -> {:target_player, input}
+      playtest_scry_bottom_input(action) -> :scry_bottom
+      playtest_pay_life_input(action) -> :pay_life
+      true -> nil
+    end
+  end
+
+  defp playtest_no_browser_input_args(params) do
+    if playtest_browser_params?(params) do
+      {:error, :unexpected_action_args}
+    else
+      {:ok, %{}}
+    end
+  end
+
+  defp playtest_browser_params?(params) do
+    Enum.any?(["scry-bottom", "target-player-id", "target-object-id", "pay-life"], fn key ->
+      Map.has_key?(params, key)
+    end)
   end
 
   defp playtest_target_player_input_args(input, params) do
     cond do
-      Map.has_key?(params, "scry-bottom") or Map.has_key?(params, "pay-life") ->
+      Map.has_key?(params, "scry-bottom") or Map.has_key?(params, "pay-life") or
+          Map.has_key?(params, "target-object-id") ->
         {:error, :unexpected_action_args}
 
       Map.has_key?(params, "target-player-id") ->
@@ -1758,8 +1782,38 @@ defmodule GrimoireWeb.DeckLive.Show do
     {:error, :invalid_target_player}
   end
 
+  defp playtest_target_object_input_args(input, params) do
+    cond do
+      Map.has_key?(params, "scry-bottom") or Map.has_key?(params, "pay-life") or
+          Map.has_key?(params, "target-player-id") ->
+        {:error, :unexpected_action_args}
+
+      Map.has_key?(params, "target-object-id") ->
+        params
+        |> Map.fetch!("target-object-id")
+        |> validate_playtest_target_object_arg(playtest_target_object_option_ids(input))
+
+      true ->
+        {:error, :target_object_required}
+    end
+  end
+
+  defp validate_playtest_target_object_arg(target_object_id, target_object_ids)
+       when is_binary(target_object_id) do
+    if target_object_id in target_object_ids do
+      {:ok, %{target_object_id: target_object_id}}
+    else
+      {:error, :invalid_target_object}
+    end
+  end
+
+  defp validate_playtest_target_object_arg(_target_object_id, _target_object_ids) do
+    {:error, :invalid_target_object}
+  end
+
   defp playtest_scry_bottom_input_args(params) do
-    if Map.has_key?(params, "target-player-id") or Map.has_key?(params, "pay-life") do
+    if Map.has_key?(params, "target-player-id") or Map.has_key?(params, "target-object-id") or
+         Map.has_key?(params, "pay-life") do
       {:error, :unexpected_action_args}
     else
       case Map.fetch(params, "scry-bottom") do
@@ -1772,7 +1826,8 @@ defmodule GrimoireWeb.DeckLive.Show do
   end
 
   defp playtest_pay_life_input_args(params) do
-    if Map.has_key?(params, "target-player-id") or Map.has_key?(params, "scry-bottom") do
+    if Map.has_key?(params, "target-player-id") or Map.has_key?(params, "target-object-id") or
+         Map.has_key?(params, "scry-bottom") do
       {:error, :unexpected_action_args}
     else
       case Map.fetch(params, "pay-life") do
@@ -1800,6 +1855,35 @@ defmodule GrimoireWeb.DeckLive.Show do
   end
 
   defp playtest_target_player_option_ids(input) do
+    input
+    |> playtest_action_value(:options)
+    |> case do
+      options when is_list(options) ->
+        options
+        |> Enum.map(&(playtest_action_value(&1, :id) || playtest_action_value(&1, :value)))
+        |> Enum.filter(&is_binary/1)
+
+      _options ->
+        []
+    end
+  end
+
+  defp playtest_target_object_input(action) do
+    if playtest_action_value(action, :type) in [:activate_ability, "activate_ability"],
+      do: find_playtest_target_object_input(playtest_action_value(action, :inputs))
+  end
+
+  defp find_playtest_target_object_input(inputs) when is_list(inputs),
+    do: Enum.find(inputs, &playtest_target_object_input?/1)
+
+  defp find_playtest_target_object_input(_inputs), do: nil
+
+  defp playtest_target_object_input?(input) do
+    playtest_action_value(input, :key) in [:target_object_id, "target_object_id"] and
+      playtest_action_input_required?(input)
+  end
+
+  defp playtest_target_object_option_ids(input) do
     input
     |> playtest_action_value(:options)
     |> case do
@@ -1961,6 +2045,12 @@ defmodule GrimoireWeb.DeckLive.Show do
 
   defp playtest_action_error_message(:invalid_target_player),
     do: "Choose one of the legal target players for that action."
+
+  defp playtest_action_error_message(:target_object_required),
+    do: "Choose a target permanent before applying that action."
+
+  defp playtest_action_error_message(:invalid_target_object),
+    do: "Choose one of the legal target permanents for that action."
 
   defp playtest_action_error_message(:invalid_pay_life_choice),
     do: "Choose whether to pay life for that action."

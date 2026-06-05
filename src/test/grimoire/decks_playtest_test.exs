@@ -971,6 +971,75 @@ defmodule Grimoire.DecksPlaytestTest do
       assert decision.input_args == %{target_player_id: "p1"}
     end
 
+    test "chooses a target artifact from published activated ability options" do
+      context = %{
+        player_id: "p2",
+        seed: "target-object-seed",
+        table: %{players: %{"p2" => %{zones: %{hand: []}}}},
+        legal_actions: [
+          %{
+            id: "activate:p2:battlefield:0:0",
+            player_id: "p2",
+            type: :activate_ability,
+            args: %{object_id: "p2:battlefield:0", ability_index: 0},
+            input_keys: [:target_object_id],
+            inputs: [
+              %{
+                key: :target_object_id,
+                kind: :object_id,
+                required?: true,
+                options: [
+                  %{id: "p2:battlefield:0", name: "Voltaic Key", tapped?: false},
+                  %{id: "p2:battlefield:1", name: "Sol Ring", tapped?: true}
+                ]
+              }
+            ]
+          }
+        ],
+        action_log: []
+      }
+
+      assert {:ok, decision} = OpponentPolicy.choose_action(context)
+      assert decision.action_id == "activate:p2:battlefield:0:0"
+      assert decision.reason == :activate_targeted_ability
+      assert decision.input_args == %{target_object_id: "p2:battlefield:1"}
+    end
+
+    test "does not choose activated abilities with unsupported required inputs" do
+      context = %{
+        player_id: "p2",
+        seed: "unsupported-activated-input-seed",
+        table: %{players: %{"p2" => %{zones: %{hand: []}}}},
+        legal_actions: [
+          %{
+            id: "activate:p2:battlefield:0:0",
+            player_id: "p2",
+            type: :activate_ability,
+            args: %{object_id: "p2:battlefield:0", ability_index: 0},
+            input_keys: [:library_card_id],
+            inputs: [
+              %{
+                key: :library_card_id,
+                kind: :object_id,
+                required?: true,
+                options: [
+                  %{id: "p2:library:10", name: "Island"},
+                  %{id: "p2:library:11", name: "Mountain"}
+                ]
+              }
+            ]
+          },
+          %{id: "pass_priority", player_id: "p2", type: :pass_priority, args: %{}}
+        ],
+        action_log: []
+      }
+
+      assert {:ok, decision} = OpponentPolicy.choose_action(context)
+      assert decision.action_id == "pass_priority"
+      assert decision.reason == :pass_no_useful_action
+      assert decision.input_args == %{}
+    end
+
     test "rejects raw omniscient game state as policy input" do
       %{scope: scope, request: request} = ready_playtest_table_fixture()
       assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())

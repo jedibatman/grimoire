@@ -1159,6 +1159,110 @@ defmodule GrimoireWeb.DeckLiveTest do
              )
     end
 
+    test "renders and submits required target-permanent choices from the browser", %{
+      conn: conn,
+      scope: scope
+    } do
+      catalog_import = playtest_runtime_inputs_fixture()
+
+      %{human_deck: human_deck, opponents: opponents} =
+        voltaic_key_playtest_table_fixture(scope, catalog_import)
+
+      seed =
+        seed_with_opening_hand_cards!(scope, human_deck, opponents, ["Sol Ring", "Voltaic Key"])
+
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
+
+      render_click(show_live, "start_playtest", %{"seed" => seed})
+
+      show_live
+      |> element("#playtest-action-keep-hand")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-draw")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      play_island_action_id = first_playtest_action_id!(show_live, "Play Island")
+      render_click(show_live, "apply_playtest_action", %{"action-id" => play_island_action_id})
+
+      show_live
+      |> element("#playtest-legal-actions button", "Activate Island")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-legal-actions button", "Cast Sol Ring")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-legal-actions button", "Activate Sol Ring")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-legal-actions button", "Cast Voltaic Key")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      action_html = render(show_live)
+      assert has_element?(show_live, "#playtest-legal-actions button", "Target Sol Ring - tapped")
+
+      assert [_, action_id] =
+               Regex.run(
+                 ~r/phx-value-action-id="([^"]+)"[^>]*phx-value-target-object-id="[^"]+"[^>]*>\s*Target Sol Ring - tapped/s,
+                 action_html
+               )
+
+      missing_html = render_click(show_live, "apply_playtest_action", %{"action-id" => action_id})
+      assert missing_html =~ "Choose a target permanent before applying that action."
+
+      invalid_html =
+        render_click(show_live, "apply_playtest_action", %{
+          "action-id" => action_id,
+          "target-object-id" => "p1:battlefield:not-legal"
+        })
+
+      assert invalid_html =~ "Choose one of the legal target permanents for that action."
+
+      forged_html =
+        render_click(show_live, "apply_playtest_action", %{
+          "action-id" => action_id,
+          "target-object-id" => "p1:battlefield:not-legal",
+          "pay-life" => "true"
+        })
+
+      assert forged_html =~ "That action rejected an unexpected input."
+
+      target_html =
+        show_live
+        |> element("#playtest-legal-actions button", "Target Sol Ring - tapped")
+        |> render_click()
+
+      assert target_html =~ "Playtest action applied."
+      refute target_html =~ "The playtest action could not be applied."
+      assert has_element?(show_live, "#playtest-stack", "Target Sol Ring")
+    end
+
     test "renders and submits required target-player choices from the browser", %{
       conn: conn,
       scope: scope
@@ -1754,24 +1858,95 @@ defmodule GrimoireWeb.DeckLiveTest do
     %{human_deck: human_deck, opponents: opponents}
   end
 
-  defp seed_with_opening_hand_card!(scope, human_deck, opponents, card_name) do
-    opponent_ids = Enum.map(opponents, & &1.id)
+  defp voltaic_key_playtest_table_fixture(scope, catalog_import) do
+    commander =
+      playtest_oracle_card_fixture(catalog_import, "Grizzly Bears", "Legendary Creature - Bear",
+        mana_cost: "{1}{U}",
+        cmc: 2,
+        color_identity: ["U"],
+        power: "2",
+        toughness: "2"
+      )
 
-    Enum.find_value(0..500, fn index ->
-      seed = "liveview-scry-seed-#{index}"
+    island =
+      playtest_oracle_card_fixture(catalog_import, "Island", "Basic Land - Island",
+        cmc: 0,
+        color_identity: []
+      )
 
-      if opening_hand_contains_card?(scope, human_deck.id, opponent_ids, seed, card_name),
-        do: seed
-    end) || flunk("expected to find an opening-hand seed for #{card_name}")
+    sol_ring =
+      playtest_oracle_card_fixture(catalog_import, "Sol Ring", "Artifact",
+        mana_cost: "{1}",
+        cmc: 1,
+        color_identity: [],
+        oracle_text: "{T}: Add {C}{C}."
+      )
+
+    voltaic_key =
+      playtest_oracle_card_fixture(catalog_import, "Voltaic Key", "Artifact",
+        mana_cost: "{1}",
+        cmc: 1,
+        color_identity: [],
+        layout: "normal",
+        oracle_text: "{1}, {T}: Untap target artifact."
+      )
+
+    human_deck =
+      deck_with_playtest_cards(scope, "Human Voltaic Key", commander, [
+        {voltaic_key, 1},
+        {sol_ring, 1},
+        {island, 97}
+      ])
+
+    opponents = [
+      deck_with_playtest_cards(scope, "Opponent Voltaic A", commander, [{island, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Voltaic B", commander, [{island, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Voltaic C", commander, [{island, 99}])
+    ]
+
+    %{human_deck: human_deck, opponents: opponents}
   end
 
-  defp opening_hand_contains_card?(scope, human_deck_id, opponent_ids, seed, card_name) do
+  defp seed_with_opening_hand_card!(scope, human_deck, opponents, card_name) do
+    seed_with_opening_hand_cards!(scope, human_deck, opponents, [card_name], 500)
+  end
+
+  defp seed_with_opening_hand_cards!(scope, human_deck, opponents, card_names, max_index \\ 2_000) do
+    opponent_ids = Enum.map(opponents, & &1.id)
+
+    Enum.find_value(0..max_index, fn index ->
+      seed = "liveview-scry-seed-#{index}"
+
+      if opening_hand_contains_cards?(scope, human_deck.id, opponent_ids, seed, card_names),
+        do: seed
+    end) || flunk("expected to find an opening-hand seed for #{Enum.join(card_names, ", ")}")
+  end
+
+  defp opening_hand_contains_cards?(scope, human_deck_id, opponent_ids, seed, card_names) do
     with {:ok, request} <-
            Decks.build_playtest_request(scope, human_deck_id, opponent_ids, seed: seed),
          {:ok, state} <- Decks.start_playtest_session(scope, request) do
-      Enum.any?(state.game.players["p1"].zones.hand, &(&1.name == card_name))
+      hand_names =
+        state.game.players["p1"].zones.hand
+        |> Enum.map(& &1.name)
+        |> MapSet.new()
+
+      Enum.all?(card_names, &MapSet.member?(hand_names, &1))
     else
       _result -> false
+    end
+  end
+
+  defp first_playtest_action_id!(live, label) do
+    pattern =
+      Regex.compile!(
+        "<button[^>]*phx-value-action-id=\"([^\"]+)\"[^>]*>.*?#{Regex.escape(label)}.*?</button>",
+        "s"
+      )
+
+    case Regex.run(pattern, render(live)) do
+      [_, action_id] -> action_id
+      _missing -> flunk("expected to find a playtest action button for #{label}")
     end
   end
 

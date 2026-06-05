@@ -2207,6 +2207,20 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp apply_stack_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
+         %{type: :untap, target: :artifact}
+       ) do
+    case selected_target(stack_item) do
+      %{type: :object, id: object_id} ->
+        apply_untap_effect(game, stack_item, object_id)
+
+      _target ->
+        deferred_target_missing(game, stack_item, :untap)
+    end
+  end
+
+  defp apply_stack_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
          %{
            type: :destroy_all_creatures,
            scope: scope
@@ -2569,6 +2583,31 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp apply_untap_effect(%__MODULE__{} = game, %StackItem{} = stack_item, object_id) do
+    case find_battlefield_object(game, object_id) do
+      %Object{} = object ->
+        if artifact_object?(object) do
+          untapped? = object.tapped?
+
+          game
+          |> update_players_battlefield(object_id, &%{&1 | tapped?: false})
+          |> emit(:capability_effect_applied, nil, stack_item.source_object_id, nil, %{
+            effect: :untap,
+            target: :artifact,
+            target_id: object_id,
+            target_type: :object,
+            untapped?: untapped?,
+            stack_item_id: stack_item.id
+          })
+        else
+          deferred_target_missing(game, stack_item, :untap)
+        end
+
+      nil ->
+        deferred_target_missing(game, stack_item, :untap)
+    end
+  end
+
   defp effect_recipient(%StackItem{} = stack_item, %{recipient: :controller}),
     do: stack_item.controller_id
 
@@ -2630,6 +2669,20 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp target_resolution_failure_effect(
+         %__MODULE__{} = game,
+         %StackItem{} = stack_item,
+         %{type: :untap, target: :artifact}
+       ) do
+    case selected_target(stack_item) do
+      %{type: :object, id: object_id} ->
+        if live_artifact_target?(game, object_id), do: nil, else: :untap
+
+      _target ->
+        :untap
+    end
+  end
+
   defp target_resolution_failure_effect(%__MODULE__{}, %StackItem{}, _effect), do: nil
 
   defp selected_target(%StackItem{payload: %{targets: [target | _rest]}}), do: target
@@ -2652,6 +2705,13 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp live_destroy_target?(%__MODULE__{} = game, object_id, target) do
     case find_battlefield_object(game, object_id) do
       %Object{} = object -> destroy_target_match?(object, target)
+      nil -> false
+    end
+  end
+
+  defp live_artifact_target?(%__MODULE__{} = game, object_id) do
+    case find_battlefield_object(game, object_id) do
+      %Object{} = object -> artifact_object?(object)
       nil -> false
     end
   end
@@ -4632,7 +4692,13 @@ defmodule Grimoire.Mtg.Rules.Game do
         nil
 
       [target]
-      when target in [:any_target, :artifact_enchantment_or_planeswalker, :creature, :spell] ->
+      when target in [
+             :any_target,
+             :artifact,
+             :artifact_enchantment_or_planeswalker,
+             :creature,
+             :spell
+           ] ->
         TargetRequirement.new(target)
 
       [_target] ->
@@ -4666,6 +4732,15 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Map.values()
     |> Enum.flat_map(& &1.zones.battlefield)
     |> Enum.filter(&creature?(&1.metadata))
+    |> Enum.sort_by(& &1.id)
+    |> Enum.map(&target!(:object, &1.id))
+  end
+
+  defp target_options(%__MODULE__{} = game, _player_id, :artifact) do
+    game.players
+    |> Map.values()
+    |> Enum.flat_map(& &1.zones.battlefield)
+    |> Enum.filter(&artifact_object?/1)
     |> Enum.sort_by(& &1.id)
     |> Enum.map(&target!(:object, &1.id))
   end
@@ -4876,21 +4951,65 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp activated_ability_input_keys(ability) do
-    if activated_search_effect(ability), do: [:library_card_id], else: []
+    [
+      activated_ability_target_requirement(ability) && :target_object_id,
+      activated_search_effect(ability) && :library_card_id
+    ]
+    |> Enum.reject(&is_nil/1)
   end
 
   defp activated_ability_inputs(%__MODULE__{} = game, player_id, ability) do
-    case activated_search_effect(ability) do
-      nil ->
-        []
+    []
+    |> maybe_add_activated_target_input(
+      game,
+      player_id,
+      activated_ability_target_requirement(ability)
+    )
+    |> maybe_add_activated_search_input(game, player_id, activated_search_effect(ability))
+  end
 
-      effect ->
-        [
-          ActionInput.new!(:library_card_id, :library_card,
-            options: library_card_options(game, player_id, Map.fetch!(effect, :selector)),
-            visibility: :controller
-          )
-        ]
+  defp maybe_add_activated_target_input(inputs, _game, _player_id, nil), do: inputs
+
+  defp maybe_add_activated_target_input(inputs, %__MODULE__{} = game, player_id, requirement) do
+    inputs ++
+      [
+        ActionInput.new!(:target_object_id, :object_id,
+          options: target_object_options(game, player_id, requirement),
+          visibility: :controller
+        )
+      ]
+  end
+
+  defp maybe_add_activated_search_input(inputs, _game, _player_id, nil), do: inputs
+
+  defp maybe_add_activated_search_input(inputs, %__MODULE__{} = game, player_id, effect) do
+    inputs ++
+      [
+        ActionInput.new!(:library_card_id, :library_card,
+          options: library_card_options(game, player_id, Map.fetch!(effect, :selector)),
+          visibility: :controller
+        )
+      ]
+  end
+
+  defp activated_ability_target_requirement(ability) do
+    ability
+    |> activated_ability_effects()
+    |> Enum.map(&(Map.get(&1, :target) || Map.get(&1, "target")))
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+    |> case do
+      [] ->
+        nil
+
+      [target] when target == :artifact ->
+        TargetRequirement.new(target)
+
+      [_target] ->
+        TargetRequirement.unsupported(:unsupported_target_type)
+
+      _targets ->
+        TargetRequirement.unsupported(:multiple_targets)
     end
   end
 
@@ -4931,7 +5050,39 @@ defmodule Grimoire.Mtg.Rules.Game do
     }
   end
 
+  defp target_object_options(%__MODULE__{} = game, player_id, %TargetRequirement{} = requirement) do
+    game
+    |> target_options(player_id, requirement)
+    |> Enum.map(fn target -> target_object_option(game, target.id) end)
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp target_object_option(%__MODULE__{} = game, object_id) do
+    case find_battlefield_object(game, object_id) do
+      %Object{} = object ->
+        %{
+          id: object.id,
+          card_id: object.card_id,
+          name: object.name || object.card_id,
+          type_line: metadata_value(object.metadata, :type_line),
+          card_types: card_types(object.metadata),
+          subtypes: card_subtypes(object.metadata),
+          controller_id: object.controller_id,
+          tapped?: object.tapped?
+        }
+
+      nil ->
+        nil
+    end
+  end
+
   defp validate_activated_ability_inputs(%__MODULE__{} = game, player_id, ability, args) do
+    with :ok <- validate_activated_search_input(game, player_id, ability, args) do
+      validate_activated_target_input(game, player_id, ability, args)
+    end
+  end
+
+  defp validate_activated_search_input(%__MODULE__{} = game, player_id, ability, args) do
     case activated_search_effect(ability) do
       nil ->
         if has_library_card_arg?(args), do: {:error, :unexpected_action_args}, else: :ok
@@ -4941,11 +5092,69 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp validate_activated_target_input(%__MODULE__{} = game, player_id, ability, args) do
+    case activated_ability_target_requirement(ability) do
+      nil ->
+        if has_target_object_arg?(args), do: {:error, :unexpected_action_args}, else: :ok
+
+      %TargetRequirement{type: :unsupported} ->
+        {:error, :unsupported_target_requirement}
+
+      %TargetRequirement{} = requirement ->
+        validate_target_object_input(game, player_id, requirement, args)
+    end
+  end
+
   defp has_library_card_arg?(args),
     do: Map.has_key?(args, :library_card_id) or Map.has_key?(args, "library_card_id")
 
   defp selected_library_card_id(args),
     do: Map.get(args, :library_card_id) || Map.get(args, "library_card_id")
+
+  defp has_target_object_arg?(args),
+    do: Map.has_key?(args, :target_object_id) or Map.has_key?(args, "target_object_id")
+
+  defp selected_target_object_id(args),
+    do: Map.get(args, :target_object_id) || Map.get(args, "target_object_id")
+
+  defp selected_activated_targets(args) do
+    case selected_target_object_id(args) do
+      object_id when is_binary(object_id) ->
+        [Target.to_map(target!(:object, object_id))]
+
+      _object_id ->
+        []
+    end
+  end
+
+  defp validate_target_object_input(
+         %__MODULE__{} = game,
+         player_id,
+         %TargetRequirement{} = requirement,
+         args
+       ) do
+    case selected_target_object_id(args) do
+      object_id when is_binary(object_id) ->
+        target = target!(:object, object_id)
+
+        legal_targets =
+          game
+          |> target_options(player_id, requirement)
+          |> Map.new(&{Target.key(&1), &1})
+
+        if Map.has_key?(legal_targets, Target.key(target)) do
+          :ok
+        else
+          {:error, :illegal_target}
+        end
+
+      nil ->
+        {:error, :target_required}
+
+      _object_id ->
+        {:error, :illegal_target}
+    end
+  end
 
   defp validate_library_card_input(%__MODULE__{} = game, player_id, selector, args) do
     case Map.get(args, :library_card_id) || Map.get(args, "library_card_id") do
@@ -5126,7 +5335,8 @@ defmodule Grimoire.Mtg.Rules.Game do
         ability_index: ability_index,
         effects: activated_ability_effects(ability),
         selected_library_card_id: selected_library_card_id(args),
-        source_zone: activated_ability_zone(ability)
+        source_zone: activated_ability_zone(ability),
+        targets: selected_activated_targets(args)
       }
     }
   end

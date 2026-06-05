@@ -8,7 +8,12 @@ defmodule Grimoire.Mtg.Rules.TargetRequirement do
   """
 
   @type requirement_type ::
-          :any_target | :artifact_enchantment_or_planeswalker | :creature | :spell | :unsupported
+          :any_target
+          | :artifact
+          | :artifact_enchantment_or_planeswalker
+          | :creature
+          | :spell
+          | :unsupported
   @type t :: %__MODULE__{
           type: requirement_type(),
           min: non_neg_integer(),
@@ -19,7 +24,13 @@ defmodule Grimoire.Mtg.Rules.TargetRequirement do
   @enforce_keys [:type]
   defstruct [:type, min: 1, max: 1, reason: nil]
 
-  @supported_types [:any_target, :artifact_enchantment_or_planeswalker, :creature, :spell]
+  @supported_types [
+    :any_target,
+    :artifact,
+    :artifact_enchantment_or_planeswalker,
+    :creature,
+    :spell
+  ]
 
   @doc """
   Builds a supported single-target requirement.

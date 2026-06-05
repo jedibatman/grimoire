@@ -427,6 +427,7 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
                       phx-value-action-id={map_value(action, :id)}
                       phx-value-scry-bottom={action_choice_scry_value(choice)}
                       phx-value-target-player-id={action_choice_target_player_id(choice)}
+                      phx-value-target-object-id={action_choice_target_object_id(choice)}
                       phx-value-pay-life={action_choice_pay_life_value(choice)}
                     >
                       {action_choice_label(choice)}
@@ -721,8 +722,14 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
 
   defp action_choice_buttons(action) do
     case target_player_choice_buttons(action) do
-      [] -> action |> scry_choice_buttons() |> maybe_pay_life_choice_buttons(action)
-      choices -> choices
+      [] ->
+        case target_object_choice_buttons(action) do
+          [] -> action |> scry_choice_buttons() |> maybe_pay_life_choice_buttons(action)
+          choices -> choices
+        end
+
+      choices ->
+        choices
     end
   end
 
@@ -730,6 +737,12 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
     action
     |> target_player_input()
     |> tagged_choice_buttons(:target_player, &target_player_choice_option?/1)
+  end
+
+  defp target_object_choice_buttons(action) do
+    action
+    |> target_object_input()
+    |> tagged_choice_buttons(:target_object, &target_object_choice_option?/1)
   end
 
   defp scry_choice_buttons(action) do
@@ -792,6 +805,21 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
       action_input_required?(input)
   end
 
+  defp target_object_input(action) do
+    if map_value(action, :type) in [:activate_ability, "activate_ability"],
+      do: find_target_object_input(map_value(action, :inputs))
+  end
+
+  defp find_target_object_input(inputs) when is_list(inputs),
+    do: Enum.find(inputs, &target_object_input?/1)
+
+  defp find_target_object_input(_inputs), do: nil
+
+  defp target_object_input?(input) do
+    map_value(input, :key) in [:target_object_id, "target_object_id"] and
+      action_input_required?(input)
+  end
+
   defp scry_bottom_input(action) do
     if map_value(action, :type) in [:pass_priority, "pass_priority"],
       do: find_scry_bottom_input(map_value(action, :inputs))
@@ -842,10 +870,18 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
 
   defp target_player_choice_option?(_choice), do: false
 
+  defp target_object_choice_option?(choice) when is_map(choice),
+    do: is_binary(map_value(choice, :id) || map_value(choice, :value))
+
+  defp target_object_choice_option?(_choice), do: false
+
   defp action_choice_label(choice) do
     case map_value(choice, :choice_kind) do
       :target_player ->
         target_player_choice_label(choice)
+
+      :target_object ->
+        target_object_choice_label(choice)
 
       :pay_life ->
         if map_value(choice, :value), do: "Pay 2 life", else: "Enter tapped"
@@ -869,6 +905,17 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
     end
   end
 
+  defp target_object_choice_label(choice) do
+    name = map_value(choice, :name) || map_value(choice, :label) || map_value(choice, :id)
+    tapped? = map_value(choice, :tapped?)
+
+    if tapped? do
+      "Target #{name} - tapped"
+    else
+      "Target #{name}"
+    end
+  end
+
   defp action_choice_scry_value(choice) do
     if map_value(choice, :choice_kind) == :scry do
       if map_value(choice, :value), do: "true", else: "false"
@@ -877,6 +924,12 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
 
   defp action_choice_target_player_id(choice) do
     if map_value(choice, :choice_kind) == :target_player do
+      map_value(choice, :id) || map_value(choice, :value)
+    end
+  end
+
+  defp action_choice_target_object_id(choice) do
+    if map_value(choice, :choice_kind) == :target_object do
       map_value(choice, :id) || map_value(choice, :value)
     end
   end
@@ -951,6 +1004,7 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
   defp action_choice_detail([choice | _rest]) do
     case map_value(choice, :choice_kind) do
       :target_player -> "Choose a target player."
+      :target_object -> "Choose a target permanent."
       :scry -> "Resolve scry 1."
       :pay_life -> "Choose shock-land entry."
       _kind -> "Choose how to apply this action."

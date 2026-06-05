@@ -68,6 +68,14 @@ defmodule Grimoire.Decks.Playtest.OpponentPolicy do
   defp score_for_type(:activate_mana_ability, _context, _action),
     do: {700, :develop_mana, %{}}
 
+  defp score_for_type(:activate_ability, context, action) do
+    case activated_ability_input_args(context, action) do
+      {:ok, args} when args == %{} -> {550, :activate_supported_ability, %{}}
+      {:ok, args} -> {550, :activate_targeted_ability, args}
+      {:error, :unsupported_required_input} -> {-2, :unsupported_required_input, %{}}
+    end
+  end
+
   defp score_for_type(:cast_spell, _context, action) do
     action_id = action_value(action, :id) || ""
 
@@ -180,6 +188,107 @@ defmodule Grimoire.Decks.Playtest.OpponentPolicy do
     end
   end
 
+  defp target_object_input_args(context, action) do
+    action
+    |> action_value(:inputs)
+    |> case do
+      inputs when is_list(inputs) ->
+        inputs
+        |> Enum.find(fn input ->
+          action_value(input, :key) in [:target_object_id, "target_object_id"]
+        end)
+        |> target_object_input_arg(context)
+
+      _missing ->
+        %{}
+    end
+  end
+
+  defp activated_ability_input_args(context, action) do
+    action
+    |> required_input_keys()
+    |> Enum.uniq()
+    |> case do
+      [] ->
+        {:ok, %{}}
+
+      [:target_object_id] ->
+        case target_object_input_args(context, action) do
+          args when args == %{} -> {:error, :unsupported_required_input}
+          args -> {:ok, args}
+        end
+
+      _unsupported_keys ->
+        {:error, :unsupported_required_input}
+    end
+  end
+
+  defp required_input_keys(action) do
+    case action_value(action, :inputs) do
+      inputs when is_list(inputs) and inputs != [] ->
+        inputs
+        |> Enum.filter(&input_required?/1)
+        |> Enum.map(&input_key/1)
+        |> Enum.reject(&is_nil/1)
+
+      _inputs ->
+        action
+        |> action_value(:input_keys)
+        |> normalize_input_keys()
+    end
+  end
+
+  defp input_required?(input) when is_map(input) do
+    case Map.fetch(input, :required?) do
+      {:ok, required?} -> required? != false
+      :error -> Map.get(input, "required?") != false
+    end
+  end
+
+  defp input_required?(_input), do: true
+
+  defp input_key(input) do
+    input
+    |> action_value(:key)
+    |> normalize_input_key()
+  end
+
+  defp normalize_input_keys(keys) when is_list(keys) do
+    keys
+    |> Enum.map(&normalize_input_key/1)
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp normalize_input_keys(_keys), do: []
+
+  defp normalize_input_key(:target_object_id), do: :target_object_id
+  defp normalize_input_key("target_object_id"), do: :target_object_id
+  defp normalize_input_key(key) when is_atom(key), do: key
+  defp normalize_input_key(key) when is_binary(key), do: key
+  defp normalize_input_key(_key), do: nil
+
+  defp target_object_input_arg(nil, _context), do: %{}
+
+  defp target_object_input_arg(input, context) do
+    input
+    |> action_value(:options)
+    |> case do
+      options when is_list(options) -> options
+      _missing -> []
+    end
+    |> preferred_target_object_options(context)
+    |> case do
+      [option | _rest] -> %{target_object_id: option_id(option)}
+      [] -> %{}
+    end
+  end
+
+  defp preferred_target_object_options(options, context) do
+    Enum.sort_by(options, fn option ->
+      {not option_tapped?(option), tie_breaker(context, option_id(option))}
+    end)
+  end
+
   defp option_id(option) when is_map(option),
     do: Map.get(option, :id) || Map.get(option, "id") || ""
 
@@ -193,6 +302,15 @@ defmodule Grimoire.Decks.Playtest.OpponentPolicy do
   end
 
   defp option_graveyard_count(_option), do: 0
+
+  defp option_tapped?(option) when is_map(option) do
+    case Map.get(option, :tapped?, Map.get(option, "tapped?")) do
+      tapped? when is_boolean(tapped?) -> tapped?
+      _tapped? -> false
+    end
+  end
+
+  defp option_tapped?(_option), do: false
 
   defp own_hand(%{table: %{players: players}, player_id: player_id}) do
     players

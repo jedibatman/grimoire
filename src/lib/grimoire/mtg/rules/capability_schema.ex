@@ -68,6 +68,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @exile_graveyard_keys [:target, :type]
   @lose_life_keys [:amount, :recipient, :type]
   @damage_keys [:amount, :target, :type]
+  @untap_keys [:target, :type]
   @dynamic_damage_keys [:amount, :scope, :type]
   @destroy_all_creatures_keys [:scope, :type]
   @destroy_all_creatures_life_gain_keys [:controller_life_gain_per_destroyed, :scope, :type]
@@ -472,6 +473,19 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     end
   end
 
+  defp validate_effect(%{type: :untap} = effect) do
+    cond do
+      not exact_keys?(effect, @untap_keys) ->
+        {:error, :unsupported_untap_shape}
+
+      Map.get(effect, :target) != :artifact ->
+        {:error, :invalid_untap_target}
+
+      true ->
+        :ok
+    end
+  end
+
   defp validate_effect(%{type: :dynamic_damage} = effect) do
     cond do
       not exact_keys?(effect, @dynamic_damage_keys) ->
@@ -740,6 +754,10 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   end
 
   defp valid_activated_ability_effect?(%{type: :draw_cards} = effect) do
+    validate_effect(effect) == :ok
+  end
+
+  defp valid_activated_ability_effect?(%{type: :untap} = effect) do
     validate_effect(effect) == :ok
   end
 

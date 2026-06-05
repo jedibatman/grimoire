@@ -2122,6 +2122,70 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["unwinding-clock-wrong-type"].support_status == :unsupported
   end
 
+  test "build/2 includes exact Voltaic Key targeted untap capabilities" do
+    snapshots = [
+      snapshot("voltaic-key", "Voltaic Key",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{1}"],
+        oracle_text: "{1}, {T}: Untap target artifact.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Voltaic Key",
+            oracle_text: "{1}, {T}: Untap target artifact."
+          }
+        ]
+      ),
+      snapshot("voltaic-key-extra", "Voltaic Key",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{1}"],
+        oracle_text: "{1}, {T}: Untap target artifact.\nDraw a card."
+      ),
+      snapshot("voltaic-key-wrong-cost", "Voltaic Key",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{2}"],
+        oracle_text: "{1}, {T}: Untap target artifact."
+      ),
+      snapshot("voltaic-key-wrong-target", "Voltaic Key",
+        layout: "normal",
+        type_line: "Artifact",
+        card_types: ["Artifact"],
+        mana_costs: ["{1}"],
+        oracle_text: "{1}, {T}: Untap target permanent."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots, version: "untap-v2", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "voltaic-key-extra",
+               "voltaic-key-wrong-cost",
+               "voltaic-key-wrong-target"
+             ])
+
+    assert [
+             %{
+               type: :activated_ability,
+               timing: :activated,
+               cost: %{tap: true, mana: %{generic: 1}},
+               effects: [%{type: :untap, target: :artifact}]
+             }
+           ] = bundle.cards_by_oracle_id["voltaic-key"].abilities
+
+    assert bundle.cards_by_oracle_id["voltaic-key"].effects == []
+    assert bundle.cards_by_oracle_id["voltaic-key-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["voltaic-key-wrong-cost"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["voltaic-key-wrong-target"].support_status == :unsupported
+  end
+
   test "build/2 includes ordinary no-text permanent provider capabilities" do
     snapshots = [
       snapshot("textless-creature", "Textless Creature",
@@ -3635,6 +3699,55 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :abilities, index: 11, reason: :invalid_activated_ability_cost} in errors
     assert %{field: :abilities, index: 12, reason: :invalid_activated_ability_cost} in errors
     assert %{field: :abilities, index: 13, reason: :invalid_activated_ability_cost} in errors
+  end
+
+  test "validates untap effects as artifact-target-only shapes" do
+    valid = %CardCapability{
+      oracle_card_id: "valid-untap",
+      name: "Valid Untap Capability",
+      support_status: :supported,
+      abilities: [
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, mana: %{generic: 1}},
+          effects: [%{type: :untap, target: :artifact}]
+        }
+      ],
+      effects: [%{type: :untap, target: :artifact}]
+    }
+
+    assert :ok = CapabilitySchema.validate(valid)
+
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-untap",
+      name: "Invalid Untap Capability",
+      support_status: :supported,
+      abilities: [
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, mana: %{generic: 1}},
+          effects: [%{type: :untap, target: :creature}]
+        },
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, mana: %{generic: 1}},
+          effects: [%{type: :untap, target: :artifact, optional?: true}]
+        }
+      ],
+      effects: [
+        %{type: :untap, target: :creature},
+        %{type: :untap, target: :artifact, optional?: true}
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+    assert %{field: :abilities, index: 0, reason: :invalid_activated_ability_effect} in errors
+    assert %{field: :abilities, index: 1, reason: :invalid_activated_ability_effect} in errors
+    assert %{field: :effects, index: 0, reason: :invalid_untap_target} in errors
+    assert %{field: :effects, index: 1, reason: :unsupported_untap_shape} in errors
   end
 
   test "validates supported effects as closed executable shapes" do

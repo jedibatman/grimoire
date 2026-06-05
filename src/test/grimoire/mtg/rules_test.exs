@@ -2876,6 +2876,181 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "capability-derived Voltaic Key targets and untaps an artifact" do
+    assert {:ok, game} =
+             Rules.new_game(
+               voltaic_key_snapshot_bundle(),
+               :commander,
+               voltaic_key_seats(),
+               "seed-voltaic-key"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_on_battlefield("p1", "voltaic-key")
+      |> put_player_card_on_battlefield("p1", "target-artifact", tapped?: true)
+      |> put_player_card_on_battlefield("p1", "target-creature", tapped?: true)
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 1})
+      |> refresh_state_hash()
+
+    voltaic_id = battlefield_object(game, "p1", "voltaic-key").id
+    target_artifact_id = battlefield_object(game, "p1", "target-artifact").id
+    target_creature_id = battlefield_object(game, "p1", "target-creature").id
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_ability,
+             input_keys: [:target_object_id],
+             inputs: [
+               %ActionInput{
+                 key: :target_object_id,
+                 kind: :object_id,
+                 options: options,
+                 visibility: :controller
+               }
+             ],
+             costs: [
+               %ActivationCostRequest{
+                 mana: %Cost{generic: 1},
+                 payment: :mana_pool,
+                 tap?: true
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate:#{voltaic_id}:0")
+             )
+
+    option_ids = Enum.map(options, & &1.id)
+    assert target_artifact_id in option_ids
+    assert voltaic_id in option_ids
+    refute target_creature_id in option_ids
+    assert Enum.find(options, &(&1.id == target_artifact_id)).tapped? == true
+
+    assert {:error, :target_required} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash)
+
+    assert {:error, :illegal_target} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               target_object_id: target_creature_id
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               "target_object_id" => target_artifact_id
+             })
+
+    assert [%{card_id: "voltaic-key", id: ^voltaic_id, tapped?: true}] =
+             Enum.filter(game.players["p1"].zones.battlefield, &(&1.card_id == "voltaic-key"))
+
+    assert [
+             %{
+               type: :activated_ability,
+               controller_id: "p1",
+               source_object_id: ^voltaic_id,
+               payload: %{
+                 effects: [%{type: :untap, target: :artifact}],
+                 targets: [%{type: :object, id: ^target_artifact_id}]
+               }
+             }
+           ] = game.stack
+
+    assert [%{id: public_stack_id, targets: [%{id: ^target_artifact_id, type: :object}]}] =
+             Rules.view(game, :public).stack
+
+    assert public_stack_id == hd(game.stack).id
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert battlefield_object(game, "p1", "target-artifact").tapped? == false
+    assert battlefield_object(game, "p1", "voltaic-key").tapped? == true
+    assert ManaPool.total(game.mana_pools["p1"]) == 0
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :untap and
+                 &1.metadata.target_id == target_artifact_id and &1.metadata.untapped? == true)
+           )
+  end
+
+  test "capability-derived Voltaic Key handles already-untapped and illegal resolution targets" do
+    assert {:ok, game} =
+             Rules.new_game(
+               voltaic_key_snapshot_bundle(),
+               :commander,
+               voltaic_key_seats(),
+               "seed-voltaic-key-resolution"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_on_battlefield("p1", "voltaic-key")
+      |> put_player_card_on_battlefield("p1", "target-artifact")
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 2})
+      |> refresh_state_hash()
+
+    voltaic_id = battlefield_object(game, "p1", "voltaic-key").id
+    target_artifact_id = battlefield_object(game, "p1", "target-artifact").id
+    activate_id = "activate:#{voltaic_id}:0"
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               target_object_id: target_artifact_id
+             })
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :untap and
+                 &1.metadata.target_id == target_artifact_id and &1.metadata.untapped? == false)
+           )
+
+    game =
+      game
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 1})
+      |> update_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        &Enum.map(&1, fn object ->
+          if object.id == voltaic_id, do: %{object | tapped?: false}, else: object
+        end)
+      )
+      |> refresh_state_hash()
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               target_object_id: target_artifact_id
+             })
+
+    game =
+      game
+      |> update_in(
+        [Access.key!(:players), "p1", Access.key!(:zones), Access.key!(:battlefield)],
+        &Enum.map(&1, fn object ->
+          if object.id == target_artifact_id do
+            %{object | metadata: %{card_types: ["Creature"], type_line: "Creature"}}
+          else
+            object
+          end
+        end)
+      )
+      |> refresh_state_hash()
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and &1.metadata.effect == :untap and
+                 &1.metadata.reason == :target_missing)
+           )
+  end
+
   test "sorcery speed spells and land plays require empty-stack main phase" do
     assert {:ok, game} = Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-timing")
 
@@ -9864,6 +10039,64 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp voltaic_key_snapshot_bundle do
+    voltaic_key = %CatalogCardSnapshot{
+      oracle_card_id: "voltaic-key",
+      name: "Voltaic Key",
+      layout: "normal",
+      type_line: "Artifact",
+      card_types: ["Artifact"],
+      mana_costs: ["{1}"],
+      oracle_text: "{1}, {T}: Untap target artifact.",
+      face_names: ["Voltaic Key"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Voltaic Key",
+          oracle_text: "{1}, {T}: Untap target artifact."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    target_artifact = %CatalogCardSnapshot{
+      oracle_card_id: "target-artifact",
+      name: "Target Artifact",
+      layout: "normal",
+      type_line: "Artifact",
+      card_types: ["Artifact"],
+      mana_costs: ["{0}"],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    target_creature = %CatalogCardSnapshot{
+      oracle_card_id: "target-creature",
+      name: "Target Creature",
+      layout: "normal",
+      type_line: "Creature - Citizen",
+      card_types: ["Creature"],
+      subtypes: ["Citizen"],
+      mana_costs: ["{0}"],
+      power: "1",
+      toughness: "1",
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([voltaic_key, target_artifact, target_creature],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp chain_reaction_snapshot_bundle do
     chain_reaction = %CatalogCardSnapshot{
       oracle_card_id: "chain-reaction",
@@ -10621,6 +10854,20 @@ defmodule Grimoire.Mtg.RulesTest do
     ]
   end
 
+  defp voltaic_key_seats do
+    [
+      %{
+        player_id: "p1",
+        library:
+          ["voltaic-key", "target-artifact", "target-creature"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
   defp chain_reaction_seats do
     [
       %{
@@ -10985,11 +11232,67 @@ defmodule Grimoire.Mtg.RulesTest do
     end
   end
 
+  defp put_player_card_on_battlefield(game, player_id, card_id, opts \\ []) do
+    player = Map.fetch!(game.players, player_id)
+
+    case Enum.find(player.zones.battlefield, &(&1.card_id == card_id)) do
+      %Object{} ->
+        game
+
+      nil ->
+        {object, hand, library} = take_card_from_hand_or_library!(player, card_id)
+
+        object =
+          %{
+            object
+            | zone: :battlefield,
+              attached_to_id: nil,
+              tapped?: Keyword.get(opts, :tapped?, false)
+          }
+
+        player =
+          put_in(player.zones, %{
+            player.zones
+            | hand: hand,
+              library: library,
+              battlefield: [object | player.zones.battlefield]
+          })
+
+        game
+        |> put_in([Access.key!(:players), player_id], player)
+        |> refresh_state_hash()
+    end
+  end
+
+  defp take_card_from_hand_or_library!(player, card_id) do
+    case take_card_from_zone(player.zones.hand, card_id) do
+      {:ok, object, hand} ->
+        {object, hand, player.zones.library}
+
+      :error ->
+        {:ok, object, library} = take_card_from_zone(player.zones.library, card_id)
+        {object, player.zones.hand, library}
+    end
+  end
+
+  defp take_card_from_zone(objects, card_id) do
+    case Enum.split_with(objects, &(&1.card_id == card_id)) do
+      {[object | rest], other_objects} -> {:ok, object, rest ++ other_objects}
+      {[], _objects} -> :error
+    end
+  end
+
   defp hand_object_id(game, player_id, card_id) do
     game.players
     |> Map.fetch!(player_id)
     |> then(&Enum.find(&1.zones.hand, fn object -> object.card_id == card_id end))
     |> Map.fetch!(:id)
+  end
+
+  defp battlefield_object(game, player_id, card_id) do
+    game.players
+    |> Map.fetch!(player_id)
+    |> then(&Enum.find(&1.zones.battlefield, fn object -> object.card_id == card_id end))
   end
 
   defp put_test_hand(game, player_id, cards) do
