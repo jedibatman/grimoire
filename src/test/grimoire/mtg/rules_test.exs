@@ -7069,6 +7069,56 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "capability-derived Infernal Grasp defers instead of destroying a commander" do
+    assert {:ok, game} =
+             Rules.new_game(
+               infernal_grasp_snapshot_bundle(),
+               :commander,
+               infernal_grasp_seats(),
+               "seed-infernal-grasp-commander"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "commander-creature",
+          commander_designation_id: "p2:commander:0",
+          metadata: %{creature?: true, power: 3, toughness: 3, card_types: ["Creature"]}
+        }
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{black: 1, colorless: 1})
+      |> refresh_state_hash()
+
+    assert cast_id =
+             Rules.legal_actions(game, "p1", "p1")
+             |> Enum.map(& &1.id)
+             |> Enum.find(&String.ends_with?(&1, ":target:p2:battlefield:0"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert Enum.map(game.players["p2"].zones.battlefield, & &1.card_id) == [
+             "commander-creature"
+           ]
+
+    assert game.players["p2"].zones.graveyard == []
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["infernal-grasp"]
+    assert game.players["p1"].life == 40
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and &1.metadata.effect == :destroy and
+                 &1.metadata.reason == {:commander_replacement_required, "p2:commander:0"})
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :life_lost))
+  end
+
   test "capability-derived Swords to Plowshares exiles a creature and gains target power life" do
     assert {:ok, game} =
              Rules.new_game(
@@ -7354,6 +7404,195 @@ defmodule Grimoire.Mtg.RulesTest do
            )
 
     refute Enum.any?(game.events, &(&1.type == :life_gained))
+  end
+
+  test "capability-derived Anguished Unmaking exiles a nonland permanent and loses life" do
+    assert {:ok, game} =
+             Rules.new_game(
+               anguished_unmaking_snapshot_bundle(),
+               :commander,
+               anguished_unmaking_seats(),
+               "seed-anguished"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", [
+        %{card_id: "target-artifact", metadata: %{card_types: ["Artifact"]}},
+        %{card_id: "target-enchantment", metadata: %{card_types: ["Enchantment"]}},
+        %{card_id: "target-planeswalker", metadata: %{card_types: ["Planeswalker"]}},
+        %{card_id: "target-land", metadata: %{card_types: ["Land"], land?: true}},
+        %{card_id: "target-land-flagged", metadata: %{card_types: ["Artifact"], land?: true}}
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 1, black: 1, colorless: 1})
+      |> refresh_state_hash()
+
+    action_ids = Enum.map(Rules.legal_actions(game, "p1", "p1"), & &1.id)
+
+    assert cast_id = Enum.find(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:0"))
+    assert Enum.any?(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:1"))
+    assert Enum.any?(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:2"))
+    refute Enum.any?(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:3"))
+    refute Enum.any?(action_ids, &String.ends_with?(&1, ":target:p2:battlefield:4"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert Enum.map(game.players["p2"].zones.battlefield, & &1.card_id) == [
+             "target-enchantment",
+             "target-planeswalker",
+             "target-land",
+             "target-land-flagged"
+           ]
+
+    assert Enum.map(game.players["p2"].zones.exile, & &1.card_id) == ["target-artifact"]
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["anguished-unmaking"]
+    assert game.players["p1"].life == 37
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :exile and
+                 &1.metadata.target == :nonland_permanent and
+                 &1.metadata.target_id == "p2:battlefield:0")
+           )
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :life_lost and &1.player_id == "p1" and &1.metadata.amount == 3)
+           )
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :lose_life and
+                 &1.metadata.amount == 3)
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived Anguished Unmaking revalidates nonland target at resolution" do
+    assert {:ok, game} =
+             Rules.new_game(
+               anguished_unmaking_snapshot_bundle(),
+               :commander,
+               anguished_unmaking_seats(),
+               "seed-anguished-invalid-target"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", [
+        %{card_id: "formerly-artifact", metadata: %{card_types: ["Artifact"]}}
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 1, black: 1, colorless: 1})
+      |> refresh_state_hash()
+
+    assert cast_id =
+             Rules.legal_actions(game, "p1", "p1")
+             |> Enum.map(& &1.id)
+             |> Enum.find(&String.ends_with?(&1, ":target:p2:battlefield:0"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game =
+      game
+      |> update_in(
+        [Access.key!(:players), "p2", Access.key!(:zones), Access.key!(:battlefield)],
+        fn battlefield ->
+          Enum.map(battlefield, fn
+            %Object{id: "p2:battlefield:0"} = object ->
+              %{object | metadata: %{card_types: ["Artifact"], land?: true}}
+
+            object ->
+              object
+          end)
+        end
+      )
+      |> refresh_state_hash()
+
+    game = pass_priority_round!(game)
+
+    assert Enum.map(game.players["p2"].zones.battlefield, & &1.card_id) == [
+             "formerly-artifact"
+           ]
+
+    assert game.players["p2"].zones.exile == []
+    assert Enum.map(game.players["p1"].zones.graveyard, & &1.card_id) == ["anguished-unmaking"]
+    assert game.players["p1"].life == 40
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and &1.metadata.effect == :exile and
+                 &1.metadata.reason == :target_missing)
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :life_lost))
+
+    refute Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :lose_life)
+           )
+  end
+
+  test "capability-derived Anguished Unmaking defers instead of exiling a commander" do
+    assert {:ok, game} =
+             Rules.new_game(
+               anguished_unmaking_snapshot_bundle(),
+               :commander,
+               anguished_unmaking_seats(),
+               "seed-anguished-commander"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", [
+        %{
+          card_id: "commander-artifact",
+          commander_designation_id: "p2:commander:0",
+          metadata: %{
+            card_types: ["Artifact", "Creature"],
+            creature?: true,
+            power: 2,
+            toughness: 2
+          }
+        }
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{white: 1, black: 1, colorless: 1})
+      |> refresh_state_hash()
+
+    assert cast_id =
+             Rules.legal_actions(game, "p1", "p1")
+             |> Enum.map(& &1.id)
+             |> Enum.find(&String.ends_with?(&1, ":target:p2:battlefield:0"))
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", cast_id, game.state_hash)
+
+    game = pass_priority_round!(game)
+
+    assert Enum.map(game.players["p2"].zones.battlefield, & &1.card_id) == [
+             "commander-artifact"
+           ]
+
+    assert game.players["p2"].zones.exile == []
+    assert game.players["p1"].life == 40
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_deferred and &1.metadata.effect == :exile and
+                 &1.metadata.reason == {:commander_replacement_required, "p2:commander:0"})
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :life_lost))
   end
 
   test "capability-derived Night's Whisper draws two cards and loses life" do
@@ -10579,6 +10818,38 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp anguished_unmaking_snapshot_bundle do
+    anguished_unmaking = %CatalogCardSnapshot{
+      oracle_card_id: "anguished-unmaking",
+      name: "Anguished Unmaking",
+      layout: "normal",
+      type_line: "Instant",
+      card_types: ["Instant"],
+      mana_costs: ["{1}{W}{B}"],
+      oracle_text: "Exile target nonland permanent. You lose 3 life.",
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "Anguished Unmaking",
+          oracle_text: "Exile target nonland permanent. You lose 3 life."
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([anguished_unmaking],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp night_whisper_snapshot_bundle do
     night_whisper = %CatalogCardSnapshot{
       oracle_card_id: "nights-whisper",
@@ -11257,6 +11528,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: List.duplicate("swords-to-plowshares", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp anguished_unmaking_seats do
+    [
+      %{
+        player_id: "p1",
+        library: List.duplicate("anguished-unmaking", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

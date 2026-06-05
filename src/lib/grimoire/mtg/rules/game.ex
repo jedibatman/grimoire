@@ -2047,6 +2047,9 @@ defmodule Grimoire.Mtg.Rules.Game do
           apply_stack_effect(game, stack_item, effect)
         end)
 
+      {effect, reason} ->
+        deferred_effect(game, stack_item, effect, reason, %{})
+
       effect ->
         deferred_target_missing(game, stack_item, effect)
     end
@@ -2207,8 +2210,9 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp apply_stack_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
-         %{type: :exile, target: :creature} = effect
-       ) do
+         %{type: :exile, target: target} = effect
+       )
+       when target in [:creature, :nonland_permanent] do
     case selected_target(stack_item) do
       %{type: :object, id: object_id} ->
         apply_exile_effect(game, stack_item, object_id, effect)
@@ -2484,7 +2488,9 @@ defmodule Grimoire.Mtg.Rules.Game do
          %Object{} = object,
          effect
        ) do
-    if creature?(object.metadata) do
+    target = Map.fetch!(effect, :target)
+
+    if exile_target_match?(object, target) do
       life_gained = targeted_exile_life_gain(game, object, effect)
       life_gain_player_id = object.controller_id
 
@@ -2492,7 +2498,7 @@ defmodule Grimoire.Mtg.Rules.Game do
         {:ok, game} ->
           game
           |> gain_life(life_gain_player_id, life_gained)
-          |> emit_exile_applied(stack_item, object.id, life_gain_player_id, life_gained)
+          |> emit_exile_applied(stack_item, object.id, target, life_gain_player_id, life_gained)
 
         {:error, reason} ->
           deferred_effect(game, stack_item, :exile, reason, %{target_id: object.id})
@@ -2514,12 +2520,13 @@ defmodule Grimoire.Mtg.Rules.Game do
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
          object_id,
+         target,
          life_gain_player_id,
          life_gained
        ) do
     emit(game, :capability_effect_applied, nil, stack_item.source_object_id, nil, %{
       effect: :exile,
-      target: :creature,
+      target: target,
       target_id: object_id,
       target_type: :object,
       life_gain_player_id: life_gain_player_id,
@@ -2710,7 +2717,16 @@ defmodule Grimoire.Mtg.Rules.Game do
        when target in [:creature, :artifact_enchantment_or_planeswalker] do
     case selected_target(stack_item) do
       %{type: :object, id: object_id} ->
-        if live_destroy_target?(game, object_id, target), do: nil, else: :destroy
+        cond do
+          not live_destroy_target?(game, object_id, target) ->
+            :destroy
+
+          reason = commander_replacement_reason(game, object_id) ->
+            {:destroy, reason}
+
+          true ->
+            nil
+        end
 
       _target ->
         :destroy
@@ -2720,11 +2736,21 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp target_resolution_failure_effect(
          %__MODULE__{} = game,
          %StackItem{} = stack_item,
-         %{type: :exile, target: :creature}
-       ) do
+         %{type: :exile, target: target}
+       )
+       when target in [:creature, :nonland_permanent] do
     case selected_target(stack_item) do
       %{type: :object, id: object_id} ->
-        if live_creature_target?(game, object_id), do: nil, else: :exile
+        cond do
+          not live_exile_target?(game, object_id, target) ->
+            :exile
+
+          reason = commander_replacement_reason(game, object_id) ->
+            {:exile, reason}
+
+          true ->
+            nil
+        end
 
       _target ->
         :exile
@@ -2795,6 +2821,13 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp live_exile_target?(%__MODULE__{} = game, object_id, target) do
+    case find_battlefield_object(game, object_id) do
+      %Object{} = object -> exile_target_match?(object, target)
+      nil -> false
+    end
+  end
+
   defp live_destroy_target?(%__MODULE__{} = game, object_id, target) do
     case find_battlefield_object(game, object_id) do
       %Object{} = object -> destroy_target_match?(object, target)
@@ -2813,11 +2846,26 @@ defmodule Grimoire.Mtg.Rules.Game do
     Enum.any?(game.stack, &(&1.id == stack_item_id))
   end
 
+  defp commander_replacement_reason(%__MODULE__{} = game, object_id) do
+    case find_battlefield_object(game, object_id) do
+      %Object{commander_designation_id: commander_designation_id}
+      when not is_nil(commander_designation_id) ->
+        {:commander_replacement_required, commander_designation_id}
+
+      _object ->
+        nil
+    end
+  end
+
   defp destroy_target_match?(%Object{metadata: metadata}, :creature), do: creature?(metadata)
 
   defp destroy_target_match?(%Object{} = object, :artifact_enchantment_or_planeswalker) do
     artifact_enchantment_or_planeswalker_object?(object)
   end
+
+  defp exile_target_match?(%Object{metadata: metadata}, :creature), do: creature?(metadata)
+  defp exile_target_match?(%Object{} = object, :nonland_permanent), do: not land_object?(object)
+  defp exile_target_match?(%Object{}, _target), do: false
 
   defp battlefield_creature_ids(%__MODULE__{} = game) do
     game
@@ -3524,7 +3572,7 @@ defmodule Grimoire.Mtg.Rules.Game do
     "Land" in card_types(object.metadata) and metadata_truthy?(object.metadata, :basic_land?)
   end
 
-  defp land_object?(%Object{} = object), do: "Land" in card_types(object.metadata)
+  defp land_object?(%Object{} = object), do: land?(object)
 
   defp maybe_enter_summoning_sick(%Object{metadata: metadata} = object) do
     if creature?(metadata), do: %{object | summoning_sick?: true}, else: object
@@ -4817,6 +4865,7 @@ defmodule Grimoire.Mtg.Rules.Game do
              :artifact,
              :artifact_enchantment_or_planeswalker,
              :creature,
+             :nonland_permanent,
              :spell
            ] ->
         TargetRequirement.new(target)
@@ -4870,6 +4919,15 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> Map.values()
     |> Enum.flat_map(& &1.zones.battlefield)
     |> Enum.filter(&artifact_enchantment_or_planeswalker_object?/1)
+    |> Enum.sort_by(& &1.id)
+    |> Enum.map(&target!(:object, &1.id))
+  end
+
+  defp target_options(%__MODULE__{} = game, _player_id, :nonland_permanent) do
+    game.players
+    |> Map.values()
+    |> Enum.flat_map(& &1.zones.battlefield)
+    |> Enum.reject(&land_object?/1)
     |> Enum.sort_by(& &1.id)
     |> Enum.map(&target!(:object, &1.id))
   end

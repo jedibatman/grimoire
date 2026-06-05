@@ -521,7 +521,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
       not targeted_exile_keys?(effect) ->
         {:error, :unsupported_exile_shape}
 
-      Map.get(effect, :target) != :creature ->
+      Map.get(effect, :target) not in [:creature, :nonland_permanent] ->
         {:error, :invalid_exile_target}
 
       not valid_targeted_exile_life_gain?(effect) ->
@@ -576,7 +576,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp valid_targeted_exile_life_gain?(effect) do
     case Map.fetch(effect, :target_controller_gains_life) do
-      {:ok, value} -> value == :power
+      {:ok, value} -> value == :power and Map.get(effect, :target) == :creature
       :error -> true
     end
   end

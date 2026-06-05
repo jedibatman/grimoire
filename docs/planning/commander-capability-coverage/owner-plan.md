@@ -195,7 +195,7 @@ This plan deliberately separates three tracks:
 | Dirty baseline gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1; baseline is current dirty local playtester/import worktree | Work Ledger |
 | Baseline validation gate | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Validation Matrix / Work Ledger |
 | Execution preflight | First code edit | complete | `execute-execution-plan` workflow | none for M1.S1.T1 | Work Ledger |
-| Implementation peer review | Task/slice completion | complete through M4.S4.T23; next wave not yet selected | Subagents | none for completed wave | Review Ledger |
+| Implementation peer review | Task/slice completion | complete through M4.S4.T24 | Subagents | none for completed T24; next wave not selected | Review Ledger |
 | Full handoff | User handoff | pending | AGENTS.md | future plan tasks remain | Validation Matrix |
 
 ## Checkpoint / Commit / Deploy Policy
@@ -3760,6 +3760,69 @@ rereview found no further material findings.
 
 Checkpoint commit: `4cfce48`.
 
+##### Task M4.S4.T24: Exact Anguished Unmaking Targeted-Exile Support
+
+Status: complete; checkpoint commit pending.
+Write scope:
+- `src/lib/grimoire/mtg/rules/capabilities/targeted_removal.ex`
+- `src/lib/grimoire/mtg/rules/capability_schema.ex`
+- `src/lib/grimoire/mtg/rules/game.ex`
+- `src/lib/grimoire/mtg/rules/target_requirement.ex`
+- `src/test/grimoire/mtg/capability_bundle_test.exs`
+- `src/test/grimoire/mtg/rules_test.exs`
+- `docs/planning/commander-capability-coverage/owner-plan.md`
+Dependencies: M4.S4.T23 checkpoint `4cfce48`, existing typed target
+contracts, existing battlefield zone movement, existing fixed controller
+life-loss effect, and the exact-card targeted-removal provider boundary.
+Steps:
+- Add exact `Anguished Unmaking` provider support for "Exile target nonland
+  permanent. You lose 3 life."
+- Add a closed `:nonland_permanent` target requirement and target-option path
+  limited to battlefield permanents that are not lands.
+- Extend targeted exile schema/runtime to support `target: :nonland_permanent`
+  while keeping broad target-exile text unsupported.
+- Move exiled non-commander nonland permanent targets from battlefield to exile
+  and preserve commander replacement deferral for commander permanents.
+- Reuse the existing fixed `:lose_life` controller effect for the three-life
+  rider; no token creation, broad permanent destruction, opponent-only
+  restriction, search, or modal behavior is introduced.
+Validation required:
+- focused provider/schema/rules tests covering exact `Anguished Unmaking`,
+  polluted-text rejection, closed nonland-permanent target schema validation,
+  legal nonland permanent target options, land exclusion, exile-zone movement,
+  controller life loss, illegal-target revalidation, commander replacement
+  deferral, and no modeled-effect deferral;
+- selected-table coverage command showing total unsupported cards 249 to 248
+  if the current selected-deck inventory is unchanged;
+- implementation peer review and rereview if material findings appear;
+- `rtk mix precommit`.
+Implementation review gate: task-level.
+Validation evidence so far:
+- Selected-table baseline was blocked at 249 unsupported cards with Counter
+  Intelligence 58, Quandrix Unlimited 67, Silverquill Influence 61, and
+  Witherbloom Pestilence 63.
+- Local discovery selected exact `Anguished Unmaking` because repeated higher
+  count candidates need X-costs, commander-spend tracking, sacrifice, or
+  multi-activated modes; this one-card wave adds a bounded target shape and
+  reuses fixed life loss.
+- Focused provider/schema/rules/playtester validation passed 256 tests, 0
+  failures after adding exact `Anguished Unmaking`, nonland-permanent targeting,
+  illegal-target revalidation, commander replacement deferral, and shared
+  destroy/exile all-or-nothing regression coverage.
+- Selected-table coverage moved total unsupported cards 249 to 248 with
+  Counter Intelligence 58, Quandrix Unlimited 67, Silverquill Influence 60, and
+  Witherbloom Pestilence 63.
+- `rtk mix precommit` passed with Credo clean and 762 tests, 0 failures, with
+  existing catalog/operations fixture warnings only.
+Review status: complete. Heisenberg found one material `land?: true` target
+semantics gap and one plan-evidence finding. The code finding was fixed by
+routing `land_object?/1` through the engine's broader `land?/1` predicate and
+adding target-option plus resolution-revalidation regressions; targeted rereview
+found no further material findings. The plan-evidence finding is addressed by
+this closeout update.
+
+Checkpoint commit: pending.
+
 #### Slice M4.S5: Four-Deck Table Start Gate
 
 Goal: Prove the selected table can start and advance honestly.
@@ -3888,13 +3951,15 @@ Status: pending.
 | Exact typed cycling-land support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Raugrin Triome`, `Rain-Slicked Copse`, `Umbral Expanse`, `Festering Thicket`, polluted-text negative, closed hand-zone activated Cycling primitive, fixed generic payment, discard-source-from-hand cost, draw-one stack resolution, empty-library resolution, no battlefield cycling action, AI pass-through for cycling draw ability, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules/session validation passed 233 tests, 0 failures after review fixes; selected unsupported count moved 256 to 252 with Counter Intelligence 61, Quandrix Unlimited 67, Silverquill Influence 61, Witherbloom Pestilence 63; implementation review fixed hand-zone schema exactness, empty-library coverage, and task write-scope findings; targeted rereview found no further material findings; precommit passed with Credo clean and 737 tests, 0 failures | Codex | complete | M4.S4.T20; checkpoint commit `a110610` |
 | Exact shock-land pay-life entry support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`; `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs src/test/grimoire_web/live/deck_live_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact ten shock lands, polluted-text negative, closed two-life tapped-entry schema, optional land-play `pay_life` input, invalid/insufficient payment rejection, no-payment tapped branch, paid untapped branch, life-paid event, finite color mana activation after payment, exact-life-zero SBA loss, browser pay-life choice buttons and forged-param rejection, AI default no-payment behavior | selected-table coverage command | Actual: focused provider/schema/rules/session validation passed 238 tests, 0 failures after fixing a land-play `object_id` validation regression; selected unsupported count moved 252 to 251 with Counter Intelligence 60, Quandrix Unlimited 67, Silverquill Influence 61, Witherbloom Pestilence 63; implementation review found exact-life-zero SBA and browser pay-life gaps, both fixed; targeted rereview found no further material findings; post-review focused provider/schema/rules/session/LiveView validation passed 270 tests, 0 failures with existing catalog fixture deprecation warnings; precommit passed with Credo clean and 743 tests, 0 failures | Codex | complete | M4.S4.T21; checkpoint commit `6b69fea` |
 | Exact Voltaic Key targeted-untap support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`; `rtk mix test src/test/grimoire_web/live/deck_live_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Voltaic Key`, polluted-text negative, closed artifact-target untap schema, non-mana activated cost payment, artifact-only target options, browser target-object choice plumbing, AI target-object choice, unsupported required activated-input pass-through, tapped artifact untap, already-untapped no-op, invalid target deferral, no modeled-effect deferral | selected-table coverage command | Actual after review fixes: focused provider/schema/rules/session validation passed 244 tests, 0 failures; Deck LiveView validation passed 33 tests, 0 failures with existing catalog fixture deprecation warnings; selected unsupported count moved 251 to 250 with Counter Intelligence 59, Quandrix Unlimited 67, Silverquill Influence 61, Witherbloom Pestilence 63; targeted rereview found no further material findings; precommit passed with Credo clean and 750 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | M4.S4.T22; checkpoint commit `d40953d` |
+| Exact Swords to Plowshares targeted-exile support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Swords to Plowshares`, polluted-text and wrong-shape negatives, closed creature-target exile schema, target-controller power life gain, creature-only target options, exile-zone movement, indestructible creature exile, Aura cleanup after exile, illegal-target revalidation, commander replacement deferral, no modeled-effect deferral | selected-table coverage command | Actual: focused provider/schema/rules/playtester validation passed 251 tests, 0 failures; selected unsupported count moved 250 to 249 with Counter Intelligence 58, Quandrix Unlimited 67, Silverquill Influence 61, Witherbloom Pestilence 63; implementation review found no code correctness findings and one plan-evidence finding, corrected before targeted ledger rereview; precommit passed with Credo clean and 757 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | M4.S4.T23; checkpoint commit `4cfce48` |
+| Exact Anguished Unmaking targeted-exile support is behavior-backed | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs src/test/grimoire/mtg/rules_test.exs src/test/grimoire/decks_playtest_test.exs --seed 0`; selected-table coverage command; `rtk mix precommit` | exact `Anguished Unmaking`, polluted-text and wrong-shape negatives, closed nonland-permanent target schema, artifact/enchantment/planeswalker target options, land and `land?: true` target exclusion, exile-zone movement, controller life loss, illegal-target revalidation, commander replacement deferral before life loss, shared targeted destroy/exile all-or-nothing regression coverage | selected-table coverage command | Actual: focused provider/schema/rules/playtester validation passed 256 tests, 0 failures; selected unsupported count moved 249 to 248 with Counter Intelligence 58, Quandrix Unlimited 67, Silverquill Influence 60, Witherbloom Pestilence 63; implementation review found a land-flag target semantics gap and one plan-evidence finding, both fixed; targeted rereview found no further material findings; precommit passed with Credo clean and 762 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | M4.S4.T24; checkpoint commit pending |
 | Newly supported cards are behavior-backed | provider/rules scenario tests plus negative partial-text tests | selected-card fixtures | none | Supported cards have behavior coverage; partially modeled text remains blocked | Codex | pending | M2-M4 |
 | No modeled-effect deferrals for supported behavior | rules/scenario tests assert no `:capability_effect_deferred` events for covered effects | selected-card fixtures | optional browser event check | Supported modeled effects resolve without deferred placeholders | Codex | pending | M4 |
 | Selected deck unsupported counts reach zero | coverage report command plus readiness tests | app-configured dev DB or fixtures | browser readiness panel | Four target decks no unsupported blockers and card-to-capability manifests recorded | Codex | pending | M4 |
 | Four-deck playtester starts | LiveView tests and browser QA | local app and selected decks | browser start and first cycle | Start unlocked, no hidden-info leak | Codex | pending | M4.S5 |
 | Commander-wide progress is measurable | coverage report command | local Commander-legal catalog | review generated summary | Total supported/unsupported counts by mechanic | Codex | pending | M5 |
 | Docs compile | `rtk mix docs` | repo | none | exit 0 or documented known warnings | Codex | pending | M6 |
-| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T22: Credo clean, 750 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | Current M4.S4.T22 handoff gate |
+| Precommit gate | `rtk mix precommit` | repo services/test DB | none | Actual for M4.S4.T24: Credo clean, 762 tests, 0 failures, with existing catalog/operations fixture warnings only. | Codex | complete | Current M4.S4.T24 handoff gate |
 | Baseline focused tests are understood before code edits | `rtk mix test src/test/grimoire/mtg/capability_bundle_test.exs --seed 0` or documented exception | local test DB | none | Actual: passed, 5 tests, 0 failures after starting compose `db` service | Codex | complete | M0.S2 |
 
 ## Review Ledger
@@ -3991,6 +4056,7 @@ Status: pending.
 | 2026-06-05 | M4.S4.T21 | Heisenberg implementation review | exact shock-land provider/schema/runtime, pay-life land-entry choice, browser playtester input handling, validation evidence, and plan-led scope | Material findings: paying exactly two life for shock-land entry did not immediately run state-based loss checks, and browser playtester controls could not submit the optional pay-life branch. | Added land-play state-based-action check with exact-life-zero regression, added pay-life choice buttons/parser/error handling, and added LiveView invalid/mixed/valid pay-life coverage. | Targeted rereview found no further material findings. |
 | 2026-06-05 | M4.S4.T22 | Heisenberg implementation review | exact Voltaic Key provider/schema/runtime, target-object browser plumbing, AI opponent input handling, validation evidence, and plan-led scope | Material findings: AI could prefer activated abilities with unsupported required inputs, and browser target-object plumbing lacked direct LiveView regression coverage. | Added activated-ability required-input gating to `OpponentPolicy`, added unsupported `library_card_id` input regression coverage, added browser Voltaic target-object missing/invalid/mixed/valid coverage, and corrected the T22 write scope. | Targeted rereview found no further material findings. |
 | 2026-06-05 | M4.S4.T23 | Heisenberg implementation review | exact Swords provider/schema/runtime, targeted exile, life-gain rider, commander deferral, post-exile cleanup, validation evidence, and plan-led scope | Material plan finding: T23 validation and closeout evidence had not yet been recorded in the owner plan. No code correctness findings. Residual risks: modified-power and owner/controller divergence are not directly pinned by new tests, and future providers must keep the reusable exile schema exact-card gated. | Recorded focused validation, selected-table coverage, precommit, review evidence, and handoff updates; accepted residuals because current runtime uses `power/2` and `controller_id`, and no broad text inference was added. | Targeted ledger rereview found no further material findings. |
+| 2026-06-05 | M4.S4.T24 | Heisenberg implementation review | exact Anguished provider/schema/runtime, nonland-permanent target semantics, controller life-loss rider, commander deferral, validation evidence, and plan-led scope | Material findings: `:nonland_permanent` initially treated `land?: true` objects without `"Land"` in `card_types` as legal targets; owner-plan validation/precommit evidence was not yet recorded. | Routed `land_object?/1` through the engine's broader `land?/1` predicate, added legal-target and resolution-revalidation regressions for land-flagged objects, recorded focused validation, selected coverage, precommit, and review evidence. | Targeted rereview found no further material findings for the code fix. |
 
 ## Work Ledger
 
@@ -4152,11 +4218,16 @@ Status: pending.
 | 2026-06-05 | M4.S4.T23 implementation review | Heisenberg found no material code correctness findings for exact Swords support and one plan-evidence finding. | Review noted the implementation remains exact-card gated, revalidates live creature targets, defers commander replacement cases, captures power before movement, grants life to target controller, and includes exile in post-resolution cleanup. | Corrected owner-plan task evidence, Review Ledger, Work Ledger, and execution handoff; send targeted rereview for ledger closeout. |
 | 2026-06-05 | M4.S4.T23 targeted ledger rereview | Heisenberg confirmed the prior plan-evidence finding is resolved. | Targeted rereview found no material findings and confirmed task evidence, Review Ledger, Work Ledger, and Execution Handoff now support marking T23 complete and committing the checkpoint. | Commit M4.S4.T23 checkpoint, then select the next capability wave from the 249-card selected blocker set. |
 | 2026-06-05 | M4.S4.T23 checkpoint | Committed exact `Swords to Plowshares` targeted-exile support. | Checkpoint commit `4cfce48`; commit was created with `--no-gpg-sign` after local 1Password signing failed with `failed to fill whole buffer`. | Select the next capability wave from the 249-card selected blocker set. |
+| 2026-06-05 | M4.S4.T24 start | Selected exact `Anguished Unmaking` support after refreshing selected coverage at 249 unsupported cards. | Local discovery showed higher-count candidates (`Path of Ancestry`, `Study Hall`, `Astral Cornucopia`, and `Pull from Tomorrow`) require larger commander-spend or X-cost primitives; exact `Anguished Unmaking` is a bounded one-card wave using nonland-permanent targeting plus fixed controller life loss. | Implement exact provider/schema/runtime support, run focused validation and selected coverage, then request implementation review. |
+| 2026-06-05 | M4.S4.T24 validation | Added exact `Anguished Unmaking` support with closed nonland-permanent targeting, exile movement, controller life loss, illegal-target revalidation, commander replacement deferral before life loss, and shared targeted all-or-nothing regression coverage. | Focused provider/schema/rules/playtester validation passed 256 tests, 0 failures; selected coverage moved total unsupported cards 249 to 248 with deck counts 58, 67, 60, and 63. | Request implementation review, fix material findings if any, then run `rtk mix precommit`. |
+| 2026-06-05 | M4.S4.T24 implementation review and fix | Heisenberg found one material `land?: true` target semantics gap and a plan-evidence gap. | Fixed `land_object?/1` to use broader `land?/1`, added target-option and resolution-revalidation regressions for land-flagged objects, reran focused validation with 256 tests, 0 failures, and selected coverage remained 248 with counts 58, 67, 60, and 63. | Await targeted rereview, then run `rtk mix precommit` and commit if clean. |
+| 2026-06-05 | M4.S4.T24 closeout | Targeted rereview found no further material findings; full precommit passed. | `rtk mix precommit` passed with Credo clean and 762 tests, 0 failures, with existing catalog/operations fixture warnings only. | Commit M4.S4.T24 checkpoint, then select the next capability wave from the 248-card selected blocker set. |
 
 ## Execution Handoff
 
-- Current executable task: select the next capability wave from the 249-card
-  selected blocker set after M4.S4.T23 checkpoint commit `4cfce48`.
+- Current executable task: select the next M4.S4 exact-card capability wave
+  from the 248-card selected blocker set, then add the next task block before
+  coding.
 - Why this is safe to start:
   - user approved the plan-and-execute direction;
   - M1.S1 and M1.S2 are complete, reviewed, and validated;
@@ -4291,6 +4362,10 @@ Status: pending.
     with focused provider/schema/rules/playtester validation, selected-table
     coverage, implementation review, targeted ledger rereview, precommit
     green, and checkpoint commit `4cfce48`.
+  - M4.S4.T24 completed exact `Anguished Unmaking` targeted-exile support with
+    focused provider/schema/rules/playtester validation, selected-table
+    coverage, implementation review, targeted rereview, and precommit green;
+    checkpoint commit is pending.
 - Confidence and blockers:
   - M4.S4.T3 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, precommit, and checkpoint
@@ -4330,8 +4405,8 @@ Status: pending.
   - M4.S4.T13 focused validation, readiness/classifier validation,
     selected-table coverage, implementation review, targeted rereview, and
     precommit are green;
-  - current selected-table coverage is blocked at 249 unsupported cards, with
-    Counter Intelligence 58, Quandrix Unlimited 67, Silverquill Influence 61,
+  - current selected-table coverage is blocked at 248 unsupported cards, with
+    Counter Intelligence 58, Quandrix Unlimited 67, Silverquill Influence 60,
     and Witherbloom Pestilence 63 unsupported cards;
   - M4.S4.T18 reduced the selected blocker count from 261 to 259 under the
     current selected-deck inventory;
@@ -4344,6 +4419,8 @@ Status: pending.
   - M4.S4.T22 reduced the selected blocker count from 251 to 250 under the
     current selected-deck inventory;
   - M4.S4.T23 reduced the selected blocker count from 250 to 249 under the
+    current selected-deck inventory;
+  - M4.S4.T24 reduced the selected blocker count from 249 to 248 under the
     current selected-deck inventory;
   - `Phyrexian Metamorph` remains a one-blocker but is larger because it needs
     copy replacement, copy-layer object semantics, copied behavior, and

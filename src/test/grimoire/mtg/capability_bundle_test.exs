@@ -1817,6 +1817,86 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              :unsupported
   end
 
+  test "build/2 includes exact Anguished Unmaking exile and life-loss capabilities" do
+    snapshots = [
+      snapshot("anguished-unmaking", "Anguished Unmaking",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{1}{W}{B}"],
+        oracle_text: "Exile target nonland permanent. You lose 3 life.",
+        face_oracle_texts: [
+          %{
+            index: 0,
+            name: "Anguished Unmaking",
+            oracle_text: "Exile target nonland permanent. You lose 3 life."
+          }
+        ]
+      ),
+      snapshot("anguished-unmaking-extra", "Anguished Unmaking",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{1}{W}{B}"],
+        oracle_text: "Exile target nonland permanent. You lose 3 life.\nDraw a card."
+      ),
+      snapshot("anguished-unmaking-wrong-cost", "Anguished Unmaking",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{W}{B}"],
+        oracle_text: "Exile target nonland permanent. You lose 3 life."
+      ),
+      snapshot("anguished-unmaking-wrong-layout", "Anguished Unmaking",
+        layout: nil,
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{1}{W}{B}"],
+        oracle_text: "Exile target nonland permanent. You lose 3 life."
+      ),
+      snapshot("anguished-unmaking-wrong-target", "Anguished Unmaking",
+        layout: "normal",
+        type_line: "Instant",
+        card_types: ["Instant"],
+        mana_costs: ["{1}{W}{B}"],
+        oracle_text: "Exile target permanent. You lose 3 life."
+      )
+    ]
+
+    bundle =
+      CapabilityBundle.build(snapshots,
+        version: "anguished-unmaking-v1",
+        initial_capabilities?: true
+      )
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             MapSet.new([
+               "anguished-unmaking-extra",
+               "anguished-unmaking-wrong-cost",
+               "anguished-unmaking-wrong-layout",
+               "anguished-unmaking-wrong-target"
+             ])
+
+    assert [
+             %{type: :exile, target: :nonland_permanent},
+             %{type: :lose_life, amount: 3, recipient: :controller}
+           ] = bundle.cards_by_oracle_id["anguished-unmaking"].effects
+
+    assert bundle.cards_by_oracle_id["anguished-unmaking"].abilities == []
+
+    assert bundle.cards_by_oracle_id["anguished-unmaking-extra"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["anguished-unmaking-wrong-cost"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["anguished-unmaking-wrong-layout"].support_status ==
+             :unsupported
+
+    assert bundle.cards_by_oracle_id["anguished-unmaking-wrong-target"].support_status ==
+             :unsupported
+  end
+
   test "build/2 includes exact Night's Whisper draw and life-loss capabilities" do
     snapshots = [
       snapshot("nights-whisper", "Night's Whisper",
@@ -4087,6 +4167,14 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       effects: [%{type: :exile, target: :creature, target_controller_gains_life: :power}]
     }
 
+    valid_nonland_permanent_exile = %CardCapability{
+      oracle_card_id: "anguished-like",
+      name: "Anguished-like",
+      support_status: :supported,
+      abilities: [],
+      effects: [%{type: :exile, target: :nonland_permanent}]
+    }
+
     invalid = %CardCapability{
       oracle_card_id: "invalid-exile",
       name: "Invalid Exile",
@@ -4095,18 +4183,21 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       effects: [
         %{type: :exile, target: :permanent},
         %{type: :exile, target: :creature, target_controller_gains_life: :toughness},
-        %{type: :exile, target: :creature, controller_life_gain: :power}
+        %{type: :exile, target: :creature, controller_life_gain: :power},
+        %{type: :exile, target: :nonland_permanent, target_controller_gains_life: :power}
       ]
     }
 
     assert :ok = CapabilitySchema.validate(valid_simple_exile)
     assert :ok = CapabilitySchema.validate(valid_exile_with_life)
+    assert :ok = CapabilitySchema.validate(valid_nonland_permanent_exile)
 
     assert {:error, errors} = CapabilitySchema.validate(invalid)
 
     assert %{field: :effects, index: 0, reason: :invalid_exile_target} in errors
     assert %{field: :effects, index: 1, reason: :invalid_exile_life_gain} in errors
     assert %{field: :effects, index: 2, reason: :unsupported_exile_shape} in errors
+    assert %{field: :effects, index: 3, reason: :invalid_exile_life_gain} in errors
   end
 
   test "validates controller life-loss effects as closed executable shapes" do
