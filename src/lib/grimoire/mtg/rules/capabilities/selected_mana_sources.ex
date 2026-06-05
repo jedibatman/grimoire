@@ -99,6 +99,15 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @war_room_sources %{
+    "War Room" => %{
+      oracle_text:
+        "{T}: Add {C}.\n{3}, {T}, Pay life equal to the number of colors in your commanders' color identity: Draw a card.",
+      produces: [%{color: "C", amount: 1}],
+      type_line: "Land"
+    }
+  }
+
   @conditional_mana_lands %{
     "Temple of the False God" => %{
       condition: %{type: :controller_controls_lands, min_lands: 5},
@@ -540,6 +549,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &static_mana_source/1,
       &damage_choice_artifact/1,
       &static_land_mana_source/1,
+      &war_room_source/1,
       &conditional_mana_land/1,
       &tapped_choice_land/1,
       &shock_land/1,
@@ -604,6 +614,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp static_land_mana_source(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@static_land_mana_sources, snapshot.name) do
       supported_static_land_mana_source(snapshot, source)
+    end
+  end
+
+  defp war_room_source(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@war_room_sources, snapshot.name) do
+      supported_war_room_source(snapshot, source)
     end
   end
 
@@ -744,6 +760,33 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp supported_static_land_mana_source(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_static_land_mana_source?(snapshot, source) do
       supported_mana_source(snapshot, source.produces, %{tap: true}, source.effects)
+    end
+  end
+
+  defp supported_war_room_source(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_static_land_mana_source?(snapshot, source) do
+      supported_custom_mana_source(
+        snapshot,
+        [
+          %{
+            type: :mana_ability,
+            timing: :mana,
+            cost: %{tap: true},
+            produces: source.produces
+          },
+          %{
+            type: :activated_ability,
+            timing: :activated,
+            cost: %{
+              tap: true,
+              mana: %{generic: 3},
+              life: :commander_color_identity_count
+            },
+            effects: [%{type: :draw_cards, amount: 1, recipient: :controller}]
+          }
+        ],
+        []
+      )
     end
   end
 

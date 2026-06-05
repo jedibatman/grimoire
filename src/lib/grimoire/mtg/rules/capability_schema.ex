@@ -662,6 +662,10 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp valid_life_cost?(nil), do: true
   defp valid_life_cost?(amount), do: positive_integer?(amount)
 
+  defp valid_activated_life_cost?(nil), do: true
+  defp valid_activated_life_cost?(:commander_color_identity_count), do: true
+  defp valid_activated_life_cost?(amount), do: positive_integer?(amount)
+
   defp valid_activated_cost?(cost) when is_map(cost) do
     valid_keys_subset?(cost, @activated_ability_cost_keys) and
       valid_activated_tap_cost?(cost) and
@@ -669,7 +673,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
       valid_activated_discard_self_cost?(cost) and
       valid_activated_non_tap_cost?(cost) and
       valid_activation_mana_cost?(Map.get(cost, :mana)) and
-      valid_life_cost?(Map.get(cost, :life))
+      valid_activated_life_cost?(Map.get(cost, :life))
   end
 
   defp valid_activated_cost?(_cost), do: false

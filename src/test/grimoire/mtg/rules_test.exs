@@ -7958,6 +7958,164 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "capability-derived War Room pays commander color identity life cost and draws" do
+    assert {:ok, game} =
+             Rules.new_game(
+               war_room_snapshot_bundle(),
+               :commander,
+               war_room_seats(life: 5, commander_colors: ["W", "B"]),
+               "seed-war-room"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 3})
+      |> refresh_state_hash()
+
+    %Object{id: war_room_id} = battlefield_object(game, "p1", "war-room")
+
+    assert %Action{
+             id: activate_id,
+             costs: [
+               %ActivationCostRequest{
+                 object_id: ^war_room_id,
+                 mana: %Cost{generic: 3},
+                 life: 2,
+                 tap?: true
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate:#{war_room_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash)
+
+    assert game.players["p1"].life == 3
+    assert game.mana_pools["p1"] == %ManaPool{}
+    assert %Object{tapped?: true} = battlefield_object(game, "p1", "war-room")
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :life_paid and &1.player_id == "p1" and &1.metadata.amount == 2)
+           )
+
+    game = pass_priority_round!(game)
+
+    assert length(game.players["p1"].zones.hand) == 8
+    assert game.players["p1"].zones.library == []
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.player_id == "p1" and
+                 &1.metadata.effect == :draw_cards and &1.metadata.amount == 1)
+           )
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived War Room rejects dynamic life cost when life is insufficient" do
+    assert {:ok, game} =
+             Rules.new_game(
+               war_room_snapshot_bundle(),
+               :commander,
+               war_room_seats(life: 1, commander_colors: ["W", "B"]),
+               "seed-war-room-insufficient"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 3})
+      |> refresh_state_hash()
+
+    %Object{id: war_room_id} = battlefield_object(game, "p1", "war-room")
+
+    refute Enum.any?(
+             Rules.legal_actions(game, "p1", "p1"),
+             &(&1.id == "activate:#{war_room_id}:0")
+           )
+
+    assert {:error, :insufficient_life} =
+             Game.activate_ability(game, "p1", war_room_id, 0)
+  end
+
+  test "capability-derived War Room supports zero and exact lethal dynamic life costs" do
+    assert {:ok, colorless_game} =
+             Rules.new_game(
+               war_room_snapshot_bundle(),
+               :commander,
+               war_room_seats(life: 5, commander_colors: []),
+               "seed-war-room-colorless"
+             )
+
+    colorless_game =
+      colorless_game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 3})
+      |> refresh_state_hash()
+
+    %Object{id: colorless_war_room_id} = battlefield_object(colorless_game, "p1", "war-room")
+
+    assert %Action{costs: [%ActivationCostRequest{life: 0}]} =
+             Enum.find(
+               Rules.legal_actions(colorless_game, "p1", "p1"),
+               &(&1.id == "activate:#{colorless_war_room_id}:0")
+             )
+
+    assert {:ok, colorless_game} =
+             Rules.apply_legal_action(
+               colorless_game,
+               "p1",
+               "p1",
+               "activate:#{colorless_war_room_id}:0",
+               colorless_game.state_hash
+             )
+
+    assert colorless_game.players["p1"].life == 5
+
+    assert {:ok, lethal_game} =
+             Rules.new_game(
+               war_room_snapshot_bundle(),
+               :commander,
+               war_room_seats(life: 2, commander_colors: ["W", "B"]),
+               "seed-war-room-lethal"
+             )
+
+    lethal_game =
+      lethal_game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 3})
+      |> refresh_state_hash()
+
+    %Object{id: lethal_war_room_id} = battlefield_object(lethal_game, "p1", "war-room")
+
+    assert {:ok, lethal_game} =
+             Rules.apply_legal_action(
+               lethal_game,
+               "p1",
+               "p1",
+               "activate:#{lethal_war_room_id}:0",
+               lethal_game.state_hash
+             )
+
+    assert lethal_game.players["p1"].life == 0
+    assert lethal_game.players["p1"].lost?
+
+    assert Enum.any?(
+             lethal_game.events,
+             &(&1.type == :state_based_action_applied and &1.player_id == "p1" and
+                 &1.metadata.action == :player_lost)
+           )
+  end
+
   test "noncreature tap mana sources ignore summoning sickness metadata" do
     assert {:ok, game} =
              Rules.new_game(snapshot_bundle(), :commander, seats(), "seed-rock-not-sick")
@@ -11215,6 +11373,42 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp war_room_snapshot_bundle do
+    oracle_text =
+      "{T}: Add {C}.\n{3}, {T}, Pay life equal to the number of colors in your commanders' color identity: Draw a card."
+
+    war_room = %CatalogCardSnapshot{
+      oracle_card_id: "war-room",
+      name: "War Room",
+      layout: "normal",
+      type_line: "Land",
+      card_types: ["Land"],
+      mana_costs: [],
+      oracle_text: oracle_text,
+      face_names: ["War Room"],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: "War Room",
+          oracle_text: oracle_text
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build([war_room],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
   defp target_snapshot_bundle do
     snapshots = [
       target_snapshot("bolt", "Lightning Bolt", ["Instant"]),
@@ -11916,6 +12110,30 @@ defmodule Grimoire.Mtg.RulesTest do
         commanders: []
       },
       %{player_id: "p2", library: List.duplicate("stroke-of-genius", 12), commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp war_room_seats(opts) do
+    commander_colors = Keyword.fetch!(opts, :commander_colors)
+    life = Keyword.fetch!(opts, :life)
+
+    [
+      %{
+        player_id: "p1",
+        life: life,
+        library: List.duplicate("blank", 8),
+        battlefield: ["war-room"],
+        commanders: [
+          %{
+            card_id: "test-commander",
+            name: "Test Commander",
+            metadata: %{color_identity: commander_colors}
+          }
+        ]
+      },
+      %{player_id: "p2", library: [], commanders: []},
       %{player_id: "p3", library: [], commanders: []},
       %{player_id: "p4", library: [], commanders: []}
     ]

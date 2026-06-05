@@ -5174,7 +5174,7 @@ defmodule Grimoire.Mtg.Rules.Game do
           args: %{object_id: object.id, ability_index: index, source_zone: source_zone},
           input_keys: activated_ability_input_keys(ability),
           inputs: activated_ability_inputs(game, player_id, ability),
-          costs: [activated_ability_cost_request(object, ability, index)]
+          costs: [activated_ability_cost_request(game, player_id, object, ability, index)]
         }
       end)
     end)
@@ -5564,7 +5564,8 @@ defmodule Grimoire.Mtg.Rules.Game do
       not activated_tap_cost_payable?(object, ability) ->
         activated_tap_cost_error(object)
 
-      activated_ability_life_cost(ability) > Map.fetch!(game.players, player_id).life ->
+      activated_ability_life_cost(game, player_id, ability) >
+          Map.fetch!(game.players, player_id).life ->
         {:error, :insufficient_life}
 
       not activated_mana_cost_payable?(game, player_id, object, ability) ->
@@ -5620,7 +5621,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp pay_activated_life_cost(%__MODULE__{} = game, player_id, ability) do
-    life_cost = activated_ability_life_cost(ability)
+    life_cost = activated_ability_life_cost(game, player_id, ability)
 
     if life_cost == 0 do
       {:ok, game}
@@ -5712,7 +5713,13 @@ defmodule Grimoire.Mtg.Rules.Game do
     }
   end
 
-  defp activated_ability_cost_request(%Object{} = object, ability, ability_index) do
+  defp activated_ability_cost_request(
+         %__MODULE__{} = game,
+         player_id,
+         %Object{} = object,
+         ability,
+         ability_index
+       ) do
     {:ok, mana_cost} = activated_ability_mana_cost(ability)
 
     ActivationCostRequest.activation!(object.id, ability_index,
@@ -5720,7 +5727,7 @@ defmodule Grimoire.Mtg.Rules.Game do
       sacrifice_self?: activated_sacrifices_self?(ability),
       discard_self?: activated_discards_self?(ability),
       mana: mana_cost,
-      life: activated_ability_life_cost(ability),
+      life: activated_ability_life_cost(game, player_id, ability),
       payable?: true
     )
   end
@@ -5787,15 +5794,31 @@ defmodule Grimoire.Mtg.Rules.Game do
     |> normalize_casting_cost()
   end
 
-  defp activated_ability_life_cost(ability) do
+  defp activated_ability_life_cost(%__MODULE__{} = game, player_id, ability) do
     ability
     |> activated_ability_cost()
-    |> then(&(Map.get(&1, :life) || Map.get(&1, "life") || 0))
-    |> normalize_mana_amount()
+    |> activated_life_cost_value()
+    |> evaluate_activated_life_cost(game, player_id)
   end
 
   defp activated_ability_cost(ability),
     do: Map.get(ability, :cost) || Map.get(ability, "cost") || %{}
+
+  defp activated_life_cost_value(cost),
+    do: Map.get(cost, :life) || Map.get(cost, "life") || 0
+
+  defp evaluate_activated_life_cost(
+         :commander_color_identity_count,
+         %__MODULE__{} = game,
+         player_id
+       ) do
+    game
+    |> commander_color_identity(player_id)
+    |> MapSet.size()
+  end
+
+  defp evaluate_activated_life_cost(amount, %__MODULE__{}, _player_id),
+    do: normalize_mana_amount(amount)
 
   defp search_selector_matches?(%Object{} = object, %{type: :basic_land}) do
     metadata_truthy?(object.metadata, :basic_land?) or

@@ -446,6 +446,26 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         end
       )
 
+    war_room_oracle_text =
+      "{T}: Add {C}.\n{3}, {T}, Pay life equal to the number of colors in your commanders' color identity: Draw a card."
+
+    war_room_snapshots = [
+      snapshot("war-room", "War Room",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: war_room_oracle_text,
+        face_names: ["War Room"],
+        face_oracle_texts: [%{index: 0, name: "War Room", oracle_text: war_room_oracle_text}]
+      ),
+      snapshot("war-room-extra", "War Room",
+        layout: "normal",
+        type_line: "Land",
+        card_types: ["Land"],
+        oracle_text: war_room_oracle_text <> "\n{1}: Untap this land."
+      )
+    ]
+
     snapshots =
       [
         snapshot("ancient-den", "Ancient Den"),
@@ -765,7 +785,9 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         graveyard_exile_land_snapshots ++
         cycling_land_snapshots ++
         turbulent_land_snapshots ++
-        artifact_bridge_land_snapshots ++ opponent_land_choice_source_snapshots
+        artifact_bridge_land_snapshots ++
+        opponent_land_choice_source_snapshots ++
+        war_room_snapshots
 
     bundle = CapabilityBundle.build(snapshots, version: "mana-v1", initial_capabilities?: true)
 
@@ -824,6 +846,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "umbral-expanse-extra",
                "vineglimmer-snarl-extra",
                "vernal-fen-extra",
+               "war-room-extra",
                "witherbloom-campus-extra",
                "woodland-cemetery-extra"
              ])
@@ -886,6 +909,26 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert [%{type: :no_maximum_hand_size}] =
              bundle.cards_by_oracle_id["reliquary-tower"].effects
+
+    assert [
+             %{
+               type: :mana_ability,
+               cost: %{tap: true},
+               produces: [%{color: "C", amount: 1}]
+             },
+             %{
+               type: :activated_ability,
+               timing: :activated,
+               cost: %{
+                 tap: true,
+                 mana: %{generic: 3},
+                 life: :commander_color_identity_count
+               },
+               effects: [%{type: :draw_cards, amount: 1, recipient: :controller}]
+             }
+           ] = bundle.cards_by_oracle_id["war-room"].abilities
+
+    assert bundle.cards_by_oracle_id["war-room"].effects == []
 
     assert [
              %{
@@ -3826,6 +3869,12 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
             %{color: :opponent_land_choice, amount: 1},
             %{color: :choice, choices: ["W", "U"], amount: 1}
           ]
+        },
+        %{
+          type: :mana_ability,
+          timing: :mana,
+          cost: %{tap: true, life: :commander_color_identity_count},
+          produces: [%{color: "C", amount: 1}]
         }
       ],
       effects: []
@@ -3847,9 +3896,25 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :abilities, index: 12, reason: :invalid_mana_production} in errors
     assert %{field: :abilities, index: 13, reason: :invalid_mana_production} in errors
     assert %{field: :abilities, index: 14, reason: :unsupported_mana_choice_shape} in errors
+    assert %{field: :abilities, index: 15, reason: :invalid_mana_cost} in errors
   end
 
   test "validates supported activated abilities as closed executable shapes" do
+    valid_dynamic_life = %CardCapability{
+      oracle_card_id: "war-room-like",
+      name: "War Room-like",
+      support_status: :supported,
+      abilities: [
+        %{
+          type: :activated_ability,
+          timing: :activated,
+          cost: %{tap: true, mana: %{generic: 3}, life: :commander_color_identity_count},
+          effects: [%{type: :draw_cards, amount: 1, recipient: :controller}]
+        }
+      ],
+      effects: []
+    }
+
     invalid = %CardCapability{
       oracle_card_id: "invalid-activated",
       name: "Invalid Activated Capability",
@@ -4006,6 +4071,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
       effects: []
     }
 
+    assert :ok = CapabilitySchema.validate(valid_dynamic_life)
     assert {:error, errors} = CapabilitySchema.validate(invalid)
     assert %{field: :abilities, index: 0, reason: :unsupported_activated_ability_shape} in errors
     assert %{field: :abilities, index: 1, reason: :invalid_activated_timing} in errors
