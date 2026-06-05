@@ -3610,6 +3610,206 @@ defmodule Grimoire.Mtg.RulesTest do
              Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "glacial-fortress"))
   end
 
+  test "capability-derived basic-count dual land enters tapped with fewer than two own basic lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               basic_count_dual_land_snapshot_bundle(),
+               :commander,
+               basic_count_dual_land_seats(),
+               "seed-basic-count-tapped"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        basic_land_card("support-plains", "Plains", ["Plains"])
+      ])
+      |> put_player_card_in_hand("p1", "radiant-summit")
+
+    radiant_hand_id = hand_object_id(game, "p1", "radiant-summit")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{radiant_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{
+             id: radiant_summit_id,
+             tapped?: true,
+             metadata: %{
+               effects: [
+                 %{
+                   type: :enters_tapped_unless_controller_controls_basic_lands,
+                   min_lands: 2
+                 }
+               ],
+               land?: true
+             }
+           } =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "radiant-summit"))
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    refute Enum.any?(
+             Rules.legal_actions(game, "p1", "p1"),
+             &(&1.id == "activate_mana:#{radiant_summit_id}:0")
+           )
+
+    assert {:error, :object_tapped} =
+             Rules.apply_action(game, %Action{
+               id: "activate_mana:#{radiant_summit_id}:0",
+               player_id: "p1",
+               type: :activate_mana_ability,
+               args: %{object_id: radiant_summit_id, ability_index: 0}
+             })
+  end
+
+  test "capability-derived basic-count dual land enters untapped with two own basic lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               basic_count_dual_land_snapshot_bundle(),
+               :commander,
+               basic_count_dual_land_seats(),
+               "seed-basic-count-untapped"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        basic_land_card("support-plains", "Plains", ["Plains"]),
+        basic_land_card("support-mountain", "Mountain", ["Mountain"])
+      ])
+      |> put_player_card_in_hand("p1", "radiant-summit")
+
+    radiant_hand_id = hand_object_id(game, "p1", "radiant-summit")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{radiant_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{
+             id: radiant_summit_id,
+             tapped?: false
+           } =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "radiant-summit"))
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:red, :white],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{radiant_summit_id}:0")
+             )
+
+    assert {:error, :mana_color_not_in_choices} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "U"
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "R"
+             })
+
+    assert game.mana_pools["p1"].red == 1
+
+    assert %{tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.id == radiant_summit_id))
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+  end
+
+  test "capability-derived basic-count dual land ignores opponent basic lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               basic_count_dual_land_snapshot_bundle(),
+               :commander,
+               basic_count_dual_land_seats(),
+               "seed-basic-count-opponent"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p2", [
+        basic_land_card("opponent-plains", "Plains", ["Plains"]),
+        basic_land_card("opponent-mountain", "Mountain", ["Mountain"])
+      ])
+      |> put_player_card_in_hand("p1", "radiant-summit")
+
+    radiant_hand_id = hand_object_id(game, "p1", "radiant-summit")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{radiant_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "radiant-summit"))
+  end
+
+  test "capability-derived basic-count dual land ignores own typed nonbasic lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               basic_count_dual_land_snapshot_bundle(),
+               :commander,
+               basic_count_dual_land_seats(),
+               "seed-basic-count-nonbasic"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        subtype_land("hallowed-fountain", ["Plains", "Island"]),
+        subtype_land("clifftop-retreat", ["Mountain", "Plains"])
+      ])
+      |> put_player_card_in_hand("p1", "radiant-summit")
+
+    radiant_hand_id = hand_object_id(game, "p1", "radiant-summit")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{radiant_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "radiant-summit"))
+  end
+
   test "capability-derived Terramorphic Expanse searches a basic land tapped" do
     assert {:ok, game} =
              Rules.new_game(
@@ -6475,6 +6675,65 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp basic_count_dual_land_snapshot_bundle do
+    lands = [
+      basic_count_dual_land_snapshot(
+        "eclipsed-steppe",
+        "Eclipsed Steppe",
+        "Land — Plains Swamp",
+        ["Plains", "Swamp"],
+        "({T}: Add {W} or {B}.)\nThis land enters tapped unless you control two or more basic lands."
+      ),
+      basic_count_dual_land_snapshot(
+        "radiant-summit",
+        "Radiant Summit",
+        "Land — Mountain Plains",
+        ["Mountain", "Plains"],
+        "({T}: Add {R} or {W}.)\nThis land enters tapped unless you control two or more basic lands."
+      ),
+      basic_count_dual_land_snapshot(
+        "sodden-verdure",
+        "Sodden Verdure",
+        "Land — Forest Island",
+        ["Forest", "Island"],
+        "({T}: Add {G} or {U}.)\nThis land enters tapped unless you control two or more basic lands."
+      )
+    ]
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build(lands,
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
+  defp basic_count_dual_land_snapshot(oracle_card_id, name, type_line, subtypes, oracle_text) do
+    %CatalogCardSnapshot{
+      oracle_card_id: oracle_card_id,
+      name: name,
+      layout: "normal",
+      type_line: type_line,
+      card_types: ["Land"],
+      subtypes: subtypes,
+      oracle_text: oracle_text,
+      face_names: [name],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: name,
+          oracle_text: oracle_text
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+  end
+
   defp fetch_land_snapshot_bundle do
     fetch_lands = [
       %CatalogCardSnapshot{
@@ -7291,6 +7550,21 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: List.duplicate("glacial-fortress", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp basic_count_dual_land_seats do
+    [
+      %{
+        player_id: "p1",
+        library:
+          ["eclipsed-steppe", "radiant-summit", "sodden-verdure"] ++
+            List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

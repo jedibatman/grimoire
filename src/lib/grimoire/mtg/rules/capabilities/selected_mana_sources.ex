@@ -199,6 +199,33 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @basic_count_dual_lands %{
+    "Eclipsed Steppe" => %{
+      min_lands: 2,
+      oracle_text:
+        "({T}: Add {W} or {B}.)\nThis land enters tapped unless you control two or more basic lands.",
+      produces: [%{color: :choice, choices: ["W", "B"], amount: 1}],
+      subtypes: ["Plains", "Swamp"],
+      type_line: "Land — Plains Swamp"
+    },
+    "Radiant Summit" => %{
+      min_lands: 2,
+      oracle_text:
+        "({T}: Add {R} or {W}.)\nThis land enters tapped unless you control two or more basic lands.",
+      produces: [%{color: :choice, choices: ["R", "W"], amount: 1}],
+      subtypes: ["Mountain", "Plains"],
+      type_line: "Land — Mountain Plains"
+    },
+    "Sodden Verdure" => %{
+      min_lands: 2,
+      oracle_text:
+        "({T}: Add {G} or {U}.)\nThis land enters tapped unless you control two or more basic lands.",
+      produces: [%{color: :choice, choices: ["G", "U"], amount: 1}],
+      subtypes: ["Forest", "Island"],
+      type_line: "Land — Forest Island"
+    }
+  }
+
   @doc """
   Returns a supported capability for exact mana sources the engine can execute.
   """
@@ -219,7 +246,8 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &tapped_choice_land/1,
       &damage_choice_land/1,
       &filter_land/1,
-      &check_land/1
+      &check_land/1,
+      &basic_count_dual_land/1
     ]
     |> Enum.find_value(& &1.(snapshot))
   end
@@ -293,6 +321,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp check_land(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@check_lands, snapshot.name) do
       supported_check_land(snapshot, source)
+    end
+  end
+
+  defp basic_count_dual_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@basic_count_dual_lands, snapshot.name) do
+      supported_basic_count_dual_land(snapshot, source)
     end
   end
 
@@ -382,6 +416,17 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
         %{
           type: :enters_tapped_unless_controller_controls_land_subtype,
           land_subtypes: source.land_subtypes
+        }
+      ])
+    end
+  end
+
+  defp supported_basic_count_dual_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_basic_count_dual_land?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces, %{tap: true}, [
+        %{
+          type: :enters_tapped_unless_controller_controls_basic_lands,
+          min_lands: source.min_lands
         }
       ])
     end
@@ -556,6 +601,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       snapshot.supertypes == [] and
       snapshot.card_types == ["Land"] and
       snapshot.subtypes == [] and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_basic_count_dual_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == source.subtypes and
       snapshot.keywords == [] and
       snapshot.mana_costs == [] and
       snapshot.oracle_text == source.oracle_text and

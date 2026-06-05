@@ -42,6 +42,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @combat_keywords [:defender, :flying, :reach, :vigilance]
   @creature_characteristics_keys [:power, :toughness, :type]
   @enters_tapped_keys [:type]
+  @enters_tapped_unless_basic_lands_keys [:min_lands, :type]
   @enters_tapped_unless_land_subtype_keys [:land_subtypes, :type]
   @no_maximum_hand_size_keys [:type]
   @cost_reduction_keys [:amount, :scope, :type]
@@ -212,6 +213,15 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp validate_effect(%{type: :enters_tapped_unless_controller_controls_land_subtype} = effect) do
     if exact_keys?(effect, @enters_tapped_unless_land_subtype_keys) and
          valid_basic_land_subtype_pair?(Map.get(effect, :land_subtypes)) do
+      :ok
+    else
+      {:error, :unsupported_conditional_enters_tapped_shape}
+    end
+  end
+
+  defp validate_effect(%{type: :enters_tapped_unless_controller_controls_basic_lands} = effect) do
+    if exact_keys?(effect, @enters_tapped_unless_basic_lands_keys) and
+         Map.get(effect, :min_lands) == 2 do
       :ok
     else
       {:error, :unsupported_conditional_enters_tapped_shape}

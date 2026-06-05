@@ -70,6 +70,43 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         ]
       end)
 
+    basic_count_dual_land_cases = [
+      {"eclipsed-steppe", "Eclipsed Steppe",
+       "({T}: Add {W} or {B}.)\nThis land enters tapped unless you control two or more basic lands.",
+       ["W", "B"], ["Plains", "Swamp"]},
+      {"radiant-summit", "Radiant Summit",
+       "({T}: Add {R} or {W}.)\nThis land enters tapped unless you control two or more basic lands.",
+       ["R", "W"], ["Mountain", "Plains"]},
+      {"sodden-verdure", "Sodden Verdure",
+       "({T}: Add {G} or {U}.)\nThis land enters tapped unless you control two or more basic lands.",
+       ["G", "U"], ["Forest", "Island"]}
+    ]
+
+    basic_count_dual_land_snapshots =
+      Enum.flat_map(
+        basic_count_dual_land_cases,
+        fn {id, name, oracle_text, _choices, subtypes} ->
+          [
+            snapshot(id, name,
+              layout: "normal",
+              type_line: "Land — #{Enum.join(subtypes, " ")}",
+              card_types: ["Land"],
+              subtypes: subtypes,
+              oracle_text: oracle_text,
+              face_names: [name],
+              face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+            ),
+            snapshot("#{id}-extra", name,
+              layout: "normal",
+              type_line: "Land — #{Enum.join(subtypes, " ")}",
+              card_types: ["Land"],
+              subtypes: subtypes,
+              oracle_text: oracle_text <> "\n{1}: Untap this land."
+            )
+          ]
+        end
+      )
+
     snapshots =
       [
         snapshot("ancient-den", "Ancient Den"),
@@ -401,7 +438,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           oracle_text:
             "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}.\n{1}: Untap this land."
         )
-      ] ++ check_land_snapshots
+      ] ++ check_land_snapshots ++ basic_count_dual_land_snapshots
 
     bundle = CapabilityBundle.build(snapshots, version: "mana-v1", initial_capabilities?: true)
 
@@ -410,6 +447,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "adarkar-wastes-extra",
                "cascade-bluffs-extra",
                "clifftop-retreat-extra",
+               "eclipsed-steppe-extra",
                "elvish-mystic-extra",
                "fetid-heath-extra",
                "flooded-grove-extra",
@@ -419,8 +457,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "hinterland-harbor-extra",
                "isolated-chapel-extra",
                "llanowar-wastes-life-payment",
+               "radiant-summit-extra",
                "reliquary-tower-extra",
                "rugged-prairie-extra",
+               "sodden-verdure-extra",
                "sulfur-falls-extra",
                "talisman-of-hierarchy-extra",
                "temple-of-the-false-god-extra",
@@ -584,9 +624,28 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
              ] = bundle.cards_by_oracle_id[oracle_card_id].effects
     end
 
+    for {oracle_card_id, _name, _oracle_text, choices, _subtypes} <- basic_count_dual_land_cases do
+      assert [
+               %{
+                 type: :mana_ability,
+                 timing: :mana,
+                 cost: %{tap: true},
+                 produces: [%{color: :choice, choices: ^choices, amount: 1}]
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
+
+      assert [
+               %{
+                 type: :enters_tapped_unless_controller_controls_basic_lands,
+                 min_lands: 2
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].effects
+    end
+
     assert bundle.cards_by_oracle_id["adarkar-wastes-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["cascade-bluffs-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["clifftop-retreat-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["eclipsed-steppe-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fetid-heath-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["flooded-grove-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["fyndhorn-elves"].support_status == :unsupported
@@ -594,7 +653,9 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["haunted-mire-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["hinterland-harbor-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["isolated-chapel-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["radiant-summit-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["rugged-prairie-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["sodden-verdure-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["sulfur-falls-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["talisman-of-hierarchy-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["twilight-mire-extra"].support_status == :unsupported
@@ -2709,6 +2770,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
         %{
           type: :enters_tapped_unless_controller_controls_land_subtype,
           land_subtypes: ["Plains", "Island"]
+        },
+        %{
+          type: :enters_tapped_unless_controller_controls_basic_lands,
+          min_lands: 2
         }
       ]
     }
@@ -2730,6 +2795,15 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           type: :enters_tapped_unless_controller_controls_land_subtype,
           land_subtypes: ["Plains", "Island"],
           optional?: true
+        },
+        %{type: :enters_tapped_unless_controller_controls_basic_lands, min_lands: 0},
+        %{type: :enters_tapped_unless_controller_controls_basic_lands, min_lands: 1},
+        %{type: :enters_tapped_unless_controller_controls_basic_lands, min_lands: 3},
+        %{type: :enters_tapped_unless_controller_controls_basic_lands, min_lands: "2"},
+        %{
+          type: :enters_tapped_unless_controller_controls_basic_lands,
+          min_lands: 2,
+          optional?: true
         }
       ]
     }
@@ -2741,6 +2815,16 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :effects, index: 1, reason: :unsupported_conditional_enters_tapped_shape} in errors
 
     assert %{field: :effects, index: 2, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 3, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 4, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 5, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 6, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 7, reason: :unsupported_conditional_enters_tapped_shape} in errors
   end
 
   test "requires regeneration marker for unenchanted creature sweepers" do

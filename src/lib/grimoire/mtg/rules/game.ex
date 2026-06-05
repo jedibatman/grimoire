@@ -1323,6 +1323,17 @@ defmodule Grimoire.Mtg.Rules.Game do
         Map.put_new(metadata, :enters_tapped?, true)
 
       %{
+        type: :enters_tapped_unless_controller_controls_basic_lands,
+        min_lands: min_lands
+      },
+      metadata ->
+        Map.put_new(
+          metadata,
+          :enters_tapped_unless_controller_controls_basic_lands,
+          min_lands
+        )
+
+      %{
         type: :enters_tapped_unless_controller_controls_land_subtype,
         land_subtypes: land_subtypes
       },
@@ -2517,6 +2528,9 @@ defmodule Grimoire.Mtg.Rules.Game do
       metadata_truthy?(metadata, :enters_tapped?) ->
         %{object | tapped?: true}
 
+      enters_tapped_unless_basic_lands?(metadata, controller) ->
+        %{object | tapped?: true}
+
       enters_tapped_unless_land_subtype?(metadata, controller) ->
         %{object | tapped?: true}
 
@@ -2535,6 +2549,19 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp enters_tapped_unless_basic_lands?(metadata, %Player{} = controller) do
+    case metadata_value(metadata, :enters_tapped_unless_controller_controls_basic_lands, nil) do
+      min_lands when is_integer(min_lands) and min_lands > 0 ->
+        controller
+        |> player_battlefield_objects()
+        |> Enum.count(&basic_land_object?/1)
+        |> Kernel.<(min_lands)
+
+      _value ->
+        false
+    end
+  end
+
   defp controller_controls_land_subtype?(%Player{} = controller, subtypes) do
     controller
     |> player_battlefield_objects()
@@ -2542,6 +2569,10 @@ defmodule Grimoire.Mtg.Rules.Game do
       "Land" in card_types(object.metadata) and
         Enum.any?(card_subtypes(object.metadata), &(&1 in subtypes))
     end)
+  end
+
+  defp basic_land_object?(%Object{} = object) do
+    "Land" in card_types(object.metadata) and metadata_truthy?(object.metadata, :basic_land?)
   end
 
   defp maybe_enter_summoning_sick(%Object{metadata: metadata} = object) do
