@@ -95,6 +95,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
       subtypes: ["Swamp", "Forest"],
       type_line: "Land — Swamp Forest"
+    },
+    "Sunlit Marsh" => %{
+      oracle_text: "({T}: Add {W} or {B}.)\nThis land enters tapped.",
+      produces: [%{color: :choice, choices: ["W", "B"], amount: 1}],
+      subtypes: ["Plains", "Swamp"],
+      type_line: "Land — Plains Swamp"
+    },
+    "Tangled Islet" => %{
+      oracle_text: "({T}: Add {G} or {U}.)\nThis land enters tapped.",
+      produces: [%{color: :choice, choices: ["G", "U"], amount: 1}],
+      subtypes: ["Forest", "Island"],
+      type_line: "Land — Forest Island"
     }
   }
 
@@ -223,6 +235,14 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       produces: [%{color: :choice, choices: ["G", "U"], amount: 1}],
       subtypes: ["Forest", "Island"],
       type_line: "Land — Forest Island"
+    },
+    "Vernal Fen" => %{
+      min_lands: 2,
+      oracle_text:
+        "({T}: Add {B} or {G}.)\nThis land enters tapped unless you control two or more basic lands.",
+      produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+      subtypes: ["Swamp", "Forest"],
+      type_line: "Land — Swamp Forest"
     }
   }
 

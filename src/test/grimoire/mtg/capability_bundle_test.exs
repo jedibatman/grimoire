@@ -29,6 +29,40 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
   end
 
   test "build/2 includes exact selected mana-source provider capabilities" do
+    tapped_choice_land_cases = [
+      {"haunted-mire", "Haunted Mire", "({T}: Add {B} or {G}.)\nThis land enters tapped.",
+       ["B", "G"], ["Swamp", "Forest"]},
+      {"sunlit-marsh", "Sunlit Marsh", "({T}: Add {W} or {B}.)\nThis land enters tapped.",
+       ["W", "B"], ["Plains", "Swamp"]},
+      {"tangled-islet", "Tangled Islet", "({T}: Add {G} or {U}.)\nThis land enters tapped.",
+       ["G", "U"], ["Forest", "Island"]}
+    ]
+
+    tapped_choice_land_snapshots =
+      Enum.flat_map(
+        tapped_choice_land_cases,
+        fn {id, name, oracle_text, _choices, subtypes} ->
+          [
+            snapshot(id, name,
+              layout: "normal",
+              type_line: "Land — #{Enum.join(subtypes, " ")}",
+              card_types: ["Land"],
+              subtypes: subtypes,
+              oracle_text: oracle_text,
+              face_names: [name],
+              face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+            ),
+            snapshot("#{id}-extra", name,
+              layout: "normal",
+              type_line: "Land — #{Enum.join(subtypes, " ")}",
+              card_types: ["Land"],
+              subtypes: subtypes,
+              oracle_text: oracle_text <> "\nCycling {2} ({2}, Discard this card: Draw a card.)"
+            )
+          ]
+        end
+      )
+
     check_land_cases = [
       {"clifftop-retreat", "Clifftop Retreat",
        "This land enters tapped unless you control a Mountain or a Plains.\n{T}: Add {R} or {W}.",
@@ -79,7 +113,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
        ["R", "W"], ["Mountain", "Plains"]},
       {"sodden-verdure", "Sodden Verdure",
        "({T}: Add {G} or {U}.)\nThis land enters tapped unless you control two or more basic lands.",
-       ["G", "U"], ["Forest", "Island"]}
+       ["G", "U"], ["Forest", "Island"]},
+      {"vernal-fen", "Vernal Fen",
+       "({T}: Add {B} or {G}.)\nThis land enters tapped unless you control two or more basic lands.",
+       ["B", "G"], ["Swamp", "Forest"]}
     ]
 
     basic_count_dual_land_snapshots =
@@ -216,29 +253,6 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           card_types: ["Land"],
           oracle_text:
             "{T}: Add {C}{C}. Activate only if you control five or more lands.\n{4}: Draw a card."
-        ),
-        snapshot("haunted-mire", "Haunted Mire",
-          layout: "normal",
-          type_line: "Land — Swamp Forest",
-          card_types: ["Land"],
-          subtypes: ["Swamp", "Forest"],
-          oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped.",
-          face_names: ["Haunted Mire"],
-          face_oracle_texts: [
-            %{
-              index: 0,
-              name: "Haunted Mire",
-              oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped."
-            }
-          ]
-        ),
-        snapshot("haunted-mire-extra", "Haunted Mire",
-          layout: "normal",
-          type_line: "Land — Swamp Forest",
-          card_types: ["Land"],
-          subtypes: ["Swamp", "Forest"],
-          oracle_text:
-            "({T}: Add {B} or {G}.)\nThis land enters tapped unless you control a basic land."
         ),
         snapshot("llanowar-wastes", "Llanowar Wastes",
           layout: "normal",
@@ -438,7 +452,7 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
           oracle_text:
             "{T}: Add {C}.\n{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}.\n{1}: Untap this land."
         )
-      ] ++ check_land_snapshots ++ basic_count_dual_land_snapshots
+      ] ++ tapped_choice_land_snapshots ++ check_land_snapshots ++ basic_count_dual_land_snapshots
 
     bundle = CapabilityBundle.build(snapshots, version: "mana-v1", initial_capabilities?: true)
 
@@ -462,11 +476,14 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
                "rugged-prairie-extra",
                "sodden-verdure-extra",
                "sulfur-falls-extra",
+               "sunlit-marsh-extra",
                "talisman-of-hierarchy-extra",
+               "tangled-islet-extra",
                "temple-of-the-false-god-extra",
                "thought-vessel-extra",
                "thought-vessel-missing-layout",
                "twilight-mire-extra",
+               "vernal-fen-extra",
                "woodland-cemetery-extra"
              ])
 
@@ -527,15 +544,17 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
     assert bundle.cards_by_oracle_id["temple-of-the-false-god"].effects == []
 
-    assert [
-             %{
-               type: :mana_ability,
-               cost: %{tap: true},
-               produces: [%{color: :choice, choices: ["B", "G"], amount: 1}]
-             }
-           ] = bundle.cards_by_oracle_id["haunted-mire"].abilities
+    for {oracle_card_id, _name, _oracle_text, choices, _subtypes} <- tapped_choice_land_cases do
+      assert [
+               %{
+                 type: :mana_ability,
+                 cost: %{tap: true},
+                 produces: [%{color: :choice, choices: ^choices, amount: 1}]
+               }
+             ] = bundle.cards_by_oracle_id[oracle_card_id].abilities
 
-    assert [%{type: :enters_tapped}] = bundle.cards_by_oracle_id["haunted-mire"].effects
+      assert [%{type: :enters_tapped}] = bundle.cards_by_oracle_id[oracle_card_id].effects
+    end
 
     assert [
              %{
@@ -657,8 +676,11 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert bundle.cards_by_oracle_id["rugged-prairie-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["sodden-verdure-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["sulfur-falls-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["sunlit-marsh-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["talisman-of-hierarchy-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["tangled-islet-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["twilight-mire-extra"].support_status == :unsupported
+    assert bundle.cards_by_oracle_id["vernal-fen-extra"].support_status == :unsupported
     assert bundle.cards_by_oracle_id["woodland-cemetery-extra"].support_status == :unsupported
 
     assert bundle.cards_by_oracle_id["llanowar-wastes-life-payment"].support_status ==

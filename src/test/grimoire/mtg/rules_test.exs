@@ -2250,8 +2250,13 @@ defmodule Grimoire.Mtg.RulesTest do
       |> advance_to_precombat_main!()
       |> put_player_card_in_hand("p1", "haunted-mire")
 
+    haunted_hand_id = hand_object_id(game, "p1", "haunted-mire")
+
     assert %Action{id: play_land_id, type: :play_land} =
-             Enum.find(Rules.legal_actions(game, "p1", "p1"), &(&1.type == :play_land))
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{haunted_hand_id}")
+             )
 
     assert {:ok, game} =
              Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
@@ -2315,6 +2320,95 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert game.mana_pools["p1"].green == 1
     assert [%{id: ^haunted_mire_id, tapped?: true}] = game.players["p1"].zones.battlefield
+  end
+
+  test "capability-derived selected typed duals enter tapped and later produce selected mana" do
+    for {card_id, expected_options, chosen_color, mana_key} <- [
+          {"sunlit-marsh", [:white, :black], "W", :white},
+          {"tangled-islet", [:green, :blue], "U", :blue}
+        ] do
+      assert {:ok, game} =
+               Rules.new_game(
+                 haunted_mire_snapshot_bundle(),
+                 :commander,
+                 haunted_mire_seats(),
+                 "seed-typed-tapped-#{card_id}"
+               )
+
+      game =
+        game
+        |> complete_setup()
+        |> advance_to_precombat_main!()
+        |> put_player_card_in_hand("p1", card_id)
+
+      hand_id = hand_object_id(game, "p1", card_id)
+
+      assert %Action{id: play_land_id, type: :play_land} =
+               Enum.find(
+                 Rules.legal_actions(game, "p1", "p1"),
+                 &(&1.id == "play_land:#{hand_id}")
+               )
+
+      assert {:ok, game} =
+               Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+      assert %{
+               id: land_id,
+               tapped?: true,
+               metadata: %{effects: [%{type: :enters_tapped}], land?: true}
+             } = Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == card_id))
+
+      refute Enum.any?(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.type == :activate_mana_ability)
+             )
+
+      refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+      assert {:error, :object_tapped} =
+               Rules.apply_action(game, %Action{
+                 id: "activate_mana:#{land_id}:0",
+                 player_id: "p1",
+                 type: :activate_mana_ability,
+                 args: %{object_id: land_id, ability_index: 0}
+               })
+
+      game =
+        game
+        |> Map.put(:turn, %{number: 1, phase: :ending, step: :end_step})
+        |> Map.put(:active_player_id, "p4")
+        |> Map.put(:priority_player_id, "p4")
+        |> Map.put(:priority_passes, [])
+        |> pass_priority_round!()
+
+      assert [%{id: ^land_id, tapped?: false}] = game.players["p1"].zones.battlefield
+
+      assert %Action{
+               id: activate_id,
+               type: :activate_mana_ability,
+               input_keys: [:color],
+               inputs: [
+                 %ActionInput{
+                   key: :color,
+                   kind: :mana_color,
+                   options: ^expected_options,
+                   visibility: :controller
+                 }
+               ]
+             } =
+               Enum.find(
+                 Rules.legal_actions(game, "p1", "p1"),
+                 &(&1.type == :activate_mana_ability)
+               )
+
+      assert {:ok, game} =
+               Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+                 color: chosen_color
+               })
+
+      assert Map.fetch!(game.mana_pools["p1"], mana_key) == 1
+      assert [%{id: ^land_id, tapped?: true}] = game.players["p1"].zones.battlefield
+    end
   end
 
   test "capability-derived Llanowar Wastes produces colorless without damage" do
@@ -3808,6 +3902,80 @@ defmodule Grimoire.Mtg.RulesTest do
 
     assert %{tapped?: true} =
              Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "radiant-summit"))
+  end
+
+  test "capability-derived Vernal Fen enters untapped with two own basic lands" do
+    assert {:ok, game} =
+             Rules.new_game(
+               basic_count_dual_land_snapshot_bundle(),
+               :commander,
+               basic_count_dual_land_seats(),
+               "seed-vernal-fen-untapped"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_test_battlefield("p1", [
+        basic_land_card("support-swamp", "Swamp", ["Swamp"]),
+        basic_land_card("support-forest", "Forest", ["Forest"])
+      ])
+      |> put_player_card_in_hand("p1", "vernal-fen")
+
+    vernal_hand_id = hand_object_id(game, "p1", "vernal-fen")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{vernal_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert %{
+             id: vernal_fen_id,
+             tapped?: false,
+             metadata: %{
+               effects: [
+                 %{
+                   type: :enters_tapped_unless_controller_controls_basic_lands,
+                   min_lands: 2
+                 }
+               ]
+             }
+           } = Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "vernal-fen"))
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:black, :green],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{vernal_fen_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "B"
+             })
+
+    assert game.mana_pools["p1"].black == 1
+
+    assert %{tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.id == vernal_fen_id))
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
   end
 
   test "capability-derived Terramorphic Expanse searches a basic land tapped" do
@@ -6513,35 +6681,61 @@ defmodule Grimoire.Mtg.RulesTest do
   end
 
   defp haunted_mire_snapshot_bundle do
-    haunted_mire = %CatalogCardSnapshot{
-      oracle_card_id: "haunted-mire",
-      name: "Haunted Mire",
-      layout: "normal",
-      type_line: "Land — Swamp Forest",
-      card_types: ["Land"],
-      subtypes: ["Swamp", "Forest"],
-      oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped.",
-      face_names: ["Haunted Mire"],
-      face_oracle_texts: [
-        %{
-          index: 0,
-          name: "Haunted Mire",
-          oracle_text: "({T}: Add {B} or {G}.)\nThis land enters tapped."
-        }
-      ],
-      support_status: :unsupported,
-      unsupported_reasons: [:capability_not_authored]
-    }
+    typed_tapped_duals = [
+      typed_tapped_dual_snapshot(
+        "haunted-mire",
+        "Haunted Mire",
+        "Land — Swamp Forest",
+        ["Swamp", "Forest"],
+        "({T}: Add {B} or {G}.)\nThis land enters tapped."
+      ),
+      typed_tapped_dual_snapshot(
+        "sunlit-marsh",
+        "Sunlit Marsh",
+        "Land — Plains Swamp",
+        ["Plains", "Swamp"],
+        "({T}: Add {W} or {B}.)\nThis land enters tapped."
+      ),
+      typed_tapped_dual_snapshot(
+        "tangled-islet",
+        "Tangled Islet",
+        "Land — Forest Island",
+        ["Forest", "Island"],
+        "({T}: Add {G} or {U}.)\nThis land enters tapped."
+      )
+    ]
 
     %SnapshotBundle{
       ruleset: %Snapshot{version: "rules-v1"},
       banlist: %Snapshot{version: "banlist-v1"},
       catalog: %Snapshot{version: "catalog-v1"},
       capabilities:
-        CapabilityBundle.build([haunted_mire],
+        CapabilityBundle.build(typed_tapped_duals,
           version: "capabilities-v1",
           initial_capabilities?: true
         )
+    }
+  end
+
+  defp typed_tapped_dual_snapshot(oracle_card_id, name, type_line, subtypes, oracle_text) do
+    %CatalogCardSnapshot{
+      oracle_card_id: oracle_card_id,
+      name: name,
+      layout: "normal",
+      type_line: type_line,
+      card_types: ["Land"],
+      subtypes: subtypes,
+      oracle_text: oracle_text,
+      face_names: [name],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: name,
+          oracle_text: oracle_text
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
     }
   end
 
@@ -6697,6 +6891,13 @@ defmodule Grimoire.Mtg.RulesTest do
         "Land — Forest Island",
         ["Forest", "Island"],
         "({T}: Add {G} or {U}.)\nThis land enters tapped unless you control two or more basic lands."
+      ),
+      basic_count_dual_land_snapshot(
+        "vernal-fen",
+        "Vernal Fen",
+        "Land — Swamp Forest",
+        ["Swamp", "Forest"],
+        "({T}: Add {B} or {G}.)\nThis land enters tapped unless you control two or more basic lands."
       )
     ]
 
@@ -7497,7 +7698,7 @@ defmodule Grimoire.Mtg.RulesTest do
     [
       %{
         player_id: "p1",
-        library: List.duplicate("haunted-mire", 8),
+        library: ["haunted-mire", "sunlit-marsh", "tangled-islet"] ++ List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},
@@ -7563,7 +7764,7 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library:
-          ["eclipsed-steppe", "radiant-summit", "sodden-verdure"] ++
+          ["eclipsed-steppe", "radiant-summit", "sodden-verdure", "vernal-fen"] ++
             List.duplicate("blank", 8),
         commanders: []
       },
