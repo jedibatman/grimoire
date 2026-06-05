@@ -26,7 +26,8 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @mana_ability_condition_keys [:min_lands, :type]
   @mana_cost_keys [:life, :mana, :tap]
   @activated_ability_keys [:cost, :effects, :timing, :type]
-  @activated_ability_cost_keys [:life, :mana, :sacrifice_self, :tap]
+  @activated_ability_keys_with_zone [:cost, :effects, :timing, :type, :zone]
+  @activated_ability_cost_keys [:discard_self, :life, :mana, :sacrifice_self, :tap]
   @search_library_to_battlefield_keys [:enters, :selector, :shuffle, :type]
   @search_library_to_battlefield_untap_keys [:enters, :selector, :shuffle, :type, :untap_if]
   @search_selector_keys [:type]
@@ -140,13 +141,22 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp validate_ability(%{type: :activated_ability} = ability) do
     cond do
-      not exact_keys?(ability, @activated_ability_keys) ->
+      not activated_ability_keys?(ability) ->
         {:error, :unsupported_activated_ability_shape}
 
       Map.get(ability, :timing) != :activated ->
         {:error, :invalid_activated_timing}
 
+      not valid_activated_zone?(Map.get(ability, :zone, :battlefield)) ->
+        {:error, :invalid_activated_zone}
+
       not valid_activated_cost?(Map.get(ability, :cost)) ->
+        {:error, :invalid_activated_ability_cost}
+
+      not valid_activated_cost_for_zone?(
+        Map.get(ability, :zone, :battlefield),
+        Map.get(ability, :cost)
+      ) ->
         {:error, :invalid_activated_ability_cost}
 
       not valid_activated_ability_effects?(Map.get(ability, :effects)) ->
@@ -566,9 +576,11 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp valid_life_cost?(nil), do: true
   defp valid_life_cost?(amount), do: positive_integer?(amount)
 
-  defp valid_activated_cost?(%{tap: true} = cost) do
+  defp valid_activated_cost?(cost) when is_map(cost) do
     valid_keys_subset?(cost, @activated_ability_cost_keys) and
+      valid_activated_tap_cost?(cost) and
       valid_activated_sacrifice_self_cost?(cost) and
+      valid_activated_discard_self_cost?(cost) and
       valid_activated_non_tap_cost?(cost) and
       valid_activation_mana_cost?(Map.get(cost, :mana)) and
       valid_life_cost?(Map.get(cost, :life))
@@ -576,10 +588,35 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
 
   defp valid_activated_cost?(_cost), do: false
 
+  defp valid_activated_cost_for_zone?(:hand, cost) when is_map(cost) do
+    not Map.get(cost, :tap, false) and
+      not Map.get(cost, :sacrifice_self, false) and
+      Map.get(cost, :discard_self, false) == true and
+      valid_activated_hand_discard_mana_cost?(Map.get(cost, :mana))
+  end
+
+  defp valid_activated_cost_for_zone?(:battlefield, cost) when is_map(cost) do
+    not Map.get(cost, :discard_self, false)
+  end
+
+  defp valid_activated_cost_for_zone?(_zone, _cost), do: false
+
+  defp valid_activated_hand_discard_mana_cost?(%{generic: generic} = cost),
+    do: exact_keys?(cost, [:generic]) and positive_integer?(generic)
+
+  defp valid_activated_hand_discard_mana_cost?(_cost), do: false
+
+  defp valid_activated_tap_cost?(%{tap: value}), do: value == true
+  defp valid_activated_tap_cost?(_cost), do: true
+
   defp valid_activated_sacrifice_self_cost?(%{sacrifice_self: value}), do: value == true
   defp valid_activated_sacrifice_self_cost?(_cost), do: true
 
+  defp valid_activated_discard_self_cost?(%{discard_self: value}), do: value == true
+  defp valid_activated_discard_self_cost?(_cost), do: true
+
   defp valid_activated_non_tap_cost?(%{sacrifice_self: true}), do: true
+  defp valid_activated_non_tap_cost?(%{discard_self: true}), do: true
   defp valid_activated_non_tap_cost?(%{mana: mana}) when not is_nil(mana), do: true
   defp valid_activated_non_tap_cost?(_cost), do: false
 
@@ -693,6 +730,10 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
     validate_effect(effect) == :ok
   end
 
+  defp valid_activated_ability_effect?(%{type: :draw_cards} = effect) do
+    validate_effect(effect) == :ok
+  end
+
   defp valid_activated_ability_effect?(_effect), do: false
 
   defp valid_search_library_to_battlefield_effect?(effect) do
@@ -765,6 +806,13 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   end
 
   defp single_selectable_mana_entry?(_produces), do: false
+
+  defp activated_ability_keys?(ability) do
+    exact_keys?(ability, @activated_ability_keys) or
+      exact_keys?(ability, @activated_ability_keys_with_zone)
+  end
+
+  defp valid_activated_zone?(zone), do: zone in [:battlefield, :hand]
 
   defp exact_keys?(map, expected_keys) when is_map(map) do
     MapSet.new(Map.keys(map)) == MapSet.new(expected_keys)

@@ -869,14 +869,24 @@ defmodule Grimoire.Mtg.Rules.Game do
       true ->
         player = Map.fetch!(game.players, player_id)
 
-        with {:ok, object, battlefield} <- take_object(player.zones.battlefield, object_id),
+        with {:ok, source_zone} <- activated_source_zone(args),
+             {:ok, object, source_objects} <-
+               take_activated_source_object(player, source_zone, object_id),
              {:ok, ability} <- activated_ability(object, ability_index),
+             :ok <- validate_activated_ability_source_zone(ability, source_zone),
              :ok <- validate_activated_ability_inputs(game, player_id, ability, args),
              :ok <- validate_activated_ability_cost(game, player_id, object, ability),
              {:ok, game} <- pay_activated_mana_cost(game, player_id, object, ability),
              {:ok, game} <- pay_activated_life_cost(game, player_id, ability),
              {:ok, game, source_zone} <-
-               pay_activated_source_cost(game, player_id, object, battlefield, ability) do
+               pay_activated_source_cost(
+                 game,
+                 player_id,
+                 source_zone,
+                 object,
+                 source_objects,
+                 ability
+               ) do
           stack_item =
             activated_ability_stack_item(game, player_id, object, ability, ability_index, args)
 
@@ -4644,23 +4654,29 @@ defmodule Grimoire.Mtg.Rules.Game do
   end
 
   defp activated_ability_actions_for_player(%__MODULE__{} = game, player_id) do
-    game.players
-    |> Map.fetch!(player_id)
-    |> Map.get(:zones)
-    |> Map.fetch!(:battlefield)
+    player =
+      game.players
+      |> Map.fetch!(player_id)
+
+    activated_ability_actions_for_zone(game, player_id, player.zones.battlefield, :battlefield) ++
+      activated_ability_actions_for_zone(game, player_id, player.zones.hand, :hand)
+  end
+
+  defp activated_ability_actions_for_zone(%__MODULE__{} = game, player_id, objects, source_zone) do
+    objects
     |> Enum.flat_map(fn object ->
       object
       |> activated_abilities()
       |> Enum.with_index()
       |> Enum.filter(fn {ability, _index} ->
-        activated_ability_activatable?(game, player_id, object, ability)
+        activated_ability_activatable?(game, player_id, object, ability, source_zone)
       end)
       |> Enum.map(fn {ability, index} ->
         %Grimoire.Mtg.Rules.Action{
           id: "activate:#{object.id}:#{index}",
           player_id: player_id,
           type: :activate_ability,
-          args: %{object_id: object.id, ability_index: index},
+          args: %{object_id: object.id, ability_index: index, source_zone: source_zone},
           input_keys: activated_ability_input_keys(ability),
           inputs: activated_ability_inputs(game, player_id, ability),
           costs: [activated_ability_cost_request(object, ability, index)]
@@ -4688,9 +4704,11 @@ defmodule Grimoire.Mtg.Rules.Game do
          %__MODULE__{} = game,
          player_id,
          %Object{} = object,
-         ability
+         ability,
+         source_zone
        ) do
-    match?(:ok, validate_activated_ability_cost(game, player_id, object, ability)) and
+    match?(:ok, validate_activated_ability_source_zone(ability, source_zone)) and
+      match?(:ok, validate_activated_ability_cost(game, player_id, object, ability)) and
       activated_ability_inputs_available?(game, player_id, ability)
   end
 
@@ -4913,6 +4931,7 @@ defmodule Grimoire.Mtg.Rules.Game do
   defp pay_activated_source_cost(
          %__MODULE__{} = game,
          player_id,
+         :battlefield,
          %Object{} = object,
          battlefield,
          ability
@@ -4937,6 +4956,29 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
+  defp pay_activated_source_cost(
+         %__MODULE__{} = game,
+         player_id,
+         :hand,
+         %Object{} = object,
+         hand,
+         ability
+       ) do
+    if activated_discards_self?(ability) do
+      object = move_object_to_zone(object, :graveyard)
+
+      player =
+        game.players
+        |> Map.fetch!(player_id)
+        |> put_in([Access.key!(:zones), Access.key!(:hand)], hand)
+        |> update_in([Access.key!(:zones), Access.key!(:graveyard)], &[object | &1])
+
+      {:ok, put_in(game.players[player_id], player), :graveyard}
+    else
+      {:error, :unsupported_activated_source_cost}
+    end
+  end
+
   defp activated_ability_stack_item(
          %__MODULE__{} = game,
          player_id,
@@ -4957,7 +4999,8 @@ defmodule Grimoire.Mtg.Rules.Game do
         ability: ability,
         ability_index: ability_index,
         effects: activated_ability_effects(ability),
-        selected_library_card_id: selected_library_card_id(args)
+        selected_library_card_id: selected_library_card_id(args),
+        source_zone: activated_ability_zone(ability)
       }
     }
   end
@@ -4968,6 +5011,7 @@ defmodule Grimoire.Mtg.Rules.Game do
     ActivationCostRequest.activation!(object.id, ability_index,
       tap?: activated_taps_for_cost?(ability),
       sacrifice_self?: activated_sacrifices_self?(ability),
+      discard_self?: activated_discards_self?(ability),
       mana: mana_cost,
       life: activated_ability_life_cost(ability),
       payable?: true
@@ -4984,6 +5028,49 @@ defmodule Grimoire.Mtg.Rules.Game do
     ability
     |> activated_ability_cost()
     |> then(&(Map.get(&1, :sacrifice_self) || Map.get(&1, "sacrifice_self") || false))
+  end
+
+  defp activated_discards_self?(ability) do
+    ability
+    |> activated_ability_cost()
+    |> then(&(Map.get(&1, :discard_self) || Map.get(&1, "discard_self") || false))
+  end
+
+  defp activated_source_zone(args) do
+    args
+    |> Map.get(:source_zone, Map.get(args, "source_zone", :battlefield))
+    |> normalize_activated_source_zone()
+  end
+
+  defp normalize_activated_source_zone(:battlefield), do: {:ok, :battlefield}
+  defp normalize_activated_source_zone("battlefield"), do: {:ok, :battlefield}
+  defp normalize_activated_source_zone(:hand), do: {:ok, :hand}
+  defp normalize_activated_source_zone("hand"), do: {:ok, :hand}
+
+  defp normalize_activated_source_zone(_source_zone),
+    do: {:error, :unsupported_activated_source_zone}
+
+  defp take_activated_source_object(%Player{} = player, :battlefield, object_id),
+    do: take_object(player.zones.battlefield, object_id)
+
+  defp take_activated_source_object(%Player{} = player, :hand, object_id),
+    do: take_object(player.zones.hand, object_id)
+
+  defp validate_activated_ability_source_zone(ability, source_zone) do
+    cond do
+      activated_ability_zone(ability) != source_zone ->
+        {:error, :invalid_activated_source_zone}
+
+      source_zone == :hand and activated_taps_for_cost?(ability) ->
+        {:error, :unsupported_activated_source_cost}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp activated_ability_zone(ability) do
+    Map.get(ability, :zone, Map.get(ability, "zone", :battlefield))
   end
 
   defp activated_ability_mana_cost(ability) do

@@ -1228,6 +1228,79 @@ defmodule Grimoire.DecksPlaytestTest do
              end)
     end
 
+    test "AI can pass through a cycling draw ability from hand-zone activation" do
+      %{scope: scope, request: request} = ready_playtest_table_fixture()
+      assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())
+
+      drawn_card = %Object{
+        id: "p2:library:0",
+        card_id: "drawn-card",
+        owner_id: "p2",
+        controller_id: "p2",
+        name: "Drawn Card",
+        zone: :library,
+        metadata: %{card_types: ["Artifact"], type_line: "Artifact"}
+      }
+
+      stack_item = %StackItem{
+        id: "stack:cycling-draw",
+        type: :activated_ability,
+        controller_id: "p2",
+        owner_id: "p2",
+        source_object_id: "p2:graveyard:0",
+        payload: %{
+          card_id: "rain-slicked-copse",
+          source_zone: :hand,
+          effects: [%{type: :draw_cards, amount: 1, recipient: :controller}]
+        }
+      }
+
+      game =
+        state.game
+        |> put_in([Access.key!(:setup), :phase], :complete)
+        |> put_in([Access.key!(:players), "p2", Access.key!(:zones), Access.key!(:library)], [
+          drawn_card
+        ])
+        |> Map.merge(%{
+          active_player_id: "p1",
+          priority_player_id: "p2",
+          priority_passes: ["p3", "p4", "p1"],
+          stack: [stack_item],
+          status: :waiting,
+          turn: %{number: 1, phase: :main, step: :precombat_main}
+        })
+        |> refresh_game_state_hash()
+
+      state = %{state | game: game, status: :waiting}
+
+      assert {:ok, advanced_state, %{stop_reason: :human_choice, steps: 1}} =
+               SessionState.advance_ai_until_human_choice(state, max_steps: 3)
+
+      assert [
+               %{
+                 player_id: "p2",
+                 action_id: "pass_priority",
+                 action_type: :pass_priority,
+                 engine_input: %{},
+                 public: %{actor: :ai, reason: :pass_no_useful_action, result: :applied}
+               }
+             ] = advanced_state.action_log
+
+      assert advanced_state.game.stack == []
+      assert advanced_state.game.players["p2"].zones.library == []
+
+      assert Enum.any?(
+               advanced_state.game.players["p2"].zones.hand,
+               &(&1.card_id == "drawn-card")
+             )
+
+      assert Enum.any?(advanced_state.game.events, fn event ->
+               event.type == :capability_effect_applied and
+                 event.metadata.effect == :draw_cards and
+                 event.metadata.amount == 1
+             end)
+    end
+
     test "AI can choose a target player for a graveyard-exile trigger" do
       %{scope: scope, request: request} = ready_playtest_table_fixture()
       assert {:ok, state} = Decks.start_playtest_session(scope, request, ready_inputs())

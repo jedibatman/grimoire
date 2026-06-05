@@ -4696,6 +4696,171 @@ defmodule Grimoire.Mtg.RulesTest do
     refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
   end
 
+  test "capability-derived cycling land can be cycled from hand and draw a card" do
+    assert {:ok, game} =
+             Rules.new_game(
+               cycling_land_snapshot_bundle(),
+               :commander,
+               cycling_land_seats(),
+               "seed-cycling-land-hand"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "rain-slicked-copse")
+      |> put_test_library("p1", [
+        %{card_id: "drawn-card", name: "Drawn Card", metadata: %{type_line: "Artifact"}}
+      ])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 2})
+      |> refresh_state_hash()
+
+    cycling_hand_id = hand_object_id(game, "p1", "rain-slicked-copse")
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_ability,
+             args: %{object_id: ^cycling_hand_id, ability_index: 0, source_zone: :hand},
+             costs: [
+               %ActivationCostRequest{
+                 mana: %Cost{generic: 2},
+                 payment: :mana_pool,
+                 tap?: false,
+                 sacrifice_self?: false,
+                 discard_self?: true
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate:#{cycling_hand_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash)
+
+    assert game.mana_pools["p1"] == %ManaPool{}
+    refute Enum.any?(game.players["p1"].zones.hand, &(&1.card_id == "rain-slicked-copse"))
+
+    assert [%{card_id: "rain-slicked-copse", id: ^cycling_hand_id, zone: :graveyard}] =
+             game.players["p1"].zones.graveyard
+
+    assert [
+             %{
+               type: :activated_ability,
+               controller_id: "p1",
+               source_object_id: ^cycling_hand_id,
+               payload: %{
+                 source_zone: :hand,
+                 effects: [%{type: :draw_cards, amount: 1, recipient: :controller}]
+               }
+             }
+           ] = game.stack
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert game.stack == []
+    assert hd(game.players["p1"].zones.hand).card_id == "drawn-card"
+    refute Enum.any?(game.players["p1"].zones.hand, &(&1.card_id == "rain-slicked-copse"))
+    assert game.players["p1"].zones.library == []
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :capability_effect_applied and &1.metadata.effect == :draw_cards and
+                 &1.metadata.amount == 1)
+           )
+  end
+
+  test "capability-derived cycling land does not expose hand cycling from battlefield" do
+    assert {:ok, game} =
+             Rules.new_game(
+               cycling_land_snapshot_bundle(),
+               :commander,
+               cycling_land_seats(),
+               "seed-cycling-land-battlefield"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "raugrin-triome")
+
+    triome_hand_id = hand_object_id(game, "p1", "raugrin-triome")
+
+    assert %Action{id: play_land_id} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{triome_hand_id}")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert [%{card_id: "raugrin-triome", id: triome_id}] =
+             game.players["p1"].zones.battlefield
+
+    refute Enum.any?(
+             Rules.legal_actions(game, "p1", "p1"),
+             &(&1.id == "activate:#{triome_id}:0")
+           )
+
+    assert {:error, :invalid_activated_source_zone} =
+             Rules.apply_action(game, %Action{
+               id: "activate:#{triome_id}:0",
+               player_id: "p1",
+               type: :activate_ability,
+               args: %{object_id: triome_id, ability_index: 0}
+             })
+  end
+
+  test "capability-derived cycling land resolves with an empty library without deferral" do
+    assert {:ok, game} =
+             Rules.new_game(
+               cycling_land_snapshot_bundle(),
+               :commander,
+               cycling_land_seats(),
+               "seed-cycling-land-empty-library"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "rain-slicked-copse")
+      |> put_test_library("p1", [])
+      |> put_in([Access.key!(:mana_pools), "p1"], %ManaPool{colorless: 2})
+      |> refresh_state_hash()
+
+    cycling_hand_id = hand_object_id(game, "p1", "rain-slicked-copse")
+
+    assert %Action{id: activate_id} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate:#{cycling_hand_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash)
+
+    game = pass_priority_round_via_legal!(game)
+
+    assert game.stack == []
+    assert game.players["p1"].zones.library == []
+    refute Enum.any?(game.players["p1"].zones.hand, &(&1.card_id == "rain-slicked-copse"))
+
+    assert [%{card_id: "rain-slicked-copse", id: ^cycling_hand_id, zone: :graveyard}] =
+             game.players["p1"].zones.graveyard
+
+    refute Enum.any?(game.events, &(&1.type == :capability_effect_deferred))
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :draw_effect_failed and &1.metadata.reason == :empty_library)
+           )
+  end
+
   test "capability-derived basic-count dual land enters tapped with fewer than two own basic lands" do
     assert {:ok, game} =
              Rules.new_game(
@@ -8736,6 +8901,70 @@ defmodule Grimoire.Mtg.RulesTest do
     }
   end
 
+  defp cycling_land_snapshot_bundle do
+    cycling_lands = [
+      cycling_land_snapshot(
+        "rain-slicked-copse",
+        "Rain-Slicked Copse",
+        "Land — Forest Island",
+        ["Forest", "Island"],
+        ["G", "U"],
+        2
+      ),
+      cycling_land_snapshot(
+        "raugrin-triome",
+        "Raugrin Triome",
+        "Land — Island Mountain Plains",
+        ["Island", "Mountain", "Plains"],
+        ["U", "R", "W"],
+        3
+      )
+    ]
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build(cycling_lands,
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
+  defp cycling_land_snapshot(oracle_card_id, name, type_line, subtypes, choices, cycling_cost) do
+    oracle_text =
+      "({T}: Add #{cycling_mana_text(choices)}.)\nThis land enters tapped.\nCycling {#{cycling_cost}} ({#{cycling_cost}}, Discard this card: Draw a card.)"
+
+    %CatalogCardSnapshot{
+      oracle_card_id: oracle_card_id,
+      name: name,
+      layout: "normal",
+      type_line: type_line,
+      card_types: ["Land"],
+      subtypes: subtypes,
+      keywords: ["Cycling"],
+      mana_costs: [],
+      oracle_text: oracle_text,
+      face_names: [name],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: name,
+          oracle_text: oracle_text
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+  end
+
+  defp cycling_mana_text([left, right]), do: "{#{left}} or {#{right}}"
+
+  defp cycling_mana_text([first, second, third]),
+    do: "{#{first}}, {#{second}}, or {#{third}}"
+
   defp basic_land_snapshot(oracle_card_id, name, produced_color) do
     %CatalogCardSnapshot{
       oracle_card_id: oracle_card_id,
@@ -9883,6 +10112,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["bojuka-bog"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp cycling_land_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["rain-slicked-copse", "raugrin-triome"] ++ List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

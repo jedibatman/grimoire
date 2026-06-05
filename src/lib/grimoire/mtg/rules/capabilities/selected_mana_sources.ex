@@ -129,6 +129,41 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @cycling_lands %{
+    "Festering Thicket" => %{
+      cycling_cost: 2,
+      oracle_text:
+        "({T}: Add {B} or {G}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+      produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+      subtypes: ["Swamp", "Forest"],
+      type_line: "Land — Swamp Forest"
+    },
+    "Rain-Slicked Copse" => %{
+      cycling_cost: 2,
+      oracle_text:
+        "({T}: Add {G} or {U}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+      produces: [%{color: :choice, choices: ["G", "U"], amount: 1}],
+      subtypes: ["Forest", "Island"],
+      type_line: "Land — Forest Island"
+    },
+    "Raugrin Triome" => %{
+      cycling_cost: 3,
+      oracle_text:
+        "({T}: Add {U}, {R}, or {W}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)",
+      produces: [%{color: :choice, choices: ["U", "R", "W"], amount: 1}],
+      subtypes: ["Island", "Mountain", "Plains"],
+      type_line: "Land — Island Mountain Plains"
+    },
+    "Umbral Expanse" => %{
+      cycling_cost: 2,
+      oracle_text:
+        "({T}: Add {W} or {B}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+      produces: [%{color: :choice, choices: ["W", "B"], amount: 1}],
+      subtypes: ["Plains", "Swamp"],
+      type_line: "Land — Plains Swamp"
+    }
+  }
+
   @artifact_bridge_lands %{
     "Razortide Bridge" => %{
       oracle_text: "This land enters tapped.\nIndestructible\n{T}: Add {W} or {U}.",
@@ -444,6 +479,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &scry_land/1,
       &campus_land/1,
       &graveyard_exile_land/1,
+      &cycling_land/1,
       &turbulent_land/1
     ]
     |> Enum.find_value(& &1.(snapshot))
@@ -566,6 +602,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp graveyard_exile_land(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@graveyard_exile_lands, snapshot.name) do
       supported_graveyard_exile_land(snapshot, source)
+    end
+  end
+
+  defp cycling_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@cycling_lands, snapshot.name) do
+      supported_cycling_land(snapshot, source)
     end
   end
 
@@ -776,6 +818,30 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
             event: :enters_battlefield,
             source: :self,
             effect: %{type: :exile_graveyard, target: :player}
+          }
+        ],
+        [%{type: :enters_tapped}]
+      )
+    end
+  end
+
+  defp supported_cycling_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_cycling_land?(snapshot, source) do
+      supported_custom_mana_source(
+        snapshot,
+        [
+          %{
+            type: :mana_ability,
+            timing: :mana,
+            cost: %{tap: true},
+            produces: source.produces
+          },
+          %{
+            type: :activated_ability,
+            timing: :activated,
+            zone: :hand,
+            cost: %{discard_self: true, mana: %{generic: source.cycling_cost}},
+            effects: [%{type: :draw_cards, amount: 1, recipient: :controller}]
           }
         ],
         [%{type: :enters_tapped}]
@@ -1060,6 +1126,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       snapshot.card_types == ["Land"] and
       snapshot.subtypes == [] and
       snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_cycling_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == source.subtypes and
+      snapshot.keywords == ["Cycling"] and
       snapshot.mana_costs == [] and
       snapshot.oracle_text == source.oracle_text and
       single_face_text_covered?(snapshot, source.oracle_text)
