@@ -1081,6 +1081,84 @@ defmodule GrimoireWeb.DeckLiveTest do
       refute scry_html =~ "The playtest action could not be applied."
     end
 
+    test "renders and submits optional shock-land pay-life choices from the browser", %{
+      conn: conn,
+      scope: scope
+    } do
+      catalog_import = playtest_runtime_inputs_fixture()
+
+      %{human_deck: human_deck, opponents: opponents} =
+        shock_land_playtest_table_fixture(scope, catalog_import)
+
+      seed = seed_with_opening_hand_card!(scope, human_deck, opponents, "Hallowed Fountain")
+      {:ok, show_live, _html} = live(conn, ~p"/decks/#{human_deck.id}")
+
+      for opponent <- opponents do
+        show_live
+        |> element("#playtest-opponent-#{opponent.id}")
+        |> render_click()
+      end
+
+      render_click(show_live, "start_playtest", %{"seed" => seed})
+
+      show_live
+      |> element("#playtest-action-keep-hand")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-draw")
+      |> render_click()
+
+      show_live
+      |> element("#playtest-action-pass-priority")
+      |> render_click()
+
+      action_html = render(show_live)
+      assert has_element?(show_live, "#playtest-legal-actions button", "Enter tapped")
+      assert has_element?(show_live, "#playtest-legal-actions button", "Pay 2 life")
+
+      assert [_, action_id] =
+               Regex.run(
+                 ~r/phx-value-action-id="([^"]+)"[^>]*phx-value-pay-life="true"/s,
+                 action_html
+               )
+
+      invalid_html =
+        render_click(show_live, "apply_playtest_action", %{
+          "action-id" => action_id,
+          "pay-life" => "maybe"
+        })
+
+      assert invalid_html =~ "Choose whether to pay life for that action."
+
+      forged_html =
+        render_click(show_live, "apply_playtest_action", %{
+          "action-id" => action_id,
+          "pay-life" => "true",
+          "scry-bottom" => "false"
+        })
+
+      assert forged_html =~ "That action rejected an unexpected input."
+
+      paid_html =
+        show_live
+        |> element("#playtest-legal-actions button", "Pay 2 life")
+        |> render_click()
+
+      assert paid_html =~ "Playtest action applied."
+      refute paid_html =~ "The playtest action could not be applied."
+
+      assert has_element?(
+               show_live,
+               "#playtest-legal-actions button",
+               "Activate Hallowed Fountain"
+             )
+    end
+
     test "renders and submits required target-player choices from the browser", %{
       conn: conn,
       scope: scope
@@ -1591,6 +1669,46 @@ defmodule GrimoireWeb.DeckLiveTest do
       deck_with_playtest_cards(scope, "Opponent Scry A", commander, [{island, 99}]),
       deck_with_playtest_cards(scope, "Opponent Scry B", commander, [{island, 99}]),
       deck_with_playtest_cards(scope, "Opponent Scry C", commander, [{island, 99}])
+    ]
+
+    %{human_deck: human_deck, opponents: opponents}
+  end
+
+  defp shock_land_playtest_table_fixture(scope, catalog_import) do
+    commander =
+      playtest_oracle_card_fixture(catalog_import, "Grizzly Bears", "Legendary Creature - Bear",
+        mana_cost: "{1}{W}{U}",
+        cmc: 3,
+        color_identity: ["W", "U"],
+        power: "2",
+        toughness: "2"
+      )
+
+    island =
+      playtest_oracle_card_fixture(catalog_import, "Island", "Basic Land - Island",
+        cmc: 0,
+        color_identity: []
+      )
+
+    hallowed_fountain =
+      playtest_oracle_card_fixture(catalog_import, "Hallowed Fountain", "Land — Plains Island",
+        cmc: 0,
+        color_identity: ["W", "U"],
+        layout: "normal",
+        oracle_text:
+          "({T}: Add {W} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
+      )
+
+    human_deck =
+      deck_with_playtest_cards(scope, "Human Shock Land", commander, [
+        {hallowed_fountain, 1},
+        {island, 98}
+      ])
+
+    opponents = [
+      deck_with_playtest_cards(scope, "Opponent Shock A", commander, [{island, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Shock B", commander, [{island, 99}]),
+      deck_with_playtest_cards(scope, "Opponent Shock C", commander, [{island, 99}])
     ]
 
     %{human_deck: human_deck, opponents: opponents}

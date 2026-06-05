@@ -47,6 +47,7 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   @enters_tapped_unless_land_subtype_keys [:land_subtypes, :type]
   @enters_tapped_unless_other_lands_keys [:min_lands, :type]
   @enters_tapped_unless_opponents_lands_keys [:min_lands, :type]
+  @enters_tapped_unless_pay_life_keys [:life, :type]
   @enters_tapped_unless_reveal_land_subtype_keys [:land_subtypes, :type]
   @indestructible_keys [:type]
   @no_maximum_hand_size_keys [:type]
@@ -256,6 +257,14 @@ defmodule Grimoire.Mtg.Rules.CapabilitySchema do
   defp validate_effect(%{type: :enters_tapped_unless_opponents_control_lands} = effect) do
     if exact_keys?(effect, @enters_tapped_unless_opponents_lands_keys) and
          Map.get(effect, :min_lands) == 8 do
+      :ok
+    else
+      {:error, :unsupported_conditional_enters_tapped_shape}
+    end
+  end
+
+  defp validate_effect(%{type: :enters_tapped_unless_pays_life} = effect) do
+    if exact_keys?(effect, @enters_tapped_unless_pay_life_keys) and Map.get(effect, :life) == 2 do
       :ok
     else
       {:error, :unsupported_conditional_enters_tapped_shape}

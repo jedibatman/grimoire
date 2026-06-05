@@ -867,6 +867,38 @@ defmodule Grimoire.DecksPlaytestTest do
       assert decision.input_args == %{}
     end
 
+    test "omits optional shock-land life payment by default" do
+      context = %{
+        player_id: "p2",
+        seed: "shock-land-seed",
+        table: %{players: %{"p2" => %{zones: %{hand: []}}}},
+        legal_actions: [
+          %{
+            id: "play_land:p2:hand:0",
+            player_id: "p2",
+            type: :play_land,
+            args: %{object_id: "p2:hand:0"},
+            input_keys: [:pay_life],
+            inputs: [
+              %{
+                key: :pay_life,
+                kind: :boolean,
+                required?: false,
+                options: [false, true]
+              }
+            ]
+          },
+          %{id: "pass_priority", player_id: "p2", type: :pass_priority, args: %{}}
+        ],
+        action_log: []
+      }
+
+      assert {:ok, decision} = OpponentPolicy.choose_action(context)
+      assert decision.action_id == "play_land:p2:hand:0"
+      assert decision.reason == :play_available_land
+      assert decision.input_args == %{}
+    end
+
     test "chooses a target player from published pass-priority options" do
       context = %{
         player_id: "p2",

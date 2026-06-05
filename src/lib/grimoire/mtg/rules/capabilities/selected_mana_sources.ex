@@ -129,6 +129,79 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
     }
   }
 
+  @shock_lands %{
+    "Blood Crypt" => %{
+      oracle_text:
+        "({T}: Add {B} or {R}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      produces: [%{color: :choice, choices: ["B", "R"], amount: 1}],
+      subtypes: ["Swamp", "Mountain"],
+      type_line: "Land — Swamp Mountain"
+    },
+    "Breeding Pool" => %{
+      oracle_text:
+        "({T}: Add {G} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      produces: [%{color: :choice, choices: ["G", "U"], amount: 1}],
+      subtypes: ["Forest", "Island"],
+      type_line: "Land — Forest Island"
+    },
+    "Godless Shrine" => %{
+      oracle_text:
+        "({T}: Add {W} or {B}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      produces: [%{color: :choice, choices: ["W", "B"], amount: 1}],
+      subtypes: ["Plains", "Swamp"],
+      type_line: "Land — Plains Swamp"
+    },
+    "Hallowed Fountain" => %{
+      oracle_text:
+        "({T}: Add {W} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      produces: [%{color: :choice, choices: ["W", "U"], amount: 1}],
+      subtypes: ["Plains", "Island"],
+      type_line: "Land — Plains Island"
+    },
+    "Overgrown Tomb" => %{
+      oracle_text:
+        "({T}: Add {B} or {G}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      produces: [%{color: :choice, choices: ["B", "G"], amount: 1}],
+      subtypes: ["Swamp", "Forest"],
+      type_line: "Land — Swamp Forest"
+    },
+    "Sacred Foundry" => %{
+      oracle_text:
+        "({T}: Add {R} or {W}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      produces: [%{color: :choice, choices: ["R", "W"], amount: 1}],
+      subtypes: ["Mountain", "Plains"],
+      type_line: "Land — Mountain Plains"
+    },
+    "Steam Vents" => %{
+      oracle_text:
+        "({T}: Add {U} or {R}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      produces: [%{color: :choice, choices: ["U", "R"], amount: 1}],
+      subtypes: ["Island", "Mountain"],
+      type_line: "Land — Island Mountain"
+    },
+    "Stomping Ground" => %{
+      oracle_text:
+        "({T}: Add {R} or {G}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      produces: [%{color: :choice, choices: ["R", "G"], amount: 1}],
+      subtypes: ["Mountain", "Forest"],
+      type_line: "Land — Mountain Forest"
+    },
+    "Temple Garden" => %{
+      oracle_text:
+        "({T}: Add {G} or {W}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      produces: [%{color: :choice, choices: ["G", "W"], amount: 1}],
+      subtypes: ["Forest", "Plains"],
+      type_line: "Land — Forest Plains"
+    },
+    "Watery Grave" => %{
+      oracle_text:
+        "({T}: Add {U} or {B}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+      produces: [%{color: :choice, choices: ["U", "B"], amount: 1}],
+      subtypes: ["Island", "Swamp"],
+      type_line: "Land — Island Swamp"
+    }
+  }
+
   @cycling_lands %{
     "Festering Thicket" => %{
       cycling_cost: 2,
@@ -469,6 +542,7 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
       &static_land_mana_source/1,
       &conditional_mana_land/1,
       &tapped_choice_land/1,
+      &shock_land/1,
       &artifact_bridge_land/1,
       &damage_choice_land/1,
       &filter_land/1,
@@ -542,6 +616,12 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp tapped_choice_land(%CatalogCardSnapshot{} = snapshot) do
     with source when not is_nil(source) <- Map.get(@tapped_choice_lands, snapshot.name) do
       supported_tapped_choice_land(snapshot, source)
+    end
+  end
+
+  defp shock_land(%CatalogCardSnapshot{} = snapshot) do
+    with source when not is_nil(source) <- Map.get(@shock_lands, snapshot.name) do
+      supported_shock_land(snapshot, source)
     end
   end
 
@@ -688,6 +768,14 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   defp supported_tapped_choice_land(%CatalogCardSnapshot{} = snapshot, source) do
     if exact_tapped_choice_land?(snapshot, source) do
       supported_mana_source(snapshot, source.produces, %{tap: true}, [%{type: :enters_tapped}])
+    end
+  end
+
+  defp supported_shock_land(%CatalogCardSnapshot{} = snapshot, source) do
+    if exact_shock_land?(snapshot, source) do
+      supported_mana_source(snapshot, source.produces, %{tap: true}, [
+        %{type: :enters_tapped_unless_pays_life, life: 2}
+      ])
     end
   end
 
@@ -1060,6 +1148,18 @@ defmodule Grimoire.Mtg.Rules.Capabilities.SelectedManaSources do
   end
 
   defp exact_basic_count_dual_land?(%CatalogCardSnapshot{} = snapshot, source) do
+    snapshot.layout == "normal" and
+      snapshot.type_line == source.type_line and
+      snapshot.supertypes == [] and
+      snapshot.card_types == ["Land"] and
+      snapshot.subtypes == source.subtypes and
+      snapshot.keywords == [] and
+      snapshot.mana_costs == [] and
+      snapshot.oracle_text == source.oracle_text and
+      single_face_text_covered?(snapshot, source.oracle_text)
+  end
+
+  defp exact_shock_land?(%CatalogCardSnapshot{} = snapshot, source) do
     snapshot.layout == "normal" and
       snapshot.type_line == source.type_line and
       snapshot.supertypes == [] and

@@ -4152,6 +4152,166 @@ defmodule Grimoire.Mtg.RulesTest do
            )
   end
 
+  test "capability-derived shock land enters tapped by default and rejects invalid pay-life input" do
+    assert {:ok, game} =
+             Rules.new_game(
+               shock_land_snapshot_bundle(),
+               :commander,
+               shock_land_seats(),
+               "seed-shock-land-tapped"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "hallowed-fountain")
+
+    fountain_hand_id = hand_object_id(game, "p1", "hallowed-fountain")
+
+    assert %Action{
+             id: play_land_id,
+             type: :play_land,
+             input_keys: [:pay_life],
+             inputs: [
+               %ActionInput{
+                 key: :pay_life,
+                 kind: :boolean,
+                 required?: false,
+                 options: [false, true],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{fountain_hand_id}")
+             )
+
+    assert {:error, :invalid_pay_life_choice} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash, %{
+               pay_life: "yes"
+             })
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash)
+
+    assert game.players["p1"].life == 40
+
+    assert %{id: fountain_id, tapped?: true} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "hallowed-fountain"))
+
+    refute Enum.any?(game.events, &(&1.type == :life_paid))
+
+    refute Enum.any?(
+             Rules.legal_actions(game, "p1", "p1"),
+             &(&1.id == "activate_mana:#{fountain_id}:0")
+           )
+  end
+
+  test "capability-derived shock land can pay life to enter untapped" do
+    assert {:ok, game} =
+             Rules.new_game(
+               shock_land_snapshot_bundle(),
+               :commander,
+               shock_land_seats(),
+               "seed-shock-land-untapped"
+             )
+
+    game =
+      game
+      |> complete_setup()
+      |> advance_to_precombat_main!()
+      |> put_player_card_in_hand("p1", "hallowed-fountain")
+
+    fountain_hand_id = hand_object_id(game, "p1", "hallowed-fountain")
+
+    assert %Action{id: play_land_id, type: :play_land} =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "play_land:#{fountain_hand_id}")
+             )
+
+    low_life_game =
+      game
+      |> put_in([Access.key!(:players), "p1", Access.key!(:life)], 1)
+      |> refresh_state_hash()
+
+    assert {:error, :insufficient_life} =
+             Rules.apply_legal_action(
+               low_life_game,
+               "p1",
+               "p1",
+               play_land_id,
+               low_life_game.state_hash,
+               %{
+                 pay_life: true
+               }
+             )
+
+    losing_game =
+      game
+      |> put_in([Access.key!(:players), "p1", Access.key!(:life)], 2)
+      |> refresh_state_hash()
+
+    assert {:ok, losing_game} =
+             Rules.apply_legal_action(
+               losing_game,
+               "p1",
+               "p1",
+               play_land_id,
+               losing_game.state_hash,
+               %{
+                 pay_life: true
+               }
+             )
+
+    assert losing_game.players["p1"].life == 0
+    assert losing_game.players["p1"].lost?
+    assert %{type: :player_lost, player_id: "p1"} in losing_game.state_based_actions
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", play_land_id, game.state_hash, %{
+               pay_life: true
+             })
+
+    assert game.players["p1"].life == 38
+
+    assert %{id: fountain_id, tapped?: false} =
+             Enum.find(game.players["p1"].zones.battlefield, &(&1.card_id == "hallowed-fountain"))
+
+    assert Enum.any?(
+             game.events,
+             &(&1.type == :life_paid and &1.object_id == fountain_id and
+                 &1.metadata == %{amount: 2, reason: :land_entry})
+           )
+
+    assert %Action{
+             id: activate_id,
+             type: :activate_mana_ability,
+             input_keys: [:color],
+             inputs: [
+               %ActionInput{
+                 key: :color,
+                 kind: :mana_color,
+                 options: [:white, :blue],
+                 visibility: :controller
+               }
+             ]
+           } =
+             Enum.find(
+               Rules.legal_actions(game, "p1", "p1"),
+               &(&1.id == "activate_mana:#{fountain_id}:0")
+             )
+
+    assert {:ok, game} =
+             Rules.apply_legal_action(game, "p1", "p1", activate_id, game.state_hash, %{
+               color: "U"
+             })
+
+    assert game.mana_pools["p1"].blue == 1
+  end
+
   test "ordinary land play rejects unexpected reveal args" do
     assert {:ok, game} =
              Rules.new_game(
@@ -8965,6 +9125,62 @@ defmodule Grimoire.Mtg.RulesTest do
   defp cycling_mana_text([first, second, third]),
     do: "{#{first}}, {#{second}}, or {#{third}}"
 
+  defp shock_land_snapshot_bundle do
+    hallowed_fountain =
+      shock_land_snapshot(
+        "hallowed-fountain",
+        "Hallowed Fountain",
+        "Land — Plains Island",
+        ["Plains", "Island"],
+        ["W", "U"]
+      )
+
+    %SnapshotBundle{
+      ruleset: %Snapshot{version: "rules-v1"},
+      banlist: %Snapshot{version: "banlist-v1"},
+      catalog: %Snapshot{version: "catalog-v1"},
+      capabilities:
+        CapabilityBundle.build(
+          [
+            hallowed_fountain,
+            basic_land_snapshot("basic-island", "Island", "U")
+          ],
+          version: "capabilities-v1",
+          initial_capabilities?: true
+        )
+    }
+  end
+
+  defp shock_land_snapshot(oracle_card_id, name, type_line, subtypes, choices) do
+    oracle_text = shock_land_oracle_text(choices)
+
+    %CatalogCardSnapshot{
+      oracle_card_id: oracle_card_id,
+      name: name,
+      layout: "normal",
+      type_line: type_line,
+      card_types: ["Land"],
+      subtypes: subtypes,
+      keywords: [],
+      mana_costs: [],
+      oracle_text: oracle_text,
+      face_names: [name],
+      face_oracle_texts: [
+        %{
+          index: 0,
+          name: name,
+          oracle_text: oracle_text
+        }
+      ],
+      support_status: :unsupported,
+      unsupported_reasons: [:capability_not_authored]
+    }
+  end
+
+  defp shock_land_oracle_text([left, right]) do
+    "({T}: Add {#{left}} or {#{right}}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
+  end
+
   defp basic_land_snapshot(oracle_card_id, name, produced_color) do
     %CatalogCardSnapshot{
       oracle_card_id: oracle_card_id,
@@ -10125,6 +10341,19 @@ defmodule Grimoire.Mtg.RulesTest do
       %{
         player_id: "p1",
         library: ["rain-slicked-copse", "raugrin-triome"] ++ List.duplicate("blank", 8),
+        commanders: []
+      },
+      %{player_id: "p2", library: [], commanders: []},
+      %{player_id: "p3", library: [], commanders: []},
+      %{player_id: "p4", library: [], commanders: []}
+    ]
+  end
+
+  defp shock_land_seats do
+    [
+      %{
+        player_id: "p1",
+        library: ["hallowed-fountain", "basic-island"] ++ List.duplicate("blank", 8),
         commanders: []
       },
       %{player_id: "p2", library: [], commanders: []},

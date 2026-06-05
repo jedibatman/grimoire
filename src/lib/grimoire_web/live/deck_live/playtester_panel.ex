@@ -427,6 +427,7 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
                       phx-value-action-id={map_value(action, :id)}
                       phx-value-scry-bottom={action_choice_scry_value(choice)}
                       phx-value-target-player-id={action_choice_target_player_id(choice)}
+                      phx-value-pay-life={action_choice_pay_life_value(choice)}
                     >
                       {action_choice_label(choice)}
                     </button>
@@ -719,35 +720,60 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
   defp action_input_required?(_input), do: true
 
   defp action_choice_buttons(action) do
-    cond do
-      input = target_player_input(action) ->
-        input
-        |> map_value(:options)
-        |> case do
-          options when is_list(options) ->
-            options
-            |> Enum.filter(&target_player_choice_option?/1)
-            |> Enum.map(&Map.put(&1, :choice_kind, :target_player))
+    case target_player_choice_buttons(action) do
+      [] -> action |> scry_choice_buttons() |> maybe_pay_life_choice_buttons(action)
+      choices -> choices
+    end
+  end
 
-          _options ->
-            []
-        end
+  defp target_player_choice_buttons(action) do
+    action
+    |> target_player_input()
+    |> tagged_choice_buttons(:target_player, &target_player_choice_option?/1)
+  end
 
-      input = scry_bottom_input(action) ->
-        input
-        |> map_value(:options)
-        |> case do
-          options when is_list(options) ->
-            options
-            |> Enum.filter(&scry_choice_option?/1)
-            |> Enum.map(&Map.put(&1, :choice_kind, :scry))
+  defp scry_choice_buttons(action) do
+    action
+    |> scry_bottom_input()
+    |> tagged_choice_buttons(:scry, &scry_choice_option?/1)
+  end
 
-          _options ->
-            []
-        end
+  defp tagged_choice_buttons(nil, _choice_kind, _filter), do: []
 
-      true ->
+  defp tagged_choice_buttons(input, choice_kind, filter) do
+    input
+    |> map_value(:options)
+    |> case do
+      options when is_list(options) ->
+        options
+        |> Enum.filter(filter)
+        |> Enum.map(&Map.put(&1, :choice_kind, choice_kind))
+
+      _options ->
         []
+    end
+  end
+
+  defp maybe_pay_life_choice_buttons([], action), do: pay_life_choice_buttons(action)
+  defp maybe_pay_life_choice_buttons(choices, _action), do: choices
+
+  defp pay_life_choice_buttons(action) do
+    case pay_life_input(action) do
+      nil ->
+        []
+
+      input ->
+        input
+        |> map_value(:options)
+        |> case do
+          options when is_list(options) ->
+            options
+            |> Enum.filter(&pay_life_choice_option?/1)
+            |> Enum.map(&pay_life_choice/1)
+
+          _options ->
+            []
+        end
     end
   end
 
@@ -780,8 +806,36 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
     map_value(input, :key) in [:scry_bottom, "scry_bottom"] and !action_input_required?(input)
   end
 
+  defp pay_life_input(action) do
+    if map_value(action, :type) in [:play_land, "play_land"],
+      do: find_pay_life_input(map_value(action, :inputs))
+  end
+
+  defp find_pay_life_input(inputs) when is_list(inputs),
+    do: Enum.find(inputs, &pay_life_input?/1)
+
+  defp find_pay_life_input(_inputs), do: nil
+
+  defp pay_life_input?(input) do
+    map_value(input, :key) in [:pay_life, "pay_life"] and !action_input_required?(input)
+  end
+
   defp scry_choice_option?(choice) when is_map(choice), do: is_boolean(map_value(choice, :value))
   defp scry_choice_option?(_choice), do: false
+
+  defp pay_life_choice_option?(choice) when is_boolean(choice), do: true
+
+  defp pay_life_choice_option?(choice) when is_map(choice),
+    do: is_boolean(map_value(choice, :value))
+
+  defp pay_life_choice_option?(_choice), do: false
+
+  defp pay_life_choice(choice) when is_boolean(choice),
+    do: %{choice_kind: :pay_life, value: choice}
+
+  defp pay_life_choice(choice) when is_map(choice) do
+    %{choice_kind: :pay_life, value: map_value(choice, :value)}
+  end
 
   defp target_player_choice_option?(choice) when is_map(choice),
     do: is_binary(map_value(choice, :id) || map_value(choice, :value))
@@ -792,6 +846,9 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
     case map_value(choice, :choice_kind) do
       :target_player ->
         target_player_choice_label(choice)
+
+      :pay_life ->
+        if map_value(choice, :value), do: "Pay 2 life", else: "Enter tapped"
 
       _kind ->
         map_value(choice, :label) ||
@@ -821,6 +878,12 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
   defp action_choice_target_player_id(choice) do
     if map_value(choice, :choice_kind) == :target_player do
       map_value(choice, :id) || map_value(choice, :value)
+    end
+  end
+
+  defp action_choice_pay_life_value(choice) do
+    if map_value(choice, :choice_kind) == :pay_life do
+      if map_value(choice, :value), do: "true", else: "false"
     end
   end
 
@@ -889,6 +952,7 @@ defmodule GrimoireWeb.DeckLive.PlaytesterPanel do
     case map_value(choice, :choice_kind) do
       :target_player -> "Choose a target player."
       :scry -> "Resolve scry 1."
+      :pay_life -> "Choose shock-land entry."
       _kind -> "Choose how to apply this action."
     end
   end

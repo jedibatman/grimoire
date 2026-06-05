@@ -1284,6 +1284,66 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     end
   end
 
+  test "build/2 includes exact shock-land provider capabilities" do
+    shock_land_cases = [
+      {"blood-crypt", "Blood Crypt", ["B", "R"], ["Swamp", "Mountain"]},
+      {"breeding-pool", "Breeding Pool", ["G", "U"], ["Forest", "Island"]},
+      {"godless-shrine", "Godless Shrine", ["W", "B"], ["Plains", "Swamp"]},
+      {"hallowed-fountain", "Hallowed Fountain", ["W", "U"], ["Plains", "Island"]},
+      {"overgrown-tomb", "Overgrown Tomb", ["B", "G"], ["Swamp", "Forest"]},
+      {"sacred-foundry", "Sacred Foundry", ["R", "W"], ["Mountain", "Plains"]},
+      {"steam-vents", "Steam Vents", ["U", "R"], ["Island", "Mountain"]},
+      {"stomping-ground", "Stomping Ground", ["R", "G"], ["Mountain", "Forest"]},
+      {"temple-garden", "Temple Garden", ["G", "W"], ["Forest", "Plains"]},
+      {"watery-grave", "Watery Grave", ["U", "B"], ["Island", "Swamp"]}
+    ]
+
+    snapshots =
+      Enum.flat_map(shock_land_cases, fn {id, name, choices, subtypes} ->
+        oracle_text = shock_land_oracle_text(choices)
+
+        [
+          snapshot(id, name,
+            layout: "normal",
+            type_line: "Land — #{Enum.join(subtypes, " ")}",
+            card_types: ["Land"],
+            subtypes: subtypes,
+            oracle_text: oracle_text,
+            face_names: [name],
+            face_oracle_texts: [%{index: 0, name: name, oracle_text: oracle_text}]
+          ),
+          snapshot("#{id}-extra", name,
+            layout: "normal",
+            type_line: "Land — #{Enum.join(subtypes, " ")}",
+            card_types: ["Land"],
+            subtypes: subtypes,
+            oracle_text: oracle_text <> "\n{1}: Untap this land."
+          )
+        ]
+      end)
+
+    bundle = CapabilityBundle.build(snapshots, version: "shock-v1", initial_capabilities?: true)
+
+    assert MapSet.new(bundle.unsupported_card_ids) ==
+             shock_land_cases
+             |> Enum.map(fn {id, _name, _choices, _subtypes} -> "#{id}-extra" end)
+             |> MapSet.new()
+
+    for {id, _name, choices, _subtypes} <- shock_land_cases do
+      assert [
+               %{
+                 type: :mana_ability,
+                 timing: :mana,
+                 cost: %{tap: true},
+                 produces: [%{color: :choice, choices: ^choices, amount: 1}]
+               }
+             ] = bundle.cards_by_oracle_id[id].abilities
+
+      assert [%{type: :enters_tapped_unless_pays_life, life: 2}] =
+               bundle.cards_by_oracle_id[id].effects
+    end
+  end
+
   test "build/2 includes exact Forest search spell provider capabilities" do
     forest_search_cases = [
       {"natures-lore", "Nature's Lore"},
@@ -3741,6 +3801,41 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
     assert %{field: :effects, index: 20, reason: :unsupported_conditional_enters_tapped_shape} in errors
   end
 
+  test "validates pay-life tapped-entry effects as closed executable shapes" do
+    valid = %CardCapability{
+      oracle_card_id: "shock-land",
+      name: "Shock Land",
+      support_status: :supported,
+      abilities: [],
+      effects: [%{type: :enters_tapped_unless_pays_life, life: 2}]
+    }
+
+    assert :ok = CapabilitySchema.validate(valid)
+
+    invalid = %CardCapability{
+      oracle_card_id: "invalid-shock-land",
+      name: "Invalid Shock Land",
+      support_status: :supported,
+      abilities: [],
+      effects: [
+        %{type: :enters_tapped_unless_pays_life, life: 1},
+        %{type: :enters_tapped_unless_pays_life, life: 3},
+        %{type: :enters_tapped_unless_pays_life, life: "2"},
+        %{type: :enters_tapped_unless_pays_life, life: 2, optional?: true}
+      ]
+    }
+
+    assert {:error, errors} = CapabilitySchema.validate(invalid)
+
+    assert %{field: :effects, index: 0, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 1, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 2, reason: :unsupported_conditional_enters_tapped_shape} in errors
+
+    assert %{field: :effects, index: 3, reason: :unsupported_conditional_enters_tapped_shape} in errors
+  end
+
   test "requires regeneration marker for unenchanted creature sweepers" do
     invalid = %CardCapability{
       oracle_card_id: "missing-regeneration-marker",
@@ -3968,6 +4063,10 @@ defmodule Grimoire.Mtg.CapabilityBundleTest do
 
   defp produced_mana_signature(produces) do
     Map.new(produces, fn %{color: color, amount: amount} -> {color, amount} end)
+  end
+
+  defp shock_land_oracle_text([left, right]) do
+    "({T}: Add {#{left}} or {#{right}}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
   end
 
   defp snapshot(id, name, attrs \\ []) do

@@ -698,7 +698,8 @@ defmodule Grimoire.Mtg.Rules.Game do
 
       with {:ok, object, hand} <- take_object(player.zones.hand, object_id),
            :ok <- ensure_land(object),
-           {:ok, entry_opts} <- validate_land_play_inputs(object, hand, args) do
+           {:ok, entry_opts} <- validate_land_play_inputs(object, player, hand, args),
+           {:ok, player} <- pay_land_entry_life(player, entry_opts) do
         object =
           object
           |> move_object_to_zone(:battlefield)
@@ -711,16 +712,15 @@ defmodule Grimoire.Mtg.Rules.Game do
               battlefield: [object | player.zones.battlefield]
           })
 
-        game =
-          game
-          |> put_in([Access.key!(:players), player_id], player)
-          |> update_in([Access.key!(:land_plays), player_id], &((&1 || 0) + 1))
-          |> Map.put(:priority_passes, [])
-          |> maybe_emit_land_entry_reveal(player_id, object, entry_opts)
-          |> emit(:land_played, player_id, object.id, :battlefield, %{card_id: object.card_id})
-          |> maybe_put_enters_battlefield_triggers_on_stack(:battlefield, object)
-
-        {:ok, game}
+        game
+        |> put_in([Access.key!(:players), player_id], player)
+        |> update_in([Access.key!(:land_plays), player_id], &((&1 || 0) + 1))
+        |> Map.put(:priority_passes, [])
+        |> maybe_emit_land_entry_reveal(player_id, object, entry_opts)
+        |> maybe_emit_land_entry_life_payment(player_id, object, entry_opts)
+        |> emit(:land_played, player_id, object.id, :battlefield, %{card_id: object.card_id})
+        |> maybe_put_enters_battlefield_triggers_on_stack(:battlefield, object)
+        |> check_state_based_actions()
       end
     end
   end
@@ -738,20 +738,43 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
-  defp validate_land_play_inputs(%Object{} = object, hand, args) when is_list(hand) do
+  defp validate_land_play_inputs(%Object{} = object, %Player{} = player, hand, args)
+       when is_list(hand) and is_map(args) do
     reveal_subtypes = land_entry_reveal_subtypes(object)
+    life_cost = land_entry_pay_life_cost(object)
+    input_args = land_play_entry_input_args(args)
 
-    cond do
-      reveal_subtypes == [] and has_reveal_card_arg?(args) ->
-        {:error, :unexpected_action_args}
-
-      reveal_subtypes == [] ->
-        {:ok, []}
-
-      true ->
-        validate_land_entry_reveal_input(hand, reveal_subtypes, args)
+    with :ok <- validate_land_play_arg_keys(input_args, reveal_subtypes, life_cost),
+         {:ok, reveal_opts} <- validate_land_entry_reveal_input(hand, reveal_subtypes, input_args),
+         {:ok, life_opts} <- validate_land_entry_pay_life_input(player, life_cost, input_args) do
+      {:ok, reveal_opts ++ life_opts}
     end
   end
+
+  defp validate_land_play_inputs(%Object{}, %Player{}, _hand, _args),
+    do: {:error, :unexpected_action_args}
+
+  defp land_play_entry_input_args(args) do
+    Map.drop(args, [:object_id, "object_id"])
+  end
+
+  defp validate_land_play_arg_keys(args, reveal_subtypes, life_cost) do
+    allowed_keys =
+      []
+      |> maybe_add_land_play_arg_keys(reveal_subtypes != [], [:reveal_card_id, "reveal_card_id"])
+      |> maybe_add_land_play_arg_keys(life_cost > 0, [:pay_life, "pay_life"])
+
+    if Enum.any?(Map.keys(args), fn key -> key not in allowed_keys end) do
+      {:error, :unexpected_action_args}
+    else
+      :ok
+    end
+  end
+
+  defp maybe_add_land_play_arg_keys(keys, true, new_keys), do: keys ++ new_keys
+  defp maybe_add_land_play_arg_keys(keys, false, _new_keys), do: keys
+
+  defp validate_land_entry_reveal_input(hand, [], _args) when is_list(hand), do: {:ok, []}
 
   defp validate_land_entry_reveal_input(hand, reveal_subtypes, args) do
     case selected_reveal_card_id(args) do
@@ -767,8 +790,63 @@ defmodule Grimoire.Mtg.Rules.Game do
     end
   end
 
-  defp has_reveal_card_arg?(args),
-    do: Map.has_key?(args, :reveal_card_id) or Map.has_key?(args, "reveal_card_id")
+  defp validate_land_entry_pay_life_input(%Player{} = player, life_cost, args)
+       when life_cost > 0 do
+    case selected_pay_life(args) do
+      true when player.life < life_cost ->
+        {:error, :insufficient_life}
+
+      true ->
+        {:ok, [entry_life_paid?: true, life_paid: life_cost]}
+
+      false ->
+        {:ok, [entry_life_paid?: false]}
+
+      nil ->
+        {:ok, [entry_life_paid?: false]}
+
+      _invalid ->
+        {:error, :invalid_pay_life_choice}
+    end
+  end
+
+  defp validate_land_entry_pay_life_input(%Player{}, _life_cost, _args), do: {:ok, []}
+
+  defp selected_pay_life(args), do: Map.get(args, :pay_life, Map.get(args, "pay_life"))
+
+  defp pay_land_entry_life(%Player{} = player, opts) when is_list(opts) do
+    case Keyword.get(opts, :life_paid) do
+      amount when is_integer(amount) and amount > 0 ->
+        {:ok, %{player | life: player.life - amount}}
+
+      _missing ->
+        {:ok, player}
+    end
+  end
+
+  defp pay_land_entry_life(%Player{} = player, _opts), do: {:ok, player}
+
+  defp maybe_emit_land_entry_life_payment(
+         %__MODULE__{} = game,
+         player_id,
+         %Object{} = object,
+         opts
+       )
+       when is_list(opts) do
+    case Keyword.get(opts, :life_paid) do
+      amount when is_integer(amount) and amount > 0 ->
+        emit(game, :life_paid, player_id, object.id, :battlefield, %{
+          amount: amount,
+          reason: :land_entry
+        })
+
+      _missing ->
+        game
+    end
+  end
+
+  defp maybe_emit_land_entry_life_payment(%__MODULE__{} = game, _player_id, _object, _opts),
+    do: game
 
   defp selected_reveal_card_id(args),
     do: Map.get(args, :reveal_card_id) || Map.get(args, "reveal_card_id")
@@ -1045,13 +1123,22 @@ defmodule Grimoire.Mtg.Rules.Game do
   Returns action input keys for playing a land from hand.
   """
   def land_play_input_keys(%Object{} = object) do
-    if land_entry_reveal_subtypes(object) == [], do: [], else: [:reveal_card_id]
+    []
+    |> maybe_add_land_play_input_key(land_entry_reveal_subtypes(object) != [], :reveal_card_id)
+    |> maybe_add_land_play_input_key(land_entry_pay_life_cost(object) > 0, :pay_life)
   end
 
   @doc """
   Returns typed action inputs for playing a land from hand.
   """
   def land_play_inputs(%__MODULE__{} = game, player_id, %Object{} = object) do
+    land_entry_reveal_inputs(game, player_id, object) ++ land_entry_pay_life_inputs(object)
+  end
+
+  defp maybe_add_land_play_input_key(keys, true, key), do: keys ++ [key]
+  defp maybe_add_land_play_input_key(keys, false, _key), do: keys
+
+  defp land_entry_reveal_inputs(%__MODULE__{} = game, player_id, %Object{} = object) do
     case land_entry_reveal_subtypes(object) do
       [] ->
         []
@@ -1064,6 +1151,22 @@ defmodule Grimoire.Mtg.Rules.Game do
             visibility: :controller
           )
         ]
+    end
+  end
+
+  defp land_entry_pay_life_inputs(%Object{} = object) do
+    case land_entry_pay_life_cost(object) do
+      cost when cost > 0 ->
+        [
+          ActionInput.new!(:pay_life, :boolean,
+            required?: false,
+            options: [false, true],
+            visibility: :controller
+          )
+        ]
+
+      _none ->
+        []
     end
   end
 
@@ -1198,6 +1301,13 @@ defmodule Grimoire.Mtg.Rules.Game do
     case metadata_value(metadata, :enters_tapped_unless_reveals_land_subtype, []) do
       [_subtype | _rest] = subtypes -> Enum.map(subtypes, &to_string/1)
       _value -> []
+    end
+  end
+
+  defp land_entry_pay_life_cost(%Object{metadata: metadata}) do
+    case metadata_value(metadata, :enters_tapped_unless_pays_life, nil) do
+      life when is_integer(life) and life > 0 -> life
+      _value -> 0
     end
   end
 
@@ -1715,6 +1825,9 @@ defmodule Grimoire.Mtg.Rules.Game do
 
       %{type: :enters_tapped_unless_opponents_control_lands, min_lands: min_lands}, metadata ->
         Map.put_new(metadata, :enters_tapped_unless_opponents_control_lands, min_lands)
+
+      %{type: :enters_tapped_unless_pays_life, life: life}, metadata ->
+        Map.put_new(metadata, :enters_tapped_unless_pays_life, life)
 
       %{
         type: :enters_tapped_unless_controller_controls_land_subtype,
@@ -3149,6 +3262,9 @@ defmodule Grimoire.Mtg.Rules.Game do
       enters_tapped_unless_opponents_lands?(metadata, game, controller) ->
         %{object | tapped?: true}
 
+      enters_tapped_unless_paid_life?(metadata, opts) ->
+        %{object | tapped?: true}
+
       enters_tapped_unless_land_subtype?(metadata, controller) ->
         %{object | tapped?: true}
 
@@ -3174,6 +3290,16 @@ defmodule Grimoire.Mtg.Rules.Game do
     case metadata_value(metadata, :enters_tapped_unless_reveals_land_subtype, []) do
       [_subtype | _rest] when is_list(opts) ->
         not Keyword.get(opts, :entry_reveal_satisfied?, false)
+
+      _value ->
+        false
+    end
+  end
+
+  defp enters_tapped_unless_paid_life?(metadata, opts) do
+    case metadata_value(metadata, :enters_tapped_unless_pays_life, nil) do
+      life when is_integer(life) and life > 0 and is_list(opts) ->
+        not Keyword.get(opts, :entry_life_paid?, false)
 
       _value ->
         false
