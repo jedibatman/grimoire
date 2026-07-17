@@ -4,7 +4,7 @@ Grimoire's current Phoenix system has grown into a capable but tightly coupled a
 
 ## What Changes
 
-- Make OpenSpec the only source of truth for active change scope, requirements, design decisions, implementation tasks, and archived change history.
+- Establish OpenSpec as the sole structured change-lifecycle and active-work authority before any implementation child merges; Git remains raw implementation history, and only authentic OpenSpec changes enter the OpenSpec archive.
 - Baseline the current product behavior from code, schemas, tests, and generated contracts before using it as the migration parity oracle.
 - **BREAKING** Replace the Elixir/Phoenix/LiveView runtime with a .NET 10 modular-monolith backend and a Vue 3 + Vite TypeScript application, delivered from one same-origin production image.
 - Preserve PostgreSQL 16 and stable data identifiers while adopting the existing schema through additive, fingerprint-gated EF Core migrations.
@@ -18,13 +18,7 @@ Grimoire's current Phoenix system has grown into a capable but tightly coupled a
 
 ### New Capabilities
 
-- `openspec-change-governance`: OpenSpec authority, lifecycle, legacy-plan disposition, child-change boundaries, validation, and review requirements.
-- `current-state-documentation`: A current-state-first documentation model with explicit authority, accepted-decision, historical-curation, and staleness rules.
-- `modern-dotnet-platform`: The target .NET backend, modular boundaries, browser/API hosting model, persistence approach, background work, and dependency constraints.
-- `vue-frontend-application`: The selected Vue application architecture, state ownership, accessibility, generated-contract, testing, and delivery requirements.
-- `data-and-identity-continuity`: Preservation and cutover requirements for PostgreSQL data, canonical principals, external identities, browser sessions, OAuth/OIDC clients, scopes, and keys.
-- `behavioral-parity-and-cutover`: Characterization, differential verification, vertical-slice ownership, rollout, rollback, and legacy-runtime retirement requirements.
-- `delivery-and-operability`: CI, containers, schema deployment, health, observability, supply-chain, interoperability, performance, and release evidence requirements.
+- `modernization-program-contract`: A transient, active-change-only contract for characterization, child ownership, one-writer migration, review, rollback, identity point-of-no-return, legacy disposition, and archive gates. This delta is intentionally archived with `--skip-specs`; each child owns and syncs the enduring capabilities it makes true.
 
 ### Modified Capabilities
 
