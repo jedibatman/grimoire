@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "evidence_class": "local-synthetic-characterization",
+  "measured_at": "2026-07-20",
+  "source_revision": "e606b9ed2de1fee96b783c8464b09df21e09685c",
+  "claim_boundary": {
+    "runtime": "Phoenix development runtime with current source bind-mounted and compiled inside the recorded toolchain image",
+    "comparison_use": "Characterization only. The Vue spike must restore one contemporaneous snapshot into twin databases and rerun both release-mode candidates with this workload, envelope, and calculation contract.",
+    "not_claimed": [
+      "production performance",
+      "capacity",
+      "RUM",
+      "release-mode framework comparison"
+    ]
+  },
+  "host": {
+    "cpu": "Apple M4 Pro",
+    "logical_cpus": 14,
+    "memory_gib": 48,
+    "architecture": "arm64",
+    "docker_desktop_vm_memory_gib": 7.75,
+    "docker_client": "29.6.2",
+    "docker_server": "29.6.1",
+    "background_work": "No concurrent build, test, or browser workload during measured repetitions."
+  },
+  "runtime": {
+    "source_stack": {
+      "elixir": "1.19.5",
+      "erlang": "26.2.5.2",
+      "phoenix": "1.8.5",
+      "mix_env": "dev"
+    },
+    "toolchain_image": {
+      "tag": "grimoire-web:latest",
+      "id": "sha256:d0273ff1a5dda25d22187c50a95c05d14a2c6b37b6bf98867e1bb3b52c4e5a5e",
+      "created": "2026-04-03T02:22:56.141595294Z",
+      "note": "The image supplied the toolchain; current repository source was bind-mounted and recompiled before measurement."
+    },
+    "postgres_image": {
+      "tag": "postgres:16-alpine",
+      "version": "16.13",
+      "id": "sha256:20edbde7749f822887a1a022ad526fde0a47d6b2be9a8364433605cf65099416"
+    },
+    "application_limits": {
+      "cpus": 2,
+      "memory_bytes": 2147483648,
+      "memory_swap_bytes": 2147483648,
+      "additional_swap": false,
+      "pids": 256
+    },
+    "database_limits": {
+      "cpus": 2,
+      "memory_bytes": 2147483648,
+      "memory_swap_bytes": 2147483648,
+      "additional_swap": false,
+      "pids": 256
+    },
+    "application_memory_peak_bytes": 338767872,
+    "database_peak_available": false,
+    "database_peak_note": "The database cgroup peak included the restore performed before limits were applied and is intentionally not reported as a measured peak."
+  },
+  "database": {
+    "source_dump_sha256": "31b7d4e17239e893d15f33086a73fd3b04acc25a83c7ec7fdea147f68ad82edc",
+    "source_state_sha256": "252cf6e7bddf037515cffdaf3da8faa3b227f7506d09a04cca0e61f336dd75be",
+    "catalog_state_sha256": "713a3f469e9ce67d55639e999ccf4596bdddab15d40fdd7ebe6fa71558caa8ae",
+    "digest_format": "gate0-v1-jsonb-sha256",
+    "source_wal_lsn": "2/F54F43D0",
+    "logical_size_bytes": 1691884567,
+    "source_counts": {
+      "users": 2,
+      "cards": 298,
+      "oracle_cards": 37539,
+      "prints": 114370,
+      "decks": 4,
+      "deck_entries": 354,
+      "oban_jobs": 8
+    },
+    "measured_scratch_counts": {
+      "users": 12,
+      "cards": 298,
+      "oauth_clients": 3,
+      "oauth_tokens": 2,
+      "user_tokens": 26,
+      "oracle_cards": 37539,
+      "prints": 114370,
+      "oban_jobs": 0
+    },
+    "scratch_delta_note": "Restore/application/browser characterization created isolated users, sessions, clients, and bearer tokens. Catalog and collection counts stayed fixed. The configured seven-day Oban pruner removed the eight old restored jobs before measurement.",
+    "committed_seed_sha256": {
+      "default_cards": "7a04a76e9de968145b7af788700e1dd1a571c87b358c19f98ed8e1e92d3e8dd1",
+      "sets": "9788d1c413c26a8bc9eac1c2c63d3b3d755f0c4ed414826efa5676f43517123a"
+    },
+    "cache_mode": "warm",
+    "analyze_command_run_after_restore": false
+  },
+  "client": {
+    "tool": "ApacheBench 2.3",
+    "transport": "HTTP/1.1 keep-alive over loopback",
+    "authentication": "Ephemeral catalog:read bearer token created only in the scratch restore",
+    "percentile_rule": "Per-repetition p50 and p95 reported by ApacheBench from each sorted sample; repetitions are not pooled. Ranges below retain all three values.",
+    "correctness_gate": "Zero failed requests and expected HTTP status for every sample."
+  },
+  "workloads": [
+    {
+      "id": "catalog_browse_page_1",
+      "weight_percent": 100,
+      "method": "GET",
+      "path": "/api/v1/catalog/mtg/cards?limit=20",
+      "expected_status": 200,
+      "response_bytes": 274249,
+      "warmup_requests": 10,
+      "concurrency": 5,
+      "requests_per_repetition": 50,
+      "repetitions": 3,
+      "results": [
+        {"run": 1, "duration_seconds": 47.320, "requests_per_second": 1.06, "p50_ms": 4695, "p95_ms": 4902, "failed": 0},
+        {"run": 2, "duration_seconds": 47.522, "requests_per_second": 1.05, "p50_ms": 4695, "p95_ms": 4924, "failed": 0},
+        {"run": 3, "duration_seconds": 47.293, "requests_per_second": 1.06, "p50_ms": 4620, "p95_ms": 5093, "failed": 0}
+      ],
+      "critical_plans": [
+        {
+          "operation": "filtered catalog count used by browse",
+          "root_node": "Aggregate",
+          "execution_ms": 497.194,
+          "planning_ms": 1.023,
+          "actual_rows": 1,
+          "shared_hit_blocks": 226860,
+          "shared_read_blocks": 1,
+          "explain_options": ["ANALYZE", "BUFFERS", "SETTINGS", "FORMAT JSON"]
+        },
+        {
+          "operation": "released-first catalog page sort with limit 20",
+          "root_node": "Limit",
+          "child_node": "Sort",
+          "execution_ms": 947.574,
+          "planning_ms": 0.468,
+          "actual_rows": 20,
+          "shared_hit_blocks": 443737,
+          "shared_read_blocks": 0,
+          "explain_options": ["ANALYZE", "BUFFERS", "SETTINGS", "FORMAT JSON"]
+        }
+      ]
+    },
+    {
+      "id": "health_control",
+      "weight_percent": 100,
+      "method": "GET",
+      "path": "/api/health",
+      "expected_status": 200,
+      "warmup_requests": 0,
+      "concurrency": 5,
+      "requests_per_repetition": 200,
+      "repetitions": 3,
+      "results": [
+        {"run": 1, "duration_seconds": 0.027, "requests_per_second": 7384.43, "p50_ms": 0, "p95_ms": 2, "failed": 0},
+        {"run": 2, "duration_seconds": 0.026, "requests_per_second": 7774.54, "p50_ms": 0, "p95_ms": 2, "failed": 0},
+        {"run": 3, "duration_seconds": 0.025, "requests_per_second": 7904.20, "p50_ms": 0, "p95_ms": 1, "failed": 0}
+      ]
+    }
+  ],
+  "batch_import": {
+    "measured": false,
+    "peak_memory_bytes": null,
+    "elapsed_seconds": null,
+    "reason": "Gate-0 performed no catalog mutation. Full-seed import throughput and peak memory are mandatory in the ingestion-operations child before writer ownership changes."
+  },
+  "browser": {
+    "performance_measured": false,
+    "reason": "Gate-0 browser work characterized current journeys and stale assertions. The frontend spike owns browser timing, asset, DOM, accessibility, and heap measurements with a pinned release-mode browser build."
+  }
+}
