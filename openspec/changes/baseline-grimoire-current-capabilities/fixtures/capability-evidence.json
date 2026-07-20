@@ -1,0 +1,3640 @@
+{
+  "format": "grimoire-openspec-capability-evidence",
+  "schemaVersion": 1,
+  "observed": {
+    "verificationDate": "2026-07-20",
+    "gitCommit": "446de0e94532b02882dd1d4ff75730a7ea201240",
+    "applicationSourceTree": "943f95fbbb032fd022ae6022e7bd11f709855e91"
+  },
+  "inheritance": {
+    "rule": "Every scenario object inherits its enclosing requirement's scenarioDefaults. Properties present on a scenario override those defaults.",
+    "reviewBoundary": "A reviewed-single-source exception remains verified only at the explicitly stated source boundary and rationale; it does not imply broader conformance.",
+    "knownGapBoundary": "knownGaps and nonNormative entries are evidence dispositions only and are not synced product requirements."
+  },
+  "evidenceReferences": {
+    "gate0-characterization": {
+      "kind": "runtime-manifest",
+      "paths": [
+        "openspec/changes/modernize-grimoire-platform/design.md"
+      ],
+      "sections": [
+        "Gate-0 characterization closeout (2026-07-20)",
+        "Identity, mail, and jobs",
+        "HTTP and generated contract",
+        "Browser behavior"
+      ]
+    },
+    "gate0-performance": {
+      "kind": "runtime-manifest",
+      "paths": [
+        "openspec/changes/modernize-grimoire-platform/fixtures/gate0-performance-manifest.json"
+      ],
+      "jsonPointers": [
+        "/evidence_class",
+        "/source_revision",
+        "/workloads"
+      ]
+    },
+    "canonical-quantity-read": {
+      "kind": "command",
+      "operation": "Direct PostgreSQL session selected grimoire_dev, verified transaction_read_only=on, counted cards where quantity IS DISTINCT FROM 1, and rolled back.",
+      "result": {
+        "composeProject": "grimoire",
+        "composeService": "db",
+        "container": "grimoire-db-1",
+        "retainedVolume": "grimoire_postgres-data",
+        "initialContainerRunning": false,
+        "applicationStarted": false,
+        "selectedDatabase": "grimoire_dev",
+        "transactionReadOnly": true,
+        "nonUnitQuantityCount": 0,
+        "rolledBack": true,
+        "disconnected": true,
+        "finalContainerRunning": false
+      }
+    },
+    "identity-code": {
+      "kind": "code",
+      "paths": [
+        "src/lib/grimoire/accounts.ex",
+        "src/lib/grimoire/accounts/user.ex",
+        "src/lib/grimoire/accounts/user_token.ex",
+        "src/lib/grimoire/accounts/external_identity.ex",
+        "src/lib/grimoire_web/user_auth.ex",
+        "src/lib/grimoire/oidc.ex",
+        "src/lib/grimoire/oauth/resource_owners.ex",
+        "src/lib/grimoire_web/controllers/oidc_controller.ex",
+        "src/lib/grimoire_web/controllers/openid/userinfo_controller.ex",
+        "src/lib/grimoire_web/router.ex"
+      ],
+      "symbols": [
+        "Grimoire.Accounts.get_user_by_email/1",
+        "Grimoire.Accounts.login_user_by_magic_link/1",
+        "Grimoire.Accounts.link_external_identity/2",
+        "Grimoire.Accounts.product_access/1",
+        "GrimoireWeb.UserAuth.fetch_current_scope_for_user/2",
+        "GrimoireWeb.OIDCController.callback/2",
+        "GrimoireWeb.Openid.UserinfoController.userinfo/2"
+      ]
+    },
+    "identity-schema": {
+      "kind": "schema",
+      "paths": [
+        "src/priv/repo/migrations/20260325211806_create_users_auth_tables.exs",
+        "src/priv/repo/migrations/20260325212237_create_external_identities.exs",
+        "src/priv/repo/migrations/20260325212055_create_boruta.exs",
+        "src/priv/repo/migrations/20260325212056_openid_connect.exs",
+        "src/priv/repo/migrations/20260325212106_clients_jwks_uri.exs",
+        "src/priv/repo/migrations/20260325212107_optional_public_key_for_oauth_clients.exs",
+        "src/lib/grimoire/accounts/user.ex",
+        "src/lib/grimoire/accounts/user_token.ex",
+        "src/lib/grimoire/accounts/external_identity.ex"
+      ],
+      "locators": [
+        "Grimoire.Repo.Migrations.CreateUsersAuthTables.change/0",
+        "Grimoire.Repo.Migrations.CreateExternalIdentities.change/0",
+        "Grimoire.Repo.Migrations.CreateBoruta.change/0",
+        "Grimoire.Repo.Migrations.OpenidConnect.change/0",
+        "Grimoire.Accounts.User",
+        "Grimoire.Accounts.UserToken",
+        "Grimoire.Accounts.ExternalIdentity"
+      ]
+    },
+    "identity-tests": {
+      "kind": "test",
+      "paths": [
+        "src/test/grimoire/accounts_test.exs",
+        "src/test/grimoire_web/user_auth_test.exs",
+        "src/test/grimoire_web/controllers/oidc_controller_test.exs",
+        "src/test/grimoire_web/controllers/user_session_controller_test.exs",
+        "src/test/grimoire_web/controllers/openid/authorize_flow_test.exs",
+        "src/test/grimoire_web/controllers/openid/userinfo_controller_test.exs",
+        "src/test/grimoire_web/live/user_live/login_test.exs",
+        "src/test/grimoire_web/live/user_live/settings_test.exs"
+      ],
+      "testNames": [
+        "provision_user_from_external_identity/1 creates a confirmed user for a verified email",
+        "logs the user out",
+        "provisions a new user from a verified external identity",
+        "issues a new token pair from a refresh token",
+        "shows the reauthentication page with email filled in"
+      ]
+    },
+    "identity-provider-code": {
+      "kind": "code",
+      "paths": [
+        "src/lib/grimoire/oauth/resource_owners.ex",
+        "src/lib/grimoire_web/controllers/openid/discovery_controller.ex",
+        "src/lib/grimoire_web/controllers/openid/jwks_controller.ex",
+        "src/lib/grimoire_web/controllers/openid/authorize_controller.ex",
+        "src/lib/grimoire_web/controllers/oauth/authorize_controller.ex",
+        "src/lib/grimoire_web/controllers/oauth/token_controller.ex",
+        "src/lib/grimoire_web/controllers/oauth/revoke_controller.ex",
+        "src/lib/grimoire_web/controllers/oauth/introspect_controller.ex",
+        "src/lib/grimoire_web/router.ex",
+        "src/priv/repo/seeds.exs"
+      ],
+      "symbols": [
+        "GrimoireWeb.Openid.DiscoveryController.show/2",
+        "GrimoireWeb.Openid.JwksController.jwks_index/2",
+        "GrimoireWeb.Openid.AuthorizeController.authorize/2",
+        "Grimoire.Oauth.ResourceOwners",
+        "GrimoireWeb.Router",
+        "Boruta.Ecto.Admin.create_scope/1",
+        "Boruta.Ecto.Admin.create_client/1",
+        "Boruta.Ecto.Admin.update_client/2"
+      ]
+    },
+    "identity-provider-tests": {
+      "kind": "test",
+      "paths": [
+        "src/test/grimoire/oauth/resource_owners_test.exs",
+        "src/test/grimoire_web/controllers/openid/discovery_controller_test.exs",
+        "src/test/grimoire_web/controllers/openid/jwks_controller_test.exs",
+        "src/test/grimoire_web/controllers/openid/authorize_controller_test.exs",
+        "src/test/grimoire_web/controllers/openid/authorize_flow_test.exs"
+      ],
+      "testNames": [
+        "returns the provider discovery document",
+        "returns a non-empty JSON web key set",
+        "authorization code + PKCE round-trips through /oauth/token",
+        "refresh token grants a new access token and rotates the refresh token"
+      ]
+    },
+    "identity-browser-theme-code": {
+      "kind": "code",
+      "paths": [
+        "src/lib/grimoire_web/components/layouts/root.html.heex"
+      ],
+      "symbols": [
+        "applyTheme",
+        "phx:set-theme",
+        "phx:theme"
+      ]
+    },
+    "identity-browser-theme-tests": {
+      "kind": "test",
+      "paths": [
+        "e2e/smoke.spec.js"
+      ],
+      "testNames": [
+        "system theme follows the OS preference and explicit toggles remain readable"
+      ]
+    },
+    "catalog-code": {
+      "kind": "code",
+      "paths": [
+        "src/lib/grimoire/catalog.ex",
+        "src/lib/grimoire/catalog/dataset.ex",
+        "src/lib/grimoire/catalog/scryfall.ex",
+        "src/lib/grimoire/catalog/seed_builder.ex",
+        "src/lib/grimoire/catalog/oracle_card.ex",
+        "src/lib/grimoire/catalog/print.ex",
+        "src/lib/grimoire/catalog/card_presentation.ex",
+        "src/lib/grimoire_web/controllers/catalog_controller.ex",
+        "src/lib/grimoire_web/controllers/catalog_json.ex"
+      ],
+      "symbols": [
+        "Grimoire.Catalog.import_dataset/3",
+        "Grimoire.Catalog.snapshot_source_paths/4",
+        "Grimoire.Catalog.search_mtg_oracle_cards/1",
+        "Grimoire.Catalog.get_mtg_oracle_card!/1",
+        "Grimoire.Catalog.resolve_mtg_import_cards/1",
+        "Grimoire.Catalog.catalog_ready?/1",
+        "Grimoire.Catalog.SeedBuilder"
+      ]
+    },
+    "catalog-schema": {
+      "kind": "schema",
+      "paths": [
+        "src/lib/grimoire/catalog/oracle_card.ex",
+        "src/lib/grimoire/catalog/print.ex",
+        "src/lib/grimoire/catalog/catalog_set.ex",
+        "src/lib/grimoire/catalog/import.ex"
+      ],
+      "locators": [
+        "Grimoire.Catalog.OracleCard",
+        "Grimoire.Catalog.Print",
+        "Grimoire.Catalog.CatalogSet",
+        "Grimoire.Catalog.Import"
+      ]
+    },
+    "catalog-tests": {
+      "kind": "test",
+      "paths": [
+        "src/test/grimoire/catalog_test.exs",
+        "src/test/grimoire_web/controllers/catalog_controller_test.exs",
+        "src/test/grimoire_web/live/catalog_live_test.exs"
+      ],
+      "testNames": [
+        "sync_mtg/1 skips when the bulk metadata matches the latest successful import",
+        "renders Oracle-card search results with infinite-scroll metadata",
+        "filters by sets, colors, and card types",
+        "returns service unavailable before the catalog is synced",
+        "renders a single Oracle card"
+      ]
+    },
+    "catalog-fixture": {
+      "kind": "fixture",
+      "paths": [
+        "src/priv/catalog/mtg/default_cards_seed_manifest.json",
+        "src/priv/catalog/mtg/default_cards_seed.json.gz",
+        "src/priv/catalog/mtg/sets_seed.json",
+        "src/priv/catalog/mtg/symbology_seed.json"
+      ],
+      "locators": [
+        "default_cards_seed_manifest.json",
+        "default_cards_seed.json.gz",
+        "sets_seed.json",
+        "symbology_seed.json"
+      ]
+    },
+    "collection-code": {
+      "kind": "code",
+      "paths": [
+        "src/lib/grimoire/collection.ex",
+        "src/lib/grimoire/collection/card.ex",
+        "src/lib/grimoire/collection/card_summary.ex",
+        "src/lib/grimoire/collection/valuation.ex",
+        "src/lib/grimoire_web/live/card_live/form.ex",
+        "src/lib/grimoire_web/controllers/card_json.ex"
+      ],
+      "symbols": [
+        "Grimoire.Collection.list_cards/1",
+        "Grimoire.Collection.create_card/2",
+        "Grimoire.Collection.update_card/3",
+        "Grimoire.Collection.delete_card/2",
+        "Grimoire.Collection.Card.changeset/4",
+        "Grimoire.Collection.Valuation.valuation/4",
+        "GrimoireWeb.CardLive.Form"
+      ]
+    },
+    "collection-schema": {
+      "kind": "schema",
+      "paths": [
+        "src/priv/repo/migrations/20260325212238_create_cards.exs",
+        "src/priv/repo/migrations/20260330200000_add_card_finish_and_print_prices.exs",
+        "src/lib/grimoire/collection/card.ex"
+      ],
+      "locators": [
+        "Grimoire.Repo.Migrations.CreateCards.change/0",
+        "Grimoire.Repo.Migrations.AddCardFinishAndPrintPrices.up/0",
+        "Grimoire.Collection.Card"
+      ]
+    },
+    "collection-tests": {
+      "kind": "test",
+      "paths": [
+        "src/test/grimoire/collection_test.exs",
+        "src/test/grimoire_web/live/card_live_test.exs",
+        "src/test/grimoire_web/live/card_print_selection_test.exs",
+        "src/test/grimoire_web/controllers/card_controller_test.exs"
+      ],
+      "testNames": [
+        "list_cards/1 returns all scoped cards",
+        "create_card/2 with catalog-backed MTG data derives the print identity",
+        "update_card/3 with invalid scope raises",
+        "delete_card/2 with invalid scope raises",
+        "collection_stats/1 totals priced and unpriced groups",
+        "deletes card in listing"
+      ]
+    },
+    "analytics-code": {
+      "kind": "code",
+      "paths": [
+        "src/lib/grimoire/analytics.ex",
+        "src/lib/grimoire/instrumentation.ex",
+        "src/lib/grimoire/operations.ex",
+        "src/lib/grimoire/catalog.ex",
+        "src/lib/grimoire/catalog/refresh_signals.ex",
+        "src/lib/grimoire/operations/workers/catalog_refresh_worker.ex",
+        "src/lib/grimoire_web/live/admin_live/index.ex",
+        "src/lib/grimoire_web/controllers/admin/catalog_import_controller.ex",
+        "src/lib/mix/tasks/catalog.sync.ex",
+        "src/config/config.exs",
+        "src/lib/grimoire_web/router.ex"
+      ],
+      "symbols": [
+        "Grimoire.Analytics.capture_current_day/2",
+        "Grimoire.Instrumentation.track_product_event/2",
+        "Grimoire.Operations.enqueue_mtg_catalog_refresh/2",
+        "Grimoire.Catalog.run_snapshot_import/6",
+        "Grimoire.Catalog.RefreshSignals.evaluate/1",
+        "GrimoireWeb.Admin.CatalogImportController.create/2",
+        "Mix.Tasks.Catalog.Sync.run/1"
+      ]
+    },
+    "analytics-schema": {
+      "kind": "schema",
+      "paths": [
+        "src/lib/grimoire/analytics/snapshot.ex",
+        "src/lib/grimoire/analytics/snapshot_position.ex",
+        "src/lib/grimoire/instrumentation/product_event.ex",
+        "src/lib/grimoire/catalog/import.ex",
+        "src/lib/grimoire/catalog/pricing_refresh.ex",
+        "src/lib/grimoire/catalog/refresh_signal_evaluation.ex",
+        "src/priv/repo/migrations/20260401003000_add_oban_jobs_table.exs"
+      ],
+      "locators": [
+        "Grimoire.Analytics.Snapshot",
+        "Grimoire.Analytics.SnapshotPosition",
+        "Grimoire.Instrumentation.ProductEvent",
+        "Grimoire.Catalog.Import",
+        "Grimoire.Catalog.PricingRefresh",
+        "Grimoire.Catalog.RefreshSignalEvaluation",
+        "Grimoire.Repo.Migrations.AddObanJobsTable.up/0"
+      ]
+    },
+    "analytics-tests": {
+      "kind": "test",
+      "paths": [
+        "src/test/grimoire/analytics_test.exs",
+        "src/test/grimoire/instrumentation/product_events_test.exs",
+        "src/test/grimoire/operations_test.exs",
+        "src/test/grimoire/catalog_refresh_signals_test.exs",
+        "src/test/grimoire_web/live/analytics_live_test.exs",
+        "src/test/grimoire_web/live/admin_live_test.exs",
+        "src/test/grimoire_web/controllers/admin/catalog_import_controller_test.exs"
+      ],
+      "testNames": [
+        "persists one snapshot per day, refreshes same-day rows, and emits telemetry",
+        "track_product_event persists normalized metadata and emits telemetry",
+        "mtg_catalog_snapshot_refresh_crontab/0 exposes the configured weekly snapshot cadence",
+        "requires the catalog:admin scope",
+        "usage section degrades honestly when one telemetry seam fails closed"
+      ]
+    },
+    "deck-code": {
+      "kind": "code",
+      "paths": [
+        "src/lib/grimoire/decks.ex",
+        "src/lib/grimoire/decks/deck.ex",
+        "src/lib/grimoire/decks/entry.ex",
+        "src/lib/grimoire/decks/commander_validation_report.ex",
+        "src/lib/grimoire/decks/import.ex",
+        "src/lib/grimoire_web/live/deck_live/show.ex"
+      ],
+      "symbols": [
+        "Grimoire.Decks.list_decks/1",
+        "Grimoire.Decks.validate_commander_deck/2",
+        "Grimoire.Decks.preview_import/3",
+        "Grimoire.Decks.apply_import/4",
+        "GrimoireWeb.DeckLive.Show"
+      ]
+    },
+    "deck-schema": {
+      "kind": "schema",
+      "paths": [
+        "src/priv/repo/migrations/20260401002000_create_decks_and_deck_entries.exs",
+        "src/priv/repo/migrations/20260601122000_create_deck_commanders.exs",
+        "src/priv/repo/migrations/20260602170000_add_deck_card_print_preferences.exs"
+      ],
+      "locators": [
+        "Grimoire.Repo.Migrations.CreateDecksAndDeckEntries.change/0",
+        "Grimoire.Repo.Migrations.CreateDeckCommanders.change/0",
+        "Grimoire.Repo.Migrations.AddDeckCardPrintPreferences.up/0"
+      ]
+    },
+    "deck-tests": {
+      "kind": "test",
+      "paths": [
+        "src/test/grimoire/decks_test.exs",
+        "src/test/grimoire/deck_import_test.exs",
+        "src/test/grimoire/catalog_test.exs",
+        "src/test/grimoire_web/live/deck_live_test.exs"
+      ],
+      "testNames": [
+        "creates a deck and applies an import in one transaction",
+        "parses broad line-oriented deck lists with headers and print hints",
+        "previews and applies merge-add imports without mutating before apply",
+        "replace-touched-sections replaces only imported entry sections",
+        "imports pasted deck lists as pending changes and saves them from the deck page"
+      ]
+    },
+    "rules-code": {
+      "kind": "code",
+      "paths": [
+        "src/lib/grimoire/mtg.ex",
+        "src/lib/grimoire/mtg/rules.ex",
+        "src/lib/grimoire/mtg/rules/game.ex",
+        "src/lib/grimoire/mtg/rules/snapshot_bundle.ex",
+        "src/lib/grimoire/mtg/rules/capability_bundle.ex",
+        "src/lib/grimoire/mtg/rules/capability_registry.ex",
+        "src/lib/grimoire/mtg/rules/capability_schema.ex",
+        "src/lib/grimoire/mtg/rules/target_requirement.ex",
+        "src/lib/grimoire/mtg/rules/scenario.ex",
+        "src/lib/mix/tasks/grimoire.playtest.coverage.ex"
+      ],
+      "symbols": [
+        "Grimoire.Mtg.Rules.new_game/4",
+        "Grimoire.Mtg.Rules.legal_actions/3",
+        "Grimoire.Mtg.Rules.apply_legal_action/6",
+        "Grimoire.Mtg.Rules.SnapshotBundle",
+        "Grimoire.Mtg.Rules.CapabilityBundle",
+        "Grimoire.Mtg.Rules.CapabilityRegistry",
+        "Grimoire.Mtg.Rules.Scenario"
+      ]
+    },
+    "rules-schema": {
+      "kind": "schema",
+      "paths": [
+        "src/lib/grimoire/mtg/ruleset.ex",
+        "src/lib/grimoire/mtg/rule_entry.ex",
+        "src/lib/grimoire/mtg/banlist_snapshot.ex",
+        "src/lib/grimoire/mtg/banlist_entry.ex",
+        "src/lib/grimoire/mtg/rules/action_input.ex"
+      ],
+      "locators": [
+        "Grimoire.Mtg.Ruleset",
+        "Grimoire.Mtg.RuleEntry",
+        "Grimoire.Mtg.BanlistSnapshot",
+        "Grimoire.Mtg.BanlistEntry",
+        "Grimoire.Mtg.Rules.ActionInput"
+      ]
+    },
+    "rules-tests": {
+      "kind": "test",
+      "paths": [
+        "src/test/grimoire/mtg/rulesets_test.exs",
+        "src/test/grimoire/mtg/banlists_test.exs",
+        "src/test/grimoire/mtg/rules_test.exs",
+        "src/test/grimoire/mtg/capability_bundle_test.exs",
+        "src/test/grimoire/mtg/capability_coverage_test.exs",
+        "src/test/grimoire/mtg/scenario_test.exs",
+        "src/test/grimoire/decks_playtest_test.exs"
+      ],
+      "testNames": [
+        "new_game/4 creates deterministic hidden and omniscient views",
+        "apply_legal_action/5 rejects stale action IDs after state changes",
+        "target contracts preserve legal target identity and reject forged target types",
+        "build/2 keeps provider conflicts unsupported instead of picking a winner",
+        "run/1 returns deterministic replay-verified summaries",
+        "coverage report groups unsupported cards by mechanic requirements"
+      ]
+    },
+    "playtest-code": {
+      "kind": "code",
+      "paths": [
+        "src/lib/grimoire/decks.ex",
+        "src/lib/grimoire/decks/playtest_adapter.ex",
+        "src/lib/grimoire/decks/playtest_readiness.ex",
+        "src/lib/grimoire/decks/playtest_coverage.ex",
+        "src/lib/grimoire/decks/playtest/session_state.ex",
+        "src/lib/grimoire/decks/playtest/action_log_entry.ex",
+        "src/lib/grimoire/decks/playtest/opponent_policy.ex",
+        "src/lib/grimoire_web/live/deck_live/show.ex",
+        "src/lib/grimoire_web/live/deck_live/playtester_panel.ex"
+      ],
+      "symbols": [
+        "Grimoire.Decks.build_playtest_request/4",
+        "Grimoire.Decks.start_playtest_session/3",
+        "Grimoire.Decks.PlaytestAdapter.build/3",
+        "Grimoire.Decks.PlaytestReadiness.build/4",
+        "Grimoire.Decks.Playtest.SessionState.apply_human_action/6",
+        "Grimoire.Decks.Playtest.OpponentPolicy.choose_action/1",
+        "GrimoireWeb.DeckLive.Show.handle_event/3"
+      ]
+    },
+    "playtest-tests": {
+      "kind": "test",
+      "paths": [
+        "src/test/grimoire/decks_test.exs",
+        "src/test/grimoire/decks_playtest_test.exs",
+        "src/test/grimoire_web/live/deck_live_test.exs"
+      ],
+      "testNames": [
+        "build_playtest_request/4 validates scoped Commander deck selections",
+        "returns ready when all four Commander decks and table inputs are supported",
+        "session fingerprint binds seed, AI policy, snapshots, and deck contents",
+        "action logs expose only viewer-owned private metadata",
+        "clears active playtest sessions after deck mutations"
+      ]
+    },
+    "public-api-code": {
+      "kind": "code",
+      "paths": [
+        "src/lib/grimoire_web/router.ex",
+        "src/lib/grimoire_web/plugs/fetch_api_actor.ex",
+        "src/lib/grimoire_web/plugs/require_oauth_scopes.ex",
+        "src/lib/grimoire_web/controllers/health_controller.ex",
+        "src/lib/grimoire_web/controllers/catalog_controller.ex",
+        "src/lib/grimoire_web/controllers/catalog_json.ex",
+        "src/lib/grimoire_web/controllers/card_controller.ex",
+        "src/lib/grimoire_web/controllers/card_json.ex",
+        "src/lib/grimoire_web/controllers/admin/catalog_import_controller.ex",
+        "src/lib/grimoire_web/controllers/fallback_controller.ex",
+        "src/lib/grimoire_web/controllers/changeset_json.ex",
+        "src/lib/grimoire_web/controllers/error_json.ex"
+      ],
+      "symbols": [
+        "GrimoireWeb.Router",
+        "GrimoireWeb.Plugs.FetchApiActor.call/2",
+        "GrimoireWeb.Plugs.RequireOauthScopes.call/2",
+        "GrimoireWeb.HealthController.show/2",
+        "GrimoireWeb.CatalogController.index/2",
+        "GrimoireWeb.CardController.update/2",
+        "GrimoireWeb.Admin.CatalogImportController.create/2",
+        "GrimoireWeb.ErrorJSON.render/2"
+      ]
+    },
+    "public-api-contract": {
+      "kind": "generated-contract",
+      "paths": [
+        "src/lib/grimoire_web/api_spec.ex"
+      ],
+      "symbols": [
+        "GrimoireWeb.ApiSpec.spec/0"
+      ]
+    },
+    "public-api-tests": {
+      "kind": "test",
+      "paths": [
+        "src/test/grimoire_web/api_spec_test.exs",
+        "src/test/grimoire_web/controllers/health_controller_test.exs",
+        "src/test/grimoire_web/controllers/catalog_controller_test.exs",
+        "src/test/grimoire_web/controllers/card_controller_test.exs",
+        "src/test/grimoire_web/controllers/admin/catalog_import_controller_test.exs"
+      ],
+      "testNames": [
+        "documents the lightweight health endpoint",
+        "documents the versioned card and catalog endpoints",
+        "filters by sets, colors, and card types",
+        "returns unauthorized without a bearer token",
+        "queues the committed seed refresh for admin users"
+      ]
+    }
+  },
+  "capabilities": {
+    "analytics-and-operations": {
+      "requirements": [
+        {
+          "title": "Tier-Derived Analytics Entitlement",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "analytics-code",
+              "analytics-schema",
+              "analytics-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Premium user opens personal analytics"
+            },
+            {
+              "title": "Free user attempts direct analytics access"
+            },
+            {
+              "title": "Administrator and analytics entitlement differ"
+            },
+            {
+              "title": "Operator changes analytics entitlement"
+            },
+            {
+              "title": "Entitlement target or tier is invalid"
+            }
+          ]
+        },
+        {
+          "title": "Durable Daily Collection Value Snapshots",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "analytics-code",
+              "analytics-schema",
+              "analytics-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "First capture for a user and date succeeds"
+            },
+            {
+              "title": "Same-day capture runs again"
+            },
+            {
+              "title": "Collection mutation refreshes today's snapshot"
+            },
+            {
+              "title": "Post-mutation snapshot capture fails",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "analytics-code"
+              ],
+              "rationale": "Collection mutation commits before best-effort snapshot capture; no failure-injection test exists."
+            },
+            {
+              "title": "Analytics load finds no current-day snapshot"
+            },
+            {
+              "title": "Analytics load finds an existing current-day snapshot",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "analytics-code"
+              ],
+              "rationale": "The existing-row path skips reconciliation and lacks a dedicated test."
+            }
+          ]
+        },
+        {
+          "title": "Owner-Scoped Snapshot Analytics",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "analytics-code",
+              "analytics-schema",
+              "analytics-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Two valued snapshots are available"
+            },
+            {
+              "title": "Position identity survives representative-copy changes"
+            },
+            {
+              "title": "History has fewer than two snapshots"
+            },
+            {
+              "title": "Latest snapshot contains unpriced positions"
+            },
+            {
+              "title": "Another user has snapshots",
+              "disposition": "verified",
+              "evidenceRefs": [
+                "analytics-code",
+                "analytics-schema"
+              ],
+              "rationale": "Owner predicates and schema ownership support isolation, but no focused cross-user analytics test exists."
+            }
+          ]
+        },
+        {
+          "title": "Durable Product-Usage Evidence",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "analytics-code",
+              "analytics-schema",
+              "analytics-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Implemented product interaction is recorded"
+            },
+            {
+              "title": "Unknown product event is submitted"
+            },
+            {
+              "title": "Operator requests the current usage projection"
+            },
+            {
+              "title": "One usage source fails"
+            }
+          ]
+        },
+        {
+          "title": "Audit-Backed Catalog And Pricing Freshness",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "analytics-code",
+              "analytics-schema",
+              "analytics-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Recent completed snapshot import exists"
+            },
+            {
+              "title": "Only seed, failed, started, or skipped snapshot rows exist"
+            },
+            {
+              "title": "Successful pricing check is current"
+            },
+            {
+              "title": "Later pricing attempt failed"
+            },
+            {
+              "title": "Freshness boundary passes"
+            }
+          ]
+        },
+        {
+          "title": "Full-Catalog Refresh Across Every Operator Seam",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "analytics-code",
+              "analytics-schema",
+              "analytics-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Operator queues a snapshot refresh",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "analytics-code",
+                "analytics-tests"
+              ],
+              "rationale": "Admin browser/API, signal, cron, and persisted enqueue seams have implementation and focused coverage; the Mix command invokes the same enqueue boundary but lacks a focused command test."
+            },
+            {
+              "title": "Weekly catalog schedule fires",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "analytics-code",
+                "analytics-tests"
+              ],
+              "rationale": "The weekly cron configuration and its configuration assertion are current, but no wall-clock scheduler integration is executed."
+            },
+            {
+              "title": "Incomplete catalog work already exists"
+            },
+            {
+              "title": "Snapshot source is invalid"
+            }
+          ]
+        },
+        {
+          "title": "Auditable Catalog And Pricing Operations",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "analytics-code",
+              "analytics-schema",
+              "analytics-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Catalog operation completes"
+            },
+            {
+              "title": "Transactional catalog processing fails after audit start"
+            },
+            {
+              "title": "Catalog source preparation fails after audit start",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "analytics-code",
+                "analytics-schema"
+              ],
+              "rationale": "Source preparation may fail after a started audit is inserted and before transactional finalization."
+            },
+            {
+              "title": "Catalog operation is skipped"
+            },
+            {
+              "title": "Pricing refresh runs against a ready catalog"
+            },
+            {
+              "title": "Pricing refresh is unchanged",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "analytics-code"
+              ],
+              "rationale": "The skipped-refresh branch lacks a focused unchanged-pricing test."
+            },
+            {
+              "title": "Work fails before domain audit creation"
+            }
+          ]
+        },
+        {
+          "title": "Conservative Catalog Refresh Signals",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "analytics-code",
+              "analytics-schema",
+              "analytics-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Bulk metadata or released-set state changes"
+            },
+            {
+              "title": "Existing snapshot work has custom arguments"
+            },
+            {
+              "title": "No comparable baseline exists"
+            },
+            {
+              "title": "Upstream signal data is unavailable or malformed"
+            },
+            {
+              "title": "Only unreleased sets differ"
+            }
+          ]
+        },
+        {
+          "title": "Persistent Work With Prunable Execution History",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "analytics-code",
+              "analytics-schema",
+              "analytics-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Accepted background work has not run yet"
+            },
+            {
+              "title": "Duplicate work targets the same uniqueness partition"
+            },
+            {
+              "title": "Work targets distinct partitions or queues",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "analytics-code"
+              ],
+              "rationale": "Queue and uniqueness declarations permit coexistence, but no adversarial concurrency test covers it."
+            },
+            {
+              "title": "Worker reports a recoverable failure"
+            },
+            {
+              "title": "Final execution history exceeds retention",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "analytics-code",
+                "analytics-schema",
+                "gate0-characterization"
+              ],
+              "rationale": "The seven-day pruner was observed while business audits survived; exact observed counts are non-normative."
+            },
+            {
+              "title": "Application runtime is not running",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "analytics-code"
+              ],
+              "rationale": "Schedules are application-supervised; no stopped-runtime integration test is needed to make a deployment guarantee."
+            },
+            {
+              "title": "Operator view remains open after background state changes",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "analytics-code"
+              ],
+              "rationale": "Current diagnostics are point-in-time and have no subscription or polling refresh path."
+            }
+          ]
+        },
+        {
+          "title": "Internal-Admin Diagnostics And Recovery",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "analytics-code",
+              "analytics-schema",
+              "analytics-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Internal administrator opens the operator console"
+            },
+            {
+              "title": "Non-admin requests an operator surface"
+            },
+            {
+              "title": "Executing refresh is stale on console load"
+            },
+            {
+              "title": "Stale-job selection races with another transition",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "analytics-code",
+                "analytics-tests"
+              ],
+              "rationale": "Best-effort stale selection lacks the locked eligibility recheck used by retry and cancel."
+            },
+            {
+              "title": "Administrator retries eligible work"
+            },
+            {
+              "title": "Administrator cancels eligible work"
+            },
+            {
+              "title": "Retry or cancel races with another state change"
+            },
+            {
+              "title": "Diagnostic source fails"
+            }
+          ]
+        }
+      ]
+    },
+    "catalog-management": {
+      "requirements": [
+        {
+          "title": "Scryfall-Current Normalized Source Boundary",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "catalog-code",
+              "catalog-schema",
+              "catalog-tests",
+              "catalog-fixture"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Multiple prints share one Oracle identity"
+            },
+            {
+              "title": "A print has multiple faces"
+            },
+            {
+              "title": "A set belongs to a standard family"
+            },
+            {
+              "title": "A print's set metadata is absent"
+            }
+          ]
+        },
+        {
+          "title": "Provider Provenance And Image-Independent Product Readiness",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "catalog-code",
+              "catalog-schema",
+              "catalog-tests",
+              "catalog-fixture"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "A valid print has no provider image"
+            },
+            {
+              "title": "A requested image size is unavailable"
+            },
+            {
+              "title": "Provider provenance is inspected"
+            }
+          ]
+        },
+        {
+          "title": "Full Default-Cards Dataset Selection",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "catalog-code",
+              "catalog-schema",
+              "catalog-tests",
+              "catalog-fixture"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "A current live snapshot succeeds"
+            },
+            {
+              "title": "A row lacks a required catalog identity field"
+            },
+            {
+              "title": "A fatal snapshot error occurs"
+            },
+            {
+              "title": "Source identity is unchanged"
+            },
+            {
+              "title": "Live source preparation fails before transactional import"
+            },
+            {
+              "title": "A cached bulk artifact already exists",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "catalog-code"
+              ],
+              "rationale": "Source preparation reuses a readable cached artifact without size or digest validation; the matching-cache test does not independently prove the absence of those validation checks."
+            },
+            {
+              "title": "A local card snapshot omits set metadata",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "catalog-code"
+              ],
+              "rationale": "The local snapshot branch derives the companion set artifact when it is omitted, but all focused import tests supply set metadata explicitly."
+            }
+          ]
+        },
+        {
+          "title": "Readiness-Gated Concept Search And Browse",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "catalog-code",
+              "catalog-schema",
+              "catalog-tests",
+              "catalog-fixture"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "A ready catalog is browsed without text"
+            },
+            {
+              "title": "A name or face name is searched"
+            },
+            {
+              "title": "A query has only weak token overlap"
+            },
+            {
+              "title": "Only rules or flavor text matches"
+            }
+          ]
+        },
+        {
+          "title": "Print-Aware Catalog Filtering",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "catalog-code",
+              "catalog-schema",
+              "catalog-tests",
+              "catalog-fixture"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Set and rarity filters are combined"
+            },
+            {
+              "title": "A print satisfies all print filters"
+            },
+            {
+              "title": "Colorless is selected"
+            },
+            {
+              "title": "A submitted type fragment is not an offered top-level type"
+            },
+            {
+              "title": "A special-product concept is searched"
+            }
+          ]
+        },
+        {
+          "title": "Oracle And Print Detail With Variation Families",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "catalog-code",
+              "catalog-schema",
+              "catalog-tests",
+              "catalog-fixture"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Oracle detail has several print families"
+            },
+            {
+              "title": "A base print and its variation are both available"
+            },
+            {
+              "title": "A print identifier is requested"
+            },
+            {
+              "title": "A filtered result opens detail"
+            }
+          ]
+        },
+        {
+          "title": "Selection-Provenance And Commander Catalog Readiness",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "catalog-code",
+              "catalog-schema",
+              "catalog-tests",
+              "catalog-fixture"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "No completed catalog import exists"
+            },
+            {
+              "title": "A full committed seed has completed"
+            },
+            {
+              "title": "A legacy partial selection has completed"
+            },
+            {
+              "title": "A newer noncompleted import state exists"
+            },
+            {
+              "title": "Completed provenance does not prove catalog row presence"
+            },
+            {
+              "title": "Service health is checked before catalog bootstrap"
+            }
+          ]
+        },
+        {
+          "title": "Reproducible Local Catalog Seed",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "catalog-code",
+              "catalog-schema",
+              "catalog-tests",
+              "catalog-fixture"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "An empty catalog is bootstrapped offline"
+            },
+            {
+              "title": "The same committed seed is applied again"
+            },
+            {
+              "title": "A full snapshot is already completed"
+            },
+            {
+              "title": "The committed seed differs from the latest completed seed"
+            },
+            {
+              "title": "A new committed seed is generated"
+            },
+            {
+              "title": "An arbitrary runtime seed file is requested"
+            }
+          ]
+        }
+      ]
+    },
+    "collection-management": {
+      "requirements": [
+        {
+          "title": "Owner-Scoped Collection Boundary",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "collection-code",
+              "collection-schema",
+              "collection-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "List an owner's collection"
+            },
+            {
+              "title": "Address another owner's copy",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "collection-code",
+                "collection-tests"
+              ],
+              "rationale": "Scoped lookup hides foreign rows; direct mutation with a preloaded foreign struct has an implementation-specific failure that is not standardized."
+            }
+          ]
+        },
+        {
+          "title": "Per-Copy Persistence And Exact Grouping",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "collection-code",
+              "collection-schema",
+              "collection-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Create several identical copies"
+            },
+            {
+              "title": "Keep materially different copies separate"
+            },
+            {
+              "title": "Address a group through one of its physical copies"
+            },
+            {
+              "title": "Report grouped quantity"
+            }
+          ]
+        },
+        {
+          "title": "Catalog-Backed MTG Identity",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "collection-code",
+              "collection-schema",
+              "collection-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Create an MTG group from a catalog print"
+            },
+            {
+              "title": "Submit an MTG identity without a catalog print"
+            },
+            {
+              "title": "Submit an unknown catalog print",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "collection-code"
+              ],
+              "rationale": "The resolver fails closed for an unknown print, but no focused nonexistent-print identifier test exists."
+            }
+          ]
+        },
+        {
+          "title": "Manual Non-MTG Identity",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "collection-code",
+              "collection-schema",
+              "collection-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Create a manual non-MTG entry"
+            },
+            {
+              "title": "Submit a manual entry without a name",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "collection-code"
+              ],
+              "rationale": "Manual non-MTG name validation is explicit but only broadly covered by invalid-create tests."
+            }
+          ]
+        },
+        {
+          "title": "Collection Field Normalization And Validation",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "collection-code",
+              "collection-schema",
+              "collection-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Apply creation defaults"
+            },
+            {
+              "title": "Omit a required creation field"
+            },
+            {
+              "title": "Normalize accepted identity values"
+            },
+            {
+              "title": "Submit a non-positive quantity"
+            },
+            {
+              "title": "Submit an unsupported condition or finish"
+            }
+          ]
+        },
+        {
+          "title": "Catalog Finish Availability And Legacy Unknown Finish",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "collection-code",
+              "collection-schema",
+              "collection-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Select an advertised catalog finish"
+            },
+            {
+              "title": "Select an unavailable catalog finish",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "collection-code"
+              ],
+              "rationale": "The exact rejection branch lacks a focused domain test."
+            },
+            {
+              "title": "Use a concrete finish when availability is unknown"
+            },
+            {
+              "title": "Retain a legacy unknown finish",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "collection-code",
+                "collection-tests"
+              ],
+              "rationale": "Legacy unknown finish retention applies only when every other validation rule succeeds."
+            },
+            {
+              "title": "Introduce an unknown finish",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "collection-code"
+              ],
+              "rationale": "New and known-to-unknown finish rejection branches are explicit but lack focused tests."
+            }
+          ]
+        },
+        {
+          "title": "Atomic Partial Group Mutation",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "collection-code",
+              "collection-schema",
+              "collection-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Change only a group's quantity"
+            },
+            {
+              "title": "Change a grouping field"
+            },
+            {
+              "title": "Reject an invalid partial update"
+            }
+          ]
+        },
+        {
+          "title": "Whole-Group Deletion",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "collection-code",
+              "collection-schema",
+              "collection-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Delete an owned group"
+            },
+            {
+              "title": "Delete an absent group",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "collection-code"
+              ],
+              "rationale": "The owner-valid absent-group branch lacks a focused deletion test."
+            }
+          ]
+        },
+        {
+          "title": "Finish-Aware And Condition-Aware Valuation",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "collection-code",
+              "collection-schema",
+              "collection-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Value a priced group"
+            },
+            {
+              "title": "Apply finish-price fallback",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "collection-code"
+              ],
+              "rationale": "Foil and etched fallback ordering is explicit but lacks focused valuation tests."
+            },
+            {
+              "title": "Value a catalog-backed group with unknown finish"
+            },
+            {
+              "title": "Value a group without an applicable catalog price"
+            }
+          ]
+        },
+        {
+          "title": "Collection Aggregates And Ordering",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "collection-code",
+              "collection-schema",
+              "collection-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Summarize a mixed collection"
+            },
+            {
+              "title": "Use default collection ordering"
+            },
+            {
+              "title": "Order collection by value"
+            }
+          ]
+        },
+        {
+          "title": "Authenticated Collection Maintenance Journeys",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "collection-code",
+              "collection-schema",
+              "collection-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Add an MTG print to the collection"
+            },
+            {
+              "title": "Add a manual non-MTG card"
+            },
+            {
+              "title": "Change the selected MTG print before saving"
+            }
+          ]
+        }
+      ]
+    },
+    "commander-playtesting": {
+      "requirements": [
+        {
+          "title": "Four-Seat Same-Rules Readiness-Gated Table",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "playtest-code",
+              "playtest-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Owner selects a valid four-seat table"
+            },
+            {
+              "title": "Selection crosses an ownership or format boundary"
+            },
+            {
+              "title": "Shared readiness input is unavailable"
+            },
+            {
+              "title": "Selected deck is invalid or unsupported"
+            },
+            {
+              "title": "Entire selected table is ready",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "playtest-code",
+                "playtest-tests"
+              ],
+              "rationale": "Readiness permits construction but does not prove the subsequent load reuses the evaluated fingerprint."
+            }
+          ]
+        },
+        {
+          "title": "Deterministic Four-Deck Snapshot Adapter And Readiness Report",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "playtest-code",
+              "playtest-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Equivalent source data has different load order"
+            },
+            {
+              "title": "Deterministic session input changes",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "playtest-code",
+                "playtest-tests"
+              ],
+              "rationale": "Seed, AI version, and deck changes are directly tested; every component mutation is bound by code but not separately mutated in tests."
+            },
+            {
+              "title": "Snapshot crosses the rules boundary"
+            },
+            {
+              "title": "Readiness report is generated",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "playtest-code",
+                "playtest-tests"
+              ],
+              "rationale": "Readiness exposes its bounded fact set, not selected-deck fingerprints or the full coverage version set."
+            },
+            {
+              "title": "Selected-table coverage is generated",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "playtest-code",
+                "playtest-tests"
+              ],
+              "rationale": "Coverage is diagnostic and has no standalone catalog-data fingerprint."
+            }
+          ]
+        },
+        {
+          "title": "Ephemeral Viewer-Scoped Session With Deterministic Legal-Action AI",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "playtest-code",
+              "playtest-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Owner starts a ready ephemeral session"
+            },
+            {
+              "title": "Session is remounted or the local process restarts",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "playtest-code",
+                "playtest-tests"
+              ],
+              "rationale": "Page-remount loss is tested; process-restart loss follows from in-memory ownership without a separate restart test."
+            },
+            {
+              "title": "Direct human command is current"
+            },
+            {
+              "title": "Direct command is stale or forged"
+            },
+            {
+              "title": "Viewer reads the session action log"
+            },
+            {
+              "title": "AI evaluates the same legal decision context"
+            },
+            {
+              "title": "Automated advancement reaches a boundary"
+            },
+            {
+              "title": "Engine action log is replayed with retained hashes",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "playtest-code",
+                "playtest-tests"
+              ],
+              "rationale": "Same-log replay and after-hash divergence are tested; this is not cryptographic tamper integrity."
+            }
+          ]
+        },
+        {
+          "title": "Authenticated Browser Playtester And Mutation Invalidation",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "playtest-code",
+              "playtest-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Owner completes a ready browser journey"
+            },
+            {
+              "title": "Browser submits a missing or forged recognized choice",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "playtest-code",
+                "playtest-tests"
+              ],
+              "rationale": "The browser adapter handles only its recognized choice keys and is not a generic renderer for all declared rules inputs."
+            },
+            {
+              "title": "Active deck changes on its page"
+            },
+            {
+              "title": "Selected opponent changes elsewhere",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "playtest-code",
+                "playtest-tests"
+              ],
+              "rationale": "Only changes visible at the separate pre-action fingerprint read are guaranteed to invalidate that action."
+            },
+            {
+              "title": "Non-Commander deck is opened"
+            }
+          ]
+        }
+      ]
+    },
+    "deck-management-and-import": {
+      "requirements": [
+        {
+          "title": "Deck lifecycle and metadata are owner-scoped",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "deck-code",
+              "deck-schema",
+              "deck-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Owner creates and updates a deck"
+            },
+            {
+              "title": "Invalid deck metadata is rejected"
+            },
+            {
+              "title": "Deck access is isolated by owner"
+            },
+            {
+              "title": "Owner deletes a deck"
+            }
+          ]
+        },
+        {
+          "title": "Deck Entries Preserve Section And Print Identity",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "deck-code",
+              "deck-schema",
+              "deck-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Owner adds or updates a normal deck entry"
+            },
+            {
+              "title": "Invalid normal entry is rejected"
+            },
+            {
+              "title": "Zero quantity removes a normal entry"
+            }
+          ]
+        },
+        {
+          "title": "Commander Construction, Command-Zone Separation, And Banlist Readiness",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "deck-code",
+              "deck-schema",
+              "deck-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Card moves into the construction command zone"
+            },
+            {
+              "title": "Commander designation is removed"
+            },
+            {
+              "title": "Commander format and count are validated"
+            },
+            {
+              "title": "Two commanders use the implemented generic Partner rule"
+            },
+            {
+              "title": "Playable count and zones are validated"
+            },
+            {
+              "title": "Commander is duplicated as a normal entry"
+            },
+            {
+              "title": "Commander eligibility is validated"
+            },
+            {
+              "title": "Singleton rule permits only basic-land repetition"
+            },
+            {
+              "title": "Color identity is validated"
+            },
+            {
+              "title": "Commander legality is validated"
+            },
+            {
+              "title": "Resolved card-specific ban is enforced"
+            },
+            {
+              "title": "Category and conditional banlist limits remain explicit"
+            },
+            {
+              "title": "Readiness source is unavailable"
+            }
+          ]
+        },
+        {
+          "title": "Bounded Text Decklist Grammar And Explicit Unsupported Formats",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "deck-code",
+              "deck-schema",
+              "deck-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Common text deck list is parsed"
+            },
+            {
+              "title": "Print hint is followed by another trailing adornment",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "deck-code"
+              ],
+              "rationale": "Parser ordering makes the combined adornment unsupported; no dedicated composition test exists."
+            },
+            {
+              "title": "Section headers route parsed rows"
+            },
+            {
+              "title": "Non-card export lines are ignored"
+            },
+            {
+              "title": "Blank line ends a temporary section",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "deck-code"
+              ],
+              "rationale": "The section reset branch is explicit but lacks a dedicated blank-reset test."
+            },
+            {
+              "title": "Invalid or excessive text is rejected"
+            },
+            {
+              "title": "CSV input is submitted",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "deck-code",
+                "deck-tests"
+              ],
+              "rationale": "The first-line comma-and-keyword heuristic is intentionally broader than a formal CSV header and can reject text that matches it."
+            },
+            {
+              "title": "Structured DEK input is submitted"
+            },
+            {
+              "title": "Deck URL is submitted",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "deck-code"
+              ],
+              "rationale": "URL-only input follows local text grammar and never enters a network-fetch branch; no URL-specific test exists."
+            }
+          ]
+        },
+        {
+          "title": "Exact Local Catalog Resolution Without Fuzzy Guessing",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "catalog-code",
+              "deck-code",
+              "deck-schema",
+              "deck-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Exact Oracle or face name resolves"
+            },
+            {
+              "title": "Complete print hint resolves"
+            },
+            {
+              "title": "Set code lacks a collector number"
+            },
+            {
+              "title": "Resolution is missing or ambiguous"
+            },
+            {
+              "title": "Duplicate physical prints represent one concept"
+            },
+            {
+              "title": "Catalog is not synchronized"
+            }
+          ]
+        },
+        {
+          "title": "Non-Mutating Complete Import Preview",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "deck-code",
+              "deck-schema",
+              "deck-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Complete preview is generated"
+            },
+            {
+              "title": "Preview has blocking issues"
+            },
+            {
+              "title": "Direct replacement across the command-zone boundary is unsupported",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "deck-code"
+              ],
+              "rationale": "The preview union rejects cross-store moves; no focused existing-entry-to-commander test exists."
+            },
+            {
+              "title": "Another preview is submitted",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "deck-code"
+              ],
+              "rationale": "One server-held preview is replaced or cleared by new inputs, but two-preview replacement is not independently asserted."
+            }
+          ]
+        },
+        {
+          "title": "Transactional Stale-Safe Bulk Apply Modes",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "deck-code",
+              "deck-schema",
+              "deck-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Merge-add import applies"
+            },
+            {
+              "title": "Replace-touched-sections import applies"
+            },
+            {
+              "title": "Empty header does not clear a touched section"
+            },
+            {
+              "title": "Replace-all import applies"
+            },
+            {
+              "title": "Current construction still matches preview"
+            },
+            {
+              "title": "Entry or commander content changed after preview",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "deck-code",
+                "deck-tests"
+              ],
+              "rationale": "The verified contract covers sequential completed changes, not a global concurrent cross-table fence."
+            },
+            {
+              "title": "Preview is incomplete or normalized mode differs at apply"
+            },
+            {
+              "title": "Deck creation includes valid import text"
+            },
+            {
+              "title": "Deck creation import is incomplete"
+            }
+          ]
+        },
+        {
+          "title": "Authenticated Paste And File Bulk-Edit Workflow",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "deck-code",
+              "deck-schema",
+              "deck-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Owner manages construction in the browser"
+            },
+            {
+              "title": "Owner previews then saves an existing-deck import"
+            },
+            {
+              "title": "Browser apply finds a stale preview"
+            }
+          ]
+        }
+      ]
+    },
+    "identity-and-access": {
+      "requirements": [
+        {
+          "title": "Canonical Internal Principal",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Resolve a normalized browser-access email"
+            },
+            {
+              "title": "Resolve an authenticated actor"
+            },
+            {
+              "title": "Reject an unknown token subject",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "identity-code"
+              ],
+              "rationale": "The bearer actor lookup fails closed for an absent subject; no focused valid-token/unknown-subject fixture exists."
+            }
+          ]
+        },
+        {
+          "title": "Unified Browser Access Entry",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Request access for a new email"
+            },
+            {
+              "title": "Request access for an existing email"
+            },
+            {
+              "title": "Open the legacy registration route"
+            },
+            {
+              "title": "Reauthenticate an existing session"
+            }
+          ]
+        },
+        {
+          "title": "One-Time Email Magic Links",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Confirm a new passwordless account"
+            },
+            {
+              "title": "Sign in a confirmed account"
+            },
+            {
+              "title": "Reject an unusable magic link"
+            },
+            {
+              "title": "Refuse an unsafe mixed account state"
+            },
+            {
+              "title": "Restart the local development mail process",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "identity-code",
+                "gate0-characterization"
+              ],
+              "rationale": "The token digest is durable but the local development mailbox is process memory; no restart test exists."
+            }
+          ]
+        },
+        {
+          "title": "Durable Browser Session Lifecycle",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Set browser authentication cookies"
+            },
+            {
+              "title": "Authenticate from a valid browser session"
+            },
+            {
+              "title": "Refresh an aging session"
+            },
+            {
+              "title": "Switch authenticated principals"
+            },
+            {
+              "title": "Log out the current browser session"
+            },
+            {
+              "title": "Inspect or revoke other sessions",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "identity-code"
+              ],
+              "rationale": "The current authenticated route and settings surface exposes no session inventory or per-session revocation."
+            }
+          ]
+        },
+        {
+          "title": "Recent Authentication Boundary",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Enter settings after fresh authentication"
+            },
+            {
+              "title": "Enter settings with a stale session"
+            },
+            {
+              "title": "Invoke a linked-identity action directly",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "identity-code"
+              ],
+              "rationale": "Link and unlink enforce authentication and ownership but do not apply the recent-authentication guard; no stale-auth route test exists."
+            }
+          ]
+        },
+        {
+          "title": "Password Compatibility Boundary",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Use an existing password credential"
+            },
+            {
+              "title": "Submit invalid password credentials"
+            },
+            {
+              "title": "Replace a password through the compatibility endpoint"
+            },
+            {
+              "title": "Render current browser account controls"
+            }
+          ]
+        },
+        {
+          "title": "Confirmed Email And Locale Settings",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Request an email change"
+            },
+            {
+              "title": "Confirm an email change"
+            },
+            {
+              "title": "Reject an email-change link"
+            },
+            {
+              "title": "Resolve and persist locale"
+            },
+            {
+              "title": "Save an unsupported locale"
+            },
+            {
+              "title": "Expect theme preference to roam with the account",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "identity-browser-theme-code",
+                "identity-browser-theme-tests",
+                "identity-schema"
+              ],
+              "rationale": "The focused browser implementation and test prove local preference behavior, while the account schema has no synchronized theme field."
+            },
+            {
+              "title": "Apply the browser-local theme choice",
+              "disposition": "verified",
+              "evidenceRefs": [
+                "identity-browser-theme-code",
+                "identity-browser-theme-tests"
+              ],
+              "rationale": "The root layout implements browser-local light, dark, and system preferences, and the focused Playwright journey verifies persistence and operating-system color-scheme changes."
+            },
+            {
+              "title": "Request self-service account deletion",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "identity-code",
+                "identity-tests"
+              ],
+              "rationale": "The current authenticated account surface has no deletion capability."
+            }
+          ]
+        },
+        {
+          "title": "Configured External OIDC Ceremony",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Begin external sign-in"
+            },
+            {
+              "title": "Begin authenticated identity linking"
+            },
+            {
+              "title": "Receive an invalid callback"
+            },
+            {
+              "title": "Complete direct sign-in or authenticated linking"
+            }
+          ]
+        },
+        {
+          "title": "External Identity Reconciliation Without Email Auto-Merge",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Sign in an existing linked identity"
+            },
+            {
+              "title": "Provision a new external identity"
+            },
+            {
+              "title": "Reject missing or unverified email during anonymous provisioning"
+            },
+            {
+              "title": "Link an unknown identity from an authenticated account"
+            },
+            {
+              "title": "Require approval for an existing email"
+            },
+            {
+              "title": "Approve an external identity attachment"
+            },
+            {
+              "title": "Reject an identity owned elsewhere"
+            },
+            {
+              "title": "Unlink an owned identity safely"
+            }
+          ]
+        },
+        {
+          "title": "Internal Roles And Product Tiers",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Create a normal user"
+            },
+            {
+              "title": "Open an authenticated browser feature anonymously"
+            },
+            {
+              "title": "Open an administrator feature as a non-administrator"
+            },
+            {
+              "title": "Use an administrator scope without the role"
+            },
+            {
+              "title": "Remove the final administrator"
+            }
+          ]
+        },
+        {
+          "title": "First-Party OAuth And OIDC Surface",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Read provider discovery",
+              "disposition": "verified",
+              "evidenceRefs": [
+                "identity-provider-code",
+                "identity-provider-tests"
+              ],
+              "rationale": "The provider controller constructs issuer-derived metadata and the focused discovery controller test asserts the current endpoint, grant, method, claim, and scope inventory."
+            },
+            {
+              "title": "Read the current scope inventory",
+              "disposition": "verified",
+              "evidenceRefs": [
+                "identity-provider-code",
+                "identity-provider-tests"
+              ],
+              "rationale": "Seed and discovery code define the seven current scopes, and the focused discovery test asserts the advertised inventory."
+            },
+            {
+              "title": "Read the public key set",
+              "disposition": "verified",
+              "evidenceRefs": [
+                "identity-provider-code",
+                "identity-provider-tests"
+              ],
+              "rationale": "The JWKS controller projects public RSA members and its focused controller test asserts a nonempty key set without private members."
+            },
+            {
+              "title": "Attempt dynamic client registration",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "identity-code"
+              ],
+              "rationale": "No dynamic-registration route exists; this is a reviewed absence boundary."
+            }
+          ]
+        },
+        {
+          "title": "Seeded Documentation Client Compatibility",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Initialize an empty provider store",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "identity-provider-code",
+                "identity-schema"
+              ],
+              "rationale": "The idempotent seed script and provider schema establish the empty-store effect, but no focused test executes the seed against a newly empty provider store."
+            },
+            {
+              "title": "Open the built-in API documentation"
+            },
+            {
+              "title": "Assess another client for compatibility",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "identity-schema",
+                "gate0-characterization"
+              ],
+              "rationale": "The current compatibility population is a snapshot observation, not a permanent client-count invariant."
+            },
+            {
+              "title": "Attempt introspection with the seeded public client"
+            }
+          ]
+        },
+        {
+          "title": "Verified Authorization-Code And Token Lifecycle",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Complete a signed-in S256 flow"
+            },
+            {
+              "title": "Resume authorization after local sign-in"
+            },
+            {
+              "title": "Request noninteractive authorization anonymously"
+            },
+            {
+              "title": "Force fresh authentication"
+            },
+            {
+              "title": "Reject an unknown client before external redirect"
+            },
+            {
+              "title": "Rotate and revoke refresh credentials"
+            },
+            {
+              "title": "Read userinfo subject"
+            },
+            {
+              "title": "Request userinfo without an authorized token"
+            }
+          ]
+        },
+        {
+          "title": "OAuth Token And Browser Session Separation",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "identity-code",
+              "identity-schema",
+              "identity-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Recover persisted identity state",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "identity-schema"
+              ],
+              "rationale": "Browser and OAuth state share PostgreSQL persistence, but no identity backup/restore test exists."
+            },
+            {
+              "title": "Present a valid API bearer token"
+            },
+            {
+              "title": "Present a token for a deleted user"
+            }
+          ]
+        }
+      ]
+    },
+    "mtg-rules-capabilities": {
+      "requirements": [
+        {
+          "title": "Versioned Rules And Banlist Provenance Without Verbatim Redistribution",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "rules-code",
+              "rules-schema",
+              "rules-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "A rules source is ingested successfully"
+            },
+            {
+              "title": "A source has no structural rules"
+            },
+            {
+              "title": "Banlist names have different resolution outcomes"
+            },
+            {
+              "title": "Banlist source provenance changes while entries remain the same"
+            },
+            {
+              "title": "Completed undated banlists have different ingestion seconds",
+              "disposition": "verified",
+              "evidenceRefs": [
+                "rules-code",
+                "rules-schema"
+              ],
+              "rationale": "Selection ordering is implementation-derived and lacks a controlled-time focused test."
+            },
+            {
+              "title": "Completed undated banlists share an ingestion second",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "rules-code",
+                "rules-schema"
+              ],
+              "rationale": "The current selector has no deterministic final tie-breaker for a same-second tie."
+            }
+          ]
+        },
+        {
+          "title": "Pure Snapshot-Bound Deterministic Kernel Contracts",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "rules-code",
+              "rules-schema",
+              "rules-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "The same immutable inputs are executed twice",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "rules-code",
+                "rules-tests"
+              ],
+              "rationale": "Hashes are deterministic current-engine identifiers; no portable canonical bytes or cross-language golden vectors are defined."
+            },
+            {
+              "title": "The kernel receives a game-projection selector"
+            },
+            {
+              "title": "A replay uses different snapshot inputs"
+            }
+          ]
+        },
+        {
+          "title": "Safe Current-Legal-Action Application And Deterministic Gameplay Foundation",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "rules-code",
+              "rules-schema",
+              "rules-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "An authorized player applies a current legal action"
+            },
+            {
+              "title": "A caller submits stale or forged action data"
+            },
+            {
+              "title": "A trusted action trace is replayed"
+            },
+            {
+              "title": "Trusted engine code invokes a direct transition"
+            }
+          ]
+        },
+        {
+          "title": "Explicit Partial Conformance And Unsupported Behavior",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "rules-code",
+              "rules-schema",
+              "rules-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Classification detects mechanics in unsupported card text"
+            },
+            {
+              "title": "A scenario includes missing or unsupported capability data"
+            },
+            {
+              "title": "A supported effect requires a Commander zone-replacement choice"
+            },
+            {
+              "title": "Combat assigns multiple blockers to one attacker"
+            }
+          ]
+        },
+        {
+          "title": "Regeneratable Deterministic Capability Coverage Inventory",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "rules-code",
+              "rules-schema",
+              "rules-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Selected-table coverage is regenerated from unchanged inputs"
+            },
+            {
+              "title": "Catalog coverage is regenerated from unchanged inputs",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "rules-code",
+                "rules-tests"
+              ],
+              "rationale": "Catalog mode binds current queried rows and capability version but exposes no standalone catalog-data fingerprint."
+            },
+            {
+              "title": "Selected decks change"
+            },
+            {
+              "title": "Queried catalog rows change"
+            },
+            {
+              "title": "The queried catalog rows are all supported",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "rules-code",
+                "rules-tests"
+              ],
+              "rationale": "Complete means only no unsupported record among rows currently queried, not catalog or rules-universe completeness."
+            }
+          ]
+        },
+        {
+          "title": "Validated Composable Capability Providers",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "rules-code",
+              "rules-schema",
+              "rules-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Exactly one provider authors a valid matching capability"
+            },
+            {
+              "title": "Providers conflict or return a different identity"
+            },
+            {
+              "title": "A provider returns an invalid supported shape"
+            }
+          ]
+        },
+        {
+          "title": "Verified Typed Primitives And Authored Provider Coverage",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "rules-code",
+              "rules-schema",
+              "rules-tests"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "A normalized card matches a verified authored shape"
+            },
+            {
+              "title": "A structure-sensitive near match contains extra behavior"
+            },
+            {
+              "title": "An exact-name provider recognizes a current card"
+            },
+            {
+              "title": "Catalog facts are insufficient for a derived capability"
+            }
+          ]
+        }
+      ]
+    },
+    "public-api": {
+      "requirements": [
+        {
+          "title": "Bounded Public REST Surface",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Enumerate the public REST operations",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "public-api-code",
+                "public-api-contract",
+                "gate0-characterization"
+              ],
+              "rationale": "Router enumeration and Gate-0 runtime characterization establish the bounded operation set; the generated contract omits runtime PUT and remains an explicit known gap."
+            },
+            {
+              "title": "Read lightweight health"
+            }
+          ]
+        },
+        {
+          "title": "Bearer Actor and Scope Enforcement",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Reject a missing or invalid bearer actor"
+            },
+            {
+              "title": "Reject a token without the required scope"
+            },
+            {
+              "title": "Reject a non-administrator catalog importer"
+            },
+            {
+              "title": "Authorize each resource class independently"
+            }
+          ]
+        },
+        {
+          "title": "JSON Envelopes and Error Outcomes",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Return a validation error envelope"
+            },
+            {
+              "title": "Reject a missing card wrapper",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "public-api-code"
+              ],
+              "rationale": "Controller function-head matching and endpoint error rendering imply the 400 boundary, but exact request and JSON-envelope proof awaits Task 3.3."
+            },
+            {
+              "title": "Return a missing-resource envelope"
+            },
+            {
+              "title": "Return a catalog-readiness envelope"
+            }
+          ]
+        },
+        {
+          "title": "Owner-Hidden Collection Access",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "List only the caller's collection"
+            },
+            {
+              "title": "Hide another owner's card",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "public-api-code",
+                "collection-tests"
+              ],
+              "rationale": "Domain owner hiding is tested, but exact wire-envelope equality is not tested for every verb."
+            }
+          ]
+        },
+        {
+          "title": "MTG Catalog Search Contract",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Return a browse-mode response"
+            },
+            {
+              "title": "Return a search-mode response"
+            },
+            {
+              "title": "Preserve two values for one filter",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "public-api-code"
+              ],
+              "rationale": "The controller accepts a decoded list, but exact two-value bracket bytes await Task 3.3 black-box proof."
+            }
+          ]
+        },
+        {
+          "title": "MTG Catalog Detail and Print Contracts",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Read an Oracle-card detail"
+            },
+            {
+              "title": "Read grouped print families"
+            },
+            {
+              "title": "Read an individual print"
+            },
+            {
+              "title": "Request an unknown catalog identifier"
+            }
+          ]
+        },
+        {
+          "title": "Locale-Aware Additive Presentation Fields",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Prefer the saved actor locale"
+            }
+          ]
+        },
+        {
+          "title": "Grouped Collection Representation",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Read a grouped card summary"
+            },
+            {
+              "title": "Read collection valuation fields"
+            }
+          ]
+        },
+        {
+          "title": "Collection Card Creation Contract",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Return a created collection summary"
+            },
+            {
+              "title": "Pass omitted optional create fields"
+            },
+            {
+              "title": "Reject a collection-invalid create document"
+            },
+            {
+              "title": "Omit the create card wrapper",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "public-api-code"
+              ],
+              "rationale": "The missing-wrapper create branch lacks an exact controller fixture and OpenAPI response."
+            }
+          ]
+        },
+        {
+          "title": "PUT and PATCH Partial-Merge Compatibility",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Partially update with PATCH"
+            },
+            {
+              "title": "Partially update with PUT",
+              "disposition": "verified",
+              "evidenceRefs": [
+                "public-api-code",
+                "gate0-characterization"
+              ],
+              "rationale": "Gate 0 black-boxed PUT through the same partial-merge action even though ExUnit covers PATCH."
+            },
+            {
+              "title": "Submit an empty partial-update object",
+              "disposition": "verified",
+              "evidenceException": "reviewed-single-source",
+              "evidenceRefs": [
+                "public-api-code",
+                "collection-code"
+              ],
+              "rationale": "Partial changeset behavior permits an empty object, but neither verb has an exact controller fixture."
+            },
+            {
+              "title": "Reject an invalid resulting update state",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "public-api-code",
+                "public-api-tests",
+                "collection-tests"
+              ],
+              "rationale": "PATCH and domain atomicity are tested; PUT shares the action but lacks its own invalid-state fixture."
+            },
+            {
+              "title": "Omit the update card wrapper",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "public-api-code"
+              ],
+              "rationale": "The missing-wrapper PUT/PATCH branches lack exact controller fixtures."
+            }
+          ]
+        },
+        {
+          "title": "Collection Deletion Transport",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Delete a grouped card"
+            },
+            {
+              "title": "Delete an absent or hidden group"
+            }
+          ]
+        },
+        {
+          "title": "Administrator Catalog Import Contract",
+          "scenarioDefaults": {
+            "disposition": "verified",
+            "evidenceRefs": [
+              "public-api-code",
+              "public-api-contract",
+              "public-api-tests",
+              "gate0-characterization"
+            ],
+            "rationale": "Requirement-level current code/schema and executable-test evidence jointly supports every listed scenario except where an explicit scenario override narrows the evidence or guarantee."
+          },
+          "scenarios": [
+            {
+              "title": "Return an accepted import summary",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "public-api-code",
+                "public-api-tests"
+              ],
+              "rationale": "Tests assert representative accepted fields rather than every nullable runtime field."
+            },
+            {
+              "title": "Reject an unsupported import source"
+            },
+            {
+              "title": "Default an omitted force flag at the transport boundary"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "knownGaps": [
+    {
+      "id": "identity-weak-signing-key",
+      "capability": "identity-and-access",
+      "disposition": "known-gap",
+      "summary": "Sanitized Gate 0 evidence found a persisted RSA-1024 signing key; weak-key generation and retained keys must be replaced without committing key material.",
+      "evidenceRefs": [
+        "identity-code",
+        "gate0-characterization"
+      ],
+      "ownerChanges": [
+        "rotate-oidc-signing-credentials"
+      ]
+    },
+    {
+      "id": "identity-email-verified-assurance",
+      "capability": "identity-and-access",
+      "disposition": "known-gap",
+      "summary": "First-party claims currently report email_verified without a confirmed-versus-unconfirmed proof matrix.",
+      "evidenceRefs": [
+        "identity-code",
+        "identity-tests"
+      ],
+      "ownerChanges": [
+        "establish-bff-session-and-account-management",
+        "cut-over-identity-provider"
+      ]
+    },
+    {
+      "id": "identity-userinfo-challenge",
+      "capability": "identity-and-access",
+      "disposition": "known-gap",
+      "summary": "The unauthorized UserInfo challenge omits the Bearer scheme and tests only a substring of the error.",
+      "evidenceRefs": [
+        "identity-code",
+        "identity-tests"
+      ],
+      "ownerChanges": [
+        "establish-bff-session-and-account-management",
+        "cut-over-identity-provider"
+      ]
+    },
+    {
+      "id": "identity-self-issuer-filter",
+      "capability": "identity-and-access",
+      "disposition": "known-gap",
+      "summary": "Configured upstream providers are not code-filtered against the first-party issuer.",
+      "evidenceRefs": [
+        "identity-code"
+      ],
+      "ownerChanges": [
+        "cut-over-identity-provider"
+      ]
+    },
+    {
+      "id": "identity-approval-claim-fixture",
+      "capability": "identity-and-access",
+      "disposition": "known-gap",
+      "summary": "Approval tokens intentionally retain a bounded identity subset, but a complete retained-versus-omitted claims fixture is absent.",
+      "evidenceRefs": [
+        "identity-code",
+        "identity-tests"
+      ],
+      "ownerChanges": [
+        "cut-over-identity-provider"
+      ]
+    },
+    {
+      "id": "identity-protocol-negative-matrix",
+      "capability": "identity-and-access",
+      "disposition": "known-gap",
+      "summary": "PKCE downgrade/mismatch, code reuse, nonce/signature, refresh-family reuse, UserInfo POST success, no-store headers, client-secret methods, and JWKS private/minimum-size cases are not comprehensively fixture-tested.",
+      "evidenceRefs": [
+        "identity-code",
+        "identity-tests"
+      ],
+      "ownerChanges": [
+        "establish-bff-session-and-account-management",
+        "cut-over-identity-provider"
+      ]
+    },
+    {
+      "id": "catalog-multi-artifact-bootstrap-atomicity",
+      "capability": "catalog-management",
+      "disposition": "known-gap",
+      "summary": "Card, set, symbology, and manifest bootstrap artifacts are reproducible inputs but do not constitute one cross-artifact transactional publication.",
+      "evidenceRefs": [
+        "catalog-code",
+        "catalog-fixture",
+        "catalog-tests"
+      ],
+      "ownerChanges": [
+        "migrate-catalog-ingestion-operations"
+      ]
+    },
+    {
+      "id": "catalog-image-provider-boundary",
+      "capability": "catalog-management",
+      "disposition": "known-gap",
+      "summary": "Current product readiness tolerates missing images and records provenance, but future provider-role separation is not current behavior.",
+      "evidenceRefs": [
+        "catalog-code",
+        "catalog-tests"
+      ],
+      "ownerChanges": [
+        "migrate-catalog-read-api",
+        "migrate-catalog-ingestion-operations"
+      ]
+    },
+    {
+      "id": "collection-database-quantity-check",
+      "capability": "collection-management",
+      "disposition": "known-gap",
+      "summary": "Canonical observation found zero rows with quantity distinct from one, but no database CHECK permanently enforces the per-copy invariant.",
+      "evidenceRefs": [
+        "collection-schema",
+        "canonical-quantity-read"
+      ],
+      "ownerChanges": [
+        "migrate-collection"
+      ]
+    },
+    {
+      "id": "collection-transaction-failure-injection",
+      "capability": "collection-management",
+      "disposition": "known-gap",
+      "summary": "Transactions are explicit, but grouped replacement and copy insertion lack persistence-failure fault injection.",
+      "evidenceRefs": [
+        "collection-code",
+        "collection-tests"
+      ],
+      "ownerChanges": [
+        "migrate-collection"
+      ]
+    },
+    {
+      "id": "collection-valuation-branch-coverage",
+      "capability": "collection-management",
+      "disposition": "known-gap",
+      "summary": "Finish fallback order and every configured condition multiplier lack focused valuation fixtures.",
+      "evidenceRefs": [
+        "collection-code",
+        "collection-tests"
+      ],
+      "ownerChanges": [
+        "migrate-collection"
+      ]
+    },
+    {
+      "id": "analytics-source-preparation-audit",
+      "capability": "analytics-and-operations",
+      "disposition": "known-gap",
+      "summary": "Source preparation may fail after audit start and before transactional import finalization, leaving an unfinished started audit.",
+      "evidenceRefs": [
+        "analytics-code",
+        "analytics-schema"
+      ],
+      "ownerChanges": [
+        "migrate-catalog-ingestion-operations"
+      ]
+    },
+    {
+      "id": "analytics-stale-discard-toctou",
+      "capability": "analytics-and-operations",
+      "disposition": "known-gap",
+      "summary": "Desired stale-discard reconciliation needs the locked eligibility recheck already used by retry/cancel.",
+      "evidenceRefs": [
+        "analytics-code",
+        "analytics-tests"
+      ],
+      "ownerChanges": [
+        "migrate-catalog-ingestion-operations"
+      ]
+    },
+    {
+      "id": "analytics-global-serialization",
+      "capability": "analytics-and-operations",
+      "disposition": "known-gap",
+      "summary": "Oban uniqueness and local queue limits are partition-scoped deduplication, not a cross-node fence, global single writer, exactly-once execution, or global serialization.",
+      "evidenceRefs": [
+        "analytics-code",
+        "analytics-tests"
+      ],
+      "ownerChanges": [
+        "migrate-catalog-ingestion-operations"
+      ]
+    },
+    {
+      "id": "analytics-pricing-failure-atomicity",
+      "capability": "analytics-and-operations",
+      "disposition": "known-gap",
+      "summary": "Pricing source chunks lack focused fault-injection evidence for all-or-nothing refresh rollback.",
+      "evidenceRefs": [
+        "analytics-code",
+        "analytics-tests"
+      ],
+      "ownerChanges": [
+        "migrate-catalog-ingestion-operations"
+      ]
+    },
+    {
+      "id": "deck-unenforced-apply-token",
+      "capability": "deck-management-and-import",
+      "disposition": "known-gap",
+      "summary": "An import apply token is emitted but not validated and therefore is not a baseline integrity contract.",
+      "evidenceRefs": [
+        "deck-code"
+      ],
+      "ownerChanges": [
+        "migrate-decks-and-import"
+      ]
+    },
+    {
+      "id": "deck-unknown-mode-fallback",
+      "capability": "deck-management-and-import",
+      "disposition": "known-gap",
+      "summary": "Unknown implementation mode values normalize to merge-add; the migration must deliberately preserve or reject this non-normative fallback.",
+      "evidenceRefs": [
+        "deck-code"
+      ],
+      "ownerChanges": [
+        "migrate-decks-and-import"
+      ]
+    },
+    {
+      "id": "deck-cross-table-concurrency",
+      "capability": "deck-management-and-import",
+      "disposition": "known-gap",
+      "summary": "Sequential entry-and-commander fingerprints are verified, but true concurrent cross-table stale safety has no adversarial multi-connection proof.",
+      "evidenceRefs": [
+        "deck-code",
+        "deck-tests"
+      ],
+      "ownerChanges": [
+        "migrate-decks-and-import"
+      ]
+    },
+    {
+      "id": "deck-cross-store-move",
+      "capability": "deck-management-and-import",
+      "disposition": "known-gap",
+      "summary": "Direct existing entry-to-commander or commander-to-entry replacement is rejected rather than modeled as a move.",
+      "evidenceRefs": [
+        "deck-code"
+      ],
+      "ownerChanges": [
+        "migrate-decks-and-import"
+      ]
+    },
+    {
+      "id": "rules-banlist-same-second-order",
+      "capability": "mtg-rules-capabilities",
+      "disposition": "known-gap",
+      "summary": "Undated banlists ingested within the same second lack a deterministic final tie-breaker.",
+      "evidenceRefs": [
+        "rules-code",
+        "rules-schema"
+      ],
+      "ownerChanges": [
+        "port-mtg-rules-kernel"
+      ]
+    },
+    {
+      "id": "rules-portable-hash-contract",
+      "capability": "mtg-rules-capabilities",
+      "disposition": "known-gap",
+      "summary": "Current hashes use engine-specific serialization and lack canonical cross-language bytes and golden vectors.",
+      "evidenceRefs": [
+        "rules-code",
+        "rules-tests"
+      ],
+      "ownerChanges": [
+        "port-mtg-rules-kernel"
+      ]
+    },
+    {
+      "id": "rules-declared-value-validation",
+      "capability": "mtg-rules-capabilities",
+      "disposition": "known-gap",
+      "summary": "Declared caller-input keys are enforced, but malformed declared values can escape structured rejection.",
+      "evidenceRefs": [
+        "rules-code",
+        "rules-schema"
+      ],
+      "ownerChanges": [
+        "port-mtg-rules-kernel"
+      ]
+    },
+    {
+      "id": "rules-catalog-coverage-fingerprint",
+      "capability": "mtg-rules-capabilities",
+      "disposition": "known-gap",
+      "summary": "Catalog coverage can report complete for the currently queried row set and exposes no standalone catalog-data fingerprint.",
+      "evidenceRefs": [
+        "rules-code",
+        "rules-tests"
+      ],
+      "ownerChanges": [
+        "port-mtg-rules-kernel"
+      ]
+    },
+    {
+      "id": "rules-provider-governance",
+      "capability": "mtg-rules-capabilities",
+      "disposition": "known-gap",
+      "summary": "The full provider-order inventory is not frozen by a test, duplicate Oracle IDs are not rejected, and exact-name providers do not all validate source-text fidelity.",
+      "evidenceRefs": [
+        "rules-code",
+        "rules-tests"
+      ],
+      "ownerChanges": [
+        "port-mtg-rules-kernel"
+      ]
+    },
+    {
+      "id": "playtest-readiness-start-atomicity",
+      "capability": "commander-playtesting",
+      "disposition": "known-gap",
+      "summary": "Readiness and startup load/build separately without requiring fingerprint reuse or equality revalidation.",
+      "evidenceRefs": [
+        "playtest-code",
+        "playtest-tests"
+      ],
+      "ownerChanges": [
+        "migrate-commander-playtesting"
+      ]
+    },
+    {
+      "id": "playtest-pre-action-toctou",
+      "capability": "commander-playtesting",
+      "disposition": "known-gap",
+      "summary": "Fingerprint read and in-memory action application are separate, so a mutation after the read can evade that action's check.",
+      "evidenceRefs": [
+        "playtest-code",
+        "playtest-tests"
+      ],
+      "ownerChanges": [
+        "migrate-commander-playtesting"
+      ]
+    },
+    {
+      "id": "playtest-browser-command-contract",
+      "capability": "commander-playtesting",
+      "disposition": "known-gap",
+      "summary": "The browser path has no client-rendered state hash, command identifier, idempotency key, or exactly-once retry contract.",
+      "evidenceRefs": [
+        "playtest-code",
+        "playtest-tests"
+      ],
+      "ownerChanges": [
+        "migrate-commander-playtesting"
+      ]
+    },
+    {
+      "id": "playtest-choice-coverage",
+      "capability": "commander-playtesting",
+      "disposition": "known-gap",
+      "summary": "The browser supports five recognized choice families rather than every declared rules ActionInput.",
+      "evidenceRefs": [
+        "playtest-code",
+        "playtest-tests"
+      ],
+      "ownerChanges": [
+        "migrate-commander-playtesting",
+        "port-mtg-rules-kernel"
+      ]
+    },
+    {
+      "id": "public-api-put-contract-drift",
+      "capability": "public-api",
+      "disposition": "known-gap",
+      "summary": "Runtime exposes PUT /api/v1/cards/{id}; the generated OpenAPI source exposes PATCH only.",
+      "evidenceRefs": [
+        "public-api-code",
+        "public-api-contract",
+        "gate0-characterization"
+      ],
+      "ownerChanges": [
+        "migrate-collection"
+      ]
+    },
+    {
+      "id": "public-api-write-schema-drift",
+      "capability": "public-api",
+      "disposition": "known-gap",
+      "summary": "One generated write schema misstates create defaults and fully optional partial-update fields.",
+      "evidenceRefs": [
+        "public-api-code",
+        "public-api-contract",
+        "gate0-characterization"
+      ],
+      "ownerChanges": [
+        "migrate-collection"
+      ]
+    },
+    {
+      "id": "public-api-missing-wrapper-contract",
+      "capability": "public-api",
+      "disposition": "known-gap",
+      "summary": "OpenAPI omits the distinct missing-wrapper 400 response and exact create/PUT/PATCH wrapper fixtures.",
+      "evidenceRefs": [
+        "public-api-code",
+        "public-api-contract"
+      ],
+      "ownerChanges": [
+        "migrate-collection"
+      ]
+    },
+    {
+      "id": "public-api-filter-encoding",
+      "capability": "public-api",
+      "disposition": "known-gap",
+      "summary": "Runtime bracket-array filtering and generated form/explode parameter descriptions need exact two-value bracket-versus-repeated-key fixtures.",
+      "evidenceRefs": [
+        "public-api-code",
+        "public-api-contract",
+        "public-api-tests"
+      ],
+      "ownerChanges": [
+        "migrate-catalog-read-api"
+      ]
+    },
+    {
+      "id": "public-api-pagination-prefix-parsing",
+      "capability": "public-api",
+      "disposition": "known-gap",
+      "summary": "Catalog pagination accepts a leading positive integer followed by trailing characters, so values such as 2junk select page 2 instead of normalizing the whole invalid value to page 1.",
+      "evidenceRefs": [
+        "catalog-code",
+        "public-api-code",
+        "public-api-tests"
+      ],
+      "ownerChanges": [
+        "migrate-catalog-read-api"
+      ]
+    },
+    {
+      "id": "public-api-serializer-schema-drift",
+      "capability": "public-api",
+      "disposition": "known-gap",
+      "summary": "Catalog and job serializers emit richer or differently nullable fields than the generated schemas require.",
+      "evidenceRefs": [
+        "public-api-code",
+        "public-api-contract",
+        "public-api-tests"
+      ],
+      "ownerChanges": [
+        "migrate-catalog-read-api",
+        "migrate-catalog-ingestion-operations"
+      ]
+    },
+    {
+      "id": "public-api-adversarial-auth-fixtures",
+      "capability": "public-api",
+      "disposition": "known-gap",
+      "summary": "Malformed/expired bearer, unknown subject, exact challenges, and the complete independent-scope matrix lack direct fixtures.",
+      "evidenceRefs": [
+        "public-api-code",
+        "public-api-tests"
+      ],
+      "ownerChanges": [
+        "establish-bff-session-and-account-management"
+      ]
+    },
+    {
+      "id": "public-api-owner-wire-fixtures",
+      "capability": "public-api",
+      "disposition": "known-gap",
+      "summary": "Domain ownership is tested, but identical absent/foreign-owner 404 bodies are not asserted for every collection verb.",
+      "evidenceRefs": [
+        "public-api-code",
+        "collection-tests"
+      ],
+      "ownerChanges": [
+        "migrate-collection"
+      ]
+    }
+  ],
+  "nonNormative": [
+    {
+      "id": "legacy-planning-corpus",
+      "disposition": "non-normative",
+      "summary": "Frozen bespoke plans are discovery inputs only; status, counts, chronology, unfinished items, and historical decisions do not establish current behavior.",
+      "evidenceRefs": [
+        "gate0-characterization"
+      ],
+      "reason": "Current code, tests, schemas, contracts, and reproducible observations outrank historical plans."
+    },
+    {
+      "id": "gate0-performance-results",
+      "disposition": "non-normative",
+      "summary": "Gate 0 latency, throughput, memory, plan, and local resource results are retained only as a reproducible comparison workload.",
+      "evidenceRefs": [
+        "gate0-performance"
+      ],
+      "reason": "They are local synthetic Phoenix measurements, not product requirements or target budgets."
+    },
+    {
+      "id": "dynamic-local-counts",
+      "disposition": "non-normative",
+      "summary": "Local users, cards, catalog rows, jobs, tokens, imports, and other mutable counts are snapshot observations only.",
+      "evidenceRefs": [
+        "gate0-characterization",
+        "canonical-quantity-read"
+      ],
+      "reason": "No changing personal database cardinality is a normative capability."
+    },
+    {
+      "id": "stale-home-copy",
+      "disposition": "non-normative",
+      "summary": "The Playwright home-copy expectation differs from current runtime copy.",
+      "evidenceRefs": [
+        "gate0-characterization"
+      ],
+      "reason": "Exact copy is not a retained capability."
+    },
+    {
+      "id": "stale-pack-navigation",
+      "disposition": "non-normative",
+      "summary": "The Playwright pack-add navigation expectation differs from the current catalog-detail flow.",
+      "evidenceRefs": [
+        "gate0-characterization"
+      ],
+      "reason": "The stale assertion does not define desired behavior."
+    },
+    {
+      "id": "mutable-catalog-cardinality",
+      "disposition": "non-normative",
+      "summary": "Exact search-result cardinality depends on the current catalog snapshot.",
+      "evidenceRefs": [
+        "gate0-characterization",
+        "catalog-tests"
+      ],
+      "reason": "Filtering and ordering behavior are retained; exact row counts are not."
+    },
+    {
+      "id": "high-risk-browser-proof",
+      "disposition": "non-normative",
+      "summary": "Account, admin, deck/import/playtest, and several collection journeys have deterministic server-side integration coverage but no current independent real-browser proof.",
+      "evidenceRefs": [
+        "identity-tests",
+        "collection-tests",
+        "deck-tests",
+        "playtest-tests",
+        "analytics-tests"
+      ],
+      "reason": "Later Vue migration children must supply semantic Playwright and accessibility evidence."
+    },
+    {
+      "id": "current-client-population",
+      "disposition": "non-normative",
+      "summary": "Gate 0 found one seeded documentation client, zero access-token rows, and no other local, tracked, or hosted consumer.",
+      "evidenceRefs": [
+        "identity-schema",
+        "gate0-characterization"
+      ],
+      "reason": "This is snapshot-bound local-only compatibility evidence, not a permanent client-count constraint."
+    },
+    {
+      "id": "current-framework-mechanics",
+      "disposition": "non-normative",
+      "summary": "Phoenix, LiveView, Ecto, Oban, BEAM serialization, module names, and internal line counts are implementation evidence only.",
+      "evidenceRefs": [
+        "gate0-characterization"
+      ],
+      "reason": "Synced capability requirements remain stack-neutral."
+    },
+    {
+      "id": "single-local-process-topology",
+      "disposition": "non-normative",
+      "summary": "The owner-confirmed hobby footprint is one local application process with no deployment, staging, registry, managed database, or production users.",
+      "evidenceRefs": [
+        "gate0-characterization"
+      ],
+      "reason": "It constrains this migration program but does not create a future hosted topology requirement."
+    }
+  ]
+}

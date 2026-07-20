@@ -151,6 +151,25 @@ The apply-ready plan was reviewed on 2026-07-20 against application commit `3361
 
 The final planning audit found eight capabilities, 74 unique requirement titles, 339 scenarios, and 23 exact umbrella references with no missing or duplicate titles. Strict child validation, pinned OpenSpec governance validation, and `git diff --check` passed. Initial and final planning provenance retained the same application commit and `src` tree, with zero staged diffs, unstaged diffs, or nonignored untracked files under `src/**`.
 
+## Evidence Index Build Evidence
+
+The evidence index was built on 2026-07-20 from application commit `446de0e94532b02882dd1d4ff75730a7ea201240` and unchanged `src` tree `943f95fbbb032fd022ae6022e7bd11f709855e91`. A derived-title audit compared the index with every requirement and scenario heading in all eight delta specs and found eight exact capability keys, 74 requirements, and 339 scenarios with no missing, duplicate, reordered, or additional titles.
+
+All 31 evidence-reference definitions are used. Each referenced repository path exists, is repository-relative, and contains no parent traversal. Their locators use exact symbols, test names, routes, migrations, manifest sections, fixture names, or JSON pointers rather than line numbers or semantic-summary anchors. Across the scenario inventory, 20 reviewed single-source exceptions identify a specific missing independent assertion and 39 verified limitations describe an observable unsupported, partial, ephemeral, local-only, or not-independently-exercised boundary. The separate disposition inventories contain 36 known gaps with owning later changes and ten non-normative observations. The audit resolved inherited requirement defaults before checking each scenario, required at least two distinct evidence kinds unless the scenario carried one of those explicit exception dispositions, and found no unresolved reference identifiers.
+
+The one permitted canonical-data observation used only the existing Compose PostgreSQL service and direct `psql`; no Phoenix, Mix, or application process was started. The exact database container was initially stopped, was started for the observation, selected `grimoire_dev`, confirmed a read-only transaction, returned an aggregate `cards.quantity IS DISTINCT FROM 1` count of zero, rolled back and disconnected, and was returned to its initially stopped state. The index retains only this sanitized lifecycle and aggregate result.
+
+JSON parsing, evidence-kind, title/reference, path existence, repository-relative path, and secret/personal-data pattern checks passed. The evidence checkpoint also retained the same `HEAD:src` tree with zero staged diffs, unstaged diffs, or nonignored untracked files under `src/**`; strict OpenSpec, pinned governance, whitespace, and final application-source immutability checks are repeated immediately before the checkpoint commit.
+
+Independent evidence review used four lanes, and each material correction received a targeted rereview against the integrated working tree:
+
+| Review lane | Material feedback incorporated | Final disposition |
+| --- | --- | --- |
+| Broad structure, provenance, and hygiene | Added exact Compose project/service/container/volume plus disconnect/no-application lifecycle results; replaced fuzzy semantic anchors with exact locators; corrected symbol names, arities, and migration functions; removed exception markers from multi-kind evidence. | Closed after targeted rereview; no remaining P0/P1/P2 feedback. |
+| Identity, security, and public API | Added dedicated provider/client and browser-theme sources; narrowed unproved wrapper/filter behavior; exposed runtime/OpenAPI PUT drift on operation enumeration; recorded pagination-prefix parsing as an owned gap; corrected provider and generated-contract locators. | Closed after targeted rereview; no remaining P0/P1/P2 feedback. |
+| Catalog, collection, analytics, operations, and recovery | Narrowed cached-artifact and missing-set-metadata evidence; completed operator-seam and weekly-schedule references; made the canonical aggregate observation fully reproducible. | Closed after targeted rereview; no remaining P0/P1/P2 feedback. |
+| Deck/import, rules, and playtesting | Added deterministic-scenario implementation/tests and the actual catalog resolver; corrected exact-resolution ownership plus deck/rules locator names and arities. | Closed after targeted rereview; no remaining P0/P1/P2 feedback. |
+
 ## Risks / Trade-offs
 
 - **A current implementation accident becomes permanent behavior** → require stable observable value, multiple evidence kinds, explicit reviewer scrutiny, and known-gap/non-normative dispositions.
