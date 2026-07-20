@@ -1,0 +1,214 @@
+# public-api Specification
+
+## Purpose
+TBD - created by archiving change baseline-grimoire-current-capabilities. Update Purpose after archive.
+## Requirements
+### Requirement: Bounded Public REST Surface
+The system SHALL expose the public REST capability through `GET /api/health` and the following versioned operations only:
+
+- `GET /api/v1/catalog/mtg/cards`
+- `GET /api/v1/catalog/mtg/cards/{id}`
+- `GET /api/v1/catalog/mtg/cards/{id}/prints`
+- `GET /api/v1/catalog/mtg/prints/{id}`
+- `GET /api/v1/cards`
+- `POST /api/v1/cards`
+- `GET /api/v1/cards/{id}`
+- `PATCH /api/v1/cards/{id}`
+- `PUT /api/v1/cards/{id}`
+- `DELETE /api/v1/cards/{id}`
+- `POST /api/v1/admin/catalog/mtg/import`
+
+Interactive browser/session, documentation, OAuth/OIDC protocol, development, and non-REST transport routes MUST remain outside this capability specification.
+
+#### Scenario: Enumerate the public REST operations
+- **WHEN** a client discovers the complete supported public REST surface
+- **THEN** it contains every method and path listed by this requirement, including both `PATCH` and `PUT` for card updates
+
+#### Scenario: Read lightweight health
+- **WHEN** any caller sends `GET /api/health`
+- **THEN** the system returns `200` with `{"status":"ok","service":"grimoire"}` without requiring authentication
+
+### Requirement: Bearer Actor and Scope Enforcement
+The system MUST require a valid bearer access token for every `/api/v1/**` operation. The token subject MUST resolve to an existing internal user, and authorization MUST use the scopes granted to that token. Catalog reads SHALL require `catalog:read`; card reads SHALL require `cards:read`; card creates, updates, and deletes SHALL require `cards:write`; and catalog import SHALL require `catalog:admin` plus an internal administrator user.
+
+#### Scenario: Reject a missing or invalid bearer actor
+- **WHEN** a caller invokes any `/api/v1/**` operation without a valid bearer token or with a token whose subject does not resolve to an internal user
+- **THEN** the system returns `401`, sets `WWW-Authenticate` to `Bearer error="invalid_token"`, and returns a string `errors.detail` JSON value without executing the operation
+
+#### Scenario: Reject a token without the required scope
+- **WHEN** an authenticated caller invokes an operation without every scope required by that operation
+- **THEN** the system returns `403`, sets `WWW-Authenticate` to `Bearer error="insufficient_scope"`, and returns string `errors.detail` plus string-array `errors.required_scopes` containing the missing operation scopes
+
+#### Scenario: Reject a non-administrator catalog importer
+- **WHEN** a caller has `catalog:admin` but the resolved internal user is not an administrator
+- **THEN** `POST /api/v1/admin/catalog/mtg/import` returns `403` with an `errors.detail` JSON value and does not enqueue an import
+
+#### Scenario: Authorize each resource class independently
+- **WHEN** an authenticated caller has only one of `catalog:read`, `cards:read`, `cards:write`, or `catalog:admin`
+- **THEN** the system authorizes only the operations assigned to that scope and does not infer one scope from another
+
+### Requirement: JSON Envelopes and Error Outcomes
+The system SHALL return JSON resource results under a top-level `data` member, except that catalog search MUST return both `data` and `meta` and the health response MUST use its direct lightweight object. A card create or update request that omits the required top-level `card` object MUST return `400` with string `errors.detail`. A present top-level `card` object whose values fail collection validation MUST return `422` with a top-level `errors` object whose field entries are arrays of strings. Missing or hidden resources MUST return `404` with string `errors.detail`, and unavailable catalog reads MUST return `503` with string `errors.detail`.
+
+#### Scenario: Return a validation error envelope
+- **WHEN** an authenticated card mutation contains a top-level `card` object whose values fail collection validation
+- **THEN** the system returns `422` with field-specific message arrays under `errors`
+
+#### Scenario: Reject a missing card wrapper
+- **WHEN** an authenticated card create or update request omits the required top-level `card` object
+- **THEN** the system returns `400` with string `errors.detail`
+
+#### Scenario: Return a missing-resource envelope
+- **WHEN** an authenticated caller requests a resource that is absent or not visible to that caller
+- **THEN** the system returns `404` with `errors.detail` and does not reveal a different response for another owner's resource
+
+#### Scenario: Return a catalog-readiness envelope
+- **WHEN** an authenticated caller invokes a catalog read before the local MTG catalog is ready
+- **THEN** the system returns `503` with `errors.detail` instead of an empty successful catalog result
+
+### Requirement: Owner-Hidden Collection Access
+The public API MUST pass the authenticated internal user to the `collection-management` capability for every card list, lookup, update, and deletion. It MUST expose only results visible to that owner, and an identifier owned by another user MUST be indistinguishable on the wire from a nonexistent identifier.
+
+#### Scenario: List only the caller's collection
+- **WHEN** a caller with `cards:read` sends `GET /api/v1/cards`
+- **THEN** the system returns `200` with a `data` array containing only grouped collection summaries owned by that caller
+
+#### Scenario: Hide another owner's card
+- **WHEN** a caller uses another user's card identifier with `GET`, `PATCH`, `PUT`, or `DELETE /api/v1/cards/{id}`
+- **THEN** the system returns the same `404` `errors.detail` envelope used for a nonexistent card
+
+### Requirement: MTG Catalog Search Contract
+The system SHALL expose catalog browsing and search through `GET /api/v1/catalog/mtg/cards`, delegating result selection, matching, filtering, and display-print choice to the `catalog-management` capability. The wire contract MUST accept optional scalar query keys `q` and `page` and optional bracket-array keys `sets[]`, `rarities[]`, `colors[]`, and `types[]`. A client MUST encode two set values as `sets[]=a&sets[]=b`, and the same bracket-array form applies to every multi-value filter. The API MUST interpret a syntactically valid positive-integer `page` as that page selector and normalize an absent or nonpositive selector to page `1`; behavior for other non-integer values is not normative in this baseline. An absent, blank, or `*` `q` MUST produce wire mode `browse`; other query text MUST produce wire mode `search`.
+
+The `200` response MUST contain a `data` array and a `meta` object. `meta.page`, `page_size`, `total_entries`, and `total_pages` MUST be integers; `has_more` MUST be a boolean; `next_page` MUST be an integer or null; and `mode` MUST be `browse` or `search`. Each Oracle-card summary MUST contain the following fields and wire types: UUID-string `id`; string `name` and `oracle_text`; string arrays `face_names`, `keywords`, and `color_identity`; integer `print_count`, `standard_family_print_count`, and `face_count`; UUID-string-or-null `featured_print_id` and `display_print_id`; print-representation-or-null `display_print`; string-or-null `image_uri`, `thumbnail_uri`, `scryfall_uri`, `mana_cost`, `type_line`, `released_at`, and `released_at_display`; symbol-object arrays `mana_symbols` and `color_identity_symbols`; Oracle-text line and segment arrays `oracle_text_lines` and `oracle_text_segments`; boolean `is_released`; `released` or `preview` string `release_status`; and a card-face object array `card_faces`.
+
+#### Scenario: Return a browse-mode response
+- **WHEN** a caller with `catalog:read` omits `q`, supplies a blank `q`, or supplies `q=*`
+- **THEN** the system returns `200` with the catalog-management summaries under `data` and pagination metadata whose `mode` is `browse`
+
+#### Scenario: Return a search-mode response
+- **WHEN** a caller with `catalog:read` supplies nonblank search text
+- **THEN** the system returns `200` with the catalog-management summaries under `data` and pagination metadata whose `mode` is `search`
+
+#### Scenario: Preserve two values for one filter
+- **WHEN** a caller sends `GET /api/v1/catalog/mtg/cards?sets[]=a&sets[]=b`
+- **THEN** the API passes `sets` to catalog management as the ordered two-value array `["a", "b"]` rather than overwriting either value
+
+### Requirement: MTG Catalog Detail and Print Contracts
+The system SHALL expose Oracle-card detail through `GET /api/v1/catalog/mtg/cards/{id}`, grouped prints through `GET /api/v1/catalog/mtg/cards/{id}/prints`, and individual print detail through `GET /api/v1/catalog/mtg/prints/{id}`. Record selection and the meaning of concepts, print families, variations, featured prints, special prints, releases, treatments, prices, and retained source data MUST be governed by `catalog-management`; this requirement governs only their REST representation.
+
+Oracle-card detail MUST contain the following fields and wire types under `data`: UUID-string `id`; string `name`; string arrays `face_names`, `keywords`, and `color_identity`; integer `print_count`, `standard_family_print_count`, and `face_count`; UUID-string-or-null `featured_print_id`; string-or-null `image_uri`, `thumbnail_uri`, `scryfall_uri`, `mana_cost`, `type_line`, `released_at`, and `released_at_display`; string `oracle_text`; symbol-object arrays `mana_symbols` and `color_identity_symbols`; Oracle-text line and segment arrays `oracle_text_lines` and `oracle_text_segments`; boolean `is_released`; `released` or `preview` string `release_status`; a legality-object array `legalities`; a card-face object array `card_faces`; and object `payload`.
+
+Grouped-print `data` MUST contain UUID-string `oracle_card_id`, UUID-string-or-null `featured_print_id`, a `print_families` array, and a `special_prints` array of print representations. Each family object MUST contain UUID-string-or-null `root_print_id`, object `base_print`, and a `variations` array of print representations.
+
+Every print representation MUST contain UUID-string `id` and `oracle_card_id`; string `name`, `set_code`, `set_name`, and `collector_number`; string arrays `face_names`, `available_finishes`, and `treatment_labels`; string-or-null `released_at`, `released_at_display`, `set_type`, `parent_set_code`, `standard_release_root_code`, `type_line`, `mana_cost`, `thumbnail_uri`, `layout`, `rarity`, `image_uri`, `icon_svg_uri`, `scryfall_uri`, `printed_text`, and `flavor_text`; symbol-object arrays `mana_symbols` and `color_identity_symbols`; object `prices` with decimal-string-or-null values and object `prices_display` with localized-string-or-null values; booleans `is_released`, `is_standard_family_print`, `is_variation`, and `is_special_print`; `released` or `preview` string `release_status`; UUID-string-or-null `variation_of_print_id` and `variation_root_print_id`; integer `face_count`; and a card-face object array `card_faces`. Every card-face object MUST contain integer `index`; string `name`; string-or-null `mana_cost`, `type_line`, `oracle_text`, `image_uri`, `modal_image_uri`, and `thumbnail_uri`; a symbol-object array `mana_symbols`; an Oracle-text line array `oracle_text_lines`; and an Oracle-text segment array `oracle_text_segments`. An individual print detail MUST additionally contain string-valued object `purchase_links` and object `payload`.
+
+An Oracle-text line object MUST contain boolean `blank?`, string `text`, and an array `segments`; `oracle_text_segments` MUST be an array of those segment arrays. A segment MUST be either a text object with string `kind=text` and string `text` or a symbol object with string `kind=symbol` and object `token`. A symbol object MUST contain string `symbol`, string-or-null `svg_uri` and `english`, boolean `represents_mana`, and number-or-null `cmc`. A legality object MUST contain string `key`, `label`, `status`, and `display_status`.
+
+#### Scenario: Read an Oracle-card detail
+- **WHEN** a caller with `catalog:read` requests an existing Oracle-card identifier while the catalog is ready
+- **THEN** the system returns `200` with the Oracle-card detail under `data`
+
+#### Scenario: Read grouped print families
+- **WHEN** a caller with `catalog:read` requests prints for an existing Oracle-card identifier
+- **THEN** the system returns `200` with `oracle_card_id`, `featured_print_id`, `print_families`, and `special_prints` under `data`
+
+#### Scenario: Read an individual print
+- **WHEN** a caller with `catalog:read` requests an existing print identifier
+- **THEN** the system returns `200` with the individual print representation, `purchase_links`, and `payload` under `data`
+
+#### Scenario: Request an unknown catalog identifier
+- **WHEN** a caller with `catalog:read` requests an Oracle-card or print identifier that is not present in a ready catalog
+- **THEN** the system returns `404` with `errors.detail`
+
+### Requirement: Locale-Aware Additive Presentation Fields
+The system SHALL retain machine-readable raw dates and decimal price strings while adding localized display strings. For an authenticated API actor with a saved locale, the saved locale MUST take precedence over request language preferences when rendering catalog and collection display fields.
+
+#### Scenario: Prefer the saved actor locale
+- **WHEN** an authenticated actor's saved locale differs from the request's `Accept-Language` preference
+- **THEN** localized date and currency display fields use the saved locale while the corresponding raw fields remain unchanged
+
+### Requirement: Grouped Collection Representation
+Card list, read, create, and update responses SHALL use a `data` envelope containing collection summaries supplied by `collection-management`; that capability owns grouping, copy identity, finish and condition meaning, and valuation calculation. `GET /api/v1/cards` MUST return an array of summaries, while the item, create, and update operations MUST return one summary object.
+
+Each summary MUST contain UUID-string `id`; UUID-string-or-null `catalog_print_id`; string `name`; `mtg`, `pokemon`, `lorcana`, `yugioh`, or `other` string `game`; string-or-null `set_code`, `collector_number`, and `notes`; integers `copy_count` and `quantity`; `unknown`, `nonfoil`, `foil`, or `etched` string `finish`; `mint`, `near_mint`, `light_played`, `moderately_played`, `heavily_played`, or `damaged` string `condition`; decimal-string-or-null `unit_price_usd` and `estimated_value_usd`; localized-string-or-null `unit_price_usd_display` and `estimated_value_usd_display`; and `priced`, `missing_finish`, `missing_price`, or null `valuation_status`. `quantity` MUST remain a wire-compatibility alias with the same integer value as `copy_count`.
+
+#### Scenario: Read a grouped card summary
+- **WHEN** a caller with `cards:read` sends `GET /api/v1/cards/{id}` for an owned card identifier
+- **THEN** the system returns `200` with one grouped summary under `data` and equal `copy_count` and `quantity` values
+
+#### Scenario: Read collection valuation fields
+- **WHEN** collection management supplies raw or localized valuation values for a summary
+- **THEN** the API serializes raw values as decimal strings or null and localized values as strings or null without replacing one representation with the other
+
+### Requirement: Collection Card Creation Contract
+The system SHALL accept `POST /api/v1/cards` with a required top-level `card` object. The create transport MUST require integer `quantity` and `unknown`, `nonfoil`, `foil`, or `etched` string `finish` fields inside that object. It MUST permit optional UUID-string-or-null `catalog_print_id`; `mtg`, `pokemon`, `lorcana`, `yugioh`, or `other` string `game`; string-or-null `name`, `set_code`, `collector_number`, and `notes`; and `mint`, `near_mint`, `light_played`, `moderately_played`, `heavily_played`, or `damaged` string `condition`. The transport MUST permit `game` and `condition` to be omitted. `collection-management` owns their defaults, conditional identity requirements, finish availability, copy creation, and resulting summary.
+
+#### Scenario: Return a created collection summary
+- **WHEN** a caller with `cards:write` posts a create document accepted by collection management
+- **THEN** the system returns `201` with a `Location` header and the resulting collection summary under `data`
+
+#### Scenario: Pass omitted optional create fields
+- **WHEN** a caller supplies `quantity` and `finish` but omits `game` or `condition`
+- **THEN** the API passes those fields as omitted to collection management rather than requiring transport-level values
+
+#### Scenario: Reject a collection-invalid create document
+- **WHEN** a caller supplies a top-level `card` object whose values collection management rejects
+- **THEN** the system returns `422` with field-specific message arrays under `errors`
+
+#### Scenario: Omit the create card wrapper
+- **WHEN** a caller sends `POST /api/v1/cards` without the required top-level `card` object
+- **THEN** the system returns `400` with string `errors.detail`
+
+### Requirement: PUT and PATCH Partial-Merge Compatibility
+The system MUST expose both `PATCH /api/v1/cards/{id}` and `PUT /api/v1/cards/{id}` as wire-compatible update operations. Each request MUST contain a top-level `card` object and MUST permit every field inside that object to be omitted. Supported inner fields and their wire types MUST be UUID-string-or-null `catalog_print_id`; integer `quantity`; `mtg`, `pokemon`, `lorcana`, `yugioh`, or `other` string `game`; string-or-null `name`, `set_code`, `collector_number`, and `notes`; `unknown`, `nonfoil`, `foil`, or `etched` string `finish`; and `mint`, `near_mint`, `light_played`, `moderately_played`, `heavily_played`, or `damaged` string `condition`. For both verbs, omission MUST mean that the client supplied no value for that field; it MUST NOT request nulling or full-replacement clearing. `collection-management` owns merge behavior, validation against the resulting state, atomicity, and the returned summary.
+
+#### Scenario: Partially update with PATCH
+- **WHEN** a caller with `cards:write` sends `PATCH /api/v1/cards/{id}` for an owned card with only `notes` supplied
+- **THEN** the system returns `200`, changes `notes`, preserves every omitted field, and returns the updated grouped summary under `data`
+
+#### Scenario: Partially update with PUT
+- **WHEN** a caller with `cards:write` sends `PUT /api/v1/cards/{id}` for an owned card with only `notes` supplied
+- **THEN** the system returns `200`, changes `notes`, preserves every omitted field, and returns the same partial-merge representation used by `PATCH`
+
+#### Scenario: Submit an empty partial-update object
+- **WHEN** a caller with `cards:write` sends either update verb with an empty `card` object for an owned valid card
+- **THEN** the system returns `200` with the existing grouped state rather than clearing fields or rejecting omitted mutable fields
+
+#### Scenario: Reject an invalid resulting update state
+- **WHEN** a caller supplies a top-level `card` object with update fields that make the resulting card state invalid
+- **THEN** both update verbs return `422` with the same field-error envelope
+
+#### Scenario: Omit the update card wrapper
+- **WHEN** a caller sends either update verb without the required top-level `card` object
+- **THEN** the system returns `400` with string `errors.detail`
+
+### Requirement: Collection Deletion Transport
+The system SHALL expose `DELETE /api/v1/cards/{id}` and delegate the owner-visible identifier and deletion semantics to `collection-management`.
+
+#### Scenario: Delete a grouped card
+- **WHEN** a caller with `cards:write` deletes an owned grouped card identifier
+- **THEN** the system returns `204` with an empty response body after collection management accepts the deletion
+
+#### Scenario: Delete an absent or hidden group
+- **WHEN** a caller with `cards:write` deletes a nonexistent or another user's grouped card identifier
+- **THEN** the system returns `404` with `errors.detail`
+
+### Requirement: Administrator Catalog Import Contract
+The system SHALL accept `POST /api/v1/admin/catalog/mtg/import` with required top-level string `source`, optional boolean `force`, and optional string-or-null `from_file` and `sets_from_file`. `source` MUST be the wire value `seed` or `snapshot`; omitted `force` MUST be represented to the operation owner as `false`. The `analytics-and-operations` capability owns import validation, scheduling, conflicts, audit linkage, and job lifecycle. An accepted request MUST return `202` with its normalized job summary under `data`; a rejected request MUST return `422` with field-specific message arrays under `errors`.
+
+The job summary MUST contain integer `id`, `attempt`, and `max_attempts`; string `domain`, `domain_label`, `operation`, `operation_label`, `queue`, `worker`, `state`, and `state_label`; string-or-null `source_kind` and `last_error`; boolean `conflict`; and date-time-string-or-null `inserted_at`, `scheduled_at`, `attempted_at`, `cancelled_at`, `completed_at`, and `discarded_at`.
+
+The same summary MUST contain UUID-string-or-null `import_id`; string-or-null `import_status`, `import_error_summary`, and `import_warning_summary`; date-time-string-or-null `import_started_at`, `import_finished_at`, `import_source_updated_at`, and `import_sets_updated_at`; and integer-or-null `import_card_count`, `import_oracle_count`, `import_print_count`, `import_set_count`, and `import_skipped_count`. It MUST also contain UUID-string-or-null `pricing_refresh_id`; string-or-null `pricing_refresh_status` and `pricing_refresh_error_summary`; date-time-string-or-null `pricing_refresh_started_at` and `pricing_refresh_finished_at`; and integer-or-null `pricing_refresh_matched_print_count`, `pricing_refresh_updated_print_count`, and `pricing_refresh_missing_print_count`. Every nullable audit field MUST remain present with JSON null when no linked audit result exists.
+
+#### Scenario: Return an accepted import summary
+- **WHEN** an administrator with `catalog:admin` submits an import request accepted by analytics and operations
+- **THEN** the system returns `202` with the complete job summary under `data`
+
+#### Scenario: Reject an unsupported import source
+- **WHEN** an authorized administrator submits a source other than `seed` or `snapshot`
+- **THEN** the system returns `422` with a field error under `errors.source_kind`
+
+#### Scenario: Default an omitted force flag at the transport boundary
+- **WHEN** an authorized administrator omits `force`
+- **THEN** the API passes `false` to analytics and operations for that field
