@@ -20,6 +20,6 @@
 
 ## 4. Verify and prepare normal sync
 
-- [ ] 4.1 Using Corepack pnpm 10.17.1, run governance tests, the positive checker, strict active/main/change validation, `mix precommit`, `git diff --check`, and repository-relative path hygiene; record exact successful commands in the handoff/review evidence.
-- [ ] 4.2 Complete independent implementation/evidence reviews for checker/manifest security and policy/CI/archive behavior, incorporate material findings, and rereview to no further material feedback.
-- [ ] 4.3 Record final validation and review dispositions in `design.md`, confirm every task and enduring requirement is satisfied, and mark this child complete for normal OpenSpec archive sync.
+- [x] 4.1 Using Corepack pnpm 10.17.1, run governance tests, the positive checker, strict active/main/change validation, `mix precommit`, `git diff --check`, and repository-relative path hygiene; record exact successful commands in the handoff/review evidence.
+- [x] 4.2 Complete independent implementation/evidence reviews for checker/manifest security and policy/CI/archive behavior, incorporate material findings, and rereview to no further material feedback.
+- [x] 4.3 Record final validation and review dispositions in `design.md`, confirm every task and enduring requirement is satisfied, and mark this child complete for normal OpenSpec archive sync.

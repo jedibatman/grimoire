@@ -491,6 +491,8 @@ test("package-manager and dependency provenance must match exact pins", async (t
       EXPECTED_PNPM_ENV,
     ],
     ["pnpm user-agent drift", {}, { npm_config_user_agent: "pnpm/11.9.0 node/v24.0.0" }],
+    ["pnpm prerelease suffix drift", {}, { npm_config_user_agent: "pnpm/10.17.1-rc.1 node/v24.0.0" }],
+    ["pnpm build suffix drift", {}, { npm_config_user_agent: "pnpm/10.17.1+local node/v24.0.0" }],
     ["missing package-script user agent", {}, {}],
   ];
 

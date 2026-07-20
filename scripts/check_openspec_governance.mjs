@@ -366,7 +366,7 @@ export function assertPackageManager(root, env = process.env) {
   }
 
   const userAgent = env.npm_config_user_agent || "";
-  if (!new RegExp(`^pnpm/${EXPECTED_PNPM.replaceAll(".", "\\.")}\\b`).test(userAgent)) {
+  if (!new RegExp(`^pnpm/${EXPECTED_PNPM.replaceAll(".", "\\.")}(?:\\s|$)`).test(userAgent)) {
     fail(`governance must run through pnpm ${EXPECTED_PNPM}; observed ${JSON.stringify(userAgent)}`);
   }
 }

@@ -145,5 +145,22 @@ None. OpenSpec 1.4.1, pnpm 10.17.1, Node 24 CI, the eight-file manifest, normal 
 | Plan | OpenSpec semantics and executable governance | corrected parent CI enforcement claim, permanent normative baseline, and exact write ownership | no further P0/P1/P2 feedback after rereview |
 | Plan | Enforcement/security and CI failure modes | required direct local-package bin execution, compiled path/hash baseline, Git candidate universe, safe manifest grammar/symlink handling, and exact Corepack/pnpm proof | no further P0/P1/P2 feedback after rereview |
 | Plan | Solo-maintainer proportionality and integration | defined nontrivial threshold and one-reviewer minimum; confirmed disjoint lanes and no runtime/deployment scope | no further P0/P1/P2 feedback after rereview |
-| Implementation | Checker/tests/manifest evidence | begins after apply | pending |
-| Implementation | Policy/CI/archive evidence | begins after apply | pending |
+| Implementation | Checker/tests/manifest security | closed cached-blob/worktree masking, invalid UTF-8 path, symlink-ancestor, and exact pnpm-token bypasses; added regressions for each | no further P0/P1/P2 feedback after rereview |
+| Implementation | Policy/CI/archive behavior | confirmed exact ignore cleanup, local/push/PR enforcement boundary, independent CI job, and normal-sync archive requirement | no further P0/P1/P2 feedback after rereview |
+
+## Verification Evidence
+
+| Check | Result |
+| --- | --- |
+| `corepack pnpm --version` | `10.17.1` |
+| `corepack pnpm install --frozen-lockfile --ignore-scripts` | lockfile current; lifecycle scripts ignored |
+| `corepack pnpm run test:openspec-governance` | 76 tests passed |
+| `corepack pnpm run check:openspec` | two active changes passed strict validation; the pre-archive main-spec set was valid and empty |
+| `corepack pnpm exec openspec validate establish-openspec-governance --type change --strict --no-interactive` | child valid |
+| `corepack pnpm exec openspec validate --changes --strict --no-interactive` | two active changes passed |
+| `corepack pnpm exec openspec validate --specs --strict --no-interactive` | no pre-archive main specs; command passed |
+| `mix precommit` | Credo found no issues; 777 tests passed |
+| `git diff --check` and repository-relative path scan | passed; no machine-local absolute path was introduced |
+| Workflow YAML parse and policy/ignore inspection | passed |
+
+OpenSpec verification found all 14 tasks complete, all six requirements and 19 scenarios covered, and no remaining correctness or design-coherence issue. This enduring child is ready for normal archive sync; `--skip-specs` is not permitted.
