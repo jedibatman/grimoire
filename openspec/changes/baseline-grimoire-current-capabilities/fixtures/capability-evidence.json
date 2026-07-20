@@ -407,61 +407,89 @@
     "analytics-code": {
       "kind": "code",
       "paths": [
+        "src/lib/grimoire/accounts.ex",
         "src/lib/grimoire/analytics.ex",
         "src/lib/grimoire/instrumentation.ex",
         "src/lib/grimoire/operations.ex",
         "src/lib/grimoire/catalog.ex",
         "src/lib/grimoire/catalog/refresh_signals.ex",
         "src/lib/grimoire/operations/workers/catalog_refresh_worker.ex",
+        "src/lib/grimoire/operations/workers/pricing_refresh_worker.ex",
+        "src/lib/grimoire/operations/workers/catalog_signal_worker.ex",
+        "src/lib/grimoire_web/user_auth.ex",
+        "src/lib/grimoire_web/live/analytics_live/index.ex",
         "src/lib/grimoire_web/live/admin_live/index.ex",
         "src/lib/grimoire_web/controllers/admin/catalog_import_controller.ex",
+        "src/lib/mix/tasks/users.grant_analytics.ex",
         "src/lib/mix/tasks/catalog.sync.ex",
         "src/config/config.exs",
         "src/lib/grimoire_web/router.ex"
       ],
       "symbols": [
+        "Grimoire.Accounts.product_access/1",
+        "Grimoire.Accounts.update_user_product_access/2",
+        "Grimoire.Accounts.set_user_product_tier/2",
+        "Grimoire.Accounts.grant_user_analytics_access/1",
         "Grimoire.Analytics.capture_current_day/2",
         "Grimoire.Instrumentation.track_product_event/2",
         "Grimoire.Operations.enqueue_mtg_catalog_refresh/2",
         "Grimoire.Catalog.run_snapshot_import/6",
         "Grimoire.Catalog.RefreshSignals.evaluate/1",
+        "Grimoire.Operations.Workers.CatalogRefreshWorker",
+        "Grimoire.Operations.Workers.PricingRefreshWorker",
+        "Grimoire.Operations.Workers.CatalogSignalWorker",
+        "GrimoireWeb.UserAuth.require_product_capability/2",
+        "GrimoireWeb.AnalyticsLive.Index",
         "GrimoireWeb.Admin.CatalogImportController.create/2",
+        "Mix.Tasks.Users.GrantAnalytics.run/1",
         "Mix.Tasks.Catalog.Sync.run/1"
       ]
     },
     "analytics-schema": {
       "kind": "schema",
       "paths": [
+        "src/lib/grimoire/accounts/user.ex",
         "src/lib/grimoire/analytics/snapshot.ex",
         "src/lib/grimoire/analytics/snapshot_position.ex",
         "src/lib/grimoire/instrumentation/product_event.ex",
         "src/lib/grimoire/catalog/import.ex",
         "src/lib/grimoire/catalog/pricing_refresh.ex",
         "src/lib/grimoire/catalog/refresh_signal_evaluation.ex",
+        "src/priv/repo/migrations/20260402083500_add_product_tier_to_users.exs",
         "src/priv/repo/migrations/20260401003000_add_oban_jobs_table.exs"
       ],
       "locators": [
+        "Grimoire.Accounts.User",
         "Grimoire.Analytics.Snapshot",
         "Grimoire.Analytics.SnapshotPosition",
         "Grimoire.Instrumentation.ProductEvent",
         "Grimoire.Catalog.Import",
         "Grimoire.Catalog.PricingRefresh",
         "Grimoire.Catalog.RefreshSignalEvaluation",
+        "Grimoire.Repo.Migrations.AddProductTierToUsers.up/0",
         "Grimoire.Repo.Migrations.AddObanJobsTable.up/0"
       ]
     },
     "analytics-tests": {
       "kind": "test",
       "paths": [
+        "src/test/grimoire/accounts_test.exs",
         "src/test/grimoire/analytics_test.exs",
         "src/test/grimoire/instrumentation/product_events_test.exs",
         "src/test/grimoire/operations_test.exs",
         "src/test/grimoire/catalog_refresh_signals_test.exs",
+        "src/test/grimoire_web/user_auth_test.exs",
         "src/test/grimoire_web/live/analytics_live_test.exs",
         "src/test/grimoire_web/live/admin_live_test.exs",
         "src/test/grimoire_web/controllers/admin/catalog_import_controller_test.exs"
       ],
       "testNames": [
+        "product access helpers advertise the supported tiers and resolve capabilities for users and scopes",
+        "update_user_product_access/2 updates product tier and admin state together",
+        "set_user_product_tier/2 updates product access by normalized email",
+        "grant_user_analytics_access/1 is idempotent for already-entitled users",
+        "require_product_capability/2 redirects signed-in users without the capability back to the app",
+        "require_product_capability/2 allows signed-in users with the capability through",
         "persists one snapshot per day, refreshes same-day rows, and emits telemetry",
         "track_product_event persists normalized metadata and emits telemetry",
         "mtg_catalog_snapshot_refresh_crontab/0 exposes the configured weekly snapshot cadence",
@@ -977,7 +1005,13 @@
               "rationale": "Queue and uniqueness declarations permit coexistence, but no adversarial concurrency test covers it."
             },
             {
-              "title": "Worker reports a recoverable failure"
+              "title": "Worker reports a recoverable failure",
+              "disposition": "verified",
+              "evidenceRefs": [
+                "analytics-code",
+                "analytics-tests"
+              ],
+              "rationale": "Current workers expose retryable execution failures and domain paths finalize the audits they handle; catalog source-preparation exceptions retain the separately specified unfinished-audit limitation."
             },
             {
               "title": "Final execution history exceeds retention",
@@ -1651,7 +1685,7 @@
                 "playtest-code",
                 "playtest-tests"
               ],
-              "rationale": "Readiness permits construction but does not prove the subsequent load reuses the evaluated fingerprint."
+              "rationale": "Readiness permits a subsequent construction attempt, but readiness and startup load independently without fingerprint equality revalidation."
             }
           ]
         },
@@ -1697,7 +1731,7 @@
                 "playtest-code",
                 "playtest-tests"
               ],
-              "rationale": "Coverage is diagnostic and has no standalone catalog-data fingerprint."
+              "rationale": "Coverage is diagnostic, has no standalone catalog-data fingerprint, and the current command can combine sequentially loaded readiness/count data with separately loaded fingerprint provenance during concurrent mutation."
             }
           ]
         },
@@ -1734,7 +1768,13 @@
               "title": "Viewer reads the session action log"
             },
             {
-              "title": "AI evaluates the same legal decision context"
+              "title": "AI evaluates the same legal decision context",
+              "disposition": "verified",
+              "evidenceRefs": [
+                "playtest-code",
+                "playtest-tests"
+              ],
+              "rationale": "AI selection uses viewer-scoped legal actions and published options when present; the bounded bottom-of-library choice intentionally derives candidates from the acting viewer's visible hand when its option list is empty."
             },
             {
               "title": "Automated advancement reaches a boundary"
@@ -1914,11 +1954,11 @@
             {
               "title": "Print hint is followed by another trailing adornment",
               "disposition": "verified",
-              "evidenceException": "reviewed-single-source",
               "evidenceRefs": [
-                "deck-code"
+                "deck-code",
+                "deck-tests"
               ],
-              "rationale": "Parser ordering makes the combined adornment unsupported; no dedicated composition test exists."
+              "rationale": "Parser ordering and fixtures prove foil adornments compose with print hints, while a later trailing bracketed category prevents the earlier hint from remaining the trailing recognized shape."
             },
             {
               "title": "Section headers route parsed rows"
@@ -2734,7 +2774,14 @@
           },
           "scenarios": [
             {
-              "title": "Selected-table coverage is regenerated from unchanged inputs"
+              "title": "Selected-table coverage is regenerated from unchanged inputs",
+              "disposition": "verified-limitation",
+              "evidenceRefs": [
+                "rules-code",
+                "playtest-code",
+                "rules-tests"
+              ],
+              "rationale": "Unchanged inputs regenerate coherently, but the current command loads coverage/readiness and fingerprint provenance sequentially without equality revalidation under concurrent mutation."
             },
             {
               "title": "Catalog coverage is regenerated from unchanged inputs",
@@ -3470,6 +3517,19 @@
       "evidenceRefs": [
         "rules-code",
         "rules-tests"
+      ],
+      "ownerChanges": [
+        "port-mtg-rules-kernel"
+      ]
+    },
+    {
+      "id": "rules-selected-coverage-fingerprint-toctou",
+      "capability": "mtg-rules-capabilities",
+      "disposition": "known-gap",
+      "summary": "The selected-table coverage command loads the session/fingerprint source independently from readiness and count derivation, so concurrent deck or snapshot changes can combine results with unrelated fingerprint provenance.",
+      "evidenceRefs": [
+        "rules-code",
+        "playtest-code"
       ],
       "ownerChanges": [
         "port-mtg-rules-kernel"

@@ -24,6 +24,6 @@
 
 ## 4. Review And Prepare Normal Archive Sync
 
-- [ ] 4.1 Complete independent implementation/evidence reviews for broad completeness, identity/security plus API, data/recovery plus operations, and rules/deck/playtest boundaries; incorporate every material finding and rereview to no remaining P0/P1/P2 feedback.
-- [ ] 4.2 Run the OpenSpec verification workflow against the complete derived requirement/scenario set, evidence mappings, known-gap dispositions, tasks, and validation results; resolve every correctness or design-coherence issue.
-- [ ] 4.3 Record final review and verification evidence in `design.md`, confirm no runtime/data/credential mutation or secret-bearing artifact entered the child, mark every task complete, and commit the verified child as ready for normal archive sync.
+- [x] 4.1 Complete independent implementation/evidence reviews for broad completeness, identity/security plus API, data/recovery plus operations, and rules/deck/playtest boundaries; incorporate every material finding and rereview to no remaining P0/P1/P2 feedback.
+- [x] 4.2 Run the OpenSpec verification workflow against the complete derived requirement/scenario set, evidence mappings, known-gap dispositions, tasks, and validation results; resolve every correctness or design-coherence issue.
+- [x] 4.3 Record final review and verification evidence in `design.md`, confirm no runtime/data/credential mutation or secret-bearing artifact entered the child, mark every task complete, and commit the verified child as ready for normal archive sync.

@@ -204,8 +204,8 @@ The system SHALL persist accepted catalog, pricing, and signal work as backgroun
 - **THEN** those jobs may coexist as distinct persisted work, and partitioned uniqueness does not collapse them into one global operation
 
 #### Scenario: Worker reports a recoverable failure
-- **WHEN** valid catalog or pricing work fails and automatic attempts remain
-- **THEN** the job exposes a retryable state and error history, while any started domain audit exposes its failed outcome
+- **WHEN** valid catalog or pricing work fails after its domain path has finalized a started audit and automatic attempts remain
+- **THEN** the job exposes a retryable state and error history while that finalized domain audit exposes its failed outcome; source-preparation failure before transactional import retains the separate unfinished-audit boundary above
 
 #### Scenario: Final execution history exceeds retention
 - **WHEN** completed, cancelled, or discarded execution rows pass the configured seven-day retention boundary and pruning runs
