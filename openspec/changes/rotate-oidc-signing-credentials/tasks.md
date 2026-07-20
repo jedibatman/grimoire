@@ -7,12 +7,12 @@
 
 ## 2. Strong Credential Core
 
-- [ ] 2.1 Add `Grimoire.Oauth.SigningCredentials` generation and parsing helpers that create RSA-3,072/e=65,537 pairs, reject private/symmetric parameters in public fields, perform an RS512 sign-and-verify self-test, and return only fixed secret-free errors.
-- [ ] 2.2 Implement pair validation for RSA type, public/private correspondence, public-only canonical form, configured-algorithm compatibility, minimum modulus size, generated-key target size, and effective Boruta `kid` consistency.
-- [ ] 2.3 Add focused crypto tests covering compliant generation plus weak, malformed, non-RSA, public-field-private, mismatched, parseable-but-nonfunctional-private, incompatible-algorithm, stale-override, and duplicate-`kid` failures without writing key material to test output or fixtures.
-- [ ] 2.4 Implement the safe client-creation seam by composing Boruta's client and explicit-key changesets in one transaction, including rollback when strong-pair application or insertion fails.
-- [ ] 2.5 Add an architecture test that rejects every repository or fixture invocation of Boruta direct admin creation, all defaulted/partial regeneration arities, and the dynamic-registration/client-creation chain, permitting only the explicit-pair safe seam.
-- [ ] 2.6 Commit the reviewed strong-credential core and focused tests as one coherent slice.
+- [x] 2.1 Add `Grimoire.Oauth.SigningCredentials` generation and parsing helpers that create RSA-3,072/e=65,537 pairs, reject private/symmetric parameters in public fields, perform an RS512 sign-and-verify self-test, and return only fixed secret-free errors.
+- [x] 2.2 Implement pair validation for RSA type, public/private correspondence, public-only canonical form, configured-algorithm compatibility, minimum modulus size, generated-key target size, and effective Boruta `kid` consistency.
+- [x] 2.3 Add focused crypto tests covering compliant generation plus weak, malformed, non-RSA, public-field-private, mismatched, parseable-but-nonfunctional-private, incompatible-algorithm, stale-override, and duplicate-`kid` failures without writing key material to test output or fixtures.
+- [x] 2.4 Implement the safe client-creation seam by composing Boruta's client and explicit-key changesets in one transaction, including rollback when strong-pair application or insertion fails.
+- [x] 2.5 Add an architecture test that rejects every repository or fixture invocation of Boruta direct admin creation, all defaulted/partial regeneration arities, and the dynamic-registration/client-creation chain, permitting only the explicit-pair safe seam.
+- [x] 2.6 Commit the reviewed strong-credential core and focused tests as one coherent slice.
 
 ## 3. Audit, Initialization, And Startup Enforcement
 
