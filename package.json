@@ -3,11 +3,14 @@
   "private": true,
   "packageManager": "pnpm@10.17.1",
   "scripts": {
+    "check:openspec": "node scripts/check_openspec_governance.mjs",
     "test:e2e": "docker compose --profile e2e run --build --rm e2e",
     "test:e2e:local": "pnpm exec playwright test",
-    "test:e2e:headed": "PLAYWRIGHT_BASE_URL=http://127.0.0.1:4000 pnpm exec playwright test --headed"
+    "test:e2e:headed": "PLAYWRIGHT_BASE_URL=http://127.0.0.1:4000 pnpm exec playwright test --headed",
+    "test:openspec-governance": "node --test scripts/check_openspec_governance.test.mjs"
   },
   "devDependencies": {
+    "@fission-ai/openspec": "1.4.1",
     "@playwright/test": "1.58.2"
   }
 }

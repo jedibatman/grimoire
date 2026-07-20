@@ -6,10 +6,10 @@
 
 ## 2. Pin and enforce OpenSpec locally
 
-- [ ] 2.1 Pin Corepack pnpm exactly to 10.17.1 and `@fission-ai/openspec` exactly to 1.4.1, update the frozen lockfile with the pinned toolchain, and add `test:openspec-governance` plus `check:openspec` scripts that reject package-manager drift.
-- [ ] 2.2 Add the exact eight-file SHA-256 legacy manifest and an argument-safe Node checker with the same permanent compiled path/hash baseline; verify repository-local package metadata and execute its JS bin directly, enforce manifest semantic equality/deletion-only or permanent zero-exception mode, enumerate cached plus nonignored untracked Git paths using NUL delimiters, and run strict active/main validation.
-- [ ] 2.3 Add isolated Node tests proving valid unchanged/deleted entries pass and pnpm drift, a matching global CLI with missing local package, missing/extra/changed manifest entries, unsafe POSIX/Win32 path grammar, additions, manifest/file/root symlinks, staged/untracked exact-content renames outside the root (including spaces), Git enumeration failure, empty-root zero mode, each surviving canonical out-of-root path, manifest-bypass attempts, and validation failures fail before later phases.
-- [ ] 2.4 Run the checker tests and positive repository check, then commit the pinned toolchain, manifest, checker, tests, and completed Task 2 state together.
+- [x] 2.1 Pin Corepack pnpm exactly to 10.17.1 and `@fission-ai/openspec` exactly to 1.4.1, update the frozen lockfile with the pinned toolchain, and add `test:openspec-governance` plus `check:openspec` scripts that reject package-manager drift.
+- [x] 2.2 Add the exact eight-file SHA-256 legacy manifest and an argument-safe Node checker with the same permanent compiled path/hash baseline; verify repository-local package metadata and execute its JS bin directly, enforce manifest semantic equality/deletion-only or permanent zero-exception mode, enumerate cached plus nonignored untracked Git paths using NUL delimiters, and run strict active/main validation.
+- [x] 2.3 Add isolated Node tests proving valid unchanged/deleted entries pass and pnpm drift, a matching global CLI with missing local package, missing/extra/changed manifest entries, unsafe POSIX/Win32 path grammar, additions, manifest/file/root symlinks, staged/untracked exact-content renames outside the root (including spaces), Git enumeration failure, empty-root zero mode, each surviving canonical out-of-root path, manifest-bypass attempts, and validation failures fail before later phases.
+- [x] 2.4 Run the checker tests and positive repository check, then commit the pinned toolchain, manifest, checker, tests, and completed Task 2 state together.
 
 ## 3. Make policy and CI authoritative
 
