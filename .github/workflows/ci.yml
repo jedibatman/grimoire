@@ -21,6 +21,38 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  openspec-governance:
+    name: OpenSpec governance
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6.0.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6.4.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install pinned pnpm
+        run: |
+          corepack enable
+          corepack install --global pnpm@10.17.1
+
+      - name: Assert pnpm version
+        run: test "$(pnpm --version)" = "10.17.1"
+
+      - name: Install governance dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Test OpenSpec governance
+        run: pnpm run test:openspec-governance
+
+      - name: Check OpenSpec governance
+        run: pnpm run check:openspec
+
   static-checks:
     name: Static checks and docs
     runs-on: ubuntu-latest

@@ -11,6 +11,16 @@ This repository is a Phoenix 1.8 application for a personal trading-card collect
 - Keep repository references relative in docs and comments. Do not publish local machine paths.
 - Keep Phoenix source under `src/`; new app code belongs in `src/lib`, tests in `src/test`, config in `src/config`, and app-owned assets or `priv` contents in `src/assets` and `src/priv`.
 
+## OpenSpec Governance
+
+- Use bounded changes under `openspec/changes/**` as the sole authority for active scope, requirements, design, tasks, and task status. After normal sync, `openspec/specs/**` is the normative current-capability authority; Git remains raw implementation history and authentic OpenSpec archives are structured change history.
+- Treat the legacy planning corpus covered by `openspec/legacy-planning-manifest.sha256` as frozen, deletion-only, non-authoritative evidence. Do not create a bespoke owner plan, roadmap ledger, parallel task checklist, or fabricated retroactive archive as active authority.
+- Record explicit scope and ownership for each bounded change. Changes that affect behavior, public contracts, schema/data, security/identity, architecture/dependencies, CI/governance, or a multi-file migration are nontrivial; typo-only, formatting-only, link-only, and mechanical current-state corrections without requirement or task impact are trivial.
+- Give every nontrivial change at least one independent plan review before apply and at least one independent implementation/evidence review before archive. Add targeted review lanes when the approved design requires them, and fix and rereview material findings until no material feedback remains.
+- Assign concurrent contributors explicit, disjoint file, feature, or aggregate ownership. Contributors must not revert one another; while multiple contributors are active, the orchestrator alone updates shared task ledgers and commits.
+- Commit each independently valid slice with its implementation, required evidence, and task-checkbox state together so changes remain reviewable.
+- Archive enduring capability changes with normal spec sync. Use `--skip-specs` only when the approved design declares the entire change transient or disposable and assigns no enduring capability delta; commit the archive move and any generated main-spec mutation together after validation and review.
+
 ## Phoenix Rules
 
 - LiveView templates should begin with `<Layouts.app flash={@flash} current_scope={@current_scope}>`.

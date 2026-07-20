@@ -13,10 +13,10 @@
 
 ## 3. Make policy and CI authoritative
 
-- [ ] 3.1 Update `AGENTS.md` with OpenSpec-only structured-work authority, legacy non-authority/freeze, bounded ownership, two review gates, disjoint concurrency, coherent task-state commits, and normal-sync versus design-declared `--skip-specs` archive semantics.
-- [ ] 3.2 Remove only the vestigial `.planning/`, `.gsd`, and `.bg-shell/` ignores while retaining `.tmp/` and unrelated ignore rules.
-- [ ] 3.3 Add an independent Node 24 governance job that explicitly installs and asserts pnpm 10.17.1, uses the frozen lockfile with ignored lifecycle scripts, and runs both governance scripts without claiming external merge protection.
-- [ ] 3.4 Run policy/manifest/path-hygiene checks and the governance job commands locally, then commit policy, ignore, CI, and completed Task 3 state as one coherent boundary.
+- [x] 3.1 Update `AGENTS.md` with OpenSpec-only structured-work authority, legacy non-authority/freeze, bounded ownership, two review gates, disjoint concurrency, coherent task-state commits, and normal-sync versus design-declared `--skip-specs` archive semantics.
+- [x] 3.2 Remove only the vestigial `.planning/`, `.gsd`, and `.bg-shell/` ignores while retaining `.tmp/` and unrelated ignore rules.
+- [x] 3.3 Add an independent Node 24 governance job that explicitly installs and asserts pnpm 10.17.1, uses the frozen lockfile with ignored lifecycle scripts, and runs both governance scripts without claiming external merge protection.
+- [x] 3.4 Run policy/manifest/path-hygiene checks and the governance job commands locally, then commit policy, ignore, CI, and completed Task 3 state as one coherent boundary.
 
 ## 4. Verify and prepare normal sync
 

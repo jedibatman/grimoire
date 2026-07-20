@@ -41,14 +41,11 @@ pnpm-debug.log
 /src/priv/catalog/mtg/*.tmp
 /src/priv/catalog/mtg/*.part
 /.catalog-cache/
-/.planning/
-/.bg-shell/
 /.tmp/
 
 .env
 
 # ── GSD baseline (auto-generated) ──
-.gsd
 .DS_Store
 Thumbs.db
 *.swp
