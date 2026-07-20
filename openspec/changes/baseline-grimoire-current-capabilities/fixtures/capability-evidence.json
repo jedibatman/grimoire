@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "observed": {
     "verificationDate": "2026-07-20",
-    "gitCommit": "446de0e94532b02882dd1d4ff75730a7ea201240",
+    "gitCommit": "c1027b491de0a1ee0c862696d49b5ecb2e37682f",
     "applicationSourceTree": "943f95fbbb032fd022ae6022e7bd11f709855e91"
   },
   "inheritance": {
@@ -50,6 +50,111 @@
         "nonUnitQuantityCount": 0,
         "rolledBack": true,
         "disconnected": true,
+        "finalContainerRunning": false
+      }
+    },
+    "task3-current-behavior-verification": {
+      "kind": "command",
+      "operation": "Focused ExUnit suites and bounded MIX_ENV=test endpoint probes verified current identity, domain, public-API, and server-rendered behavior; the full repository precommit gate then ran before the task-restored database container was stopped.",
+      "result": {
+        "observedAtCommit": "c1027b491de0a1ee0c862696d49b5ecb2e37682f",
+        "applicationSourceTree": "943f95fbbb032fd022ae6022e7bd11f709855e91",
+        "database": "grimoire_test",
+        "initialContainerRunning": false,
+        "containerStartedByTask": true,
+        "canonicalApplicationStarted": false,
+        "canonicalDatabaseAccessedByTask3": false,
+        "focusedSuites": {
+          "identityAccountProvider": {
+            "passed": 185,
+            "failed": 0
+          },
+          "domainRulesPlaytestLiveView": {
+            "passed": 538,
+            "failed": 0
+          },
+          "apiControllers": {
+            "passed": 37,
+            "failed": 0
+          },
+          "mobileCollectionFlow": {
+            "passed": 6,
+            "failed": 0
+          },
+          "totalPassed": 766,
+          "totalFailed": 0
+        },
+        "identityProbes": {
+          "confirmedUserInfo": {
+            "status": 200,
+            "keys": [
+              "email",
+              "email_verified",
+              "sub"
+            ],
+            "emailVerified": true
+          },
+          "unconfirmedUserInfo": {
+            "status": 200,
+            "keys": [
+              "email",
+              "email_verified",
+              "sub"
+            ],
+            "emailVerified": true
+          },
+          "unauthorizedUserInfo": {
+            "status": 401,
+            "bodyBytes": 0,
+            "wwwAuthenticate": "error=\"invalid_request\", error_description=\"Invalid bearer from Authorization header.\"",
+            "bearerSchemePresent": false
+          },
+          "approvalStateKeys": [
+            "email",
+            "email_verified",
+            "issuer",
+            "provider",
+            "subject"
+          ],
+          "completeClaimsRetained": false,
+          "selfIssuerProviderReturned": true,
+          "transactionRolledBack": true
+        },
+        "publicApiProbes": {
+          "runtimeOperationCount": 12,
+          "generatedOperationCount": 11,
+          "runtimeOnlyOperations": [
+            "PUT /api/v1/cards/{id}"
+          ],
+          "generatedOnlyOperations": [],
+          "bracketArraySetFilterResults": [
+            "Lightning Strike",
+            "Lightning Bolt"
+          ],
+          "repeatedSetFilterResults": [
+            "Lightning Strike"
+          ],
+          "trailingPageSelector": "2junk",
+          "effectivePage": 2,
+          "missingOrWrongTypeWrapperStatus": 400,
+          "malformedJsonStatus": 400,
+          "presentInvalidObjectStatus": 422,
+          "exactRendered400JsonEnvelopeAsserted": false,
+          "transactionRolledBack": true
+        },
+        "browserInventory": {
+          "trackedTests": 18,
+          "smokeTests": 5,
+          "catalogTests": 12,
+          "mobileCollectionTests": 1,
+          "gate0RepresentativePassed": 4,
+          "gate0RepresentativeFailedAsStale": 2
+        },
+        "fullPrecommit": {
+          "credoIssues": 0,
+          "exUnitPassed": 777,
+          "exUnitFailed": 0
+        },
         "finalContainerRunning": false
       }
     },
@@ -2729,9 +2834,10 @@
               "evidenceRefs": [
                 "public-api-code",
                 "public-api-contract",
-                "gate0-characterization"
+                "gate0-characterization",
+                "task3-current-behavior-verification"
               ],
-              "rationale": "Router enumeration and Gate-0 runtime characterization establish the bounded operation set; the generated contract omits runtime PUT and remains an explicit known gap."
+              "rationale": "Router enumeration plus Gate-0 and Task-3 runtime characterization establish the bounded operation set; the generated contract omits runtime PUT and remains an explicit known gap."
             },
             {
               "title": "Read lightweight health"
@@ -2785,9 +2891,10 @@
               "title": "Reject a missing card wrapper",
               "disposition": "verified-limitation",
               "evidenceRefs": [
-                "public-api-code"
+                "public-api-code",
+                "task3-current-behavior-verification"
               ],
-              "rationale": "Controller function-head matching and endpoint error rendering imply the 400 boundary, but exact request and JSON-envelope proof awaits Task 3.3."
+              "rationale": "Task 3 proved a Plug-level 400 boundary for missing and wrong-type wrappers and malformed JSON, while present invalid objects return 422; the exact rendered 400 JSON envelope remains unasserted."
             },
             {
               "title": "Return a missing-resource envelope"
@@ -2845,11 +2952,12 @@
             },
             {
               "title": "Preserve two values for one filter",
-              "disposition": "verified-limitation",
+              "disposition": "verified",
               "evidenceRefs": [
-                "public-api-code"
+                "public-api-code",
+                "task3-current-behavior-verification"
               ],
-              "rationale": "The controller accepts a decoded list, but exact two-value bracket bytes await Task 3.3 black-box proof."
+              "rationale": "Task 3 black-boxed two bracket-array values through the endpoint and contrasted them with standard repeated keys, which Plug decodes as the last scalar value."
             }
           ]
         },
@@ -2945,9 +3053,10 @@
               "title": "Omit the create card wrapper",
               "disposition": "verified-limitation",
               "evidenceRefs": [
-                "public-api-code"
+                "public-api-code",
+                "task3-current-behavior-verification"
               ],
-              "rationale": "The missing-wrapper create branch lacks an exact controller fixture and OpenAPI response."
+              "rationale": "Task 3 proved the create endpoint's Plug-level 400 boundary for a missing or wrong-type wrapper; an exact rendered 400 JSON-envelope fixture and OpenAPI response remain absent."
             }
           ]
         },
@@ -3000,9 +3109,10 @@
               "title": "Omit the update card wrapper",
               "disposition": "verified-limitation",
               "evidenceRefs": [
-                "public-api-code"
+                "public-api-code",
+                "task3-current-behavior-verification"
               ],
-              "rationale": "The missing-wrapper PUT/PATCH branches lack exact controller fixtures."
+              "rationale": "Task 3 proved both PUT and PATCH use the Plug-level 400 boundary for a missing or wrong-type wrapper; exact rendered 400 JSON-envelope fixtures remain absent."
             }
           ]
         },
@@ -3078,10 +3188,11 @@
       "id": "identity-email-verified-assurance",
       "capability": "identity-and-access",
       "disposition": "known-gap",
-      "summary": "First-party claims currently report email_verified without a confirmed-versus-unconfirmed proof matrix.",
+      "summary": "Task 3 proved that first-party UserInfo reports email_verified=true for both confirmed and unconfirmed users.",
       "evidenceRefs": [
         "identity-code",
-        "identity-tests"
+        "identity-tests",
+        "task3-current-behavior-verification"
       ],
       "ownerChanges": [
         "establish-bff-session-and-account-management",
@@ -3095,7 +3206,8 @@
       "summary": "The unauthorized UserInfo challenge omits the Bearer scheme and tests only a substring of the error.",
       "evidenceRefs": [
         "identity-code",
-        "identity-tests"
+        "identity-tests",
+        "task3-current-behavior-verification"
       ],
       "ownerChanges": [
         "establish-bff-session-and-account-management",
@@ -3108,7 +3220,8 @@
       "disposition": "known-gap",
       "summary": "Configured upstream providers are not code-filtered against the first-party issuer.",
       "evidenceRefs": [
-        "identity-code"
+        "identity-code",
+        "task3-current-behavior-verification"
       ],
       "ownerChanges": [
         "cut-over-identity-provider"
@@ -3121,7 +3234,8 @@
       "summary": "Approval tokens intentionally retain a bounded identity subset, but a complete retained-versus-omitted claims fixture is absent.",
       "evidenceRefs": [
         "identity-code",
-        "identity-tests"
+        "identity-tests",
+        "task3-current-behavior-verification"
       ],
       "ownerChanges": [
         "cut-over-identity-provider"
@@ -3435,7 +3549,8 @@
       "evidenceRefs": [
         "public-api-code",
         "public-api-contract",
-        "gate0-characterization"
+        "gate0-characterization",
+        "task3-current-behavior-verification"
       ],
       "ownerChanges": [
         "migrate-collection"
@@ -3462,7 +3577,8 @@
       "summary": "OpenAPI omits the distinct missing-wrapper 400 response and exact create/PUT/PATCH wrapper fixtures.",
       "evidenceRefs": [
         "public-api-code",
-        "public-api-contract"
+        "public-api-contract",
+        "task3-current-behavior-verification"
       ],
       "ownerChanges": [
         "migrate-collection"
@@ -3472,11 +3588,12 @@
       "id": "public-api-filter-encoding",
       "capability": "public-api",
       "disposition": "known-gap",
-      "summary": "Runtime bracket-array filtering and generated form/explode parameter descriptions need exact two-value bracket-versus-repeated-key fixtures.",
+      "summary": "Task 3 proved bracket-array encoding preserves two values while standard repeated keys collapse to the last scalar; durable regression fixtures and generated form/explode alignment remain absent.",
       "evidenceRefs": [
         "public-api-code",
         "public-api-contract",
-        "public-api-tests"
+        "public-api-tests",
+        "task3-current-behavior-verification"
       ],
       "ownerChanges": [
         "migrate-catalog-read-api"
@@ -3490,7 +3607,8 @@
       "evidenceRefs": [
         "catalog-code",
         "public-api-code",
-        "public-api-tests"
+        "public-api-tests",
+        "task3-current-behavior-verification"
       ],
       "ownerChanges": [
         "migrate-catalog-read-api"
@@ -3598,13 +3716,14 @@
     {
       "id": "high-risk-browser-proof",
       "disposition": "non-normative",
-      "summary": "Account, admin, deck/import/playtest, and several collection journeys have deterministic server-side integration coverage but no current independent real-browser proof.",
+      "summary": "Current real-browser proof does not cover account settings, email, locale, logout, session, OAuth, or external-OIDC journeys; admin jobs, analytics, freshness, catalog, or pricing operations; collection list, grouping, manual add, edit, delete, valuation, or owner isolation; deck CRUD, commander selection, or import; playtest readiness, start, actions, choices, secrecy, reload, or invalidation; or the complete 12-test catalog-browser suite.",
       "evidenceRefs": [
         "identity-tests",
         "collection-tests",
         "deck-tests",
         "playtest-tests",
-        "analytics-tests"
+        "analytics-tests",
+        "task3-current-behavior-verification"
       ],
       "reason": "Later Vue migration children must supply semantic Playwright and accessibility evidence."
     },
