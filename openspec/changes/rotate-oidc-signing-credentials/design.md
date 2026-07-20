@@ -1,0 +1,117 @@
+## Context
+
+Gate 0 found one canonical local OAuth client, no `oauth_tokens` rows, no external first-party consumers, and an RSA-1,024 signing pair persisted in PostgreSQL. Boruta 2.3.5 advertises and signs RS512 for that client, but its client changeset and no-argument regeneration path generate RSA-1,024 keys. Existing seed updates preserve the persisted pair, so a row-only repair would leave fresh databases and repository-owned client creation able to reproduce the defect.
+
+Boruta stores one signing pair per OAuth client. ID tokens use the client private key and a configured `id_token_kid` override when present; JWKS derives its `kid` from the private key and publishes the corresponding public key directly from PostgreSQL. The schema has no retired-key ring, so replacing the pair removes old-ID-token verification immediately. Access codes, access tokens, and refresh tokens are opaque database records and are distinct from browser-session and magic-link tokens.
+
+The repository is a local-only hobby application. There is no hosted runtime, production traffic, external compatibility cohort, managed key service, or multi-instance rollover requirement. Even so, the canonical database is non-disposable and its Gate-0 inventory is snapshot-bound. The apply step must reproduce that inventory and a restore-tested backup immediately before changing signing state.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Make every signing credential committed by a repository-owned creation or rotation path RSA-3,072 with exponent 65,537.
+- Reject any persisted first-party signing pair that is malformed, mismatched, ambiguous, incompatible with the configured signing algorithm, or below the RSA-2,048 minimum.
+- Preserve a compliant pair through seeds and restarts until an explicit rotation.
+- Replace the known weak local pair atomically while preserving the client registration and every non-signing identity record.
+- Keep JWT `kid` selection and public JWKS publication consistent and secret-free.
+- Prove the current S256 authorization-code and RS512 ID-token contract after rotation.
+
+**Non-Goals:**
+
+- Upgrading or forking Boruta, changing the OAuth schema, or implementing a retained-key ring.
+- Changing RS512, removing the currently advertised `plain` PKCE method, or redesigning any account ceremony.
+- Rotating client secrets, browser sessions, magic-link/email-change tokens, passwords, upstream-provider secrets, or Data Protection material.
+- Adding dynamic client registration, .NET/OpenIddict, hosted key management, remote deployment, rolling overlap, or multi-instance coordination.
+- Correcting unrelated baseline identity and API gaps.
+
+## Decisions
+
+### 1. Keep Boruta pinned and own the safe write seam
+
+Grimoire SHALL keep Boruta 2.3.5 for this bounded change. A new `Grimoire.Oauth.SigningCredentials` module SHALL own repository-controlled signing-key generation, client creation, validation, audit, and rotation.
+
+Generation SHALL use `JOSE.JWK.generate_key({:rsa, 3072, 65_537})`. Client creation SHALL compose Boruta's `Client.create_changeset/2` with `Client.key_pair_changeset/2` containing both explicit PEM values before the insert commits. Boruta may construct an RSA-1,024 value transiently inside its dependency changeset, but no repository-owned path may persist or publish that value.
+
+Repository source and test fixtures SHALL NOT invoke Boruta's direct admin client creation, any defaulted or partial key-regeneration arity, or the dependency dynamic-registration/client-creation chain. A static architecture test SHALL guard every weak-generation entry point and permit only the explicit-pair changeset pipeline inside the owned safe seam. The unexposed dependency dynamic-registration API remains outside this change; Grimoire continues to expose no dynamic-registration route.
+
+### 2. Validate pairs and derive one effective key identity
+
+Validation SHALL parse the public and private PEM independently, require RSA material, reject a `public_key` value containing any private or symmetric JWK member, derive the canonical public key from the private key, and compare modulus and exponent. It SHALL also perform an in-memory RS512 sign-and-verify self-test so a parseable but nonfunctional private key cannot pass startup audit. Imported or persisted RSA keys MUST be at least 2,048 bits; repository-generated keys MUST be exactly 3,072 bits with exponent 65,537.
+
+For every persisted client, the audit SHALL require a signing algorithm compatible with the stored RSA pair, a derived `kid` that is unique across the current client population, and either a null `id_token_kid` or an override exactly equal to the Boruta-derived value. Missing, malformed, mismatched, weak, duplicate, or unresolvable state SHALL be reported with a fixed error code and no credential data.
+
+The seeded client SHALL leave `id_token_kid` null so token signing and JWKS use the same Boruta derivation. Explicit rotation SHALL normalize a stale override to null only as part of the key-associated update.
+
+### 3. Separate initialization, startup enforcement, and explicit remediation
+
+An empty store SHALL pass startup audit so migrations and first initialization can proceed. Empty-store seeds SHALL create the stable documentation client with an explicit strong pair in the same database transaction. A seed rerun SHALL update non-key registration attributes while preserving a compliant pair and effective `kid`.
+
+Seeds SHALL NOT silently repair present noncompliant signing state. A weak, missing, malformed, mismatched, or ambiguous persisted pair SHALL stop ordinary setup with instructions to run the explicit audit and remediation procedure.
+
+A startup gate SHALL run after `Grimoire.Repo` starts and before Oban, PubSub, or the HTTP endpoint. Any present noncompliant pair SHALL fail application startup, preventing ordinary provider use. The rotation task SHALL start only application configuration, crypto/database dependencies, and a single-connection repository; it SHALL NOT start `Grimoire.Application`, Phoenix, Oban, or the Boruta runtime cache. It SHALL assert that `Boruta.Cache` is absent before rotation.
+
+### 4. Make audit output useful but non-secret
+
+The audit implementation SHALL expose an internal query-only seam that uses its caller's checked-out connection without opening or changing a transaction. The standalone no-start task SHALL wrap that seam in a read-only transaction; rotation SHALL call the same seam inside its existing write transaction after the update. Both forms SHALL report only fixed result codes, aggregate counts, RSA bit-length buckets, expected-client presence, token/code row counts, pair-match booleans, `kid` consistency booleans, and pass/fail status.
+
+It SHALL NOT emit PEM, JWK modulus or exponent, client secrets, JWTs, token/code values, subjects, nonce/state, redirect payloads, private-key-derived fingerprints or digests, connection strings, database dumps, or machine-local paths. Errors SHALL not inspect or serialize Ecto structs or changesets that may contain secret fields.
+
+### 5. Use a conservative offline apply gate
+
+The canonical rotation SHALL proceed only while Phoenix, app-init, schedulers, and all other database users are stopped. Immediately before mutation, the orchestrator SHALL:
+
+1. reproduce a secret-free audit showing exactly the stable documentation client, the seven expected scopes, one valid matching RSA-1,024 pair, zero total `oauth_tokens` rows, and no unexpected client or tracked/configured first-party consumer;
+2. create a mode-`0600` PostgreSQL custom-format dump outside Git;
+3. restore it with `pg_restore --exit-on-error --single-transaction` into an isolated fresh PostgreSQL 16 container or cluster, using deterministic role and database bootstrap rather than another database in the source cluster; and
+4. verify schema/migration state, roles, sequences, aggregate row counts, client configuration, and secret-bearing record families without exposing their contents.
+
+Any inventory drift SHALL block mutation and require a revised compatibility decision. The command SHALL require explicit acknowledgement of the fresh restore proof and expected inventory; acknowledgement does not replace the orchestrator's recorded evidence.
+
+### 6. Rotate in place, under lock, with no old-key overlap
+
+Immediately before rotation, the Repository Owner SHALL acknowledge the immediate old-ID-token invalidation and forward-only serving-state recovery boundary. The task SHALL prove that its pool has exactly one connection and that no other client session is connected to the canonical database. It SHALL then acquire a transaction-scoped advisory lock plus write-conflicting table locks over `oauth_clients`, `oauth_tokens`, `oauth_scopes`, and `oauth_clients_scopes`, row-lock the stable client, and repeat the client/token/scope preconditions inside the transaction. Only then may it generate and validate the replacement in memory and update exactly the stable client's `public_key`, `private_key`, `id_token_kid`, and timestamp. It SHALL preserve the client ID, client secret, grants, redirect URIs, PKCE configuration, TTLs, scopes, metadata, authentication methods, all OAuth/browser tokens, users, and external identities.
+
+The transaction SHALL roll back on generation, validation, persistence, or post-write audit failure. Because the task proved `Boruta.Cache` absent and all application users stopped, it SHALL perform no nontransactional cache side effect. After commit the task SHALL exit, and the next normal Boruta start SHALL begin with an empty cache and load the committed strong pair before provider use. This avoids a window in which JWKS reads the new database key while token issuance uses a cached old key.
+
+Commit immediately retires the weak signing key: post-rotation JWKS SHALL contain the new public key and SHALL NOT retain the old key. That intentionally invalidates verification of any old ID token, which the fresh zero-token and zero-consumer gate makes acceptable for this local change. This is not graceful rollover and MUST NOT be represented as externally safe rotation.
+
+### 7. Preserve protocol behavior and prove the cryptography
+
+Discovery SHALL continue to advertise RS512 and the current `S256` and `plain` PKCE methods. The current public client SHALL continue to complete an S256 authorization-code exchange, reject a wrong verifier, rotate and revoke refresh credentials, and receive an ID token whose `alg` is RS512.
+
+The conformance test SHALL select exactly one served JWKS entry by the token header `kid`, verify the signature while algorithm-pinned to RS512, and validate issuer, audience, expiry, nonce, and access-token hash. JWKS tests SHALL require unique `kid` values, RSA modulus size at or above the floor, and absence of private or symmetric members including `d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`, and `k`.
+
+Adversarial tests SHALL reject a modified payload, modified signature, `alg=none`, symmetric-algorithm substitution, unknown `kid`, wrong public key, malformed token, and the retired key. Protocol tests run against disposable test or restored scratch state, not by creating canonical token rows.
+
+### 8. Preserve restart durability and define recovery
+
+After canonical rotation, normal setup/seeds and two clean application restarts SHALL retain the same effective public key identity and RSA-3,072 strength. A fresh empty-store setup SHALL independently prove strong creation. A mode-`0600`, offline, owner-controlled, custom-format successor backup outside Git SHALL repeat the complete isolated PostgreSQL 16 bootstrap and `pg_restore --exit-on-error --single-transaction` procedure. It SHALL prove roles/permissions, schema/migrations, sequences, aggregate counts, client configuration, secret-bearing record-family fidelity, and the strong-key audit before the pre-rotation copy is eligible for deletion approval.
+
+Before transaction commit, any failure leaves the database unchanged. After commit, Phoenix code may be rolled back while the strong database key remains; current Boruta accepts stronger RSA PEM values. The weak key MUST NOT be restored into a serving database. If full database recovery requires the pre-rotation dump, it SHALL be restored only in isolation, rotated forward again, and verified before provider use.
+
+The pre-rotation dump is temporarily retained secret-bearing recovery material with an explicit owner and deletion deadline. A separate Repository Owner acknowledgement is required before best-effort deletion after successor-backup restore proof. Deletion logically retires the readily recoverable copy under this local threat model but does not claim forensic erasure from PostgreSQL MVCC/WAL pages, Docker storage, filesystem snapshots, or unknown backups. This credential-retirement boundary is distinct from modernization Gate G10, which governs the later Phoenix-to-.NET issuer cutover.
+
+## Plan Review
+
+The initial independent plan review used four lanes: security/protocol, data lifecycle/recovery, Elixir/Ecto/Boruta feasibility, and broad OpenSpec execution. Material findings required a coherent cache boundary, public-only PEM validation, an RS512 private-key self-test, complete weak-entry-point guarding, an internal transaction-aware audit seam, isolated restore proof, write-conflicting table locks plus a single-session gate, logical rather than forensic key-retirement wording, explicit owner acknowledgements, governance-correct plan/archive task ordering, full-fidelity successor recovery proof, and post-archive validation before commit.
+
+| Reviewer lane | Incorporated corrections | Exact-diff closeout |
+|---|---|---|
+| Security and OIDC protocol | public-only key field, private-key self-test, complete recurrence guard, coherent cache boundary, safe retirement language | no remaining P0-P2 findings |
+| Data lifecycle and recovery | isolated transactional restore, single-session/table-lock quiescence, full-fidelity successor proof, separate deletion approval | no remaining P0-P2 findings |
+| Elixir, Ecto, and Boruta feasibility | explicit-pair changeset seam, cache-absent no-start task, caller-owned audit transaction, executable lock ordering | no remaining P0-P2 findings |
+| Broad OpenSpec execution | pre-apply approval commit, umbrella timing, owner gates, archive-ready child state, post-archive validation and parity | no remaining P0-P2 findings |
+
+Strict child validation and repository OpenSpec governance passed after the final integrated rereview. The change is apply-ready; application and canonical-state mutation remain governed by the unchecked tasks below.
+
+After the archive-ready active change is committed with every child task complete, the orchestrator SHALL archive normally without `--skip-specs`, strictly validate every remaining active change and every generated main spec, run repository governance, and prove exact archived-delta/main requirement and scenario parity before staging the archive plus modernization Task 3.4 update in one commit.
+
+## Risks / Trade-offs
+
+- **Old ID tokens stop verifying immediately.** Accepted only because apply is blocked unless the fresh local inventory still shows no OAuth token/code rows and no external consumers.
+- **Boruta still contains an internal RSA-1,024 default.** Repository-owned paths are prevented from committing it and an architecture test guards regressions; removing the dependency implementation itself would require a fork with little value before retirement.
+- **One key per client cannot provide graceful rollover.** Any hosted or externally consumed provider requires a separate key-ring proposal before routine rotation.
+- **Startup enforcement can block local commands that boot the full app.** The audit and rotation tasks intentionally use a no-start, single-connection repository path, and failures provide fixed remediation guidance.
+- **Backup and database storage can retain the weak private key.** The explicit dump remains mode-`0600`, outside Git, offline, and time-bounded; its best-effort deletion after successor proof is logical retirement, not a forensic-erasure claim.
+- **The Gate-0 population may have changed.** Fresh preflight evidence is authoritative; unexpected clients or token rows stop the apply rather than being silently revoked.
