@@ -14,7 +14,7 @@
 
 ## 3. Baseline, signing security, and current documentation
 
-- [ ] 3.1 Create and approve `baseline-grimoire-current-capabilities` from verified code, schema, contracts, tests, and runtime evidence after Tasks 1.2 and 1.4.
+- [x] 3.1 Create and approve `baseline-grimoire-current-capabilities` from verified code, schema, contracts, tests, and runtime evidence after Tasks 1.2 and 1.4; eight capabilities, 74 requirements, 339 scenarios, strict validation, and four independent review lanes closed with no remaining P0/P1/P2 feedback.
 - [ ] 3.2 Verify the baseline's eight named enduring capabilities passed review/evidence/strict validation, synced through normal archive, and were committed with the archive mutation.
 - [ ] 3.3 Create and approve `rotate-oidc-signing-credentials` with retained local-database/seed/registration key audit, insecure-generator removal, S256 compatibility, conformance, rollback, and local-use-blocking criteria.
 - [ ] 3.4 Verify signing remediation was the first post-baseline identity runtime mutation, passed security review, modified `identity-and-access`, synced through normal archive, and proved no seeded, registered, rotated, restarted, or persisted local weak key before BFF/provider-dependent implementation or ordinary provider use; bounded localhost characterization is the only pre-exit exception.

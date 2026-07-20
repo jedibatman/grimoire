@@ -1,0 +1,179 @@
+## Context
+
+Grimoire currently has no normative stack-neutral product specification. Phoenix code, Ecto schema, generated OpenAPI, ExUnit and Playwright tests, deterministic catalog/rules fixtures, and reproducible local runtime observations collectively describe the product, but those sources disagree at several edges. The frozen legacy planning corpus is non-authoritative and mixes implemented facts with stale counts, completed chronology, and unimplemented intent.
+
+Gate 0 selected the Compose PostgreSQL database as the durable local source, proved a fresh PostgreSQL 16 restore without mutating the canonical store, characterized routes and OAuth state, and recorded current browser and API contradictions. This child consumes only sanitized evidence and does not start the application against canonical data. One bounded exception permits direct access to the existing PostgreSQL container for an aggregate-only per-copy invariant query inside an explicit read-only transaction. The task records whether that container was initially running, starts it only when initially stopped, verifies the selected canonical database and read-only transaction, retains only the sanitized count, rolls back, closes the direct database connection, and stops the container only when the task started it. It must fail closed on any lifecycle/query error and must not retain copied rows, credentials, local paths, or secret-bearing dumps.
+
+The eight capability deltas are the parity boundary for later .NET/Vue children. After normal archive sync, they become current normative authority; implementation, generated contracts, and tests become evidence that either conforms or exposes a defect requiring an explicit correction/change.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Establish eight reviewed, stack-neutral current-capability specifications.
+- Describe observable behavior, authorization, durability, determinism, unsupported boundaries, and public contracts precisely enough for differential migration tests.
+- Trace every requirement to repository-relative code, schema, contract, test, fixture, or sanitized Gate-0 evidence.
+- Resolve contradictions explicitly without converting stale plans, dynamic local data, implementation accidents, or known security defects into desired behavior.
+- Preserve the known public card-update compatibility seam and other verified user-visible behavior while leaving documented acceptance gaps visible.
+- Archive normally so all eight capabilities enter `openspec/specs/**` together.
+
+**Non-Goals:**
+
+- Changing Phoenix, PostgreSQL, Docker, dependencies, routes, credentials, tests, generated OpenAPI, or local data.
+- Correcting the weak signing key, public OpenAPI drift, brittle browser assertions, or any other known defect in this child.
+- Specifying .NET, Vue, EF Core, OpenIddict, Hangfire, or migration architecture.
+- Making exact local row counts, catalog snapshots, UI copy, latency measurements, framework/module names, or historical task status normative.
+- Claiming complete Magic rules support, browser coverage that was not exercised, or compatibility clients that were not found.
+- Reconstructing bespoke plans as OpenSpec history or creating new work from unfinished historical intent.
+
+## Decisions
+
+### 1. Evidence precedence is explicit and conflict-aware
+
+Evidence is evaluated in this order for a claimed current behavior:
+
+1. reproducible black-box behavior on a scratch restore or a deterministic pure fixture;
+2. executable tests that assert the same behavior;
+3. implementation and schema paths that explain the behavior;
+4. generated public contracts for wire syntax;
+5. current explanatory documentation;
+6. frozen legacy plans as discovery prompts only.
+
+Higher-ranked evidence does not automatically erase a conflict. The evidence index records the contradiction and its disposition. A generated document that omits an implemented route is not treated as proof that the route is absent; a stale test expectation is not treated as desired behavior when current implementation and repeatable runtime behavior agree otherwise. Historical intent enters no requirement unless current implementation evidence independently verifies it.
+
+Alternative considered: copy current plans and generated OpenAPI into specs. Rejected because both contain demonstrated drift and would make provenance less trustworthy than the sources they summarize.
+
+### 2. Normative behavior is separated from defects and ephemera
+
+A behavior enters a capability requirement only when it is stable, externally or cross-subsystem observable, and supported by sufficient current evidence. The child uses these dispositions:
+
+| Disposition | Treatment |
+| --- | --- |
+| `verified` | encode as a requirement and trace to executable/current evidence |
+| `verified-limitation` | encode an explicit unsupported, local-only, ephemeral, or partial-conformance boundary |
+| `known-gap` | record in evidence and the owning later-child gate; do not claim current conformance that does not exist |
+| `non-normative` | retain only as evidence context, or omit when it is dynamic, historical, local-personal, or implementation-specific |
+| `intent-only` | exclude; any future work requires a new OpenSpec proposal |
+
+The current RSA-1024 key is a blocking defect and evidence for `rotate-oidc-signing-credentials`, not a baseline requirement. Exact local counts and performance measurements remain in Gate-0 evidence, not capability requirements. The two card-update verbs and their shared partial-merge behavior are verified runtime compatibility and therefore are baseline behavior; generated-document parity remains a known gap owned by the collection migration gate.
+
+Alternative considered: specify only behavior already perfect across code, tests, and generated contracts. Rejected because it would silently delete real compatibility behavior precisely where a migration baseline is most valuable.
+
+### 3. Capability boundaries prevent duplicated ownership
+
+| Capability | Owns | Does not own |
+| --- | --- | --- |
+| `identity-and-access` | principals, account ceremonies, sessions/tokens, external identity linking, authorization roles/tiers, OAuth/OIDC provider behavior | domain-resource schemas or generic REST representation |
+| `catalog-management` | normalized catalog concepts/prints, provenance, search/detail, readiness, deterministic seed/bootstrap | scheduling/retry mechanics for refresh operations |
+| `collection-management` | owner-scoped copies/groups, validation, mutations, collection-facing valuation inputs | REST transport/auth envelope or aggregate operational dashboards |
+| `analytics-and-operations` | analytics/freshness/entitlements, catalog/pricing operations, durable work/audit/diagnostics | normalized catalog read model or deck/rules semantics |
+| `deck-management-and-import` | decks/commanders/zones, exact resolution, preview/apply modes, supported import grammar | playtest session orchestration or general rules execution |
+| `mtg-rules-capabilities` | pure deterministic kernel, provenance, actions/replay/projection, providers/coverage, explicit unsupported behavior | authenticated session/browser orchestration |
+| `commander-playtesting` | readiness, four-seat snapshots, ephemeral owner-scoped sessions, AI/session coordination, browser journey | underlying rules truth or durable deck editing |
+| `public-api` | versioned path/method/schema/security/status contract | duplicating domain invariants already owned by another capability |
+
+When a scenario crosses boundaries, one capability owns the semantic rule and the other owns only its transport or orchestration projection. Evidence may be shared; normative ownership is singular.
+
+### 4. Requirements remain stack-neutral but preserve real wire contracts
+
+Requirement text uses domain language and observable outcomes rather than Phoenix modules, Ecto queries, LiveView assigns, Oban workers, or future target components. Public paths, methods, OAuth parameters, scopes, status codes, import mode names, rules action identifiers, and supported file grammar remain exact where they are part of the user or automation contract.
+
+Implementation-specific mechanisms may appear in the evidence index but not as normative architecture. Semantically relevant current properties—transactional mutation where verified, owner hiding, deterministic ordering, prunable execution history versus durable business audit, server authority, and process-restart loss—remain normative even when the future implementation mechanism changes. Concurrency, precondition, idempotency, or type-safety guarantees enter a spec only at the boundary current evidence actually enforces.
+
+### 5. One non-secret evidence index makes verification reproducible
+
+`fixtures/capability-evidence.json` is the child-owned evidence index. It records:
+
+- schema version, observed Git commit, application source-tree object ID, and verification date;
+- each exact capability, requirement title, and scenario title derived from the delta artifacts;
+- a disposition and concise rationale for every scenario;
+- repository-relative evidence entries with a kind (`code`, `schema`, `test`, `generated-contract`, `fixture`, `runtime-manifest`, or `command`) and stable symbol/test/operation identifiers where useful;
+- known contradictions and the later child/gate that owns correction;
+- a non-normative inventory for stale browser copy/navigation/data-count claims, dynamic local counts, performance results, and historical intent.
+
+The index contains no row payloads, user identifiers, email addresses, bearer/session/token values, client secrets, private/public key material, ignored configuration values, secret-bearing digests derived from row contents, or machine-local absolute paths. Gate-0's performance manifest may be referenced repository-relatively rather than duplicated. Known gaps are separate non-normative entries with an owning later child/gate and evidence; they are never disguised as synced product requirements.
+
+Line numbers are avoided because they drift without changing behavior. A repository-relative path plus symbol, route, test name, migration name, fixture digest, or command is the stable evidence unit. Every scenario must have at least two independent evidence kinds unless it is itself a generated wire-syntax assertion, a deliberately verified limitation, or another explicitly reviewed single-source boundary; every exception requires a rationale and reviewer approval.
+
+The application immutability proof records the initial and final `HEAD` commit plus `HEAD:src` tree object ID and additionally requires zero staged diffs, zero unstaged diffs, and zero nonignored untracked files under `src/**`. Comparing only `HEAD:src` is insufficient because it cannot observe working-tree changes.
+
+The only new canonical-data observation is executed through direct PostgreSQL tooling, never `mix run`, Phoenix, or another application process that could activate background work or the seven-day pruner. Before access, it records the exact canonical PostgreSQL container's running state; it starts that container only when initially stopped and restores that stopped state only when this task changed it. The fail-closed session confirms the selected database and that the transaction is read-only, runs `BEGIN TRANSACTION READ ONLY`, aggregates `cards` rows whose persisted `quantity IS DISTINCT FROM 1`, retains only that count and the repository-safe command/result description, then rolls back and disconnects. If any state, database, transaction, query, rollback, or disconnect check fails, the observation is invalid and cleanup restores only state changed by this task. All behavior tests use the disposable test database.
+
+Alternative considered: prose-only citations inside each spec. Rejected because they would mix normative behavior with volatile implementation references and make completeness difficult to audit.
+
+### 6. Browser evidence is bounded honestly
+
+The baseline specifies only browser journeys supported by deterministic component/LiveView tests or successful current-browser evidence. Exact home-page copy, exact dataset cardinality, and pack-add redirect location are non-normative because Gate 0 proved the corresponding Playwright assertions stale. High-risk authenticated journeys that lack current real-browser proof are traced to their deterministic server-rendered/controller tests and labeled as lacking independent browser coverage; the later UI migration child must provide real-browser parity evidence before taking ownership.
+
+No failing stale Playwright assertion is edited or blessed by this specs-only child. A requirement is omitted or narrowed when evidence cannot support it.
+
+### 7. Plan and implementation/evidence reviews are separate gates
+
+Planning completes when proposal, design, all eight deltas, and the task DAG strictly validate. Independent plan review uses at least these lanes:
+
+- broad OpenSpec semantics, stack neutrality, and exact capability ownership;
+- identity/security and public API compatibility;
+- data/recovery plus catalog/collection/operations boundaries;
+- rules/deck/playtest determinism and unsupported behavior.
+
+After plan approval, apply work creates and audits the evidence index, runs targeted current tests/contracts plus full repository checks, and reconciles every requirement against evidence. Independent implementation/evidence review repeats the targeted lanes and verifies that no application/runtime mutation or secret-bearing artifact entered the change. Material findings are fixed and rereviewed to no further material feedback.
+
+### 8. Normal archive sync is atomic
+
+This is an enduring capability change. It must archive with normal OpenSpec sync; `--skip-specs` is prohibited. All eight deltas must be complete and reviewed before archive so the main capability set cannot enter a partially authoritative state. The archive move and all eight generated main specs are committed atomically, followed in the same coherent checkpoint by the umbrella Task 3.2 status update when validation confirms the synced state.
+
+## Write Scope And Ownership
+
+| Lane | Exact ownership | Boundary |
+| --- | --- | --- |
+| Orchestrator | proposal, design, tasks, `fixtures/capability-evidence.json`, umbrella Task 3.1/3.2 checkpoints, staging and commits | integrates evidence, controls shared task status, and performs all commits |
+| Identity | `specs/identity-and-access/spec.md` | identity/account/provider behavior only |
+| Catalog | `specs/catalog-management/spec.md` | normalized catalog/readiness/seed behavior only |
+| Collection | `specs/collection-management/spec.md` | owner-scoped collection behavior only |
+| Analytics/operations | `specs/analytics-and-operations/spec.md` | analytics, refresh/pricing work, audit and diagnostics only |
+| Deck/import | `specs/deck-management-and-import/spec.md` | deck construction and import behavior only |
+| Rules | `specs/mtg-rules-capabilities/spec.md` | pure rules/provenance/provider/coverage behavior only |
+| Playtesting | `specs/commander-playtesting/spec.md` | playtest readiness/session/UI orchestration only |
+| Public API | `specs/public-api/spec.md` | health and `/api/v1/**` transport contract only |
+
+Capability lanes may work concurrently because their paths are disjoint. Contributors do not edit shared artifacts, application code, task checkboxes, or commits. The orchestrator resolves cross-capability overlap and requests targeted rereview.
+
+## Plan Review Evidence
+
+The apply-ready plan was reviewed on 2026-07-20 against application commit `33616c06fa31a95d9048921936d345b490b3eb49` and `src` tree `943f95fbbb032fd022ae6022e7bd11f709855e91`. Initial review and targeted rereview were distinct passes. Every material finding below was incorporated, and each lane then closed with no remaining P0/P1/P2 feedback.
+
+| Review lane | Material feedback incorporated | Final disposition |
+| --- | --- | --- |
+| Broad OpenSpec semantics and ownership | Made scenario-level evidence mapping mandatory; removed duplicate capability ownership, target-framework language, migration/governance instructions, test-framework classifications, fixed-count evidence language, and stale-copy dispositions from enduring requirements. | Closed after exact integrated rereview; no further material feedback. |
+| Identity, security, public API, and collection | Bounded UserInfo and retained-claim guarantees; separated third-party provider support from self-issuer filtering; kept entitlement semantics in their owning capability; separated wire contracts from domain invariants; fixed bracket-array syntax, PUT/PATCH compatibility, collection defaults, and malformed-wrapper `400` versus domain-validation `422` behavior. | Closed after exact integrated rereview; no further material feedback. |
+| Data, recovery, catalog, collection, and operations | Preserved the canonical PostgreSQL container's initial state; made the aggregate query fail closed with database/read-only checks; separated durable audits from prunable work; corrected source-preparation audit behavior, uniqueness partitions, stale-discard/global-serialization limits, and application-source immutability proof. | Closed after exact integrated rereview; no further material feedback. |
+| Deck/import, rules, and playtesting | Aligned every umbrella title; corrected Commander/banlist construction, parser/CSV composition, preview/apply and sequential-concurrency boundaries, readiness-versus-coverage fields, selected-table versus catalog fingerprints, action-log ownership, input enforcement, retained-hash replay, pre-action mutation detection, and browser-choice handling. | Closed after exact integrated rereview; no further material feedback. |
+
+The final planning audit found eight capabilities, 74 unique requirement titles, 339 scenarios, and 23 exact umbrella references with no missing or duplicate titles. Strict child validation, pinned OpenSpec governance validation, and `git diff --check` passed. Initial and final planning provenance retained the same application commit and `src` tree, with zero staged diffs, unstaged diffs, or nonignored untracked files under `src/**`.
+
+## Risks / Trade-offs
+
+- **A current implementation accident becomes permanent behavior** → require stable observable value, multiple evidence kinds, explicit reviewer scrutiny, and known-gap/non-normative dispositions.
+- **A desired migration improvement is mistaken for current behavior** → exclude target-stack language and future intent; later changes modify the synced capability explicitly.
+- **Known defects make the baseline look nonconformant immediately** → specify verified behavior, record contract/security/test gaps separately, and assign correction to the existing blocking child/gate.
+- **Eight specs duplicate or contradict each other** → use singular capability ownership, cross-capability integration review, and strict title/evidence reconciliation.
+- **Dynamic local data leaks into normative specs or Git** → prohibit row payloads and personal/secret values; retain only sanitized shapes and repository-relative evidence.
+- **Stale browser tests create false UI requirements** → mark exact copy/navigation/cardinality assertions non-normative and require deterministic evidence for every retained journey.
+- **Rules coverage is overstated** → require explicit partial-conformance and unsupported outcomes; generated coverage inventories are evidence, not universal-support claims.
+- **The child becomes too large to audit** → commit apply-ready planning separately, then evidence/spec corrections, then normal archive sync as coherent reviewed boundaries.
+
+## Migration Plan
+
+1. Complete proposal, design, eight capability deltas, and tasks from repository evidence only.
+2. Strictly validate and run the four plan-review lanes; fix and rereview to no material feedback.
+3. Commit the approved, apply-ready child and update umbrella Task 3.1 in the same coherent planning checkpoint.
+4. Build `fixtures/capability-evidence.json`, reconcile every exact requirement and scenario title plus every contradiction, and run targeted domain, API, auth, rules, server-rendered browser, generated-contract, and browser-evidence checks without changing current behavior.
+5. Run governance, strict child/main validation, `mix precommit`, JSON/path/secret hygiene, and the commit/tree plus staged/unstaged/untracked application-source immutability checks.
+6. Complete independent implementation/evidence review, fix and rereview to closure, and commit completed child tasks plus evidence.
+7. Verify with the OpenSpec workflow, archive normally, validate all active changes/main specs, update umbrella Task 3.2, and commit the archive move plus eight synced main specs atomically.
+
+Before archive, rollback is deletion of this un-synced child. After archive, corrections or behavior changes require a new OpenSpec change; main specs are not edited casually.
+
+## Open Questions
+
+None at proposal time. Any evidence uncertainty discovered by a capability lane must be resolved, narrowed to what is verifiable, or recorded as non-normative/known-gap before plan approval; it cannot be deferred as an ambiguous requirement.
