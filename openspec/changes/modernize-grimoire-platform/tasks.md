@@ -9,8 +9,8 @@
 
 ## 2. Establish OpenSpec governance first
 
-- [ ] 2.1 After Task 1.6, create and approve `establish-openspec-governance` as the sole child allowed to proceed while non-mutating Gate-0 characterization remains open, with the pinned CLI/wrapper, active-change and main-spec strict validation, AGENTS authority, bounded-child/review/concurrency/commit rules, a hashed allowlist that freezes the existing non-authoritative legacy corpus while rejecting additions/modifications, and the explicit sync-versus-`--skip-specs` archive convention.
-- [ ] 2.2 Verify that `establish-openspec-governance` passed plan and implementation review, synced `openspec-change-governance` through normal `openspec archive`, committed the archive/spec mutations together, rejects additions/renames/modifications to frozen legacy paths while permitting deletion, and makes every noncompliant later child fail repository-local and push/PR CI governance checks without claiming external merge prevention.
+- [x] 2.1 After Task 1.6, create and approve `establish-openspec-governance` as the sole child allowed to proceed while non-mutating Gate-0 characterization remains open, with the pinned CLI/wrapper, active-change and main-spec strict validation, AGENTS authority, bounded-child/review/concurrency/commit rules, a hashed allowlist that freezes the existing non-authoritative legacy corpus while rejecting additions/modifications, and the explicit sync-versus-`--skip-specs` archive convention.
+- [x] 2.2 Verify that `establish-openspec-governance` passed plan and implementation review, synced `openspec-change-governance` through normal `openspec archive`, committed the archive/spec mutations together, rejects additions/renames/modifications to frozen legacy paths while permitting deletion, and makes every noncompliant later child fail repository-local and push/PR CI governance checks without claiming external merge prevention.
 
 ## 3. Baseline, signing security, and current documentation
 
