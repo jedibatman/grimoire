@@ -6,11 +6,11 @@ Grimoire's current Phoenix system has grown into a capable but tightly coupled a
 
 - Establish OpenSpec as the sole structured change-lifecycle and active-work authority before any implementation child merges; Git remains raw implementation history, and only authentic OpenSpec changes enter the OpenSpec archive.
 - Baseline the current product behavior from code, schemas, tests, and generated contracts before using it as the migration parity oracle.
-- **BREAKING** Replace the Elixir/Phoenix/LiveView runtime with a .NET 10 modular-monolith backend and a Vue 3 + Vite TypeScript application, delivered from one same-origin production image.
+- **BREAKING** Replace the Elixir/Phoenix/LiveView runtime with a .NET 10 modular-monolith backend and a Vue 3 + Vite TypeScript application, delivered from one same-origin Docker artifact run by local Compose and shaped for a future release.
 - Preserve PostgreSQL 16 and stable data identifiers while adopting the existing schema through additive, fingerprint-gated EF Core migrations.
 - Preserve the canonical user, ownership, entitlement, OAuth scope, and no-email-auto-merge invariants while replacing the browser session and first-party OAuth/OIDC implementation.
-- Expand explicit browser/BFF contracts for behavior that currently exists only inside LiveView, while retaining the versioned bearer-token `/api/v1` boundary for external clients.
-- Migrate through independently archivable vertical-slice OpenSpec changes with one writer per aggregate, differential parity tests, reversible routing, and a late identity-provider/scheduler cutover.
+- Expand explicit browser/BFF contracts for behavior that currently exists only inside LiveView, while retaining the versioned bearer-token `/api/v1` boundary for parity, local automation, and future clients; no external compatibility population is currently known.
+- Migrate through independently archivable vertical-slice OpenSpec changes with one writer per aggregate, differential parity tests, reversible local feature switches, and a late identity-provider/scheduler cutover.
 - Replace roadmap/owner-plan documentation with current-state architecture, development, operations, security, API, and accepted-decision documentation; retain raw implementation history in Git and OpenSpec archives.
 - **BREAKING** Remove the bespoke `docs/planning/**` owner-plan corpus and the standalone future-work roadmap only after verified requirements, durable decisions, active work, and explicit dispositions have OpenSpec homes.
 
@@ -30,6 +30,6 @@ Grimoire's current Phoenix system has grown into a capable but tightly coupled a
 
 - Affected runtime surfaces: `src/lib/**`, `src/config/**`, `src/priv/**`, `src/assets/**`, Mix tasks, Phoenix routes/LiveViews/controllers, Oban workers, and the deterministic MTG rules engine.
 - Affected contracts: browser routes, browser-only LiveView behavior, `/api/v1`, OpenAPI 3.1, OAuth 2.0/OpenID Connect endpoints, session behavior, job semantics, and PostgreSQL schema ownership.
-- Affected delivery surfaces: `Dockerfile*`, `docker-compose.yml`, `.github/workflows/**`, Playwright, local setup, production image/release workflow, health checks, and telemetry.
+- Affected delivery surfaces: `Dockerfile*`, `docker-compose.yml`, `.github/workflows/**`, Playwright, local setup, a CI-built release-shape image, health checks, and local diagnostics with optional telemetry export.
 - Affected documentation: `README.md`, `AGENTS.md`, `docs/architecture.md`, `docs/catalog-source-roadmap.md`, and `docs/planning/**`.
-- Migration implementation is intentionally out of scope for this proposal-generation turn. The resulting task graph requires explicit approval before application code, schema, routing, or runtime ownership changes begin.
+- Repository-owner approval to execute this task graph was recorded on 2026-07-20. Remote hosting, deployment infrastructure, and production operations remain out of scope and require a later OpenSpec proposal if they become relevant.
