@@ -27,15 +27,15 @@
 
 ## 4. Explicit Offline Rotation
 
-- [ ] 4.1 Implement a no-start rotation Mix task restricted to the configured documentation client; require a single-connection repository, an absent `Boruta.Cache`, and explicit acknowledgements for stopped writers, fresh isolated restore proof, approved inventory, immediate old-ID-token invalidation, and forward-only serving-state recovery.
-- [ ] 4.2 Fail if another canonical-database client session exists; inside one transaction acquire a scoped advisory lock, write-conflicting locks over `oauth_clients`, `oauth_tokens`, `oauth_scopes`, and `oauth_clients_scopes`, and the client row lock before rechecking the exact client, seven-scope, zero-`oauth_tokens`, and no-unexpected-client preconditions.
-- [ ] 4.3 Generate and validate the replacement in memory, update only key-associated fields and timestamp, assert exactly one affected client, rerun the query-only audit seam inside the write transaction, commit without a cache side effect, and exit before the next clean Boruta start.
-- [ ] 4.4 Prove the rotation preserves client ID, secret, grants, redirect URIs, PKCE, TTLs, scopes, metadata, authentication methods, OAuth/browser tokens, users, and external identities without delete/reinsert behavior.
-- [ ] 4.5 Add fault-injection and concurrency tests showing generation, validation, persistence, and post-write audit failures roll back and competing rotations yield one stable compliant result under the approved locks.
-- [ ] 4.6 Test that any unexpected client, OAuth token/code row, scope drift, other database session, active cache, missing owner acknowledgement, missing isolated restore acknowledgement, or already-compliant state refuses mutation with a fixed secret-free outcome.
-- [ ] 4.7 Capture task output in tests and prove it contains no PEM, JWK parameters, secrets, JWTs, tokens, subjects, derived key fingerprints, connection strings, dump paths, local machine paths, or inspected secret-bearing structs.
-- [ ] 4.8 Run formatting and all focused rotation/audit suites, obtain independent security and recovery review, fix every material finding, and rereview until no P0-P2 findings remain.
-- [ ] 4.9 Commit the reviewed offline-rotation implementation and tests.
+- [x] 4.1 Implement a no-start rotation Mix task restricted to the configured documentation client; require a single-connection repository, an absent `Boruta.Cache`, and explicit acknowledgements for stopped writers, fresh isolated restore proof, approved inventory, immediate old-ID-token invalidation, and forward-only serving-state recovery.
+- [x] 4.2 Fail if another canonical-database client session exists; inside one transaction acquire a scoped advisory lock, write-conflicting locks over `oauth_clients`, `oauth_tokens`, `oauth_scopes`, and `oauth_clients_scopes`, and the client row lock before rechecking the exact client, seven-scope, zero-`oauth_tokens`, and no-unexpected-client preconditions.
+- [x] 4.3 Generate and validate the replacement in memory, update only key-associated fields and timestamp, assert exactly one affected client, rerun the query-only audit seam inside the write transaction, commit without a cache side effect, and exit before the next clean Boruta start.
+- [x] 4.4 Prove the rotation preserves client ID, secret, grants, redirect URIs, PKCE, TTLs, scopes, metadata, authentication methods, OAuth/browser tokens, users, and external identities without delete/reinsert behavior.
+- [x] 4.5 Add fault-injection and concurrency tests showing generation, validation, persistence, and post-write audit failures roll back and competing rotations yield one stable compliant result under the approved locks.
+- [x] 4.6 Test that any unexpected client, OAuth token/code row, scope drift, other database session, active cache, missing owner acknowledgement, missing isolated restore acknowledgement, or already-compliant state refuses mutation with a fixed secret-free outcome.
+- [x] 4.7 Capture task output in tests and prove it contains no PEM, JWK parameters, secrets, JWTs, tokens, subjects, derived key fingerprints, connection strings, dump paths, local machine paths, or inspected secret-bearing structs.
+- [x] 4.8 Run formatting and all focused rotation/audit suites, obtain independent security and recovery review, fix every material finding, and rereview until no P0-P2 findings remain.
+- [x] 4.9 Commit the reviewed offline-rotation implementation and tests.
 
 ## 5. Provider Conformance And Durability
 
