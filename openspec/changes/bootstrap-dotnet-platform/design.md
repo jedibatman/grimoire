@@ -1,0 +1,166 @@
+## Context
+
+Grimoire is a local-only hobby application with no deployment footprint, hosted users, public traffic, or external compatibility population. Phoenix remains useful as executable reference code, but further investment in its runtime and Boruta identity implementation is frozen. The preserved PostgreSQL 16 database contains meaningful personal data and stable identifiers, so the rewrite may read it but this bootstrap must not become a second product writer.
+
+Vue 3 won the completed React/Vue/Angular research and 3-0 subagent vote. The local workstation already has .NET SDK 10.0.302, Node 24, pnpm 10, Docker Compose, and PostgreSQL 16 tooling available. This child therefore replaces the waived throwaway frontend spike with the first production-shaped target code.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Produce a runnable .NET 10 and Vue 3 application, not another architecture-only artifact.
+- Validate one browser-to-API-to-PostgreSQL catalog path against real Grimoire data.
+- Establish simple feature boundaries that can grow into the replacement modular monolith.
+- Prove clean target-database boot and a safe read-only catalog connection to the preserved local database.
+- Make the target fast to run, test, reset, inspect, and change locally.
+- Establish generated browser contracts, useful health signals, and a release-shaped same-origin image.
+
+**Non-Goals:**
+
+- Proxying Phoenix routes, accepting Phoenix cookies or Boruta tokens, or preserving live sessions.
+- Cutting over identity, public `/api/v1` ownership, catalog writes, jobs, or any other product feature.
+- Translating Ecto migrations or Elixir modules one-for-one.
+- Building deployment infrastructure, high availability, secret rotation systems, distributed telemetry, or production rollback machinery.
+- Introducing MediatR, generic repositories, AutoMapper, microservices, a distributed bus, SSR, SignalR, or a separate production frontend server.
+- Claiming catalog parity from the representative read path; the later catalog change owns full behavioral parity and routing.
+
+## Decisions
+
+### 1. Build the target directly; do not construct a Phoenix strangler layer
+
+The target runs independently on local port `4100` during bootstrap. It connects directly to PostgreSQL and never routes through Phoenix. It does not copy, introspect, or translate Phoenix sessions, access tokens, authorization codes, clients, or cookies.
+
+The representative browser route uses a development-only principal supplied by an explicit `Development` configuration switch. Startup fails if that switch is enabled outside the Development environment, and the generated OpenAPI document marks the boundary as bootstrap-only. Later identity work deletes the switch rather than making it more capable.
+
+This intentionally trades temporary local reauthentication and two local URLs for much less coexistence code. A reverse proxy/BFF bridge was rejected because there is no hosted population whose sessions or uninterrupted traffic justify it.
+
+### 2. Use one feature-first ASP.NET Core project, plus independently pure libraries only when earned
+
+The initial layout is:
+
+```text
+src/
+  backend/
+    Grimoire.slnx
+    Directory.Build.props
+    Directory.Packages.props
+    global.json
+    Grimoire.Server/
+      Features/Catalog/
+      Infrastructure/Persistence/
+      Infrastructure/Diagnostics/
+  frontend/
+    src/{api,app,features,shared}/
+tests/
+  Grimoire.Server.Tests/
+  Grimoire.Server.IntegrationTests/
+```
+
+`Grimoire.Server` is the composition root and modular monolith. Each feature owns its endpoints, application logic, transport models, and persistence mapping. Cross-feature use goes through explicit public contracts; feature internals are namespace-restricted by architecture tests in `Grimoire.Server.Tests`. Infrastructure contains adapters, not product rules. A separate `Grimoire.GameRules` library will be introduced only when the rules-kernel change begins.
+
+ASP.NET Core Minimal APIs, built-in dependency injection, options, validation primitives, Problem Details, OpenAPI, health checks, and `ILogger` are sufficient for the bootstrap. Explicit query services are preferred over MediatR and generic repositories. Central package management and a pinned .NET 10 SDK keep versions deliberate.
+
+A four-layer Clean Architecture solution and a project per feature were rejected as ceremony without an actual team or deployment boundary. A single unstructured web project was also rejected because it would make the later feature migration harder to police.
+
+### 3. Keep the Vue stack small and make ownership of state explicit
+
+The frontend uses Vue 3 single-file components, Composition API, Vite, strict TypeScript, Vue Router, TanStack Query, `openapi-typescript` plus `openapi-fetch`, Vitest, Testing Library, MSW, Playwright, and axe. App-owned CSS tokens establish the initial visual system; Tailwind, Pinia, form libraries, and headless component libraries are deferred until a migrated workflow demonstrates a need.
+
+Router query parameters own shareable catalog search and page state. TanStack Query owns server state. Component-local refs own transient presentation state. The bootstrap introduces no general global store and stores no identity material in Web Storage.
+
+The release build is served by ASP.NET Core. In development, Vite runs separately and proxies `/app-api/**` and `/health/**` to ASP.NET Core. API and health routes are mapped before the SPA fallback so direct refreshes and missing API routes behave correctly.
+
+The larger dependency bundle proposed in the umbrella was rejected for this first slice because installing future abstractions before a feature needs them would make the spike validate tooling rather than the application.
+
+### 4. Generate the browser contract from the running backend contract
+
+ASP.NET Core emits an OpenAPI document for the target-owned endpoints. A deterministic build task writes the document, generates TypeScript schema types, and checks both artifacts for drift. Browser code calls a small app-owned adapter around `openapi-fetch`; components never import generated types directly outside the API boundary.
+
+Bootstrap routes live under `/app-api/bootstrap/**`, keeping them distinct from the normative bearer-token `/api/v1` contract. The representative list endpoint accepts `q` and positive `page`, returns a small `data` plus `meta` response using stable catalog identifiers, and links to a small read-only detail endpoint. Both return RFC 9457 Problem Details with `503` when the required legacy catalog schema is absent, incompatible, or not ready. They are evidence for the stack, not public API ownership.
+
+Handwritten browser DTOs and copying the full Phoenix OpenAPI document were rejected because either would create immediate drift or falsely claim public API parity.
+
+### 5. Separate read-only legacy data from target-owned platform state
+
+Two EF Core contexts make ownership executable:
+
+- `LegacyCatalogDbContext` maps only the tables and columns needed by the representative catalog query. It uses its own legacy connection, no-tracking queries, overrides every save path to fail, and is configured with PostgreSQL's read-only transaction setting.
+- `PlatformDbContext` uses the target-database connection and owns only the `grimoire_platform` schema, its migration-history table, and a small record of the last verified catalog-schema fingerprint. It never connects to or migrates the preserved database.
+
+The checked-in fingerprint describes only the PostgreSQL tables, columns, types, nullability, keys, and indexes required from `catalog_imports`, `catalog_oracle_cards`, and `catalog_prints`. It does not couple the target to the Ecto migration ledger, unrelated tables, or raw dump text. Runtime canonicalizes the matching `pg_catalog` projection and compares its SHA-256 digest. Missing schema produces `absent`; a different required shape produces `incompatible`; neither condition mutates the legacy database. The explicit inspection command writes the matching digest only to the separate target platform database.
+
+Catalog availability additionally requires the current normative readiness evidence: a completed `mtg`/`scryfall`/`default_cards` import with positive set coverage. The list query returns at most 20 concepts ordered by name and stable identifier and uses only bounded name/face-name matching plus the featured-print join. It deliberately does not reproduce fuzzy ranking, the complete filter model, or print-family grouping.
+
+On a clean target database with no legacy connection, the one-shot migration role creates the platform schema and the application boots with catalog status `absent`; the UI explains that no catalog source is connected. With an explicit read-only preserved-database connection, a successful required-shape fingerprint and readiness check allow catalog results while platform metadata remains in the target database. This avoids translating Ecto DDL or coupling the target to historical migration bookkeeping merely to prove the stack. Each later feature expands the compatibility manifest only for the legacy objects it actually adopts.
+
+The target migration role owns DDL in `grimoire_platform` on the target database. The legacy connection requests read-only transactions and the legacy context cannot save; product `INSERT`, `UPDATE`, `DELETE`, and DDL fail in integration tests. The target web connection receives only the target-platform DML it needs.
+
+One DbContext over the entire legacy schema and a generated model for every table were rejected because they would make the target appear to own data it has not migrated. Replaying Phoenix migrations from the target image was rejected because it would keep Elixir in the replacement's clean-start path.
+
+### 6. Use an explicit target Compose path and a release-shaped image
+
+`compose.target.yml` defines `target-db`, a one-shot `target-migrate` role, and `target-web`. Its default named volume is separate from the preserved Phoenix volume, and the application is available at `http://localhost:4100`. An optional second connection string points only the legacy catalog context at the preserved database; target platform and migration connections continue to use `target-db`. Legacy inspection is never automatic.
+
+The multi-stage target Dockerfile builds Vue, publishes ASP.NET Core, copies only published output, runs as a non-root user, and contains no SDK or Node runtime in the final stage. ASP.NET Core serves fingerprinted frontend assets with long-lived caching and the HTML shell without immutable caching.
+
+The same image runs migration and web modes. The default clean path requires only Docker Compose. Native `dotnet` plus `pnpm` commands remain documented for the fastest inner loop.
+
+Replacing the existing Phoenix Compose file was rejected because the target cannot yet replace the product. Adding Kubernetes, production overlays, or a registry workflow was rejected as outside the local-only scope.
+
+### 7. Keep health and diagnostics useful but local-sized
+
+`/health/live` reports only process liveness. `/health/ready` verifies target platform migrations and reports the legacy catalog state as `available`, `absent`, `incompatible`, or `not_ready`. `not_ready` means the required shape is compatible but the completed-import readiness evidence is missing. An absent or not-ready catalog does not prevent the clean target shell from becoming ready. The representative catalog endpoint remains unavailable until the state is `available`.
+
+Console logs use structured JSON with UTC timestamps, event identifiers, trace identifiers, route, outcome, elapsed time, and catalog-schema state. Request bodies, connection strings, cookies, tokens, and catalog payloads are not logged. Development Problem Details include a trace identifier but no stack trace unless the normal developer exception page is explicitly enabled.
+
+OpenTelemetry export and an operator dashboard were rejected for bootstrap. The trace context and structured fields leave a clean seam if a future hosted environment justifies them.
+
+### 8. Validate the architecture with a compact, risk-based gate
+
+The required automated gate covers:
+
+- .NET format/build/unit tests and architecture-boundary tests;
+- PostgreSQL integration tests for clean boot, matching legacy inspection, required-shape mismatch refusal, not-ready catalog state, stable identifiers, query cancellation, and enforced read-only behavior;
+- frontend lint/typecheck/unit/component tests and generated-client drift;
+- same-origin release-mode Playwright smoke tests at 390 px and 1440 px, direct refresh, keyboard navigation, visible focus, and zero serious or critical axe findings;
+- target image build, non-root execution, liveness/readiness, and clean Compose boot;
+- initial JavaScript at or below 250 KiB gzip and the lazy catalog route at or below 150 KiB gzip, excluding images.
+
+The bootstrap does not require production Web Vitals sampling, long-running heap studies, multi-browser matrices, chaos testing, or hosted telemetry. Those were rejected because they are expensive proxies for risks this local-only slice does not yet have.
+
+## Risks / Trade-offs
+
+- **The development identity boundary could escape into a later release** → Refuse startup outside Development, label its OpenAPI operations, add an architecture test, and make its removal an identity-change entry condition.
+- **A partial catalog mapping may hide legacy assumptions** → Treat it only as a probe, map explicit columns, record the fingerprint, and leave full parity to the catalog migration change.
+- **A target query accidentally mutates the preserved database** → Use a separate legacy connection with read-only transactions, a no-save context, negative DML/DDL tests, and no platform migration or metadata writes on that connection.
+- **A single server project could become tangled** → Enforce feature namespaces now and split a pure library only when dependency direction or independent testing warrants it.
+- **A separate target Compose file temporarily duplicates local configuration** → Keep only three target roles and delete the Phoenix topology during retirement.
+- **Clean boot without product tables may look incomplete** → Make catalog absence a first-class visible state and prove the shell, platform migration, health, and diagnostics independently.
+
+## Migration Plan
+
+1. Create the pinned .NET solution, Vue workspace, shared formatting, and architecture tests.
+2. Implement health, Problem Details, JSON diagnostics, same-origin hosting, and the clean-database platform migration.
+3. Capture the bounded required catalog shape and implement the read-only inspection command and query service.
+4. Add the bootstrap catalog endpoint, generated client, and accessible responsive Vue route.
+5. Add native and Compose workflows, the release image, CI gates, and concise current-state developer documentation.
+6. Run the complete clean-database and preserved-database evidence matrix, then archive this change with normal spec sync.
+
+The normal sync intentionally records the current bootstrap principal and catalog probe as temporary implemented capabilities. `establish-dotnet-identity` owns removal of the bootstrap principal and modifies `modern-dotnet-platform`; `migrate-catalog-read-api` owns removal of the bootstrap catalog endpoints/routes and modifies both `modern-dotnet-platform` and `vue-frontend-application`. Neither temporary seam may survive its named successor archive.
+
+Rollback is local and simple: stop the target Compose project and revert its commits. The default target volume is disposable. The preserved database needs no rollback or cleanup because this child never writes its schema, rows, migration ledger, roles, or grants.
+
+## Open Questions
+
+None. Later changes decide target identity details, full catalog parity, product writes, job execution, and the final default local port when they own those boundaries.
+
+## Plan Review Evidence
+
+| Lane | Material feedback incorporated | Disposition |
+| --- | --- | --- |
+| .NET architecture | Use one server project and two test projects; keep feature code together; add detail proof; defer rules, identity, mediators, generic repositories, and production infrastructure. | Incorporated. `openapi-typescript`/`openapi-fetch` remains the browser generator because the Vue lane preferred its smaller schema-plus-adapter boundary over the alternative generated SDK. |
+| Vue delivery | Remove umbrella bootstrap work for BFF cookies, antiforgery, Phoenix proxying, composed public OpenAPI, collection writes, decks, Web Vitals percentiles, and heap studies; retain direct refresh, generated contracts, responsive keyboard/axe proof, and simple bundle budgets. | Incorporated. Tailwind is deferred because the .NET/minimal-dependency lane and this child require only one app-owned shell; it can be proposed when a second migrated workflow needs a utility system. |
+| PostgreSQL adoption | Initially recommended exact migration-ledger acceptance, a three-table fingerprint, readiness, database grants, and no full parity or dump/restore exercise. | Narrowed after exact review: the target validates only the required three-table shape, stores the result in its separate platform database, and keeps the preserved connection transaction-read-only. Historical Ecto ledger coupling and canonical metadata writes were removed as disproportionate to the probe. |
+| Exact integrated OpenSpec review | Assign explicit removal owners for temporary bootstrap identity/catalog seams; separate the legacy read connection from the target-platform database; remove stale future-child names; specify the `/app-assets/` contract; align `AGENTS.md`; remove historical Ecto-ledger/advisory-lock coupling from the read probe; distinguish `not_ready` from schema incompatibility. | Incorporated. Exact rereview closed CLEAN with both active changes, all nine main specs, pinned governance, intended-diff, and whitespace validation passing. |
+
+All three lanes agreed that the earlier production-style coexistence design was disproportionate for a local-only hobby rewrite. The modernization umbrella is revised with this child so it cannot reintroduce that work through parent requirements.

@@ -7,10 +7,10 @@ Grimoire's current Phoenix system has grown into a capable but tightly coupled a
 - Establish OpenSpec as the sole structured change-lifecycle and active-work authority before any implementation child merges; Git remains raw implementation history, and only authentic OpenSpec changes enter the OpenSpec archive.
 - Baseline the current product behavior from code, schemas, tests, and generated contracts before using it as the migration parity oracle.
 - **BREAKING** Replace the Elixir/Phoenix/LiveView runtime with a .NET 10 modular-monolith backend and a Vue 3 + Vite TypeScript application, delivered from one same-origin Docker artifact run by local Compose and shaped for a future release.
-- Preserve PostgreSQL 16 and stable data identifiers while adopting the existing schema through additive, fingerprint-gated EF Core migrations.
+- Preserve PostgreSQL 16 and stable data identifiers while the bootstrap inspects required legacy shapes read-only, target features evolve against isolated data, and reviewed EF Core migrations touch the canonical database only at final cutover.
 - Preserve the canonical user, ownership, entitlement, OAuth scope, and no-email-auto-merge invariants while replacing the browser session and first-party OAuth/OIDC implementation.
-- Expand explicit browser/BFF contracts for behavior that currently exists only inside LiveView, while retaining the versioned bearer-token `/api/v1` boundary for parity, local automation, and future clients; no external compatibility population is currently known.
-- Migrate through independently archivable vertical-slice OpenSpec changes with one writer per aggregate, differential parity tests, reversible local feature switches, and a late identity-provider/scheduler cutover.
+- Expand explicit target browser/API contracts for behavior that currently exists only inside LiveView, while retaining the versioned bearer-token `/api/v1` boundary for parity, local automation, and future clients; no external compatibility population is currently known.
+- Build independently archivable target-stack vertical slices on an isolated local target database, compare them with the normative capabilities and Phoenix reference offline, and perform one deliberate owner-operated local cutover with forced reauthentication after the target is complete.
 - Replace roadmap/owner-plan documentation with current-state architecture, development, operations, security, API, and accepted-decision documentation; retain raw implementation history in Git and OpenSpec archives.
 - **BREAKING** Remove the bespoke `docs/planning/**` owner-plan corpus and the standalone future-work roadmap only after verified requirements, durable decisions, active work, and explicit dispositions have OpenSpec homes.
 

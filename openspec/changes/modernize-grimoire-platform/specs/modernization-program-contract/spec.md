@@ -14,19 +14,27 @@ The program SHALL establish stack-neutral current capabilities from code, routes
 - **WHEN** reproducible current evidence contradicts a bespoke plan assertion
 - **THEN** the baseline records the verified behavior and the legacy ledger records whether the assertion is stale, deferred, superseded, or dropped
 
-### Requirement: Runtime ownership remains singular and observable
-During coexistence, one runtime SHALL own each route/operation, product write boundary, recurring schedule, identity responsibility, and public contract operation, with local route selection, enforcement tests, diagnostics, and the canonical ownership matrix changed atomically.
+### Requirement: Target development and canonical ownership remain separated
+Until final cutover, Phoenix SHALL remain the canonical local runtime and product-data writer while target feature work SHALL use isolated target/test state or a separate canonical connection configured for read-only transactions. Bootstrap platform and verification metadata MUST remain in the target database. The target MUST NOT depend on a Phoenix HTTP proxy, session or token bridge, composed cross-runtime contract, or per-feature canonical route switch. Final cutover SHALL stop Phoenix before the target becomes the canonical product writer.
 
-#### Scenario: A write-capable feature moves
-- **WHEN** the child passes characterization, parity, data, security, performance, and rollback gates
-- **THEN** the approved whole feature or global operation switches as one ownership boundary and the non-owner runtime cannot write it
+#### Scenario: A write-capable target feature is implemented
+- **WHEN** its child passes normative behavior, data, security, and local validation gates
+- **THEN** it writes only isolated target/test state and does not change canonical route or writer ownership
 
-### Requirement: Rollback is explicit through the identity point of no return
-Application slices SHALL remain Phoenix-readable and locally route-reversible until all feature rollback is formally closed; switching token issuance and browser authentication to .NET SHALL be an owner-approved point of no return after which application rollback uses only a compatible .NET revision. A retained pre-cutover dump is offline data-recovery input, not authority to restore Phoenix application ownership, and any recovered data SHALL pass the target migration plus identity-invalidation boundary before application exposure.
+#### Scenario: The local target becomes canonical
+- **WHEN** all required feature and identity children are archived and the final cutover gate passes
+- **THEN** Phoenix is stopped before the reviewed target migration and exact target image take canonical route and write ownership
 
-#### Scenario: A post-provider-cutover local build regresses
-- **WHEN** OpenIddict and ASP.NET browser sessions are authoritative
-- **THEN** rollback uses the previous compatible .NET build and additive schema; Phoenix application ownership is not restored
+### Requirement: Local recovery is explicit and proportionate
+Target development SHALL be recoverable by reverting target commits or resetting disposable target state. Immediately before the single canonical cutover, the program SHALL create and scratch-restore one fresh canonical backup. Until the owner closes the bounded rollback window, that backup and its matching Phoenix revision MAY restore the local pre-cutover state; after legacy-secret purge, recovery SHALL use only a verified target-state successor.
+
+#### Scenario: A target slice regresses before cutover
+- **WHEN** Phoenix still owns the canonical local runtime and data
+- **THEN** recovery reverts or resets only target state without restoring or rewriting the canonical database
+
+#### Scenario: The canonical cutover fails during its rollback window
+- **WHEN** the owner abandons the target before legacy-secret purge
+- **THEN** the fresh verified backup and matching Phoenix revision restore the local pre-cutover state without any cross-runtime session or token compatibility claim
 
 ### Requirement: Legacy removal is traceability-gated
 No bespoke plan, compatibility seam, Phoenix runtime, or sensitive legacy identity material SHALL be removed until its verified current behavior, durable rationale, pending intent, owner, replacement evidence, rollback window, and removal gate have an explicit disposition.
