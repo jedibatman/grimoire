@@ -3,14 +3,13 @@ defmodule GrimoireWeb.Openid.JwksControllerTest do
 
   import Grimoire.OauthFixtures
 
-  test "returns a non-empty JSON web key set", %{conn: conn} do
+  alias Grimoire.OidcTokenVerifier
+
+  test "returns unique, strong, public-only RSA signing keys", %{conn: conn} do
     oauth_client_fixture()
     conn = get(conn, ~p"/openid/jwks")
 
-    assert %{"keys" => [first_key | _rest]} = json_response(conn, 200)
-    assert first_key["kty"] == "RSA"
-    assert is_binary(first_key["kid"])
-    assert is_binary(first_key["n"])
-    assert is_binary(first_key["e"])
+    assert %{"keys" => keys} = json_response(conn, 200)
+    assert :ok = OidcTokenVerifier.validate_public_jwks(keys)
   end
 end

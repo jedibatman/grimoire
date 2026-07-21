@@ -235,6 +235,7 @@ defmodule Grimoire.Oauth.SigningCredentialRotation do
              end
            end,
            log: false,
+           telemetry_event: false,
            timeout: @timeout
          ) do
       {:ok, report} -> {:ok, sanitize_audit_report(report)}
@@ -453,7 +454,8 @@ defmodule Grimoire.Oauth.SigningCredentialRotation do
               updated_at: now
             ]
           ],
-          log: false
+          log: false,
+          telemetry_event: false
         )
 
       case count do
@@ -578,7 +580,11 @@ defmodule Grimoire.Oauth.SigningCredentialRotation do
   defp normalize_rotation_result(_other), do: {:error, :rotation_failed}
 
   defp query(repo, sql, params) do
-    case repo.query(sql, params, log: false, timeout: @timeout) do
+    case repo.query(sql, params,
+           log: false,
+           telemetry_event: false,
+           timeout: @timeout
+         ) do
       {:ok, result} -> {:ok, result}
       {:error, _error} -> {:error, :database_query_failed}
     end

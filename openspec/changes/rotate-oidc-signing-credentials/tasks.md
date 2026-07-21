@@ -39,13 +39,13 @@
 
 ## 5. Provider Conformance And Durability
 
-- [ ] 5.1 Strengthen JWKS tests to require unique current `kid` values, RSA modulus at or above 2,048 bits, and absence of all private or symmetric JWK members.
-- [ ] 5.2 Extend the S256 authorization-code flow to verify an RS512 ID token through exactly one served JWKS key and validate issuer, audience, expiry, nonce, and access-token hash while retaining wrong-verifier rejection and refresh rotation/revocation.
-- [ ] 5.3 Add adversarial verification for modified payload/signature, `alg=none`, symmetric substitution, unknown `kid`, wrong public key, malformed token, and retired weak key.
-- [ ] 5.4 Prove explicit rotation removes the weak public key immediately, a fresh setup commits only RSA-3,072, and repeated seed/setup plus two clean application restarts each begin with an empty cache and preserve the strong key identity.
-- [ ] 5.5 Update `README.md` and `docs/architecture.md` with the current strong-key lifecycle, startup failure mode, no-start audit/rotation commands, isolated backup/recovery boundary, logical key retirement, immediate old-ID-token invalidation, and local-only limitation.
-- [ ] 5.6 Run the full identity/provider suites and `mix precommit`; obtain independent provider-conformance and broad implementation review, fix every material finding, and rereview until no P0-P2 findings remain.
-- [ ] 5.7 Commit the reviewed conformance, durability, and current-state documentation slice.
+- [x] 5.1 Strengthen JWKS tests to require unique current `kid` values, RSA modulus at or above 2,048 bits, and absence of all private or symmetric JWK members.
+- [x] 5.2 Extend the S256 authorization-code flow to verify an RS512 ID token through exactly one served JWKS key and validate issuer, audience, expiry, nonce, and access-token hash while retaining wrong-verifier rejection and refresh rotation/revocation.
+- [x] 5.3 Add adversarial verification for modified payload/signature, `alg=none`, symmetric substitution, unknown `kid`, wrong public key, malformed token, and retired weak key.
+- [x] 5.4 Prove explicit rotation removes the weak public key immediately, a fresh setup commits only RSA-3,072, and repeated seed/setup plus two clean application restarts each begin with an empty cache and preserve the strong key identity.
+- [x] 5.5 Update `README.md` and `docs/architecture.md` with the current strong-key lifecycle, startup failure mode, no-start audit/rotation commands, isolated backup/recovery boundary, logical key retirement, immediate old-ID-token invalidation, and local-only limitation.
+- [x] 5.6 Run the full identity/provider suites and `mix precommit`; obtain independent provider-conformance and broad implementation review, fix every material finding, and rereview until no P0-P2 findings remain.
+- [x] 5.7 Commit the reviewed conformance, durability, and current-state documentation slice.
 
 ## 6. Canonical Local Apply
 

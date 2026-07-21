@@ -79,6 +79,7 @@ defmodule Mix.Tasks.Grimoire.Oidc.AuditSigningCredentials do
                       "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
                       [],
                       log: false,
+                      telemetry_event: false,
                       timeout: @timeout
                     ) do
                invoke_audit(audit_fun, repo)
@@ -87,6 +88,7 @@ defmodule Mix.Tasks.Grimoire.Oidc.AuditSigningCredentials do
              end
            end,
            log: false,
+           telemetry_event: false,
            timeout: @timeout
          ) do
       {:ok, result} -> normalize_audit_result(result)

@@ -103,6 +103,14 @@ The initial independent plan review used four lanes: security/protocol, data lif
 | Elixir, Ecto, and Boruta feasibility | explicit-pair changeset seam, cache-absent no-start task, caller-owned audit transaction, executable lock ordering | no remaining P0-P2 findings |
 | Broad OpenSpec execution | pre-apply approval commit, umbrella timing, owner gates, archive-ready child state, post-archive validation and parity | no remaining P0-P2 findings |
 
+## Implementation Review
+
+Implementation used separate core, audit/data-lifecycle, offline-rotation security/recovery, provider-conformance, documentation, and broad cross-slice review lanes. Corrections included full weak-entry-point AST guarding, secret-free insert/query logging and telemetry, signed-UserInfo algorithm validation, caller-owned and PID-pinned no-start repository lifecycles, raw scope-association drift detection, final runtime/session rechecks, real advisory/table-lock contention, two fresh full-application durability starts, public-JWKS and adversarial RS512 verification, and disposable-database ownership guards.
+
+Every material correction received an exact-diff rereview. The final specialist and broad reviewers reported no remaining P0-P2 findings. The corrected identity/provider gate passed 126 tests, followed by a successful `mix precommit` run.
+
+During implementation, one mistakenly unscoped local `mix run` invocation reached only the new query-only startup audit against the configured development store. The gate refused startup before evaluating the requested expression, running seeds, starting the endpoint, or reaching a write path. No mutation occurred, and this event is explicitly excluded from canonical-apply evidence.
+
 Strict child validation and repository OpenSpec governance passed after the final integrated rereview. The change is apply-ready; application and canonical-state mutation remain governed by the unchecked tasks below.
 
 After the archive-ready active change is committed with every child task complete, the orchestrator SHALL archive normally without `--skip-specs`, strictly validate every remaining active change and every generated main spec, run repository governance, and prove exact archived-delta/main requirement and scenario parity before staging the archive plus modernization Task 3.4 update in one commit.

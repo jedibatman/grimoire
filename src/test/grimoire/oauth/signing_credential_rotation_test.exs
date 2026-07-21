@@ -346,6 +346,63 @@ defmodule Grimoire.Oauth.SigningCredentialRotationTest do
     assert_weak_pair_unchanged()
   end
 
+  test "suppresses secret-bearing query telemetry for a successful rotation" do
+    source = Repo.get!(Client, @client_id)
+    {:ok, replacement} = SigningCredentials.generate_pair()
+
+    markers = [
+      source.public_key,
+      source.private_key,
+      replacement.public_key,
+      replacement.private_key
+    ]
+
+    {result, query_events} =
+      with_calibrated_query_probe(markers, fn ->
+        rotate(generate_pair: fn -> {:ok, replacement} end)
+      end)
+
+    assert {:ok, report} = result
+    assert report.clients.compliant == 1
+    assert query_events == []
+  end
+
+  test "suppresses secret-bearing query telemetry and output for a failed rotation" do
+    markers = [
+      "rotation-public-marker-#{Ecto.UUID.generate()}",
+      "rotation-private-marker-#{Ecto.UUID.generate()}"
+    ]
+
+    replace_pair(
+      @client_id,
+      %{public_key: Enum.at(markers, 0), private_key: Enum.at(markers, 1)},
+      nil
+    )
+
+    result_ref = make_ref()
+
+    captured_log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        result =
+          with_calibrated_query_probe(markers, fn ->
+            rotate()
+          end)
+
+        send(self(), {result_ref, result})
+      end)
+
+    assert_receive {^result_ref,
+                    {{:error, :source_signing_credential_not_approved}, query_events}}
+
+    assert query_events == []
+    assert marker_free?(captured_log, markers)
+
+    assert marker_free?(
+             inspect({:error, :source_signing_credential_not_approved}),
+             markers
+           )
+  end
+
   test "a failure after persistence rolls back the in-place update" do
     before_client = Repo.get!(Client, @client_id)
 
@@ -527,6 +584,68 @@ defmodule Grimoire.Oauth.SigningCredentialRotationTest do
 
     %{public_key: public_key, private_key: private_key}
   end
+
+  defp with_calibrated_query_probe(markers, function) do
+    owner = self()
+    probe = make_ref()
+    handler_id = {__MODULE__, probe}
+    event_name = Keyword.fetch!(Repo.config(), :telemetry_prefix) ++ [:query]
+
+    handler = fn _event, _measurements, metadata, {recipient, reference, needles} ->
+      send(recipient, {reference, metadata_contains_marker?(metadata, needles)})
+    end
+
+    :ok = :telemetry.attach(handler_id, event_name, handler, {owner, probe, markers})
+
+    try do
+      {:ok, _result} = Repo.query("SELECT $1::text", [List.first(markers)], log: false)
+      assert_receive {^probe, true}
+
+      result = function.()
+      {result, drain_query_events(probe, [])}
+    after
+      :telemetry.detach(handler_id)
+    end
+  end
+
+  defp drain_query_events(probe, events) do
+    receive do
+      {^probe, marker_present?} when is_boolean(marker_present?) ->
+        drain_query_events(probe, [marker_present? | events])
+    after
+      0 -> Enum.reverse(events)
+    end
+  end
+
+  defp metadata_contains_marker?(value, markers) when is_binary(value) do
+    Enum.any?(markers, fn marker ->
+      is_binary(marker) and byte_size(marker) > 0 and :binary.match(value, marker) != :nomatch
+    end)
+  end
+
+  defp metadata_contains_marker?(value, markers) when is_map(value) do
+    value
+    |> Map.to_list()
+    |> Enum.any?(fn {key, nested} ->
+      metadata_contains_marker?(key, markers) or
+        metadata_contains_marker?(nested, markers)
+    end)
+  end
+
+  defp metadata_contains_marker?(value, markers) when is_tuple(value) do
+    value
+    |> Tuple.to_list()
+    |> metadata_contains_marker?(markers)
+  end
+
+  defp metadata_contains_marker?(value, markers) when is_list(value) do
+    Enum.any?(value, &metadata_contains_marker?(&1, markers))
+  end
+
+  defp metadata_contains_marker?(_value, _markers), do: false
+
+  defp marker_free?(text, markers) when is_binary(text),
+    do: not metadata_contains_marker?(text, markers)
 
   defp client_scope_names do
     Repo.all(

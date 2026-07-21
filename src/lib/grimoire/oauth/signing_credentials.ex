@@ -290,13 +290,18 @@ defmodule Grimoire.Oauth.SigningCredentials do
   @spec client_changeset(map(), pair()) ::
           {:ok, Ecto.Changeset.t()} | {:error, error_code()}
   def client_changeset(attrs, pair) when is_map(attrs) and is_map(pair) do
+    id_token_algorithm = attr(attrs, :id_token_signature_alg, "RS512")
+    userinfo_algorithm = attr(attrs, :userinfo_signed_response_alg, nil)
+
     validation_opts = [
-      algorithm: attr(attrs, :id_token_signature_alg, "RS512"),
+      algorithm: id_token_algorithm,
       id_token_kid: attr(attrs, :id_token_kid, nil),
       generated: true
     ]
 
-    with {:ok, _validation} <- validate_pair(pair, validation_opts),
+    with :ok <- ensure_rsa_algorithm(id_token_algorithm),
+         :ok <- ensure_optional_rsa_algorithm(userinfo_algorithm),
+         {:ok, _validation} <- validate_pair(pair, validation_opts),
          changeset <- Client.create_changeset(%Client{}, attrs),
          {:ok, changeset} <- explicit_pair_changeset(changeset, pair, validation_opts) do
       {:ok, changeset}
@@ -576,6 +581,9 @@ defmodule Grimoire.Oauth.SigningCredentials do
 
   defp ensure_rsa_algorithm(algorithm) when algorithm in @rsa_algorithms, do: :ok
   defp ensure_rsa_algorithm(_algorithm), do: {:error, :signing_algorithm_incompatible}
+
+  defp ensure_optional_rsa_algorithm(nil), do: :ok
+  defp ensure_optional_rsa_algorithm(algorithm), do: ensure_rsa_algorithm(algorithm)
 
   defp signing_self_test(private_jwk, public_jwk) do
     compact =

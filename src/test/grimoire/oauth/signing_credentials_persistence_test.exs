@@ -17,7 +17,7 @@ defmodule Grimoire.Oauth.SigningCredentialsPersistenceTest do
   end
 
   test "creates exactly one client with an explicit strong pair and retained registration" do
-    attrs = client_attrs()
+    attrs = client_attrs(%{userinfo_signed_response_alg: nil})
 
     assert {:ok, %Client{} = client} = SigningCredentials.create_client(attrs)
 
@@ -27,6 +27,7 @@ defmodule Grimoire.Oauth.SigningCredentialsPersistenceTest do
     assert persisted.redirect_uris == attrs.redirect_uris
     assert persisted.pkce
     assert persisted.id_token_signature_alg == "RS512"
+    assert persisted.userinfo_signed_response_alg == nil
     assert Enum.map(persisted.authorized_scopes, & &1.name) |> Enum.sort() == Enum.sort(@scopes)
 
     assert {:ok, %{modulus_bits: 3072, public_exponent: 65_537}} =
@@ -37,6 +38,16 @@ defmodule Grimoire.Oauth.SigningCredentialsPersistenceTest do
                generated: true
              )
 
+    assert Repo.aggregate(Client, :count) == 1
+    assert join_count() == length(@scopes)
+  end
+
+  test "creates a client with RSA-signed UserInfo" do
+    attrs = client_attrs(%{userinfo_signed_response_alg: "RS512"})
+
+    assert {:ok, %Client{} = client} = SigningCredentials.create_client(attrs)
+
+    assert Repo.get!(Client, client.id).userinfo_signed_response_alg == "RS512"
     assert Repo.aggregate(Client, :count) == 1
     assert join_count() == length(@scopes)
   end
@@ -63,6 +74,42 @@ defmodule Grimoire.Oauth.SigningCredentialsPersistenceTest do
              SigningCredentials.create_client(attrs,
                pair_generator: fn -> {:ok, weak_pair} end
              )
+
+    assert Repo.aggregate(Client, :count) == 0
+    assert join_count() == 0
+  end
+
+  test "incompatible client signing algorithms roll back without credential evidence" do
+    pair = rsa_pair(3072)
+    secret = "incompatible-algorithm-client-secret"
+
+    invalid_algorithms = [
+      %{id_token_signature_alg: "HS512"},
+      %{id_token_signature_alg: "unknown"},
+      %{id_token_signature_alg: nil},
+      %{userinfo_signed_response_alg: "HS512"},
+      %{userinfo_signed_response_alg: "unknown"}
+    ]
+
+    for invalid_attrs <- invalid_algorithms do
+      telemetry_ref = attach_query_observer()
+
+      log =
+        capture_log([level: :debug], fn ->
+          attrs = client_attrs(Map.put(invalid_attrs, :secret, secret))
+
+          case SigningCredentials.create_client(attrs,
+                 pair_generator: fn -> {:ok, pair} end,
+                 telemetry_ref: telemetry_ref
+               ) do
+            {:error, :client_creation_failed} -> :ok
+            _other -> flunk("incompatible signing algorithm was not rejected")
+          end
+        end)
+
+      assert_secret_free_query_observations()
+      assert_secret_free_output(log, pair, secret)
+    end
 
     assert Repo.aggregate(Client, :count) == 0
     assert join_count() == 0

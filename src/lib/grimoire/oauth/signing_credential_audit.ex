@@ -126,7 +126,8 @@ defmodule Grimoire.Oauth.SigningCredentialAudit do
             client.userinfo_signed_response_alg
           }
         ),
-        log: false
+        log: false,
+        telemetry_event: false
       )
 
     analyses = Enum.map(clients, &analyze_client/1)
@@ -206,7 +207,12 @@ defmodule Grimoire.Oauth.SigningCredentialAudit do
   end
 
   defp scope_inventory(repo, expected_client_id, expected_scopes) do
-    scope_names = repo.all(from(scope in Scope, select: scope.name), log: false)
+    scope_names =
+      repo.all(from(scope in Scope, select: scope.name),
+        log: false,
+        telemetry_event: false
+      )
+
     scope_set = MapSet.new(scope_names)
 
     expected_client_scope_names =
@@ -216,7 +222,8 @@ defmodule Grimoire.Oauth.SigningCredentialAudit do
           where: client.id == ^expected_client_id,
           select: scope.name
         ),
-        log: false
+        log: false,
+        telemetry_event: false
       )
 
     expected_client_scope_set = MapSet.new(expected_client_scope_names)
@@ -242,7 +249,8 @@ defmodule Grimoire.Oauth.SigningCredentialAudit do
           group_by: token.type,
           select: {token.type, count(token.id)}
         ),
-        log: false
+        log: false,
+        telemetry_event: false
       )
 
     access_token_count = count_type(type_counts, "access_token")
@@ -255,7 +263,8 @@ defmodule Grimoire.Oauth.SigningCredentialAudit do
           where: not is_nil(token.refresh_token) and token.refresh_token != "",
           select: count(token.id)
         ),
-        log: false
+        log: false,
+        telemetry_event: false
       )
 
     %{

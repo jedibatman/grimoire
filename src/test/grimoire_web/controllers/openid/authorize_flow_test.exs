@@ -8,6 +8,7 @@ defmodule GrimoireWeb.Openid.AuthorizeFlowTest do
   import Grimoire.OidcFixtures
 
   alias Grimoire.Accounts.User
+  alias Grimoire.OidcTokenVerifier
   alias Grimoire.Repo
 
   @redirect_uri "https://client.example.test/callback"
@@ -26,23 +27,69 @@ defmodule GrimoireWeb.Openid.AuthorizeFlowTest do
     verifier: verifier
   } do
     user = user_fixture()
+    nonce = "nonce-#{System.unique_integer([:positive])}"
 
     conn =
       conn
       |> log_in_user(user)
-      |> get(~p"/openid/authorize?#{authorize_params(client, redirect_uri, verifier)}")
+      |> get(
+        ~p"/openid/authorize?#{authorize_params(client, redirect_uri, verifier, %{"nonce" => nonce})}"
+      )
 
-    assert redirected_to(conn, 302)
-           |> authorization_query()
-           |> Map.fetch("code")
-           |> elem(1)
-           |> exchange_code(client, redirect_uri, verifier)
-           |> then(fn payload ->
-             assert String.downcase(payload["token_type"]) == "bearer"
-             assert is_binary(payload["access_token"])
-             assert is_binary(payload["refresh_token"])
-             assert is_binary(payload["id_token"])
-           end)
+    payload =
+      conn
+      |> redirected_to(302)
+      |> authorization_query()
+      |> Map.fetch!("code")
+      |> exchange_code(client, redirect_uri, verifier)
+
+    assert String.downcase(payload["token_type"]) == "bearer"
+    assert is_binary(payload["access_token"])
+    assert is_binary(payload["refresh_token"])
+    assert is_binary(payload["id_token"])
+
+    %{"keys" => keys} =
+      build_conn()
+      |> get(~p"/openid/jwks")
+      |> json_response(200)
+
+    assert :ok =
+             OidcTokenVerifier.verify_rs512(payload["id_token"], keys, %{
+               issuer: Boruta.Config.issuer(),
+               audience: client.id,
+               nonce: nonce,
+               access_token: payload["access_token"]
+             })
+  end
+
+  test "rejects an authorization-code exchange with the wrong PKCE verifier", %{
+    conn: conn,
+    client: client,
+    redirect_uri: redirect_uri,
+    verifier: verifier
+  } do
+    code =
+      conn
+      |> log_in_user(user_fixture())
+      |> get(~p"/openid/authorize?#{authorize_params(client, redirect_uri, verifier)}")
+      |> redirected_to(302)
+      |> authorization_query()
+      |> Map.fetch!("code")
+
+    conn =
+      build_conn()
+      |> post(~p"/oauth/token", %{
+        "grant_type" => "authorization_code",
+        "client_id" => client.id,
+        "code" => code,
+        "redirect_uri" => redirect_uri,
+        "code_verifier" => String.duplicate("A", 43)
+      })
+
+    assert %{
+             "error" => "invalid_request",
+             "error_description" => "Code verifier is invalid."
+           } = json_response(conn, 400)
   end
 
   test "anonymous authorize redirects to unified login and resumes after native magic-link login",
@@ -187,7 +234,10 @@ defmodule GrimoireWeb.Openid.AuthorizeFlowTest do
     assert String.downcase(token_type) == "bearer"
     assert is_binary(access_token)
     assert is_binary(rotated_refresh_token)
-    assert rotated_refresh_token != refresh_token
+
+    if rotated_refresh_token == refresh_token do
+      flunk("refresh credential was not rotated")
+    end
   end
 
   test "revokes a refresh token and prevents it from being reused", %{
@@ -301,17 +351,20 @@ defmodule GrimoireWeb.Openid.AuthorizeFlowTest do
     refute stored_path =~ "max_age=60"
   end
 
-  defp authorize_params(client, redirect_uri, verifier) do
-    %{
-      "client_id" => client.id,
-      "redirect_uri" => redirect_uri,
-      "response_type" => "code",
-      "scope" => "openid profile email cards:read cards:write",
-      "state" => "state-#{System.unique_integer([:positive])}",
-      "nonce" => "nonce-#{System.unique_integer([:positive])}",
-      "code_challenge" => pkce_s256_challenge(verifier),
-      "code_challenge_method" => "S256"
-    }
+  defp authorize_params(client, redirect_uri, verifier, extra_params \\ %{}) do
+    Map.merge(
+      %{
+        "client_id" => client.id,
+        "redirect_uri" => redirect_uri,
+        "response_type" => "code",
+        "scope" => "openid profile email cards:read cards:write",
+        "state" => "state-#{System.unique_integer([:positive])}",
+        "nonce" => "nonce-#{System.unique_integer([:positive])}",
+        "code_challenge" => pkce_s256_challenge(verifier),
+        "code_challenge_method" => "S256"
+      },
+      extra_params
+    )
   end
 
   defp authorization_query(url), do: redirect_query_params(url)

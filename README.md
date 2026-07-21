@@ -252,6 +252,44 @@ Current OIDC/OAuth surface:
 - `POST /oauth/revoke`
 - `POST /oauth/introspect`
 
+### Local OIDC signing-key lifecycle
+
+Grimoire persists one OAuth/OIDC signing pair per client in Postgres. Repository-owned provisioning creates RSA-3,072 keys with exponent 65,537, publishes only the public component through JWKS, and keeps a compliant key stable across seed reruns and clean restarts. Existing RSA keys must be at least 2,048 bits. Ordinary setup preserves a compliant pair and refuses to repair a present weak, malformed, mismatched, or ambiguous pair silently.
+
+Application startup audits persisted signing state immediately after the repository starts and before Oban, PubSub, or the HTTP endpoint. A noncompliant pair therefore stops normal provider use with fixed remediation guidance. Keep the application stopped and run the standalone, secret-free audit instead:
+
+```bash
+mix grimoire.oidc.audit_signing_credentials
+mix grimoire.oidc.audit_signing_credentials --format json
+```
+
+The audit starts application configuration, JOSE, and one temporary repository connection; it does not start Grimoire, Phoenix, Oban, Boruta, or the Boruta cache. An empty provider store passes so the first seed can create the strong documentation client.
+
+The rotation command is a one-time local remediation path for the known weak documentation-client key, not a routine online rollover mechanism. Before running it:
+
+1. Stop Phoenix, `app-init`, schedulers, and every other database user.
+2. Require a fresh audit matching the approved single-client, seven-scope, zero-`oauth_tokens` inventory. Any drift requires a new compatibility decision.
+3. Create a PostgreSQL custom-format backup outside Git with mode `0600`.
+4. Bootstrap a fresh, isolated PostgreSQL 16 cluster (not another database in the source cluster), restore with `pg_restore --exit-on-error --single-transaction`, and verify roles and permissions, schema and migrations, sequences, aggregate counts, client configuration, and secret-bearing record-family fidelity without printing their values.
+5. Record the Repository Owner's execution-time acknowledgement that old ID tokens will stop verifying immediately and that serving-state recovery is forward-only.
+
+Only after that evidence exists, run:
+
+```bash
+mix grimoire.oidc.rotate_signing_credentials \
+  --ack-stopped-writers \
+  --ack-fresh-isolated-restore \
+  --ack-approved-inventory \
+  --ack-old-id-token-invalidation \
+  --ack-forward-only-recovery
+```
+
+The flags assert that the external gates were completed; they do not create or verify the backup themselves. Rotation opens one temporary connection, refuses other database sessions or an active application/provider cache, rechecks inventory under locks, and changes only the key-associated fields plus the row timestamp in one transaction. After commit, start the exact code normally so Boruta begins with an empty cache and loads the replacement key.
+
+There is no retained-key ring or overlap: the old public key disappears from JWKS at commit, so old ID tokens become unverifiable immediately. Rotation does not intentionally change client registration, opaque OAuth credentials, browser sessions, users, or external identities. Create and restore-test a mode-`0600` successor backup before separately approving best-effort deletion of the pre-rotation copy. That deletion is logical retirement, not forensic erasure from database pages, WAL, Docker storage, filesystem snapshots, or unknown backups. If the weak-key backup is ever needed, restore it only in isolation, rotate it forward again, and verify the strong state before provider use; do not restore the weak key to a serving database.
+
+This procedure is limited to Grimoire's local-only hobby footprint. It provides no hosted secret management, external-consumer compatibility window, multi-instance coordination, graceful rollover, or production deployment protocol. A hosted or externally consumed provider requires a separate key-ring and operations design.
+
 Interactive API docs are served at `/api/docs`.
 
 The MTG catalog search is now browse-first and concept-first:
@@ -331,7 +369,7 @@ docker compose --profile catalog run --rm catalog-sync
 
 The default compose stack now starts:
 
-- `app-init`, a one-shot local setup service that runs `mix dev.init`
+- `app-init`, a one-shot local setup service that runs `./scripts/prepare_mix_env.sh && mix assets.setup && mix assets.build && mix ecto.setup`
 - `web`, which only runs Phoenix
 - `db`
 - `oidc`

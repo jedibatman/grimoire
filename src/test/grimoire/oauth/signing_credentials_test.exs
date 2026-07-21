@@ -146,6 +146,23 @@ defmodule Grimoire.Oauth.SigningCredentialsTest do
              SigningCredentials.validate_pair(pair, generated: true)
   end
 
+  test "client creation changesets reject incompatible ID-token and UserInfo algorithms", %{
+    strong_pair: pair
+  } do
+    invalid_attributes = [
+      %{id_token_signature_alg: "HS512"},
+      %{id_token_signature_alg: "unknown"},
+      %{id_token_signature_alg: nil},
+      %{id_token_signature_alg: "RS512", userinfo_signed_response_alg: "HS512"},
+      %{id_token_signature_alg: "RS512", userinfo_signed_response_alg: "unknown"}
+    ]
+
+    for attrs <- invalid_attributes do
+      assert {:error, :signing_algorithm_incompatible} =
+               SigningCredentials.client_changeset(attrs, pair)
+    end
+  end
+
   test "all public failures are fixed atom codes and contain no supplied key bytes", %{
     strong_pair: pair
   } do

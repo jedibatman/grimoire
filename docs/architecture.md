@@ -71,6 +71,22 @@ Grimoire acts in two identity roles:
 - Issues bearer access tokens that the `/api/v1` surface trusts directly.
 - Uses Grimoire's native browser session as the authentication ceremony for `/openid/authorize` and `/oauth/authorize`.
 
+### Signing credential lifecycle
+
+- Each OAuth client has one persisted signing pair. Repository-owned creation generates RSA-3,072/e=65,537 material transactionally; persisted RSA material must be at least 2,048 bits, and JWKS publishes only the public component.
+- Seeds preserve a compliant pair and its effective key identity. They fail closed on present weak, missing, malformed, mismatched, nonfunctional, algorithm-incompatible, or ambiguous state instead of silently replacing it.
+- A startup gate runs after `Grimoire.Repo` and before Oban, PubSub, or the endpoint. Noncompliant persisted state therefore prevents all ordinary provider use. An empty store is allowed so the initial seed can provision the stable documentation client.
+- `mix grimoire.oidc.audit_signing_credentials` (optionally `--format json`) is the secret-free diagnostic path. It uses a read-only transaction and one temporary repository connection without starting Grimoire, Phoenix, Oban, Boruta, or the Boruta cache.
+- `mix grimoire.oidc.rotate_signing_credentials` is an explicit, offline remediation command for the known weak documentation-client key. It requires acknowledgements for stopped writers, fresh isolated restore proof, approved inventory, immediate old-ID-token invalidation, and forward-only recovery. Those flags assert separately recorded operator evidence; they do not establish that evidence.
+- Rotation requires no other canonical-database session and no live Boruta cache. It rechecks the exact client, scope, and token inventory under an advisory lock plus write-conflicting table and client-row locks, updates only key-associated fields plus the row timestamp in one transaction, reruns the audit before commit, and exits before the next clean Boruta start.
+- The provider has no retained-key ring. Commit removes the old public key from JWKS immediately, so old ID tokens stop verifying without an overlap period. Non-key client registration and identity state remain unchanged.
+
+The recovery boundary is database-level and forward-only. Immediately before rotation, the owner creates a mode-`0600` PostgreSQL custom-format backup outside Git and proves it by bootstrapping a fresh isolated PostgreSQL 16 cluster, restoring with `pg_restore --exit-on-error --single-transaction`, and comparing roles and permissions, schema/migrations, sequences, aggregate counts, client configuration, and secret-bearing record families without exposing their contents. A successor backup must pass the same isolated proof before separate owner approval allows best-effort deletion of the pre-rotation copy.
+
+Deleting that copy logically retires a readily recoverable weak credential; it does not claim forensic erasure from PostgreSQL pages or WAL, Docker storage, filesystem snapshots, or unknown backups. Code rollback keeps the strong database key. A weak-key-bearing backup may be restored only to isolation, rotated forward, and verified before provider use; weak signing state must never be restored to a serving database.
+
+This lifecycle is intentionally local-only. It does not provide hosted key management, multi-instance coordination, graceful overlap, external-consumer migration, or a production rotation protocol. A hosted or externally consumed issuer needs a separate key-ring and operations design.
+
 ## Data Model
 
 - `users` stores the canonical account record.
@@ -288,7 +304,8 @@ Current envelope conventions:
 
 - `docker-compose.yml` provides the default local workflow.
 - The app container runs Phoenix against a Postgres service.
-- An optional `oidc` profile starts a local external OIDC provider for interoperability testing.
+- The default compose project includes a local external OIDC sidecar for interoperability testing.
+- The one-shot `app-init` service prepares the Mix environment, sets up and builds assets, and runs `mix ecto.setup` before `web` starts.
 - Phoenix source, config, tests, assets, and `priv` contents live under `src/` to keep the repository root focused on repo-level tooling and documentation.
 
 ## Seeded Defaults
