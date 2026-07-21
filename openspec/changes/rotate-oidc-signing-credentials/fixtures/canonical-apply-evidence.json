@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "phase": "post-rotation-awaiting-retirement-acknowledgement",
+  "phase": "canonical-apply-complete",
   "preRotationEvidenceDate": "2026-07-20",
   "lastUpdatedDate": "2026-07-21",
   "preRotationSourceState": {
@@ -18,9 +18,12 @@
     "localDevelopmentScopeReconfirmed": true,
     "immediateOldIdTokenInvalidation": true,
     "forwardOnlyServingStateRecovery": true,
-    "weakBackupServingUseProhibited": true
+    "weakBackupServingUseProhibited": true,
+    "preRotationDumpDeletionAuthorized": true,
+    "preRotationDumpDeletionAuthorizationDate": "2026-07-21",
+    "logicalRetirementNotForensicErasureAcknowledged": true
   },
-  "canonicalAudit": {
+  "preRotationCanonicalAudit": {
     "statusCompliant": false,
     "clientCount": 1,
     "expectedClientCount": 1,
@@ -49,7 +52,7 @@
     "weakKeyIssueCount": 1,
     "allOtherIssueCount": 0
   },
-  "consumerInventory": {
+  "preRotationConsumerInventory": {
     "expectedBuiltInDocumentationConsumerCount": 1,
     "observedBuiltInDocumentationConsumerCount": 1,
     "unexpectedTrackedFirstPartyConsumerCount": 0,
@@ -153,17 +156,34 @@
     "restoredRsa3072Count": 1,
     "restoredTokenCount": 0,
     "restoredScopeCount": 7,
-    "preRotationDumpRetained": true,
+    "successorBackupRetained": true,
+    "preRotationDumpRetained": false,
     "preRotationDumpDeletionOwnerRecorded": true,
     "preRotationDumpDeletionDeadlineDefined": true,
     "preRotationDumpDeletionDeadlineIsTask66Acknowledgement": true,
-    "preRotationDumpDeletionDeadlineReached": false,
-    "deletionAcknowledgementRecorded": false,
-    "preRotationDumpDeleted": false,
-    "scratchStateDeleted": false,
-    "initialContainerStateRestored": false
+    "preRotationDumpDeletionDeadlineReached": true,
+    "deletionAcknowledgementRecorded": true,
+    "preRotationDumpDeleted": true,
+    "logicalRetirementNotForensicErasure": true,
+    "scratchContainerCountDeleted": 3,
+    "scratchVolumeCountDeleted": 2,
+    "scratchStateDeleted": true,
+    "initialContainerStateRestored": true,
+    "initialContainerStateIsDatabaseOnly": true,
+    "finalCanonicalStrongKeyAuditPassed": true
   },
-  "isolatedRestore": {
+  "canonicalEvidenceSanitization": {
+    "trackedDatabaseOrCredentialArtifactCount": 0,
+    "privateKeyPemBlockCount": 0,
+    "privateJwkParameterValueCount": 0,
+    "tokenOrSecretValueCount": 0,
+    "credentialFingerprintOrDigestValueCount": 0,
+    "credentialBearingConnectionStringCount": 0,
+    "machineLocalPathCount": 0,
+    "gitDiffCheckPassed": true,
+    "strictChangeValidationPassed": true
+  },
+  "preRotationIsolatedRestore": {
     "postgresMajorVersion": 16,
     "freshCluster": true,
     "sourceClusterReused": false,
