@@ -10,7 +10,7 @@ public static class ProblemDetailsExtensions
         {
             options.CustomizeProblemDetails = context =>
             {
-                context.ProblemDetails.Instance ??= context.HttpContext.Request.Path;
+                context.ProblemDetails.Instance ??= ProblemDetailsInstances.GenericRequest;
                 context.ProblemDetails.Extensions["traceId"] =
                     Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
                 context.ProblemDetails.Extensions.Remove("exception");

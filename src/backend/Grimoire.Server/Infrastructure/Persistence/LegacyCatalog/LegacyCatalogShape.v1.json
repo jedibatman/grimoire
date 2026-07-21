@@ -1,0 +1,51 @@
+{
+  "version": "v1",
+  "columns": [
+    { "schema": "public", "table": "catalog_imports", "name": "id", "storeType": "uuid", "nullable": false },
+    { "schema": "public", "table": "catalog_imports", "name": "game", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_imports", "name": "provider", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_imports", "name": "dataset_type", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_imports", "name": "status", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_imports", "name": "set_count", "storeType": "integer", "nullable": true },
+    { "schema": "public", "table": "catalog_imports", "name": "finished_at", "storeType": "timestamp(0) without time zone", "nullable": true },
+    { "schema": "public", "table": "catalog_imports", "name": "inserted_at", "storeType": "timestamp(0) without time zone", "nullable": false },
+
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "id", "storeType": "uuid", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "game", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "provider", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "name", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "face_names", "storeType": "character varying(255)[]", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "search_text", "storeType": "text", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "featured_print_id", "storeType": "uuid", "nullable": true },
+
+    { "schema": "public", "table": "catalog_prints", "name": "id", "storeType": "uuid", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "oracle_card_id", "storeType": "uuid", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "set_code", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "set_name", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "collector_number", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "released_at", "storeType": "date", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "image_uri", "storeType": "character varying(255)", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "scryfall_uri", "storeType": "character varying(255)", "nullable": true }
+  ],
+  "primaryKeys": [
+    { "schema": "public", "table": "catalog_imports", "columns": ["id"] },
+    { "schema": "public", "table": "catalog_oracle_cards", "columns": ["id"] },
+    { "schema": "public", "table": "catalog_prints", "columns": ["id"] }
+  ],
+  "indexes": [
+    { "schema": "public", "table": "catalog_imports", "method": "btree", "columns": ["game", "provider", "dataset_type", "status"], "operatorClasses": [], "unique": false, "valid": true, "ready": true, "live": true },
+    { "schema": "public", "table": "catalog_oracle_cards", "method": "btree", "columns": ["game", "provider", "name"], "operatorClasses": [], "unique": false, "valid": true, "ready": true, "live": true },
+    { "schema": "public", "table": "catalog_oracle_cards", "method": "gin", "columns": ["search_text"], "operatorClasses": ["gin_trgm_ops"], "unique": false, "valid": true, "ready": true, "live": true }
+  ],
+  "foreignKeys": [
+    {
+      "schema": "public",
+      "table": "catalog_prints",
+      "columns": ["oracle_card_id"],
+      "principalSchema": "public",
+      "principalTable": "catalog_oracle_cards",
+      "principalColumns": ["id"],
+      "onDelete": "cascade"
+    }
+  ]
+}

@@ -185,3 +185,21 @@ format, build, and nine tests; strict child and umbrella validation; governance
 for both active changes and all nine main specs; whitespace checks; and the scan
 for machine-local paths. The initial frontend bundle is 40.96 KiB gzip and the
 lazy bootstrap route is 0.53 KiB gzip, both below the later bootstrap budgets.
+
+## Slice 3 Implementation Review Evidence
+
+| Lane | Material findings and resolution | Closeout |
+| --- | --- | --- |
+| Persistence and data safety | The first review found that live catalog state could bypass explicit inspection, migration and web credentials were not independently proven, the foreign-key fingerprint omitted the principal schema, and unusable indexes could satisfy the manifest. Reads now require a stored verification matching manifest, fingerprint, and connection identity; the disposable PostgreSQL fixture proves distinct migrator/web ownership and grants; and the manifest includes FK schemas plus index uniqueness, validity, readiness, and liveness. | Rereview closed CLEAN with 23 PostgreSQL persistence cases and preserved legacy row, schema, role, and grant invariants. |
+| Health and redaction | The first review found caller-controlled Problem Details instances and a missing redacted connection identity. Rereview then found raw startup and command failures outside the request boundary, followed by an incomplete process-event schema. Fixed URNs, allowlisted connection hashes, a top-level redacted process boundary, suppressed framework exception/path events, and real process probes now cover web, migration, and inspection failures. | Final rereview closed CLEAN after three executable process probes produced one structured redacted failure event with the complete lifecycle field set. |
+| Integrated persistence and readiness | The first review found that availability did not require recorded inspection and that readiness lacked real PostgreSQL evidence. The state probe now separates mutation-free observation from verification-gated availability, and integration coverage exercises unmigrated, migrated, unreachable, uninspected, stale-identity, stale-shape, and not-ready states. | Rereview closed CLEAN after reproducing restore, format, zero-warning build, all tests, EF model-drift validation, strict OpenSpec validation, governance, and diff checks. |
+
+The orchestrator reproduced a zero-warning .NET build and 56 passing tests,
+including 23 PostgreSQL persistence cases and three child-process redaction
+probes. EF reported no pending model changes; the idempotent migration script
+referenced only `grimoire_platform`, its isolated history table, and the target
+verification table. A real target process returned `200` liveness, typed `503`
+readiness when the target database was absent, and RFC 9457 for an unknown API
+route; explicit inspection without a legacy connection exited `2` with one
+redacted refusal event. Both active changes and all nine main specs validated
+through the pinned governance command, and whitespace validation passed.

@@ -15,13 +15,13 @@
 
 ## 3. Platform Persistence, Health, And Adoption
 
-- [ ] 3.1 Implement `PlatformDbContext`, the isolated `grimoire_platform` migration history and baseline table, and explicit migration-mode startup without touching legacy objects.
-- [ ] 3.2 Implement structured redacted JSON request/lifecycle logs plus distinct `/health/live` and `/health/ready` responses with platform migration and catalog compatibility state.
-- [ ] 3.3 Capture the bounded three-table required-shape manifest and deterministic fingerprint without Ecto-ledger coupling, row values, credentials, or machine-local paths.
-- [ ] 3.4 Implement the absent/compatible/incompatible required-shape probe, catalog readiness check, and explicit inspection command that records successful verification only in the separate target platform database.
-- [ ] 3.5 Implement the read-only no-tracking legacy catalog context and bounded cancellable browse/search/detail projections, with a separate connection, application save guards, and read-only transaction settings that refuse product writes and DDL.
-- [ ] 3.6 Add PostgreSQL integration tests for clean target boot, platform migration, matching inspection, required-shape drift refusal, stable legacy identifiers, readiness, cancellation, database-level write denial, and unchanged legacy rows/schema/roles/grants.
-- [ ] 3.7 Obtain independent .NET/data review of the persistence slice, fix and rereview material findings, run the focused validation, update Tasks 3.1-3.6, and commit the slice.
+- [x] 3.1 Implement `PlatformDbContext`, the isolated `grimoire_platform` migration history and baseline table, and explicit migration-mode startup without touching legacy objects.
+- [x] 3.2 Implement structured redacted JSON request/lifecycle logs plus distinct `/health/live` and `/health/ready` responses with platform migration and catalog compatibility state.
+- [x] 3.3 Capture the bounded three-table required-shape manifest and deterministic fingerprint without Ecto-ledger coupling, row values, credentials, or machine-local paths.
+- [x] 3.4 Implement the absent/compatible/incompatible required-shape probe, catalog readiness check, and explicit inspection command that records successful verification only in the separate target platform database.
+- [x] 3.5 Implement the read-only no-tracking legacy catalog context and bounded cancellable browse/search/detail projections, with a separate connection, application save guards, and read-only transaction settings that refuse product writes and DDL.
+- [x] 3.6 Add PostgreSQL integration tests for clean target boot, platform migration, matching inspection, required-shape drift refusal, stable legacy identifiers, readiness, cancellation, database-level write denial, and unchanged legacy rows/schema/roles/grants.
+- [x] 3.7 Obtain independent .NET/data review of the persistence slice, fix and rereview material findings, run the focused validation, update Tasks 3.1-3.6, and commit the slice.
 
 ## 4. Generated Contract And Vue Catalog Slice
 

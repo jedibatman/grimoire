@@ -1,20 +1,61 @@
 using Grimoire.Server.Configuration;
 using Grimoire.Server.Http;
+using Grimoire.Server.Infrastructure.Diagnostics;
+using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 
-var builder = WebApplication.CreateBuilder(args);
+var runtimeMode = TargetRuntimeMode.Web;
 
-builder.Services.AddTargetConfiguration(builder.Configuration);
-builder.Services.AddTargetProblemDetails();
+try
+{
+    runtimeMode = TargetRuntimeModeParser.Parse(args);
+    var builder = WebApplication.CreateBuilder(TargetRuntimeModeParser.HostArguments(args));
 
-var app = builder.Build();
+    builder.Logging.AddTargetJsonConsole();
+    builder.Services.AddTargetConfiguration(builder.Configuration);
+    builder.Services.AddTargetProblemDetails();
+    builder.Services.AddTargetPersistence(builder.Configuration);
+    builder.Services.AddTargetDiagnostics();
 
-app.UseExceptionHandler();
-app.UseDefaultFiles();
-app.UseStaticFiles();
+    await using var app = builder.Build();
 
-app.MapTargetBoundaryFallbacks();
-app.MapFallbackToFile("index.html");
+    if (runtimeMode == TargetRuntimeMode.Migrate)
+    {
+        await app.Services
+            .GetRequiredService<IPlatformMigrationRunner>()
+            .RunAsync(CancellationToken.None);
+        return;
+    }
 
-app.Run();
+    if (runtimeMode == TargetRuntimeMode.InspectLegacy)
+    {
+        var inspection = await app.Services
+            .GetRequiredService<ILegacyCatalogInspectionRunner>()
+            .RunAsync(CancellationToken.None);
+
+        if (!inspection.VerificationRecorded)
+        {
+            Environment.ExitCode = 2;
+        }
+
+        return;
+    }
+
+    app.UseTargetRequestDiagnostics();
+    app.UseExceptionHandler();
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+
+    app.MapTargetHealthEndpoints();
+    app.MapTargetBoundaryFallbacks();
+    app.MapFallbackToFile("index.html");
+
+    await app.RunAsync();
+}
+catch (Exception exception)
+{
+    TargetProcessFailureReporter.Write(runtimeMode, exception);
+    Environment.ExitCode = 1;
+}
 
 public partial class Program;

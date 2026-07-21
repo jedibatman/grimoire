@@ -9,21 +9,21 @@ internal static class TargetBoundaryFallbacks
         this IEndpointRouteBuilder endpoints)
     {
         endpoints
-            .Map("/app-api/{**path}", static (HttpContext context) =>
+            .Map("/app-api/{**path}", static () =>
                 Results.Problem(
                     statusCode: StatusCodes.Status404NotFound,
                     title: "Target API endpoint not found",
                     type: NotFoundType,
-                    instance: context.Request.Path))
+                    instance: ProblemDetailsInstances.TargetApi))
             .ExcludeFromDescription();
 
         endpoints
-            .Map("/health/{**path}", static (HttpContext context) =>
+            .Map("/health/{**path}", static () =>
                 Results.Problem(
                     statusCode: StatusCodes.Status404NotFound,
                     title: "Health endpoint not found",
                     type: NotFoundType,
-                    instance: context.Request.Path))
+                    instance: ProblemDetailsInstances.Health))
             .ExcludeFromDescription();
 
         return endpoints;
