@@ -12,6 +12,13 @@
     "applicationInitContainerInitiallyRunning": false,
     "webContainerInitiallyRunning": false
   },
+  "ownerAcknowledgements": {
+    "executionDate": "2026-07-21",
+    "localDevelopmentScopeReconfirmed": true,
+    "immediateOldIdTokenInvalidation": true,
+    "forwardOnlyServingStateRecovery": true,
+    "weakBackupServingUseProhibited": true
+  },
   "canonicalAudit": {
     "statusCompliant": false,
     "clientCount": 1,
@@ -53,6 +60,26 @@
     "configuredExternalProviderCount": 0,
     "ownerDeclaredDeployedConsumerCount": 0,
     "unexpectedConsumerCount": 0
+  },
+  "canonicalRotation": {
+    "guardedTaskSucceeded": true,
+    "exactlyOneClientRowUpdated": true,
+    "inPlaceUpdate": true,
+    "approvedKeyAssociatedFieldCount": 4,
+    "preRotationRsa1024Count": 1,
+    "postRotationRsa1024Count": 0,
+    "preRotationRsa3072Count": 0,
+    "postRotationRsa3072Count": 1,
+    "postRotationCompliantClientCount": 1,
+    "postRotationNoncompliantClientCount": 0,
+    "postRotationTokenCount": 0,
+    "postRotationScopeCount": 7,
+    "publicTableCountCompared": 27,
+    "allPublicTableCountsEqual": true,
+    "identityFamilyCountCompared": 7,
+    "allIdentityNonKeyStateEqual": true,
+    "independentAuditPassed": true,
+    "independentReviewP0P2FindingCount": 0
   },
   "preRotationBackup": {
     "created": true,
