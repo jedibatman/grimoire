@@ -39,12 +39,13 @@ This intentionally trades temporary local reauthentication and two local URLs fo
 The initial layout is:
 
 ```text
+global.json
+.editorconfig
 src/
   backend/
     Grimoire.slnx
     Directory.Build.props
     Directory.Packages.props
-    global.json
     Grimoire.Server/
       Features/Catalog/
       Infrastructure/Persistence/
@@ -59,6 +60,11 @@ tests/
 `Grimoire.Server` is the composition root and modular monolith. Each feature owns its endpoints, application logic, transport models, and persistence mapping. Cross-feature use goes through explicit public contracts; feature internals are namespace-restricted by architecture tests in `Grimoire.Server.Tests`. Infrastructure contains adapters, not product rules. A separate `Grimoire.GameRules` library will be introduced only when the rules-kernel change begins.
 
 ASP.NET Core Minimal APIs, built-in dependency injection, options, validation primitives, Problem Details, OpenAPI, health checks, and `ILogger` are sufficient for the bootstrap. Explicit query services are preferred over MediatR and generic repositories. Central package management and a pinned .NET 10 SDK keep versions deliberate.
+
+The SDK/test-runner pin and shared EditorConfig live at the repository root so
+the same policy applies when the target solution is invoked from either the
+repository root or `src/backend`. Backend package and build policy remain next
+to the solution, and the root test projects import them explicitly.
 
 A four-layer Clean Architecture solution and a project per feature were rejected as ceremony without an actual team or deployment boundary. A single unstructured web project was also rejected because it would make the later feature migration harder to police.
 
@@ -164,3 +170,18 @@ None. Later changes decide target identity details, full catalog parity, product
 | Exact integrated OpenSpec review | Assign explicit removal owners for temporary bootstrap identity/catalog seams; separate the legacy read connection from the target-platform database; remove stale future-child names; specify the `/app-assets/` contract; align `AGENTS.md`; remove historical Ecto-ledger/advisory-lock coupling from the read probe; distinguish `not_ready` from schema incompatibility. | Incorporated. Exact rereview closed CLEAN with both active changes, all nine main specs, pinned governance, intended-diff, and whitespace validation passing. |
 
 All three lanes agreed that the earlier production-style coexistence design was disproportionate for a local-only hobby rewrite. The modernization umbrella is revised with this child so it cannot reintroduce that work through parent requirements.
+
+## Slice 2 Implementation Review Evidence
+
+| Lane | Material findings and resolution | Closeout |
+| --- | --- | --- |
+| .NET runtime and architecture | Root-invoked tests initially missed the nested SDK/test-runner policy; feature and product-rule conventions were too easy to bypass; the exception path and shared formatting policy lacked exact coverage. The SDK/test runner and EditorConfig moved to the repository root, compiled conventions gained positive and negative probes, infrastructure direction became explicit, and an in-memory production pipeline now proves redacted `500` Problem Details. | Rereview closed CLEAN with the root-resolved .NET 10 SDK, zero-warning build, and all nine tests passing. |
+| Vue workspace and boundaries | Alias-only restrictions allowed relative imports; the first path-aware revision still allowed template-literal and computed dynamic imports. The workspace now uses path-aware boundary classification plus an ordinary-string-literal rule for dynamic imports, with a permanent gate covering eight rejected bypasses and two allowed public seams. | Second rereview closed CLEAN after reproducing the original and follow-up bypasses. |
+| Exact integrated scope | Reviewed the complete Tasks 2.1-2.4 implementation for authorized paths, child-design coherence, later-task ownership, and absence of Phoenix compatibility, persistence, identity, or product-slice work. | Closed CLEAN without findings. |
+
+The orchestrator reproduced the frozen two-workspace pnpm install, frontend lint,
+boundary, strict-type, unit, and release-build checks; root-invoked .NET restore,
+format, build, and nine tests; strict child and umbrella validation; governance
+for both active changes and all nine main specs; whitespace checks; and the scan
+for machine-local paths. The initial frontend bundle is 40.96 KiB gzip and the
+lazy bootstrap route is 0.53 KiB gzip, both below the later bootstrap budgets.

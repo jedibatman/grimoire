@@ -7,11 +7,11 @@
 
 ## 2. Target Workspace And Runtime Skeleton
 
-- [ ] 2.1 Create the pinned .NET 10 solution, central build/package configuration, feature-first server project, unit/architecture and integration test projects, and repository formatting rules with nullable analysis and warnings-as-errors.
-- [ ] 2.2 Create the Vue 3/Vite workspace with strict TypeScript, Vue Router, TanStack Query, the bounded dependency set, `/app-assets/` release base, lint/typecheck/unit commands, and frontend feature/import boundaries.
-- [ ] 2.3 Implement the ASP.NET Core composition root, target configuration model, Development-only bootstrap-principal guard, Problem Details baseline, and API-before-SPA route ordering.
-- [ ] 2.4 Add architecture tests that enforce feature/internal/infrastructure boundaries and forbid enabling the bootstrap principal outside Development.
-- [ ] 2.5 Prove native backend and frontend restore/build/test commands on the pinned toolchain, resolve failures, update Tasks 2.1-2.4, and commit the reviewed workspace/runtime skeleton.
+- [x] 2.1 Create the pinned .NET 10 solution, central build/package configuration, feature-first server project, unit/architecture and integration test projects, and repository formatting rules with nullable analysis and warnings-as-errors.
+- [x] 2.2 Create the Vue 3/Vite workspace with strict TypeScript, Vue Router, TanStack Query, the bounded dependency set, `/app-assets/` release base, lint/typecheck/unit commands, and frontend feature/import boundaries.
+- [x] 2.3 Implement the ASP.NET Core composition root, target configuration model, Development-only bootstrap-principal guard, Problem Details baseline, and API-before-SPA route ordering.
+- [x] 2.4 Add architecture tests that enforce feature/internal/infrastructure boundaries and forbid enabling the bootstrap principal outside Development.
+- [x] 2.5 Prove native backend and frontend restore/build/test commands on the pinned toolchain, resolve failures, update Tasks 2.1-2.4, and commit the reviewed workspace/runtime skeleton.
 
 ## 3. Platform Persistence, Health, And Adoption
 

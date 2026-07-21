@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="../../tests/Grimoire.Server.IntegrationTests/Grimoire.Server.IntegrationTests.csproj" />
+  <Project Path="../../tests/Grimoire.Server.Tests/Grimoire.Server.Tests.csproj" />
+  <Project Path="Grimoire.Server/Grimoire.Server.csproj" />
+</Solution>

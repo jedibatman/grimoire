@@ -60,6 +60,11 @@ node_modules/
 .next/
 dist/
 build/
+
+# .NET build outputs.
+**/bin/
+**/obj/
+
 __pycache__/
 *.pyc
 .venv/

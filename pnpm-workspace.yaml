@@ -1,0 +1,9 @@
+packages:
+  - src/frontend
+
+onlyBuiltDependencies:
+  - unrs-resolver
+  - vue-demi
+
+ignoredBuiltDependencies:
+  - '@fission-ai/openspec'
