@@ -73,20 +73,7 @@ defmodule Mix.Tasks.Grimoire.Oidc.AuditSigningCredentials do
   @doc false
   def audit_with_repo(repo, audit_fun \\ &SigningCredentialAudit.audit_in_transaction/1) do
     case repo.transaction(
-           fn ->
-             with {:ok, _result} <-
-                    repo.query(
-                      "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
-                      [],
-                      log: false,
-                      telemetry_event: false,
-                      timeout: @timeout
-                    ) do
-               invoke_audit(audit_fun, repo)
-             else
-               _other -> repo.rollback(:audit_read_only_failed)
-             end
-           end,
+           fn -> run_read_only_audit(repo, audit_fun) end,
            log: false,
            telemetry_event: false,
            timeout: @timeout
@@ -100,6 +87,19 @@ defmodule Mix.Tasks.Grimoire.Oidc.AuditSigningCredentials do
     _error -> {:error, :audit_failed, nil}
   catch
     _kind, _reason -> {:error, :audit_failed, nil}
+  end
+
+  defp run_read_only_audit(repo, audit_fun) do
+    case repo.query(
+           "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
+           [],
+           log: false,
+           telemetry_event: false,
+           timeout: @timeout
+         ) do
+      {:ok, _result} -> invoke_audit(audit_fun, repo)
+      _other -> repo.rollback(:audit_read_only_failed)
+    end
   end
 
   defp parse_args(args) do
@@ -148,17 +148,25 @@ defmodule Mix.Tasks.Grimoire.Oidc.AuditSigningCredentials do
         |> normalize_ok(:runtime_guard_failed)
 
       :error ->
-        if Keyword.has_key?(deps, :runtime_check) or
-             Keyword.has_key?(deps, :repository_absent_check) do
-          with :ok <- runtime_check(deps),
-               :ok <- repository_absent_check(repo, deps) do
-            :ok
-          end
-        else
-          SigningCredentialTaskSupport.command_runtime_absent(repo)
-        end
+        default_command_runtime_check(repo, deps)
     end
   end
+
+  defp default_command_runtime_check(repo, deps) do
+    if Keyword.has_key?(deps, :runtime_check) or
+         Keyword.has_key?(deps, :repository_absent_check) do
+      deps
+      |> runtime_check()
+      |> repository_check_after_runtime(repo, deps)
+    else
+      SigningCredentialTaskSupport.command_runtime_absent(repo)
+    end
+  end
+
+  defp repository_check_after_runtime(:ok, repo, deps),
+    do: repository_absent_check(repo, deps)
+
+  defp repository_check_after_runtime(error, _repo, _deps), do: error
 
   defp ensure_jose(deps) do
     starter =
@@ -180,39 +188,48 @@ defmodule Mix.Tasks.Grimoire.Oidc.AuditSigningCredentials do
 
     callback =
       Keyword.get(deps, :repo_callback, fn callback_repo ->
-        with :ok <- runtime_check(deps) do
-          result = audit_with_repo(callback_repo, audit_fun)
-
-          case runtime_check(deps) do
-            :ok -> result
-            {:error, code} -> {:error, code, nil}
-          end
-        else
-          {:error, code} -> {:error, code, nil}
-        end
+        run_guarded_audit(callback_repo, audit_fun, deps)
       end)
 
     result = SigningCredentialTaskSupport.with_owned_repo(repo, callback, deps)
 
-    with :ok <- command_runtime_check(repo, deps) do
-      case result do
-        {:ok, {:ok, report}} ->
-          {:ok, format, SigningCredentialTaskSupport.sanitize_audit_report(report)}
+    case command_runtime_check(repo, deps) do
+      :ok ->
+        case result do
+          {:ok, {:ok, report}} ->
+            {:ok, format, SigningCredentialTaskSupport.sanitize_audit_report(report)}
 
-        {:ok, {:error, code, report}} ->
-          {:error, format, code, sanitize_optional_report(report)}
+          {:ok, {:error, code, report}} ->
+            {:error, format, code, sanitize_optional_report(report)}
 
-        {:error, :repo_already_started} ->
-          {:error, format, :repo_already_started, nil}
+          {:error, :repo_already_started} ->
+            {:error, format, :repo_already_started, nil}
 
-        {:error, _reason} ->
-          {:error, format, :repo_start_failed, nil}
+          {:error, _reason} ->
+            {:error, format, :repo_start_failed, nil}
 
-        _other ->
-          {:error, format, :repo_start_failed, nil}
-      end
-    else
-      {:error, code} -> {:error, format, code, nil}
+          _other ->
+            {:error, format, :repo_start_failed, nil}
+        end
+
+      {:error, code} ->
+        {:error, format, code, nil}
+    end
+  end
+
+  defp run_guarded_audit(repo, audit_fun, deps) do
+    case runtime_check(deps) do
+      :ok -> run_audit_with_postcheck(repo, audit_fun, deps)
+      {:error, code} -> {:error, code, nil}
+    end
+  end
+
+  defp run_audit_with_postcheck(repo, audit_fun, deps) do
+    result = audit_with_repo(repo, audit_fun)
+
+    case runtime_check(deps) do
+      :ok -> result
+      {:error, code} -> {:error, code, nil}
     end
   end
 

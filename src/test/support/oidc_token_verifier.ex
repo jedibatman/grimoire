@@ -70,9 +70,8 @@ defmodule Grimoire.OidcTokenVerifier do
          {:ok, key_map} <- select_current_key(keys, Map.get(header, "kid")),
          {:ok, public_jwk} <- verification_key(key_map),
          {:ok, claims} <- verify_signature(public_jwk, token),
-         {:ok, context} <- verification_context(expected),
-         :ok <- validate_claims(claims, context) do
-      :ok
+         {:ok, context} <- verification_context(expected) do
+      validate_claims(claims, context)
     end
   rescue
     _error -> {:error, :verification_failed}
@@ -229,19 +228,26 @@ defmodule Grimoire.OidcTokenVerifier do
   end
 
   defp validate_claims(claims, context) do
-    iat = Map.get(claims, "iat")
-    exp = Map.get(claims, "exp")
-
-    if Map.get(claims, "iss") == context.issuer and
-         audience_matches?(Map.get(claims, "aud"), context.audience) and
-         Map.get(claims, "nonce") == context.nonce and
-         Map.get(claims, "at_hash") == context.access_token_hash and
-         is_integer(iat) and iat > 0 and iat <= context.now + context.skew and
-         is_integer(exp) and exp > context.now - context.skew and exp > iat do
+    if identity_claims_valid?(claims, context) and temporal_claims_valid?(claims, context) do
       :ok
     else
       {:error, :claims_invalid}
     end
+  end
+
+  defp identity_claims_valid?(claims, context) do
+    Map.get(claims, "iss") == context.issuer and
+      audience_matches?(Map.get(claims, "aud"), context.audience) and
+      Map.get(claims, "nonce") == context.nonce and
+      Map.get(claims, "at_hash") == context.access_token_hash
+  end
+
+  defp temporal_claims_valid?(claims, context) do
+    iat = Map.get(claims, "iat")
+    exp = Map.get(claims, "exp")
+
+    is_integer(iat) and iat > 0 and iat <= context.now + context.skew and
+      is_integer(exp) and exp > context.now - context.skew and exp > iat
   end
 
   defp audience_matches?(audience, expected) when is_binary(audience), do: audience == expected

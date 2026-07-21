@@ -5,7 +5,8 @@ defmodule Grimoire.Oauth.SigningCredentialRotationTest do
   import Grimoire.AccountsFixtures
 
   alias Boruta.Ecto.{Client, Scope, Token}
-  alias Grimoire.Accounts.UserToken
+  alias Ecto.Adapters.SQL.Sandbox
+  alias Grimoire.Accounts.{ExternalIdentity, User, UserToken}
   alias Grimoire.Oauth.{SigningCredentialAudit, SigningCredentialRotation, SigningCredentials}
   alias Grimoire.Repo
 
@@ -62,7 +63,7 @@ defmodule Grimoire.Oauth.SigningCredentialRotationTest do
 
       if grimoire_was_started do
         {:ok, _applications} = Application.ensure_all_started(:grimoire)
-        :ok = Ecto.Adapters.SQL.Sandbox.mode(Repo, :manual)
+        :ok = Sandbox.mode(Repo, :manual)
       end
     end)
 
@@ -122,8 +123,8 @@ defmodule Grimoire.Oauth.SigningCredentialRotationTest do
     assert report.tokens.total == 0
     assert report.strengths["3072"] == 1
     assert Repo.get!(UserToken, session_record.id).context == session_record.context
-    assert Repo.get!(Grimoire.Accounts.ExternalIdentity, identity.id).user_id == user.id
-    assert Repo.get!(Grimoire.Accounts.User, user.id).email == user.email
+    assert Repo.get!(ExternalIdentity, identity.id).user_id == user.id
+    assert Repo.get!(User, user.id).email == user.email
     assert Repo.aggregate(Token, :count) == 0
   end
 

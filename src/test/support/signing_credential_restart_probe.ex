@@ -8,8 +8,9 @@ defmodule Grimoire.SigningCredentialRestartProbe do
   public identity baseline. It emits only one fixed success marker.
   """
 
-  alias Grimoire.Oauth.SigningCredentials
+  alias Boruta.Ecto.Clients
   alias Grimoire.Oauth.SigningCredentialRotation
+  alias Grimoire.Oauth.SigningCredentials
   alias Grimoire.OidcTokenVerifier
   alias Grimoire.Repo
 
@@ -268,7 +269,7 @@ defmodule Grimoire.SigningCredentialRestartProbe do
              log: false
            ),
          true <- client.public_key != retired_public_key,
-         keys when is_list(keys) <- Boruta.Ecto.Clients.list_clients_jwk(),
+         keys when is_list(keys) <- Clients.list_clients_jwk(),
          :ok <- OidcTokenVerifier.validate_public_jwks(keys),
          true <- length(keys) == 1,
          {:ok, retired_public} <- public_parameters(retired_public_key),

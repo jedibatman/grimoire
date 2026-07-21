@@ -122,17 +122,25 @@ defmodule Mix.Tasks.Grimoire.Oidc.RotateSigningCredentials do
         |> normalize_ok(:runtime_guard_failed)
 
       :error ->
-        if Keyword.has_key?(deps, :runtime_check) or
-             Keyword.has_key?(deps, :repository_absent_check) do
-          with :ok <- runtime_check(deps),
-               :ok <- repository_absent_check(repo, deps) do
-            :ok
-          end
-        else
-          SigningCredentialTaskSupport.command_runtime_absent(repo)
-        end
+        default_command_runtime_check(repo, deps)
     end
   end
+
+  defp default_command_runtime_check(repo, deps) do
+    if Keyword.has_key?(deps, :runtime_check) or
+         Keyword.has_key?(deps, :repository_absent_check) do
+      deps
+      |> runtime_check()
+      |> repository_check_after_runtime(repo, deps)
+    else
+      SigningCredentialTaskSupport.command_runtime_absent(repo)
+    end
+  end
+
+  defp repository_check_after_runtime(:ok, repo, deps),
+    do: repository_absent_check(repo, deps)
+
+  defp repository_check_after_runtime(error, _repo, _deps), do: error
 
   defp ensure_jose(deps) do
     starter =
@@ -167,25 +175,27 @@ defmodule Mix.Tasks.Grimoire.Oidc.RotateSigningCredentials do
 
     result = SigningCredentialTaskSupport.with_owned_repo(repo, callback, deps)
 
-    with :ok <- command_runtime_check(repo, deps) do
-      case result do
-        {:ok, {:ok, report}} ->
-          {:ok, format, SigningCredentialRotation.sanitize_audit_report(report)}
+    case command_runtime_check(repo, deps) do
+      :ok ->
+        case result do
+          {:ok, {:ok, report}} ->
+            {:ok, format, SigningCredentialRotation.sanitize_audit_report(report)}
 
-        {:ok, {:error, code}} ->
-          {:error, format, code, nil}
+          {:ok, {:error, code}} ->
+            {:error, format, code, nil}
 
-        {:error, :repo_already_started} ->
-          {:error, format, :repo_already_started, nil}
+          {:error, :repo_already_started} ->
+            {:error, format, :repo_already_started, nil}
 
-        {:error, _reason} ->
-          {:error, format, :repo_start_failed, nil}
+          {:error, _reason} ->
+            {:error, format, :repo_start_failed, nil}
 
-        _other ->
-          {:error, format, :repo_start_failed, nil}
-      end
-    else
-      {:error, code} -> {:error, format, code, nil}
+          _other ->
+            {:error, format, :repo_start_failed, nil}
+        end
+
+      {:error, code} ->
+        {:error, format, code, nil}
     end
   end
 

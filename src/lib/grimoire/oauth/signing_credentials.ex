@@ -301,10 +301,10 @@ defmodule Grimoire.Oauth.SigningCredentials do
 
     with :ok <- ensure_rsa_algorithm(id_token_algorithm),
          :ok <- ensure_optional_rsa_algorithm(userinfo_algorithm),
-         {:ok, _validation} <- validate_pair(pair, validation_opts),
-         changeset <- Client.create_changeset(%Client{}, attrs),
-         {:ok, changeset} <- explicit_pair_changeset(changeset, pair, validation_opts) do
-      {:ok, changeset}
+         {:ok, _validation} <- validate_pair(pair, validation_opts) do
+      %Client{}
+      |> Client.create_changeset(attrs)
+      |> explicit_pair_changeset(pair, validation_opts)
     end
   rescue
     _error -> {:error, :client_changeset_failed}

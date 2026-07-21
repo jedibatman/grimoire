@@ -219,21 +219,15 @@ defmodule Grimoire.Oauth.SigningCredentialRotation do
   end
 
   defp rotate_with_checkout(repo, client_id, expected_scopes, opts) do
-    with :ok <- require_single_preflight_session(repo, opts) do
-      rotate_transaction(repo, client_id, expected_scopes, opts)
-    else
+    case require_single_preflight_session(repo, opts) do
+      :ok -> rotate_transaction(repo, client_id, expected_scopes, opts)
       {:error, code} -> {:error, code}
     end
   end
 
   defp rotate_transaction(repo, client_id, expected_scopes, opts) do
     case repo.transaction(
-           fn ->
-             case perform_rotation(repo, client_id, expected_scopes, opts) do
-               {:ok, report} -> report
-               {:error, code} -> repo.rollback(fixed_error(code))
-             end
-           end,
+           fn -> perform_rotation_or_rollback(repo, client_id, expected_scopes, opts) end,
            log: false,
            telemetry_event: false,
            timeout: @timeout
@@ -246,6 +240,13 @@ defmodule Grimoire.Oauth.SigningCredentialRotation do
     _error -> {:error, :transaction_failed}
   catch
     _kind, _reason -> {:error, :transaction_failed}
+  end
+
+  defp perform_rotation_or_rollback(repo, client_id, expected_scopes, opts) do
+    case perform_rotation(repo, client_id, expected_scopes, opts) do
+      {:ok, report} -> report
+      {:error, code} -> repo.rollback(fixed_error(code))
+    end
   end
 
   defp perform_rotation(repo, client_id, expected_scopes, opts) do
@@ -533,16 +534,25 @@ defmodule Grimoire.Oauth.SigningCredentialRotation do
   end
 
   defp approved_inventory?(report) do
-    report.clients.total == 1 and
-      report.clients.expected_present and
-      report.clients.unexpected == 0 and
-      report.scopes.total == @expected_scope_count and
-      report.scopes.expected_contract and
-      report.scopes.client_association_contract and
-      report.tokens.total == 0 and
-      report.tokens.code == 0 and
-      report.tokens.access == 0 and
-      report.tokens.refresh_bearing == 0
+    approved_client_inventory?(report.clients) and
+      approved_scope_inventory?(report.scopes) and
+      approved_token_inventory?(report.tokens)
+  end
+
+  defp approved_client_inventory?(clients),
+    do: clients.total == 1 and clients.expected_present and clients.unexpected == 0
+
+  defp approved_scope_inventory?(scopes) do
+    scopes.total == @expected_scope_count and
+      scopes.expected_contract and
+      scopes.client_association_contract
+  end
+
+  defp approved_token_inventory?(tokens) do
+    tokens.total == 0 and
+      tokens.code == 0 and
+      tokens.access == 0 and
+      tokens.refresh_bearing == 0
   end
 
   defp invoke_hook(opts, key, fallback) do

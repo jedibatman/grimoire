@@ -145,13 +145,15 @@ defmodule Grimoire.Oauth.SigningCredentialsArchitectureTest do
   end
 
   defp violations_in_source(source, relative_path) do
-    with {:ok, ast} <- Code.string_to_quoted(source, file: relative_path) do
-      {violations, _env} =
-        scan(ast, %{aliases: %{}, imports: [], definition: nil, path: relative_path})
+    case Code.string_to_quoted(source, file: relative_path) do
+      {:ok, ast} ->
+        {violations, _env} =
+          scan(ast, %{aliases: %{}, imports: [], definition: nil, path: relative_path})
 
-      violations
-    else
-      {:error, _parse_error} -> ["#{relative_path}:unparseable"]
+        violations
+
+      {:error, _parse_error} ->
+        ["#{relative_path}:unparseable"]
     end
   end
 

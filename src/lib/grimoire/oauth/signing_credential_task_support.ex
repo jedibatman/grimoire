@@ -52,33 +52,9 @@ defmodule Grimoire.Oauth.SigningCredentialTaskSupport do
     oban_whereis = Keyword.get(deps, :oban_whereis, &default_oban_whereis/1)
     oban_name = configured_oban_name()
 
-    cond do
-      List.keymember?(started_applications, :grimoire, 0) ->
-        {:error, :application_running}
-
-      running?(whereis, Grimoire.Supervisor) ->
-        {:error, :application_supervisor_active}
-
-      running?(whereis, GrimoireWeb.Endpoint) ->
-        {:error, :endpoint_active}
-
-      running?(whereis, Grimoire.PubSub) ->
-        {:error, :pubsub_active}
-
-      running?(oban_whereis, oban_name) ->
-        {:error, :oban_active}
-
-      List.keymember?(started_applications, :boruta, 0) ->
-        {:error, :provider_running}
-
-      running?(whereis, Boruta.Supervisor) ->
-        {:error, :provider_supervisor_active}
-
-      running?(whereis, Boruta.Cache) ->
-        {:error, :cache_active}
-
-      true ->
-        :ok
+    case application_runtime_absent(started_applications, whereis, oban_whereis, oban_name) do
+      :ok -> provider_runtime_absent(started_applications, whereis)
+      error -> error
     end
   rescue
     _error -> {:error, :runtime_guard_failed}
@@ -117,9 +93,9 @@ defmodule Grimoire.Oauth.SigningCredentialTaskSupport do
   @doc false
   @spec command_runtime_absent(module(), keyword()) :: :ok | {:error, error_code()}
   def command_runtime_absent(repo, deps) when is_atom(repo) and is_list(deps) do
-    with :ok <- runtime_absent(deps),
-         :ok <- repository_absent(repo, deps) do
-      :ok
+    case runtime_absent(deps) do
+      :ok -> repository_absent(repo, deps)
+      error -> error
     end
   end
 
@@ -258,6 +234,44 @@ defmodule Grimoire.Oauth.SigningCredentialTaskSupport do
     do: empty_report(issue_codes)
 
   def sanitize_audit_report(_report, _issue_codes), do: empty_report(@issue_codes)
+
+  defp application_runtime_absent(started_applications, whereis, oban_whereis, oban_name) do
+    cond do
+      List.keymember?(started_applications, :grimoire, 0) ->
+        {:error, :application_running}
+
+      running?(whereis, Grimoire.Supervisor) ->
+        {:error, :application_supervisor_active}
+
+      running?(whereis, GrimoireWeb.Endpoint) ->
+        {:error, :endpoint_active}
+
+      running?(whereis, Grimoire.PubSub) ->
+        {:error, :pubsub_active}
+
+      running?(oban_whereis, oban_name) ->
+        {:error, :oban_active}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp provider_runtime_absent(started_applications, whereis) do
+    cond do
+      List.keymember?(started_applications, :boruta, 0) ->
+        {:error, :provider_running}
+
+      running?(whereis, Boruta.Supervisor) ->
+        {:error, :provider_supervisor_active}
+
+      running?(whereis, Boruta.Cache) ->
+        {:error, :cache_active}
+
+      true ->
+        :ok
+    end
+  end
 
   defp ensure_repo_apps(repo, deps) do
     case Keyword.get(deps, :ensure_repo_apps) do
