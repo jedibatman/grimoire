@@ -9,9 +9,11 @@ defmodule Grimoire.OauthFixtures do
   alias Boruta.Ecto.Scopes
   alias Boruta.Oauth.ResourceOwner
   alias Grimoire.Accounts.User
+  alias Grimoire.Oauth.SigningCredentials
   alias Grimoire.Repo
 
   @default_scopes ~w(openid profile email catalog:read catalog:admin cards:read cards:write)
+  @rsa_signing_algorithms ~w(RS256 RS384 RS512)
 
   @doc """
   Ensures the initial OAuth scopes exist for tests.
@@ -73,12 +75,22 @@ defmodule Grimoire.OauthFixtures do
 
     case Repo.get(Client, client_id) do
       nil ->
-        {:ok, client} = Admin.create_client(client_attrs)
-        client
+        with :ok <- validate_desired_algorithms(client_attrs, nil),
+             {:ok, client} <- SigningCredentials.create_client(client_attrs) do
+          client
+        else
+          _failure -> raise "OAuth fixture client setup failed: signing state is noncompliant."
+        end
 
       client ->
-        {:ok, client} = Admin.update_client(client, client_attrs)
-        client
+        with :ok <- validate_persisted_signing_state(client),
+             :ok <- validate_desired_signing_state(client, client_attrs),
+             {:ok, updated_client} <- Admin.update_client(client, client_attrs) do
+          updated_client
+        else
+          _failure ->
+            raise "OAuth fixture client setup refused: signing credentials are noncompliant."
+        end
     end
   end
 
@@ -187,4 +199,64 @@ defmodule Grimoire.OauthFixtures do
       %URI{query: query} -> URI.decode_query(query)
     end
   end
+
+  defp validate_persisted_signing_state(client) do
+    pair = %{public_key: client.public_key, private_key: client.private_key}
+
+    with :ok <-
+           validate_desired_algorithms(
+             %{id_token_signature_alg: client.id_token_signature_alg},
+             client.userinfo_signed_response_alg
+           ),
+         {:ok, _validation} <-
+           SigningCredentials.validate_pair(pair,
+             algorithm: client.id_token_signature_alg,
+             id_token_kid: client.id_token_kid
+           ) do
+      :ok
+    else
+      _failure -> {:error, :noncompliant_persisted_signing_state}
+    end
+  end
+
+  defp validate_desired_signing_state(client, client_attrs) do
+    algorithm = Map.get(client_attrs, :id_token_signature_alg, client.id_token_signature_alg)
+    id_token_kid = Map.get(client_attrs, :id_token_kid, client.id_token_kid)
+
+    userinfo_algorithm =
+      Map.get(
+        client_attrs,
+        :userinfo_signed_response_alg,
+        client.userinfo_signed_response_alg
+      )
+
+    pair = %{public_key: client.public_key, private_key: client.private_key}
+
+    with :ok <- validate_desired_algorithms(client_attrs, userinfo_algorithm),
+         {:ok, _validation} <-
+           SigningCredentials.validate_pair(pair,
+             algorithm: algorithm,
+             id_token_kid: id_token_kid
+           ) do
+      :ok
+    else
+      _failure -> {:error, :noncompliant_desired_signing_state}
+    end
+  end
+
+  defp validate_desired_algorithms(attrs, default_userinfo_algorithm) do
+    id_token_algorithm = Map.get(attrs, :id_token_signature_alg, "RS512")
+
+    userinfo_algorithm =
+      Map.get(attrs, :userinfo_signed_response_alg, default_userinfo_algorithm)
+
+    if rsa_signing_algorithm?(id_token_algorithm) and
+         (is_nil(userinfo_algorithm) or rsa_signing_algorithm?(userinfo_algorithm)) do
+      :ok
+    else
+      {:error, :noncompliant_signing_algorithms}
+    end
+  end
+
+  defp rsa_signing_algorithm?(algorithm), do: algorithm in @rsa_signing_algorithms
 end

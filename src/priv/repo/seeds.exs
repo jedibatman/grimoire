@@ -1,6 +1,8 @@
 alias Boruta.Ecto.Admin
 alias Boruta.Ecto.Client
 alias Boruta.Ecto.Scope
+alias Grimoire.Oauth.SigningCredentialAudit
+alias Grimoire.Oauth.SigningCredentials
 alias Grimoire.Repo
 
 issuer = Application.fetch_env!(:boruta, Boruta.Oauth)[:issuer]
@@ -23,6 +25,17 @@ redirect_uris =
     "#{issuer}/api/docs/oauth2-redirect"
   ]
   |> Enum.uniq()
+
+case Repo.transaction(
+       fn -> SigningCredentialAudit.audit_in_transaction(Repo) end,
+       log: false
+     ) do
+  {:ok, {:ok, _report}} ->
+    :ok
+
+  _failure ->
+    raise "OAuth client setup refused: persisted signing credentials require explicit local remediation."
+end
 
 scope_names
 |> Enum.each(fn name ->
@@ -62,10 +75,28 @@ client_attrs = %{
 
 case Repo.get(Client, self_client_id) do
   nil ->
-    {:ok, _client} = Admin.create_client(client_attrs)
-    IO.puts("Seeded OAuth client #{self_client_id}")
+    case SigningCredentials.create_client(client_attrs) do
+      {:ok, _client} -> IO.puts("Seeded OAuth documentation client")
+      {:error, _reason} -> raise "OAuth documentation client setup failed."
+    end
 
   client ->
-    {:ok, _client} = Admin.update_client(client, client_attrs)
-    IO.puts("Updated OAuth client #{self_client_id}")
+    validation_options = [
+      algorithm: client_attrs.id_token_signature_alg,
+      id_token_kid: client.id_token_kid
+    ]
+
+    pair = %{public_key: client.public_key, private_key: client.private_key}
+
+    with {:ok, _validation} <- SigningCredentials.validate_pair(pair, validation_options),
+         {:ok, _client} <-
+           Admin.update_client(
+             client,
+             Map.put(client_attrs, :id_token_kid, client.id_token_kid)
+           ) do
+      IO.puts("Updated OAuth documentation client")
+    else
+      _failure ->
+        raise "OAuth documentation client setup refused: signing credentials are noncompliant."
+    end
 end

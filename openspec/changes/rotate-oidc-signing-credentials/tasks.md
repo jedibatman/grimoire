@@ -16,14 +16,14 @@
 
 ## 3. Audit, Initialization, And Startup Enforcement
 
-- [ ] 3.1 Implement a query-only in-transaction audit seam that checks every persisted signing pair and unique effective `kid`, permits an empty store, and returns sanitized aggregate findings without opening a transaction or serializing client records/changesets.
-- [ ] 3.2 Add the standalone no-start audit Mix task using application configuration plus an explicitly started single-connection repository and a read-only transaction around the shared query seam, with machine-readable and human-readable secret-free output.
-- [ ] 3.3 Replace seed and OAuth fixture client creation with the safe seam; preserve compliant seeded keys during updates and fail ordinary setup on any present noncompliant key.
-- [ ] 3.4 Add the startup gate immediately after `Grimoire.Repo` and before Oban, PubSub, or the endpoint, with fixed remediation guidance when persisted signing state fails audit.
-- [ ] 3.5 Test empty-store initialization, seed rerun stability, compliant startup, noncompliant startup refusal, and the absence of Phoenix/Oban/provider startup from the audit task.
-- [ ] 3.6 Run formatting and the focused credential, seed, fixture, audit, and startup suites; resolve all failures.
-- [ ] 3.7 Obtain independent security and data-lifecycle review of the core/audit slice, fix every material finding, and rereview until no P0-P2 findings remain.
-- [ ] 3.8 Commit the reviewed audit, initialization, and startup-enforcement slice.
+- [x] 3.1 Implement a query-only in-transaction audit seam that checks every persisted signing pair and unique effective `kid`, permits an empty store, and returns sanitized aggregate findings without opening a transaction or serializing client records/changesets.
+- [x] 3.2 Add the standalone no-start audit Mix task using application configuration plus an explicitly started single-connection repository and a read-only transaction around the shared query seam, with machine-readable and human-readable secret-free output.
+- [x] 3.3 Replace seed and OAuth fixture client creation with the safe seam; preserve compliant seeded keys during updates and fail ordinary setup on any present noncompliant key.
+- [x] 3.4 Add the startup gate immediately after `Grimoire.Repo` and before Oban, PubSub, or the endpoint, with fixed remediation guidance when persisted signing state fails audit.
+- [x] 3.5 Test empty-store initialization, seed rerun stability, compliant startup, noncompliant startup refusal, and the absence of Phoenix/Oban/provider startup from the audit task.
+- [x] 3.6 Run formatting and the focused credential, seed, fixture, audit, and startup suites; resolve all failures.
+- [x] 3.7 Obtain independent security and data-lifecycle review of the core/audit slice, fix every material finding, and rereview until no P0-P2 findings remain.
+- [x] 3.8 Commit the reviewed audit, initialization, and startup-enforcement slice.
 
 ## 4. Explicit Offline Rotation
 
