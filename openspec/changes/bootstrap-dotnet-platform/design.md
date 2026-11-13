@@ -296,3 +296,112 @@ catalog `absent`, one image digest for `migrate` and `web`, an idempotent
 migration rerun, and an unchanged Phoenix volume (`grimoire_postgres-data`,
 CreatedAt 2026-04-03T11:42:10Z, not mounted by any target container).
 
+## Integrated Evidence (Tasks 6.1-6.5)
+
+All runtime evidence below comes from one run on 2026-11-13 against commit
+`496b4bf` (tree `1d9d4fb`). Later commits change only OpenSpec and
+documentation files, which `Dockerfile.target.dockerignore` keeps out of the
+image.
+
+**Full target gate (Task 6.3).** `pnpm target:validate` exited 0:
+- format verification and a zero-warning Release build with the OpenAPI drift gate;
+- 51 unit/architecture tests and 157 integration tests;
+- the EF Core pending-model check;
+- the frontend check: contract drift, lint, boundaries, strict types, and 47 tests;
+- budgets of 43,272 B gzip initial and 11,737 B catalog JavaScript;
+- 36 release Playwright tests at 390 px and 1440 px;
+- 45 stack-script tests;
+- the image build, then `verify` passing 14/14.
+
+`mix precommit` exited 0 on the CI-pinned toolchain (`mise exec elixir@1.19.5-otp-28 erlang@28.4.2`, reporting Elixir 1.19.5 on OTP 28) with format,
+warnings-as-errors compile, Credo (no issues), and 881 tests with 0 failures. It
+ran against a disposable `postgres:16.14-alpine` bound to `127.0.0.1:5432`, never
+the preserved Phoenix database. Strict validation passed for both active changes
+and all nine main specs. OpenSpec governance passed, with 76 governance tests.
+The diff check passed, and the machine-local-path and secret scans found only
+test sentinels and documented `*_local_only` defaults.
+
+**Clean target (Task 6.1).** The validate run made the first clean-volume
+start. `pnpm target:reset` then passed its label and ownership guards, recreated
+`grimoire-target-pgdata`, and started clean a second time. On image
+`sha256:7cfd2024...`, `verify` passed 14/14:
+- non-root UID 1654, with no SDK or Node;
+- the same-origin shell revalidates, a direct `/catalog` refresh serves the shell, and fingerprinted assets are immutable;
+- missing assets and unknown API routes return `404` problems;
+- the catalog returns `503 absent` while `/health/ready` reports ready with catalog `absent`;
+- `migrate` and `web` share one digest, and a migrate rerun is idempotent;
+- the Phoenix volume is unchanged.
+
+The release browser specs that need no catalog then passed 14/14 against the
+Compose stack on port 4100.
+
+**Preserved legacy database, read-only (Task 6.2).** Only the stopped
+`grimoire-db-1` container (PostgreSQL 16.13, volume `grimoire_postgres-data`) was
+started, with `docker start`; Phoenix Compose was never used.
+
+A snapshot script ran in read-only sessions and printed only hashes and counts.
+It covered:
+- schema-with-ACL, role, database-ACL, and `pg_db_role_setting` digests;
+- the 42-row migration ledger;
+- per-table row counts and row hashes for all 27 public tables;
+- tuple write counters. A separate read-only count confirmed `pg_db_role_setting` has 0 rows, so its digest is the empty-input hash.
+
+PostgreSQL 16.10+ dump tools emit a random `\restrict` key on every run. Those
+lines are filtered out, and an idle control pair proved the snapshot
+deterministic.
+
+With the target connected through `host.docker.internal`, inspection recorded a
+match (`available`, manifest `v1`) and readiness reported catalog `available`.
+The catalog API then returned:
+- list pages 1 and 2 with 20 cards each;
+- a `lightning bolt` search with exactly the three names a direct read-only SQL query returns;
+- the Lightning Bolt detail with featured print TLE 32, matching SQL;
+- a `404` problem for an unknown id.
+
+The stack was stopped while still connected; the target volume was kept.
+Restarting without the connection returned catalog `absent`. The after-snapshot
+was identical to the baseline, all 34 lines of it. The Phoenix container was
+returned to stopped, and the volume's CreatedAt (2026-04-03T11:42:10Z) was
+unchanged.
+
+An earlier cycle that ran before the integrated fixes had compared unfiltered
+dumps. It was superseded by this run.
+
+| Lane | Material findings and resolution | Closeout |
+| --- | --- | --- |
+| .NET architecture and data safety | Catalog reader, readiness rule, legacy context, and inspection runner lived in public Infrastructure types; dependency rules had no failing probe; the legacy context guarded only `SaveChanges`. The catalog persistence moved to internal `Features/Catalog/Internal/Persistence` behind `Features/Catalog/Contracts`, probe types prove each rule reports exact violations and that rule sets are non-empty, and a read-only command interceptor refuses migrations, bulk update/delete, and raw writes before PostgreSQL, proven against the production factory with an unchanged legacy snapshot. Nits fixed: grant check covers schema `CREATE` and ownership, the migrator credential is supplied only to `migrate`, readiness caps the catalog check at 2 seconds, the inspection refusal log asserts `objectClass` and `manifestVersion`, and the snapshot covers role settings. | Rereview: no material findings. |
+| Vue, accessibility, and frontend delivery | Retry, Start Over, and Return To Catalog dropped focus to the page body. Focus now returns to the results region or card heading, asserted in unit and browser tests. Nits fixed: a list `404` is no longer shown as a missing card, staging refuses files Vite did not emit so any hash name is safely immutable, unattributed chunks fail the budget, `openapi-fetch` is restricted to the adapter, and two markup/type nits. A new browser fixture fails every test on an uncaught exception or console error. | Rereview: no material findings. |
+| Broad implementation and evidence | `mix precommit` failed on the local Elixir 1.20.5; earlier 6.1/6.2 runs used a pre-HEAD image without captured HTTP logs; the Vue keep verdict was unrecorded; stop-while-connected and the refusal-log scenario lacked direct evidence; two counts and one read-only claim overclaimed. All rerun or corrected as recorded above, and the keep verdict is recorded in the umbrella at archive. | Rereview against the final run: no material findings. |
+
+**Accepted local-only limitations.**
+- **Superuser connection:** the preserved database was connected with Phoenix's
+  default superuser login. Read-only sessions and the app-side guards protected
+  it, but a `SELECT`-only role would make the database enforce the guarantee.
+  Creating that role would itself change the preserved roles. Database-level
+  write denial is proven with a least-privilege role in
+  `ProductionLegacyConnectionIsReadOnlyAndDatabaseRejectsDmlAndDdlWithoutDrift`.
+- **Function-call writes:** the read-only command interceptor classifies by
+  statement shape. A deliberate raw `SELECT` of a side-effecting function such as
+  `set_config` or `setval` is not refused by the app; the read-only session is the
+  backstop. No product code issues raw SQL against the legacy context.
+- **Not exercised outside local runs:**
+  - CI has not run, because the branch has never been pushed.
+  - The Vite dev-server proxy is shown only by configuration.
+  - The drift gates have not been shown failing outside their unit probes.
+- **Local Elixir toolchain:** the local default Elixir 1.20.5 reports an unused
+  clause in frozen Phoenix code (`src/lib/grimoire_web/user_auth.ex`). CI and the
+  Phoenix image pin 1.19.5, where the gate passes. Phoenix stays untouched.
+- **Rotation test port:** one Phoenix rotation test connects to the hard-coded
+  `localhost:5432`, so `mix precommit` must run with a disposable database on that
+  port while `grimoire-db-1` is stopped.
+- **Task 2.4 wording:** Task 2.4 names an architecture test for the
+  bootstrap-principal guard. The guard is enforced by `TargetOptionsValidator`
+  and proven by the integration test
+  `EnabledBootstrapPrincipalIsRejectedOutsideDevelopment`.
+- **Error guard scope:** the browser error guard ignores the browser's "Failed to
+  load resource" report, which also covers an unexpected `500`; every state spec
+  asserts the rendered state, so an unexpected server error still fails a test.
+- **Deferred nits:** the status text does not repeat the problem heading, and
+  there is no lint rule for direct `fetch` calls. Both are owned by
+  `migrate-catalog-read-api`.
+
