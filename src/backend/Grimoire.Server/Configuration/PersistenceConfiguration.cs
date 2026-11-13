@@ -5,6 +5,7 @@ public static class PersistenceConfiguration
     public const string PlatformConnectionName = "Platform";
     public const string PlatformMigrationsConnectionName = "PlatformMigrations";
     public const string LegacyCatalogConnectionName = "LegacyCatalog";
+    public const string PlatformWebRoleKey = "Target:Platform:WebRole";
 
     public static string GetRequiredPlatformConnectionString(IConfiguration configuration)
     {
@@ -30,5 +31,17 @@ public static class PersistenceConfiguration
         ArgumentNullException.ThrowIfNull(configuration);
 
         return configuration.GetConnectionString(LegacyCatalogConnectionName);
+    }
+
+    /// <summary>
+    /// Optional PostgreSQL role that migration mode grants the target web privileges to
+    /// after applying platform migrations. Unset means migration mode grants nothing.
+    /// </summary>
+    public static string? GetPlatformWebRole(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var value = configuration[PlatformWebRoleKey];
+        return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 }

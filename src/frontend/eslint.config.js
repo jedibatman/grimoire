@@ -126,7 +126,13 @@ export default tseslint.config(
     },
   },
   {
-    files: ['eslint.config.js', 'vite.config.ts', 'scripts/**/*.mjs'],
+    files: [
+      'eslint.config.js',
+      'vite.config.ts',
+      'playwright.config.ts',
+      'scripts/**/*.mjs',
+      'e2e/**/*.ts',
+    ],
     languageOptions: {
       globals: {
         ...globals.node,

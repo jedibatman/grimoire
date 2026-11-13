@@ -7,7 +7,7 @@ public sealed class PlatformDbContextDesignTimeFactory :
     IDesignTimeDbContextFactory<PlatformDbContext>
 {
     private const string DesignTimeConnectionString =
-        "Host=localhost;Database=grimoire_target;Username=grimoire";
+        "Host=localhost;Port=55433;Database=grimoire_target;Username=grimoire";
 
     public PlatformDbContext CreateDbContext(string[] args)
     {

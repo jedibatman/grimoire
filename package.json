@@ -7,6 +7,7 @@
     "frontend:dev": "pnpm --filter @grimoire/frontend dev",
     "frontend:check": "pnpm --filter @grimoire/frontend check",
     "frontend:build": "pnpm --filter @grimoire/frontend build",
+    "frontend:e2e": "pnpm --filter @grimoire/frontend run e2e:release",
     "test:e2e": "docker compose --profile e2e run --build --rm e2e",
     "test:e2e:local": "pnpm exec playwright test",
     "test:e2e:headed": "PLAYWRIGHT_BASE_URL=http://127.0.0.1:4000 pnpm exec playwright test --headed",

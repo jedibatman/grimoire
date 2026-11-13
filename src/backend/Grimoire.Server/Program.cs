@@ -54,8 +54,7 @@ try
 
     app.UseTargetRequestDiagnostics();
     app.UseExceptionHandler();
-    app.UseDefaultFiles();
-    app.UseStaticFiles();
+    app.UseTargetSpaStaticFiles();
     app.UseAuthentication();
     app.UseAuthorization();
 
@@ -63,7 +62,7 @@ try
     app.MapTargetHealthEndpoints();
     app.MapFeatureModules();
     app.MapTargetBoundaryFallbacks();
-    app.MapFallbackToFile("index.html");
+    app.MapTargetSpaFallback();
 
     await app.RunAsync();
 }

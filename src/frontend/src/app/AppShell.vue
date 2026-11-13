@@ -13,7 +13,6 @@ import { RouterLink, RouterView } from 'vue-router'
       <RouterLink
         class="brand"
         :to="{ name: 'workspace' }"
-        aria-label="Grimoire Home"
       >
         <span
           class="brand-mark"

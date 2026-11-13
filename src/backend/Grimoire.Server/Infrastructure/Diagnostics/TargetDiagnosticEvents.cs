@@ -67,6 +67,37 @@ internal static partial class TargetDiagnosticEvents
             null);
     }
 
+    public static void PlatformWebPrivilegesGranted(
+        ILogger logger,
+        string webRole,
+        double elapsedMs)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var safeWebRole = SafeToken(webRole, "invalid");
+
+        LogPlatformWebPrivilegesGranted(
+            logger,
+            LifecycleTraceId,
+            "migrate_grant_web",
+            "completed",
+            elapsedMs,
+            safeWebRole);
+    }
+
+    public static void PlatformWebRoleNotConfigured(ILogger logger)
+    {
+        LogPlatformWebRoleNotConfigured(
+            logger,
+            LifecycleTraceId,
+            "migrate_grant_web",
+            "skipped",
+            "Target:Platform:WebRole");
+    }
+
     public static void LegacyInspectionRecorded(
         ILogger logger,
         string manifestVersion,
@@ -156,6 +187,31 @@ internal static partial class TargetDiagnosticEvents
         string outcome,
         double elapsedMs,
         string? catalogState);
+
+    [LoggerMessage(
+        EventId = 1202,
+        EventName = "PlatformWebPrivilegesGranted",
+        Level = LogLevel.Information,
+        Message = "Platform web privileges traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} webRole={webRole}")]
+    private static partial void LogPlatformWebPrivilegesGranted(
+        ILogger logger,
+        string traceId,
+        string route,
+        string outcome,
+        double elapsedMs,
+        string webRole);
+
+    [LoggerMessage(
+        EventId = 1203,
+        EventName = "PlatformWebRoleNotConfigured",
+        Level = LogLevel.Warning,
+        Message = "Platform web privileges traceId={traceId} route={route} outcome={outcome} setting={setting} is unset; migrate granted the web role nothing")]
+    private static partial void LogPlatformWebRoleNotConfigured(
+        ILogger logger,
+        string traceId,
+        string route,
+        string outcome,
+        string setting);
 
     [LoggerMessage(
         EventId = 1201,

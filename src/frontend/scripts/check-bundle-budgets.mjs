@@ -1,0 +1,125 @@
+// Checks the release JavaScript gzip budgets from Vite's build manifest.
+//
+//   initial  the static-import closure of the index.html entry plus the lazy
+//            src/features/bootstrap/ entry the default `/` route loads     <= 256000 bytes
+//   catalog  the static-import closure of the lazy src/features/catalog/
+//            entries, minus anything already in the initial closure      <= 153600 bytes
+//
+// Sizes are gzip at zlib's default level (what Vite's build report uses) of each emitted
+// JavaScript file, summed. Images and CSS are excluded. Run after `vite build`.
+import { readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
+
+const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const dist = join(frontendRoot, 'dist')
+const manifestPath = join(dist, '.vite', 'manifest.json')
+
+const budgets = {
+  initial: 256_000,
+  catalog: 153_600,
+}
+const htmlEntry = 'index.html'
+const defaultRouteSourcePrefix = 'src/features/bootstrap/'
+const catalogSourcePrefix = 'src/features/catalog/'
+
+function readManifest() {
+  try {
+    return JSON.parse(readFileSync(manifestPath, 'utf8'))
+  } catch (error) {
+    throw new Error(
+      `Cannot read ${manifestPath}; run the frontend build with build.manifest enabled first. ` +
+        `(${error instanceof Error ? error.message : String(error)})`,
+      { cause: error },
+    )
+  }
+}
+
+/** Manifest keys reachable from `roots` through static `imports` only. */
+function staticClosure(manifest, roots) {
+  const seen = new Set()
+  const pending = [...roots]
+  while (pending.length > 0) {
+    const key = pending.pop()
+    if (seen.has(key)) {
+      continue
+    }
+    const chunk = manifest[key]
+    if (!chunk) {
+      throw new Error(`Manifest entry ${key} is referenced but missing.`)
+    }
+    seen.add(key)
+    pending.push(...(chunk.imports ?? []))
+  }
+  return seen
+}
+
+/** Lazy entries whose source sits under `prefix`; at least one must exist. */
+function dynamicEntries(manifest, prefix) {
+  const keys = Object.entries(manifest)
+    .filter(([, chunk]) => chunk.isDynamicEntry && chunk.src?.startsWith(prefix))
+    .map(([key]) => key)
+  if (keys.length === 0) {
+    throw new Error(`No lazy entry under ${prefix} was found in the manifest.`)
+  }
+  return keys
+}
+
+function javascriptFiles(manifest, keys) {
+  return [...new Set([...keys].map((key) => manifest[key].file))]
+    .filter((file) => file.endsWith('.js'))
+    .sort()
+}
+
+function gzipBytes(file) {
+  return gzipSync(readFileSync(join(dist, file))).length
+}
+
+function measure(name, files) {
+  const sizes = files.map((file) => ({ file, bytes: gzipBytes(file) }))
+  const total = sizes.reduce((sum, { bytes }) => sum + bytes, 0)
+  const limit = budgets[name]
+  const verdict = total <= limit ? 'ok' : 'OVER BUDGET'
+  console.log(`${name}: ${total} / ${limit} bytes gzip (${verdict})`)
+  for (const { file, bytes } of sizes) {
+    console.log(`  ${bytes.toString().padStart(8)}  ${file}`)
+  }
+  return total <= limit
+}
+
+function main() {
+  const manifest = readManifest()
+  const entry = manifest[htmlEntry]
+  if (!entry?.isEntry) {
+    throw new Error(`The manifest has no ${htmlEntry} entry.`)
+  }
+
+  // The first paint of `/` needs the default route's lazy chunk, so it counts as initial.
+  const defaultRouteEntries = dynamicEntries(manifest, defaultRouteSourcePrefix)
+  const initialKeys = staticClosure(manifest, [htmlEntry, ...defaultRouteEntries])
+  const initialFiles = javascriptFiles(manifest, initialKeys)
+  if (initialFiles.length === 0) {
+    throw new Error(`The ${htmlEntry} entry emitted no JavaScript.`)
+  }
+
+  const catalogEntries = dynamicEntries(manifest, catalogSourcePrefix)
+
+  const catalogKeys = [...staticClosure(manifest, catalogEntries)].filter(
+    (key) => !initialKeys.has(key),
+  )
+  const catalogFiles = javascriptFiles(manifest, catalogKeys)
+
+  const initialOk = measure('initial', initialFiles)
+  const catalogOk = measure('catalog', catalogFiles)
+  if (!initialOk || !catalogOk) {
+    process.exitCode = 1
+  }
+}
+
+try {
+  main()
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error)
+  process.exitCode = 1
+}

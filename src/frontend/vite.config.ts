@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig(({ command }) => ({
   plugins: [vue()],
   base: command === 'build' ? '/app-assets/' : '/',
+  // scripts/check-bundle-budgets.mjs reads dist/.vite/manifest.json; release staging leaves it behind.
+  build: { manifest: true },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

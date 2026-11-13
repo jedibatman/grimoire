@@ -246,3 +246,27 @@ first. The orchestrator reproduced a zero-warning build, format verification, al
 backend tests, no EF model drift, a byte-stable OpenAPI document, and the frontend
 check (contract drift, lint, boundaries, strict types, 44 tests, and release build
 at 43.1 KiB gzip initial JavaScript and under 10 KiB for each catalog route).
+
+## Slice 4 Implementation Review Evidence (Tasks 4.5-4.6)
+
+The release browser harness publishes the same-origin release layout, starts a
+disposable labelled PostgreSQL container seeded with a fingerprint-matching
+legacy catalog, runs `migrate` (including the configured web-role grant step) and
+`inspect-legacy`, and serves `absent`, `available`, and `not_ready` servers.
+`incompatible` and transient failures replay real response bodies through routes.
+Every state runs at 390 px and 1440 px through the full default axe rule set
+(serious or critical findings fail; heading-order, landmark-one-main,
+page-has-heading-one, and region fail at any impact), horizontal-overflow,
+same-origin, and browser-storage checks.
+
+| Lane | Material findings and resolution | Closeout |
+| --- | --- | --- |
+| Vue, accessibility, and full-stack harness | The axe gate filtered to WCAG tags and serious/critical impact only, narrower than the accessibility requirement. It now runs every default rule with the stricter structural rules above. Nits fixed: grants come from the migration runner rather than a test-only SQL file, keyboard Retry is reached by Tab with visible focus asserted, a context route aborts and fails any non-page-origin request except the fixture image host, the bundle budget uses default gzip and counts the bootstrap chunk as initial, immutable caching requires a direct-child Vite hash name, the e2e record survives a failed container removal and a corrupt record no longer blocks runs, the held loading route always releases, the design-time factory uses the target port, and loading plus detail-not-found states join the checked set. | Rereview approved with no remaining findings after a green main-checkout run. |
+
+The orchestrator reproduced, in the main checkout after a frozen-lockfile
+install: zero-error Release build and format verification, 154 backend tests
+(12 unit, 142 integration), the frontend check (contract drift, lint,
+boundaries, strict types, 44 tests, release build), budgets of 43,240 B gzip
+initial and 11,517 B catalog JavaScript, and 36 release Playwright tests (18 per
+viewport) with no labelled container left behind.
+
