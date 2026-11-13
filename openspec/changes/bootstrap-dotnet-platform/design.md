@@ -270,3 +270,29 @@ boundaries, strict types, 44 tests, release build), budgets of 43,240 B gzip
 initial and 11,517 B catalog JavaScript, and 36 release Playwright tests (18 per
 viewport) with no labelled container left behind.
 
+## Slice 5 Implementation Review Evidence (Tasks 5.1-5.6)
+
+Delivery adds `Dockerfile.target` (Node build, SDK publish, and an ASP.NET Core
+runtime stage running as UID 1654), `compose.target.yml` (project
+`grimoire-target`, labelled disposable volume `grimoire-target-pgdata`,
+`127.0.0.1`-only ports 55433 and 4100, one-shot `target-migrate` on the same
+image as `target-web`), the guarded `scripts/target/stack.mjs` commands behind
+`pnpm target:*`, and four non-deploying CI jobs (`target-backend`,
+`target-frontend`, `target-browser`, `target-image`) with `contents: read`.
+
+| Lane | Material findings and resolution | Closeout |
+| --- | --- | --- |
+| Delivery, data safety, and CI | A cold-cache `dotnet publish --no-restore` in the image build failed with NETSDK1064; the root `.gitignore` `target/` rule hid `scripts/target/`; password variables could inject keys into the Compose connection strings. The publish now restores, `!scripts/target/` re-includes the scripts, and password variables refuse `;`, `=`, quotes, braces, and whitespace while the resolved Compose config is parsed and every platform/migration connection asserted. Nits fixed: `inspect-legacy` runs the configuration guard first, and the guard messages name every refused character. | Rereview: ready to commit with no P1 or P2 findings. |
+| Current-state documentation (Task 5.4) | Seven inaccuracies: inspection refusal was described only as shape drift (a connection failure also refuses); legacy verification was said to carry across loops though it is host-bound and single; the stack guard was said to cover the legacy connection; native profiles ignore port and password overrides; the native loop omitted the OpenAPI drift gate; the Phoenix connection example hid the Compose defaults; the target deferred list missed analytics, rules/playtesting, the default-port decision, and the auth-secret purge. All corrected, along with cache-rule precision, `verify` scope, the raw-Compose working directory, full rollback cleanup, Phoenix frozen-list labels, heading case, and the validation list. | A second pass found that the native-override advice could not work (launch-profile values override shell variables), a reset-only claim clashed with manual rollback cleanup, the refusal object classes were incomplete, and the Phoenix not-implemented lists diverged; all four were fixed. Final rereview clean. |
+
+The orchestrator ran `pnpm target:validate` in the main checkout with no target
+container present: format and zero-error Release build, 154 backend tests, 44
+frontend tests, 36 release Playwright tests, the 42 stack-script tests, the image
+build, and a clean-volume Compose start whose `verify` passed 14 of 14 checks:
+non-root runtime user, no SDK or Node in the image, same-origin shell and
+fingerprinted assets with the expected cache headers, `404` problems for missing
+assets and unknown API routes, `503` catalog problem and `ready` health with
+catalog `absent`, one image digest for `migrate` and `web`, an idempotent
+migration rerun, and an unchanged Phoenix volume (`grimoire_postgres-data`,
+CreatedAt 2026-04-03T11:42:10Z, not mounted by any target container).
+

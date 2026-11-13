@@ -1,0 +1,320 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { describe, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+import {
+  EXPECTED_CONNECTIONS,
+  PASSWORD_VARIABLES,
+  PHOENIX_VOLUME,
+  PROJECT,
+  TARGET_VOLUME,
+  VALIDATE_STRIPPED_VARIABLES,
+  checkComposeConfig,
+  checkDockerEndpoint,
+  checkPasswordEnvironment,
+  checkTargetConnectionString,
+  checkVolumeInspect,
+  checkVolumeUsers,
+  findComposeEnvironment,
+  isDeniedVolumeName,
+  parseArguments,
+  parseJsonLines,
+  parseLabels,
+  volumeIdentity,
+} from './stack.mjs'
+
+const fixtures = join(dirname(fileURLToPath(import.meta.url)), 'fixtures')
+const readFixture = (name) => readFileSync(join(fixtures, name), 'utf8')
+const composeConfig = () => JSON.parse(readFixture('compose-config.json'))
+const volumeInspect = () => JSON.parse(readFixture('volume-inspect.json'))
+const volumeUsers = () => parseJsonLines(readFixture('volume-users.jsonl'))
+
+describe('volume denylist', () => {
+  test('denies the Phoenix volume and every grimoire_ volume', () => {
+    assert.equal(isDeniedVolumeName(PHOENIX_VOLUME), true)
+    assert.equal(isDeniedVolumeName('grimoire_deps'), true)
+    assert.equal(isDeniedVolumeName('grimoire_anything'), true)
+    assert.equal(isDeniedVolumeName(undefined), true)
+  })
+
+  test('allows only the target volume name shape', () => {
+    assert.equal(isDeniedVolumeName(TARGET_VOLUME), false)
+  })
+})
+
+describe('COMPOSE_* environment guard', () => {
+  test('finds every COMPOSE_ variable regardless of case', () => {
+    assert.deepEqual(
+      findComposeEnvironment({ COMPOSE_PROJECT_NAME: 'grimoire', compose_file: 'x', PATH: '/bin', DOCKER_HOST: 'y' }),
+      ['COMPOSE_PROJECT_NAME', 'compose_file'],
+    )
+  })
+
+  test('passes a clean environment', () => {
+    assert.deepEqual(findComposeEnvironment({ PATH: '/bin', GRIMOIRE_TARGET_DB_PORT: '55433' }), [])
+  })
+})
+
+describe('compose config guard', () => {
+  test('accepts the committed target topology', () => {
+    assert.deepEqual(checkComposeConfig(composeConfig()), [])
+  })
+
+  test('refuses a different project name', () => {
+    const config = { ...composeConfig(), name: 'grimoire' }
+    assert.match(checkComposeConfig(config).join('\n'), /project name is "grimoire"/)
+  })
+
+  test('refuses a volume that resolves to the Phoenix volume', () => {
+    const config = composeConfig()
+    config.volumes['target-pgdata'].name = PHOENIX_VOLUME
+    const problems = checkComposeConfig(config).join('\n')
+    assert.match(problems, /expected grimoire-target-pgdata/)
+    assert.match(problems, /denied name/)
+  })
+
+  test('refuses an external volume', () => {
+    const config = composeConfig()
+    config.volumes['target-pgdata'].external = true
+    assert.match(checkComposeConfig(config).join('\n'), /is external/)
+  })
+
+  test('refuses extra volumes and foreign volume mounts', () => {
+    const config = composeConfig()
+    config.volumes['postgres-data'] = { name: PHOENIX_VOLUME }
+    config.services['target-web'].volumes = [{ type: 'volume', source: 'postgres-data', target: '/data' }]
+    const problems = checkComposeConfig(config).join('\n')
+    assert.match(problems, /expected only target-pgdata/)
+    assert.match(problems, /target-web mounts volume "postgres-data"/)
+  })
+
+  test('refuses a bind mount that reaches into the Phoenix volume', () => {
+    const config = composeConfig()
+    config.services['target-db'].volumes.push({
+      type: 'bind',
+      source: `/var/lib/docker/volumes/${PHOENIX_VOLUME}/_data`,
+      target: '/mnt',
+    })
+    assert.match(checkComposeConfig(config).join('\n'), /references grimoire_postgres-data/)
+  })
+
+  test('refuses missing input', () => {
+    assert.notDeepEqual(checkComposeConfig(undefined), [])
+  })
+})
+
+describe('connection string guard', () => {
+  const setEnv = (config, service, variable, value) => {
+    config.services[service].environment[variable] = value
+    return config
+  }
+
+  test('the committed topology resolves every connection to target-db', () => {
+    for (const [service, variables] of Object.entries(EXPECTED_CONNECTIONS)) {
+      for (const [variable, username] of Object.entries(variables)) {
+        const text = composeConfig().services[service].environment[variable]
+        assert.deepEqual(checkTargetConnectionString(text, username), [], `${service} ${variable}`)
+      }
+    }
+  })
+
+  test('refuses a password that smuggles another host and database', () => {
+    const smuggled =
+      'Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=x;Host=host.docker.internal;Database=grimoire_dev'
+    const problems = checkComposeConfig(
+      setEnv(composeConfig(), 'target-web', 'ConnectionStrings__Platform', smuggled),
+    ).join('\n')
+    assert.match(problems, /target-web ConnectionStrings__Platform: repeats key "host"/)
+    assert.match(problems, /repeats key "database"/)
+  })
+
+  test('refuses Npgsql aliases that would override a checked key', () => {
+    const aliased =
+      'Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_migrator;Password=x;Server=elsewhere;DB=grimoire_dev'
+    const problems = checkComposeConfig(
+      setEnv(composeConfig(), 'target-migrate', 'ConnectionStrings__PlatformMigrations', aliased),
+    ).join('\n')
+    assert.match(problems, /unexpected key "server"/)
+    assert.match(problems, /unexpected key "db"/)
+  })
+
+  test('refuses the wrong host, database, port, or username', () => {
+    assert.deepEqual(
+      checkTargetConnectionString(
+        'Host=db;Port=5432;Database=grimoire_dev;Username=postgres;Password=x',
+        'grimoire_web',
+      ),
+      ['host is not target-db', 'database is not grimoire_target', 'username is not grimoire_web'],
+    )
+    assert.deepEqual(
+      checkTargetConnectionString(
+        'Host=target-db;Port=5433;Database=grimoire_target;Username=grimoire_web;Password=x',
+        'grimoire_web',
+      ),
+      ['port is not 5432'],
+    )
+  })
+
+  test('refuses migrate using the web connection for migrations', () => {
+    const config = composeConfig()
+    const web = config.services['target-migrate'].environment.ConnectionStrings__Platform
+    const problems = checkComposeConfig(
+      setEnv(config, 'target-migrate', 'ConnectionStrings__PlatformMigrations', web),
+    ).join('\n')
+    assert.match(problems, /PlatformMigrations: username is not grimoire_migrator/)
+  })
+
+  test('refuses quoting, missing values, and bare segments', () => {
+    assert.match(
+      checkTargetConnectionString(
+        'Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password="a;Host=x"',
+        'grimoire_web',
+      ).join('\n'),
+      /quoting/,
+    )
+    assert.deepEqual(checkTargetConnectionString(undefined, 'grimoire_web'), ['is missing'])
+    assert.match(
+      checkTargetConnectionString('Host=target-db;garbage', 'grimoire_web').join('\n'),
+      /without key=value/,
+    )
+    const missing = composeConfig()
+    delete missing.services['target-web'].environment.ConnectionStrings__Platform
+    assert.match(checkComposeConfig(missing).join('\n'), /target-web ConnectionStrings__Platform: is missing/)
+  })
+
+  test('never echoes connection values in problems', () => {
+    const problems = checkTargetConnectionString(
+      'Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=s3cret;Password=s3cret2',
+      'grimoire_web',
+    ).join('\n')
+    assert.doesNotMatch(problems, /s3cret/)
+  })
+})
+
+describe('password environment guard', () => {
+  test('accepts unset, empty, and plain values', () => {
+    assert.deepEqual(
+      checkPasswordEnvironment({ GRIMOIRE_TARGET_WEB_PASSWORD: 'Plain_value-123', GRIMOIRE_TARGET_DB_ADMIN_PASSWORD: '' }),
+      [],
+    )
+  })
+
+  for (const value of ['x;Host=elsewhere', 'a=b', 'quote"d', "quote'd", 'with space', 'tab\there', 'line\nbreak']) {
+    test(`refuses ${JSON.stringify(value)} without echoing it`, () => {
+      const problems = checkPasswordEnvironment({ GRIMOIRE_TARGET_MIGRATOR_PASSWORD: value })
+      assert.deepEqual(problems, [
+        "GRIMOIRE_TARGET_MIGRATOR_PASSWORD must not contain ';', '=', quotes, braces, or whitespace",
+      ])
+    })
+  }
+
+  test('checks every interpolated password variable', () => {
+    const env = Object.fromEntries(PASSWORD_VARIABLES.map((name) => [name, 'bad;value']))
+    assert.equal(checkPasswordEnvironment(env).length, PASSWORD_VARIABLES.length)
+  })
+})
+
+describe('docker endpoint guard', () => {
+  test('accepts the local default contexts', () => {
+    assert.deepEqual(checkDockerEndpoint({}, 'desktop-linux'), [])
+    assert.deepEqual(checkDockerEndpoint({ DOCKER_CONTEXT: 'default' }, 'default'), [])
+  })
+
+  test('refuses DOCKER_HOST, a foreign DOCKER_CONTEXT, or a foreign active context', () => {
+    assert.match(checkDockerEndpoint({ DOCKER_HOST: 'tcp://10.0.0.5:2376' }, 'desktop-linux')[0], /DOCKER_HOST/)
+    assert.match(
+      checkDockerEndpoint({ DOCKER_CONTEXT: 'remote-prod' }, 'remote-prod').join('\n'),
+      /DOCKER_CONTEXT is "remote-prod"[\s\S]*active Docker context is "remote-prod"/,
+    )
+    assert.equal(checkDockerEndpoint({}, 'colima').length, 1)
+  })
+})
+
+describe('validate environment', () => {
+  test('strips the legacy connection and the external e2e target', () => {
+    assert.deepEqual(VALIDATE_STRIPPED_VARIABLES, ['GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION', 'GRIMOIRE_E2E_BASE_URL'])
+  })
+})
+
+describe('volume label guard', () => {
+  test('accepts the Compose-created target volume', () => {
+    assert.deepEqual(checkVolumeInspect(volumeInspect()), [])
+  })
+
+  test('refuses a volume created by another project', () => {
+    const inspect = volumeInspect()
+    inspect[0].Labels['com.docker.compose.project'] = 'grimoire'
+    assert.match(checkVolumeInspect(inspect).join('\n'), /project label is "grimoire"/)
+  })
+
+  test('refuses a same-named volume created outside Compose', () => {
+    const inspect = volumeInspect()
+    inspect[0].Labels = {}
+    const problems = checkVolumeInspect(inspect)
+    assert.equal(problems.length, 3)
+  })
+
+  test('refuses the Phoenix volume even with forged labels', () => {
+    const inspect = volumeInspect()
+    inspect[0].Name = PHOENIX_VOLUME
+    assert.match(checkVolumeInspect(inspect).join('\n'), /denylist/)
+  })
+
+  test('refuses anything but exactly one volume', () => {
+    assert.notDeepEqual(checkVolumeInspect([]), [])
+    assert.notDeepEqual(checkVolumeInspect([...volumeInspect(), ...volumeInspect()]), [])
+  })
+})
+
+describe('volume user guard', () => {
+  test('allows target containers before down but refuses foreign ones', () => {
+    assert.deepEqual(checkVolumeUsers(volumeUsers(), { allowTarget: true }), [
+      'volume is used by container someone-else',
+    ])
+  })
+
+  test('refuses every remaining container after down', () => {
+    assert.equal(checkVolumeUsers(volumeUsers(), { allowTarget: false }).length, 2)
+  })
+
+  test('passes when nothing uses the volume', () => {
+    assert.deepEqual(checkVolumeUsers([], { allowTarget: false }), [])
+  })
+})
+
+describe('parsing helpers', () => {
+  test('parses docker label strings and objects', () => {
+    assert.equal(parseLabels(volumeUsers()[0].Labels)['com.docker.compose.project'], PROJECT)
+    assert.deepEqual(parseLabels(''), {})
+    assert.deepEqual(parseLabels({ a: 'b' }), { a: 'b' })
+  })
+
+  test('parses JSON lines and JSON arrays', () => {
+    assert.equal(parseJsonLines(readFixture('volume-users.jsonl')).length, 2)
+    assert.equal(parseJsonLines(readFixture('volume-inspect.json')).length, 1)
+    assert.deepEqual(parseJsonLines('  \n'), [])
+  })
+
+  test('volume identity keeps only fields that change on recreation', () => {
+    assert.deepEqual(volumeIdentity(volumeInspect()), {
+      Name: TARGET_VOLUME,
+      CreatedAt: '2026-11-13T18:00:00Z',
+      Mountpoint: '/var/lib/docker/volumes/grimoire-target-pgdata/_data',
+    })
+    assert.equal(volumeIdentity([]), null)
+    assert.equal(volumeIdentity(null), null)
+  })
+
+  test('parses commands and rejects unknown flags', () => {
+    assert.deepEqual(parseArguments(['start', '--no-build']), {
+      command: 'start',
+      noBuild: true,
+      unknown: [],
+      extra: [],
+    })
+    assert.deepEqual(parseArguments(['reset', '--volumes']).unknown, ['--volumes'])
+    assert.deepEqual(parseArguments(['stop', 'now']).extra, ['now'])
+  })
+})

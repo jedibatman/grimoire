@@ -210,3 +210,187 @@ jobs:
       - name: Stop Docker stack
         if: always()
         run: docker compose down --volumes --remove-orphans
+
+  # --- .NET/Vue target (bootstrap-dotnet-platform). These jobs split the single
+  # local gate, `pnpm target:validate`, and deploy nothing.
+
+  target-backend:
+    name: Target backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6.0.2
+
+      - name: Set up .NET SDK from global.json
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore NuGet cache
+        uses: actions/cache@v5.0.4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '.config/dotnet-tools.json', 'src/backend/**/Directory.*.props', 'src/backend/**/*.csproj', 'tests/**/Directory.*.props', 'tests/**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Restore .NET tools
+        run: dotnet tool restore
+
+      - name: Restore solution
+        run: dotnet restore src/backend/Grimoire.slnx
+
+      - name: Verify formatting
+        run: dotnet format src/backend/Grimoire.slnx --verify-no-changes --no-restore
+
+      - name: Build Release (includes the OpenAPI drift gate)
+        run: dotnet build src/backend/Grimoire.slnx -c Release --no-restore
+
+      - name: Run unit, architecture, and PostgreSQL integration tests
+        run: dotnet test --solution src/backend/Grimoire.slnx -c Release --no-build
+
+      - name: Check for pending EF model changes
+        run: >-
+          dotnet tool run dotnet-ef migrations has-pending-model-changes
+          --project src/backend/Grimoire.Server/Grimoire.Server.csproj
+          --context PlatformDbContext
+          --configuration Release
+          --no-build
+
+  target-frontend:
+    name: Target frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6.0.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6.4.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install pinned pnpm
+        run: |
+          corepack enable
+          corepack install --global pnpm@10.17.1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Contract drift, lint, boundaries, types, tests, and build
+        run: pnpm run frontend:check
+
+      - name: Test target stack scripts
+        run: pnpm run test:target-scripts
+
+  target-browser:
+    name: Target release browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6.0.2
+
+      - name: Set up .NET SDK from global.json
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore NuGet cache
+        uses: actions/cache@v5.0.4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '.config/dotnet-tools.json', 'src/backend/**/Directory.*.props', 'src/backend/**/*.csproj', 'tests/**/Directory.*.props', 'tests/**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6.4.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install pinned pnpm
+        run: |
+          corepack enable
+          corepack install --global pnpm@10.17.1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @grimoire/frontend exec playwright install --with-deps chromium
+
+      - name: Run release-mode Playwright and axe checks
+        run: pnpm run frontend:e2e
+
+      - name: Upload target browser artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7.0.0
+        with:
+          name: target-e2e
+          if-no-files-found: ignore
+          include-hidden-files: true
+          path: .tmp/target-e2e
+
+  target-image:
+    name: Target image and Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GRIMOIRE_TARGET_IMAGE: grimoire-target:ci
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6.0.2
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4.0.0
+
+      - name: Build target image
+        uses: docker/build-push-action@v7.0.0
+        with:
+          context: .
+          file: ./Dockerfile.target
+          tags: ${{ env.GRIMOIRE_TARGET_IMAGE }}
+          load: true
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=grimoire-target
+          cache-to: type=gha,mode=max,scope=grimoire-target
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6.4.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Start target stack
+        run: node scripts/target/stack.mjs start --no-build
+
+      - name: Verify runtime image and same-origin serving
+        run: node scripts/target/stack.mjs verify
+
+      - name: Dump target logs
+        if: failure()
+        run: >-
+          docker compose --project-name grimoire-target --file compose.target.yml
+          --env-file scripts/target/compose.env logs --no-color --timestamps
+
+      - name: Stop target stack
+        if: always()
+        run: >-
+          docker compose --project-name grimoire-target --file compose.target.yml
+          --env-file scripts/target/compose.env down --volumes --remove-orphans

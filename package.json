@@ -8,10 +8,18 @@
     "frontend:check": "pnpm --filter @grimoire/frontend check",
     "frontend:build": "pnpm --filter @grimoire/frontend build",
     "frontend:e2e": "pnpm --filter @grimoire/frontend run e2e:release",
+    "target:start": "node scripts/target/stack.mjs start",
+    "target:stop": "node scripts/target/stack.mjs stop",
+    "target:status": "node scripts/target/stack.mjs status",
+    "target:reset": "node scripts/target/stack.mjs reset",
+    "target:inspect-legacy": "node scripts/target/stack.mjs inspect-legacy",
+    "target:verify": "node scripts/target/stack.mjs verify",
+    "target:validate": "node scripts/target/stack.mjs validate",
     "test:e2e": "docker compose --profile e2e run --build --rm e2e",
     "test:e2e:local": "pnpm exec playwright test",
     "test:e2e:headed": "PLAYWRIGHT_BASE_URL=http://127.0.0.1:4000 pnpm exec playwright test --headed",
-    "test:openspec-governance": "node --test scripts/check_openspec_governance.test.mjs"
+    "test:openspec-governance": "node --test scripts/check_openspec_governance.test.mjs",
+    "test:target-scripts": "node --test scripts/target/stack.test.mjs"
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.4.1",

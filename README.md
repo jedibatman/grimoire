@@ -1,10 +1,17 @@
 # Grimoire
 
-Grimoire is a personal trading-card collection manager built in Elixir and Phoenix, with Magic: The Gathering as the primary initial use case. The project foundation is intentionally LiveView-first, Postgres-first, Docker-first, and OIDC-first.
+Grimoire is a personal trading-card collection manager, with Magic: The Gathering as the primary initial use case. It is mid-rewrite, so the repository holds two independent local apps:
 
-The core bet is simple: keep the app as one Phoenix system for browser UI, REST API, and identity provider responsibilities, and avoid a separate frontend until LiveView is no longer enough.
+| App | Origin | Database | Status |
+| --- | --- | --- | --- |
+| Phoenix reference (`src/lib`, `docker-compose.yml`) | `http://localhost:4000` | Phoenix Postgres, volume `grimoire_postgres-data` | The working product. Frozen: kept as reference behavior, no new investment. |
+| .NET 11 + Vue 3 target (`src/backend`, `src/frontend`, `compose.target.yml`) | `http://localhost:4100` | Its own Postgres, volume `grimoire-target-pgdata` | Bootstrap only: a shell, health endpoints, and one read-only catalog slice. |
 
-## Foundation goals
+The apps never call each other. The target does not proxy Phoenix, accept Phoenix sessions or tokens, or serve `/api/v1`, and it reads Phoenix data only through an optional, explicitly configured read-only catalog connection. Phoenix keeps owning every product route until one deliberate local cutover at the end of the rewrite. The rewrite is governed by OpenSpec changes under [`openspec/changes/`](openspec/changes/); start with `modernize-grimoire-platform` for the plan and `bootstrap-dotnet-platform` for the current slice.
+
+Unless a section says otherwise, the product sections below describe the Phoenix reference. [Target Stack Bootstrap](#target-stack-bootstrap) covers the new stack.
+
+## Foundation Goals
 
 - Manage a personal card collection through a server-rendered, LiveView-first UI.
 - Keep `User` as the canonical internal principal for authN and authZ decisions.
@@ -13,7 +20,9 @@ The core bet is simple: keep the app as one Phoenix system for browser UI, REST 
 - Publish a versioned REST API with a formal OpenAPI definition.
 - Keep Docker, CI, docs, and code moving together instead of drifting apart.
 
-## Tech stack
+## Tech Stack
+
+Phoenix reference:
 
 - Elixir
 - Phoenix 1.8
@@ -23,10 +32,159 @@ The core bet is simple: keep the app as one Phoenix system for browser UI, REST 
 - Boruta for the first-party OAuth2/OIDC provider surface
 - Assent for external OIDC relying-party flows
 - OpenApiSpex for the generated OpenAPI contract
-- Docker Compose for local development
+
+Target bootstrap:
+
+- .NET 11 (SDK pinned in `global.json`) and ASP.NET Core Minimal APIs
+- EF Core with Npgsql (10.x line until a stable EF Core 11 provider ships)
+- PostgreSQL 16
+- Vue 3, Vite, strict TypeScript, Vue Router, and TanStack Query
+- `openapi-typescript` and `openapi-fetch` for the generated browser contract
+- Vitest, Testing Library, MSW, Playwright, and axe
+
+Shared:
+
+- Docker Compose for local development (one Compose file per stack)
 - GitHub Actions for CI
 
-## Identity model
+## Target Stack Bootstrap
+
+The target is one ASP.NET Core process that serves the Vue build, its own API under `/app-api/`, and `/health/*`, all from `http://localhost:4100`. On a clean start it has no catalog to read, and it says so: readiness passes, catalog state is `absent`, and the catalog page explains how to connect one. [docs/architecture.md](docs/architecture.md#target-platform-shape) explains the internals.
+
+### Prerequisites
+
+- Docker with Compose.
+- Node 24.11 or later and pnpm 10.17.1 (`corepack enable pnpm`). Run `pnpm install` once at the repository root.
+- For the native loop and `pnpm target:validate` only: the .NET SDK pinned in `global.json` (11.0.100, latest patch), then `dotnet tool restore`.
+
+The Compose loop needs only the first two; the SDK and Node build tools run inside the image build.
+
+### Compose Loop
+
+`compose.target.yml` defines three services: `target-db` (PostgreSQL 16, published on `127.0.0.1:55433`), a one-shot `target-migrate`, and `target-web` (published on `127.0.0.1:4100`). Both app services run the same image, built from `Dockerfile.target`. Drive it through the stack script rather than raw Compose:
+
+| Command | What it does |
+| --- | --- |
+| `pnpm target:start` | Builds `grimoire-target:local`, starts `target-db`, runs `target-migrate`, then waits for `target-web` to be ready. Add `--no-build` to reuse the existing image. |
+| `pnpm target:stop` | Stops and removes the target containers. Keeps the target volume. |
+| `pnpm target:status` | Shows the target containers and the current `/health/ready` response. |
+| `pnpm target:reset` | Deletes the disposable target volume, then starts clean. Accepts `--no-build`. |
+| `pnpm target:inspect-legacy` | Verifies the legacy catalog connection and records the result in the target database. See [Connecting a Legacy Catalog](#connecting-a-legacy-catalog). |
+| `pnpm target:verify` | Checks a running stack started without a legacy connection: non-root image, no SDK or Node in it, same-origin shell and assets, cache headers, Problem Details, readiness with catalog `absent`, one image for both roles, idempotent migration, and an untouched Phoenix volume. |
+| `pnpm target:validate` | The full target gate. See [Validation](#validation). |
+
+The guards exist so a target command can only ever touch the target:
+
+- Every Compose call pins the project (`grimoire-target`), the file, and an empty env file (`scripts/target/compose.env`). `COMPOSE_*` variables are stripped and the repository `.env` is never read. Configure the target with `GRIMOIRE_TARGET_*` shell variables instead.
+- Every start checks the resolved Compose config: one volume named `grimoire-target-pgdata`, nothing mounting another volume, and platform and migration connections that point at `target-db` with the expected users. Password variables may not contain `;`, `=`, quotes, braces, or whitespace, so they cannot rewrite a connection string.
+- `reset` and `validate` also refuse when any `COMPOSE_*` variable is set or Docker points anywhere but the local default daemon. Before deleting, they confirm the volume carries the target project labels and `grimoire.target=disposable`, that no other container uses it, and that it did not change while the stack stopped.
+- Nothing deletes or mounts the Phoenix volume `grimoire_postgres-data`. `start` records its metadata and `verify` confirms it did not change.
+
+Overrides: `GRIMOIRE_TARGET_DB_PORT`, `GRIMOIRE_TARGET_IMAGE`, and the three `GRIMOIRE_TARGET_*_PASSWORD` variables. The defaults are local-only and every port binds to `127.0.0.1`. The database init script creates the roles only when the volume is empty, so a password change needs `pnpm target:reset`. The native launch profiles hard-code the default port and passwords, and launch-profile values override shell variables, so keep the defaults when you use the native loop.
+
+### Native Loop
+
+The native loop is faster for backend and frontend changes. It still uses Compose for the database. Run these from the repository root; the raw Compose call skips the stack script's guards, so keep it to `target-db`:
+
+```bash
+pnpm target:stop   # if the Compose stack is up; target-web holds port 4100
+docker compose --project-name grimoire-target --file compose.target.yml \
+  --env-file scripts/target/compose.env up --detach --wait target-db
+
+dotnet run --project src/backend/Grimoire.Server --launch-profile migrate
+dotnet run --project src/backend/Grimoire.Server --launch-profile http
+pnpm frontend:dev
+```
+
+- The `migrate` and `http` launch profiles in `src/backend/Grimoire.Server/Properties/launchSettings.json` connect to `127.0.0.1:55433` with the same default credentials as Compose. `migrate` also grants the web role its table privileges.
+- The `http` profile serves the API and health endpoints on `http://localhost:4100` in the Development environment. That is the same port as Compose `target-web`, so only one can run at a time.
+- `pnpm frontend:dev` runs Vite on `http://127.0.0.1:5173` and proxies `/app-api` and `/health` to `localhost:4100`. Use the Vite URL during native development; the native backend has no built shell to serve.
+- Both loops share the target volume, so platform data carries over. A legacy verification does not: it is tied to the connection's host, and only the latest one is kept.
+- Every build checks the OpenAPI document. After changing an endpoint, run the regenerate commands under [Validation](#validation) or `dotnet run` fails with a drift error.
+
+### Catalog Health States
+
+`/health/ready` returns `200` whenever the target database is reachable and migrated, and reports the catalog separately in `catalog.state`. The catalog endpoints answer `503` Problem Details with a `catalogState` member until the state is `available`.
+
+| State | Meaning | Remedy |
+| --- | --- | --- |
+| `available` | The legacy connection has the expected catalog shape, a completed card import, and a recorded inspection that matches this connection. | None. The catalog page shows results. |
+| `absent` | No legacy connection is configured, or the database it names has none of the catalog tables. This is the normal clean-start state. | Nothing, unless you want catalog data. Then connect a legacy catalog. |
+| `incompatible` | The connection is configured but cannot be trusted for reads: the connection failed, the tables differ from the checked-in shape, or no matching inspection is recorded (never run, or run with a different host, port, database, or username). | Run `pnpm target:inspect-legacy` with the exact connection `target-web` uses. If it refuses, check the logged object class: `connection` means the connection is missing, unreachable, or rejects the login; `table`, `column`, `primary_key`, `index`, or `foreign_key` means the shape differs from what this bootstrap reads. Do not alter the database to fit. |
+| `not_ready` | The shape matches, but there is no completed `mtg`/`scryfall`/`default_cards` import with sets recorded. | Point at a database whose Phoenix catalog import has completed. The target only reads, so it cannot fix this itself. |
+
+### Connecting a Legacy Catalog
+
+Connecting is explicit, read-only, and never automatic. The target opens the legacy connection with read-only transactions, its legacy context cannot save, and it writes the inspection result only to its own database.
+
+1. Make the Phoenix database reachable by starting only its database service:
+
+   ```bash
+   docker compose up --detach db
+   ```
+
+   Never run plain `docker compose up`, or start Phoenix's `web` or `app-init`, for this purpose. `web` depends on `app-init`, and `app-init` runs `mix ecto.setup`, which migrates and seeds the database you meant to read.
+
+2. Point the target at it and start (or restart) the stack so `target-web` picks up the connection:
+
+   ```bash
+   export GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION='Host=host.docker.internal;Port=5432;Database=grimoire_dev;Username=postgres;Password=postgres'
+   pnpm target:start
+   ```
+
+   These are Phoenix's Compose defaults. Match `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` if you changed them. The connection string must name host, database, and username, and must not set PostgreSQL `Options`; the target sets those itself.
+
+3. Inspect, then check readiness:
+
+   ```bash
+   pnpm target:inspect-legacy
+   pnpm target:status
+   ```
+
+   Inspection exits `0` when it records a match and `2` when it refuses; a refusal logs the object class (`connection` when the connection is missing, unreachable, or rejects the login, otherwise the mismatched shape object) without row data or credentials. If you change the variable later, run `pnpm target:start` again and re-inspect.
+
+In the native loop, set `ConnectionStrings__LegacyCatalog` instead (with `Host=127.0.0.1`), run `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- inspect-legacy` with it, and start the web profile with the same value. The recorded match covers host, port, database, and username, so switching between `host.docker.internal` and `127.0.0.1` means inspecting again.
+
+To disconnect, unset the variable and run `pnpm target:start`. The state returns to `absent`.
+
+### Development-Only Principal
+
+There is no real sign-in yet. The catalog endpoints require a principal, and the only one is a fixed local user (`local-development`, "Local Developer") enabled by `Target:BootstrapPrincipal:Enabled` in `appsettings.Development.json`. It reads nothing from the request and issues no cookies or tokens, so anyone who can reach port 4100 is that user. Compose runs the target in Development for this reason.
+
+Startup fails if the switch is enabled in any other environment. With it off, the catalog endpoints return `401` Problem Details. The generated OpenAPI document tags these operations `Bootstrap` with `x-grimoire-bootstrap: true`. The planned `establish-dotnet-identity` change removes the switch rather than extending it.
+
+### Validation
+
+```bash
+pnpm target:stop
+pnpm target:validate
+```
+
+This is the single target gate. It runs, in order:
+
+- .NET format, Release build with the OpenAPI drift check, unit, architecture, and PostgreSQL integration tests, and the EF Core pending-model check
+- `pnpm frontend:check`: contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets
+- `pnpm frontend:e2e`: release-mode Playwright and axe at 390 px and 1440 px, on its own disposable database container
+- the stack-script tests and the image build
+- a clean-volume start, `verify`, and stop
+
+`validate` refuses to run while any target container exists, because it wipes the target volume. It also ignores `GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION` so it always tests the clean state.
+
+After changing a target endpoint, regenerate the contracts:
+
+```bash
+dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true
+pnpm --filter @grimoire/frontend run contract:generate
+```
+
+### Reset and Rollback
+
+- The target volume `grimoire-target-pgdata` is disposable. `pnpm target:reset` (and `validate`) delete it; no other target command does.
+- `pnpm target:stop` never deletes a volume, with or without a legacy connection.
+- The Phoenix volume is never touched by any target command, and the target never writes to a connected legacy database. Its only record of a legacy catalog lives in the target database.
+- Rolling back the bootstrap therefore means `pnpm target:stop`, then `docker volume rm grimoire-target-pgdata` and `docker image rm grimoire-target:local` if you want no trace, then reverting its commits. No Phoenix or product data needs reversing.
+
+## Identity Model
 
 Grimoire is intentionally OIDC-first.
 
@@ -58,7 +216,7 @@ Initial scopes:
 - `cards:read`
 - `cards:write`
 
-## Collection model
+## Collection Model
 
 The collection layer now sits on top of a local MTG catalog:
 
@@ -102,7 +260,7 @@ finish-specific USD price plus a local condition multiplier. Legacy migrated
 rows may retain `finish = unknown`; those rows stay unvalued until the owner
 selects a finish.
 
-## Premium analytics
+## Premium Analytics
 
 Premium analytics are currently operator-gated rather than self-serve:
 
@@ -114,7 +272,7 @@ Premium analytics are currently operator-gated rather than self-serve:
 - the page reads persisted daily snapshot rows, backfills today's snapshot on first entitled page load when missing, and renders bounded history, movers/losers, and concentration without a client-side chart dependency
 - billing-backed plan catalog, self-serve checkout, and subscription synchronization remain future work; today's operator-managed tier model is intentionally explicit about that boundary
 
-## Deck lab
+## Deck Lab
 
 Decks now include a signed-in playtest deck lab on `/decks/:id`:
 
@@ -138,7 +296,7 @@ only after the readiness badge is ready. The deck canvas should remain the
 primary viewport surface; the playtester panel should stay below it and fit at
 desktop and mobile widths without horizontal scrolling.
 
-## MTG catalog and Scryfall sync
+## MTG Catalog and Scryfall Sync
 
 Grimoire uses Scryfall's bulk data as the canonical MTG metadata source.
 
@@ -252,7 +410,7 @@ Current OIDC/OAuth surface:
 - `POST /oauth/revoke`
 - `POST /oauth/introspect`
 
-### Local OIDC signing-key lifecycle
+### Local OIDC Signing-Key Lifecycle
 
 Grimoire persists one OAuth/OIDC signing pair per client in Postgres. Repository-owned provisioning creates RSA-3,072 keys with exponent 65,537, publishes only the public component through JWKS, and keeps a compliant key stable across seed reruns and clean restarts. Existing RSA keys must be at least 2,048 bits. Ordinary setup preserves a compliant pair and refuses to repair a present weak, malformed, mismatched, or ambiguous pair silently.
 
@@ -341,9 +499,9 @@ Localization is currently formatting-focused rather than translation-focused:
   conversion (`USD` for `en-US`, `EUR` for `en-GB`, each with fallback)
 - raw API fields stay unchanged; localized display fields are additive
 
-## Running locally
+## Running Phoenix Locally
 
-### Docker-first workflow
+### Docker-First Workflow
 
 1. Copy `.env.example` to `.env` if you want local overrides.
 2. Start the app and database:
@@ -381,7 +539,7 @@ shuts it down together with the app stack.
 If you already have something bound to Postgres on your host, override
 `POSTGRES_PORT` in `.env` before starting the stack.
 
-### Local OIDC interoperability sidecar
+### Local OIDC Interoperability Sidecar
 
 A local Keycloak sidecar is included in the default compose stack for discovery-level interoperability checks:
 
@@ -404,7 +562,7 @@ If you want Grimoire to offer an external-provider sign-in button against that p
 You can also bypass those individual variables and provide `OIDC_PROVIDERS_JSON` directly.
 That variable is only for third-party providers. Grimoire's own internal Boruta provider is not configured there.
 
-### Native Elixir workflow
+### Native Elixir Workflow
 
 If you already have a local Postgres instance available:
 
@@ -416,7 +574,7 @@ mix phx.server
 
 `mix setup` now bootstraps the committed MTG catalog seed after database setup. Run `mix catalog.sync mtg` separately if you want the full local snapshot.
 
-## Database bootstrap
+## Database Bootstrap
 
 Database setup is part of the standard aliases:
 
@@ -444,7 +602,7 @@ Premium analytics currently map to the premium product tier. Manage that from `/
 mix users.grant_analytics user@example.com
 ```
 
-## Quality gates
+## Quality Gates
 
 Use these commands before handing work off:
 
@@ -474,9 +632,20 @@ That command starts the app dependencies through Docker Compose and runs the
 browser checks from the Playwright container against `http://web:4000` on the
 compose network.
 
+For target (.NET/Vue) changes, run the single target gate described in [Validation](#validation):
+
+```bash
+pnpm target:stop
+pnpm target:validate
+```
+
+Narrower target checks while iterating: `pnpm frontend:check`, `pnpm frontend:e2e`, `pnpm test:target-scripts`, and `dotnet test --solution src/backend/Grimoire.slnx`.
+
 ## CI
 
-GitHub Actions verifies:
+GitHub Actions runs on pushes to `main` and on pull requests. Nothing deploys.
+
+Phoenix reference:
 
 - formatting
 - compilation with warnings as errors
@@ -487,24 +656,35 @@ GitHub Actions verifies:
 - Docker image build
 - a local OIDC interoperability smoke check
 
+Target bootstrap:
+
+- `target-backend`: .NET format, Release build with the OpenAPI drift gate, unit, architecture, and PostgreSQL integration tests, and the EF Core pending-model check
+- `target-frontend`: `pnpm frontend:check` (contract drift, lint, boundaries, types, tests, build, and bundle budgets) and the stack-script tests
+- `target-browser`: release-mode Playwright and axe checks
+- `target-image`: builds `Dockerfile.target`, then starts the Compose stack and runs `verify`
+
+Repository governance:
+
+- OpenSpec governance checks
+
 ## Documentation
 
 - Architecture notes: [docs/architecture.md](docs/architecture.md)
 - Working rules for agentic/codegen collaboration: [AGENTS.md](AGENTS.md)
+- Active rewrite scope and tasks: [openspec/changes/](openspec/changes/)
 
-## Current product shape
+## Current Product Shape
 
-The foundation is intentionally opinionated:
+The Phoenix reference is intentionally opinionated:
 
 - single Phoenix app with source living under `src/`
 - no umbrella split
-- no separate SPA
+- no separate SPA (the Vue target is a separate app on its own origin, not part of Phoenix)
 - Postgres only
 - LiveView as the primary UI
 - `/users/log-in` as the canonical browser access page
 - `/users/register` kept only as a compatibility redirect to `/users/log-in`
 - versioned REST from day one
-- large early-stage refactors are acceptable when the shape improves
 
 Repository layout highlights:
 
@@ -513,15 +693,20 @@ Repository layout highlights:
 - `src/test` for tests and fixtures
 - `src/assets` for frontend assets
 - `src/priv` for seeds, migrations, gettext, and static output
+- `src/backend` for the target ASP.NET Core server and `tests/` for its .NET tests
+- `src/frontend` for the target Vue app and its Playwright suite
+- `scripts/target` for the target stack script and database init
 
-## Deferred work
+## Not Implemented in Phoenix
 
-Not part of the current foundation pass:
+Phoenix is frozen, so these stay unbuilt there. Target-side work is listed in [docs/architecture.md](docs/architecture.md#deferred-work).
 
-- pricing and market intelligence beyond the current daily pricing-refresh substrate and freshness surfaces
-- billing-backed plan catalog, self-serve checkout, and subscription-provider synchronization that would replace today's operator-managed free/premium updates
+- pricing and market intelligence beyond the current daily pricing-refresh substrate, freshness surfaces, and first operator console
+- billing-backed plan catalog, self-serve plan changes, checkout, and subscription-provider synchronization/webhooks that would replace today's operator-managed free/premium updates
 - full deckbuilding rules-engine coverage beyond the current browser-only Commander playtester foundation
+- provider-neutral catalog ingestion and valuation/image boundaries
 - marketplace integrations
-- organizations and team-level authorization
+- multi-tenant organizations and team-level authorization
+- mobile-native clients
 - dynamic client registration
 - non-auth-code OAuth grants

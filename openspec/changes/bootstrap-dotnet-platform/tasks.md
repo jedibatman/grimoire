@@ -35,12 +35,12 @@
 
 ## 5. Local Delivery And Current-State Guidance
 
-- [ ] 5.1 Add the multi-stage target Dockerfile that builds Vue into `/app-assets/`, publishes .NET, runs the same-origin application as non-root, excludes SDK/Node build tools, and supports migration and web modes.
-- [ ] 5.2 Add `compose.target.yml` with a distinct target PostgreSQL volume, one-shot target migration role, target web on port 4100, health dependencies, and an optional separate read-only legacy catalog connection.
-- [ ] 5.3 Add safe local start, stop, validation, and disposable-target reset commands that cannot delete the preserved Phoenix volume or an externally selected database.
-- [ ] 5.4 Update `README.md` and `docs/architecture.md` with the current Phoenix-reference/target-bootstrap topology, native and Compose loops, clean versus separately legacy-connected behavior, four catalog health states, development-principal limitation, and local rollback boundary.
-- [ ] 5.5 Add target validation to CI: backend format/build/tests, frontend lint/typecheck/tests, contract drift, bundle budgets, release Playwright, and target image build without any deployment step.
-- [ ] 5.6 Prove the runtime image is non-root, contains no SDK/Node runtime, serves Vue and APIs same-origin, reuses one digest for migration/web, and passes clean Compose health; update Tasks 5.1-5.5 and commit the delivery slice.
+- [x] 5.1 Add the multi-stage target Dockerfile that builds Vue into `/app-assets/`, publishes .NET, runs the same-origin application as non-root, excludes SDK/Node build tools, and supports migration and web modes.
+- [x] 5.2 Add `compose.target.yml` with a distinct target PostgreSQL volume, one-shot target migration role, target web on port 4100, health dependencies, and an optional separate read-only legacy catalog connection.
+- [x] 5.3 Add safe local start, stop, validation, and disposable-target reset commands that cannot delete the preserved Phoenix volume or an externally selected database.
+- [x] 5.4 Update `README.md` and `docs/architecture.md` with the current Phoenix-reference/target-bootstrap topology, native and Compose loops, clean versus separately legacy-connected behavior, four catalog health states, development-principal limitation, and local rollback boundary.
+- [x] 5.5 Add target validation to CI: backend format/build/tests, frontend lint/typecheck/tests, contract drift, bundle budgets, release Playwright, and target image build without any deployment step.
+- [x] 5.6 Prove the runtime image is non-root, contains no SDK/Node runtime, serves Vue and APIs same-origin, reuses one digest for migration/web, and passes clean Compose health; update Tasks 5.1-5.5 and commit the delivery slice.
 
 ## 6. Integrated Evidence And Archive
 

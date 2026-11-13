@@ -1,0 +1,158 @@
+{
+  "name": "grimoire-target",
+  "networks": {
+    "default": {
+      "name": "grimoire-target_default",
+      "ipam": {}
+    }
+  },
+  "services": {
+    "target-db": {
+      "command": null,
+      "entrypoint": null,
+      "environment": {
+        "GRIMOIRE_TARGET_MIGRATOR_PASSWORD": "grimoire_migrator_local_only",
+        "GRIMOIRE_TARGET_WEB_PASSWORD": "grimoire_web_local_only",
+        "POSTGRES_DB": "postgres",
+        "POSTGRES_PASSWORD": "grimoire_target_admin_local_only",
+        "POSTGRES_USER": "postgres"
+      },
+      "image": "postgres:16.14-alpine",
+      "networks": {
+        "default": null
+      },
+      "volumes": [
+        {
+          "type": "volume",
+          "source": "target-pgdata",
+          "target": "/var/lib/postgresql/data",
+          "volume": {}
+        },
+        {
+          "type": "bind",
+          "source": "/repo/scripts/target/postgres-init",
+          "target": "/docker-entrypoint-initdb.d",
+          "read_only": true,
+          "bind": {}
+        }
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          "postgres",
+          "-d",
+          "grimoire_target"
+        ],
+        "timeout": "5s",
+        "interval": "2s",
+        "retries": 30,
+        "start_period": "10s"
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "host_ip": "127.0.0.1",
+          "target": 5432,
+          "published": "55433",
+          "protocol": "tcp"
+        }
+      ]
+    },
+    "target-migrate": {
+      "restart": "no",
+      "command": [
+        "migrate"
+      ],
+      "entrypoint": null,
+      "environment": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only",
+        "ConnectionStrings__PlatformMigrations": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
+        "Target__Platform__WebRole": "grimoire_web"
+      },
+      "image": "grimoire-target:local",
+      "networks": {
+        "default": null
+      },
+      "pull_policy": "never",
+      "depends_on": {
+        "target-db": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      }
+    },
+    "target-web": {
+      "command": [
+        "web"
+      ],
+      "entrypoint": null,
+      "environment": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ConnectionStrings__LegacyCatalog": "",
+        "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only"
+      },
+      "extra_hosts": [
+        "host.docker.internal=host-gateway"
+      ],
+      "image": "grimoire-target:local",
+      "networks": {
+        "default": null
+      },
+      "build": {
+        "context": "/repo",
+        "dockerfile": "Dockerfile.target"
+      },
+      "depends_on": {
+        "target-db": {
+          "condition": "service_healthy",
+          "required": true
+        },
+        "target-migrate": {
+          "condition": "service_completed_successfully",
+          "required": true
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:8080/health/ready"
+        ],
+        "timeout": "5s",
+        "interval": "3s",
+        "retries": 20,
+        "start_period": "5s"
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "host_ip": "127.0.0.1",
+          "target": 8080,
+          "published": "4100",
+          "protocol": "tcp"
+        }
+      ]
+    }
+  },
+  "volumes": {
+    "target-pgdata": {
+      "name": "grimoire-target-pgdata",
+      "labels": {
+        "grimoire.target": "disposable"
+      }
+    }
+  },
+  "x-target-connections": {
+    "migrations": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
+    "platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only"
+  },
+  "x-target-image": "grimoire-target:local"
+}

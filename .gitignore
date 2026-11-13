@@ -70,6 +70,7 @@ __pycache__/
 .venv/
 venv/
 target/
+!scripts/target/
 vendor/
 *.log
 coverage/

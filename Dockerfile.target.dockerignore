@@ -1,0 +1,27 @@
+# Allowlist for Dockerfile.target. Everything is excluded unless re-included
+# below, so secrets (.env), local build output, and the Phoenix tree never
+# enter the target build context.
+*
+
+!global.json
+!.editorconfig
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!src/backend
+!src/frontend
+
+# Re-exclude generated, local, and test-only content inside the allowlist.
+**/.env
+**/.env.*
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/.tmp
+**/.DS_Store
+**/*.tsbuildinfo
+**/coverage
+**/playwright-report
+**/test-results
+src/frontend/e2e

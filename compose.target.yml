@@ -1,0 +1,88 @@
+# Target (.NET/Vue) local topology. Separate from docker-compose.yml (Phoenix),
+# which keeps its own project, database, and volume.
+#
+#   pnpm target:start     build the image, migrate, and serve http://localhost:4100
+#   pnpm target:stop      stop containers; keep the target volume
+#   pnpm target:reset     delete only the disposable grimoire-target-pgdata volume
+#
+# Interpolation uses only GRIMOIRE_TARGET_* variables. The local-only default
+# passwords below protect nothing; every port binds to 127.0.0.1.
+name: grimoire-target
+
+x-target-image: &target-image ${GRIMOIRE_TARGET_IMAGE:-grimoire-target:local}
+
+x-target-connections:
+  platform: &platform-connection "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=${GRIMOIRE_TARGET_WEB_PASSWORD:-grimoire_web_local_only}"
+  migrations: &migrations-connection "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_migrator;Password=${GRIMOIRE_TARGET_MIGRATOR_PASSWORD:-grimoire_migrator_local_only}"
+
+services:
+  target-db:
+    image: postgres:16.14-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${GRIMOIRE_TARGET_DB_ADMIN_PASSWORD:-grimoire_target_admin_local_only}
+      POSTGRES_DB: postgres
+      GRIMOIRE_TARGET_MIGRATOR_PASSWORD: ${GRIMOIRE_TARGET_MIGRATOR_PASSWORD:-grimoire_migrator_local_only}
+      GRIMOIRE_TARGET_WEB_PASSWORD: ${GRIMOIRE_TARGET_WEB_PASSWORD:-grimoire_web_local_only}
+    ports:
+      - "127.0.0.1:${GRIMOIRE_TARGET_DB_PORT:-55433}:5432"
+    volumes:
+      - target-pgdata:/var/lib/postgresql/data
+      - ./scripts/target/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h 127.0.0.1: the image's first-boot init server listens only on the
+      # Unix socket, so TCP readiness means init scripts have finished.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "grimoire_target"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  target-migrate:
+    image: *target-image
+    pull_policy: never
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Platform: *platform-connection
+      ConnectionStrings__PlatformMigrations: *migrations-connection
+      Target__Platform__WebRole: grimoire_web
+    depends_on:
+      target-db:
+        condition: service_healthy
+
+  target-web:
+    image: *target-image
+    build:
+      context: .
+      dockerfile: Dockerfile.target
+    command: ["web"]
+    environment:
+      # The bootstrap principal is Development-only; this is a local bootstrap.
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Platform: *platform-connection
+      # Optional, read-only. Empty means catalog state `absent`. When set, run
+      # `pnpm target:inspect-legacy` so the same connection is verified first.
+      ConnectionStrings__LegacyCatalog: ${GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:4100:8080"
+    depends_on:
+      target-db:
+        condition: service_healthy
+      target-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/ready"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+volumes:
+  target-pgdata:
+    name: grimoire-target-pgdata
+    labels:
+      grimoire.target: "disposable"

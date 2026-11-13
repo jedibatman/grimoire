@@ -1,8 +1,15 @@
 # Architecture Overview
 
-Grimoire is designed around a narrow core: one Phoenix app, one Postgres database, one canonical internal user model, and OIDC-based identity flows that can support both external identity providers and Grimoire's own provider surface.
+Grimoire is being rewritten from Phoenix to a .NET 11 backend with a Vue 3 frontend. Until one final local cutover, two independent apps live side by side, each on its own origin with its own database:
+
+- **Phoenix reference** at `http://localhost:4000`: the working product. One Phoenix app, one Postgres database, one canonical internal user model, and OIDC-based identity flows for both external providers and Grimoire's own provider surface. It is frozen reference behavior.
+- **Target bootstrap** at `http://localhost:4100`: one ASP.NET Core process serving a Vue shell, health endpoints, and a single read-only catalog slice. It owns no product route yet.
+
+Sections in this document describe the Phoenix reference unless their title or text names the target. [Target Platform Shape](#target-platform-shape) covers the new stack. Active scope lives in [`openspec/changes/`](../openspec/changes/).
 
 ## Goals
+
+These were set for the Phoenix foundation. The rewrite keeps the last three and replaces the first: the target UI is a Vue app served same-origin by ASP.NET Core.
 
 - Keep the browser experience server-rendered and LiveView-first.
 - Keep identity logic future-leaning without making the app depend on a separate auth service.
@@ -13,23 +20,30 @@ Grimoire is designed around a narrow core: one Phoenix app, one Postgres databas
 
 ```mermaid
 flowchart LR
-  Browser["Browser / LiveView"]
+  Browser["Browser"]
   ApiClient["API Client"]
   ExternalIdP["External OIDC Provider"]
-  App["Grimoire Phoenix App"]
-  Db[("Postgres")]
+  App["Phoenix reference<br/>localhost:4000"]
+  Db[("Phoenix Postgres<br/>grimoire_postgres-data")]
+  Target["Target ASP.NET Core + Vue<br/>localhost:4100"]
+  TargetDb[("Target Postgres<br/>grimoire-target-pgdata")]
 
   Browser --> App
+  Browser --> Target
   ApiClient --> App
   App --> Db
   App <-->|OIDC client flow| ExternalIdP
+  Target --> TargetDb
+  Target -.->|optional, explicit, read-only catalog| Db
 ```
 
-- The Phoenix app hosts the web UI, the REST API, and the first-party OIDC provider.
-- The database stores users, collection records, and identity links.
+- The Phoenix app hosts the web UI, the REST API (`/api/v1`), and the first-party OIDC provider.
+- The Phoenix database stores users, collection records, and identity links.
 - External identity providers are treated as inputs to the app, not as the source of truth for authorization.
+- The target app never calls Phoenix. It does not proxy Phoenix routes, accept Phoenix cookies or Boruta tokens, or serve `/api/v1`.
+- The target writes only to its own database. Its one link to Phoenix data is an optional, separately configured read-only connection for the catalog slice.
 
-## Runtime Topology
+## Phoenix Reference Runtime
 
 There is no separate frontend service and no separate identity server. The same Phoenix application is responsible for:
 
@@ -40,6 +54,87 @@ There is no separate frontend service and no separate identity server. The same 
 - first-party OAuth2/OIDC provider endpoints
 
 That shape is deliberate. It keeps authN and authZ congruent while the product is still small enough to benefit from one deployable unit.
+
+## Target Platform Shape
+
+The target is a single ASP.NET Core host, `src/backend/Grimoire.Server`. One image runs it in three modes, chosen by the first argument: `web` (the default), `migrate`, and `inspect-legacy`. Everything here is bootstrap scope from the `bootstrap-dotnet-platform` change.
+
+### Feature Modules
+
+- The backend is a feature-first modular monolith in one project. Each feature implements `IFeatureModule` (`AddServices`, `MapEndpoints`) once, keeps its code under its own `Internal` namespace, and is discovered by the composition root in a fixed order. Catalog is the only feature so far.
+- `Infrastructure/Persistence` and `Infrastructure/Diagnostics` hold adapters, not product rules. Architecture tests in `tests/Grimoire.Server.Tests` enforce the feature and infrastructure boundaries.
+- There is no mediator, generic repository, or object mapper. A separate library appears only when a pure domain such as the rules kernel earns one.
+- The Vue app in `src/frontend` mirrors this with `api`, `app`, `features`, and `shared` folders and lint-enforced import boundaries. Router query parameters own search and page state, TanStack Query owns server state, and nothing stores identity material in browser storage.
+
+### Persistence
+
+Two EF Core contexts make data ownership explicit:
+
+- `PlatformDbContext` uses `ConnectionStrings:Platform` and owns only the `grimoire_platform` schema in the target database: its migration history (`__ef_migrations_history`) and one table, `legacy_catalog_verifications`, which holds a single row recording the last successful inspection.
+- `LegacyCatalogDbContext` uses the optional `ConnectionStrings:LegacyCatalog`. It maps only the columns the bootstrap reads from `catalog_imports`, `catalog_oracle_cards`, and `catalog_prints`, excludes them from migrations, runs without tracking, and throws on every save. The connection refuses caller-supplied PostgreSQL `Options`, forces `default_transaction_read_only=on`, and the probe confirms the session is read-only before reading anything.
+
+The expected legacy shape is a checked-in manifest (`LegacyCatalogShape.v1.json`) with a SHA-256 fingerprint over those tables' columns, types, nullability, keys, indexes, and foreign keys. It ignores the Ecto migration ledger and every other table.
+
+### Database Roles
+
+| Role | Connection | Can Do |
+| --- | --- | --- |
+| `grimoire_migrator` | `ConnectionStrings:PlatformMigrations`, `migrate` mode only | Owns the `grimoire_target` database and the `grimoire_platform` schema, and applies migrations. |
+| `grimoire_web` | `ConnectionStrings:Platform` | Reads and writes platform tables and sequences; reads but cannot write the migration history. `inspect-legacy` also uses it to record verification. |
+| Legacy reader | `ConnectionStrings:LegacyCatalog` | Whatever login the developer supplies. The target needs only `SELECT` on the three catalog tables and forces read-only sessions regardless. |
+
+In Compose, `scripts/target/postgres-init/10-target-roles.sh` creates the two target roles, the database, and the schema once, on an empty volume, and revokes `PUBLIC` access. It grants no table privileges.
+
+The grant step runs in `migrate` mode when `Target:Platform:WebRole` is set. After applying migrations, in one transaction, it revokes everything the web role holds in the schema, grants schema usage plus DML on every platform table and sequence, and takes write access to the migration history back. It then checks that the role is not a superuser, does not bypass row-level security, is not a member of the migrator role, and cannot write the history; any violation rolls the whole grant back. Reruns converge on the same privileges. With the setting unset, `migrate` grants nothing and logs that it skipped.
+
+### Health and Catalog State
+
+- `/health/live` reports process liveness only.
+- `/health/ready` returns `200` when the target database is reachable and has no pending migrations, and `503` otherwise with a `reasonCode` of `target_database_unreachable`, `target_migrations_out_of_date`, or `target_readiness_probe_failed`. The body also carries `platform`, `catalog.state`, and `traceId`.
+- Catalog state is reported but never makes readiness fail, so a clean target is ready with catalog `absent`.
+
+Catalog state is probed on each request:
+
+| State | When |
+| --- | --- |
+| `absent` | No legacy connection is configured, or none of the three tables exist. |
+| `incompatible` | Some tables are missing, the shape differs from the manifest, the connection fails, or there is no stored verification matching the manifest version, fingerprint, and connection identity (a SHA-256 of host, port, database, and username). |
+| `not_ready` | The shape matches but there is no completed `mtg`/`scryfall`/`default_cards` import with a positive set count. |
+| `available` | Shape, import readiness, and a matching verification all hold. |
+
+`inspect-legacy` is the only way to record a verification, and it is never automatic. When the shape is compatible (`available` or `not_ready`), it writes the verification row to the target database and exits `0`. Otherwise it deletes any verification for that connection identity, logs a refusal naming the mismatched object class, and exits `2`. It never writes to the legacy database.
+
+### Structured Diagnostics
+
+- Logs are single-line JSON on the console with UTC timestamps and fixed event IDs: `1000`/`1001` for completed and failed requests, `11xx` for lifecycle, `12xx` for migration, grants, and readiness-probe failures, `13xx` for inspection, and `1900` for a process failure written to standard error with a fixed reason code.
+- Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, `cancelled`), `elapsedMs`, and `catalogState`.
+- EF Core, Npgsql, static-file, and exception-middleware logging is silenced. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy connection appears only as its identity hash.
+- Every target failure is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`, and the writer falls back to `application/problem+json` even for an `Accept: text/html` request.
+
+### OpenAPI and the Drift Gate
+
+- ASP.NET Core generates one deterministic OpenAPI 3.1 document for the target's API and health operations. Every build writes it to `obj/openapi` and fails when it differs byte-for-byte from the checked-in `src/backend/Grimoire.Server/openapi/grimoire-target.json`.
+- The frontend generates `src/frontend/src/api/generated/schema.ts` from that file with `openapi-typescript`, and `contract:check` fails on drift. Components reach the API only through an app-owned `openapi-fetch` adapter.
+- Regenerate both with `dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true` and `pnpm --filter @grimoire/frontend run contract:generate`.
+- The document is separate from the Phoenix OpenAPI contract and claims no `/api/v1` ownership.
+
+### Bootstrap-Only Routes
+
+| Route | Purpose |
+| --- | --- |
+| `GET /app-api/bootstrap/catalog/cards` | Lists up to 20 cards by name and stable ID, with optional `q` and positive `page`; returns `data` plus `meta`. |
+| `GET /app-api/bootstrap/catalog/cards/{id}` | Returns one card concept and its featured print. |
+
+- Both require the Development-only bootstrap principal: a fixed local user enabled by `Target:BootstrapPrincipal:Enabled`. It reads no request material and issues no cookies or tokens. Startup fails if it is enabled outside Development, and without it the routes return `401`.
+- Both return `503` Problem Details (`urn:grimoire:problem:catalog-unavailable`) with a `catalogState` member until the catalog is `available`. Invalid or repeated `q`/`page` values return a `400` validation problem.
+- The OpenAPI document tags them `Bootstrap` and marks them `x-grimoire-bootstrap: true`. The `establish-dotnet-identity` change removes the principal, and `migrate-catalog-read-api` removes these routes.
+
+### SPA Hosting and Caching
+
+- The Vite build uses base `/app-assets/`. `src/frontend/scripts/release.mjs` puts `index.html` at the web root and every other file under `/app-assets/`, with content-hashed bundles under `/app-assets/assets/`.
+- Requests are matched in this order: static files, health endpoints, feature endpoints, `404` fallbacks for unknown `/app-api/**` and `/health/**`, then the SPA fallback. A direct refresh of a client route gets the shell, while a missing API route gets Problem Details.
+- Vite's content-hashed files directly under `/app-assets/assets/` are served `public, max-age=31536000, immutable`. The shell and every other file are served `no-cache`.
+- A missing file under `/app-assets/` returns a `404` problem, never the HTML shell.
 
 ## Identity Model
 
@@ -71,7 +166,7 @@ Grimoire acts in two identity roles:
 - Issues bearer access tokens that the `/api/v1` surface trusts directly.
 - Uses Grimoire's native browser session as the authentication ceremony for `/openid/authorize` and `/oauth/authorize`.
 
-### Signing credential lifecycle
+### Signing Credential Lifecycle
 
 - Each OAuth client has one persisted signing pair. Repository-owned creation generates RSA-3,072/e=65,537 material transactionally; persisted RSA material must be at least 2,048 bits, and JWKS publishes only the public component.
 - Seeds preserve a compliant pair and its effective key identity. They fail closed on present weak, missing, malformed, mismatched, nonfunctional, algorithm-incompatible, or ambiguous state instead of silently replacing it.
@@ -226,7 +321,7 @@ The first in-app operator surface is now an assembled admin-only LiveView consol
 - Usage reuses persisted product events and analytics snapshot rows for bounded summaries plus recent activity, and it degrades honestly when one telemetry seam fails closed instead of inventing a second admin-only event stream
 - explicit post-M002 follow-up remains: billing-backed plan sync and self-serve checkout, a public pricing-refresh API or mix task, and broader smart-signal families are still deferred future work
 
-## Deck Building And Playtest Shape
+## Deck Building and Playtest Shape
 
 Decks now have a browser-only deck lab layered onto the existing signed-in deck detail LiveView so collection management can support deck building and early Commander playtesting decisions.
 
@@ -289,6 +384,7 @@ There are still no organizations or broader role systems. `is_admin` is the only
 
 - REST endpoints are versioned under `/api/v1`.
 - The OpenAPI contract is generated from the Phoenix app and checked in CI.
+- The target keeps a separate OpenAPI document for its own `/app-api/` and `/health/` operations and claims no `/api/v1` ownership before cutover (see [OpenAPI and the Drift Gate](#openapi-and-the-drift-gate)).
 - Public docs should explain the request/response shape and the auth scheme together.
 - User-facing API payloads keep raw machine-readable dates and prices, then add
   localized display fields alongside them instead of replacing the underlying
@@ -302,11 +398,25 @@ Current envelope conventions:
 
 ## Development Topology
 
-- `docker-compose.yml` provides the default local workflow.
-- The app container runs Phoenix against a Postgres service.
+Phoenix reference:
+
+- `docker-compose.yml` provides the Phoenix local workflow.
+- The app container runs Phoenix against a Postgres service whose data lives in the `grimoire_postgres-data` volume.
 - The default compose project includes a local external OIDC sidecar for interoperability testing.
-- The one-shot `app-init` service prepares the Mix environment, sets up and builds assets, and runs `mix ecto.setup` before `web` starts.
+- The one-shot `app-init` service prepares the Mix environment, sets up and builds assets, and runs `mix ecto.setup` before `web` starts. That migrates and seeds the database, so it must never be used just to expose the database to the target.
 - Phoenix source, config, tests, assets, and `priv` contents live under `src/` to keep the repository root focused on repo-level tooling and documentation.
+
+Target bootstrap:
+
+- `compose.target.yml` is a separate Compose project (`grimoire-target`) with three services: `target-db` (PostgreSQL 16 on `127.0.0.1:55433`, volume `grimoire-target-pgdata` labelled `grimoire.target=disposable`), a one-shot `target-migrate`, and `target-web` on `127.0.0.1:4100`. `target-web` starts only after the database is healthy and migration has succeeded, and its own health check is `/health/ready`.
+- `Dockerfile.target` builds Vue in a Node stage, publishes .NET in an SDK stage, and copies only the published output and staged `wwwroot` into an ASP.NET Core runtime image that runs as non-root UID 1654. `migrate` and `web` run the same image with different commands.
+- Compose runs the target in the Development environment so the bootstrap principal is available. The optional legacy connection comes from `GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION`, and `host.docker.internal` resolves to the host so it can reach a Phoenix database port.
+- `scripts/target/stack.mjs`, run through the `pnpm target:*` scripts, is the supported way to start, stop, reset, inspect, verify, and validate. It pins the Compose project, file, and an empty env file, and refuses configuration that points the platform or migration connections, or any volume, outside the target. The optional legacy connection is not checked; the target reads it with read-only sessions. Reset deletes only the labelled target volume.
+- The native loop runs `target-db` from Compose, the backend with `dotnet run` (`migrate` and `http` launch profiles), and Vite on `127.0.0.1:5173`, which proxies `/app-api` and `/health` to `localhost:4100`. The native backend and Compose `target-web` share port 4100, so only one runs at a time.
+- Rollback is local: stop the target project, optionally remove the `grimoire-target-pgdata` volume and `grimoire-target:local` image, and revert its commits. The target volume is disposable, the Phoenix volume is never touched, and a connected legacy database is only read, so nothing in Phoenix data needs reversing.
+- Target backend source lives in `src/backend`, Vue source in `src/frontend`, and .NET tests in `tests/`.
+
+[README.md](../README.md#target-stack-bootstrap) has the commands.
 
 ## Seeded Defaults
 
@@ -317,6 +427,8 @@ The seed script establishes the first OAuth foundation:
 
 ## Delivery Gates
 
+Phoenix reference:
+
 - Format checks
 - Compilation with warnings treated as errors
 - Tests
@@ -324,10 +436,27 @@ The seed script establishes the first OAuth foundation:
 - Docker image build verification
 - OIDC interoperability smoke check
 
+Target bootstrap, run locally by `pnpm target:validate` and in CI by the `target-*` jobs, none of which deploy:
+
+- .NET format, warnings-as-errors Release build, and the OpenAPI drift gate
+- Unit, architecture-boundary, and PostgreSQL integration tests, plus the EF Core pending-model check
+- Frontend contract drift, lint, import boundaries, strict types, unit and component tests, and build
+- JavaScript gzip budgets: 250 KiB for the initial load and 150 KiB for the lazy catalog route
+- Release-mode Playwright at 390 px and 1440 px with keyboard and axe checks, against absent, available, and not-ready catalogs
+- Stack-script guard tests
+- Target image build, then a Compose start and `verify`: non-root user, no SDK or Node, same-origin shell and assets, cache headers, readiness, one image for both roles, idempotent migration, and an unchanged Phoenix volume
+
 ## Deferred Work
 
-- Multi-tenant organization support
-- Provider-neutral catalog ingestion and valuation/image boundaries
-- Pricing and market intelligence beyond the current daily pricing-refresh substrate, freshness signals, and first operator console
-- Billing-backed plan catalog, self-serve plan changes, checkout, and subscription-provider synchronization/webhooks
-- Mobile-native clients
+Target work owned by later OpenSpec changes:
+
+- Identity: real sign-in and the canonical `User` principal, replacing the bootstrap principal
+- Catalog parity: the full search, filter, ranking, and print-family behavior, plus the routes that replace the bootstrap endpoints
+- Product writes: collection, deck, and admin mutations
+- Analytics: snapshots, entitlements, usage, and admin projections
+- Background jobs: catalog import, pricing, and signal refresh
+- Rules kernel and Commander playtesting
+- Cutover: target-owned EF Core migrations against the canonical database, `/api/v1` ownership, the default local port, forced reauthentication, and retiring Phoenix
+- Legacy auth-secret purge after the rollback window
+
+Phoenix is frozen; [README.md](../README.md#not-implemented-in-phoenix) lists what it does not implement.
