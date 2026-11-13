@@ -128,7 +128,7 @@ Location: `docs/decisions/`, as umbrella Decision 11 fixes. Files are `NNNN-keba
 
 - Status: Accepted | Superseded
 - Current state: Current | Not current | Superseded
-- Date: YYYY-MM-DD (acceptance date; later current-state changes add a dated line)
+- Date: YYYY-MM-DD (acceptance date, or, when none was recorded, the date the decision was first committed, marked as such; later current-state changes add a dated line)
 - Superseded by: [NNNN](NNNN-....md)   (only when superseded)
 - Related: links to main spec requirements and archived OpenSpec changes
 
@@ -541,6 +541,55 @@ A first run also flagged this design's own URL-credential example, which used a 
 ## Fact Verification Evidence
 
 Filled in by Slices 3-5 (Decision 6). Columns: target doc and section, retained fact or fact group, verifying source.
+
+### Fact Verification Evidence: Decision Records
+
+Slice 3 (Task 3.4). "Roadmap" and "rules plan Source Policy" are the legacy files named in Decision 7, read at commit `2666483` before retirement. Dates taken from Git are commit dates.
+
+| Target doc and section | Retained fact or fact group | Verifying source |
+| --- | --- | --- |
+| `0001` metadata | Date 2026-03-31, labelled as first recorded in the repository with no recorded acceptance date | Git: the roadmap's only commit, `815f5de` (2026-03-31). The roadmap carries no acceptance date. The index defines this fallback. |
+| `0001` metadata, Consequences | Requirement names "Scryfall-Current Normalized Source Boundary" and "Provider Provenance And Image-Independent Product Readiness", and their anchors | `openspec/specs/catalog-management/spec.md` headings; anchors resolved by `check:docs` |
+| `0001` Context | Personal project; card, print, set, price, and image data needs; still validating market fit; avoid lock-in without paying the migration cost early; Scryfall practical now; MTGJSON the leading paid-product candidate; Gatherer legally risky and permission-gated | `AGENTS.md` line 3 ("personal trading-card collection manager"); spec "Scryfall-Current Normalized Source Boundary" (normalized names, set and release data, prices) and "Provider Provenance And Image-Independent Product Readiness" (image URIs); roadmap introduction and "Why this roadmap" |
+| `0001` Decision | Scryfall the only active MTG metadata and image source for bootstrap, sync, and browsing; no Gatherer ingestion; normalized fields over raw payload; no Scryfall-specific concepts in core logic without need | Roadmap "Current stance" and Phase 1; spec "Scryfall-Current Normalized Source Boundary" (sole active source) |
+| `0001` Decision | Source-agnostic browser and API behavior; Scryfall commands preserved during a transition; missing images supported; valuation and analytics without images | Roadmap "Implementation principles" |
+| `0001` Consequences | One Oracle concept per `oracle_id`, one print per card identifier, one set per normalized set code; normalized consumer fields | Spec "Scryfall-Current Normalized Source Boundary" |
+| `0001` Consequences | Stored game, provider, external identifiers, provider URI, and raw payload; images optional; readiness, search, and detail independent of images | Spec "Provider Provenance And Image-Independent Product Readiness" |
+| `0001` Consequences | Metadata, valuation, and imagery provider-role split is a direction and not implemented; no multi-provider, MTGJSON, or Gatherer ingestion | Roadmap Phase 2 (direction); both catalog specs' "MUST NOT be represented as" clauses (not implemented) |
+| `0001` and `0002` Consequences | Each record is Current because Phoenix implements it and the synced, stack-neutral specs that encode it also bind the target | Decision 4 ("Records 0001 and 0002 are 'Current' because Phoenix implements them and the synced specs that bind the target encode them"); umbrella Goal at line 35 ("verified stack-neutral current capabilities") |
+| `0001` Reassessment Trigger | The three triggers; MTGJSON or another commercially acceptable metadata source; valuation as a separate provider concern; separate image strategy with images supplemental; Gatherer only with written permission and licensing, otherwise a research idea | Roadmap Phases 3, 4, and 5 |
+| `0002` metadata | Date 2026-06-01 | Rules plan line 15: "Approval to implement was granted in chat on 2026-06-01". |
+| `0002` metadata, Consequences | Requirement name "Versioned Rules And Banlist Provenance Without Verbatim Redistribution" and its anchor | `openspec/specs/mtg-rules-capabilities/spec.md` heading; anchor resolved by `check:docs` |
+| `0002` Context | Wizards of the Coast publishes the rules and banlists, along with a Fan Content Policy; legal and commercial questions around full text | Rules plan Source Policy (supporting-source list and legal-review bullet) |
+| `0002` Decision | Official URL or local ignored file; persist provenance, digests, structural IDs and headings, and parser status, and may persist conformance coverage (coverage is diagnostic: `openspec/specs/mtg-rules-capabilities/spec.md`, "Coverage output SHALL be diagnostic only"), not verbatim text; never commit or publicly display full text; synthetic test fixtures with the two named exceptions; legal and commercial review before durable shared storage of full text | Rules plan Source Policy bullets. "Stubbed HTTP response" restates the plan's Bypass-backed URL response. The dated 2026-04-17 source URL is dropped as history (Decision 4). |
+| `0002` Consequences | Rules provenance fields (version, effective date, source kind and location, SHA-256 digest of received source, parser version, completion state, structural counts, ordered hierarchy with per-entry digests); entries keep structure, not bodies; banlist provenance fields and per-entry outcomes | Spec "Versioned Rules And Banlist Provenance Without Verbatim Redistribution" |
+| `0003` metadata | Date 2026-07-21 (owner acceptance and code-spike waiver) | Umbrella Decision 4 ("On 2026-07-21 the Repository Owner waived…") and register row G4 (closed 2026-07-21) |
+| `0003` metadata, Consequences | Requirement name "Vue 3 Strict-TypeScript Application", its anchor, and the bootstrap archive link | `openspec/specs/vue-frontend-application/spec.md` heading; `openspec/changes/archive/2026-11-13-bootstrap-dotnet-platform/design.md`; links resolved by `check:docs` |
+| `0003` Context | 13,375 LiveView lines at the time; backend and typed APIs own hard state; one maintainer | Umbrella Decision 4 table (Vue row, React row "for one maintainer") and common rationale |
+| `0003` Decision | Three spikes with identical criteria; candidate stacks; advocate scores 43/50, 42/50, 42/50; per-candidate conclusions | Umbrella Decision 4 table ("Advocate score" column) |
+| `0003` Decision | Neutral current-product, delivery, and .NET-architecture voters ranked Vue, React, Angular (3-0); shared reasoning; React fallback; Angular for a larger team | Umbrella Decision 4 paragraph after the table |
+| `0003` Decision | The six validation criteria, including the 250 KiB and 150 KiB gzip budgets | Umbrella Decision 4 criteria list |
+| `0003` Decision | Keep verdict 2026-11-13; every criterion passed; 43,272 B initial and 11,737 B catalog JavaScript | Umbrella Decision 4 "Keep verdict (2026-11-13)" and register row G4; bootstrap archive design, Integrated Evidence |
+| `0003` Consequences | SFCs, Composition API, Vite, Router, and TanStack Query | Spec "Vue 3 Strict-TypeScript Application"; umbrella Decision 4 last paragraph |
+| `0003` Consequences | Generated browser types used only through an app-owned adapter, and the requirement anchor | Spec "Generated Browser API Boundary"; anchor resolved by `check:docs` |
+| `0003` Consequences | App-owned CSS tokens chosen by the bootstrap; Pinia, form libraries, Tailwind, and headless libraries only on demonstrated need; server and domain validation authoritative | Umbrella Decision 4 last paragraph ("The bootstrap uses … app-owned CSS tokens") |
+| `0003` Becomes Current When | Vue is not the current runtime until `cut-over-and-retire-phoenix`; Phoenix LiveView is the current browser UI | Umbrella Decision 4 keep verdict ("Vue remains the target, not the current runtime, until `cut-over-and-retire-phoenix`"); `AGENTS.md` Architecture Rules |
+| `0004` metadata | Date 2026-07-20 | Umbrella proposal: owner approval to execute the program's task graph, which includes Decision 3, recorded on 2026-07-20; register row G1 approved 2026-07-20 |
+| `0004` metadata, Consequences | Requirement name "Feature-First .NET Modular Monolith", its anchor, and the toolchain-amendment anchor | `openspec/specs/modern-dotnet-platform/spec.md` heading; bootstrap archive design heading "Toolchain Amendment (2026-11-13)"; anchors resolved by `check:docs` |
+| `0004` Context | One maintainer; local-only; a right-sized target; no layered ceremony or independently deployed services | Umbrella design line 18 (local-only hobby project), line 36 (Goal: "right-sized .NET 11 and Vue 3 target"), line 50 (Non-Goal: no microservices without later evidence), and line 412 (single-maintainer risk); umbrella Decision 3 (feature-local code over textbook four-layer Clean Architecture, which sources "layered abstractions" and "easy to find and change"; lightweight architecture tests against another feature's internals, which source "keep features from tangling"); spec "Feature-First .NET Modular Monolith" ("SHALL NOT add … independently deployed service") |
+| `0004` Decision | Stack (.NET 11, ASP.NET Core 11, EF Core with Npgsql, PostgreSQL 16); feature-local endpoints, services, validators, EF configurations, and tests over Clean Architecture, mediator by default, generic repositories, or a project per feature; architecture tests; contracts or read projections; adapters-only infrastructure; pure game-rules library | Umbrella Decision 3 |
+| `0004` Decision | No object mapper | Spec "Feature-First .NET Modular Monolith" ("SHALL NOT add a mediator, generic repository, object mapper"); `AGENTS.md` Target Stack Rules |
+| `0004` Decision | One build and image; web, worker, and one-shot migration roles in local Compose; only the migration role holds the DDL credential; future-ready, not deployed | Umbrella Decision 3 first paragraph |
+| `0004` Decision | Move from .NET 10 LTS to .NET 11 on 2026-11-13; support through 2028-11-14, the same as .NET 10 LTS; Microsoft support policy link | Umbrella Decision 3 last paragraph; register row G12; bootstrap archive "Toolchain Amendment (2026-11-13)" |
+| `0004` Decision, Consequences | EF Core and Npgsql stay on 10.x until a stable Npgsql EF Core 11 provider ships; the only 11 build was a release candidate pinned to an EF Core release candidate; no prerelease packages in persistence; EF Core 10 supported through 2028-11-14; the 11.x move is a separate bounded change; the next LTS move needs its own change | Bootstrap archive "Toolchain Amendment (2026-11-13)"; umbrella Decision 3 and register row G12; `AGENTS.md` Target Stack Rules |
+| `0004` Becomes Current When | The target is not canonical until `cut-over-and-retire-phoenix`; Phoenix is the canonical runtime and data writer until then | `AGENTS.md` (Phoenix frozen reference, one final cutover); umbrella Decision 5 |
+
+#### Task 3.5 Review Evidence
+
+This change's Task 3.5 (independent review of the decision records) took two rounds.
+
+- Round 1 found 2 P2s and 7 P3s. All nine were fixed: 0001's date is labelled as a fallback and the index defines it; 0004's Context was sourced and reworded; 0002's date, Fan Content Policy phrase, and coverage wording were corrected; the 0003 score column reads "Advocate score"; 0001 and 0002 say why they are Current; 0003 links the Generated Browser API Boundary requirement and credits CSS tokens to the bootstrap; the index allows extra sections and its column reads "Current State".
+- Round 2 found no material findings. Three nits were folded in: the umbrella non-goal citation is line 50, the 0004 Context row also cites umbrella Decision 3, and Decision 4's `Date` template line matches the index fallback wording, with the 0002 Decision row citing the rules spec for diagnostic coverage.
 
 ## Host-Local Pruning Evidence
 
