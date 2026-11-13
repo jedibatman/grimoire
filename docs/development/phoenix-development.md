@@ -89,7 +89,7 @@ The local MTG catalog comes from Scryfall bulk data. Its normative behavior is i
 | `mix catalog.sync mtg` | Queues a persisted snapshot-refresh job instead of importing inline. If one is already queued, it reports that job. `--force` refreshes even when the upstream dataset has not changed. `--from-file` and `--sets-from-file` import local `default_cards` (`.json` or `.json.gz`) and sets files. |
 | `mix catalog.seed.refresh mtg` | Regenerates the committed seed files under `src/priv/catalog/mtg/`: the card seed, its manifest, `sets_seed.json`, and `symbology_seed.json`. It downloads the current `default_cards` file unless `--from-file` names a local one, and always fetches sets and symbology from Scryfall. |
 
-The committed sets and symbology seeds keep bootstrap and normal browsing offline.
+With the committed sets and symbology seeds, `mix catalog.bootstrap mtg` and seed loading need no network. Browsing still loads card images and mana-symbol SVGs from Scryfall URIs (see `src/lib/grimoire_web/live/catalog_live/show.ex` and `src/lib/grimoire_web/components/catalog_components.ex`).
 
 ### Seed Manifest
 

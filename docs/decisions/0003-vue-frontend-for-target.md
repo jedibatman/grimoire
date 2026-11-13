@@ -23,7 +23,7 @@ Three independent research spikes scored React, Vue, and Angular against identic
 
 Three neutral voters, covering the current product, delivery, and .NET architecture, each ranked Vue first, React second, and Angular third: a 3-0 decision for Vue. Their shared reasoning was that Vue keeps translation and maintenance weight lowest while the backend owns the hard state. React stays the fallback if staffing or ecosystem needs change, and Angular would suit a much larger frontend team.
 
-The Repository Owner accepted Vue on 2026-07-21 and waived a separate throwaway code spike, because the project is local-only and that effort was better spent on replacement code. The first target slice carried the validation instead. It had to prove:
+The Repository Owner accepted Vue on 2026-07-21 and waived a separate throwaway code spike, because the project is local-only and that effort was better spent on replacement code. In place of the spike, the target had to prove:
 
 - strict TypeScript and generated OpenAPI types;
 - same-origin routing from one image, direct refresh, and API routes ahead of the SPA fallback;

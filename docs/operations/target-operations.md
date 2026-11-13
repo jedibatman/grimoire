@@ -44,7 +44,7 @@ When the shape and import are fine but no matching inspection is recorded, the c
 
 ## Diagnostics
 
-Logs are single-line JSON on the console with UTC timestamps and fixed event IDs:
+Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Spec: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics).
 
 | Event ID | Event |
 | --- | --- |
@@ -59,10 +59,12 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, and `catalogState`.
 - A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_failed`, `target_inspection_failed`, `target_configuration_invalid`, or `target_startup_failed`.
-- EF Core, Npgsql, static-file, and exception-middleware logging is silenced. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy connection appears only as its identity hash.
-- Every target failure response is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`. The generated OpenAPI document, `src/backend/Grimoire.Server/openapi/grimoire-target.json`, is the wire authority for these responses.
+- EF Core, Npgsql, static-file, and exception-middleware logging is silenced. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy connection appears only as its identity hash (a SHA-256 of host, port, database, and username).
+- Every target failure response is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`. The writer falls back to `application/problem+json` even for an `Accept: text/html` request. The generated OpenAPI document, `src/backend/Grimoire.Server/openapi/grimoire-target.json`, is the wire authority for these responses.
 
 ## Reset And Rollback
+
+Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-operability/spec.md#requirement-local-reset-and-recovery-boundaries).
 
 - The target volume `grimoire-target-pgdata` is disposable. `pnpm target:reset` and `pnpm target:validate` delete it; no other target command does.
 - `pnpm target:stop` never deletes a volume, with or without a legacy connection.

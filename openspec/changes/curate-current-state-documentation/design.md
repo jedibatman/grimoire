@@ -808,7 +808,7 @@ Slice 5 rows (Tasks 5.2-5.6), checked against the tree at the Slice 5 starting c
 | E29 | A Delivery Gates | Gzip budgets 250 KiB and 150 KiB | `src/frontend/scripts/check-bundle-budgets.mjs` (`initial: 256_000`, `catalog: 153_600` bytes) |
 | E30 | A Delivery Gates | Release Playwright at 390 px and 1440 px against absent, available, and not-ready catalogs | `src/frontend/playwright.config.ts` viewports; `src/frontend/e2e/*.e2e.ts` `server('absent')`, `server('available')`, `server('not_ready')`; G29 |
 | E31 | A Phoenix Runtime | One app for LiveView, REST, magic links, OIDC callbacks, and provider endpoints; Oban in-process; no umbrella; `/users/register` redirects to `/users/log-in` | `router.ex`; `src/lib/grimoire/application.ex` Oban child; `mix.exs` (no `apps_path`); `src/lib/grimoire_web/live/user_live/registration.ex` `push_navigate` |
-| E32 | A Phoenix Data Model | Every listed table, the `users` fields (including the virtual `analytics_access` filled from the tier), the per-copy `cards` row, rules and banlist tables without verbatim text, Oban and Boruta tables | Ecto `schema` declarations under `src/lib`; `src/lib/grimoire/accounts/user.ex` (`is_admin`, `product_tier` enum, `preferred_locale`, virtual `analytics_access`); `src/lib/grimoire/accounts.ex` (`Map.put(user, :analytics_access, …)`); `src/lib/grimoire/mtg/rule_entry.ex` (number, title, digest only); migrations `20260401003000_add_oban_jobs_table.exs` and the `Boruta.Migrations` set; decision record 0002 |
+| E32 | A Phoenix Data Model | Every listed table, the `users` fields (including the still-stored but superseded `analytics_access` column and the virtual field derived from the tier; corrected in Task 7.4), the per-copy `cards` row, rules and banlist tables without verbatim text, Oban and Boruta tables | Ecto `schema` declarations under `src/lib`; `src/lib/grimoire/accounts/user.ex` (`is_admin`, `product_tier` enum, `preferred_locale`, virtual `analytics_access`); `src/lib/grimoire/accounts.ex` (`Map.put(user, :analytics_access, …)`); migration `20260401001000_add_analytics_access_to_users.exs` line 6 adds the stored column, `20260402083500_add_product_tier_to_users.exs` line 12 only reads it for the tier backfill, and no migration drops it; `src/lib/grimoire/mtg/rule_entry.ex` (number, title, digest only); migrations `20260401003000_add_oban_jobs_table.exs` and the `Boruta.Migrations` set; decision record 0002 |
 | E33 | A Phoenix Capabilities | Route lists and `live_session` boundaries for catalog, collection, decks, analytics, settings, and admin | `router.ex` `live_session :require_authenticated_user` and `:require_admin_user` blocks with `pipe_through [:browser, :require_authenticated_user]`; G84 |
 | E34 | A Phoenix Capabilities, catalog | Full `default_cards` plus `/sets`, seed or snapshot, concept-first search, print-aware filters, print families, local symbology; malformed rows skipped with skipped counts and warning summaries recorded | Spec `catalog-management` (all eight requirements); G62-G66; `src/lib/grimoire/catalog.ex` `skip_import_payload` and the `skipped_count` and `warning_summary` import attributes |
 | E35 | A Phoenix Capabilities, collection | Per-copy rows, grouped summaries, print-confirmed MTG add flow, finish- and condition-aware valuation, fresh, stale, or missing pricing | Spec `collection-management` "Per-Copy Persistence And Exact Grouping", "Catalog-Backed MTG Identity", "Finish-Aware And Condition-Aware Valuation"; spec `analytics-and-operations` "Audit-Backed Catalog And Pricing Freshness" (24-hour window) |
@@ -819,7 +819,7 @@ Slice 5 rows (Tasks 5.2-5.6), checked against the tree at the Slice 5 starting c
 | E40 | A Phoenix Capabilities, account settings | Email change and locale; locale resolution order (saved, session, request language, `en-US`); a blank preference seeded with the resolved locale at sign-in; additive localized fields | Spec "Confirmed Email And Locale Settings" (scenario "Resolve and persist locale"); `src/lib/grimoire_web/user_auth.ex` (`Localization.resolve_locale`, `Accounts.maybe_seed_user_locale`); spec `public-api` "Locale-Aware Additive Presentation Fields" |
 | E41 | A Phoenix API Surfaces | Route families and their pipelines, admin import, OIDC endpoints, envelopes, generated contract as wire authority | `router.ex` (`:api`, `:api_access_token`, `:browser`, `:boruta_browser` scopes); controller plugs (E13); spec `public-api` "JSON Envelopes and Error Outcomes", "Administrator Catalog Import Contract"; G91 |
 | E42 | A Phoenix Local Topology | Default and profile services (`catalog-bootstrap` is in both the `catalog` and `e2e` profiles), `app-init` command, `postgres-data`, ports on every interface, native loopback bind, shared cache mount, cache not authoritative | G52, G54, G59, G67, G68, G101, G102, G105; `docker-compose.yml` `catalog-bootstrap` `profiles: ["catalog", "e2e"]` |
-| E43 | A Target sections | Target Platform Shape, Persistence And Database Roles, Health And Catalog State, Diagnostics, API And OpenAPI Drift Gate, Bootstrap-Only Routes, SPA Hosting, and Local Topology carried in the same order and unchanged in substance from `docs/architecture.md` at `585e22b`; commands moved to the guides | Spot-checked: `Server/Infrastructure/Persistence/TargetRuntimeMode.cs` (three modes); `Server/Features/Contracts/IFeatureModule.cs`; `Server/Infrastructure/Persistence/PlatformDbContext.cs` and `LegacyCatalog/LegacyCatalogShape.v1.json`; `compose.target.yml` role connections and `Target__Platform__WebRole`; `Server/Infrastructure/Diagnostics/TargetProcessFailureReporter.cs` (`target_migration_connection_missing`); `Server/Features/Catalog/Internal/Persistence/CatalogReader.cs` (`PageSize = 20`); `Server/Features/Catalog/Internal/Bootstrap/CatalogProblems.cs` (problem type); `Server/Http/TargetSpaHosting.cs` (cache headers); `src/frontend/vite.config.ts` (base); `Dockerfile.target` (UID 1654); `compose.target.yml` health check and `depends_on`; G16, G19, G31-G43 |
+| E43 | A Target sections | Target Platform Shape, Persistence And Database Roles, Health And Catalog State, Diagnostics, API And OpenAPI Drift Gate, Bootstrap-Only Routes, SPA Hosting, and Local Topology carried in the same order and unchanged in substance from `docs/architecture.md` at `585e22b`; commands moved to the guides. Task 7.4 later cut Health And Catalog State and Diagnostics to summaries that link the operations guide and the spec (Slice 7 evidence) | Spot-checked: `Server/Infrastructure/Persistence/TargetRuntimeMode.cs` (three modes); `Server/Features/Contracts/IFeatureModule.cs`; `Server/Infrastructure/Persistence/PlatformDbContext.cs` and `LegacyCatalog/LegacyCatalogShape.v1.json`; `compose.target.yml` role connections and `Target__Platform__WebRole`; `Server/Infrastructure/Diagnostics/TargetProcessFailureReporter.cs` (`target_migration_connection_missing`); `Server/Features/Catalog/Internal/Persistence/CatalogReader.cs` (`PageSize = 20`); `Server/Features/Catalog/Internal/Bootstrap/CatalogProblems.cs` (problem type); `Server/Http/TargetSpaHosting.cs` (cache headers); `src/frontend/vite.config.ts` (base); `Dockerfile.target` (UID 1654); `compose.target.yml` health check and `depends_on`; G16, G19, G31-G43 |
 | E44 | A Target Local Topology | Removing the target leaves nothing in Phoenix data to reverse | G44, G45 |
 | E45 | AG OpenSpec Governance | Authority-map pointer and the interim legacy sentence | Design Decisions 1 and 9 (interim wording quoted exactly) |
 | E46 | AG Documentation Expectations | Guide and `mix.exs` extras update rule | Design Decision 10 (wording kept in substance) |
@@ -883,15 +883,66 @@ Source text corrected while restructuring:
 
 Filled in by Tasks 7.1 and 7.2 (Decision 12). Columns: item (repository-relative path, configuration variable, or Docker name), size, regenerability or no-consumer proof with cited sources, owner approval date, outcome (deleted, or kept and why).
 
+The orchestrator ran the Task 7.1 proof with read-only commands on 2026-11-13, on a clean tree at `794c651`, and then carried out Task 7.2. Line numbers below were rechecked against the tree at `f1458dc`.
+
+**Ordering departure.** Decision 13 puts the pruning last, in Slice 7. In practice the 7.1 proof ran at `794c651` and the 7.2 deletions happened before the Slice 6 commit (`f1458dc`); the cache deletion's in-use check waited for the Slice 6 `mix precommit` run to exit. This had no effect: nothing in Slice 6 touched the pruned items or anything that reads them.
+
+| Item | Size | Proof | Owner approval | Outcome |
+| --- | --- | --- | --- | --- |
+| Scryfall bulk cache (`GRIMOIRE_CATALOG_CACHE_DIR`) | 4.0 GB, 9 files (the roughly 4 GB item) | Regenerable for Scryfall's current bulk file only; details below | 2026-11-13 | Deleted |
+| Retired recognition artifacts (`tmp/recognition-ml/`, ignored) | 13 GB | No consumer; details below | 2026-11-13 | Deleted; lost for good |
+| Orphan recognition volume (`grimoire_recognition-retention`) | 0 B, 0 links | Empty, unattached, named by no Compose file; details below | 2026-11-13 | Removed |
+
+### Task 7.1 Proof: Scryfall Bulk Cache
+
+- **Locations.** There is one cache location, not two:
+  - The Compose bind-mount source `${HOME}/.cache/grimoire/catalog`, mounted at `/catalog-cache` (`docker-compose.yml` lines 32, 59, 92, and 119, with `GRIMOIRE_CATALOG_CACHE_DIR: /catalog-cache` at lines 27, 52, 86, and 113).
+  - The native default is the same directory: `.cache/grimoire/catalog` under the user's home, used when `GRIMOIRE_CATALOG_CACHE_DIR` is unset (`src/config/runtime.exs` lines 111-113, and the `Grimoire.Catalog.Scryfall.cache_dir/0` fallback in `src/lib/grimoire/catalog/scryfall.ex` lines 110-112).
+  - The ignored repository-local `/.catalog-cache/` (`.gitignore` line 43) did not exist (0 B).
+- **Regeneration path.** `Grimoire.Catalog.Scryfall.fetch_bulk_dataset!/1` (`scryfall.ex` line 11) reads Scryfall's bulk-data metadata. `ensure_bulk_file!/1` (line 65) reuses the cached file named after the `download_uri` basename, or downloads to a `.part` file and renames it. `ensure_sets_file!/1` (line 94) writes `sets.json` from the live `/sets` endpoint.
+- **Consumers that reach it:**
+  - `mix catalog.sync` and the `@weekly` `CatalogRefreshWorker` (`src/config/config.exs` lines 55 and 81), through `sync_cards_dataset/1` (`src/lib/grimoire/catalog.ex` line 2368) and `snapshot_source_paths/4` (lines 2826-2827).
+  - `mix catalog.seed.refresh mtg`, through `Catalog.refresh_mtg_seed/1` (`catalog.ex` line 440) and `src/lib/grimoire/catalog/seed_builder.ex` lines 21 and 27.
+  - The `@daily` pricing refresh (`config.exs` line 53, crontab line 84, `PricingRefreshWorker`), through `Catalog.refresh_mtg_pricing/1` (`catalog.ex` line 370) and `run_pricing_refresh/4` (line 2417), which downloads at line 2427.
+  - `src/lib/grimoire/catalog/refresh_signals.ex` line 187 fetches metadata only.
+- **Bootstrap does not need it.** `mix catalog.bootstrap` calls `Catalog.bootstrap_mtg/1` (`catalog.ex` line 398), which imports the committed `src/priv/catalog/mtg/` seed files (line 417) and makes no `Scryfall` call. This was confirmed by reading the code, not by running it.
+- **No snapshot-file dependence.** The search covered `src/lib`, `src/config`, `src/test`, `tests`, `e2e`, `src/priv/catalog`, both Compose files, the Dockerfiles, `scripts`, `.github`, `README.md`, `AGENTS.md`, `docs`, and `.env.example`. Every hit is one of these:
+  - The seed manifest's `source_download_uri` and its test-fixture copy, which are provenance only.
+  - The manifest string in a catalog test; the cache test uses a temporary cache directory with a synthetic file.
+  - URL strings in tests.
+  - The `--from-file` provenance parsing in `seed_builder.ex` line 187.
+  - The current docs, which describe the cache as not authoritative.
+  - One fixture string in `scripts/check_docs.test.mjs`.
+- **Contents at proof time.** Eight dated `default_cards` snapshots, each about 529-540 MB: 2026-03-26, 03-30, 04-01, 04-02, 04-03, 04-04, 06-01 (the committed seed's source), and 06-02 (the newest). There was also `sets.json` (2026-06-02), and no `.part` file.
+- **Trade-off.** Only Scryfall's current bulk file can be downloaded again. The past dated snapshots are lost for good, and the owner accepted that loss. The next `@daily` pricing run downloads one current file of about 540 MB again.
+
+### Task 7.1 Proof: Recognition Artifacts And Volume
+
+- **Artifacts.** `tmp/recognition-ml/` is ignored by `.gitignore` (`/tmp/` at line 23 and `tmp/` at line 78), and no file under `tmp` is tracked. It held 13 GB: raw data 10 GB, reports 2.3 GB, manifests 265 MB, small sample directories, and empty annotation, checkpoint, embedding, and export directories. Only that subtree is the item. The rest of `tmp/` is kept, including `tmp/backups/`, which `docs/operations/phoenix-operations.md` and the collection export use.
+- **No consumer.** The search for recognition and retention names and for `tmp/` covered source, tests, `e2e`, scripts, Compose files, Dockerfiles, `.github`, `package.json`, `mix.exs`, `README.md`, `AGENTS.md`, the current docs, and the ignore files. Neither of the two hits reads the artifacts:
+  - the migration `src/priv/repo/migrations/20260601120000_drop_recognition_retention_tables.exs`, which drops tables;
+  - one historical row in the umbrella design.
+
+  The recognition work was retired in commit `8f4e243` ("Pivot from recognition to Commander rules engine", 2026-06-01). That commit removed the recognizer, its planning docs, browser specs, capture scripts, runtime configuration, and CI, Docker, and Compose parts.
+- **Volume.** `grimoire_recognition-retention` carries the Compose labels for project `grimoire` and volume `recognition-retention`, and was created 2026-04-03.
+  - `docker system df -v` reported 0 links and 0 B.
+  - `docker ps -a --filter volume=grimoire_recognition-retention` listed no container.
+  - Neither Compose file names it. The top-level volumes are `postgres-data`, `deps`, `build`, `catalog-build`, `catalog-sync-build`, `e2e-node-modules`, and `pnpm-store`.
+
+### Task 7.2 Outcome
+
+- **Approval.** On 2026-11-13 the owner gave an explicit yes, in chat, to all three items. The question listed the exact paths, the volume name, and the sizes, and said which items are regenerable and which are lost for good. The plan's approval was not used as that yes.
+- **In-use check, immediately before each deletion.** No Phoenix or BEAM process was running; the cache deletion waited for the Slice 6 `mix precommit` run to exit. No running container bind-mounted the cache, there was no `.part` file in the cache, and no container used the volume.
+- **Deletions.** Each was by exact name, with no wildcards, then read back:
+  - `tmp/recognition-ml/` was deleted. Read-back: absent, and the rest of `tmp/` is still present.
+  - `docker volume rm grimoire_recognition-retention`. Read-back: absent from `docker volume ls`.
+  - The Scryfall cache directory, the `GRIMOIRE_CATALOG_CACHE_DIR` native default and Compose bind source, held 4.0 GB at deletion. Read-back: absent.
+- **Safety.** No `docker system prune`, `docker volume prune`, or bulk delete was used, and Docker Desktop was not stopped. Every item passed its proof and was approved, so nothing was kept.
+- **Space freed.** About 17 GB. About 540 MB of it is temporary, because the next daily pricing run downloads the current bulk file again.
+
 ## Implementation Review Evidence
 
 Each slice records its review under a "Slice N Implementation Review Evidence" heading added here when the slice's review closes. Each entry gives the reviewer lane, the material findings and how they were resolved, the rereview outcome, and the exact validation commands and results. This follows the `bootstrap-dotnet-platform` archive. Slice 6 also records the inbound-reference, runtime-reference, and zero-exception results.
-
-#### Slice 5 Implementation Review Evidence
-
-- Round 1 (independent Task 5.8 reviewer): outlines, authority-map rows, restructure-map coverage, the dropped-fact judgments, the OAuth-grant correction, the `AGENTS.md`, CI, and `mix.exs` edits, and status vocabulary held up. Findings: P2-1 Known Gaps lacked stack labels; P2-2 Decision 10's shared-spot list missed the architecture Status And Scope target bullet and the target-operations Local Security Boundary principal bullet. P3s: Phoenix PKCE wording, locale order and four unrecorded drops, authority-map directories, the `e2e` profile's `catalog-bootstrap`. All fixed; the dropped facts were verified and restored rather than recorded.
-- Round 2: no material findings. One wording nit (lands ordering in role grouping) folded by the orchestrator. The identity lane was told to retarget its Tasks 3.8 and 7.5 to the new shared spots.
-- `mix precommit` with the pinned toolchain (Elixir 1.19.5, OTP 28) and a disposable PostgreSQL on loopback: 881 tests, 0 failures.
 
 ### Slice 2 Implementation Review Evidence
 
@@ -954,7 +1005,60 @@ Writing this evidence also exercised the checker: an early draft quoted literal 
 
 **Final validation after the round-3 nits:** `pnpm run test:docs` (67 tests, 67 pass); `pnpm run check:docs` (fails with the same 4 retired-corpus worklist violations, as expected before curation); `pnpm run test:openspec-governance` (76 pass); `pnpm run check:openspec` (passed); strict validation of this change and the umbrella (valid); and `git diff --check` (clean).
 
-**Closeout:** Tasks 2.1-2.6 are complete. The orchestrator commits Slices 1 and 2 together, with Task 1.4. After a clean rereview, Tasks 2.1-2.6 are ticked and the orchestrator commits Slices 1 and 2 together.
+**Closeout:** Tasks 2.1-2.6 are complete. After the clean rereview they were ticked, and the orchestrator committed Slices 1 and 2 together, with Task 1.4, as `2666483`.
+
+### Slice 3 Implementation Review Evidence
+
+**Reviewer lane:** independent decision-record review (Task 3.5), two rounds. Round 1 found 2 P2s and 7 P3s, all fixed; round 2 found no material findings and three nits, folded. The details are under Task 3.5 Review Evidence in Fact Verification Evidence: Decision Records.
+
+**Validation.** Re-run on 2026-11-13 in a temporary detached checkout of the Slice 3 commit `8f2ad6a`, outside the repository and removed afterwards, using dependencies from a frozen install of the unchanged lockfile:
+
+| Check | Result |
+| --- | --- |
+| `pnpm run check:docs --paths docs/decisions/` (the slice gate) | "Documentation checks passed." |
+| `pnpm run check:docs` (whole tree, for context only) | 9 expected violations: the 4 retired-corpus worklist items Slices 5 and 6 remove, and 5 `basenames` findings filed against `mix.exs` for the new decision files, which the Slice 5 `extras` edit resolves (Slice 2 departure 4) |
+| `pnpm run test:docs` | 67 tests, 67 pass, 0 fail |
+| `pnpm run test:openspec-governance` | 76 tests, 76 pass, 0 fail |
+| `pnpm run check:openspec` | "OpenSpec governance checks passed." (2 changes and 12 specs valid) |
+| `pnpm exec openspec validate curate-current-state-documentation --strict` | Valid |
+| `git diff --check 2666483 8f2ad6a` | Clean |
+
+### Slice 4 Implementation Review Evidence
+
+**Reviewer lane:** independent guide review (Task 4.6), two rounds, sampling about 75 of the 103 Fact Verification Evidence rows. Round 1 found 2 P2s and 4 P3s, all fixed, with rows G104-G108 added; round 2 found no material findings and two nits, folded. The details are under Task 4.6 Review Evidence in Fact Verification Evidence: Guides, and the source-commit records are in Slice 4 Source Records.
+
+**Validation.** Re-run on 2026-11-13 in a temporary detached checkout of the Slice 4 commit `585e22b`, set up and removed the same way:
+
+| Check | Result |
+| --- | --- |
+| `pnpm run check:docs --paths docs/development/ docs/operations/` (the slice gate) | "Documentation checks passed." |
+| `pnpm run check:docs` (whole tree, for context only) | 13 expected violations: the same 4 retired-corpus items, and 9 `basenames` findings against `mix.exs` for the decision files and the four guides, which the Slice 5 `extras` edit resolves |
+| `pnpm run test:docs` | 67 tests, 67 pass, 0 fail |
+| `pnpm run test:openspec-governance` | 76 tests, 76 pass, 0 fail |
+| `pnpm run check:openspec` | "OpenSpec governance checks passed." (2 changes and 12 specs valid) |
+| `pnpm exec openspec validate curate-current-state-documentation --strict` | Valid |
+| `git diff --check 8f2ad6a 585e22b` | Clean |
+
+### Slice 5 Implementation Review Evidence
+
+- Round 1 (independent Task 5.8 reviewer): outlines, authority-map rows, restructure-map coverage, the dropped-fact judgments, the OAuth-grant correction, the `AGENTS.md`, CI, and `mix.exs` edits, and status vocabulary held up. Findings: P2-1 Known Gaps lacked stack labels; P2-2 Decision 10's shared-spot list missed the architecture Status And Scope target bullet and the target-operations Local Security Boundary principal bullet. P3s: Phoenix PKCE wording, locale order and four unrecorded drops, authority-map directories, the `e2e` profile's `catalog-bootstrap`. All fixed; the dropped facts were verified and restored rather than recorded.
+- Round 2: no material findings. One wording nit (lands ordering in role grouping) folded by the orchestrator. The identity lane was told to retarget its Tasks 3.8 and 7.5 to the new shared spots.
+- `mix precommit` with the pinned toolchain (Elixir 1.19.5, OTP 28) and a disposable PostgreSQL on loopback: 881 tests, 0 failures.
+
+**Validation.** The `mix docs` gate is in Slice 5 Carry-Forward And ExDoc Evidence. The rest was re-run on 2026-11-13 in a temporary detached checkout of the Slice 5 commit `794c651`, outside the repository and removed afterwards:
+
+| Check | Result |
+| --- | --- |
+| `pnpm run check:docs` (whole tree, the slice gate) | "Documentation checks passed." |
+| `pnpm run test:docs` | 67 tests, 67 pass, 0 fail |
+| `pnpm run test:openspec-governance` | 76 tests, 76 pass, 0 fail |
+| `pnpm run check:openspec` | "OpenSpec governance checks passed." (2 changes and 12 specs valid) |
+| `pnpm exec openspec validate curate-current-state-documentation --strict` | Valid |
+| `pnpm exec openspec validate --specs --strict --no-interactive` | 12 passed, 0 failed |
+| `pnpm exec openspec validate --all --strict --no-interactive` | 14 passed, 0 failed |
+| `git diff --check 585e22b 794c651` | Clean |
+| Frozen lockfile: `git diff --quiet b9447c3 f1458dc -- pnpm-lock.yaml` | Exit 0: the lockfile is unchanged across the whole change (also through `c77f470`). `package.json` gained only the `check:docs` and `test:docs` scripts. |
+| Frozen lockfile: `pnpm install --frozen-lockfile --ignore-scripts` in the fresh `794c651` checkout, with no `node_modules` | Exit 0 with pnpm 10.17.1: 515 packages resolved and reused from the store, 0 downloaded. The lockfile's SHA-256 was identical before and after. |
 
 ### Slice 6 Implementation Review Evidence
 
@@ -994,3 +1098,51 @@ Tasks 6.1-6.4, run in the Slice 6 worktree on top of commit `794c651`. Task 6.5 
 - The evidence claims hold.
 
 Verdict: no material findings. The two nits (evidence heading order inherited from earlier slices, and the prefix pattern covering the six planning paths) need no change.
+
+### Slice 7 Final-Tree Validation Evidence
+
+Task 7.3 first ran on `f1458dc` plus this slice's evidence and checkbox edits: every check passed, with `mix docs` at 45 records and `--all` at 14 items. Task 7.4 round 1 then found four material problems and several nits. The tree was rebased onto `c77f470`, which adds the active `establish-dotnet-identity` change, the fixes below were made, and Task 7.3 was run again on that tree. Task 7.4 stays open until the rereview.
+
+**Task 7.4 round 1 fixes.**
+
+| ID | Finding | Fix |
+| --- | --- | --- |
+| M1 | `docs/architecture.md` said `analytics_access` is not stored. Migration `20260401001000_add_analytics_access_to_users.exs` line 6 adds the column, and no migration drops it. | The Phoenix Data Model now says the column is still stored but superseded, and the `User` schema maps a virtual field derived from the tier. Row E32 cites the migrations. |
+| M2 | Target health, catalog state, and diagnostics were written out in full in both the architecture doc and the operations guide, and the read-only-session sentence appeared in both. | `### Target Health And Catalog State` and `### Target Diagnostics` are now short summaries that link `docs/operations/target-operations.md` and the spec. The read-only-session sentence lives only in the guide's Local Security Boundary, which the architecture roles table links. Spec links were added where the docs restate a requirement: Separate Liveness, Readiness, and Catalog Compatibility and Structured Redacted Local Diagnostics (architecture), Structured Redacted Local Diagnostics and Local Reset and Recovery Boundaries (target operations), and Compact Target Validation Gate (target development). The identity-owned grant-step paragraph, the Diagnostics event-table rows, and the `1900` reason bullet were left as they were. |
+| M3 | Slices 3 and 4 had no implementation-review evidence, Slice 5's record lacked its validation results, and there was no frozen-lockfile proof. | Added Slice 3 and Slice 4 Implementation Review Evidence and completed Slice 5's, with results re-run in temporary checkouts of `8f2ad6a`, `585e22b`, and `794c651`. The frozen-lockfile proof is in Slice 5's table. |
+| M4 | The Slice 7 table predated the rebase. | Re-run below on the rebased tree. |
+| Nits | 0003 planning wording; a link-free reference to the unopened `migrate-catalog-read-api` child; an untrue offline-browsing claim; evidence order, heading levels, and a repeated closeout sentence; the unrecorded pruning order | 0003 no longer says a target slice "carried" the validation. Architecture links the umbrella child table for `migrate-catalog-read-api`. `phoenix-development.md` says bootstrap and seed loading need no network, while browsing loads card images and mana-symbol SVGs from Scryfall. Implementation Review Evidence now runs Slice 2 to Slice 7, all at the same heading level, and the repeated sentence is gone. The pruning ordering departure is recorded in Host-Local Pruning Evidence. |
+
+**Restructure-map departure.** Decision 7's restructure map carried the architecture Health and Catalog State and Structured Diagnostics subsections into the matching `### Target …` sections unchanged (row E43). The M2 trim departs from that map. The governing requirement, Explicit Documentation Authorities in this change's spec, makes `docs/operations/**` the owner of health and diagnostics and says a current document summarizes and links a requirement instead of restating it. Where the spec and the design's map disagree, the spec governs.
+
+**Task 7.3 re-run on the rebased tree** (`c77f470` plus the uncommitted Slice 7 and Task 7.4 edits), 2026-11-13:
+
+| Check | Result |
+| --- | --- |
+| `pnpm run test:docs` | 67 tests, 67 pass, 0 fail |
+| `pnpm run check:docs` | "Documentation checks passed." (whole tree, zero violations) |
+| `pnpm run test:openspec-governance` | 76 tests, 76 pass, 0 fail |
+| `pnpm run check:openspec` | "OpenSpec governance checks passed." (zero-exception mode, manifest absent; 3 changes and 12 specs valid) |
+| Strict validation of the active changes | `curate-current-state-documentation`, `modernize-grimoire-platform`, and `establish-dotnet-identity` all valid |
+| Strict validation of the main specs | `pnpm exec openspec validate --specs --strict --no-interactive`: 12 passed, 0 failed |
+| Strict validation of everything | `pnpm exec openspec validate --all --strict --no-interactive`: 15 passed, 0 failed |
+| `MIX_ENV=dev mix compile`, then `MIX_ENV=dev mix docs` (pinned `mise exec elixir@1.19.5-otp-28 erlang@28.4.2 --`, output outside the repository) | Both exit 0. Decision 11 gate: 112 raw warnings, 51 records after de-duplication. The 6 records beyond the earlier 45 are the new spec and umbrella-design links: 3 in `docs/architecture.md`, 2 in `docs/operations/target-operations.md`, and 1 in `docs/development/target-development.md`. All 51 target paths under `openspec/` (exception category 1); 0 records outside the exception list; 0 missing-roadmap records. All 12 extras pages are generated, `index.html` redirects to `readme.html`, the new `target-operations.html#health-endpoints`, `#diagnostics`, and `#local-security-boundary` links land on existing anchors, and no extras link resolves to a missing page or a raw `.md` file apart from links under `openspec/` and ExDoc's own "Copy Markdown" controls. No `doc/` folder was created in the worktree. |
+| `mise exec elixir@1.19.5-otp-28 erlang@28.4.2 -- mix precommit` | Exit 0: formatting unchanged, compile with warnings as errors clean, Credo "found no issues", 881 tests, 0 failures. It ran against a disposable `postgres:16-alpine` container, `grimoire-precommit-pg-s7b`, on `127.0.0.1:5432`, removed afterwards; no other container, Compose project, or volume was touched. |
+| `git diff --check` | Clean |
+| Hygiene: machine-local paths (`git grep`, untracked files included, over `README.md`, `AGENTS.md`, `docs`, `openspec`, archives included, for macOS and Linux home roots, Windows profile paths, per-user and session temp roots, and absolute `file:` URLs) | No matches |
+| Hygiene: known secret formats (PEM private-key headers, GitHub, AWS, Slack, and OpenAI-style token prefixes, JWTs), same scope | No matches |
+| Hygiene: credential-style assignments and URL credentials, same scope | Hits are only the documented local `postgres` default, `<password>` placeholders, and Decision 8's prose grammar examples ("Secret: Rotation", "Password: Accepted"). None is a credential. |
+
+### Integrated Implementation Review Evidence
+
+- **Reviewer lane:** independent broad implementation and evidence review (Task 7.4), 2026-11-13.
+- **Round 1:** four material findings (M1 `analytics_access` wording, M2 duplicated target health and diagnostics content without spec links, M3 missing slice evidence records, M4 stale final-tree evidence) and nits, all fixed as recorded above.
+- **Round 2:** verified every round-1 fix and found one regression. The M2 trim had dropped the fact that the Problem Details writer falls back to `application/problem+json` even for an `Accept: text/html` request (`src/backend/Grimoire.Server/Http/TargetProblemResults.cs`). The orchestrator restored it in the target-operations Problem Details bullet, together with the nit naming SHA-256 as the connection identity hash (`LegacyCatalogConnectionProvider.cs`), and removed a double blank line. The reviewer had already stated that restoring that sentence leaves no further material findings.
+- **Verdict:** no further material findings.
+
+### Integrated Evidence And Accepted Limitations
+
+- **Integrated result:** Slices 1-7 landed as signed commits `b9447c3`, `2666483`, `8f2ad6a`, `585e22b`, `794c651`, `f1458dc`, and this archive-ready commit. Every slice passed its own gate and independent review. The final tree passes the Task 7.3 checks as refreshed above, and the broad review closed with no further material findings.
+- **Host-local pruning:** all three proven items were deleted with the owner's explicit approval on 2026-11-13, freeing about 17 GB, as recorded under Host-Local Pruning Evidence. Past Scryfall daily snapshots and the recognition artifacts are lost for good, which the owner accepted. The next daily pricing run downloads one current bulk file of about 540 MB again.
+- **Accepted limitation, CI:** the new `check:docs` and `test:docs` CI steps have run only locally. The first GitHub Actions run happens after the owner pushes; nothing here pushes.
+- **Accepted limitation, shared target passages:** the architecture `### Target Persistence And Database Roles` grant-step text and the target-operations `## Diagnostics` event-table rows still describe the bootstrap web-role skip and event `1203`. They are true for today's code. `establish-dotnet-identity` Task 2.4 rewrites them in the same commit that changes that behavior.

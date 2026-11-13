@@ -102,7 +102,7 @@ pnpm target:stop
 pnpm target:validate
 ```
 
-This is the single target gate. It runs, in order:
+This is the single target gate ([Compact Target Validation Gate](../../openspec/specs/delivery-and-operability/spec.md#requirement-compact-target-validation-gate)). It runs, in order:
 
 - `dotnet tool restore`, .NET format, the Release build with the OpenAPI drift check, unit, architecture, and PostgreSQL integration tests, and the EF Core pending-model check
 - `pnpm frontend:check`: contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets

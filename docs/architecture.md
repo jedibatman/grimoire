@@ -87,7 +87,7 @@ Phoenix uses one PostgreSQL database and no umbrella split. `/users/log-in` is t
 
 ### Phoenix Data Model
 
-- `users` holds the canonical account, the `is_admin` flag, the persisted `product_tier` (free or premium) that derives capabilities such as analytics access, and `preferred_locale` (`en-US` or `en-GB`). A virtual `analytics_access` field is filled from the tier for older callers; it is not stored. `users_tokens` holds browser-session and email tokens.
+- `users` holds the canonical account, the `is_admin` flag, the persisted `product_tier` (free or premium) that derives capabilities such as analytics access, and `preferred_locale` (`en-US` or `en-GB`). The older `analytics_access` boolean column is still stored but superseded: the tier backfilled from it, and the `User` schema now maps a virtual `analytics_access` field derived from the tier instead of the column. `users_tokens` holds browser-session and email tokens.
 - `external_identities` holds issuer and subject links plus the claims needed for auditing and account recovery.
 - `catalog_oracle_cards` holds MTG card concepts keyed by Scryfall `oracle_id`; `catalog_prints` holds printings keyed by Scryfall print ID, with the full print payload and normalized price and finish-availability columns; `catalog_sets` holds set metadata and parent links.
 - `catalog_imports` and `catalog_pricing_refreshes` hold catalog-import and pricing-refresh audit rows linked to their Oban jobs; `catalog_refresh_signal_evaluations` holds smart-signal decisions.
@@ -164,7 +164,7 @@ The expected legacy shape is a checked-in manifest (`LegacyCatalogShape.v1.json`
 | --- | --- | --- |
 | `grimoire_migrator` | `ConnectionStrings:PlatformMigrations`, supplied only to `migrate` mode (the `migrate` launch profile and Compose `target-migrate`); `migrate` fails with `target_migration_connection_missing` without it | Owns the `grimoire_target` database and the `grimoire_platform` schema, and applies migrations. |
 | `grimoire_web` | `ConnectionStrings:Platform` | Reads and writes platform tables and sequences; reads but cannot write the migration history. `inspect-legacy` also uses it to record verification. |
-| Legacy reader | `ConnectionStrings:LegacyCatalog` | Whatever login the developer supplies. The target needs only `SELECT` on the three catalog tables. It opens read-only sessions and its legacy context refuses writes, but a read-only session is a default, not a permission: for a database-enforced guarantee, connect with a `SELECT`-only role. |
+| Legacy reader | `ConnectionStrings:LegacyCatalog` | Whatever login the developer supplies. The target needs only `SELECT` on the three catalog tables. It opens read-only sessions and its legacy context refuses writes; [Local Security Boundary](operations/target-operations.md#local-security-boundary) explains why a `SELECT`-only role is still the database-enforced guarantee. |
 
 In Compose, `scripts/target/postgres-init/10-target-roles.sh` creates the two target roles, the database, and the schema once, on an empty volume, and revokes `PUBLIC` access. It grants no table privileges.
 
@@ -174,27 +174,13 @@ Spec: [Explicit Legacy and Platform Persistence Ownership](../openspec/specs/mod
 
 ### Target Health And Catalog State
 
-- `/health/live` reports process liveness only.
-- `/health/ready` returns `200` when the target database is reachable and has no pending migrations, and `503` otherwise with a `reasonCode` of `target_database_unreachable`, `target_migrations_out_of_date`, or `target_readiness_probe_failed`. The body also carries `platform`, `catalog.state`, and `traceId`.
-- Catalog state is reported but never makes readiness fail, so a clean target is ready with catalog `absent`. Readiness waits at most 2 seconds for the catalog check and reports `incompatible` if it has not answered, so a slow or unreachable legacy host cannot hold up the health check.
+`/health/live` reports liveness only. `/health/ready` reports the target database and migrations, and also carries the catalog state (`absent`, `incompatible`, `not_ready`, or `available`), which never makes readiness fail. `inspect-legacy` is the only way to record a legacy-catalog verification, and it never writes to the legacy database.
 
-Catalog state is probed on each request:
-
-| State | When |
-| --- | --- |
-| `absent` | No legacy connection is configured, or none of the three tables exist. |
-| `incompatible` | Some tables are missing, the shape differs from the manifest, the connection fails, or there is no stored verification matching the manifest version, fingerprint, and connection identity (a SHA-256 of host, port, database, and username). |
-| `not_ready` | The shape matches but there is no completed `mtg`/`scryfall`/`default_cards` import with a positive set count. |
-| `available` | Shape, import readiness, and a matching verification all hold. |
-
-`inspect-legacy` is the only way to record a verification, and it is never automatic. When the shape is compatible (`available` or `not_ready`), it writes the verification row to the target database and exits `0`. Otherwise it deletes any verification for that connection identity, logs a refusal naming the mismatched object class, and exits `2`. It never writes to the legacy database. [Target Operations](operations/target-operations.md) has the remedies for each state.
+[Target Operations](operations/target-operations.md#health-endpoints) has the reason codes, the catalog states and their remedies, and the inspection outcomes. Spec: [Separate Liveness, Readiness, and Catalog Compatibility](../openspec/specs/delivery-and-operability/spec.md#requirement-separate-liveness-readiness-and-catalog-compatibility).
 
 ### Target Diagnostics
 
-- Logs are single-line JSON on the console with UTC timestamps and fixed event IDs: `1000`/`1001` for completed and failed requests, `11xx` for lifecycle, `12xx` for migration, grants, and readiness-probe failures, `13xx` for inspection, and `1900` for a process failure written to standard error with a fixed reason code.
-- Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, `cancelled`), `elapsedMs`, and `catalogState`.
-- EF Core, Npgsql, static-file, and exception-middleware logging is silenced. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy connection appears only as its identity hash.
-- Every target failure is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`, and the writer falls back to `application/problem+json` even for an `Accept: text/html` request.
+The target writes single-line JSON logs with fixed event IDs and redacts secrets and catalog rows, and every failure response is RFC 9457 Problem Details whose `traceId` matches the log. [Target Operations](operations/target-operations.md#diagnostics) has the event table and redaction rules. Spec: [Structured Redacted Local Diagnostics](../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics).
 
 ### Target API And OpenAPI Drift Gate
 
@@ -213,7 +199,7 @@ Catalog state is probed on each request:
 
 - Both require the Development-only bootstrap principal described in [Target Identity](#target-identity); without it they return `401`.
 - Both return `503` Problem Details (`urn:grimoire:problem:catalog-unavailable`) with a `catalogState` member until the catalog is `available`. Invalid or repeated `q`/`page` values return a `400` validation problem.
-- The OpenAPI document tags them `Bootstrap` and marks them `x-grimoire-bootstrap: true`. The planned `migrate-catalog-read-api` change removes these routes.
+- The OpenAPI document tags them `Bootstrap` and marks them `x-grimoire-bootstrap: true`. The planned `migrate-catalog-read-api` child, listed in the [umbrella's child table](../openspec/changes/modernize-grimoire-platform/design.md#2-child-contract-dependencies-and-write-ownership) but not yet opened as a change, removes these routes.
 
 ### Target SPA Hosting
 
