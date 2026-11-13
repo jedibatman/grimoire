@@ -106,3 +106,23 @@ public interface ICatalogReader
         Guid id,
         CancellationToken cancellationToken);
 }
+
+public static class CatalogStateTokens
+{
+    public const string Available = "available";
+    public const string Absent = "absent";
+    public const string Incompatible = "incompatible";
+    public const string NotReady = "not_ready";
+
+    public static string ToToken(CatalogState state)
+    {
+        return state switch
+        {
+            CatalogState.Available => Available,
+            CatalogState.Absent => Absent,
+            CatalogState.Incompatible => Incompatible,
+            CatalogState.NotReady => NotReady,
+            _ => throw new ArgumentOutOfRangeException(nameof(state), state, null)
+        };
+    }
+}

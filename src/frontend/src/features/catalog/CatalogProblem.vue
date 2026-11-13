@@ -1,0 +1,176 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
+
+import type { ApiProblem } from '@/api'
+
+const props = defineProps<{
+  /** The classified problem; `null` means the request failed in transport (network, abort, parse). */
+  problem: ApiProblem | null
+  retrying: boolean
+}>()
+
+const emit = defineEmits<{ retry: [] }>()
+
+interface ProblemCopy {
+  heading: string
+  body: string
+  retryLabel: string | null
+  startOver: boolean
+}
+
+const copy = computed<ProblemCopy>(() => {
+  const problem = props.problem
+
+  if (problem?.kind === 'unavailable') {
+    switch (problem.catalogState) {
+      case 'absent':
+        return {
+          heading: 'No Legacy Catalog Found',
+          body:
+            'The target found no legacy catalog tables to read. Set ' +
+            'ConnectionStrings:LegacyCatalog to a read-only connection for a database containing ' +
+            'the legacy catalog tables, run the inspect-legacy step against it, then check again.',
+          retryLabel: 'Check Again',
+          startOver: false,
+        }
+      case 'incompatible':
+        return {
+          heading: 'Legacy Catalog Not Verified',
+          body:
+            'A legacy catalog connection is configured, but it is not verified for reads. ' +
+            'Inspection may not have run for this connection, its verification may be stale, the ' +
+            'schema may differ from what this probe reads, or the connection may have failed. Run ' +
+            'the inspect-legacy step, fix anything it reports, then check again.',
+          retryLabel: 'Check Again',
+          startOver: false,
+        }
+      case 'not_ready':
+        return {
+          heading: 'Catalog Import Not Complete',
+          body:
+            'The legacy catalog schema is compatible, but no completed card import is recorded ' +
+            'yet. Let the legacy catalog import finish, then check again.',
+          retryLabel: 'Check Again',
+          startOver: false,
+        }
+    }
+  }
+
+  switch (problem?.kind) {
+    case 'not-found':
+      return {
+        heading: 'Card Not Found',
+        body: 'No catalog card has this identifier. The link may be wrong or out of date.',
+        retryLabel: null,
+        startOver: true,
+      }
+    case 'validation':
+      return {
+        heading: 'Search Not Accepted',
+        body:
+          Object.values(problem.errors).flat().join(' ') ||
+          'The search or page in this address is not valid.',
+        retryLabel: null,
+        startOver: true,
+      }
+    case 'unauthenticated':
+      return {
+        heading: 'Bootstrap Principal Not Enabled',
+        body:
+          'Catalog probes need the Development bootstrap principal. Enable ' +
+          'Target:BootstrapPrincipal in the local Development configuration, then try again.',
+        retryLabel: 'Try Again',
+        startOver: false,
+      }
+    case 'network':
+      return {
+        heading: 'Target Server Unreachable',
+        body:
+          'The request did not reach the target server. Check that it is running and that this ' +
+          'page is served from it, then retry.',
+        retryLabel: 'Retry',
+        startOver: false,
+      }
+    default:
+      return {
+        heading: 'Catalog Request Failed',
+        body: 'The catalog could not be loaded. This is usually temporary.',
+        retryLabel: 'Retry',
+        startOver: false,
+      }
+  }
+})
+</script>
+
+<template>
+  <section
+    class="problem-panel"
+    aria-labelledby="catalog-problem-title"
+  >
+    <h2 id="catalog-problem-title">
+      {{ copy.heading }}
+    </h2>
+    <p>{{ copy.body }}</p>
+    <p
+      v-if="problem?.traceId"
+      class="trace-id"
+    >
+      Trace ID: <code>{{ problem.traceId }}</code>
+    </p>
+    <div class="problem-actions">
+      <button
+        v-if="copy.retryLabel"
+        type="button"
+        class="button"
+        :aria-busy="retrying"
+        @click="emit('retry')"
+      >
+        {{ retrying ? 'Checking…' : copy.retryLabel }}
+      </button>
+      <RouterLink
+        v-if="copy.startOver"
+        class="text-link"
+        :to="{ name: 'catalog' }"
+      >
+        Return To Catalog
+      </RouterLink>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.problem-panel {
+  margin-top: 1.5rem;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid var(--border);
+  border-left: 0.3rem solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.problem-panel h2 {
+  margin: 0;
+}
+
+.problem-panel p {
+  max-width: 60ch;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.trace-id code {
+  overflow-wrap: anywhere;
+}
+
+.problem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.problem-actions .text-link {
+  margin-top: 0;
+}
+</style>

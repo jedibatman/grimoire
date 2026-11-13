@@ -16,11 +16,13 @@ public static class TargetHealthEndpoints
         endpoints
             .MapGet("/health/live", HandleLiveness)
             .WithName("TargetLiveness")
+            .WithTags(TargetOpenApi.HealthTag)
             .Produces<LivenessResponse>(StatusCodes.Status200OK);
 
         endpoints
             .MapGet("/health/ready", HandleReadinessAsync)
             .WithName("TargetReadiness")
+            .WithTags(TargetOpenApi.HealthTag)
             .Produces<ReadinessResponse>(StatusCodes.Status200OK)
             .Produces<ReadinessResponse>(StatusCodes.Status503ServiceUnavailable);
 
@@ -45,7 +47,7 @@ public static class TargetHealthEndpoints
 
         var platform = await platformTask;
         var catalog = await catalogTask;
-        var catalogState = CatalogStateValue(catalog.State);
+        var catalogState = CatalogStateTokens.ToToken(catalog.State);
         var reasonCode = StableReasonCode(platform);
 
         TargetDiagnosticContext.SetCatalogState(context, catalogState);
@@ -94,18 +96,6 @@ public static class TargetHealthEndpoints
             PlatformReadinessResult.ProbeFailedReason =>
                 PlatformReadinessResult.ProbeFailedReason,
             _ => PlatformReadinessResult.ProbeFailedReason
-        };
-    }
-
-    private static string CatalogStateValue(CatalogState state)
-    {
-        return state switch
-        {
-            CatalogState.Available => "available",
-            CatalogState.Absent => "absent",
-            CatalogState.Incompatible => "incompatible",
-            CatalogState.NotReady => "not_ready",
-            _ => throw new ArgumentOutOfRangeException(nameof(state), state, null)
         };
     }
 }

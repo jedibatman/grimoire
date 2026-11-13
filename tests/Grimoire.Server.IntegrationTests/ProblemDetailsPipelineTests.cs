@@ -110,7 +110,7 @@ public sealed class ProblemDetailsPipelineTests
 
         var completion = Assert.Single(
             logs.Entries,
-            static entry => entry.EventId.Id == 1000);
+            TargetLogEvents.IsRequestCompleted);
         Assert.Equal("/generic/{id}", completion.Properties["route"]);
 
         var emitted = string.Join('\n', logs.Entries.Select(static entry => entry.SearchableText));

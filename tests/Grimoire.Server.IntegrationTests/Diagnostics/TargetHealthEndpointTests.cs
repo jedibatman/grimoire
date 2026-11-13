@@ -78,7 +78,7 @@ public sealed class TargetHealthEndpointTests
 
         var completion = Assert.Single(
             logs.Entries,
-            static entry => entry.EventId.Id == 1000);
+            TargetLogEvents.IsRequestCompleted);
         Assert.Equal("/health/ready", completion.Properties["route"]);
         Assert.Equal(expectedState, completion.Properties["catalogState"]);
         Assert.DoesNotContain(CatalogMetadataSentinel, completion.SearchableText, StringComparison.Ordinal);
@@ -122,7 +122,7 @@ public sealed class TargetHealthEndpointTests
 
         var completion = Assert.Single(
             logs.Entries,
-            static entry => entry.EventId.Id == 1001);
+            TargetLogEvents.IsRequestFailed);
         Assert.Equal("server_error", completion.Properties["outcome"]);
     }
 
@@ -175,7 +175,7 @@ public sealed class TargetHealthEndpointTests
         Assert.True(platform.ObservedToken.IsCancellationRequested);
         var completion = Assert.Single(
             logs.Entries,
-            static entry => entry.EventId.Id == 1001);
+            TargetLogEvents.IsRequestFailed);
         Assert.Equal("cancelled", completion.Properties["outcome"]);
     }
 

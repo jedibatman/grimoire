@@ -32,6 +32,7 @@ public sealed class RequestDiagnosticsTests
     private const string ConnectionSecret = "Host=db;Password=connection-secret-588439";
     private const string CatalogSecret = "catalog-payload-secret-b82e88";
     private const string ExceptionSecret = "exception-secret-699aa4";
+    private const string InspectionTestCategory = "inspection-test";
 
     [Fact]
     public void JsonConsoleIsCompactAndUsesUtcTimestamps()
@@ -66,7 +67,7 @@ public sealed class RequestDiagnosticsTests
             TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var entry = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1000);
+        var entry = Assert.Single(logs.Entries, TargetLogEvents.IsRequestCompleted);
         Assert.Equal("RequestCompleted", entry.EventId.Name);
         Assert.Equal(LogLevel.Information, entry.Level);
         Assert.Equal("/diagnostics/{id}", entry.Properties["route"]);
@@ -112,7 +113,7 @@ public sealed class RequestDiagnosticsTests
         var traceId = problem.RootElement.GetProperty("traceId").GetString();
         var completion = Assert.Single(
             logs.Entries,
-            static entry => entry.EventId.Id == 1001);
+            TargetLogEvents.IsRequestFailed);
 
         Assert.False(string.IsNullOrWhiteSpace(traceId));
         Assert.Equal(traceId, completion.Properties["traceId"]);
@@ -175,7 +176,7 @@ public sealed class RequestDiagnosticsTests
     {
         using var logs = new TestLogCollectorProvider();
         using var loggerFactory = LoggerFactory.Create(logging => logging.AddProvider(logs));
-        var logger = loggerFactory.CreateLogger("inspection-test");
+        var logger = loggerFactory.CreateLogger(InspectionTestCategory);
 
         InvokeInspectionEvent(
             "LegacyInspectionRecorded",
@@ -192,8 +193,10 @@ public sealed class RequestDiagnosticsTests
             "column",
             "required_shape_mismatch");
 
-        var recorded = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1300);
-        var refused = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1301);
+        var recorded = Assert.Single(logs.Entries, static entry =>
+            entry.Category == InspectionTestCategory && entry.EventId.Id == 1300);
+        var refused = Assert.Single(logs.Entries, static entry =>
+            entry.Category == InspectionTestCategory && entry.EventId.Id == 1301);
         Assert.Equal(ValidConnectionIdentity, recorded.Properties["connectionIdentity"]);
         Assert.Equal("none", refused.Properties["connectionIdentity"]);
 

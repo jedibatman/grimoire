@@ -7,3 +7,11 @@ onlyBuiltDependencies:
 
 ignoredBuiltDependencies:
   - '@fission-ai/openspec'
+  # msw's postinstall only copies its browser service worker; tests use the Node interceptor.
+  - msw
+
+peerDependencyRules:
+  allowedVersions:
+    # openapi-typescript 7.13.0 declares typescript ^5.x; the frontend pins TypeScript 6 and
+    # contract:check proves generation output is stable with it.
+    openapi-typescript>typescript: '6'

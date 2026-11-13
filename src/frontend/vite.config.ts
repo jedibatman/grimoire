@@ -27,6 +27,8 @@ export default defineConfig(({ command }) => ({
   },
   test: {
     environment: 'jsdom',
+    // A non-resolving origin keeps any request that escapes MSW from reaching a local service.
+    environmentOptions: { jsdom: { url: 'http://grimoire.test/' } },
     globals: false,
     css: true,
   },

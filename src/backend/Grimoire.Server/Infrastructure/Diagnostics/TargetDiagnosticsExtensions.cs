@@ -27,6 +27,9 @@ public static class TargetDiagnosticsExtensions
             "Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware",
             LogLevel.None);
         logging.AddFilter("Microsoft.AspNetCore.StaticFiles", LogLevel.None);
+        logging.AddFilter(
+            "Grimoire.Server.Http.BootstrapPrincipalAuthenticationHandler",
+            LogLevel.Warning);
         logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
         logging.AddFilter("Npgsql", LogLevel.None);
 

@@ -11,12 +11,15 @@
     "build": "vite build",
     "lint": "eslint . --max-warnings 0",
     "check:boundaries": "node scripts/check-boundaries.mjs",
+    "contract:generate": "node scripts/contract.mjs generate",
+    "contract:check": "node scripts/contract.mjs check",
     "typecheck": "vue-tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
-    "check": "pnpm run lint && pnpm run check:boundaries && pnpm run typecheck && pnpm run test && pnpm run build"
+    "check": "pnpm run contract:check && pnpm run lint && pnpm run check:boundaries && pnpm run typecheck && pnpm run test && pnpm run build"
   },
   "dependencies": {
     "@tanstack/vue-query": "5.101.4",
+    "openapi-fetch": "0.17.0",
     "vue": "3.5.40",
     "vue-router": "5.2.0"
   },
@@ -31,6 +34,8 @@
     "eslint-plugin-vue": "10.10.0",
     "globals": "17.7.0",
     "jsdom": "29.1.1",
+    "msw": "2.15.0",
+    "openapi-typescript": "7.13.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.65.0",
     "vite": "8.1.5",

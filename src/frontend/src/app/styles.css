@@ -84,6 +84,12 @@ main {
   border-bottom: 1px solid var(--border);
 }
 
+.site-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+
 .site-header nav a {
   padding: 0.65rem 0;
   text-decoration: none;
@@ -149,6 +155,15 @@ h1 {
   font-weight: 500;
   line-height: 0.98;
   letter-spacing: -0.035em;
+  overflow-wrap: break-word;
+}
+
+h2 {
+  margin: 0;
+  color: #fff;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.35rem, 3vw, 1.75rem);
+  font-weight: 500;
 }
 
 .lede {
@@ -200,6 +215,53 @@ h1 {
   display: inline-block;
   margin-top: 1rem;
   font-weight: 700;
+}
+
+.catalog-page {
+  width: 100%;
+  min-width: 0;
+  align-self: start;
+}
+
+.catalog-title {
+  max-width: none;
+  font-size: clamp(2.1rem, 6vw, 3.5rem);
+}
+
+.catalog-status {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.button {
+  min-height: 2.75rem;
+  padding: 0.6rem 1.15rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.45rem;
+  color: #18161f;
+  background: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--accent-strong);
+}
+
+input[type="search"] {
+  min-height: 2.75rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  color: #fff;
+  background: #1b1922;
+  font: inherit;
+}
+
+input[type="search"]:hover {
+  border-color: var(--muted);
 }
 
 .site-footer {

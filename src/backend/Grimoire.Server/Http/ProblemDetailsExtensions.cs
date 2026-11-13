@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Grimoire.Server.Http;
 
 public static class ProblemDetailsExtensions
@@ -11,8 +9,8 @@ public static class ProblemDetailsExtensions
             options.CustomizeProblemDetails = context =>
             {
                 context.ProblemDetails.Instance ??= ProblemDetailsInstances.GenericRequest;
-                context.ProblemDetails.Extensions["traceId"] =
-                    Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
+                context.ProblemDetails.Extensions[TargetProblemResults.TraceIdMember] =
+                    TargetProblemResults.TraceIdentifier(context.HttpContext);
                 context.ProblemDetails.Extensions.Remove("exception");
                 context.ProblemDetails.Extensions.Remove("stackTrace");
             };

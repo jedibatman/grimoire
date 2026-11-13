@@ -232,3 +232,17 @@ model changes; and a transitive vulnerable-package scan with no findings, with
 SSH.NET resolving to 2026.0.0. Both active changes and all nine main specs
 validated strictly through the pinned governance command, and diff, whitespace,
 and machine-local-path checks passed.
+
+## Slice 4 Implementation Review Evidence (Tasks 4.1-4.4)
+
+| Lane | Material findings and resolution | Closeout |
+| --- | --- | --- |
+| .NET API, identity boundary, and contract | An unauthenticated request with a non-JSON `Accept` header turned the 401 challenge into a 500 that fell through to the Development exception page, and the redacted 500 handler shared that path; a NUL character in `q` reached PostgreSQL as a 500; build-time OpenAPI generation broke RID-specific publish. Problem writers now fall back to `application/problem+json` with an explicit trace identifier and `WWW-Authenticate: BootstrapPrincipal`; control characters and repeated `q`/`page` values return the 400 validation problem; generation and the drift gate are disabled for publish, and `openapi/**` never reaches build or publish output. Nits fixed: endpoints map from the discovered module set, strict number handling moved to the composition root, state tokens are shared, the enum schema is typed, and runtime 400/401/404/503 bodies are asserted against the document. | Rereview closed with no material findings; the remaining non-JSON trace-identifier nit was fixed before commit. |
+| Vue, accessibility, and frontend boundary | A network failure followed by Retry unmounted the focused retry control behind about seven seconds of automatic retries; the absent-state copy pointed at the wrong local action. Every non-abort failure is now a typed outcome with automatic query retry disabled, and the unavailable copy names `ConnectionStrings:LegacyCatalog`, the `inspect-legacy` step, and the verification causes behind `incompatible`. Nits fixed: long-query wrapping at 390 px, stale problem text, generated catalog-state typing, the page cap pinned to the document, pagination-only focus moves, heading focus on route change, named results region, drift-script cleanup, explicit TypeScript 6 peer exception, JSON-only success parsing, list-preserving back navigation, and an announced loaded card. | Rereview closed with no material findings. |
+
+A flaky validation test was traced to a negative-substring assertion matching the
+random hexadecimal trace identifier; the assertion now removes the identifier
+first. The orchestrator reproduced a zero-warning build, format verification, all
+backend tests, no EF model drift, a byte-stable OpenAPI document, and the frontend
+check (contract drift, lint, boundaries, strict types, 44 tests, and release build
+at 43.1 KiB gzip initial JavaScript and under 10 KiB for each catalog route).

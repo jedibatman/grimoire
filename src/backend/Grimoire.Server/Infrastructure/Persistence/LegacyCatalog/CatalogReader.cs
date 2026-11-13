@@ -185,19 +185,7 @@ public sealed class CatalogReader(
 }
 
 public sealed class CatalogUnavailableException(CatalogStateResult state) :
-    InvalidOperationException($"Legacy catalog is {ToToken(state.State)}.")
+    InvalidOperationException($"Legacy catalog is {CatalogStateTokens.ToToken(state.State)}.")
 {
     public CatalogStateResult State { get; } = state;
-
-    private static string ToToken(CatalogState catalogState)
-    {
-        return catalogState switch
-        {
-            CatalogState.Available => "available",
-            CatalogState.Absent => "absent",
-            CatalogState.Incompatible => "incompatible",
-            CatalogState.NotReady => "not_ready",
-            _ => "incompatible"
-        };
-    }
 }

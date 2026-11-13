@@ -170,7 +170,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(CatalogState.Available, gatedAfterInspection.State);
         Assert.Equal(1L, await CountTargetVerificationsAsync(cancellationToken));
         var recordedLogs = logs.Entries
-            .Where(static entry => entry.EventId.Id == 1300)
+            .Where(TargetLogEvents.IsInspectionRecorded)
             .ToArray();
         Assert.Equal(2, recordedLogs.Length);
         Assert.All(recordedLogs, entry => AssertInspectionLogRedacted(
@@ -441,7 +441,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(0L, await CountTargetVerificationsAsync(cancellationToken));
         var refusalLog = Assert.Single(
             logs.Entries,
-            static entry => entry.EventId.Id == 1301);
+            TargetLogEvents.IsInspectionRefused);
         AssertInspectionLogRedacted(
             refusalLog,
             incompatible.ConnectionIdentityHash,

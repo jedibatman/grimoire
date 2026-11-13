@@ -10,7 +10,10 @@ import { RouterLink } from 'vue-router'
     <p class="eyebrow">
       Navigation
     </p>
-    <h1 id="not-found-title">
+    <h1
+      id="not-found-title"
+      tabindex="-1"
+    >
       Page Not Found
     </h1>
     <p>The requested workspace route does not exist.</p>

@@ -1,3 +1,7 @@
+<script setup lang="ts">
+import { RouterLink } from 'vue-router'
+</script>
+
 <template>
   <section
     class="content-panel"
@@ -6,7 +10,10 @@
     <p class="eyebrow">
       Target Foundation
     </p>
-    <h1 id="workspace-title">
+    <h1
+      id="workspace-title"
+      tabindex="-1"
+    >
       Grimoire Rewrite Workspace
     </h1>
     <p class="lede">
@@ -31,5 +38,12 @@
     >
       This workspace shell is intentionally separate from the frozen Phoenix application.
     </p>
+
+    <RouterLink
+      class="text-link"
+      to="/catalog"
+    >
+      Open The Catalog Bootstrap Probe
+    </RouterLink>
   </section>
 </template>

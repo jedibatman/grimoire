@@ -1,0 +1,611 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Grimoire Target API",
+    "description": "Target-owned operations of the .NET/Vue rewrite. Operations tagged Bootstrap are temporary, Development-only evidence for the stack; they are not part of, and claim no ownership of, the versioned /api/v1 contract.",
+    "version": "bootstrap"
+  },
+  "paths": {
+    "/app-api/bootstrap/catalog/cards": {
+      "get": {
+        "tags": [
+          "Bootstrap"
+        ],
+        "summary": "List catalog cards (bootstrap)",
+        "operationId": "ListBootstrapCatalogCards",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Optional search text, trimmed; blank means no search.",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "One-based page number. Defaults to 1.",
+            "schema": {
+              "maximum": 107374182,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogCardPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogUnavailableProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-bootstrap": true
+      }
+    },
+    "/app-api/bootstrap/catalog/cards/{id}": {
+      "get": {
+        "tags": [
+          "Bootstrap"
+        ],
+        "summary": "Get a catalog card (bootstrap)",
+        "operationId": "GetBootstrapCatalogCard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogCardDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogUnavailableProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-bootstrap": true
+      }
+    },
+    "/health/live": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "operationId": "TargetLiveness",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "operationId": "TargetReadiness",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CatalogCardDetail": {
+        "required": [
+          "id",
+          "name",
+          "faceNames",
+          "featuredPrint"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "faceNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "featuredPrint": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogPrintDetail"
+              }
+            ]
+          }
+        }
+      },
+      "CatalogCardPage": {
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCardSummary"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/CatalogCardPageMeta"
+          }
+        }
+      },
+      "CatalogCardPageMeta": {
+        "required": [
+          "page",
+          "pageSize",
+          "hasMore",
+          "query"
+        ],
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "query": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CatalogCardSummary": {
+        "required": [
+          "id",
+          "name",
+          "faceNames",
+          "featuredPrint"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "faceNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "featuredPrint": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogPrintSummary"
+              }
+            ]
+          }
+        }
+      },
+      "CatalogHealth": {
+        "required": [
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "CatalogPrintDetail": {
+        "required": [
+          "id",
+          "setCode",
+          "setName",
+          "collectorNumber",
+          "releasedAt",
+          "imageUri",
+          "scryfallUri"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "setCode": {
+            "type": "string"
+          },
+          "setName": {
+            "type": "string"
+          },
+          "collectorNumber": {
+            "type": "string"
+          },
+          "releasedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "imageUri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scryfallUri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CatalogPrintSummary": {
+        "required": [
+          "id",
+          "setCode",
+          "setName",
+          "collectorNumber",
+          "releasedAt",
+          "imageUri"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "setCode": {
+            "type": "string"
+          },
+          "setName": {
+            "type": "string"
+          },
+          "collectorNumber": {
+            "type": "string"
+          },
+          "releasedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "imageUri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CatalogUnavailableProblemDetails": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId",
+          "catalogState"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "catalogState": {
+            "$ref": "#/components/schemas/CatalogUnavailableState"
+          }
+        }
+      },
+      "CatalogUnavailableState": {
+        "enum": [
+          "absent",
+          "incompatible",
+          "not_ready"
+        ],
+        "type": "string"
+      },
+      "HttpValidationProblemDetails": {
+        "required": [
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "traceId": {
+            "type": "string"
+          }
+        }
+      },
+      "LivenessResponse": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformHealth": {
+        "required": [
+          "database",
+          "migrations"
+        ],
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string"
+          },
+          "migrations": {
+            "type": "string"
+          }
+        }
+      },
+      "ProblemDetails": {
+        "required": [
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "traceId": {
+            "type": "string"
+          }
+        }
+      },
+      "ReadinessResponse": {
+        "required": [
+          "status",
+          "platform",
+          "catalog",
+          "reasonCode",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/PlatformHealth"
+          },
+          "catalog": {
+            "$ref": "#/components/schemas/CatalogHealth"
+          },
+          "reasonCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "traceId": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Bootstrap",
+      "description": "Development-only bootstrap operations. Not /api/v1."
+    },
+    {
+      "name": "Health",
+      "description": "Target process liveness and readiness."
+    }
+  ]
+}

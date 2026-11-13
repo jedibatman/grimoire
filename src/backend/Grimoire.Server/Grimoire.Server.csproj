@@ -1,12 +1,71 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    Build-time OpenAPI generation (Microsoft.Extensions.ApiDescription.Server) writes the
+    target document into obj/openapi on every build. GrimoireCheckOpenApiDocument then fails
+    the build when the checked-in openapi/grimoire-target.json differs byte-for-byte.
+    Regenerate the checked-in document with:
+      dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true
+
+    Generation runs the built app on the build machine, so it is off for `dotnet publish`
+    (_IsPublishing) and for any RuntimeIdentifier build: a RID-specific or cross-arch
+    output cannot run here, and the ordinary build/test gate already covers drift.
+  -->
+  <PropertyGroup Condition=" '$(_IsPublishing)' == 'true' Or '$(RuntimeIdentifier)' != '' ">
+    <OpenApiGenerateDocuments>false</OpenApiGenerateDocuments>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <OpenApiDocumentsDirectory>$(BaseIntermediateOutputPath)openapi</OpenApiDocumentsDirectory>
+    <OpenApiGenerateDocumentsOptions>--file-name grimoire-target --openapi-version OpenApi3_1</OpenApiGenerateDocumentsOptions>
+    <OpenApiGenerationEnvironment>Production</OpenApiGenerationEnvironment>
+    <GrimoireCheckedInOpenApiDocument>$(MSBuildProjectDirectory)/openapi/grimoire-target.json</GrimoireCheckedInOpenApiDocument>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The checked-in contract is a build artifact for the browser, not runtime content. -->
+    <Content Update="openapi/**" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Infrastructure/Persistence/LegacyCatalog/LegacyCatalogShape.v1.json" />
   </ItemGroup>
+
+  <Target Name="GrimoireCheckOpenApiDocument"
+      AfterTargets="GenerateOpenApiDocuments"
+      Condition=" '$(OpenApiGenerateDocuments)' == 'true' ">
+    <PropertyGroup>
+      <_GrimoireGeneratedOpenApiDocument>$([System.IO.Path]::GetFullPath('$(OpenApiDocumentsDirectory)'))/grimoire-target.json</_GrimoireGeneratedOpenApiDocument>
+    </PropertyGroup>
+
+    <Error Condition=" !Exists('$(_GrimoireGeneratedOpenApiDocument)') "
+        Text="The target OpenAPI document was not generated at $(_GrimoireGeneratedOpenApiDocument)." />
+
+    <Copy Condition=" '$(UpdateOpenApiDocument)' == 'true' "
+        SourceFiles="$(_GrimoireGeneratedOpenApiDocument)"
+        DestinationFiles="$(GrimoireCheckedInOpenApiDocument)" />
+
+    <Error Condition=" !Exists('$(GrimoireCheckedInOpenApiDocument)') "
+        Text="openapi/grimoire-target.json is missing. Run: dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true" />
+
+    <GetFileHash Files="$(_GrimoireGeneratedOpenApiDocument)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_GrimoireGeneratedOpenApiHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(GrimoireCheckedInOpenApiDocument)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_GrimoireCheckedInOpenApiHash" />
+    </GetFileHash>
+
+    <Error Condition=" '$(_GrimoireGeneratedOpenApiHash)' != '$(_GrimoireCheckedInOpenApiHash)' "
+        Text="OpenAPI drift: openapi/grimoire-target.json differs from the generated target document. Run: dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true" />
+  </Target>
 </Project>

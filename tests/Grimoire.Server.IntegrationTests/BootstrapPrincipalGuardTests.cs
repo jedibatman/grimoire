@@ -69,7 +69,7 @@ public sealed class BootstrapPrincipalGuardTests
 
         var completion = Assert.Single(
             logs.Entries,
-            static entry => entry.EventId.Id == 1000);
+            TargetLogEvents.IsRequestCompleted);
         Assert.Equal(expectedRouteTemplate, completion.Properties["route"]);
 
         var emitted = string.Join('\n', logs.Entries.Select(static entry => entry.SearchableText));

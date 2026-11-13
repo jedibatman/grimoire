@@ -26,10 +26,10 @@
 
 ## 4. Generated Contract And Vue Catalog Slice
 
-- [ ] 4.1 Expose the Development bootstrap catalog list/detail endpoints with bounded `q`/`page` inputs, deterministic results, cancellation, and traceable `503` Problem Details for absent, incompatible, or not-ready catalogs.
-- [ ] 4.2 Generate a deterministic target OpenAPI document and browser schema/client boundary; add a drift check and identify bootstrap-only operations without claiming `/api/v1` ownership.
-- [ ] 4.3 Implement the Vue application shell and lazy catalog list/detail routes with URL-owned search/page state and loading, available, empty, absent, incompatible, not-ready, not-found, retryable-error, navigation, and direct-refresh behavior.
-- [ ] 4.4 Add frontend unit/component tests for the generated adapter, URL state, all catalog states, retry behavior, API-route precedence, and the absence of identity material from browser storage.
+- [x] 4.1 Expose the Development bootstrap catalog list/detail endpoints with bounded `q`/`page` inputs, deterministic results, cancellation, and traceable `503` Problem Details for absent, incompatible, or not-ready catalogs.
+- [x] 4.2 Generate a deterministic target OpenAPI document and browser schema/client boundary; add a drift check and identify bootstrap-only operations without claiming `/api/v1` ownership.
+- [x] 4.3 Implement the Vue application shell and lazy catalog list/detail routes with URL-owned search/page state and loading, available, empty, absent, incompatible, not-ready, not-found, retryable-error, navigation, and direct-refresh behavior.
+- [x] 4.4 Add frontend unit/component tests for the generated adapter, URL state, all catalog states, retry behavior, API-route precedence, and the absence of identity material from browser storage.
 - [ ] 4.5 Add responsive keyboard and axe Playwright coverage at 390 px and 1440 px plus deterministic initial/catalog JavaScript gzip-budget checks.
 - [ ] 4.6 Obtain independent frontend/full-stack review, fix and rereview material findings, run focused backend/frontend/browser validation, update Tasks 4.1-4.5, and commit the vertical slice.
 

@@ -10,7 +10,7 @@ internal static class TargetBoundaryFallbacks
     {
         endpoints
             .Map("/app-api/{**path}", static () =>
-                Results.Problem(
+                TargetProblemResults.Problem(
                     statusCode: StatusCodes.Status404NotFound,
                     title: "Target API endpoint not found",
                     type: NotFoundType,
@@ -19,7 +19,7 @@ internal static class TargetBoundaryFallbacks
 
         endpoints
             .Map("/health/{**path}", static () =>
-                Results.Problem(
+                TargetProblemResults.Problem(
                     statusCode: StatusCodes.Status404NotFound,
                     title: "Health endpoint not found",
                     type: NotFoundType,

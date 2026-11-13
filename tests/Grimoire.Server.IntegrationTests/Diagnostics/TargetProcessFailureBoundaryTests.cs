@@ -7,6 +7,7 @@ public sealed class TargetProcessFailureBoundaryTests
 {
     private const string ConfigurationSecret = "configuration-secret-c9218f";
     private const string ConnectionSecret = "connection-secret-a19d7e";
+    private const string ProcessBoundaryCategory = "Grimoire.Server.ProcessBoundary";
 
     [Fact]
     public async Task NonDevelopmentBootstrapRefusalIsRedacted()
@@ -105,11 +106,17 @@ public sealed class TargetProcessFailureBoundaryTests
         Assert.DoesNotContain("/Users/", combined, StringComparison.Ordinal);
         Assert.DoesNotContain("Password=", combined, StringComparison.OrdinalIgnoreCase);
 
+        // Every emitted line must be a structured JSON event (a raw exception or stack
+        // trace would not parse), and exactly one is the process-boundary failure.
+        // Other structured events, such as lifecycle logs, are tolerated.
         var lines = combined
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var line = Assert.Single(lines);
-        using var document = JsonDocument.Parse(line);
-        var root = document.RootElement;
+        var events = lines.Select(ParseJsonLine).ToArray();
+        using var boundaryEvent = Assert.Single(
+            events,
+            static parsed => parsed.RootElement.TryGetProperty("Category", out var category) &&
+                category.GetString() == ProcessBoundaryCategory);
+        var root = boundaryEvent.RootElement;
 
         Assert.Equal(1900, root.GetProperty("EventId").GetInt32());
         Assert.Equal("Critical", root.GetProperty("LogLevel").GetString());
@@ -121,6 +128,19 @@ public sealed class TargetProcessFailureBoundaryTests
         Assert.Equal(0, state.GetProperty("elapsedMs").GetInt32());
         Assert.Equal(JsonValueKind.Null, state.GetProperty("catalogState").ValueKind);
         Assert.Equal(expectedReason, state.GetProperty("reason").GetString());
+    }
+
+    private static JsonDocument ParseJsonLine(string line)
+    {
+        try
+        {
+            return JsonDocument.Parse(line);
+        }
+        catch (JsonException)
+        {
+            Assert.Fail("The target process wrote a non-JSON output line.");
+            throw;
+        }
     }
 
     private sealed record ProcessResult(

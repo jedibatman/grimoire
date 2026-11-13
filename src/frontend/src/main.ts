@@ -6,7 +6,8 @@ import { appRouter } from '@/app/router'
 import '@/app/styles.css'
 
 const app = createApp(AppShell)
-const queryClient = new QueryClient()
+// Catalog failures are data outcomes with an in-page Retry action, so the query layer never retries.
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 app.use(appRouter)
 app.use(VueQueryPlugin, { queryClient })

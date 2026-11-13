@@ -118,6 +118,33 @@ public sealed class ArchitectureBoundaryTests
     }
 
     [Fact]
+    public void EachFeatureComposesThroughOneInternalModule()
+    {
+        var modules = ServerAssembly
+            .GetTypes()
+            .Where(static type =>
+                type is { IsClass: true, IsAbstract: false } &&
+                typeof(IFeatureModule).IsAssignableFrom(type))
+            .ToArray();
+
+        Assert.All(modules, static module =>
+        {
+            var featureName = GetFeatureName(module.Namespace);
+            Assert.NotNull(featureName);
+            Assert.True(
+                IsNamespaceWithin(module.Namespace, $"{FeatureNamespace}.{featureName}.Internal"),
+                $"{module.FullName} must live beneath its feature's Internal namespace.");
+            Assert.False(module.IsVisible, $"{module.FullName} must not be public.");
+        });
+        Assert.Equal(
+            FeatureNames,
+            modules
+                .Select(static module => GetFeatureName(module.Namespace)!)
+                .Order(StringComparer.Ordinal)
+                .ToArray());
+    }
+
+    [Fact]
     public void ArchitectureConventionProbesAreRejected()
     {
         var misplacedFeatureViolations = FindFeaturePlacementViolations(

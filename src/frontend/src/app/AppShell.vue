@@ -26,6 +26,9 @@ import { RouterLink, RouterView } from 'vue-router'
         <RouterLink :to="{ name: 'workspace' }">
           Workspace
         </RouterLink>
+        <RouterLink :to="{ name: 'catalog' }">
+          Catalog
+        </RouterLink>
       </nav>
     </header>
 
