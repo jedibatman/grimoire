@@ -14,8 +14,9 @@ This repository contains the current Phoenix 1.8 implementation of a personal tr
 
 ## OpenSpec Governance
 
-- Use bounded changes under `openspec/changes/**` as the sole authority for active scope, requirements, design, tasks, and task status. After normal sync, `openspec/specs/**` is the normative current-capability authority; Git remains raw implementation history and authentic OpenSpec archives are structured change history.
-- Treat the legacy planning corpus covered by `openspec/legacy-planning-manifest.sha256` as frozen, deletion-only, non-authoritative evidence. Do not create a bespoke owner plan, roadmap ledger, parallel task checklist, or fabricated retroactive archive as active authority.
+- Use bounded changes under `openspec/changes/**` as the sole authority for active scope, requirements, design, tasks, and task status. After normal sync, `openspec/specs/**` is the normative current-capability authority; Git remains raw implementation history and authentic OpenSpec archives are structured change history. The [documentation authority map](README.md#documentation) names the one owner of each kind of information.
+- When a current document conflicts with a synced main spec or a generated OpenAPI document, the spec or generated contract governs and the document is a defect. Fix a mechanical correction with no requirement or task effect as a trivial change; route any other correction through an OpenSpec change. Never use a current document to introduce, widen, or relax a requirement.
+- The governance checker freezes the legacy planning corpus as deletion-only, non-authoritative evidence until the `curate-current-state-documentation` change retires it. Do not create a bespoke owner plan, roadmap ledger, parallel task checklist, or fabricated retroactive archive as active authority.
 - Record explicit scope and ownership for each bounded change. Changes that affect behavior, public contracts, schema/data, security/identity, architecture/dependencies, CI/governance, or a multi-file migration are nontrivial; typo-only, formatting-only, link-only, and mechanical current-state corrections without requirement or task impact are trivial.
 - Give every nontrivial change at least one independent plan review before apply and at least one independent implementation/evidence review before archive. Add targeted review lanes when the approved design requires them, and fix and rereview material findings until no material feedback remains.
 - Assign concurrent contributors explicit, disjoint file, feature, or aggregate ownership. Contributors must not revert one another; while multiple contributors are active, the orchestrator alone updates shared task ledgers and commits.
@@ -48,7 +49,7 @@ These rules apply only when an active change explicitly edits the frozen Phoenix
 
 ## Target Stack Rules
 
-- Use the pinned .NET 11 SDK, ASP.NET Core, EF Core with Npgsql, and PostgreSQL 16. Keep EF Core and Npgsql on the 10.x line until a stable Npgsql EF Core 11 provider ships; umbrella register row G12 in `modernize-grimoire-platform` owns that exception.
+- Use the pinned .NET 11 SDK, ASP.NET Core, EF Core with Npgsql, and PostgreSQL 16. Keep EF Core and Npgsql on the 10.x line until a stable Npgsql EF Core 11 provider ships; [decision record 0004](docs/decisions/0004-dotnet-feature-first-modular-monolith.md) records that exception.
 - Keep the backend as a feature-first modular monolith. Prefer explicit feature services and contracts over MediatR, generic repositories, AutoMapper, or a project per feature.
 - Keep legacy-product EF mappings read-only and separate from target-owned platform migrations. Do not use `EnsureCreated` against adopted legacy objects.
 - Use Vue 3 single-file components, Composition API, Vite, strict TypeScript, Vue Router for URL state, TanStack Query for server state, and generated OpenAPI types behind an app-owned API adapter.
@@ -65,5 +66,5 @@ These rules apply only when an active change explicitly edits the frozen Phoenix
 
 - New public Phoenix modules should have `@moduledoc`.
 - New public Phoenix context functions should have `@doc`.
-- When API or auth behavior changes, update both `README.md` and `docs/architecture.md` in the same change.
+- When API or auth behavior changes, update both `README.md` and `docs/architecture.md`, and the owning `docs/development/**` or `docs/operations/**` guide when commands or recovery steps change, in the same change. Add any new guide, with a unique basename, to the `mix.exs` docs extras.
 - When routes are added, explain their router pipeline and auth boundary in code review or handoff notes.

@@ -22,7 +22,7 @@ env:
 
 jobs:
   openspec-governance:
-    name: OpenSpec governance
+    name: OpenSpec governance and docs
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -52,6 +52,12 @@ jobs:
 
       - name: Check OpenSpec governance
         run: pnpm run check:openspec
+
+      - name: Test documentation checks
+        run: pnpm run test:docs
+
+      - name: Check documentation
+        run: pnpm run check:docs
 
   static-checks:
     name: Static checks and docs

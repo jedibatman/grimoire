@@ -71,8 +71,8 @@
 
 ## 5. Entry Documents, AGENTS, And CI Wiring
 
-- [ ] 5.1 Diff `README.md`, `docs/architecture.md`, and `AGENTS.md` from the earliest source commit recorded in the Slice 4 evidence to `HEAD`. Carry every intervening edit into its new home, unchanged in substance, before restructuring, including edits to the architecture target sections. Carry-forward edits may land in `docs/development/**` and `docs/operations/**` (design Decision 13), never inside an identity-owned `## Target Identity …` section. Before any Slice 5 edit, capture the `mix docs` baseline set defined in design Decision 11 at the Slice 5 starting commit (run here, or in a temporary worktree at that `HEAD` if edits have begun), and record that commit with the set. Repeat the diff after every rebase onto the shared branch until this slice commits. When a rebase moves a section, re-apply its hunks in the section's new home per the restructure map; dropping one counts as reverting the identity lane. Tell the identity lane when the tracked window closes, which is when the Slice 5 commit is present on the shared branch (`main` as advanced by the orchestrator).
-- [ ] 5.2 Rewrite `README.md` to the fixed outline in design Decision 2:
+- [x] 5.1 Diff `README.md`, `docs/architecture.md`, and `AGENTS.md` from the earliest source commit recorded in the Slice 4 evidence to `HEAD`. Carry every intervening edit into its new home, unchanged in substance, before restructuring, including edits to the architecture target sections. Carry-forward edits may land in `docs/development/**` and `docs/operations/**` (design Decision 13), never inside an identity-owned `## Target Identity …` section. Before any Slice 5 edit, capture the `mix docs` baseline set defined in design Decision 11 at the Slice 5 starting commit (run here, or in a temporary worktree at that `HEAD` if edits have begun), and record that commit with the set. Repeat the diff after every rebase onto the shared branch until this slice commits. When a rebase moves a section, re-apply its hunks in the section's new home per the restructure map; dropping one counts as reverting the identity lane. Tell the identity lane when the tracked window closes, which is when the Slice 5 commit is present on the shared branch (`main` as advanced by the orchestrator).
+- [x] 5.2 Rewrite `README.md` to the fixed outline in design Decision 2:
   - `## Status` with the local-only statement, and `## Stacks`;
   - `## Quick Start` with `### Phoenix Reference Quick Start` and `### Target Quick Start`;
   - `## Identity` with `### Phoenix Reference Identity` and `### Target Identity`;
@@ -80,21 +80,21 @@
   - `## Known Gaps`, as present-tense absences.
 
   Replace the roadmap link with decision record 0001 and the stale "current slice" pointer with an umbrella link.
-- [ ] 5.3 Restructure `docs/architecture.md` to exactly the outline pinned in design Decision 3, following the restructure map. Each capability in `### Phoenix Capabilities` gets a summary and a spec link. Remove seed counts, "post-M002", the Deferred Work list, and the roadmap link. Carry any target identity text already landed by `establish-dotnet-identity` into `### Target Identity`, unchanged in substance.
-- [ ] 5.4 Edit `AGENTS.md`:
+- [x] 5.3 Restructure `docs/architecture.md` to exactly the outline pinned in design Decision 3, following the restructure map. Each capability in `### Phoenix Capabilities` gets a summary and a spec link. Remove seed counts, "post-M002", the Deferred Work list, and the roadmap link. Carry any target identity text already landed by `establish-dotnet-identity` into `### Target Identity`, unchanged in substance.
+- [x] 5.4 Edit `AGENTS.md`:
   - OpenSpec Governance: add the post-baseline conflict rule and an authority-map pointer, and replace the manifest-path sentence with the interim wording from design Decision 9.
   - Documentation Expectations: extend the README/architecture update rule as described in design Decision 10.
   - Point the Target Stack Rules reference to "umbrella register row G12" at decision record 0004.
-- [ ] 5.5 Apply the authorized explicit-list `mix.exs` `docs/0` extras edit from design Decision 11. Apply the gate in design Decision 11:
+- [x] 5.5 Apply the authorized explicit-list `mix.exs` `docs/0` extras edit from design Decision 11. Apply the gate in design Decision 11:
   - use the baseline set captured in Task 5.1 at the Slice 5 starting commit: ExDoc `documentation references …` warnings printed after `Generating docs...`, de-duplicated by message plus source file;
   - after the edit, run `MIX_ENV=dev mix compile`, then `MIX_ENV=dev mix docs`, and record the post-change set with the same definition;
   - accept only post-change records in the recorded exception categories, and note each accepted record's category; compile warnings are out of scope;
   - confirm the missing-roadmap record is gone;
   - confirm `readme.html` is still the main page, with one page per listed file;
   - inspect the generated HTML to confirm that `README.md`, guide, and decision-index links resolve to their intended pages.
-- [ ] 5.6 Add Fact Verification Evidence rows for the retained README and architecture facts, then run `pnpm run check:docs` on the whole tree until it passes with no exceptions.
-- [ ] 5.7 Add the `Test documentation checks` and `Check documentation` steps to the `openspec-governance` CI job and rename its display name to "OpenSpec governance and docs" without changing the job ID. Verify the workflow still parses. Tell the identity lane that `check:docs` now gates its docs and OpenSpec files (design Decision 10).
-- [ ] 5.8 Obtain independent review covering:
+- [x] 5.6 Add Fact Verification Evidence rows for the retained README and architecture facts, then run `pnpm run check:docs` on the whole tree until it passes with no exceptions.
+- [x] 5.7 Add the `Test documentation checks` and `Check documentation` steps to the `openspec-governance` CI job and rename its display name to "OpenSpec governance and docs" without changing the job ID. Verify the workflow still parses. Tell the identity lane that `check:docs` now gates its docs and OpenSpec files (design Decision 10).
+- [x] 5.8 Obtain independent review covering:
   - honest per-stack status;
   - authority-map completeness;
   - restructure-map coverage of every former section;

@@ -114,7 +114,20 @@ defmodule Grimoire.MixProject do
   defp docs do
     [
       main: "readme",
-      extras: ["README.md", "AGENTS.md", "docs/architecture.md"],
+      extras: [
+        "README.md",
+        "AGENTS.md",
+        "docs/architecture.md",
+        "docs/development/phoenix-development.md",
+        "docs/development/target-development.md",
+        "docs/operations/phoenix-operations.md",
+        "docs/operations/target-operations.md",
+        "docs/decisions/decision-index.md",
+        "docs/decisions/0001-scryfall-current-catalog-source.md",
+        "docs/decisions/0002-rules-provenance-without-verbatim-text.md",
+        "docs/decisions/0003-vue-frontend-for-target.md",
+        "docs/decisions/0004-dotnet-feature-first-modular-monolith.md"
+      ],
       source_ref: "main"
     ]
   end
