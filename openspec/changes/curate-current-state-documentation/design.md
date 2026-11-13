@@ -1,0 +1,519 @@
+## Context
+
+Grimoire is a local-only hobby project in the middle of a rewrite. The Phoenix app on `localhost:4000` is the canonical local runtime and data writer, frozen as reference behavior. The .NET 11/Vue 3 target on `localhost:4100` is a noncanonical bootstrap with its own database: a shell, health endpoints, one read-only catalog slice, and a Development-only principal. Nothing is hosted or deployed, and CI only validates.
+
+The documentation has not kept up with that shape:
+
+- `README.md` (712 lines) mixes product behavior, both stacks' local workflows, operator procedures, the OIDC key-rotation runbook, CI inventory, and future direction. `docs/architecture.md` (462 lines) repeats much of the same content with different wording.
+- Both files already contain stale or plan-shaped claims. The README calls the archived `bootstrap-dotnet-platform` "the current slice". Both files record the "June 1, 2026 seed manifest" counts as current, the README keeps a "Planning size reference" of bulk-file sizes, `docs/architecture.md` keeps "explicit post-M002 follow-up", and both link `docs/catalog-source-roadmap.md`.
+- The legacy corpus frozen by `openspec-change-governance` holds 7,609 Markdown lines across `docs/planning/**` and `docs/catalog-source-roadmap.md`, plus one unreferenced browser artifact. Its section-level fact/intent disposition is in the umbrella `modernize-grimoire-platform` design ("Legacy Artifact Traceability and Disposition"). All 23 baseline requirements that the disposition names exist in synced main specs; this was checked on 2026-11-13 by matching each requirement title against `openspec/specs/**`.
+- The governance checker (`scripts/check_openspec_governance.mjs`) already has two modes. While `openspec/legacy-planning-manifest.sha256` exists, it allows each canonical legacy file only unchanged or deleted, so deleting one early is permitted. When the manifest is absent, it enforces the compiled eight-entry baseline as a permanent denylist: every canonical path and the on-disk `docs/planning` root must be absent, and canonical content must not reappear anywhere among cached or nonignored untracked files. Its tests embed the one small canonical blob they need, so they pass after the corpus is deleted. Its Git enumeration function, `enumerateGitCandidates`, is not exported.
+- Nothing outside the corpus, the governance checker and its tests, the governance spec, the umbrella, and OpenSpec archives references the legacy paths except two README/architecture links to the roadmap and one `AGENTS.md` sentence naming the manifest. Nothing in `src/`, `tests/`, `e2e/`, `scripts/target/`, the Dockerfiles, the Compose files, or CI reads them. The Phoenix `Dockerfile` copies the whole build context (`COPY . .`) but nothing in the image uses `docs/`.
+- `mix docs` (ExDoc) publishes `README.md` (page id `readme`, also `main`), `AGENTS.md`, and `docs/architecture.md` as extras. ExDoc derives page ids from basenames. It does not rename duplicates: it warns that the file already exists and overwrites the earlier page, so two files named `README.md`, `phoenix.md`, or `target.md` would collide. The CI `static-checks` job runs `mix docs` without warnings-as-errors.
+- A hygiene scan over `README.md`, `AGENTS.md`, `docs/**`, and `openspec/**` (archives included) found no machine-local absolute paths, private keys, or known token formats. The only credential values are the documented local Phoenix Compose default `postgres`, in `Password=postgres` and `ecto://postgres:postgres@…`. Archive and umbrella fixtures contain JSON keys such as `tokenCount`, `oauth_tokens`, and `secretBearingRecordFamilyCountCompared` with numeric values; none of these are credentials.
+- `establish-dotnet-identity` is being planned in parallel and must update `README.md` and `docs/architecture.md` when target identity lands (AGENTS.md, "Documentation Expectations").
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- One authority map, so each kind of information has exactly one owner.
+- Current docs that tell the truth about what each stack implements today and say so per section.
+- Accepted-but-not-current decision records for costly rationale that must outlive the umbrella.
+- Every verified, still-relevant legacy fact in a current home, and everything else dropped.
+- Continuous offline checks that catch broken links, missing paths and commands, machine-local paths, secrets, retired-corpus references, and decision-record drift.
+- Delete the corpus and manifest in one isolated commit that also switches governance to permanent zero-exception mode.
+- Stable, unique target identity homes for the parallel identity lane.
+
+**Non-Goals:**
+
+- Writing target identity, catalog, or other feature documentation for behavior that does not exist yet.
+- Changing any main spec requirement, the governance requirements, or the compiled legacy baseline, or changing the behavior of `check:openspec`. The one-word export in Decision 8 leaves that command's behavior unchanged.
+- Changing Phoenix runtime code, target code, Compose, images, or databases. The authorized non-doc edits are the ExDoc `extras` list (Decision 11) and a one-word `export` in the governance checker (Decision 8).
+- Fabricating retroactive OpenSpec archives, creating `docs/archive`, or keeping a summary of the corpus.
+- Deleting host-local data outside Git beyond the three items in Decision 12, or deleting any of them without per-item proof and the owner's explicit yes.
+- Checking external URLs, or adding a third-party scanner binary.
+
+## Decisions
+
+### 1. One authority map, and specs win over prose
+
+`README.md` gains a `## Documentation` section whose table is the authority map. It extends umbrella Decision 11 with two rows the umbrella left implicit: contributor rules and the decision index.
+
+| Information | Owner |
+| --- | --- |
+| Normative current behavior | `openspec/specs/**` (synced main specs) |
+| Active scope, design, tasks, status | `openspec/changes/**` |
+| Wire syntax | Phoenix: generated `/api/openapi`; target: `src/backend/Grimoire.Server/openapi/grimoire-target.json` |
+| Implemented architecture and current local topology | `docs/architecture.md` |
+| Local development and validation | `docs/development/**` |
+| Health, diagnostics, operator tasks, reset, recovery | `docs/operations/**` |
+| Accepted costly rationale | `docs/decisions/**` (index: `docs/decisions/decision-index.md`) |
+| Contributor and agent working rules | `AGENTS.md` |
+| History | Git and `openspec/changes/archive/**` |
+
+The post-baseline conflict rule (spec requirement "Post-Baseline Normative Conflict Rule") appears in the README directly under the map and in the `AGENTS.md` OpenSpec section. Current docs summarize a capability in a few sentences and link its main spec; they do not restate scenarios, field lists, or every endpoint. This is the main defense against two sources drifting apart: a summary plus a link has far less to go stale than a copy.
+
+*Alternatives rejected:* a separate `docs/README.md` index (a second entry point for the same map), and keeping detailed behavior prose in the architecture doc (it already duplicates and contradicts the README).
+
+### 2. Document set and layout
+
+```text
+README.md                                 status, stacks, quick start, identity summary,
+                                          authority map, known gaps
+AGENTS.md                                 working rules (governance and documentation sections edited)
+docs/architecture.md                      implemented architecture and local topology
+                                          (outline pinned in Decision 3)
+docs/development/phoenix-development.md   Phoenix reference: Compose and native loops, catalog seed
+                                          commands, database bootstrap, quality gates, browser tests
+docs/development/target-development.md    target: prerequisites, Compose and native loops, guards,
+                                          legacy catalog connection, validation, contract regeneration
+docs/operations/phoenix-operations.md     Phoenix reference: admin bootstrap and recovery tasks,
+                                          catalog and pricing operations, OIDC signing-key audit and
+                                          rotation runbook, collection export, local security boundary
+docs/operations/target-operations.md      target: health and catalog states, diagnostics, reset and
+                                          rollback, local security boundary
+docs/decisions/decision-index.md          decision-record semantics and index
+docs/decisions/0001-...0004-...           initial decision records (Decision 4)
+```
+
+Every Markdown file in the current documentation set has a basename that is unique across the repository's current docs. ExDoc resolves `.md` links by basename alone, and when two entries share one, the last entry silently wins (Decision 11). That is why the guides carry their kind in the filename and the decision index is not named `README.md`. The checker enforces this rule.
+
+- `README.md` and `docs/architecture.md` keep their paths. `AGENTS.md`, the identity lane, and ExDoc all depend on them.
+- Development and operations guides split by stack. When `cut-over-and-retire-phoenix` removes Phoenix, it deletes two files and edits two headings instead of untangling mixed prose. The split also makes the stack of every guide section structural rather than a convention.
+- `README.md` stays short. Its outline is fixed: `## Status`, `## Stacks`, `## Quick Start` with `### Phoenix Reference Quick Start` and `### Target Quick Start` (each linking its development guide), `## Identity` with `### Phoenix Reference Identity` and `### Target Identity` (Decision 10), `## Documentation` (authority map), and `## Known Gaps`. The target is 150 lines or fewer; this is a review guideline, not a check.
+- The umbrella proposal promises "security" and "API" documentation. This layout meets that promise by folding rather than by separate files: the API overview is `### Phoenix API Surfaces` and `### Target API And OpenAPI Drift Gate` in the architecture doc, with the generated OpenAPI documents as wire authority; the local security boundary is a `## Local Security Boundary` section in each operations guide; and the identity and authorization model is the two identity sections of the architecture doc. A separate security or API file would duplicate those sections.
+
+### 3. Honest status vocabulary and the pinned architecture outline
+
+- `README.md` `## Status` holds one status table, the only place that summarizes program status. Columns: stack, source paths, origin, database, role, implemented scope. Phoenix: "canonical local runtime and data writer; frozen reference". Target: "noncanonical bootstrap: shell, health, one read-only catalog slice, Development-only principal".
+- One sentence states the local-only scope: no hosted environment, deployment pipeline, or external users; CI validates and deploys nothing.
+- In-progress target scope is a link to the umbrella change and its child table. It does not repeat the current "Deferred Work" list, which is a roadmap in miniature. Because links to `openspec/changes/<name>/` stop resolving when a change is archived, the link check (Decision 8) turns "this pointer is stale" into a CI failure.
+- Program-status words such as "now", "first slice", or "initial" are not used for current facts.
+
+`docs/architecture.md` uses exactly this outline. Every heading is unique within the file, so anchors do not depend on order, and the checker rejects duplicate heading slugs in current docs (Decision 8). Level-4 headings are allowed only under the level-3 sections listed, and must also be unique in the file.
+
+```text
+# Architecture Overview
+## Status And Scope
+## Shared
+### System Boundaries
+### Repository Layout
+### Delivery Gates
+## Phoenix Reference
+### Phoenix Runtime
+### Phoenix Data Model
+### Phoenix Capabilities
+### Phoenix Identity And Access
+### Phoenix API Surfaces
+### Phoenix Local Topology
+## Target
+### Target Platform Shape
+### Target Persistence And Database Roles
+### Target Health And Catalog State
+### Target Diagnostics
+### Target API And OpenAPI Drift Gate
+### Target Bootstrap-Only Routes
+### Target SPA Hosting
+### Target Identity
+### Target Local Topology
+```
+
+### 4. Decision records: location, format, semantics, initial set
+
+Location: `docs/decisions/`, as umbrella Decision 11 fixes. Files are `NNNN-kebab-title.md`, numbered append-only. Each record holds:
+
+```markdown
+# NNNN. Title
+
+- Status: Accepted | Superseded
+- Current state: Current | Not current | Superseded
+- Date: YYYY-MM-DD (acceptance date; later current-state changes add a dated line)
+- Superseded by: [NNNN](NNNN-....md)   (only when superseded)
+- Related: links to main spec requirements and archived OpenSpec changes
+
+## Context
+## Decision
+## Consequences
+## Becomes Current When      (only when Current state is Not current)
+```
+
+Semantics. `Status` records whether the decision is accepted. `Current state` records whether the canonical local runtime implements it. Acceptance never claims runtime presence. Reversing a decision needs a new superseding record. Updating the current state, links, or wording is an in-place edit. Records hold rationale only: no tasks, ledgers, or requirements. Among repository files, a record links only main specs, archived changes, other records, and the decision index, never an active change or another repository file (in-file `#anchor` links and external `https:` links are fine), so it does not break when a change archives. It may name a future change in plain text. `docs/decisions/decision-index.md` states these rules and lists every record with both fields.
+
+Initial set (**Open Decision OD-1**, owner accepted the default 2026-11-13):
+
+| Record | Status / Current state | Source of the rationale |
+| --- | --- | --- |
+| `0001-scryfall-current-catalog-source.md` | Accepted / Current | Roadmap "Current stance", Phase 1, "Implementation principles", the Phase 2 provider-role split as a directional consequence that is explicitly not implemented, and the Phase 3-5 and "Why this roadmap" reassessment trigger: commercialization, Scryfall becoming a business blocker, or legal review; MTGJSON as the leading metadata candidate; Gatherer only with written permission. Links `catalog-management` "Scryfall-Current Normalized Source Boundary" and "Provider Provenance And Image-Independent Product Readiness". |
+| `0002-rules-provenance-without-verbatim-text.md` | Accepted / Current | Rules plan "Source Policy": persist provenance, digests, and structure, never redistribute rule bodies; synthetic test fixtures; legal review before storing verbatim text. The dated source URL is dropped as history. Links `mtg-rules-capabilities` "Versioned Rules And Banlist Provenance Without Verbatim Redistribution". |
+| `0003-vue-frontend-for-target.md` | Accepted / Not current | Rationale inlined from umbrella Decision 4: the research spike and 3-0 neutral vote, the 2026-07-21 owner acceptance and waived code spike, and the 2026-11-13 keep verdict. Links the `bootstrap-dotnet-platform` archive for evidence and the `vue-frontend-application` main spec; it does not link the active umbrella. "Becomes Current When" names `cut-over-and-retire-phoenix` in plain text. |
+| `0004-dotnet-feature-first-modular-monolith.md` | Accepted / Not current | Rationale inlined from umbrella Decision 3, including the 2026-11-13 .NET 11 move and the exception that EF Core and Npgsql stay on 10.x until a stable Npgsql EF Core 11 provider ships. Links the bootstrap archive (toolchain amendment) and the `modern-dotnet-platform` main spec; it does not link the umbrella. "Becomes Current When" names `cut-over-and-retire-phoenix` in plain text. Task 5.4 repoints `AGENTS.md`'s "umbrella register row G12" reference at this record. |
+
+Records 0001 and 0002 are "Current" because Phoenix implements them and the synced specs that bind the target encode them. Target identity choices, such as OpenIddict, belong to `establish-dotnet-identity`. If its design wants a record, it takes the next free number; this change reserves none.
+
+### 5. Relevance-based history (**Open Decision OD-2**, owner accepted the default 2026-11-13)
+
+- Current docs keep no history section. The authority map's "History" row is the only pointer to the past.
+- Dated values are kept only when the date is part of the fact, such as a decision date, a pinned toolchain version, or a support end date.
+- Seed counts are replaced by a pointer to the committed seed manifest `src/priv/catalog/mtg/default_cards_seed_manifest.json` and the command that regenerates it, `mix catalog.seed.refresh mtg`. Bulk-file sizes, "refreshed" dates, and commit hashes are dropped.
+- Plan vocabulary such as milestone and task IDs, "owner plan", "post-M002", and "first slice" is removed. The retired-corpus rule in Decision 8 enforces the mechanical part.
+
+### 6. Fact extraction and verification
+
+The umbrella table already gives every legacy section a requirement owner and disposition, so extraction is spec-first:
+
+1. The behavior already lives in a synced main spec. A current doc gets at most a summary and a link.
+2. Facts that current readers still need but no spec holds, such as commands, topology, operator procedures, and environment variables, move to the owning development or operations guide. Before moving, each fact is checked against the code, configuration, test, or script that implements it.
+3. A fact that cannot be verified is dropped. It is not kept with a caveat.
+4. Durable rationale moves to a decision record (Decision 4).
+
+Each curation slice adds rows to the "Fact Verification Evidence" table at the end of this design: target doc and section, retained fact or fact group, and the verifying source file, test, or spec requirement. Reviewers sample the table against the repository. Facts already known to need adding or correcting:
+
+- `mix collection.export` and `mix grimoire.playtest.coverage` exist under `src/lib/mix/tasks/` but are undocumented. They are documented after their options and output are verified.
+- The catalog and pricing cadences (`@weekly` snapshot refresh, `@daily` smart-signal evaluation, `@daily` pricing refresh) are verified against `src/config/config.exs`.
+- The local security boundary: Phoenix Compose publishes web, PostgreSQL, and Keycloak ports beyond loopback with default credentials, while target ports bind to `127.0.0.1`. Both are verified against the two Compose files before being stated.
+
+### 7. Legacy corpus disposition
+
+The disposition below is per file and per section. "Spec" means the named requirement already synced in a main spec. "Drop" means Git keeps it and nothing replaces it. Every listed file is removed in the Slice 6 retirement commit.
+
+| Legacy file / sections | Disposition and current home |
+| --- | --- |
+| `docs/catalog-source-roadmap.md`: Current stance, Phase 1, Implementation principles | Extract: decision record 0001 (Decision, Consequences). Behavior in spec `catalog-management` "Scryfall-Current Normalized Source Boundary". |
+| roadmap: Phase 2 | Extract: verified provenance and image independence through spec "Provider Provenance And Image-Independent Product Readiness". The unimplemented provider-role split becomes a 0001 consequence marked not implemented. |
+| roadmap: Phases 3-5, Why this roadmap | Extract: decision record 0001 "Reassessment Trigger". No active work. |
+| roadmap: links from `README.md` and `docs/architecture.md` | Replace with links to decision record 0001. |
+| `full-scryfall-catalog/owner-plan.md`: Summary, Scope, Decision Log entries "use full `default_cards`" and "remove Standard-family inclusion filtering", M1/M1.S1 | Spec `catalog-management` "Full Default-Cards Dataset Selection". The architecture `### Phoenix Capabilities` catalog summary links it. |
+| full catalog: Decision Log entry "add `catalog_imports.selection`" and the M1.S1 provenance task | Spec "Selection-Provenance And Commander Catalog Readiness". |
+| full catalog: Decision Log entry "keep cadence, broaden smart-signal set deltas", M2/M2.S1 | Spec `analytics-and-operations` "Full-Catalog Refresh Across Every Operator Seam". `docs/operations/phoenix-operations.md` keeps the verified commands, `/admin` controls, and cadences. |
+| full catalog: M3/M3.S1 | Spec `catalog-management` "Reproducible Local Catalog Seed". `docs/development/phoenix-development.md` keeps the verified seed and sync commands and the seed-manifest pointer. Counts and sizes are dropped. |
+| full catalog: Intent And Confidence Check, Discovery Summary, Assumption Ledger, Open Questions, Approval And Readiness Gates, Checkpoint Policy, Plan Tree, Dependency Map, Validation Matrix, Review Ledger, Work Ledger, Execution Handoff | Drop (process history). |
+| `deck-import-bulk-edit/owner-plan.md`: Summary | Spec "Bounded Text Decklist Grammar And Explicit Unsupported Formats" and "Non-Mutating Complete Import Preview" hold the behavior. The approval sentence is dropped. |
+| deck import: Format Compatibility Matrix, Scope, M1, text-first/CSV/DEK decisions | Spec `deck-management-and-import` "Bounded Text Decklist Grammar And Explicit Unsupported Formats". The architecture capability summary names accepted inputs and links the spec. |
+| deck import: M1 exact/batch resolver | Spec "Exact Local Catalog Resolution Without Fuzzy Guessing". |
+| deck import: M2 preview | Spec "Non-Mutating Complete Import Preview". |
+| deck import: Apply Mode Deletion Matrix, M2 apply, fingerprint/mode decisions | Spec "Transactional Stale-Safe Bulk Apply Modes". Cross-table concurrency hardening stays with `migrate-decks-and-import` per the umbrella; the docs make no promise. |
+| deck import: M3/M3.S1, and the "no public API" bullet in Scope | Spec "Authenticated Paste And File Bulk-Edit Workflow". The architecture keeps the route and `live_session` boundary and the current absence of an import API. |
+| deck import: Out of Scope, Open Questions, M4 future work | Drop. `## Known Gaps` states the current absence (no CSV, `.dek`, or URL import) as fact. |
+| deck import: process sections (Intent through Execution Handoff, M4 docs/closeout) | Drop. |
+| `deck-playtester/owner-plan.md`: Summary | Spec `commander-playtesting` "Four-Seat Same-Rules Readiness-Gated Table" and "Ephemeral Viewer-Scoped Session With Deterministic Legal-Action AI" hold the behavior. The scope-correction and approval sentences are dropped. |
+| playtester: V1 Scope, Resolved Scope Questions, same-rules/no-approximation decisions, M2 readiness | Spec "Four-Seat Same-Rules Readiness-Gated Table". |
+| playtester: `### Public/Interface Changes` | Drop the proposed internal function and module names as plan detail. The "no public API contract" fact goes to `## Known Gaps` and the architecture capability summary, consistent with spec "Authenticated Browser Playtester And Mutation Invalidation". |
+| playtester: M1, Rule-Conformance Ledger | Spec `mtg-rules-capabilities` "Safe Current-Legal-Action Application And Deterministic Gameplay Foundation". Ledger statuses are dropped. |
+| playtester: M2.S1-M2.S3 | Spec "Deterministic Four-Deck Snapshot Adapter And Readiness Report". |
+| playtester: M3.S1-M3.S4, render-safe read-model decision | Spec "Ephemeral Viewer-Scoped Session With Deterministic Legal-Action AI". The architecture capability summary keeps the server-authoritative, viewer-scoped boundary. |
+| playtester: M4.S1-M4.S4 | Spec "Authenticated Browser Playtester And Mutation Invalidation". The README's manual browser-check paragraph is dropped; tests own that coverage. |
+| playtester: Deferred Follow-Up Scope, M6 | Drop. Known Gaps states the absences: no saved sessions, replay browser, public playtest API, or remote players. |
+| playtester: process sections (Intent, Discovery, Decision Log entries not listed above, Assumption Ledger, gates, policy, Plan Tree, Dependency Map, M0, M5, Validation Matrix, Review Ledger, Work Ledger, Execution Handoff) | Drop. |
+| `mtg-rules-engine/owner-plan.md`: Summary | Drop the approval sentence. The library-first, deterministic, Commander-first facts are held by spec "Pure Snapshot-Bound Deterministic Kernel Contracts". |
+| rules engine: Source Policy | Extract: decision record 0002. Behavior in spec "Versioned Rules And Banlist Provenance Without Verbatim Redistribution". The dated URL is dropped. |
+| rules engine: Plan Tree M0 | Drop (plan gate). |
+| rules engine: Plan Tree M1 | Spec "Versioned Rules And Banlist Provenance Without Verbatim Redistribution". |
+| rules engine: Public Interfaces And Data Contracts, Plan Tree M2 and M4-M9 | Spec "Pure Snapshot-Bound Deterministic Kernel Contracts". |
+| rules engine: commander storage interface, Plan Tree M3 | Spec `deck-management-and-import` "Commander Construction, Command-Zone Separation, And Banlist Readiness". |
+| rules engine: Plan Tree M10 (browser integration) | Spec `commander-playtesting` "Authenticated Browser Playtester And Mutation Invalidation". |
+| rules engine: Plan Tree M11 (hardening and closeout) | Drop (process). |
+| rules engine: In/Out Of Scope, Validation Matrix, Rule-Conformance Ledger, Assumptions | Spec "Explicit Partial Conformance And Unsupported Behavior". Known Gaps says rules coverage is partial and explicit. Ledger statuses are dropped, and so is the Scryfall assumption, which decision record 0001 already covers. |
+| rules engine: Dependency Map, Review Ledger, Work Ledger, Execution Handoff | Drop. |
+| `commander-capability-coverage/owner-plan.md`: M1 | Spec "Regeneratable Deterministic Capability Coverage Inventory". `docs/development/phoenix-development.md` documents `mix grimoire.playtest.coverage` with no deck IDs, emails, or counts. |
+| commander coverage: M2.S1-M2.S2, reusable-provider decision | Spec "Validated Composable Capability Providers". |
+| commander coverage: M4.S0 (inventory-driven wave selection) | Drop. It describes how work was ordered, not behavior; the inventory it used is held by spec "Regeneratable Deterministic Capability Coverage Inventory". |
+| commander coverage: completed M3.S0-M3.S4, M4.S1-M4.S2, landed M4.S3 parts, M4.S4.T1-T29 | Spec "Verified Typed Primitives And Authored Provider Coverage". Card-by-card chronology is dropped. |
+| commander coverage: pending M3.S5-M3.S7, unfinished M4.S3, M4.S4.T30, M4.S5, M5, M6 | Drop. Intentionally deferred with no active work; no task or spec is created. Known Gaps says the selected Commander decks are not fully supported. |
+| commander coverage: Summary, Intent, Discovery, Scope, Decision Log, Assumption Ledger, Open Questions, gates, policy, Plan Tree, Dependency Map, M0, Validation Matrix, Review Ledger, Work Ledger, Execution Handoff | Drop. |
+| `commander-capability-coverage/selected-deck-baseline-2026-06-03.md` (all sections) | Drop. Its counts and local deck IDs are stale and non-normative; the coverage generator is in the spec and the development guide. |
+| `.artifacts/browser/2026-04-02T14-27-26-618Z-session/t03-browser-timeline.json` | Drop. Unreferenced raw evidence. |
+| `openspec/legacy-planning-manifest.sha256` (the temporary allowlist) | Delete in the same commit as the corpus (Decision 9). |
+
+Current-document restructure map:
+
+| Current section | Disposition |
+| --- | --- |
+| README intro and status table | README `## Status` (Decision 3). The stale "current slice" pointer is replaced by an umbrella link. |
+| README Foundation Goals | Drop. Still-true goals go to architecture `## Status And Scope`. |
+| README Tech Stack | README `## Stacks`, shortened. |
+| README Target Stack Bootstrap: prerequisites, Compose loop, guards, overrides, native loop, Validation, contract regeneration | `docs/development/target-development.md` |
+| README Catalog Health States; Reset and Rollback | `docs/operations/target-operations.md` |
+| README Connecting a Legacy Catalog | `docs/development/target-development.md` |
+| README Development-Only Principal | architecture `### Target Identity`, plus a one-line README `### Target Identity` (Decision 10) |
+| README Identity Model; architecture Identity Model, OIDC Shape, Authorization Model | architecture `### Phoenix Identity And Access`, deduplicated, plus a short README `### Phoenix Reference Identity` |
+| README Local OIDC Signing-Key Lifecycle; architecture Signing Credential Lifecycle | Procedure to `docs/operations/phoenix-operations.md`. Architecture `### Phoenix Identity And Access` keeps three design properties and links the procedure. |
+| README Collection Model, Premium Analytics, Deck Lab, MTG Catalog and Scryfall Sync; architecture Catalog, Collection, Operator Console, and Deck Building and Playtest Shape | architecture `### Phoenix Capabilities`: a summary and spec link per capability, plus route and `live_session` boundaries. Commands go to the development guide, operator controls to the operations guide. Seed counts, bulk sizes, roadmap guardrails, "post-M002", and the manual browser-check paragraph are dropped. |
+| README and architecture Catalog Source Strategy | One sentence in `### Phoenix Capabilities` plus a link to decision record 0001 |
+| README REST API; architecture API Strategy | architecture `### Phoenix API Surfaces`: route families, auth scheme, envelope conventions, OIDC endpoints, and the generated contract as authority. No exhaustive endpoint list. |
+| README Running Phoenix Locally, Keycloak sidecar, Native workflow, Database Bootstrap; architecture Seeded Defaults | `docs/development/phoenix-development.md`. Admin bootstrap and recovery commands go to `docs/operations/phoenix-operations.md`. |
+| README Quality Gates | The per-stack development guides |
+| README CI; architecture Delivery Gates | architecture `### Delivery Gates`, the single CI inventory |
+| README Documentation | README `## Documentation` authority map |
+| README Current Product Shape and layout | architecture `### Repository Layout` |
+| README Not Implemented in Phoenix; architecture Deferred Work | README `## Known Gaps` (present-tense absences only) and one umbrella link for in-progress target scope |
+| architecture intro and Goals | architecture `## Status And Scope` |
+| architecture System Boundaries | architecture `### System Boundaries` |
+| architecture Phoenix Reference Runtime, Data Model, Development Topology (Phoenix part) | `### Phoenix Runtime`, `### Phoenix Data Model`, `### Phoenix Local Topology`. Commands move to the development guide. |
+| architecture Target Platform Shape and its subsections (Feature Modules, Persistence, Database Roles, Health and Catalog State, Structured Diagnostics, OpenAPI and the Drift Gate, Bootstrap-Only Routes, SPA Hosting and Caching); Development Topology (target part) | The matching `### Target …` sections in Decision 3, in the same order. Commands move to the development guide. |
+
+### 8. Continuous documentation checks
+
+`scripts/check_docs.mjs` (with `scripts/check_docs.test.mjs`) is a dependency-free Node 24 ES module in the style of the governance checker. `package.json` gains `check:docs` (`node scripts/check_docs.mjs`) and `test:docs` (`node --test scripts/check_docs.test.mjs`). The existing CI `openspec-governance` job, which already installs pinned pnpm with the frozen lockfile, gains `Test documentation checks` and `Check documentation` steps after the governance steps. Its display name becomes "OpenSpec governance and docs" and its job ID does not change.
+
+*Why not fold this into `check:openspec`:* the governance spec defines that command's scope as toolchain provenance, the legacy freeze, and strict OpenSpec validation. Adding documentation rules there would need a governance MODIFIED delta and would couple two capabilities' failure modes. A sibling command in the same CI job gives the same enforcement with no governance change.
+
+**File universe.** The checker imports `enumerateGitCandidates` and `CANONICAL_LEGACY_ENTRIES` from the governance checker. This change authorizes one edit there: the word `export` in front of `function enumerateGitCandidates`. No logic changes, and the governance tests must pass unchanged. Reusing the function keeps one definition of "repository file" (Git cached plus nonignored untracked, NUL-delimited). The current-doc set C is `README.md`, `AGENTS.md`, and `docs/**/*.md`, minus any path in `CANONICAL_LEGACY_ENTRIES`. That exclusion reuses the compiled baseline rather than a second list, so legacy files are skipped only while they still exist; after Slice 6 it matches nothing. No new exception list is created.
+
+**Path-filtered runs.** `check:docs --paths <prefix>...` runs the full scan but reports, and fails on, only diagnostics whose source file starts with one of the given repository-relative prefixes. Slices 3 and 4 gate on their own directories with this option before the whole tree can pass in Slice 5.
+
+| Rule | Applies to | Fails when |
+| --- | --- | --- |
+| Links and anchors | C, `openspec/specs/**/*.md`, `openspec/changes/*/**/*.md` (not `archive/`) | A relative link target is not in the file universe, or is not a directory with at least one file in the universe. A `#anchor` or `file.md#anchor` does not match a heading slug in the target file under GitHub slug rules, including duplicate suffixes. `http:`, `https:`, and `mailto:` links are not fetched. Links are extracted only from Markdown prose: fenced code blocks and inline code spans are skipped, so the record template `[NNNN](NNNN-....md)` in Decision 4 is not a link. A relative link from C to a `.md` file outside C fails when its basename equals the basename of a file in C, because ExDoc resolves `.md` links by basename and would silently route it to that page; for example, a link to an archived change's `README.md` would land on `readme.html`. |
+| Unique headings | C | Two headings in one file produce the same slug. |
+| Unique basenames and ExDoc extras | C, `mix.exs` `docs/0` | Two files in C share a basename. The `extras` list names a missing file, repeats a basename, or omits a file in C. A file in C is not listed. |
+| Repository paths | C | A backticked literal that starts with a tracked top-level entry (`src/`, `docs/`, `scripts/`, `openspec/`, `tests/`, `e2e/`, `.github/`, or a tracked root file) is neither a file in the universe nor a prefix of one. Checks run against the Git candidate list, not the disk, so ignored local files never satisfy a reference. Skipped as placeholders: tokens containing `<`, `>`, `*`, `{`, `}`, `$`, `...`, or a `:name` segment, and Elixir-style name/arity tokens whose last segment is all digits, such as `docs/0`. |
+| Commands | C, inline and fenced code | `pnpm <name>` or `pnpm run <name>` is neither a root `package.json` script nor a listed pnpm built-in. `pnpm --filter <pkg> run <name>` is not a script of that workspace package. `mix <task>` is not a module under `src/lib/mix/tasks/`, a `mix.exs` alias, or a listed Mix built-in. |
+| Retired corpus | C | `docs/planning`, `catalog-source-roadmap`, `legacy-planning-manifest`, `owner-plan`, or a milestone token appears. A milestone token is `M<digits>.S<digits>` or `M00<digit>` not preceded or followed by a letter or digit, so "post-M002" matches. The prose phrase "owner plan" is not matched, so `AGENTS.md` can keep forbidding owner plans. |
+| Decision records | `docs/decisions/**` | Filename or heading numbering mismatch; missing or invalid `Status`/`Current state`; `Not current` without "Becomes Current When"; `Superseded` without a resolving successor link; a relative link outside the allow-list, which is main specs (`openspec/specs/**`), archived changes (`openspec/changes/archive/**`), other decision records, and the decision index, so any link to an active change or another repository file fails (in-file `#anchor` links and external `https:` references are allowed; anchors are still checked by the Links rule); or index rows and files disagree. |
+| Machine-local paths | C, `openspec/**/*.{md,json,yaml}` (archives included) | A macOS user-home, Linux home, or Windows user-profile absolute path, a macOS per-user temp root, or a `file://` URL whose next character is `/` or a drive letter appears. Generic `~/` paths are allowed. This design describes the patterns rather than quoting them, so it does not trip its own rule. |
+| Secret-like material | same as machine-local | See the grammar below. Diagnostics give the file, line, and rule, and mask the value. |
+
+Accepted built-ins. pnpm: `install`, `i`, `add`, `remove`, `update`, `exec`, `dlx`, `run`, `store`, `list`, `why`, `outdated`, `--version`, and `--filter` as a prefix handled by the filter rule. Mix: `compile`, `deps.get`, `deps.compile`, `format`, `test`, `run`, `help`, `docs`, `credo`, `phx.server`, `phx.routes`, `phx.digest`, `ecto.create`, `ecto.migrate`, `ecto.rollback`, `ecto.drop`, `tailwind`, `tailwind.install`, `esbuild`, and `esbuild.install`. `mix.exs` aliases are read from the file, not listed.
+
+Secret grammar:
+
+- **Key/value assignments.** The key is split into words on `_`, `-`, `.`, `:` (so `__` and `::` too), lower-to-upper case boundaries (`accessToken` → `access`, `Token`), and acronym boundaries (`APIKey` → `API`, `Key`). The key matches when its final word, compared case-insensitively as a whole word, is one of `password`, `passwd`, `pwd`, `secret`, `token`, or `apikey`, or when its final two words are `api` and `key`. Matches include `CLIENT_SECRET`, `access_token`, `Password`, `ClientSecret`, `accessToken`, `refreshToken`, `dbPassword`, `apiKey`, `Section__ClientSecret`, and `Target__Identity__ClientSecret`. Non-matches include `tokenCount` (final word `Count`), `oauth_tokens` (`tokens`), and `secretBearingRecordFamilyCountCompared` (`Compared`). The assignment forms are `KEY=value`, connection-string `Key=value;`, YAML `key: value`, and JSON or code `"key": "value"`.
+- **Values.** Only string values are checked: a quoted string, or an unquoted token that is not a number, `true`, `false`, or `null`. The value must be at least 6 characters after placeholder handling.
+- **Placeholders.** A value is a placeholder when it is wholly `<...>`, `${NAME}` with no default, `$NAME`, `%NAME%`, only `*`, `x`, or `.` characters, or `REDACTED`. For `${NAME:-default}` and `${NAME-default}`, the default is checked as a value when either `NAME` or the enclosing assignment's key matches the key grammar, so a real default is not hidden behind a variable.
+- **URL credentials.** `scheme://user:password@host` is checked with the password part as the value.
+- **Known formats**, always failing: PEM `PRIVATE KEY` headers, GitHub token prefixes, AWS access-key IDs, Slack tokens, OpenAI-style secret keys, and JWTs. A JWT match requires a base64url header and payload that each begin with `eyJ` and have at least 10 characters, then a signature of at least 10 base64url characters, all dot-separated. Dotted names such as `Grimoire.Server.Features` therefore do not match.
+- **Allowed local defaults:** exactly `postgres`, the documented Phoenix Compose default. The target Compose `*_local_only` password defaults are deliberately not allowlisted. `docs/development/target-development.md` points at the password variables and `compose.target.yml` instead of quoting the default values.
+
+Staleness is mechanical (**Open Decision OD-3**). A reference to something the repository no longer has fails: a path, anchor, command, or archived change. Freshness stamps such as "last reviewed" dates are not used, because they rot without telling anyone what changed. The secret scan is an in-repo pattern scanner scoped to documentation and OpenSpec (**Open Decision OD-4**). It adds no downloaded third-party binary, and application source stays covered by code review and the existing target redaction tests.
+
+Tests use temporary directories and cover a positive and a negative case for every rule. Token-shaped fixtures, such as GitHub and AWS prefixes, PEM headers, and JWTs, are assembled at runtime from fragments, so the test source contains no literal that push protection or secret scanners would flag. The named cases are listed in Task 2.3.
+
+### 9. Isolated retirement commit and the zero-exception switch
+
+Slice 6 is one commit that contains only:
+
+- deletion of all eight canonical legacy files (the tracked `docs/planning` tree goes with them);
+- deletion of `openspec/legacy-planning-manifest.sha256`, the temporary allowlist;
+- the final form of the `AGENTS.md` OpenSpec Governance legacy sentence: "The retired legacy planning corpus is permanently denied by the governance checker; do not recreate, copy, or cite it as authority." Today's wording names the manifest path and would fail the retired-corpus rule, so Slice 5 replaces it first with path-free interim wording that is true while the corpus still exists: "The governance checker freezes the legacy planning corpus as deletion-only, non-authoritative evidence until the `curate-current-state-documentation` change retires it.";
+- this change's task checkboxes and evidence rows for the slice.
+
+When the manifest disappears, the unchanged checker enforces zero-exception mode from that commit on. That is the "same-commit switch", and it needs no code change. The zero-exception check looks at the disk for the `docs/planning` root, so an ignored local file such as `.DS_Store` left in that directory makes `check:openspec` fail locally after `git rm`. Task 6.3 checks for this.
+
+The umbrella row for the `.artifacts` file asks for an "isolated cleanup commit". The checker would allow deleting that file in its own earlier commit, because the manifest permits deletion. This plan deletes it in the retirement commit instead so that the whole corpus leaves in one reviewable deletion set. That commit is isolated in the umbrella's sense: it holds deletions and one dependent sentence, and no curated content.
+
+*Why no `openspec-change-governance` delta:* the umbrella handoff gives that capability "permanent zero-exception enforcement after curation", and the synced main spec already requires it (requirement "Exact deletion-only legacy freeze", scenario "Documentation curation removes the manifest"). The spec text that describes manifest-present behavior is conditional and stays accurate after deletion. Rewriting it would churn a normative spec for no behavior change.
+
+### 10. Coordination with `establish-dotnet-identity`
+
+Reserved identity homes, with unique headings so anchors are stable:
+
+| Home | Contents after this change | Owner of later edits |
+| --- | --- | --- |
+| README `### Phoenix Reference Identity` | Short current Phoenix identity summary | Frozen. Removed by `cut-over-and-retire-phoenix`. |
+| README `### Target Identity` | One line: no target sign-in yet; only the Development-only bootstrap principal | `establish-dotnet-identity` |
+| architecture `### Phoenix Identity And Access` | Identity model, OIDC roles, authorization model, signing-key design properties | Frozen, as above |
+| architecture `### Target Identity` | The current bootstrap-principal facts, carried over in substance | `establish-dotnet-identity` |
+
+Removing the bootstrap principal also makes the identity lane edit these shared spots, which it may change outside its reserved headings:
+
+- the README `## Status` table's Target row ("implemented scope");
+- the README `## Known Gaps` line about target sign-in;
+- architecture `### Target Bootstrap-Only Routes`, which says the routes require the bootstrap principal;
+- architecture `### Target Local Topology`, which says Compose runs Development so the principal is available;
+- `docs/development/target-development.md` passages that mention the principal or the Development environment;
+- `docs/operations/target-operations.md`, where identity adds a `## Target Identity Credentials` section when it has key, credential, or recovery steps to document. This change does not pre-create that section.
+
+Tracked window and carry-forward (no hard freeze):
+
+The identity lane has a duty to update docs in the same slice as its code, so this plan does not freeze any file. It tracks the moving content and carries every intervening edit forward.
+
+- **The shared branch** is `main` as advanced by the orchestrator. Lanes integrate there; any intermediate integration branch is fast-forwarded into `main` by the orchestrator and is not itself the reference.
+- **The window** opens when Slice 4 work starts. It closes when the Slice 5 commit is present on the shared branch. The orchestrator tells the identity lane at both points.
+- **Moving content** is every README and architecture section in the restructure map below. That includes the architecture target sections (Target Platform Shape and its subsections, and the target part of Development Topology), which Slice 5 restructures. These sections are tracked the same way as the README sections.
+- **Where identity writes during the window.** It keeps editing `README.md`, `docs/architecture.md`, and `AGENTS.md` in their current locations, which meets its same-slice duty. Once a Slice 4 guide file exists on the shared branch, identity may also add its own `## Target Identity …` sections to `docs/development/target-development.md` or `docs/operations/target-operations.md`. It does not otherwise edit text that Slice 4 copied. No identity edit is held back by the orchestrator.
+- **Source commits.** When Slice 4 copies a section into a guide, its evidence records the source commit and the section heading. Before the Slice 4 commit, the slice diffs each copied section from its recorded source commit to the current `HEAD` and recopies any change.
+- **Carry-forward.** Task 5.1 diffs `README.md`, `docs/architecture.md`, and `AGENTS.md` from the earliest recorded source commit to `HEAD`, and carries every intervening edit into its new home, unchanged in substance. The diff is repeated after every rebase until Slice 5 commits.
+- Whichever lane lands second rebases onto the other. Neither lane reverts the other. The rebasing lane re-applies any hunk aimed at a moved section in that section's new home, per the restructure map in Decision 7. Dropping such a hunk counts as reverting the other lane. `AGENTS.md` edits by this change are limited to the OpenSpec Governance and Documentation Expectations sections and the G12 pointer (Task 5.4).
+- `AGENTS.md` "Documentation Expectations" keeps "update both `README.md` and `docs/architecture.md`" and adds "and the owning `docs/development/**` or `docs/operations/**` guide when commands or recovery steps change, and add any new guide, with a unique basename, to the `mix.exs` docs extras".
+
+Once Slice 5 wires `check:docs` into CI, it also gates the identity lane. Its README, architecture, and guide edits must pass every current-doc rule, and the relative links, machine-local-path, and secret rules apply to its `openspec/changes/establish-dotnet-identity/**` artifacts. The orchestrator tells the identity lane this when Slice 5 lands.
+
+### 11. ExDoc extras (**Open Decision OD-5**, owner allowed the edit 2026-11-13)
+
+This change explicitly authorizes one legacy edit: the `docs/0` function in `mix.exs`. `extras` becomes an explicit list, not a wildcard. A wildcard would pull in the seven legacy Markdown files before Slice 6.
+
+ExDoc derives each page id from the file's basename. It resolves Markdown links to `.md` files by basename alone, and when two entries share a basename the last one wins, without a warning. Custom `filename:` options do not prevent this, because they change the page id but not link resolution. Every listed file therefore has a unique basename (Decision 2), and no `filename:` options are used:
+
+```elixir
+extras: [
+  "README.md",
+  "AGENTS.md",
+  "docs/architecture.md",
+  "docs/development/phoenix-development.md",
+  "docs/development/target-development.md",
+  "docs/operations/phoenix-operations.md",
+  "docs/operations/target-operations.md",
+  "docs/decisions/decision-index.md",
+  "docs/decisions/0001-scryfall-current-catalog-source.md",
+  "docs/decisions/0002-rules-provenance-without-verbatim-text.md",
+  "docs/decisions/0003-vue-frontend-for-target.md",
+  "docs/decisions/0004-dotnet-feature-first-modular-monolith.md"
+]
+```
+
+The root README keeps page id `readme`, so `main: "readme"` is unchanged. The checker's "Unique basenames and ExDoc extras" rule (Decision 8) keeps this list and the current-doc set in sync, so a new guide cannot be left out or collide.
+
+ExDoc also warns about any link whose target is not in `extras`. Current docs deliberately link files that are not ExDoc pages: main specs and OpenSpec change or archive paths, the target OpenAPI JSON, Compose files, scripts, and other repository files. Those warnings are expected and cannot be removed without dropping the authority-map links.
+
+The raw `mix docs` output can't be the gate, because it also carries compile warnings this change can't fix. Some come from dependencies, and one comes from frozen Phoenix code: `src/lib/grimoire_web/user_auth.ex` reports an unused clause of `renew_session/3`. ExDoc also prints each reference warning once per output format, and each warning spans two lines. The gate is therefore defined precisely:
+
+- **Procedure:** run `MIX_ENV=dev mix compile` first, so compile warnings are emitted and finished before documentation starts. Then run `MIX_ENV=dev mix docs` and capture its output.
+- **Counted warnings:** only ExDoc `documentation references …` warnings printed after the `Generating docs...` line. Each warning is one record made of its message line and its source-location line. Records are de-duplicated by message plus source file, which collapses the per-format repeats. Compile warnings, and any other warning before `Generating docs...`, are outside the gate.
+- **Baseline:** record the counted set at the Slice 5 starting commit, before any Slice 5 edit (Task 5.1), using exactly this definition. If edits have already begun, capture it in a temporary worktree at that commit. The evidence names the commit. The existing missing-roadmap reference is in it.
+- **Exception list:** a counted post-change record is accepted only when its target falls into one of these categories:
+  1. any path under `openspec/`;
+  2. a repository file that is not Markdown, such as `.json`, `.yml`, `.mjs`, `.ex`, or `.exs`;
+  3. a repository directory link.
+- **Pass condition:** every other counted post-change record is a failure, and the missing-roadmap record must be gone. The evidence records the baseline set, the post-change set, and each accepted record's category.
+- **Link targeting:** because wrong targets do not warn, the evidence also inspects the generated HTML. Links to `README.md` from `docs/architecture.md` must point to `readme.html`. Links to each guide must point to that guide's page (`phoenix-development.html`, `target-development.html`, `phoenix-operations.html`, `target-operations.html`). Links to the decision index must point to `decision-index.html`.
+
+No other Phoenix file changes.
+
+### 12. Host-local vestigial data (**Open Decision OD-6**, owner decided 2026-11-13: prune after proof and approval)
+
+Gate-0 left three host-local items for this change to disposition. The owner decided they may be pruned, because the data can be downloaded again on demand or has no consumer. Pruning happens only after per-item proof and an explicit owner yes (Tasks 7.1 and 7.2). The items are:
+
+- **Scryfall bulk cache** (roughly 4 GB): the directory named by `GRIMOIRE_CATALOG_CACHE_DIR`. It defaults to `.cache/grimoire/catalog` under the user's home directory (`src/config/runtime.exs`), and `docker-compose.yml` bind-mounts it at `/catalog-cache`.
+- **Retired recognition artifacts** (about 13 GB, ignored by Git): leftovers of the recognition work retired in commit `8f4e243`.
+- **Orphan recognition Docker volume**: one empty volume that no Compose file declares.
+
+Why the cache can be regenerated. In `src/lib/grimoire/catalog/scryfall.ex`, `Grimoire.Catalog.Scryfall.fetch_bulk_dataset!/1` reads Scryfall's bulk-data metadata and `ensure_bulk_file!/1` downloads the named bulk file into the cache when it is missing. `mix catalog.sync` (the snapshot refresh job), `mix catalog.seed.refresh mtg`, and the `@daily` pricing refresh (`run_pricing_refresh/4` in `src/lib/grimoire/catalog.ex`, scheduled in `src/config/config.exs`) reach that path. The next daily pricing run therefore downloads one current bulk file again, so part of the freed space is temporary. `mix catalog.bootstrap` loads the committed seed instead (spec `catalog-management` "Reproducible Local Catalog Seed"), and database recovery uses PostgreSQL dumps, so neither needs the cache. The seed manifest's `source_download_uri` records which snapshot built the seed; it is provenance, not an input.
+
+The trade-off, stated in the evidence: only Scryfall's current bulk file can be downloaded again. The past daily snapshots in the cache cannot (umbrella Gate-0), so pruning loses them for good. The owner accepted that loss.
+
+Rules for the pruning step:
+
+- **Proof first.** Each item needs repository evidence of regenerability, or of having no consumer, before it may be deleted. An item that can't be proven is kept and reported to the owner.
+- **Approval gate.** The plan does not authorize deletion by itself. The orchestrator shows the owner the exact paths, the volume name, and the sizes, and gets an explicit yes for that list.
+- **Exact targets only.** Deletion is limited to these three items. No `docker system prune`, `docker volume prune`, or wildcard deletes. The volume is removed with `docker volume rm` and its exact name, only after confirming no container uses it. Docker Desktop is never stopped, restarted, or quit.
+- **No local paths in Git.** Evidence names items by repository-relative path, configuration variable, or Docker name, never by a machine-local absolute path.
+
+Current docs stay neutral. `docs/development/phoenix-development.md` says the cache is not authoritative, is refilled on demand from Scryfall's current bulk file, and is not needed for bootstrap or recovery. Current docs do not mention the recognition artifacts or the volume.
+
+### 13. Write scope, ownership, and sequencing
+
+| Lane | Files | Boundary |
+| --- | --- | --- |
+| Orchestrator / OpenSpec | `openspec/changes/curate-current-state-documentation/**`; Task 3.5/3.6 checkboxes and one coordination clause on Task 8.4 in `openspec/changes/modernize-grimoire-platform/tasks.md` | Owns task state, evidence tables, staging, every commit, and the approval-gated host-local deletion (Task 7.2) |
+| Checker | `scripts/check_docs.mjs`, `scripts/check_docs.test.mjs`, `package.json` (scripts block only), the one-word `export` in `scripts/check_openspec_governance.mjs`, `.github/workflows/ci.yml` (`openspec-governance` job only, in Slice 5) | No other governance-checker or governance-test edits |
+| Decision records | `docs/decisions/**` | Rationale only |
+| Guides | `docs/development/**`, `docs/operations/**` | Facts verified per Decision 6 |
+| Entry docs | `README.md`, `docs/architecture.md`, `AGENTS.md` (OpenSpec Governance and Documentation Expectations sections, the interim legacy sentence, and the G12 pointer), `mix.exs` (`docs/0` only), and `docs/development/**` and `docs/operations/**` for Task 5.1 carry-forward edits only | Links into the decision-record and guide files. Never edits inside identity-owned `## Target Identity …` sections. |
+| Retirement | The eight legacy files and the manifest (deletions only), plus the final form of the `AGENTS.md` legacy sentence | Runs alone, after everything above is committed |
+
+Sequencing: Slice 2 (checker) commits first, because Slices 3 and 4 gate on `check:docs --paths`. Slices 3 and 4 have disjoint files and run in parallel after Slice 2. Slice 5 follows both, Slice 6 follows Slice 5, and Slice 7 is last. Host-local pruning (Tasks 7.1 and 7.2) runs in Slice 7 before the integrated evidence and changes no tracked file other than this change's evidence. Contributors do not update checkboxes or commit.
+
+Umbrella Task 8.4 coordination: archiving the umbrella will break the README's link to `openspec/changes/modernize-grimoire-platform/` under the link rule. In the Task 1.4 commit, the orchestrator adds this clause to umbrella Task 8.4: "and update current docs that link this change in the same commit". It is a coordination note, not a scope change.
+
+## Open Decisions
+
+Each item had a recommended default. The Repository Owner decided all six on 2026-11-13: OD-1 to OD-5 take the default, and OD-6 changed from retain to prune after proof and approval. The artifacts reflect those decisions.
+
+| ID | Question | Recommended default | Reason | Owner Decision (2026-11-13) |
+| --- | --- | --- | --- | --- |
+| OD-1 | Which decision records to create first (Decision 4) | Four: 0001 catalog source, 0002 rules provenance, 0003 Vue (not current), 0004 .NET monolith (not current) | The umbrella requires 0001-0003 explicitly. 0004 keeps the costly backend rationale available after the umbrella archives with `--skip-specs`, and replaces `AGENTS.md`'s pointer to umbrella row G12. The direct-cutover strategy gets no record because it stops mattering at cutover and `AGENTS.md` plus the umbrella already govern it. | Accepted the default. |
+| OD-2 | How much history current docs keep (Decision 5) | None beyond the authority-map pointer to Git and the OpenSpec archive; dated facts only when the date is part of the fact | The umbrella requires relevance-based history and forbids `docs/archive`. Dated counts are already the most visible staleness in the README. | Accepted the default. |
+| OD-3 | How "staleness" is checked (Decision 8) | Mechanical: missing paths, anchors, commands, and archived-change links fail; no review-date stamps | Deterministic and offline, fails exactly when a referenced thing changes, and adds no maintenance chores. | Accepted the default. |
+| OD-4 | Secret-scan tooling and scope (Decision 8) | In-repo pattern scanner with the exact grammar in Decision 8, over docs and `openspec/**`, allowing only the local default `postgres` | No downloaded binary or new dependency. The baseline is clean apart from that one documented value. | Accepted the default. |
+| OD-5 | Whether to touch `mix.exs` for ExDoc extras (Decision 11) | Yes: one explicitly authorized explicit-list `extras` edit. Every listed file has a unique basename, there are no `filename:` overrides, the warning gate uses the recorded exception categories, and the generated link targets are verified. | Otherwise `mix docs` warns on every new guide link, and because ExDoc resolves links by basename, duplicate basenames would silently misroute them. The edit has no runtime effect. | Allowed: the `mix.exs` extras edit is authorized. |
+| OD-6 | Disposition of host-local caches and artifacts (Decision 12) | Record them as retained and non-authoritative. Pruning the cache is an owner decision that loses possibly irreplaceable snapshots. This change deletes nothing outside Git. | Deleting host data cannot be undone, is outside the repository's validation surface, and needs the owner's hand. | Changed: prune the three items after per-item regenerability proof (Task 7.1) and an explicit owner yes on the exact list (Task 7.2). Unprovable items are kept. The owner accepts losing past Scryfall snapshots (Decision 12). |
+
+Settled by the umbrella or governance, so not open:
+
+- Decision records live in `docs/decisions/`, not `docs/adr/` (umbrella Decision 11).
+- `docs/catalog-source-roadmap.md` does not survive. The umbrella says to delete it after sync and decision record, and zero-exception governance forbids its path.
+- There is no `docs/archive` (umbrella Decision 11).
+- The development and operations homes are `docs/development/**` and `docs/operations/**` (umbrella Decision 11).
+
+## Risks / Trade-offs
+
+- **A dropped fact turns out to matter** → Every section has a disposition row, synced specs already hold the behavior, and Git keeps the full corpus. Restoring a fact means writing it into its current home, never resurrecting a legacy file.
+- **Summaries plus links feel thinner than today's prose** → Readers get one trustworthy source instead of two that disagree. The architecture doc keeps boundaries, routes, and data ownership, which specs do not describe.
+- **The identity lane edits the same files at the same time** → Unique reserved headings, a listed set of shared spots, a tracked window with source-commit carry-forward, a rebase-second rule, no reverting, and the orchestrator alone commits (Decision 10).
+- **The checker produces false positives** → An exact secret grammar, placeholder and name/arity rules, listed built-ins, and tests for each rule. A rule that cannot be made precise is narrowed in review instead of bypassed with an exception list.
+- **Archived-change links make the umbrella closeout fail `check:docs`** → Intended. The Task 8.4 coordination clause makes the umbrella archive commit update the README link (Decision 13).
+- **Secret-pattern scanning misses novel formats** → The scope is documentation and OpenSpec only. Code review and target redaction tests still cover source.
+- **Zero-exception mode blocks a later legitimate file under `docs/planning`** → Intended permanent behavior under the governance spec.
+- **Pruning deletes something that is still needed** → Per-item repository proof first, keep anything unproven, exact targets only, the volume removed by exact name after an in-use check, and an explicit owner yes on the exact list. Two losses are permanent and accepted: past Scryfall daily snapshots, which can't be downloaded again, and the recognition artifacts, which have no consumer and can't be regenerated (Decision 12). The approval request states for each item whether it is regenerable or lost for good.
+
+## Migration Plan
+
+1. Plan approval: strict validation, independent plan review to no material feedback, owner answers to the Open Decisions, umbrella Task 3.5 checked with the Task 8.4 coordination clause, and the apply-ready change committed.
+2. Checker: the script, tests, package scripts, and the one-word governance export. `check:docs` is not in CI yet.
+3. Decision records and guides, in parallel lanes after Slice 2, each gated by `check:docs --paths`, reviewed, and committed separately.
+4. Entry docs: README, architecture, AGENTS, and `mix.exs` extras, with the identity tracked window and source-commit carry-forward. `check:docs` passes on the whole tree, and its CI steps land in this slice.
+5. Isolated retirement commit: the corpus and manifest are deleted and the final `AGENTS.md` sentence lands. Governance now runs in zero-exception mode.
+6. Host-local pruning: per-item regenerability proof, then deletion of only the owner-approved items (Decision 12).
+7. Integrated evidence, implementation review, normal archive with sync of `current-state-documentation`, and umbrella Task 3.6.
+
+Rollback before archive is `git revert` of the slice commits in reverse order. Reverting the retirement commit restores the corpus and manifest byte-for-byte, and the checker returns to manifest mode. No database or image changes. Host-local pruning cannot be rolled back: the cache refills on demand with Scryfall's current bulk file only, and the recognition artifacts and volume have no consumer. That is why pruning needs the owner's explicit yes.
+
+## Validation Plan
+
+Every slice runs `pnpm exec openspec validate curate-current-state-documentation --strict` and `pnpm run check:openspec`, plus the slice-specific checks below.
+
+- **Checker slice:**
+  - `pnpm run test:docs`
+  - `pnpm run test:openspec-governance`, unchanged after the export
+  - `pnpm run check:docs` on the current tree, with its violations recorded as the curation worklist
+- **Decision-record slice:** `pnpm run check:docs --paths docs/decisions/` reports nothing.
+- **Guides slice:**
+  - `pnpm run check:docs --paths docs/development/ docs/operations/` reports nothing
+  - the Fact Verification Evidence rows are complete
+  - `git diff --check`
+- **Entry-docs slice:**
+  - `pnpm run check:docs` passes on the whole tree
+  - `pnpm install --frozen-lockfile --ignore-scripts` leaves the lockfile unchanged
+  - `MIX_ENV=dev mix docs` meets the Decision 11 warning and page criteria
+  - `mix precommit`
+- **Retirement slice:**
+  - `pnpm run test:openspec-governance`
+  - `pnpm run check:openspec`, now in zero-exception mode
+  - `pnpm run check:docs`
+  - The inbound-reference scan returns no matches: `git grep -n -I -E` for the eight canonical paths, `docs/planning`, and `legacy-planning-manifest`, excluding `openspec/changes/archive/**`, `openspec/specs/openspec-change-governance/spec.md`, `scripts/check_openspec_governance*.mjs`, `scripts/check_docs*.mjs`, `openspec/changes/modernize-grimoire-platform/**`, and this change.
+  - The runtime-reference scan returns no matches: the same grep over `src/`, `tests/`, `e2e/`, `scripts/target/`, `Dockerfile*`, `*compose*.yml`, `.github/`, and `mix.exs`.
+  - The on-disk `docs/planning` directory is absent.
+  - `mix precommit`
+- **Host-local pruning:**
+  - Host-Local Pruning Evidence has a proof row per item, with sizes, and names no machine-local absolute path
+  - the owner's explicit yes on the exact list is recorded before any deletion
+  - read-back after deletion: each approved path is absent and the volume is absent from `docker volume ls`; any unproven or unapproved item is still present
+- **Integrated:**
+  - all of the above on the final tree
+  - strict validation of every active change and main spec
+  - the hygiene scans
+  - The first GitHub Actions run after the owner pushes, covering every Phoenix and target job, is recorded as the final runtime-regression evidence. This change does not push.
+
+## Plan Review Evidence
+
+| Lane | Material feedback incorporated | Disposition |
+| --- | --- | --- |
+| Independent plan review, round 1 (OpenSpec semantics, umbrella fidelity, checker design, identity coordination) | No P1 findings; six P2 and eleven P3 findings, all incorporated. P2s: inbound scan now excludes `scripts/check_docs*.mjs`; ExDoc extras are an explicit list with unique filenames; exact secret grammar with URL credentials and `${VAR:-default}` handling; disposition rows added for the playtester and deck-import Summaries, the playtester Public/Interface Changes, commander M4.S0, rules Plan Tree M0/M1/M10/M11 and Summary, and every full-catalog Decision Log entry; pinned unique architecture and README headings, listed shared identity spots, freeze-and-carry-forward window, and `check:docs` gating note; the Scryfall cache is no longer called safe to prune. P3s: `--paths` gating and corrected sequencing; corrected `.artifacts` rationale; Task 8.4 coordination clause, decision records linking only specs and archives, and the G12 pointer; security/API folding stated; governance export authorized; path rule uses the Git list, `file://`, and name/arity skips; runtime-built token fixtures; spec and design aligned on anchors and baseline reuse; interim wording names the change; on-disk `docs/planning` leftover check; implementation-review evidence sections named; Task 6.2 stages instead of committing; seed manifest named; built-ins listed. | Fixed. Rereview confirmed all 17 fixes. |
+| Independent plan review, round 2 (rereview of round-1 fixes) | Three new P2s and six P3s, all incorporated. P2s: ExDoc resolves links by basename with last-wins, so guides and the decision index now have unique basenames (`*-development.md`, `*-operations.md`, `decision-index.md`), `filename:` overrides are removed, a checker rule keeps basenames and `extras` in sync, and the `mix docs` gate uses a recorded exception list plus generated-HTML link-target checks; the secret key grammar now splits on `_ - . :` and case and acronym boundaries; the hard freeze is replaced by a tracked window that opens when Slice 4 starts, with per-section source commits and a diff after every rebase. P3s: identity writes in place during the window (plus its own sections in existing target guides); architecture target sections are tracked too; the JWT pattern is anchored on `eyJ` header and payload with minimum lengths; archive links are allowed in decision records; target `*_local_only` defaults are referenced, not quoted; the Non-Goals line says no behavior change to `check:openspec`. | Fixed. Round-3 rereview confirmed all round-2 fixes. |
+| Independent plan review, round 3 (rereview of round-2 fixes) | One P2 and eight P3s, plus two nits, all incorporated. P2: the `mix docs` gate runs `MIX_ENV=dev mix compile` first and counts only ExDoc `documentation references …` warnings after `Generating docs...`. Those warnings are treated as two-line records and de-duplicated by message plus source file, and the baseline and post-change sets use the same definition, so dependency warnings and the frozen Phoenix `renew_session/3` warning fall outside the gate. P3s: links from C to an outside `.md` file whose basename matches a file in C now fail; link extraction skips fenced code and inline code; stale task references are corrected (2.3, and 5.4 for the G12 pointer); the proposal now says the manifest reference leaves `AGENTS.md` in Slice 5 and the retirement commit only finalizes the sentence; the ExDoc duplicate behavior is corrected to warn-and-overwrite; the spec's secret clause gains the six-character minimum; the Entry docs lane may edit the guides for carry-forward only, never inside identity-owned sections; the shared branch is `main` as advanced by the orchestrator, the window closes when the Slice 5 commit is present there, and a rebasing lane re-applies hunks aimed at moved sections in their new home. Nits: the proposal lists the unique-heading and basename/extras checks, and the decision-record link rule is narrowed to an allow-list. | Fixed. |
+| Independent plan review, round 4 (rereview of round-3 fixes) | No material findings. Four nits: N1 adds the six-character, non-default clause to the camelCase/sectioned-key secret scenario; N2 aligns Task 3.1's link rule with the Decision 8 allow-list (decision index and external `https:` allowed); N3 explicitly allows in-file `#anchor` links in decision records, with Task 2.3 cases; N4 captures the `mix docs` baseline at the Slice 5 starting commit in Task 5.1 instead of before the Task 5.5 edit. | No material findings; nits N1–N4 folded. Plan review closed. |
+| Owner decisions (2026-11-13) | OD-1 to OD-5 take the default, with OD-5 allowing the `mix.exs` extras edit. OD-6 changed from retain to prune: Decision 12 rewritten; the OD table, Non-Goals, risks, migration, rollback, and validation updated; Tasks 7.1-7.2 added; the guide wording made neutral; and a spec scenario added for cache wording. | Fixed. Round-5 rereview found no material problems. |
+| Independent plan review, round 5 (rereview of the OD-6 revision) | No material findings. Five nits: N1 widens the Task 7.2 in-use check (no running Phoenix process, native or container; no catalog or pricing refresh job executing; no `*.part` file) and tells the owner the daily pricing run re-downloads one current bulk file; N2 names both permanent losses (past Scryfall snapshots and the recognition artifacts) in Risks and in the approval request per item; N3 adds `src/lib` and `src/config` to the Task 7.1 search, lists every cache location, and cites the `@daily` pricing refresh as a second consumer; N4 aligns the spec requirement with the scenario wording; N5 adds the approval-gated deletion to the Orchestrator row in Decision 13. | No material findings; nits N1–N5 folded. Plan review closed. |
+
+## Fact Verification Evidence
+
+Filled in by Slices 3-5 (Decision 6). Columns: target doc and section, retained fact or fact group, verifying source.
+
+## Host-Local Pruning Evidence
+
+Filled in by Tasks 7.1 and 7.2 (Decision 12). Columns: item (repository-relative path, configuration variable, or Docker name), size, regenerability or no-consumer proof with cited sources, owner approval date, outcome (deleted, or kept and why).
+
+## Implementation Review Evidence
+
+Each slice records its review under a "Slice N Implementation Review Evidence" heading added here when the slice's review closes. Each entry gives the reviewer lane, the material findings and how they were resolved, the rereview outcome, and the exact validation commands and results. This follows the `bootstrap-dotnet-platform` archive. Slice 6 also records the inbound-reference, runtime-reference, and zero-exception results.
