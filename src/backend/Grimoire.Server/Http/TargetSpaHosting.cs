@@ -92,13 +92,12 @@ internal static partial class TargetSpaHosting
             ContentHashedFileName().IsMatch(fileName);
     }
 
-    // Vite's default `[name]-[hash].[ext]`: the hash is 8 base64url characters. A final
-    // segment of only lower-case letters, `_`, or `-` reads as an ordinary word (for example
-    // `icon-variants.svg`) and is not trusted; a real hash that happens to look like that
-    // only loses immutable caching. Only Vite's emitted chunks belong in `assets/`: do not
-    // add a `public/assets/` folder, whose hand-named files could match this pattern.
+    // Vite's default `[name]-[hash].[ext]`: the hash is 8 base64url characters, which can
+    // be any mix of letters, digits, `_`, and `-`. The name alone cannot tell a hash from a
+    // word, so `src/frontend/scripts/release.mjs` refuses to stage any file in `assets/` that
+    // Vite's manifest did not emit; only content-hashed output can reach this folder.
     [GeneratedRegex(
-        @"^.+-(?![a-z_-]{8}\.)[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$",
+        @"^.+-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$",
         RegexOptions.CultureInvariant)]
     private static partial Regex ContentHashedFileName();
 }

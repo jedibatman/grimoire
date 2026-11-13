@@ -226,8 +226,8 @@ through the pinned governance command, and whitespace validation passed.
 
 The orchestrator reproduced on SDK 11.0.100 and the `net11.0` runtime: restore and
 build with zero warnings under warnings-as-errors and the active NuGet audit;
-`dotnet format --verify-no-changes`; all 56 tests, including the 45 PostgreSQL
-integration cases; `dotnet ef migrations has-pending-model-changes` reporting no
+`dotnet format --verify-no-changes`; all 56 tests, including 45 integration cases
+(23 of them PostgreSQL cases); `dotnet ef migrations has-pending-model-changes` reporting no
 model changes; and a transitive vulnerable-package scan with no findings, with
 SSH.NET resolving to 2026.0.0. Both active changes and all nine main specs
 validated strictly through the pinned governance command, and diff, whitespace,

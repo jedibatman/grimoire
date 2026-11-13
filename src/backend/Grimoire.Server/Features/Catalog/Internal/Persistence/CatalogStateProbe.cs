@@ -1,8 +1,11 @@
+using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Microsoft.EntityFrameworkCore;
 
-namespace Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
+namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
-public sealed class LegacyCatalogObservationProbe(
+internal sealed class LegacyCatalogObservationProbe(
     ILegacyCatalogShapeProbe shapeProbe,
     IDbContextFactory<LegacyCatalogDbContext> contextFactory) : ILegacyCatalogObservationProbe
 {
@@ -55,7 +58,7 @@ public sealed class LegacyCatalogObservationProbe(
         {
             return new CatalogStateResult(
                 CatalogState.Incompatible,
-                "legacy_catalog_probe_failed",
+                CatalogStateResult.ProbeFailedReason,
                 "connection",
                 shape.ManifestVersion,
                 shape.ExpectedFingerprint,
@@ -94,7 +97,7 @@ public sealed class LegacyCatalogObservationProbe(
     }
 }
 
-public sealed class CatalogStateProbe(
+internal sealed class CatalogStateProbe(
     ILegacyCatalogObservationProbe observationProbe,
     IDbContextFactory<PlatformDbContext> platformContextFactory) : ICatalogStateProbe
 {

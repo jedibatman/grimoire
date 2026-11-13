@@ -32,10 +32,7 @@ import { RouterLink } from 'vue-router'
       </div>
     </dl>
 
-    <p
-      class="status-note"
-      role="status"
-    >
+    <p class="status-note">
       This workspace shell is intentionally separate from the frozen Phoenix application.
     </p>
 

@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 
-namespace Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
+namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
-public sealed class LegacyCatalogDbContext(
+internal sealed class LegacyCatalogDbContext(
     DbContextOptions<LegacyCatalogDbContext> options) : DbContext(options)
 {
     private const string SaveError =

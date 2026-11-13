@@ -1,8 +1,9 @@
+using Grimoire.Server.Features.Catalog.Contracts;
 using Microsoft.EntityFrameworkCore;
 
-namespace Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
+namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
-public sealed class CatalogReader(
+internal sealed class CatalogReader(
     IDbContextFactory<LegacyCatalogDbContext> contextFactory,
     ICatalogStateProbe stateProbe) : ICatalogReader
 {
@@ -184,7 +185,7 @@ public sealed class CatalogReader(
         string? ScryfallUri);
 }
 
-public sealed class CatalogUnavailableException(CatalogStateResult state) :
+internal sealed class CatalogUnavailableException(CatalogStateResult state) :
     InvalidOperationException($"Legacy catalog is {CatalogStateTokens.ToToken(state.State)}.")
 {
     public CatalogStateResult State { get; } = state;

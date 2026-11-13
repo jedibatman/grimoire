@@ -99,6 +99,15 @@ export function checkComposeConfig(config) {
     }
   }
 
+  for (const [serviceName, variables] of Object.entries(FORBIDDEN_CONNECTIONS)) {
+    const environment = config?.services?.[serviceName]?.environment ?? {}
+    for (const variable of variables) {
+      if (Object.hasOwn(environment, variable)) {
+        problems.push(`${serviceName} ${variable}: must not be set; only target-migrate carries the migrator credential`)
+      }
+    }
+  }
+
   return problems
 }
 
@@ -111,6 +120,11 @@ export const EXPECTED_CONNECTIONS = {
   'target-web': {
     ConnectionStrings__Platform: 'grimoire_web',
   },
+}
+
+/** Connection variables a service must not carry at all, even empty. */
+export const FORBIDDEN_CONNECTIONS = {
+  'target-web': ['ConnectionStrings__PlatformMigrations'],
 }
 
 const ALLOWED_CONNECTION_KEYS = new Set(['host', 'port', 'database', 'username', 'password'])

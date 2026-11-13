@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Grimoire.Server.Configuration;
 using Grimoire.Server.Infrastructure.Persistence;
 using Microsoft.Extensions.Options;
 
@@ -12,6 +13,10 @@ internal static class TargetProcessFailureReporter
 
         var reason = runtimeMode switch
         {
+            TargetRuntimeMode.Migrate when exception is MissingConnectionStringException
+            {
+                ConnectionName: PersistenceConfiguration.PlatformMigrationsConnectionName
+            } => "target_migration_connection_missing",
             TargetRuntimeMode.Migrate => "target_migration_failed",
             TargetRuntimeMode.InspectLegacy => "target_inspection_failed",
             _ when exception is OptionsValidationException or InvalidOperationException =>

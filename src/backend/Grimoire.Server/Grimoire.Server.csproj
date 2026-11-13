@@ -41,6 +41,11 @@
     <EmbeddedResource Include="Infrastructure/Persistence/LegacyCatalog/LegacyCatalogShape.v1.json" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Integration tests exercise feature-internal readers, probes, and the legacy context. -->
+    <InternalsVisibleTo Include="Grimoire.Server.IntegrationTests" />
+  </ItemGroup>
+
   <Target Name="GrimoireCheckOpenApiDocument"
       AfterTargets="GenerateOpenApiDocuments"
       Condition=" '$(OpenApiGenerateDocuments)' == 'true' ">

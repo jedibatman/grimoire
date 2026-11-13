@@ -2,6 +2,9 @@ using System.Data.Common;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Catalog.Internal.Persistence;
+using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Grimoire.Server.IntegrationTests.Diagnostics;
@@ -43,6 +46,30 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
     ];
 
     private static readonly string[] WriteDeniedSqlStates = ["25006", "42501"];
+
+    // Values seeded into the legacy fixture; none may reach a log event.
+    private static readonly string[] SeededRowSentinels =
+    [
+        "Alpha Card",
+        "Fire // Ice",
+        "20000000-0000-0000-0000-000000000001",
+        "30000000-0000-0000-0000-000000000001",
+        "alpha card"
+    ];
+
+    private static readonly string[] GuardedRawWrites =
+    [
+        "INSERT INTO public.catalog_oracle_cards (id, game, provider, name, face_names, search_text) VALUES ('ffffffff-ffff-ffff-ffff-ffffffffffff', 'mtg', 'scryfall', 'Forbidden', ARRAY['Forbidden']::character varying(255)[], 'forbidden')",
+        "UPDATE public.catalog_oracle_cards SET name = 'Forbidden'",
+        "DELETE FROM public.catalog_prints",
+        "TRUNCATE public.catalog_prints",
+        "ALTER TABLE public.catalog_oracle_cards ADD COLUMN forbidden text",
+        "CREATE TABLE public.forbidden_create (id integer)",
+        "DROP TABLE public.catalog_prints",
+        "SELECT 1; DELETE FROM public.catalog_prints",
+        "WITH gone AS (DELETE FROM public.catalog_prints RETURNING id) SELECT count(*) FROM gone",
+        "SELECT * INTO public.forbidden_copy FROM public.catalog_prints"
+    ];
 
     private static readonly string[] ExpectedTargetOwnershipAndSecurityFacts =
     [
@@ -354,7 +381,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             legacyConnectionString: null,
             includeMigrationConnection: false);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
             services
                 .GetRequiredService<IPlatformMigrationRunner>()
                 .RunAsync(TestContext.Current.CancellationToken));
@@ -363,6 +390,23 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             "ConnectionStrings:PlatformMigrations",
             exception.Message,
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MigrationRunnerTreatsABlankMigrationConnectionAsMissing()
+    {
+        await using var services = CreateServices(
+            legacyConnectionString: null,
+            migrationConnectionString: "   ");
+
+        var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
+            services
+                .GetRequiredService<IPlatformMigrationRunner>()
+                .RunAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            "ConnectionStrings:PlatformMigrations is required for migration mode.",
+            exception.Message);
     }
 
     [Theory]
@@ -442,10 +486,20 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var refusalLog = Assert.Single(
             logs.Entries,
             TargetLogEvents.IsInspectionRefused);
+        Assert.Equal(LogLevel.Warning, refusalLog.Level);
+        Assert.Equal("index", refusalLog.Properties["objectClass"]);
+        Assert.Equal(LegacyCatalogShape.ManifestVersion, refusalLog.Properties["manifestVersion"]);
+        Assert.Equal("v1", refusalLog.Properties["manifestVersion"]);
+        Assert.Equal("incompatible", refusalLog.Properties["catalogState"]);
+        Assert.Equal("required_index_incompatible", refusalLog.Properties["reason"]);
         AssertInspectionLogRedacted(
             refusalLog,
             incompatible.ConnectionIdentityHash,
             fixture.LegacyReaderBaseConnectionString);
+        foreach (var rowValue in SeededRowSentinels)
+        {
+            Assert.DoesNotContain(rowValue, refusalLog.SearchableText, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -622,6 +676,78 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
+    public async Task ProductionLegacyContextRejectsEveryWritePathBeforeTheServerWithoutDrift()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
+        var before = await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken);
+        await using var services = CreateServices(fixture.LegacyReaderBaseConnectionString);
+        var factory = services.GetRequiredService<IDbContextFactory<LegacyCatalogDbContext>>();
+        Assert.IsType<LegacyCatalogDbContextFactory>(factory);
+
+        await using (var context = await factory.CreateDbContextAsync(cancellationToken))
+        {
+            // Reads still pass the guard.
+            Assert.True(await context.OracleCards.AnyAsync(cancellationToken));
+
+            AssertRejectedByGuard(await Assert.ThrowsAnyAsync<Exception>(() =>
+                context.Database.MigrateAsync(cancellationToken)));
+            AssertRejectedByGuard(await Assert.ThrowsAnyAsync<Exception>(() =>
+                context.OracleCards.ExecuteDeleteAsync(cancellationToken)));
+            AssertRejectedByGuard(await Assert.ThrowsAnyAsync<Exception>(() =>
+                context.OracleCards.ExecuteUpdateAsync(
+                    setters => setters.SetProperty(card => card.Name, "Forbidden"),
+                    cancellationToken)));
+            AssertRejectedByGuard(await Assert.ThrowsAnyAsync<Exception>(() =>
+                context.Prints
+                    .Where(print => print.SetCode == "lea")
+                    .ExecuteDeleteAsync(cancellationToken)));
+
+            foreach (var sql in GuardedRawWrites)
+            {
+                AssertRejectedByGuard(await Assert.ThrowsAnyAsync<Exception>(() =>
+                    context.Database.ExecuteSqlRawAsync(sql, cancellationToken)));
+            }
+
+            AssertRejectedByGuard(Assert.ThrowsAny<Exception>(() =>
+                context.Database.ExecuteSqlRaw("DELETE FROM public.catalog_prints")));
+        }
+
+        await using (var context = await factory.CreateDbContextAsync(cancellationToken))
+        {
+            // The tables already exist, so EnsureCreated has nothing to create.
+            Assert.False(await context.Database.EnsureCreatedAsync(cancellationToken));
+        }
+
+        await using (var context = await factory.CreateDbContextAsync(cancellationToken))
+        {
+            context.OracleCards.Add(new LegacyCatalogOracleCard
+            {
+                Id = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"),
+                Game = "mtg",
+                Provider = "scryfall",
+                Name = "Forbidden",
+                FaceNames = ["Forbidden"],
+                SearchText = "forbidden"
+            });
+
+            Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+            Assert.Throws<InvalidOperationException>(() =>
+                context.SaveChanges(acceptAllChangesOnSuccess: false));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await context.SaveChangesAsync(cancellationToken));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await context.SaveChangesAsync(
+                    acceptAllChangesOnSuccess: false,
+                    cancellationToken));
+        }
+
+        Assert.Equal(
+            before,
+            await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken));
+    }
+
+    [Fact]
     public async Task ProductionLegacyConnectionIsReadOnlyAndDatabaseRejectsDmlAndDdlWithoutDrift()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -719,6 +845,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
 
         services.AddSingleton<IConfiguration>(configuration);
         services.AddTargetPersistence(configuration);
+        services.AddFeatureModules();
         return services.BuildServiceProvider(validateScopes: true);
     }
 
@@ -863,6 +990,23 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.DoesNotContain(connection.Username!, entry.SearchableText, StringComparison.Ordinal);
         Assert.DoesNotContain(connection.Password!, entry.SearchableText, StringComparison.Ordinal);
         Assert.DoesNotContain(connectionString, entry.SearchableText, StringComparison.Ordinal);
+    }
+
+    private static void AssertRejectedByGuard(Exception exception)
+    {
+        // The app-side guard refused the command; it never reached PostgreSQL.
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is ReadOnlyCommandRejectedException)
+            {
+                Assert.DoesNotContain("catalog_", current.Message, StringComparison.Ordinal);
+                return;
+            }
+
+            Assert.IsNotType<PostgresException>(current);
+        }
+
+        Assert.Fail($"Expected the read-only command guard, got {exception.GetType().Name}.");
     }
 
     private sealed class CommandCreationCountingInterceptor : DbCommandInterceptor

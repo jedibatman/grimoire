@@ -115,7 +115,7 @@ pnpm frontend:dev
 
 ### Connecting a Legacy Catalog
 
-Connecting is explicit, read-only, and never automatic. The target opens the legacy connection with read-only transactions, its legacy context cannot save, and it writes the inspection result only to its own database.
+Connecting is explicit, read-only, and never automatic. The target opens the legacy connection with read-only transactions, its legacy context refuses any statement that is not a read, and it writes the inspection result only to its own database.
 
 1. Make the Phoenix database reachable by starting only its database service:
 

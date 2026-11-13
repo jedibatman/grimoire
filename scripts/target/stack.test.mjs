@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 import {
   EXPECTED_CONNECTIONS,
+  FORBIDDEN_CONNECTIONS,
   PASSWORD_VARIABLES,
   PHOENIX_VOLUME,
   PROJECT,
@@ -154,6 +155,33 @@ describe('connection string guard', () => {
         'grimoire_web',
       ),
       ['port is not 5432'],
+    )
+  })
+
+  test('the committed topology gives target-web no migration connection', () => {
+    const web = composeConfig().services['target-web'].environment
+    for (const variable of FORBIDDEN_CONNECTIONS['target-web']) {
+      assert.equal(Object.hasOwn(web, variable), false, variable)
+    }
+  })
+
+  test('refuses target-web carrying the migrator credential, even empty', () => {
+    const migrations = composeConfig().services['target-migrate'].environment.ConnectionStrings__PlatformMigrations
+    for (const value of [migrations, '']) {
+      const problems = checkComposeConfig(
+        setEnv(composeConfig(), 'target-web', 'ConnectionStrings__PlatformMigrations', value),
+      ).join('\n')
+      assert.match(problems, /target-web ConnectionStrings__PlatformMigrations: must not be set/)
+      assert.doesNotMatch(problems, /grimoire_migrator_local_only/)
+    }
+  })
+
+  test('refuses target-migrate without its migration connection', () => {
+    const config = composeConfig()
+    delete config.services['target-migrate'].environment.ConnectionStrings__PlatformMigrations
+    assert.match(
+      checkComposeConfig(config).join('\n'),
+      /target-migrate ConnectionStrings__PlatformMigrations: is missing/,
     )
   })
 

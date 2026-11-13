@@ -1,8 +1,15 @@
+using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Microsoft.EntityFrameworkCore;
 
-namespace Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
+namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
-public sealed class LegacyCatalogDbContextFactory(
+/// <summary>
+/// Creates the read-only legacy catalog context: the read-only data source, no
+/// tracking, and the <see cref="ReadOnlyCommandInterceptor"/> that refuses every
+/// non-read command before it reaches the server.
+/// </summary>
+internal sealed class LegacyCatalogDbContextFactory(
     ILegacyCatalogConnectionProvider connectionProvider) :
     IDbContextFactory<LegacyCatalogDbContext>
 {
@@ -23,6 +30,7 @@ public sealed class LegacyCatalogDbContextFactory(
         var options = new DbContextOptionsBuilder<LegacyCatalogDbContext>();
         options.UseNpgsql(connectionProvider.GetRequiredDataSource());
         options.UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
+        options.AddInterceptors(ReadOnlyCommandInterceptor.Instance);
         options.EnableDetailedErrors(false);
         options.EnableSensitiveDataLogging(false);
 

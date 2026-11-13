@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Hosting;

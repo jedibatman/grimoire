@@ -188,6 +188,80 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
         Assert.Equal(0, await CountWebAclEntriesAsync(cancellationToken));
     }
 
+    [Theory]
+    [InlineData(
+        "GRANT CREATE ON SCHEMA grimoire_platform TO PUBLIC;",
+        "it can create objects in the platform schema")]
+    [InlineData(
+        "DROP ROLE IF EXISTS schema_creators; CREATE ROLE schema_creators NOLOGIN; GRANT CREATE ON SCHEMA grimoire_platform TO schema_creators; GRANT schema_creators TO target_web;",
+        "it can create objects in the platform schema")]
+    [InlineData(
+        "CREATE TYPE grimoire_platform.web_owned_row AS (id integer); ALTER TYPE grimoire_platform.web_owned_row OWNER TO target_web;",
+        "it owns the platform schema or an object in it")]
+    [InlineData(
+        "CREATE FUNCTION grimoire_platform.web_owned_function() RETURNS integer LANGUAGE sql AS 'SELECT 1'; ALTER FUNCTION grimoire_platform.web_owned_function() OWNER TO target_web;",
+        "it owns the platform schema or an object in it")]
+    // A web-owned table or sequence is refused by PostgreSQL itself: the migrator
+    // cannot revoke on an object it neither owns nor holds a privilege on.
+    [InlineData(
+        "CREATE TABLE grimoire_platform.web_owned (id integer); ALTER TABLE grimoire_platform.web_owned OWNER TO target_web;",
+        null)]
+    [InlineData(
+        "CREATE SEQUENCE grimoire_platform.web_owned_sequence; ALTER SEQUENCE grimoire_platform.web_owned_sequence OWNER TO target_web;",
+        null)]
+    public async Task WebRoleSchemaCreateOrOwnershipRollsBackEveryGrant(
+        string setupSql,
+        string? violation)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await using (var plain = CreateServices(webRole: null))
+        {
+            // Create the platform schema without granting the web role anything.
+            await plain.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken);
+        }
+
+        await ExecuteAsync(fixture.TargetAdminConnectionString, setupSql, cancellationToken);
+        await using var services = CreateServices(PostgreSqlFixture.TargetWeb);
+
+        try
+        {
+            var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
+                services.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken));
+
+            if (violation is null)
+            {
+                var refusal = Assert.IsType<PostgresException>(exception);
+                Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, refusal.SqlState);
+            }
+            else
+            {
+                Assert.IsType<InvalidOperationException>(exception);
+                Assert.Contains(violation, exception.Message, StringComparison.Ordinal);
+            }
+
+            Assert.Equal(0, await CountWebAclEntriesAsync(cancellationToken));
+            Assert.Contains("web.schema_usage=false", await ReadWebFactsAsync(cancellationToken));
+        }
+        finally
+        {
+            // The helper role is cluster-level, so the per-test database reset keeps it.
+            await ExecuteAsync(
+                fixture.TargetAdminConnectionString,
+                """
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'schema_creators') THEN
+                        REVOKE ALL ON SCHEMA grimoire_platform FROM schema_creators;
+                        DROP ROLE schema_creators;
+                    END IF;
+                END
+                $$;
+                """,
+                cancellationToken);
+        }
+    }
+
     [Fact]
     public async Task GrantAndSkipAreLoggedWithTheirOwnEvents()
     {

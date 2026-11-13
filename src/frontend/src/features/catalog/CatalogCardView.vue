@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, watchEffect } from 'vue'
+import { computed, useTemplateRef, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import CatalogProblem from './CatalogProblem.vue'
+import { useFocusRecovery } from './focusRecovery'
 import ProbeNote from './ProbeNote.vue'
 import { catalogCardQuery } from './queries'
 import { parseCatalogQuery, toCatalogQuery } from './urlState'
@@ -63,6 +64,12 @@ const backTo = computed<RouteLocationRaw>(() => {
   return { name: 'catalog' }
 })
 
+const pageRoot = useTemplateRef<HTMLElement>('page-root')
+const cardTitle = useTemplateRef<HTMLElement>('card-title')
+
+// A successful retry replaces the problem panel that held focus; move focus to the card heading.
+useFocusRecovery(() => [isPending.value, showProblem.value, card.value], pageRoot, cardTitle)
+
 function retry() {
   void refetch()
 }
@@ -70,6 +77,7 @@ function retry() {
 
 <template>
   <article
+    ref="page-root"
     class="catalog-page"
     aria-labelledby="card-title"
   >
@@ -79,6 +87,7 @@ function retry() {
       </p>
       <h1
         id="card-title"
+        ref="card-title"
         class="catalog-title"
         tabindex="-1"
       >

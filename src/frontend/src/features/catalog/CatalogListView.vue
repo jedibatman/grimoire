@@ -4,6 +4,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import CatalogProblem from './CatalogProblem.vue'
+import { useFocusRecovery } from './focusRecovery'
 import ProbeNote from './ProbeNote.vue'
 import { catalogListQuery } from './queries'
 import { isCanonicalCatalogQuery, parseCatalogQuery, toCatalogQuery } from './urlState'
@@ -60,7 +61,14 @@ watch(
 )
 
 const outcome = computed(() => data.value)
-const problem = computed(() => (outcome.value && !outcome.value.ok ? outcome.value.problem : null))
+// A list request has no resource identity, so a bare 404 means the route is missing, not a card.
+const problem = computed(() => {
+  if (!outcome.value || outcome.value.ok) {
+    return null
+  }
+  const found = outcome.value.problem
+  return found.kind === 'not-found' ? { ...found, kind: 'unexpected' as const } : found
+})
 const page = computed(() => (outcome.value?.ok ? outcome.value.data : null))
 const showProblem = computed(() => isError.value || problem.value !== null)
 
@@ -82,6 +90,14 @@ const statusText = computed(() => {
 function search() {
   void router.push({ name: 'catalog', query: toCatalogQuery({ q: draft.value, page: 1 }) })
 }
+
+// Retry, Start Over, and Return To Catalog replace the panel that holds them; keep focus in the
+// results region instead of letting it fall to the page body.
+useFocusRecovery(
+  () => [isPending.value, showProblem.value, page.value],
+  resultsRegion,
+  resultsRegion,
+)
 
 function retry() {
   void refetch()

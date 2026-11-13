@@ -1,12 +1,17 @@
 using Grimoire.Server.Configuration;
 using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Grimoire.Server.Infrastructure.Persistence;
 
 public static class PersistenceServiceCollectionExtensions
 {
+    /// <summary>
+    /// Registers the generic persistence adapters: the platform context, migration and
+    /// readiness probes, and the legacy connection provider and required-shape probe.
+    /// Feature-owned legacy mappings, readers, and readiness rules register in their
+    /// feature modules.
+    /// </summary>
     public static IServiceCollection AddTargetPersistence(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -24,18 +29,11 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton(_ => LegacyCatalogConnectionProvider.Create(legacyConnection));
         services.AddSingleton<ILegacyCatalogConnectionProvider>(serviceProvider =>
             serviceProvider.GetRequiredService<LegacyCatalogConnectionProvider>());
-        services.AddSingleton<LegacyCatalogDbContextFactory>();
-        services.AddSingleton<IDbContextFactory<LegacyCatalogDbContext>>(serviceProvider =>
-            serviceProvider.GetRequiredService<LegacyCatalogDbContextFactory>());
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IPlatformMigrationRunner, PlatformMigrationRunner>();
         services.AddSingleton<IPlatformReadinessProbe, PlatformReadinessProbe>();
         services.AddSingleton<ILegacyCatalogShapeProbe, LegacyCatalogShapeProbe>();
-        services.AddSingleton<ILegacyCatalogObservationProbe, LegacyCatalogObservationProbe>();
-        services.AddSingleton<ICatalogStateProbe, CatalogStateProbe>();
-        services.AddSingleton<ILegacyCatalogInspectionRunner, LegacyCatalogInspectionRunner>();
-        services.AddSingleton<ICatalogReader, CatalogReader>();
 
         return services;
     }

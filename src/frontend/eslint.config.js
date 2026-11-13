@@ -74,6 +74,17 @@ export default tseslint.config(
           message: dynamicImportSourceMessage,
         },
       ],
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'openapi-fetch',
+              message: 'Call the API through src/api/index.ts, the app-owned adapter.',
+            },
+          ],
+        },
+      ],
       'boundaries/no-unknown-files': 'error',
       'boundaries/no-unknown-dependencies': 'error',
       'boundaries/dependencies': [
@@ -137,6 +148,13 @@ export default tseslint.config(
       globals: {
         ...globals.node,
       },
+    },
+  },
+  {
+    // The adapter is the one place allowed to own the HTTP client.
+    files: ['src/api/**/*.ts'],
+    rules: {
+      'no-restricted-imports': 'off',
     },
   },
 )

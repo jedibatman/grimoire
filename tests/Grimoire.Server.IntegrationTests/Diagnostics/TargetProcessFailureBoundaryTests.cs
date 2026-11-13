@@ -54,6 +54,27 @@ public sealed class TargetProcessFailureBoundaryTests
         AssertFailure(result, expectedRoute, expectedReason, ConnectionSecret);
     }
 
+    [Fact]
+    public async Task MigrateWithoutTheMigrationConnectionFailsWithItsOwnReason()
+    {
+        var unreachableConnection =
+            $"Host=127.0.0.1;Port=1;Database=grimoire_secret;Username=secret_user;Password={ConnectionSecret};Timeout=1;Command Timeout=1";
+        var result = await RunServerAsync(
+            "migrate",
+            new Dictionary<string, string?>
+            {
+                ["DOTNET_ENVIRONMENT"] = "Development",
+                ["ASPNETCORE_ENVIRONMENT"] = "Development",
+                ["Target__BootstrapPrincipal__Enabled"] = "false",
+                ["ConnectionStrings__Platform"] = unreachableConnection,
+                // appsettings.json no longer carries the migrator credential; blank it in
+                // case the developer's shell exports one.
+                ["ConnectionStrings__PlatformMigrations"] = string.Empty
+            });
+
+        AssertFailure(result, "migrate", "target_migration_connection_missing", ConnectionSecret);
+    }
+
     private static async Task<ProcessResult> RunServerAsync(
         string mode,
         IReadOnlyDictionary<string, string?> environment)

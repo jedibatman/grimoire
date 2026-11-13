@@ -142,6 +142,8 @@ test.describe('connected catalog states', () => {
 
     await expect(catalogStatus(page)).toHaveText('Showing 20 cards on page 1.')
     await expect(page.getByRole('heading', { name: 'Catalog Request Failed' })).toHaveCount(0)
+    // Retry was replaced by the results; focus stays in the results region, not the page body.
+    await expect(page.getByRole('region', { name: 'Catalog results' })).toBeFocused()
     expect(failures).toBe(1)
   })
 

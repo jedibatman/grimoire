@@ -61,8 +61,8 @@ The target is a single ASP.NET Core host, `src/backend/Grimoire.Server`. One ima
 
 ### Feature Modules
 
-- The backend is a feature-first modular monolith in one project. Each feature implements `IFeatureModule` (`AddServices`, `MapEndpoints`) once, keeps its code under its own `Internal` namespace, and is discovered by the composition root in a fixed order. Catalog is the only feature so far.
-- `Infrastructure/Persistence` and `Infrastructure/Diagnostics` hold adapters, not product rules. Architecture tests in `tests/Grimoire.Server.Tests` enforce the feature and infrastructure boundaries.
+- The backend is a feature-first modular monolith in one project. Each feature implements `IFeatureModule` (`AddServices`, `MapEndpoints`) once, keeps its code under its own `Internal` namespace, and is discovered by the composition root in a fixed order. Catalog is the only feature so far: its reader, readiness rule, legacy EF context, and inspection runner live in `Features/Catalog/Internal/Persistence`, and other code sees only `Features/Catalog/Contracts`.
+- `Infrastructure/Persistence` and `Infrastructure/Diagnostics` hold adapters, not product rules: the platform context and migrations, the legacy connection provider, and the generic required-shape probe. Architecture tests in `tests/Grimoire.Server.Tests` enforce the feature and infrastructure boundaries, and probe types prove each dependency rule fails on a real violation.
 - There is no mediator, generic repository, or object mapper. A separate library appears only when a pure domain such as the rules kernel earns one.
 - The Vue app in `src/frontend` mirrors this with `api`, `app`, `features`, and `shared` folders and lint-enforced import boundaries. Router query parameters own search and page state, TanStack Query owns server state, and nothing stores identity material in browser storage.
 
@@ -71,7 +71,7 @@ The target is a single ASP.NET Core host, `src/backend/Grimoire.Server`. One ima
 Two EF Core contexts make data ownership explicit:
 
 - `PlatformDbContext` uses `ConnectionStrings:Platform` and owns only the `grimoire_platform` schema in the target database: its migration history (`__ef_migrations_history`) and one table, `legacy_catalog_verifications`, which holds a single row recording the last successful inspection.
-- `LegacyCatalogDbContext` uses the optional `ConnectionStrings:LegacyCatalog`. It maps only the columns the bootstrap reads from `catalog_imports`, `catalog_oracle_cards`, and `catalog_prints`, excludes them from migrations, runs without tracking, and throws on every save. The connection refuses caller-supplied PostgreSQL `Options`, forces `default_transaction_read_only=on`, and the probe confirms the session is read-only before reading anything.
+- `LegacyCatalogDbContext` uses the optional `ConnectionStrings:LegacyCatalog`. It maps only the columns the bootstrap reads from `catalog_imports`, `catalog_oracle_cards`, and `catalog_prints`, excludes them from migrations, runs without tracking, and throws on every save. A command interceptor refuses any statement that is not a single `SELECT` or `SHOW` before it reaches the server, which covers migrations, bulk updates and deletes, and raw SQL. The connection refuses caller-supplied PostgreSQL `Options`, forces `default_transaction_read_only=on`, and the probe confirms the session is read-only before reading anything.
 
 The expected legacy shape is a checked-in manifest (`LegacyCatalogShape.v1.json`) with a SHA-256 fingerprint over those tables' columns, types, nullability, keys, indexes, and foreign keys. It ignores the Ecto migration ledger and every other table.
 
@@ -79,19 +79,19 @@ The expected legacy shape is a checked-in manifest (`LegacyCatalogShape.v1.json`
 
 | Role | Connection | Can Do |
 | --- | --- | --- |
-| `grimoire_migrator` | `ConnectionStrings:PlatformMigrations`, `migrate` mode only | Owns the `grimoire_target` database and the `grimoire_platform` schema, and applies migrations. |
+| `grimoire_migrator` | `ConnectionStrings:PlatformMigrations`, supplied only to `migrate` mode (the `migrate` launch profile and Compose `target-migrate`); `migrate` fails with `target_migration_connection_missing` without it | Owns the `grimoire_target` database and the `grimoire_platform` schema, and applies migrations. |
 | `grimoire_web` | `ConnectionStrings:Platform` | Reads and writes platform tables and sequences; reads but cannot write the migration history. `inspect-legacy` also uses it to record verification. |
-| Legacy reader | `ConnectionStrings:LegacyCatalog` | Whatever login the developer supplies. The target needs only `SELECT` on the three catalog tables and forces read-only sessions regardless. |
+| Legacy reader | `ConnectionStrings:LegacyCatalog` | Whatever login the developer supplies. The target needs only `SELECT` on the three catalog tables. It opens read-only sessions and its legacy context refuses writes, but a read-only session is a default, not a permission: for a database-enforced guarantee, connect with a `SELECT`-only role. |
 
 In Compose, `scripts/target/postgres-init/10-target-roles.sh` creates the two target roles, the database, and the schema once, on an empty volume, and revokes `PUBLIC` access. It grants no table privileges.
 
-The grant step runs in `migrate` mode when `Target:Platform:WebRole` is set. After applying migrations, in one transaction, it revokes everything the web role holds in the schema, grants schema usage plus DML on every platform table and sequence, and takes write access to the migration history back. It then checks that the role is not a superuser, does not bypass row-level security, is not a member of the migrator role, and cannot write the history; any violation rolls the whole grant back. Reruns converge on the same privileges. With the setting unset, `migrate` grants nothing and logs that it skipped.
+The grant step runs in `migrate` mode when `Target:Platform:WebRole` is set. After applying migrations, in one transaction, it revokes everything the web role holds in the schema, grants schema usage plus DML on every platform table and sequence, and takes write access to the migration history back. It then checks that the role is not a superuser, does not bypass row-level security, is not a member of the migrator role, cannot write the history, cannot create objects in the schema, and owns nothing in it; any violation rolls the whole grant back. Reruns converge on the same privileges. With the setting unset, `migrate` grants nothing and logs that it skipped.
 
 ### Health and Catalog State
 
 - `/health/live` reports process liveness only.
 - `/health/ready` returns `200` when the target database is reachable and has no pending migrations, and `503` otherwise with a `reasonCode` of `target_database_unreachable`, `target_migrations_out_of_date`, or `target_readiness_probe_failed`. The body also carries `platform`, `catalog.state`, and `traceId`.
-- Catalog state is reported but never makes readiness fail, so a clean target is ready with catalog `absent`.
+- Catalog state is reported but never makes readiness fail, so a clean target is ready with catalog `absent`. Readiness waits at most 2 seconds for the catalog check and reports `incompatible` if it has not answered, so a slow or unreachable legacy host cannot hold up the health check.
 
 Catalog state is probed on each request:
 

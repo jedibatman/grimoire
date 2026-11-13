@@ -10,7 +10,7 @@ internal static class TargetLogEvents
         "Grimoire.Server.Infrastructure.Diagnostics.TargetRequestCompletionMiddleware";
 
     public const string InspectionCategory =
-        "Grimoire.Server.Infrastructure.Persistence.LegacyCatalog.LegacyCatalogInspectionRunner";
+        "Grimoire.Server.Features.Catalog.Internal.Persistence.LegacyCatalogInspectionRunner";
 
     public static bool IsRequestCompleted(CapturedLogEntry entry)
     {

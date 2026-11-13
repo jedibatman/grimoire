@@ -305,6 +305,32 @@ describe('catalog list route', () => {
     await screen.findByRole('link', { name: 'Lightning Bolt' })
     expect(screen.queryByRole('heading', { name: 'Catalog Request Failed' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    // The focused Retry button is gone; focus lands on the results, not the page body.
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Catalog results' }))
+  })
+
+  it('keeps focus in the results region after Start Over replaces the empty state', async () => {
+    serveList(({ q }) =>
+      q === 'zzz' ? HttpResponse.json(page([], { query: 'zzz' })) : HttpResponse.json(page([bolt])),
+    )
+
+    await renderApp('/catalog?q=zzz')
+
+    const startOver = await screen.findByRole('link', { name: 'Start Over' })
+    startOver.focus()
+    await fireEvent.click(startOver)
+
+    await screen.findByRole('link', { name: 'Lightning Bolt' })
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Catalog results' }))
+  })
+
+  it('treats a bare 404 on the list as an unexpected failure, not a missing card', async () => {
+    serveList(() => problem(404, {}))
+
+    await renderApp('/catalog')
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Catalog Request Failed' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Card Not Found' })).toBeNull()
   })
 
   it('keeps the retry button mounted and focused through a failed network retry', async () => {
@@ -418,6 +444,25 @@ describe('catalog detail route', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Card Not Found' })).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1, name: 'Card Detail' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('moves focus to the card heading after a successful detail retry', async () => {
+    let fail = true
+    server.use(
+      http.get(detailUrl, () =>
+        fail ? problem(500, {}) : HttpResponse.json(bolt),
+      ),
+    )
+
+    await renderApp(`/catalog/cards/${bolt.id}`)
+
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    retry.focus()
+    fail = false
+    await fireEvent.click(retry)
+
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Lightning Bolt' }))
   })
 
   it('renders catalog unavailability on the detail route', async () => {

@@ -1,6 +1,6 @@
-namespace Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
+namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
-public sealed class LegacyCatalogImport
+internal sealed class LegacyCatalogImport
 {
     public Guid Id { get; set; }
 
@@ -19,7 +19,7 @@ public sealed class LegacyCatalogImport
     public DateTime InsertedAt { get; set; }
 }
 
-public sealed class LegacyCatalogOracleCard
+internal sealed class LegacyCatalogOracleCard
 {
     public Guid Id { get; set; }
 
@@ -36,7 +36,7 @@ public sealed class LegacyCatalogOracleCard
     public Guid? FeaturedPrintId { get; set; }
 }
 
-public sealed class LegacyCatalogPrint
+internal sealed class LegacyCatalogPrint
 {
     public Guid Id { get; set; }
 

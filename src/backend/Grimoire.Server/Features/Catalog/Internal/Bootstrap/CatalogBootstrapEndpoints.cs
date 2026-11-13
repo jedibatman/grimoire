@@ -1,6 +1,7 @@
+using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Diagnostics;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Microsoft.OpenApi;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Bootstrap;

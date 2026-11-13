@@ -76,12 +76,25 @@ public sealed class SpaHostingTests : IDisposable
         Assert.Equal(Immutable, response.Headers.CacheControl?.ToString());
     }
 
+    [Fact]
+    public async Task AllLowerCaseHashIsStillImmutable()
+    {
+        // Release staging admits only manifest-emitted files to assets/, so a hash made only of
+        // lower-case letters is still a hash and must not lose long-lived caching.
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(
+            "/app-assets/assets/icon-abcdefgh.svg",
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(Immutable, response.Headers.CacheControl?.ToString());
+    }
+
     [Theory]
     [InlineData(PublicAsset)]
     // A public/assets file keeps its own name, so sharing the hashed folder is not enough.
     [InlineData("/app-assets/assets/logo.svg")]
-    // A plain lower-case word in the hash position is not trusted as a content hash.
-    [InlineData("/app-assets/assets/icon-variants.svg")]
     // Vite emits hashed files flat; a hash-shaped name in a subfolder is not one of them.
     [InlineData("/app-assets/assets/nested/sprite-Qz81mXc2.svg")]
     public async Task UnhashedAssetRevalidates(string path)
@@ -196,7 +209,7 @@ public sealed class SpaHostingTests : IDisposable
                 System.IO.Path.Combine(WebRoot, "app-assets", "favicon.svg"),
                 Svg);
             File.WriteAllText(System.IO.Path.Combine(assets, "logo.svg"), Svg);
-            File.WriteAllText(System.IO.Path.Combine(assets, "icon-variants.svg"), Svg);
+            File.WriteAllText(System.IO.Path.Combine(assets, "icon-abcdefgh.svg"), Svg);
             var nested = Directory.CreateDirectory(System.IO.Path.Combine(assets, "nested")).FullName;
             File.WriteAllText(System.IO.Path.Combine(nested, "sprite-Qz81mXc2.svg"), Svg);
         }

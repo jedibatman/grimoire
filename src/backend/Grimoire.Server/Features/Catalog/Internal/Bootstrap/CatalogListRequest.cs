@@ -1,5 +1,5 @@
 using System.Globalization;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
+using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Microsoft.Extensions.Primitives;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Bootstrap;

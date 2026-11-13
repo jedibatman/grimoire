@@ -1,7 +1,10 @@
 using System.Text.RegularExpressions;
 using ArchUnitNET.Domain;
+using ArchUnitNET.Fluent.Syntax.Elements.Types;
 using ArchUnitNET.Loader;
 using Grimoire.Server.Features.Contracts;
+using Grimoire.Server.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 using MisplacedFeatureImplementation = Grimoire.Server.Features.ArchitectureProbe.MisplacedFeatureImplementation;
 using MisplacedProbeProductRule = Grimoire.Server.Features.ArchitectureProbe.Contracts.MisplacedProbeProductRule;
@@ -23,6 +26,13 @@ public sealed class ArchitectureBoundaryTests
         .LoadAssemblies(ServerAssembly)
         .Build();
     private static readonly string[] FeatureNames = DiscoverFeatureNames(ServerAssembly);
+    private static readonly ReflectionAssembly ProbeAssembly = typeof(ArchitectureBoundaryTests).Assembly;
+    private static readonly Architecture ProbeArchitecture = new ArchLoader()
+        .LoadAssemblies(ProbeAssembly)
+        .Build();
+    private const string ProbeNamespace = "Grimoire.Server.Features.ProbeA";
+    private const string ProbeAInternal = $"{ProbeNamespace}.Internal";
+    private const string ProbeInfrastructure = "Grimoire.Server.Infrastructure.ArchitectureProbe";
 
     [Fact]
     public void FeatureTypesAreEitherExplicitContractsOrInternalImplementation()
@@ -51,62 +61,89 @@ public sealed class ArchitectureBoundaryTests
     {
         foreach (var featureName in FeatureNames)
         {
-            var featureRoot = $"{FeatureNamespace}.{featureName}";
-            var implementationPattern = NamespacePattern($"{featureRoot}.Internal");
-            var contractPattern = NamespacePattern($"{featureRoot}.Contracts");
-            var featurePattern = NamespacePattern(featureRoot);
-            var implementation = Types()
-                .That()
-                .ResideInNamespaceMatching(implementationPattern);
-            var externalTypes = Types()
-                .That()
-                .DoNotResideInNamespaceMatching(featurePattern);
-            var contracts = Types()
-                .That()
-                .ResideInNamespaceMatching(contractPattern);
-
-            var externalBoundaryRule = Types()
-                .That()
-                .Are(externalTypes)
-                .Should()
-                .NotDependOnAny(implementation)
-                .Because($"{featureName} implementation is internal to that feature");
-            var contractPurityRule = Types()
-                .That()
-                .Are(contracts)
-                .Should()
-                .NotDependOnAny(implementation)
-                .Because($"{featureName} contracts cannot expose internal implementation");
-
-            Assert.True(
-                externalBoundaryRule.HasNoViolations(ServerArchitecture),
-                $"Code outside {featureName} referenced its internal implementation.");
-            Assert.True(
-                contractPurityRule.HasNoViolations(ServerArchitecture),
-                $"{featureName} contracts referenced internal implementation.");
+            // A namespace pattern that matched nothing would make the rule pass vacuously.
+            Assert.NotEmpty(FeatureInternals(featureName).GetObjects(ServerArchitecture));
+            Assert.NotEmpty(ExternalTo(featureName).GetObjects(ServerArchitecture));
         }
+
+        Assert.Empty(FindFeatureBoundaryViolations(ServerArchitecture, FeatureNames, AllTypes));
     }
 
     [Fact]
     public void InfrastructureDoesNotDependOnFeatureInternals()
     {
-        var infrastructure = Types()
-            .That()
-            .ResideInNamespaceMatching(NamespacePattern(InfrastructureNamespace));
-        var allFeatureInternals = Types()
-            .That()
-            .ResideInNamespaceMatching(
-                $"^{Regex.Escape(FeatureNamespace)}\\.[^.]+\\.Internal(?:\\..*)?$");
-        var rule = Types()
-            .That()
-            .Are(infrastructure)
-            .Should()
-            .NotDependOnAny(allFeatureInternals)
-            .Because("infrastructure is an adapter boundary, not a feature implementation");
+        Assert.NotEmpty(InfrastructureTypes().GetObjects(ServerArchitecture));
+        Assert.NotEmpty(AllFeatureInternals().GetObjects(ServerArchitecture));
 
-        Assert.True(
-            rule.HasNoViolations(ServerArchitecture),
-            "Infrastructure referenced a feature-internal type.");
+        Assert.Empty(FindInfrastructureViolations(ServerArchitecture, AllTypes));
+    }
+
+    [Fact]
+    public void DependencyRulesReportExactlyTheProbeViolations()
+    {
+        var featureViolations = FindFeatureBoundaryViolations(
+            ProbeArchitecture,
+            DiscoverFeatureNames(ProbeAssembly),
+            IsProbeSubject);
+        var infrastructureViolations = FindInfrastructureViolations(
+            ProbeArchitecture,
+            IsProbeSubject);
+
+        Assert.Equal(
+            new[]
+            {
+                $"ProbeA contract exposes internal: {ProbeNamespace}.Contracts.LeakyProbeAContract",
+                $"ProbeA internal referenced by: {ProbeInfrastructure}.InfrastructureProbeConsumer",
+                "ProbeA internal referenced by: Grimoire.Server.Features.ProbeB.Internal.ProbeBConsumer"
+            }.Order(StringComparer.Ordinal),
+            featureViolations);
+        Assert.Equal(
+            [$"{ProbeInfrastructure}.InfrastructureProbeConsumer"],
+            infrastructureViolations);
+    }
+
+    [Fact]
+    public void FeatureOwnedDbContextsLiveInFeatureInternals()
+    {
+        var contexts = ServerAssembly
+            .GetTypes()
+            .Where(static type => typeof(DbContext).IsAssignableFrom(type))
+            .ToArray();
+
+        Assert.Contains(typeof(PlatformDbContext), contexts);
+        Assert.Contains(
+            contexts,
+            static type => IsNamespaceWithin(type.Namespace, $"{FeatureNamespace}.Catalog.Internal"));
+        Assert.Empty(FindDbContextPlacementViolations(contexts));
+    }
+
+    [Fact]
+    public void FeatureContractImplementationsLiveInTheirFeatureInternals()
+    {
+        var contractInterfaces = ServerAssembly
+            .GetTypes()
+            .Where(static type => type.IsInterface && IsFeatureContract(type.Namespace))
+            .ToArray();
+
+        Assert.NotEmpty(contractInterfaces);
+        Assert.Empty(FindContractImplementationViolations(ServerAssembly.GetTypes()));
+    }
+
+    [Fact]
+    public void PersistencePlacementProbesAreRejected()
+    {
+        var probeTypes = ProbeAssembly
+            .GetTypes()
+            .Where(static type => IsProbeSubject(type.FullName ?? type.Name))
+            .ToArray();
+
+        Assert.Equal(
+            [$"{ProbeInfrastructure}.MisplacedProbeDbContext"],
+            FindDbContextPlacementViolations(
+                probeTypes.Where(static type => typeof(DbContext).IsAssignableFrom(type))));
+        Assert.Equal(
+            [$"{ProbeInfrastructure}.MisplacedProbeAService"],
+            FindContractImplementationViolations(probeTypes));
     }
 
     [Fact]
@@ -168,6 +205,156 @@ public sealed class ArchitectureBoundaryTests
             static violation => violation.Contains(
                 nameof(ValidProbeProductRule),
                 StringComparison.Ordinal));
+    }
+
+    private static bool AllTypes(string fullName) => true;
+
+    private static bool IsProbeSubject(string fullName)
+    {
+        // The probe architecture also loads the test classes, which name probe types.
+        return fullName.StartsWith("Grimoire.Server.", StringComparison.Ordinal) &&
+               !fullName.StartsWith("Grimoire.Server.Tests.", StringComparison.Ordinal);
+    }
+
+    private static GivenTypesConjunction FeatureInternals(string featureName)
+    {
+        return Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern($"{FeatureNamespace}.{featureName}.Internal"));
+    }
+
+    private static GivenTypesConjunction ExternalTo(string featureName)
+    {
+        return Types()
+            .That()
+            .DoNotResideInNamespaceMatching(NamespacePattern($"{FeatureNamespace}.{featureName}"));
+    }
+
+    private static GivenTypesConjunction InfrastructureTypes()
+    {
+        return Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(InfrastructureNamespace));
+    }
+
+    private static GivenTypesConjunction AllFeatureInternals()
+    {
+        return Types()
+            .That()
+            .ResideInNamespaceMatching(
+                $"^{Regex.Escape(FeatureNamespace)}\\.[^.]+\\.Internal(?:\\..*)?$");
+    }
+
+    private static string[] FindFeatureBoundaryViolations(
+        Architecture architecture,
+        IEnumerable<string> featureNames,
+        Func<string, bool> inScope)
+    {
+        var violations = new List<string>();
+
+        foreach (var featureName in featureNames)
+        {
+            var contracts = Types()
+                .That()
+                .ResideInNamespaceMatching(
+                    NamespacePattern($"{FeatureNamespace}.{featureName}.Contracts"));
+            var externalBoundaryRule = Types()
+                .That()
+                .Are(ExternalTo(featureName))
+                .Should()
+                .NotDependOnAny(FeatureInternals(featureName))
+                .Because($"{featureName} implementation is internal to that feature");
+            var contractPurityRule = Types()
+                .That()
+                .Are(contracts)
+                .Should()
+                .NotDependOnAny(FeatureInternals(featureName))
+                .Because($"{featureName} contracts cannot expose internal implementation");
+
+            violations.AddRange(FailedSubjects(externalBoundaryRule, architecture, inScope)
+                .Select(subject => $"{featureName} internal referenced by: {subject}"));
+            violations.AddRange(FailedSubjects(contractPurityRule, architecture, inScope)
+                .Select(subject => $"{featureName} contract exposes internal: {subject}"));
+        }
+
+        return [.. violations.Order(StringComparer.Ordinal)];
+    }
+
+    private static string[] FindInfrastructureViolations(
+        Architecture architecture,
+        Func<string, bool> inScope)
+    {
+        var rule = Types()
+            .That()
+            .Are(InfrastructureTypes())
+            .Should()
+            .NotDependOnAny(AllFeatureInternals())
+            .Because("infrastructure is an adapter boundary, not a feature implementation");
+
+        return [.. FailedSubjects(rule, architecture, inScope).Order(StringComparer.Ordinal)];
+    }
+
+    private static IEnumerable<string> FailedSubjects(
+        TypesShouldConjunctionWithDescription rule,
+        Architecture architecture,
+        Func<string, bool> inScope)
+    {
+        return rule
+            .Evaluate(architecture)
+            .Where(static result => !result.Passed)
+            .Select(static result => result.EvaluatedObject is IHasName subject
+                ? subject.FullName
+                : "<no subject>")
+            .Where(inScope)
+            .Distinct(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Infrastructure may declare only the target platform context; every other
+    /// DbContext is a feature's persistence mapping and lives beneath that feature's
+    /// <c>Internal</c> namespace.
+    /// </summary>
+    private static string[] FindDbContextPlacementViolations(IEnumerable<ReflectionType> contexts)
+    {
+        return contexts
+            .Where(static type =>
+            {
+                if (type == typeof(PlatformDbContext))
+                {
+                    return false;
+                }
+
+                var featureName = GetFeatureName(type.Namespace);
+                return featureName is null ||
+                       !IsNamespaceWithin(type.Namespace, $"{FeatureNamespace}.{featureName}.Internal");
+            })
+            .Select(static type => type.FullName ?? type.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    /// <summary>
+    /// A feature's contract interface is implemented only inside that feature's
+    /// <c>Internal</c> namespace, so its rules cannot drift into infrastructure.
+    /// </summary>
+    private static string[] FindContractImplementationViolations(IEnumerable<ReflectionType> types)
+    {
+        var candidates = types.ToArray();
+        var contractInterfaces = candidates
+            .Where(static type => type.IsInterface && IsFeatureContract(type.Namespace));
+
+        return contractInterfaces
+            .SelectMany(contract => candidates
+                .Where(type =>
+                    type is { IsClass: true, IsAbstract: false } &&
+                    contract.IsAssignableFrom(type) &&
+                    !IsNamespaceWithin(
+                        type.Namespace,
+                        $"{FeatureNamespace}.{GetFeatureName(contract.Namespace)}.Internal")))
+            .Select(static type => type.FullName ?? type.Name)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
     }
 
     private static string[] DiscoverFeatureNames(ReflectionAssembly assembly)

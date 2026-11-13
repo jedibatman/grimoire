@@ -5,6 +5,9 @@
 //   catalog  the static-import closure of the lazy src/features/catalog/
 //            entries, minus anything already in the initial closure      <= 153600 bytes
 //
+// Every emitted JavaScript file must belong to one of these groups, so a new lazy import
+// cannot escape both budgets unnoticed; add a group and budget when a new route needs one.
+//
 // Sizes are gzip at zlib's default level (what Vite's build report uses) of each emitted
 // JavaScript file, summed. Images and CSS are excluded. Run after `vite build`.
 import { readFileSync } from 'node:fs'
@@ -112,7 +115,15 @@ function main() {
 
   const initialOk = measure('initial', initialFiles)
   const catalogOk = measure('catalog', catalogFiles)
-  if (!initialOk || !catalogOk) {
+
+  const attributed = new Set([...initialFiles, ...catalogFiles])
+  const unattributed = javascriptFiles(manifest, Object.keys(manifest)).filter(
+    (file) => !attributed.has(file),
+  )
+  if (unattributed.length > 0) {
+    console.error(`JavaScript outside every budget group: ${unattributed.join(', ')}`)
+  }
+  if (!initialOk || !catalogOk || unattributed.length > 0) {
     process.exitCode = 1
   }
 }

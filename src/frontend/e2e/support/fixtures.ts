@@ -37,7 +37,7 @@ function configuredOrigins(): Set<string> {
   )
 }
 
-export const test = base.extend<{ requestGuard: undefined }>({
+export const test = base.extend<{ requestGuard: undefined; runtimeErrorGuard: undefined }>({
   // Every test: a page may talk only to its own origin. Fixture image hosts are answered
   // locally; any other request is aborted and fails the test.
   requestGuard: [
@@ -74,6 +74,24 @@ export const test = base.extend<{ requestGuard: undefined }>({
 
       await use(undefined)
       expect(blocked, 'requests outside the page origin and fixture image hosts').toEqual([])
+    },
+    { auto: true },
+  ],
+  // Every test: the app must not throw or log an error. Error HTTP responses are expected in
+  // the unavailable and failure states, so only the browser's own "Failed to load resource"
+  // report for them is ignored.
+  runtimeErrorGuard: [
+    async ({ page }, use) => {
+      const errors: string[] = []
+      page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`))
+      page.on('console', (message) => {
+        if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) {
+          errors.push(`console.error: ${message.text()}`)
+        }
+      })
+
+      await use(undefined)
+      expect(errors, 'uncaught exceptions or console errors').toEqual([])
     },
     { auto: true },
   ],

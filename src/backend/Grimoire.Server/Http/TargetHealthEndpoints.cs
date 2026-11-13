@@ -1,13 +1,20 @@
 using System.Diagnostics;
+using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Grimoire.Server.Http;
 
 public static class TargetHealthEndpoints
 {
+    /// <summary>
+    /// Readiness depends only on the platform database, so the catalog observation is
+    /// capped well inside Compose's 5 s healthcheck timeout. An observation that does
+    /// not finish in time reports the catalog as <c>incompatible</c>.
+    /// </summary>
+    public static readonly TimeSpan CatalogObservationTimeout = TimeSpan.FromSeconds(2);
+
     public static IEndpointRouteBuilder MapTargetHealthEndpoints(
         this IEndpointRouteBuilder endpoints)
     {
@@ -41,13 +48,13 @@ public static class TargetHealthEndpoints
         CancellationToken cancellationToken)
     {
         var platformTask = platformProbe.CheckAsync(cancellationToken);
-        var catalogTask = catalogProbe.ObserveAsync(cancellationToken);
+        var catalogTask = ObserveCatalogWithinCapAsync(catalogProbe, cancellationToken);
 
         await Task.WhenAll(platformTask, catalogTask);
 
         var platform = await platformTask;
         var catalog = await catalogTask;
-        var catalogState = CatalogStateTokens.ToToken(catalog.State);
+        var catalogState = CatalogStateTokens.ToToken(catalog);
         var reasonCode = StableReasonCode(platform);
 
         TargetDiagnosticContext.SetCatalogState(context, catalogState);
@@ -64,6 +71,29 @@ public static class TargetHealthEndpoints
             statusCode: platform.IsReady
                 ? StatusCodes.Status200OK
                 : StatusCodes.Status503ServiceUnavailable);
+    }
+
+    private static async Task<CatalogState> ObserveCatalogWithinCapAsync(
+        ICatalogStateProbe catalogProbe,
+        CancellationToken cancellationToken)
+    {
+        using var cap = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cap.CancelAfter(CatalogObservationTimeout);
+
+        try
+        {
+            // WaitAsync bounds a probe that does not honor its token, such as a
+            // connection attempt to an unroutable legacy host.
+            var observation = await catalogProbe
+                .ObserveAsync(cap.Token)
+                .WaitAsync(cap.Token);
+            return observation.State;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Same state as any other failed observation (legacy_catalog_probe_failed).
+            return CatalogState.Incompatible;
+        }
     }
 
     private static PlatformHealth MapPlatformHealth(

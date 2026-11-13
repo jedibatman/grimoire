@@ -1,12 +1,15 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -179,10 +182,83 @@ public sealed class TargetHealthEndpointTests
         Assert.Equal("cancelled", completion.Properties["outcome"]);
     }
 
+    [Fact]
+    public async Task ReadinessCapsACatalogProbeThatNeverAnswers()
+    {
+        var platform = new RecordingPlatformProbe(PlatformReadinessResult.Ready);
+        var catalog = new NeverAnsweringCatalogProbe();
+        using var logs = new TestLogCollectorProvider();
+        await using var application = await StartHealthApplicationAsync(platform, catalog, logs);
+        using var client = application.GetTestClient();
+        var stopwatch = Stopwatch.StartNew();
+
+        using var response = await client.GetAsync(
+            "/health/ready",
+            TestContext.Current.CancellationToken);
+        stopwatch.Stop();
+
+        await AssertReadyWithIncompatibleCatalogAsync(response);
+        Assert.True(catalog.ObservedToken.IsCancellationRequested);
+        Assert.InRange(
+            stopwatch.Elapsed,
+            TargetHealthEndpoints.CatalogObservationTimeout - TimeSpan.FromMilliseconds(250),
+            ReadinessDeadline);
+    }
+
+    [Fact]
+    public async Task ReadinessAnswersWithinTheCapForAnUnroutableLegacyHost()
+    {
+        var platform = new RecordingPlatformProbe(PlatformReadinessResult.Ready);
+        using var logs = new TestLogCollectorProvider();
+        await using var application = await StartHealthApplicationAsync(
+            platform,
+            catalog: null,
+            logs,
+            new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Platform"] =
+                    "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused",
+                // 10.255.255.1 is unroutable: the connection attempt hangs or fails, and
+                // its own timeout is far longer than the readiness cap.
+                ["ConnectionStrings:LegacyCatalog"] =
+                    "Host=10.255.255.1;Port=5432;Database=legacy;Username=reader;Password=unused;Timeout=60"
+            });
+        using var client = application.GetTestClient();
+        var stopwatch = Stopwatch.StartNew();
+
+        using var response = await client.GetAsync(
+            "/health/ready",
+            TestContext.Current.CancellationToken);
+        stopwatch.Stop();
+
+        await AssertReadyWithIncompatibleCatalogAsync(response);
+        Assert.True(
+            stopwatch.Elapsed < ReadinessDeadline,
+            $"Readiness took {stopwatch.Elapsed}.");
+    }
+
+    // Comfortably inside Compose's 5 s healthcheck timeout.
+    private static readonly TimeSpan ReadinessDeadline = TimeSpan.FromSeconds(4);
+
+    private static async Task AssertReadyWithIncompatibleCatalogAsync(HttpResponseMessage response)
+    {
+        var responseBody = await response.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(responseBody);
+        var root = document.RootElement;
+        AssertFixedReadinessShape(root);
+        Assert.Equal("ready", root.GetProperty("status").GetString());
+        Assert.Equal("incompatible", root.GetProperty("catalog").GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("reasonCode").ValueKind);
+    }
+
     private static async Task<WebApplication> StartHealthApplicationAsync(
         IPlatformReadinessProbe platform,
-        ICatalogStateProbe catalog,
-        TestLogCollectorProvider logs)
+        ICatalogStateProbe? catalog,
+        TestLogCollectorProvider logs,
+        IReadOnlyDictionary<string, string?>? persistenceSettings = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -192,8 +268,20 @@ public sealed class TargetHealthEndpointTests
         builder.Logging.AddTargetJsonConsole();
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(logs);
+        if (persistenceSettings is not null)
+        {
+            // The real catalog probe over the real persistence registrations.
+            builder.Configuration.AddInMemoryCollection(persistenceSettings);
+            builder.Services.AddTargetPersistence(builder.Configuration);
+            builder.Services.AddFeatureModules();
+        }
+
         builder.Services.AddSingleton(platform);
-        builder.Services.AddSingleton(catalog);
+        if (catalog is not null)
+        {
+            builder.Services.AddSingleton(catalog);
+        }
+
         builder.Services.AddTargetProblemDetails();
         builder.Services.AddTargetDiagnostics();
 
@@ -261,6 +349,18 @@ public sealed class TargetHealthEndpointTests
         {
             Interlocked.Increment(ref callCount);
             return Task.FromResult(result);
+        }
+    }
+
+    private sealed class NeverAnsweringCatalogProbe : ICatalogStateProbe
+    {
+        public CancellationToken ObservedToken { get; private set; }
+
+        public Task<CatalogStateResult> ObserveAsync(CancellationToken cancellationToken)
+        {
+            // Ignores its token, like a connection attempt that cannot be interrupted.
+            ObservedToken = cancellationToken;
+            return new TaskCompletionSource<CatalogStateResult>().Task;
         }
     }
 

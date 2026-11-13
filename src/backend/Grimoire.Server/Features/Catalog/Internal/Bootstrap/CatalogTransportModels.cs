@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
-using Legacy = Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
+using Grimoire.Server.Features.Catalog.Contracts;
+using Persistence = Grimoire.Server.Features.Catalog.Internal.Persistence;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Bootstrap;
 
@@ -60,19 +61,19 @@ internal sealed record CatalogUnavailableProblemDetails(
 [JsonConverter(typeof(JsonStringEnumConverter<CatalogUnavailableState>))]
 internal enum CatalogUnavailableState
 {
-    [JsonStringEnumMemberName(Legacy.CatalogStateTokens.Absent)]
+    [JsonStringEnumMemberName(CatalogStateTokens.Absent)]
     Absent,
 
-    [JsonStringEnumMemberName(Legacy.CatalogStateTokens.Incompatible)]
+    [JsonStringEnumMemberName(CatalogStateTokens.Incompatible)]
     Incompatible,
 
-    [JsonStringEnumMemberName(Legacy.CatalogStateTokens.NotReady)]
+    [JsonStringEnumMemberName(CatalogStateTokens.NotReady)]
     NotReady
 }
 
 internal static class CatalogTransportMapping
 {
-    public static CatalogCardPage ToTransport(Legacy.CatalogPage page, string? query)
+    public static CatalogCardPage ToTransport(Persistence.CatalogPage page, string? query)
     {
         ArgumentNullException.ThrowIfNull(page);
 
@@ -81,7 +82,7 @@ internal static class CatalogTransportMapping
             new CatalogCardPageMeta(page.Page, page.PageSize, page.HasMore, query));
     }
 
-    public static CatalogCardDetail ToTransport(Legacy.CatalogCardDetail card)
+    public static CatalogCardDetail ToTransport(Persistence.CatalogCardDetail card)
     {
         ArgumentNullException.ThrowIfNull(card);
 
@@ -103,7 +104,7 @@ internal static class CatalogTransportMapping
                     print.ScryfallUri));
     }
 
-    private static CatalogCardSummary ToTransport(Legacy.CatalogCardSummary card)
+    private static CatalogCardSummary ToTransport(Persistence.CatalogCardSummary card)
     {
         return new CatalogCardSummary(
             card.Id,

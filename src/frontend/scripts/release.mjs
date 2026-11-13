@@ -8,7 +8,7 @@
 // `/app-assets/assets/x.js`. The HTML shell goes to the web root and every other
 // emitted file goes beneath `app-assets/`. The `.vite/` metadata stays behind.
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -17,6 +17,33 @@ const repositoryRoot = resolve(frontendRoot, '..', '..')
 const assetDirectory = 'app-assets'
 const shellFile = 'index.html'
 const excludedEntries = new Set(['.vite', shellFile])
+const hashedDirectory = 'assets'
+
+/**
+ * The server caches every `app-assets/assets/name-HASH.ext` file forever, and a file name alone
+ * cannot prove it is content-hashed. Refuse any file there that Vite's manifest did not emit,
+ * such as a hand-named file copied from a `public/assets/` folder.
+ */
+function assertOnlyEmittedHashedFiles(dist) {
+  const manifestPath = join(dist, '.vite', 'manifest.json')
+  if (!existsSync(manifestPath)) {
+    throw new Error(`No ${manifestPath}; build with build.manifest enabled.`)
+  }
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  const emitted = new Set(
+    Object.values(manifest).flatMap((chunk) => [chunk.file, ...(chunk.css ?? []), ...(chunk.assets ?? [])]),
+  )
+  const directory = join(dist, hashedDirectory)
+  const strays = existsSync(directory)
+    ? readdirSync(directory, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => `${hashedDirectory}/${join(entry.parentPath, entry.name).slice(directory.length + 1)}`)
+        .filter((file) => !emitted.has(file))
+    : []
+  if (strays.length > 0) {
+    throw new Error(`Refusing to stage files Vite did not emit into ${hashedDirectory}/: ${strays.join(', ')}`)
+  }
+}
 
 export function stage(distDir, wwwrootDir) {
   const dist = resolve(distDir)
@@ -24,6 +51,8 @@ export function stage(distDir, wwwrootDir) {
   if (!existsSync(join(dist, shellFile))) {
     throw new Error(`No ${shellFile} in ${dist}; run the frontend build first.`)
   }
+
+  assertOnlyEmittedHashedFiles(dist)
 
   mkdirSync(wwwroot, { recursive: true })
   rmSync(join(wwwroot, shellFile), { force: true })

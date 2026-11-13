@@ -1,9 +1,11 @@
+using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Infrastructure.Diagnostics;
+using Grimoire.Server.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
+namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
-public sealed class LegacyCatalogInspectionRunner(
+internal sealed class LegacyCatalogInspectionRunner(
     ILegacyCatalogObservationProbe observationProbe,
     IDbContextFactory<PlatformDbContext> platformContextFactory,
     TimeProvider timeProvider,

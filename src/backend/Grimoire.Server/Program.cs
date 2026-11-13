@@ -1,10 +1,10 @@
 using System.Text.Json.Serialization;
 using Grimoire.Server.Configuration;
+using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 
 var runtimeMode = TargetRuntimeMode.Web;
 

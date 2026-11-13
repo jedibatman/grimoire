@@ -22,7 +22,8 @@ describe('BootstrapLanding', () => {
         name: 'Grimoire Rewrite Workspace',
       }),
     ).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toContain('separate from the frozen Phoenix')
+    expect(screen.getByText(/separate from the frozen Phoenix/)).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
     expect(
       screen.getByRole('link', { name: 'Open The Catalog Bootstrap Probe' }).getAttribute('href'),
     ).toBe('/catalog')
