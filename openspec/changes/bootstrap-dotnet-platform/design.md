@@ -2,13 +2,13 @@
 
 Grimoire is a local-only hobby application with no deployment footprint, hosted users, public traffic, or external compatibility population. Phoenix remains useful as executable reference code, but further investment in its runtime and Boruta identity implementation is frozen. The preserved PostgreSQL 16 database contains meaningful personal data and stable identifiers, so the rewrite may read it but this bootstrap must not become a second product writer.
 
-Vue 3 won the completed React/Vue/Angular research and 3-0 subagent vote. The local workstation already has .NET SDK 10.0.302, Node 24, pnpm 10, Docker Compose, and PostgreSQL 16 tooling available. This child therefore replaces the waived throwaway frontend spike with the first production-shaped target code.
+Vue 3 won the completed React/Vue/Angular research and 3-0 subagent vote. The bootstrap began on .NET SDK 10.0.302; the 2026-11-13 toolchain amendment below moved the target to .NET 11. The local workstation has Node 24, pnpm 10, Docker Compose, and PostgreSQL 16 tooling available. This child therefore replaces the waived throwaway frontend spike with the first production-shaped target code.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- Produce a runnable .NET 10 and Vue 3 application, not another architecture-only artifact.
+- Produce a runnable .NET 11 and Vue 3 application, not another architecture-only artifact.
 - Validate one browser-to-API-to-PostgreSQL catalog path against real Grimoire data.
 - Establish simple feature boundaries that can grow into the replacement modular monolith.
 - Prove clean target-database boot and a safe read-only catalog connection to the preserved local database.
@@ -59,7 +59,7 @@ tests/
 
 `Grimoire.Server` is the composition root and modular monolith. Each feature owns its endpoints, application logic, transport models, and persistence mapping. Cross-feature use goes through explicit public contracts; feature internals are namespace-restricted by architecture tests in `Grimoire.Server.Tests`. Infrastructure contains adapters, not product rules. A separate `Grimoire.GameRules` library will be introduced only when the rules-kernel change begins.
 
-ASP.NET Core Minimal APIs, built-in dependency injection, options, validation primitives, Problem Details, OpenAPI, health checks, and `ILogger` are sufficient for the bootstrap. Explicit query services are preferred over MediatR and generic repositories. Central package management and a pinned .NET 10 SDK keep versions deliberate.
+ASP.NET Core Minimal APIs, built-in dependency injection, options, validation primitives, Problem Details, OpenAPI, health checks, and `ILogger` are sufficient for the bootstrap. Explicit query services are preferred over MediatR and generic repositories. Central package management and a pinned .NET 11 SDK keep versions deliberate.
 
 The SDK/test-runner pin and shared EditorConfig live at the repository root so
 the same policy applies when the target solution is invoked from either the
@@ -160,6 +160,19 @@ Rollback is local and simple: stop the target Compose project and revert its com
 
 None. Later changes decide target identity details, full catalog parity, product writes, job execution, and the final default local port when they own those boundaries.
 
+## Toolchain Amendment (2026-11-13)
+
+The Repository Owner moved the target from .NET 10 to the latest .NET release, .NET 11 (umbrella G12). The workstation's .NET 10.0.302 SDK was no longer installed, and the NuGet audit began failing restore because Testcontainers 4.13.0 resolved SSH.NET 2025.1.0 (GHSA-mggc-4xg6-vcxf and GHSA-q939-rpr3-3284, fixed in 2026.0.0).
+
+- `global.json` pins SDK 11.0.100 with `latestPatch`; the shared build props target `net11.0`.
+- ASP.NET Core test packages move to 11.x. Testcontainers moves to 4.16.0, which resolves SSH.NET 2026.0.0, rather than adding a direct transitive pin.
+- EF Core, the `dotnet-ef` tool, and Npgsql stay on the supported 10.x line. The only Npgsql EF Core 11 build is a release candidate that requires an exact EF Core release candidate, and the stable 10.x provider caps EF Core below 11. Prerelease packages are not used in the persistence layer. Moving all three to 11.x is a separate bounded change, opened when Npgsql EF Core 11.0.0 is stable; it changes package and tool pins and the recorded 10.x exception text, not requirement text.
+- .NET 11 is supported through 2028-11-14, the same date as .NET 10 LTS, so the amendment does not shorten the support window.
+- New analyzer, code-style, or obsolescence findings from the newer SDK, language version (`LangVersion` `latestMajor`), or package upgrades are fixed in code, not suppressed.
+- The local SDK is the Homebrew build of 11.0.100. When target CI lands (Task 5.5) it installs the SDK from `global.json` rather than a separately pinned version.
+
+The amendment changes no behavior, contract, schema, or endpoint. Completed-task text and earlier review evidence that name .NET 10 remain accurate history.
+
 ## Plan Review Evidence
 
 | Lane | Material feedback incorporated | Disposition |
@@ -168,6 +181,7 @@ None. Later changes decide target identity details, full catalog parity, product
 | Vue delivery | Remove umbrella bootstrap work for BFF cookies, antiforgery, Phoenix proxying, composed public OpenAPI, collection writes, decks, Web Vitals percentiles, and heap studies; retain direct refresh, generated contracts, responsive keyboard/axe proof, and simple bundle budgets. | Incorporated. Tailwind is deferred because the .NET/minimal-dependency lane and this child require only one app-owned shell; it can be proposed when a second migrated workflow needs a utility system. |
 | PostgreSQL adoption | Initially recommended exact migration-ledger acceptance, a three-table fingerprint, readiness, database grants, and no full parity or dump/restore exercise. | Narrowed after exact review: the target validates only the required three-table shape, stores the result in its separate platform database, and keeps the preserved connection transaction-read-only. Historical Ecto ledger coupling and canonical metadata writes were removed as disproportionate to the probe. |
 | Exact integrated OpenSpec review | Assign explicit removal owners for temporary bootstrap identity/catalog seams; separate the legacy read connection from the target-platform database; remove stale future-child names; specify the `/app-assets/` contract; align `AGENTS.md`; remove historical Ecto-ledger/advisory-lock coupling from the read probe; distinguish `not_ready` from schema incompatibility. | Incorporated. Exact rereview closed CLEAN with both active changes, all nine main specs, pinned governance, intended-diff, and whitespace validation passing. |
+| Toolchain amendment plan review (2026-11-13) | Required a recorded plan review for the amendment, OpenSpec validation and governance in Task 3.8, and a decision-versus-acceptance split for umbrella G12; recommended pointing `AGENTS.md` at G12, giving the EF Core 11 follow-up a home, trigger, and exact Testcontainers version, and widening the analyzer-fallout wording to package upgrades. Confirmed the facts, the version-free requirement rename in the unarchived ADDED delta, and that remaining .NET 10 mentions are history. | Incorporated. Rereview closed CLEAN on 2026-11-13 with no material feedback. |
 
 All three lanes agreed that the earlier production-style coexistence design was disproportionate for a local-only hobby rewrite. The modernization umbrella is revised with this child so it cannot reintroduce that work through parent requirements.
 
@@ -203,3 +217,18 @@ readiness when the target database was absent, and RFC 9457 for an unknown API
 route; explicit inspection without a legacy connection exited `2` with one
 redacted refusal event. Both active changes and all nine main specs validated
 through the pinned governance command, and whitespace validation passed.
+
+## Toolchain Amendment Implementation Evidence
+
+| Lane | Material findings and resolution | Closeout |
+| --- | --- | --- |
+| .NET 11 runtime, packages, and evidence | Confirmed the diff matches the amendment exactly; no EF Core or Npgsql 11.x package resolves; mixed `Microsoft.Extensions.*` package versions load from the 11.0.0 shared framework as before; `dotnet-ef` 10.0.10 rolls forward to the 11.0.0 runtime; Testcontainers 4.16 usage has no hidden obsolete APIs; no warning suppressions exist. Two non-material notes: xunit.v3 3.2.2 brings a deprecated `Microsoft.Testing.Platform.MSBuild` 1.9.1, deferred to the next xunit.v3 bump; stale ignored `net10.0` build folders are disposable. | Closed CLEAN on 2026-11-13 with no material findings. |
+
+The orchestrator reproduced on SDK 11.0.100 and the `net11.0` runtime: restore and
+build with zero warnings under warnings-as-errors and the active NuGet audit;
+`dotnet format --verify-no-changes`; all 56 tests, including the 45 PostgreSQL
+integration cases; `dotnet ef migrations has-pending-model-changes` reporting no
+model changes; and a transitive vulnerable-package scan with no findings, with
+SSH.NET resolving to 2026.0.0. Both active changes and all nine main specs
+validated strictly through the pinned governance command, and diff, whitespace,
+and machine-local-path checks passed.

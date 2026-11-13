@@ -33,7 +33,7 @@ Repository-owner approval to execute the program was recorded on 2026-07-20. Thi
 
 - Replace bespoke change tracking with an enforceable OpenSpec lifecycle.
 - Establish verified stack-neutral current capabilities before rewriting behavior.
-- Define a right-sized .NET 10 and Vue 3 target.
+- Define a right-sized .NET 11 and Vue 3 target.
 - Preserve user, data, API, identity, rules-engine, job, and browser behavior intentionally.
 - Build target-stack vertical slices independently from Phoenix, preserve the canonical database until the target is ready, and perform one owner-operated local cutover with forced reauthentication.
 - Make the target locally operable, diagnosable, secure, testable, recoverable, and shaped for a future release without pretending a hosted service exists.
@@ -126,16 +126,16 @@ Enduring requirement handoff is fixed before child creation; a child may refine 
 | `openspec-change-governance` | `establish-openspec-governance` | OpenSpec-only active authority; exact path/hash freeze of non-authoritative legacy inputs with deletion-only allowance; bounded child changes; explicit strict validation; concise co-located task evidence; independent review to closure; explicit parallel ownership; periodic coherent commits; sync/archive rules including design-declared `--skip-specs`; permanent zero-exception enforcement after curation |
 | baseline product capabilities | `baseline-grimoire-current-capabilities` | verified stack-neutral identity/access, catalog, collection, analytics/operations, decks/import, rules, playtesting, public API, authorization, ownership, deterministic behavior, and recovery contracts with exact scenario evidence |
 | `current-state-documentation` | `curate-current-state-documentation` | explicit authorities; honest implemented-state and local-topology truth; relevance-based history; accepted-but-not-current ADR semantics; continuous path/link/secret/staleness checks; post-baseline normative conflict rule |
-| `modern-dotnet-platform` | `bootstrap-dotnet-platform`, then operations modifier | right-sized .NET 10 feature-first monolith; enforced feature boundaries; target-only OpenAPI; deliberate bounded PostgreSQL mappings; EF ownership only where adopted; explicit transport failures; later pure game kernel and durable-job seam; evidence-gated infrastructure |
+| `modern-dotnet-platform` | `bootstrap-dotnet-platform`, then operations modifier | right-sized .NET 11 feature-first monolith; enforced feature boundaries; target-only OpenAPI; deliberate bounded PostgreSQL mappings; EF ownership only where adopted; explicit transport failures; later pure game kernel and durable-job seam; evidence-gated infrastructure |
 | `vue-frontend-application` | `bootstrap-dotnet-platform` | Vue 3/Vite single-runtime delivery; URL and Query server-state ownership; generated insulated browser contracts; same-origin target delivery; accessible responsive migrated workflows; dependencies added only when a feature needs them |
 | `delivery-and-operability` | `bootstrap-dotnet-platform`, then operations/retirement modifiers | immutable least-privilege local image; controlled target schema roles; compact CI; separate health semantics; structured local diagnostics; later scheduler/recovery commands; local browser/accessibility/security/bundle gates |
 | `identity-and-access` and `public-api` | baseline, then signing/target-identity/feature/purge modifiers named above | stable PostgreSQL identities/semantics; exact issuer/subject and no email auto-merge; safe legacy bcrypt/null-hash migration; direct ASP.NET/OpenIddict ownership; forced local reauthentication instead of session/token bridging; characterized `/api/v1` compatibility |
 
 The umbrella's transient delta is not an alternative home for these outcomes. Child plan review must compare its proposed delta against this handoff before apply.
 
-### 3. .NET 10 feature-first modular monolith
+### 3. .NET 11 feature-first modular monolith
 
-The target uses the supported .NET 10 LTS line, ASP.NET Core 10, EF Core 10, Npgsql, and PostgreSQL 16. It is one backend build/image. Local Compose may run web, worker, and one-shot migration roles from that image; the migration role alone receives the DDL credential, while web/worker credentials are denied DDL. This seam is future-ready architecture, not a claim that remote roles are deployed.
+The target uses the .NET 11 line, ASP.NET Core 11, EF Core with Npgsql, and PostgreSQL 16. EF Core and Npgsql stay on the 10.x line until a stable Npgsql EF Core 11 provider ships (G12). It is one backend build/image. Local Compose may run web, worker, and one-shot migration roles from that image; the migration role alone receives the DDL credential, while web/worker credentials are denied DDL. This seam is future-ready architecture, not a claim that remote roles are deployed.
 
 ```text
 src/
@@ -154,7 +154,7 @@ tests/
 
 Feature-local endpoints, services, validators, EF configurations, and tests are preferred over textbook four-layer Clean Architecture, MediatR-by-default, generic repositories, or a project per feature. Lightweight architecture tests prevent a feature from using another feature's internal endpoint, handler, or persistence namespace; cross-feature behavior uses explicit contracts or read projections. `Playtesting` may depend on `Decks` contracts and the pure `Grimoire.GameRules` library, never their persistence internals. `Catalog` owns catalog ingestion, pricing, and source-specific product behavior; `Operations` owns only durable execution coordination, audit, and operator infrastructure. Infrastructure holds adapters, not product rules. `Grimoire.GameRules` accepts only approved pure/BCL dependencies.
 
-.NET 10 and EF Core 10 are LTS through November 2028 under the [Microsoft support policy](https://dotnet.microsoft.com/en-us/platform/support/policy) and [EF Core 10 guidance](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew).
+The Repository Owner moved the target from .NET 10 LTS to the latest .NET 11 release on 2026-11-13 (G12). .NET 11 is a standard-term release supported through 2028-11-14, the same end date as .NET 10 LTS under the [Microsoft support policy](https://dotnet.microsoft.com/en-us/platform/support/policy), so the move costs no support window. EF Core 10 remains supported through the same date. A later move to the next LTS line requires its own change.
 
 ### 4. Vue 3 + Vite selected by research spike and 3-0 neutral vote
 
@@ -243,7 +243,7 @@ This program supports exactly one local web process and accepts loss of ephemera
 
 ### 10. Durable jobs preserve atomic intent
 
-Hangfire PostgreSQL is the leading candidate but must prove .NET 10/PostgreSQL 16 support, maintenance, licensing, retries, timeouts, cancellation, uniqueness, stale recovery, timezone/misfire behavior, web-only enqueue, worker-only execution, and logical single schedule ownership. Quartz persistent storage is the single fallback.
+Hangfire PostgreSQL is the leading candidate but must prove .NET 11/PostgreSQL 16 support, maintenance, licensing, retries, timeouts, cancellation, uniqueness, stale recovery, timezone/misfire behavior, web-only enqueue, worker-only execution, and logical single schedule ownership. Quartz persistent storage is the single fallback.
 
 Business state and durable work intent commit in one PostgreSQL transaction. Either the scheduler enlistment uses that transaction or an app-owned pending-operation row plus idempotent dispatcher/reconciler closes the crash gap. Failure injection between commit and enqueue must recover without loss/duplication. Payloads are small/versioned, handlers idempotent, and delivery is at least once.
 
@@ -427,6 +427,7 @@ This register is the only umbrella approval ledger; child changes link to the ap
 | G9 | Final local cutover recovery | one fresh restore-tested canonical dump immediately before the only canonical writer/runtime switch | Repository Owner; data/operations reviewer | scratch restore, target migration rehearsal, exact-image restart, full browser/API/data smoke, zero unexpected errors | final cutover child | pending |
 | G10 | Target identity readiness | direct target identity, forced local reauthentication, explicit client reset, no Phoenix artifact bridge | Repository Owner; security/data review | stable-user/password/linking proof, target cookie/OIDC conformance, representative old-artifact rejection, new login/token success | final cutover child | pending until target identity is archived |
 | G11 | Local legacy-auth purge | purge child owns legacy snapshot disposition after rollback deadline and successor-backup proof | Repository Owner; security/data review | table/column/dump/volume/key-file/deadline/revocation queries, restore-tested target successor, post-purge restore test, retained-copy disposition | umbrella archive | pending |
+| G12 | Target runtime line | .NET 11 SDK/runtime and ASP.NET Core 11; EF Core and Npgsql stay on 10.x until a stable Npgsql EF Core 11 provider ships | Repository Owner; .NET/data review | zero-warning build with NuGet audit, full target test suite including PostgreSQL integration, and EF model-drift check on the new line | further bootstrap slices | **decision approved 2026-11-13**; implementation accepted 2026-11-13 through bootstrap Task 3.8 (plan and implementation review recorded in that child's design); EF Core/Npgsql 11 follow-up is a separate bounded change opened when Npgsql EF Core 11.0.0 is stable |
 
 ## Review Closeout Summary
 

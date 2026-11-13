@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
-### Requirement: Feature-First .NET 10 Modular Monolith
-The target backend SHALL use the pinned .NET 10 SDK and one ASP.NET Core composition root organized by feature. Feature internals MUST NOT be referenced by another feature, infrastructure MUST NOT contain product rules, and architecture tests SHALL enforce those dependency boundaries. The bootstrap SHALL NOT add a mediator, generic repository, object mapper, or independently deployed service.
+### Requirement: Feature-First .NET Modular Monolith
+The target backend SHALL use the pinned .NET 11 SDK, target the `net11.0` framework, and use one ASP.NET Core composition root organized by feature. Feature internals MUST NOT be referenced by another feature, infrastructure MUST NOT contain product rules, and architecture tests SHALL enforce those dependency boundaries. The bootstrap SHALL NOT add a mediator, generic repository, object mapper, or independently deployed service.
 
 #### Scenario: Enforce feature boundaries
 - **WHEN** the architecture test suite examines compiled target assemblies
@@ -9,7 +9,7 @@ The target backend SHALL use the pinned .NET 10 SDK and one ASP.NET Core composi
 
 #### Scenario: Build with the pinned SDK
 - **WHEN** a developer or CI builds the target solution with the repository SDK policy
-- **THEN** the build uses .NET 10 and produces the single ASP.NET Core host without requiring a workload installation
+- **THEN** the build uses .NET 11 and produces the single ASP.NET Core host without requiring a workload installation
 
 ### Requirement: Direct Target Runtime Boundary
 The target application SHALL run directly against its configured PostgreSQL database and MUST NOT proxy requests through Phoenix or accept Phoenix cookies, sessions, Boruta tokens, authorization codes, or refresh tokens. A bootstrap identity MAY be enabled only in the ASP.NET Core Development environment, and startup MUST fail if that switch is enabled in any other environment.

@@ -1,6 +1,6 @@
 # Grimoire Working Notes
 
-This repository contains the current Phoenix 1.8 implementation of a personal trading-card collection manager and an OpenSpec-governed migration to a .NET 10 backend with a Vue 3 frontend. Phoenix is frozen reference behavior unless an active OpenSpec change explicitly authorizes a legacy edit; target implementation proceeds directly without a Phoenix proxy or session/token bridge.
+This repository contains the current Phoenix 1.8 implementation of a personal trading-card collection manager and an OpenSpec-governed migration to a .NET 11 backend with a Vue 3 frontend. Phoenix is frozen reference behavior unless an active OpenSpec change explicitly authorizes a legacy edit; target implementation proceeds directly without a Phoenix proxy or session/token bridge.
 
 ## Working Rules
 
@@ -48,7 +48,7 @@ These rules apply only when an active change explicitly edits the frozen Phoenix
 
 ## Target Stack Rules
 
-- Use the pinned .NET 10 SDK, ASP.NET Core, EF Core with Npgsql, and PostgreSQL 16.
+- Use the pinned .NET 11 SDK, ASP.NET Core, EF Core with Npgsql, and PostgreSQL 16. Keep EF Core and Npgsql on the 10.x line until a stable Npgsql EF Core 11 provider ships; umbrella register row G12 in `modernize-grimoire-platform` owns that exception.
 - Keep the backend as a feature-first modular monolith. Prefer explicit feature services and contracts over MediatR, generic repositories, AutoMapper, or a project per feature.
 - Keep legacy-product EF mappings read-only and separate from target-owned platform migrations. Do not use `EnsureCreated` against adopted legacy objects.
 - Use Vue 3 single-file components, Composition API, Vite, strict TypeScript, Vue Router for URL state, TanStack Query for server state, and generated OpenAPI types behind an app-owned API adapter.

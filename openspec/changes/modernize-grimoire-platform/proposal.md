@@ -6,7 +6,7 @@ Grimoire's current Phoenix system has grown into a capable but tightly coupled a
 
 - Establish OpenSpec as the sole structured change-lifecycle and active-work authority before any implementation child merges; Git remains raw implementation history, and only authentic OpenSpec changes enter the OpenSpec archive.
 - Baseline the current product behavior from code, schemas, tests, and generated contracts before using it as the migration parity oracle.
-- **BREAKING** Replace the Elixir/Phoenix/LiveView runtime with a .NET 10 modular-monolith backend and a Vue 3 + Vite TypeScript application, delivered from one same-origin Docker artifact run by local Compose and shaped for a future release.
+- **BREAKING** Replace the Elixir/Phoenix/LiveView runtime with a .NET 11 modular-monolith backend and a Vue 3 + Vite TypeScript application, delivered from one same-origin Docker artifact run by local Compose and shaped for a future release.
 - Preserve PostgreSQL 16 and stable data identifiers while the bootstrap inspects required legacy shapes read-only, target features evolve against isolated data, and reviewed EF Core migrations touch the canonical database only at final cutover.
 - Preserve the canonical user, ownership, entitlement, OAuth scope, and no-email-auto-merge invariants while replacing the browser session and first-party OAuth/OIDC implementation.
 - Expand explicit target browser/API contracts for behavior that currently exists only inside LiveView, while retaining the versioned bearer-token `/api/v1` boundary for parity, local automation, and future clients; no external compatibility population is currently known.

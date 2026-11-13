@@ -22,6 +22,7 @@
 - [x] 3.5 Implement the read-only no-tracking legacy catalog context and bounded cancellable browse/search/detail projections, with a separate connection, application save guards, and read-only transaction settings that refuse product writes and DDL.
 - [x] 3.6 Add PostgreSQL integration tests for clean target boot, platform migration, matching inspection, required-shape drift refusal, stable legacy identifiers, readiness, cancellation, database-level write denial, and unchanged legacy rows/schema/roles/grants.
 - [x] 3.7 Obtain independent .NET/data review of the persistence slice, fix and rereview material findings, run the focused validation, update Tasks 3.1-3.6, and commit the slice.
+- [x] 3.8 Apply the 2026-11-13 toolchain amendment: pin the .NET 11 SDK and `net11.0`, move ASP.NET Core test packages to 11.x, keep EF Core/Npgsql/`dotnet-ef` on 10.x, clear the transitive SSH.NET advisory through Testcontainers, pass zero-warning NuGet-audited build, format, all tests, EF model drift, strict validation of both active changes and all main specs, the pinned OpenSpec governance check, and diff/whitespace/machine-local-path scans, obtain independent review, record the amendment evidence in the design, mark umbrella G12 implementation acceptance, and commit the amendment.
 
 ## 4. Generated Contract And Vue Catalog Slice
 
