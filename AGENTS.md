@@ -4,7 +4,7 @@ This repository contains the current Phoenix 1.8 implementation of a personal tr
 
 ## Working Rules
 
-- Use `mix precommit` for Phoenix changes and before repository-wide handoff; use the target validation command established by `bootstrap-dotnet-platform` for .NET/Vue changes. Fix failures instead of bypassing them.
+- Use `mix precommit` for Phoenix changes and before repository-wide handoff; use `pnpm target:validate` for .NET/Vue changes. Fix failures instead of bypassing them.
 - Prefer `Req` for HTTP requests; avoid `httpoison`, `tesla`, and raw `httpc`.
 - Keep documentation and infra in sync with the app shape.
 - Do not revert unrelated changes made by the user or another agent.

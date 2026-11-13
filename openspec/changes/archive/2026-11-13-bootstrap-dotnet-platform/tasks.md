@@ -49,4 +49,4 @@
 - [x] 6.3 Run the full target gate, `mix precommit`, strict child/main OpenSpec validation, OpenSpec governance, repository diff checks, and scans for generated secrets or machine-local paths.
 - [x] 6.4 Complete independent .NET architecture, data safety, Vue/accessibility, and broad implementation/evidence reviews; fix material findings and rereview until no material feedback remains.
 - [x] 6.5 Record exact integrated evidence and accepted local-only limitations, mark every task complete, update the modernization umbrella archive checkpoint, and commit the archive-ready change.
-- [ ] 6.6 Verify implementation against every added requirement and scenario, archive with normal spec sync, validate all remaining active changes and main specs strictly, run governance, and commit the archive plus generated main-spec updates.
+- [x] 6.6 Verify implementation against every added requirement and scenario, archive with normal spec sync, validate all remaining active changes and main specs strictly, run governance, and commit the archive plus generated main-spec updates.
