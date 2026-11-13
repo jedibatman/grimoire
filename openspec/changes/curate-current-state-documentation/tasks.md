@@ -106,19 +106,19 @@
 
 ## 6. Isolated Legacy Retirement And Zero-Exception Switch
 
-- [ ] 6.1 Before deleting anything, rerun the inbound-reference scan from the design Validation Plan (including the `scripts/check_docs*.mjs` exclusion) and confirm the only remaining references are in the allowed history, governance, and checker locations.
-- [ ] 6.2 Stage the retirement:
+- [x] 6.1 Before deleting anything, rerun the inbound-reference scan from the design Validation Plan (including the `scripts/check_docs*.mjs` exclusion) and confirm the only remaining references are in the allowed history, governance, and checker locations.
+- [x] 6.2 Stage the retirement:
   - `git rm` the eight canonical legacy files and `openspec/legacy-planning-manifest.sha256`;
   - change the `AGENTS.md` legacy sentence to its final form from design Decision 9;
   - update this slice's checkboxes and evidence.
 
   Stage nothing else. Do not commit yet.
-- [ ] 6.3 Prove zero-exception mode on the staged tree:
+- [x] 6.3 Prove zero-exception mode on the staged tree:
   1. Confirm the on-disk `docs/planning` directory is absent. If ignored files keep it alive, list them. Remove only operating-system metadata files such as `.DS_Store` or `Thumbs.db`, and stop and ask the Repository Owner about anything else.
   2. Run `pnpm run test:openspec-governance` and `pnpm run check:openspec`; both must pass with the manifest absent.
   3. In a temporary copy of the repository, recreate an empty `docs/planning` directory and confirm `check:openspec` fails. Do not keep the probe.
-- [ ] 6.4 On the staged tree, rerun the inbound-reference and runtime-reference scans (both empty), `pnpm run check:docs`, strict validation, and `mix precommit`. Record the results under "Slice 6 Implementation Review Evidence".
-- [ ] 6.5 Obtain independent review of the exact staged diff: deletions plus one sentence and this change's evidence only, byte-exact canonical paths, no remaining reference, and governance mode switched. Fix and rereview material findings, then commit the isolated retirement.
+- [x] 6.4 On the staged tree, rerun the inbound-reference and runtime-reference scans (both empty), `pnpm run check:docs`, strict validation, and `mix precommit`. Record the results under "Slice 6 Implementation Review Evidence".
+- [x] 6.5 Obtain independent review of the exact staged diff: deletions plus one sentence and this change's evidence only, byte-exact canonical paths, no remaining reference, and governance mode switched. Fix and rereview material findings, then commit the isolated retirement.
 
 ## 7. Host-Local Pruning, Integrated Evidence, And Archive
 

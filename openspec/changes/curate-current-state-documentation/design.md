@@ -955,3 +955,42 @@ Writing this evidence also exercised the checker: an early draft quoted literal 
 **Final validation after the round-3 nits:** `pnpm run test:docs` (67 tests, 67 pass); `pnpm run check:docs` (fails with the same 4 retired-corpus worklist violations, as expected before curation); `pnpm run test:openspec-governance` (76 pass); `pnpm run check:openspec` (passed); strict validation of this change and the umbrella (valid); and `git diff --check` (clean).
 
 **Closeout:** Tasks 2.1-2.6 are complete. The orchestrator commits Slices 1 and 2 together, with Task 1.4. After a clean rereview, Tasks 2.1-2.6 are ticked and the orchestrator commits Slices 1 and 2 together.
+
+### Slice 6 Implementation Review Evidence
+
+Tasks 6.1-6.4, run in the Slice 6 worktree on top of commit `794c651`. Task 6.5 review closed below.
+
+**Task 6.1 inbound-reference scan, before any deletion.** `git grep -n -I -E` for the `.artifacts` timeline path, `docs/catalog-source-roadmap.md`, `docs/planning` (which covers the six planning paths), and `legacy-planning-manifest`, excluding `openspec/changes/archive/**`, `openspec/specs/openspec-change-governance/spec.md`, `scripts/check_openspec_governance*.mjs`, `scripts/check_docs*.mjs`, `openspec/changes/modernize-grimoire-platform/**`, and this change. Every match was inside a file this slice deletes: cross-references among the five planning owner plans, and the manifest's own eight lines. No current document, script, or configuration file matched. The interim `AGENTS.md` sentence from Slice 5 names no path, so it did not match. Before deleting, `shasum -a 256 -c openspec/legacy-planning-manifest.sha256` reported `OK` for all eight canonical files, so the deletion set is byte-exact.
+
+**Task 6.2 staged retirement.** `git rm` of the eight canonical files and `openspec/legacy-planning-manifest.sha256`, which were the only tracked files under `.artifacts/` and `docs/planning/`, plus the final `AGENTS.md` legacy sentence from Decision 9: "The retired legacy planning corpus is permanently denied by the governance checker; do not recreate, copy, or cite it as authority." The rest of that bullet ("Do not create a bespoke owner plan, …") is unchanged. Nothing else is staged apart from this change's `tasks.md` checkboxes and this evidence.
+
+**Task 6.3 zero-exception proof.**
+
+1. After `git rm`, neither `docs/planning` nor `.artifacts` exists on disk in the worktree. No ignored file kept either alive, so nothing needed removing. The main checkout holds only the tracked legacy files in those directories, with no ignored extras, so the fast-forward leaves no leftover there either.
+2. With the manifest absent, `pnpm run test:openspec-governance` gave 76 pass, 0 fail, and `pnpm run check:openspec` passed ("OpenSpec governance checks passed.", strict validation 12 passed, 0 failed). The checker takes its zero-exception branch whenever the manifest is missing.
+3. Probe in a temporary copy outside the repository: the staged tree was exported with `git checkout-index`, put in a throwaway Git repository with the worktree's `node_modules` linked in, and checked with `pnpm run check:openspec`. Without `docs/planning` it passed (exit 0). With an empty `docs/planning` directory it failed (exit 1): "zero-exception mode requires the docs/planning root itself to be absent". The probe copy was deleted afterwards.
+
+**Task 6.4 validation on the staged tree.**
+
+| Check | Result |
+| --- | --- |
+| Inbound-reference scan (Task 6.1 patterns and exclusions, `git grep --cached`) | No matches (exit 1) |
+| Runtime-reference scan (same patterns over `src`, `tests`, `e2e`, `scripts/target`, `Dockerfile*`, `*compose*.yml`, `.github`, `mix.exs`, `git grep --cached`) | No matches (exit 1) |
+| `pnpm run check:docs` | "Documentation checks passed." |
+| `pnpm run test:docs` | 67 pass, 0 fail |
+| `pnpm run test:openspec-governance` | 76 pass, 0 fail |
+| `pnpm run check:openspec` | Passed, in zero-exception mode |
+| `pnpm exec openspec validate curate-current-state-documentation --strict` | Valid |
+| `pnpm exec openspec validate --specs --strict --no-interactive` | 12 passed, 0 failed |
+| `mise exec elixir@1.19.5-otp-28 erlang@28.4.2 -- mix precommit` | Exit 0: formatting unchanged, compile with warnings as errors clean, Credo "found no issues", 881 tests, 0 failures. It ran against a disposable `postgres:16-alpine` container, `grimoire-precommit-pg-s6`, published on `127.0.0.1:5432` and removed afterwards. No other container, Compose project, or volume was touched. |
+| `git diff --cached --check` | Clean |
+
+**Task 6.5 independent review (Slice 6 staged-diff lane, 2026-11-13).** A fresh reviewer checked the exact staged diff against Decision 9, the Validation Plan, and Tasks 6.1-6.5:
+- Scope is exactly the nine deletions, the one `AGENTS.md` sentence, and this change's evidence and checkboxes.
+- The deleted paths and blobs match the base manifest's paths and SHA-256 values byte for byte.
+- The `AGENTS.md` sentence matches Decision 9 verbatim.
+- The staged tree has no remaining path or basename reference outside the allowed history, governance, and checker locations.
+- In a temporary export, `check:openspec` passed in zero-exception mode. It failed for an empty `docs/planning` and for a copied roadmap, and passed again with the manifest restored.
+- The evidence claims hold.
+
+Verdict: no material findings. The two nits (evidence heading order inherited from earlier slices, and the prefix pattern covering the six planning paths) need no change.
