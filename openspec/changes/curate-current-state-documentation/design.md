@@ -591,6 +591,184 @@ This change's Task 3.5 (independent review of the decision records) took two rou
 - Round 1 found 2 P2s and 7 P3s. All nine were fixed: 0001's date is labelled as a fallback and the index defines it; 0004's Context was sourced and reworded; 0002's date, Fan Content Policy phrase, and coverage wording were corrected; the 0003 score column reads "Advocate score"; 0001 and 0002 say why they are Current; 0003 links the Generated Browser API Boundary requirement and credits CSS tokens to the bootstrap; the index allows extra sections and its column reads "Current State".
 - Round 2 found no material findings. Three nits were folded in: the umbrella non-goal citation is line 50, the 0004 Context row also cites umbrella Decision 3, and Decision 4's `Date` template line matches the index fallback wording, with the 0002 Decision row citing the rules spec for diagnostic coverage.
 
+### Fact Verification Evidence: Guides
+
+Slice 4 rows (Tasks 4.1-4.5), checked against the tree at commit `2666483`. Abbreviations: TD is `docs/development/target-development.md`, TO is `docs/operations/target-operations.md`, PD is `docs/development/phoenix-development.md`, and PO is `docs/operations/phoenix-operations.md`. `Server/` stands for `src/backend/Grimoire.Server/`, and `stack.mjs` for `scripts/target/stack.mjs`.
+
+| # | Doc and section | Retained fact or fact group | Verifying source |
+| --- | --- | --- | --- |
+| G1 | TD intro | One ASP.NET Core process on `localhost:4100` serves the Vue build, `/app-api/`, and `/health/*`; a clean start is ready with catalog `absent` | `Server/Program.cs` (health, feature, fallback, and SPA mapping order); `Server/Properties/launchSettings.json` `applicationUrl`; `compose.target.yml` port; `stack.mjs` `verify` readiness check |
+| G2 | TD Prerequisites | Node 24.11 or later, pnpm 10.17.1, SDK 11.0.100 with latest-patch roll-forward, `dotnet tool restore` | `src/frontend/package.json` `engines`; root `package.json` `packageManager`; `global.json`; `.config/dotnet-tools.json` |
+| G3 | TD Prerequisites | The Compose loop needs no SDK or Node on the host | `Dockerfile.target` (Node and SDK build stages, runtime image copies only output); `stack.mjs` `verify` "no node … or dotnet SDK in the image" check |
+| G4 | TD Compose Loop | Three services, loopback ports `55433` and `4100`, one image from `Dockerfile.target` | `compose.target.yml` |
+| G5 | TD Compose Loop table | Behavior of each `pnpm target:*` command, including `--no-build` | root `package.json` scripts; `stack.mjs` `start`, `stop`, `status`, `inspectLegacy`, `reset`, `verify`, `validate`, `parseArguments` |
+| G6 | TD Stack Guards | Pinned project, file, and empty env file; `COMPOSE_*` stripped; repository `.env` not read | `stack.mjs` `composeBase`, `childEnvironment`; `scripts/target/compose.env` |
+| G7 | TD Stack Guards | Resolved-config checks, no migration credential on `target-web`, password character rule | `stack.mjs` `checkComposeConfig`, `EXPECTED_CONNECTIONS`, `FORBIDDEN_CONNECTIONS`, `checkPasswordEnvironment` |
+| G8 | TD Stack Guards | `reset` and `validate` refusals (`COMPOSE_*`, `DOCKER_HOST`, a Docker context or `DOCKER_CONTEXT` other than `default` or `desktop-linux`) and pre-delete volume checks | `stack.mjs` `guardDestructive`, `LOCAL_DOCKER_CONTEXTS` and `checkDockerEndpoint` (lines 196-210), `wipeTargetVolume`, `checkVolumeInspect`, `checkVolumeUsers`, `volumeIdentity` |
+| G9 | TD Stack Guards | The Phoenix volume is never deleted or mounted; `start` records it and `verify` compares | `stack.mjs` `isDeniedVolumeName`, `recordPhoenixBaseline`, `verify` Phoenix-volume check |
+| G10 | TD Overrides | Port, image, and three password variables; loopback ports | `compose.target.yml`; `stack.mjs` `PASSWORD_VARIABLES`, `targetImage` |
+| G11 | TD Overrides | Roles are created only on an empty volume, so a password change needs reset | `scripts/target/postgres-init/10-target-roles.sh` header; `compose.target.yml` init mount |
+| G12 | TD Overrides | Launch profiles hard-code the default port and passwords | `Server/Properties/launchSettings.json` |
+| G13 | TD Native Loop | Raw `target-db` Compose command, `migrate` and `http` profiles, `pnpm frontend:dev` | `compose.target.yml`; `Server/Properties/launchSettings.json`; root `package.json` |
+| G14 | TD Native Loop | `migrate` grants the web role its table privileges | `launchSettings.json` `Target__Platform__WebRole`; `Server/Infrastructure/Persistence/PlatformMigrationRunner.cs` |
+| G15 | TD Native Loop | `http` serves `localhost:4100` in Development | `Server/Properties/launchSettings.json` |
+| G16 | TD Native Loop | Vite on `127.0.0.1:5173` proxies `/app-api` and `/health` to `localhost:4100` | `src/frontend/package.json` `dev`; `src/frontend/vite.config.ts` |
+| G17 | TD Native Loop | Source `wwwroot` holds only a placeholder | `Server/wwwroot/.gitkeep` is its only tracked file; `src/frontend/scripts/release.mjs` stages into the image or `.tmp`; `Dockerfile.target` |
+| G18 | TD Native Loop | One verification row, tied to host, port, database, and username | `Server/Features/Catalog/Internal/Persistence/LegacyCatalogInspectionRunner.cs` (singleton row); `Server/Infrastructure/Persistence/LegacyCatalog/LegacyCatalogConnectionProvider.cs` `HashConnectionIdentity` |
+| G19 | TD Native Loop | Every build checks OpenAPI drift | `Server/Grimoire.Server.csproj` `GrimoireCheckOpenApiDocument` |
+| G20 | TD Connecting A Legacy Catalog | Read-only transactions, write refusal, inspection writes only the target database | `LegacyCatalogConnectionProvider.cs` `RequiredOptions`; `Server/Infrastructure/Persistence/ReadOnlyCommandInterceptor.cs`; `LegacyCatalogShapeProbe.cs` `VerifyReadOnlySessionAsync`; `LegacyCatalogInspectionRunner.cs` |
+| G21 | TD Connecting A Legacy Catalog | Start only Phoenix `db`; `web` depends on `app-init`, which runs `mix ecto.setup` | `docker-compose.yml`; `mix.exs` `ecto.setup` alias |
+| G22 | TD Connecting A Legacy Catalog | Variable name, `host.docker.internal` mapping, Phoenix default host, port, database, and user; `POSTGRES_*` overrides | `compose.target.yml` `ConnectionStrings__LegacyCatalog` and `extra_hosts`; `docker-compose.yml` `db` |
+| G23 | TD Connecting A Legacy Catalog | Host, database, and username are required; caller `Options` are refused | `LegacyCatalogConnectionProvider.cs` |
+| G24 | TD Connecting A Legacy Catalog | Inspection needs `target-db`, exits `0` or `2`, and logs the object class without rows or credentials | `stack.mjs` `inspectLegacy`; `Server/Program.cs` exit code; `Server/Infrastructure/Diagnostics/TargetDiagnosticEvents.cs` event `1301` fields |
+| G25 | TD Connecting A Legacy Catalog | Native `ConnectionStrings__LegacyCatalog` and `-- inspect-legacy` | `Server/Infrastructure/Persistence/TargetRuntimeMode.cs` (first positional argument); `compose.target.yml` variable name |
+| G26 | TD Connecting A Legacy Catalog | Unsetting the variable returns the state to `absent` | `compose.target.yml` empty default; `LegacyCatalogShapeProbe.cs` `legacy_catalog_not_configured` |
+| G27 | TD Validation | Step order, refusal while containers exist, ignored variables | `stack.mjs` `validate` steps and `VALIDATE_STRIPPED_VARIABLES` |
+| G28 | TD Validation | `frontend:check` contents and gzip budgets | `src/frontend/package.json` `check`; `src/frontend/scripts/check-bundle-budgets.mjs` |
+| G29 | TD Validation | `frontend:e2e` is release mode with axe at 390 px and 1440 px on its own database container | `src/frontend/package.json` `e2e:release`; `src/frontend/playwright.config.ts`; `src/frontend/e2e/support/stack.ts`; axe use in `src/frontend/e2e/shell.e2e.ts` |
+| G30 | TD Narrower Checks | The narrower scripts and solution exist | root `package.json`; `src/backend/Grimoire.slnx` |
+| G31 | TD Contract Regeneration | Contract and schema paths and both regeneration commands | `Server/Grimoire.Server.csproj`; `src/frontend/scripts/contract.mjs`; `src/frontend/package.json` `contract:generate` |
+| G32 | TO Health Endpoints | Liveness and readiness semantics, the three reason codes, the body fields | `Server/Http/TargetHealthEndpoints.cs`; `Server/Infrastructure/Persistence/PlatformPersistenceContracts.cs` |
+| G33 | TO Health Endpoints | Catalog state never fails readiness; 2-second cap reports `incompatible` | `TargetHealthEndpoints.cs` `CatalogObservationTimeout` |
+| G34 | TO Catalog States | Catalog endpoints answer `503` with `catalogState` until `available` | `Server/Features/Catalog/Internal/Bootstrap/CatalogBootstrapEndpoints.cs`; `CatalogProblems.cs` `CatalogStateMember` |
+| G35 | TO Catalog States | State conditions, including verification matching | `Server/Features/Catalog/Internal/Persistence/CatalogStateProbe.cs`; `LegacyCatalogShapeProbe.cs` `InspectAsync`; `Server/Features/Catalog/Contracts/CatalogStateContracts.cs` |
+| G36 | TO Inspection Outcomes | Record or clear, exit codes, no legacy writes | `LegacyCatalogInspectionRunner.cs`; `Server/Program.cs` |
+| G37 | TO Inspection Outcomes | Object classes and reasons | `LegacyCatalogShapeProbe.cs` `InspectAsync`; `CatalogStateContracts.cs` `ProbeFailedReason` |
+| G38 | TO Inspection Outcomes | `legacy_catalog_verification_required` with class `verification` | `CatalogStateProbe.cs` `VerificationRequired` |
+| G39 | TO Diagnostics | JSON console logs, UTC timestamps, event IDs and names | `Server/Infrastructure/Diagnostics/TargetDiagnosticsExtensions.cs`; `TargetDiagnosticEvents.cs`; `TargetProcessFailureReporter.cs` |
+| G40 | TO Diagnostics | Request event fields and outcome values | `TargetDiagnosticEvents.cs` templates; `TargetRequestCompletionMiddleware.cs` |
+| G41 | TO Diagnostics | Event `1900` reasons | `TargetProcessFailureReporter.cs` |
+| G42 | TO Diagnostics | Silenced categories and log redaction | `TargetDiagnosticsExtensions.cs` filters; spec `delivery-and-operability` "Structured Redacted Local Diagnostics"; `tests/Grimoire.Server.IntegrationTests/Diagnostics/RequestDiagnosticsTests.cs` |
+| G43 | TO Diagnostics | Problem Details with `traceId`, fixed type and instance, redacted `500` | `Server/Http/ProblemDetailsExtensions.cs`, `ProblemTypes.cs`, `ProblemDetailsInstances.cs`, `RedactedExceptionHandler.cs`, `TargetOpenApi.cs`; spec `modern-dotnet-platform` "Target-Owned OpenAPI and Failure Contract" |
+| G44 | TO Reset And Rollback | Only `reset` and `validate` delete the volume; `stop` keeps it | `stack.mjs` `stop` (no `--volumes`), `wipeTargetVolume` |
+| G45 | TO Reset And Rollback | Phoenix volume untouched; no legacy writes; trace-removal names | `stack.mjs` `PHOENIX_VOLUME`, `DEFAULT_IMAGE`; `ReadOnlyCommandInterceptor.cs`; `compose.target.yml` volume name; spec "Local Reset and Recovery Boundaries" |
+| G46 | TO Local Security Boundary | Loopback bindings for Compose, native backend, and Vite | `compose.target.yml`; `launchSettings.json`; `src/frontend/package.json` `dev` |
+| G47 | TO Local Security Boundary | Local-only default passwords; `.env` not read | `compose.target.yml` header comment; `scripts/target/compose.env` |
+| G48 | TO Local Security Boundary | Compose runs Development, where the fixed principal is enabled for anyone reaching port 4100 | `compose.target.yml` `ASPNETCORE_ENVIRONMENT`; `Server/appsettings.Development.json`; `Server/Http/BootstrapPrincipalAuthentication.cs`; `Server/Configuration/TargetOptionsValidator.cs` |
+| G49 | TO Local Security Boundary | Read-only session is a default, not a permission | `LegacyCatalogConnectionProvider.cs`; `ReadOnlyCommandInterceptor.cs`; spec "Explicit Legacy and Platform Persistence Ownership" |
+| G50 | PD intro | Phoenix source layout under `src/` | tracked tree; `AGENTS.md` Working Rules |
+| G51 | PD Compose Loop | `.env.example` copy, `docker compose up --build`, port 4000, `/api/docs` | `.env.example`; `docker-compose.yml` `web`; `src/lib/grimoire_web/router.ex` |
+| G52 | PD Compose Loop | Four default services, the `app-init` command, `web` dependency and health check, `db` image and `postgres-data` volume | `docker-compose.yml` |
+| G53 | PD Compose Loop | `GRIMOIRE_DATABASE_URL` points at `db`; `POSTGRES_PORT` override | `docker-compose.yml`; `.env.example` |
+| G54 | PD Compose Loop | `catalog` profile services | `docker-compose.yml` `catalog-bootstrap`, `catalog-sync` |
+| G55 | PD Keycloak Sidecar | Default project, host port 8081, bootstrap admin variables | `docker-compose.yml` `oidc` |
+| G56 | PD Keycloak Sidecar | Interop variables; issuer and client ID required; secret, label, and scope optional; `OIDC_PROVIDERS_JSON` merged; first-party provider excluded | `src/config/runtime.exs`; `.env.example` issuer |
+| G57 | PD Native Loop | `mix setup` steps | `mix.exs` `setup` alias |
+| G58 | PD Native Loop | Dev database defaults and `DATABASE_URL` override | `src/config/dev.exs`; `src/config/runtime.exs` |
+| G59 | PD Native Loop | Native bind `127.0.0.1:4000` by default | `src/config/runtime.exs` `parse_ip`, `PORT` |
+| G60 | PD Database Bootstrap And Seeded Defaults | `ecto.setup` and `ecto.reset` | `mix.exs` aliases |
+| G61 | PD Database Bootstrap And Seeded Defaults | Seed audits signing credentials first; seven scopes; public PKCE client for `/api/docs`; no users | `src/priv/repo/seeds.exs`; `src/config/config.exs` `initial_oauth_scopes` |
+| G62 | PD Catalog Commands | `catalog.bootstrap` no-op, reimport, and `--force` | `src/lib/mix/tasks/catalog.bootstrap.ex`; `src/lib/grimoire/catalog.ex` `bootstrap_mtg`, `bootstrap_current?` |
+| G63 | PD Catalog Commands | `catalog.sync` enqueues, reports an existing job, `--force`, `--from-file`, `--sets-from-file` | `src/lib/mix/tasks/catalog.sync.ex`; `catalog.ex` `import_should_skip?` |
+| G64 | PD Catalog Commands | `catalog.seed.refresh` rewrites four files, downloads unless `--from-file`, always fetches sets and symbology | `src/lib/mix/tasks/catalog.seed.refresh.ex`; `src/lib/grimoire/catalog/seed_builder.ex` |
+| G65 | PD Catalog Commands | Committed sets and symbology seeds keep bootstrap and browsing local | `catalog.ex` `sets_seed_path` in `bootstrap_mtg`; `src/lib/grimoire/catalog/symbology.ex` `seed_path` |
+| G66 | PD Seed Manifest | Manifest records source, selection, and counts; regenerated by `mix catalog.seed.refresh mtg` | `src/priv/catalog/mtg/default_cards_seed_manifest.json` keys; `seed_builder.ex` `write_seed_files!` |
+| G67 | PD Download Cache | Consumers, `GRIMOIRE_CATALOG_CACHE_DIR`, default, shared Compose mount | `src/config/runtime.exs`; `docker-compose.yml`; `src/lib/grimoire/catalog/scryfall.ex` `ensure_bulk_file!`; `seed_builder.ex`; `catalog.ex` `run_pricing_refresh` |
+| G68 | PD Download Cache | Not authoritative, refilled on demand from the current bulk file, not needed for bootstrap or recovery | `scryfall.ex` `fetch_bulk_dataset!`, `ensure_bulk_file!`; `catalog.ex` `bootstrap_mtg` uses the committed seed; design Decision 12 |
+| G69 | PD Playtest Coverage Report | Two modes, required options, three opponent decks, `--json` | `src/lib/mix/tasks/grimoire.playtest.coverage.ex` |
+| G70 | PD Quality Gates | `precommit` and `check` aliases run in the test environment | `mix.exs` `aliases`, `cli` |
+| G71 | PD Quality Gates | `mix docs` and the image build | `mix.exs` `docs`; `Dockerfile` |
+| G72 | PD Browser Tests | `pnpm test:e2e` flow, dependencies, base URL | root `package.json`; `docker-compose.yml` `e2e`; `Dockerfile.e2e` |
+| G73 | PD Browser Tests | Local and headed scripts, default base URL | root `package.json`; `playwright.config.js` |
+| G74 | PO Admin Bootstrap And Recovery | No seeded users; promotion needs an existing user | `src/priv/repo/seeds.exs`; `src/lib/mix/tasks/users.promote_admin.ex` |
+| G75 | PO Admin Bootstrap And Recovery | Product Access is the normal path; tasks are compatibility and recovery | `src/lib/grimoire_web/live/admin_live/index.ex` Product Access events; task moduledocs |
+| G76 | PO Admin Bootstrap And Recovery | `grant_analytics` sets the premium tier; both tasks fail on unknown email | `src/lib/grimoire/accounts.ex` `grant_user_analytics_access`; `src/lib/mix/tasks/users.grant_analytics.ex` |
+| G77 | PO Catalog And Pricing Operations | Snapshot and pricing audit rows, linked to Oban jobs (seed-import skips write none; see G104) | `catalog.ex` import and pricing attrs with `oban_job_id`; spec `analytics-and-operations` "Auditable Catalog And Pricing Operations" |
+| G78 | PO Scheduled Jobs | Cadences, queues, and workers; run while Phoenix runs | `src/config/config.exs` Oban config; spec "Persistent Work With Prunable Execution History" |
+| G79 | PO Scheduled Jobs | Pricing updates prices without the catalog import | `catalog.ex` `refresh_mtg_pricing`; spec "Audit-Backed Catalog And Pricing Freshness" |
+| G80 | PO Scheduled Jobs | Seven-day pruning; audit rows stay | `src/config/config.exs` `Oban.Plugins.Pruner`; spec "Persistent Work With Prunable Execution History" |
+| G81 | PO Scheduled Jobs | Uniqueness partitions reuse incomplete work | `src/lib/grimoire/operations/workers/*.ex` `unique` options; spec "Persistent Work With Prunable Execution History" |
+| G82 | PO Scheduled Jobs | Unchanged dataset records `skipped` | `catalog.ex` `import_should_skip?`, `pricing_refresh_should_skip?` |
+| G83 | PO Scheduled Jobs | Pricing button disabled until prints exist | `admin_live/index.ex` `disabled` binding; `catalog.ex` `ensure_catalog_pricing_refresh_ready` |
+| G84 | PO Operator Console | Routes, pipeline, `live_session :require_admin_user`, non-admin redirect with flash | `src/lib/grimoire_web/router.ex`; `src/lib/grimoire_web/user_auth.ex` `on_mount(:require_admin_user, …)` |
+| G85 | PO Operator Console | Five sections and their controls | `admin_live/index.ex` section ids and `handle_event` names |
+| G86 | PO Operator Console | Local import paths must exist on the server | `src/lib/grimoire/operations.ex` `normalize_local_path` |
+| G87 | PO Operator Console | Seed tool imports the committed seed | `admin_live/index.ex` `enqueue_catalog_seed_refresh`; `catalog.ex` `import_mtg(:seed, …)` |
+| G88 | PO Operator Console | Signals are never evaluated on page load | `admin_live/index.ex` Smart signals copy and `load_catalog_signal_state` |
+| G89 | PO Operator Console | Retry and cancel states | `operations.ex` `@retryable_job_states`, `@cancellable_job_states`; `admin_live/index.ex` and `show.ex` controls |
+| G90 | PO Operator Console | Job drill-down contents and signal links | `src/lib/grimoire_web/live/admin_live/show.ex`; spec "Internal-Admin Diagnostics And Recovery" |
+| G91 | PO Command-Line And API Seams | `catalog.sync`; admin API scope and admin check; no pricing task or API | `src/lib/grimoire_web/controllers/admin/catalog_import_controller.ex` plugs; `router.ex`; `src/lib/mix/tasks/` listing |
+| G92 | PO Collection Export | Options, default path, output lines, ignored `tmp/` | `src/lib/mix/tasks/collection.export.ex`; `src/lib/grimoire/collection/export.ex`; `.gitignore` |
+| G93 | PO OIDC Signing-Key Audit And Rotation | RSA-3,072 and 65,537 generation, 2,048-bit minimum, JWKS public only, preserve or refuse | `src/lib/grimoire/oauth/signing_credentials.ex`; `signing_credential_audit.ex`; `src/priv/repo/seeds.exs`; spec `identity-and-access` "Strong Restart-Durable First-Party Signing Credentials" |
+| G94 | PO Signing-Key Audit | Startup gate after the repository and before Oban, PubSub, and the endpoint | `src/lib/grimoire/application.ex` children order |
+| G95 | PO Signing-Key Audit | Commands, `--format json`, what the audit starts | `src/lib/mix/tasks/grimoire.oidc.audit_signing_credentials.ex` moduledoc, `@requirements`, error codes, `parse_format` |
+| G96 | PO Signing-Key Audit | An empty store passes | `signing_credential_audit.ex` pass rule; spec scenario "Provision a new documentation client" |
+| G97 | PO One-Time Key Rotation | The five acknowledgement flags | `src/lib/mix/tasks/grimoire.oidc.rotate_signing_credentials.ex` `@required_acknowledgements` |
+| G98 | PO One-Time Key Rotation | Approved inventory: one client, seven scopes, zero `oauth_tokens` | `src/lib/grimoire/oauth/signing_credential_rotation.ex` `@expected_scope_count`, inventory query, `:oauth_tokens_present` |
+| G99 | PO One-Time Key Rotation | Session refusal, runtime and cache refusal, locks, one transaction | `signing_credential_rotation.ex` (`pg_stat_activity`, advisory lock, `LOCK TABLE`, `FOR UPDATE NOWAIT`, runtime guard) |
+| G100 | PO One-Time Key Rotation and Rotation Recovery Boundary | Operator procedure (stop writers, backup, isolated restore proof, acknowledgement, successor backup, isolation-only restore) and no-overlap retirement | Procedure carried from the README per Decision 7; its gates match the acknowledgement flags in G97; no-overlap retirement in spec "Strong Restart-Durable First-Party Signing Credentials" |
+| G101 | PO Local Security Boundary | Ports published on every interface; default credentials | `docker-compose.yml` `ports` and environment defaults; `.env.example` |
+| G102 | PO Local Security Boundary | Compose bind `0.0.0.0`; native default `127.0.0.1` | `docker-compose.yml` `GRIMOIRE_HTTP_IP`; `src/config/runtime.exs` `parse_ip` |
+| G103 | PO Local Security Boundary | Unauthenticated dev dashboard and mailbox routes | `router.ex` `dev_routes` scope; `src/config/dev.exs` `dev_routes: true`; `Dockerfile` `MIX_ENV=dev` |
+| G104 | PO Catalog And Pricing Operations, Scheduled Jobs, Operator Console | Snapshot and pricing runs record audit rows, including `skipped`; all three `/admin` card-data tools queue the same persisted catalog-refresh job; the seed import is skipped with no audit row when the latest successful import is a full snapshot or matches the committed seed | `catalog.ex` `maybe_sync_snapshot` and `pricing_refresh_should_skip?` (skipped rows); `catalog.ex` `bootstrap_mtg` and `bootstrap_current?` (around lines 403-404 and 1729-1740, `{:ok, :noop}` with no insert); `operations.ex:675` `put_force_default` (seed jobs run without `--force`); `src/lib/grimoire/operations/workers/catalog_refresh_worker.ex` |
+| G105 | TD Stack Guards | `grimoire_postgres-data` is the Compose name in a checkout directory named `grimoire` | `docker-compose.yml` declares `postgres-data` with no project `name:`; `stack.mjs` `PHOENIX_VOLUME` |
+| G106 | PD Prerequisites | Docker with Compose for the Compose loop and browser tests | `docker-compose.yml`; root `package.json` `test:e2e` (`docker compose --profile e2e run`) |
+| G107 | PD Prerequisites | Native loop needs Elixir `~> 1.15` and a local PostgreSQL server | `mix.exs` `elixir: "~> 1.15"`; `src/config/dev.exs` repo on `localhost` |
+| G108 | PD Prerequisites | pnpm through corepack, `pnpm install`, and Playwright browsers for host-run browser tests; `test:e2e` installs inside the container | root `package.json` `packageManager`, `@playwright/test` dev dependency, `test:e2e:local`/`test:e2e:headed` run `pnpm exec playwright test`, `test:e2e` runs the Compose `e2e` service; `docker-compose.yml` e2e command runs `pnpm install --frozen-lockfile` |
+
+Facts dropped as unverifiable or out of scope, rather than kept with a caveat:
+
+- "Launch-profile values override shell variables" (README Overrides): .NET tooling behavior that no repository file shows. The guide keeps only that the profiles hard-code the defaults.
+- "Reverting its commits" as a rollback step (README Reset and Rollback): bootstrap-change history, not a current procedure.
+- Phoenix volume name `grimoire_postgres-data` in the Phoenix guide: `docker-compose.yml` declares `postgres-data` with no project `name:`, so the prefixed name depends on the checkout directory. The guide names the Compose key.
+- Quoted local default passwords (README legacy-catalog example, Keycloak sidecar, native `DATABASE_URL`): replaced by pointers to `POSTGRES_PASSWORD`, `KC_BOOTSTRAP_ADMIN_PASSWORD`, `src/config/dev.exs`, and `docker-compose.yml`.
+- Target "Development-Only Principal" detail (enabling switch, subject, `401` behavior, OpenAPI tagging): owned by architecture `### Target Identity` (Decision 7), so the guides keep only the one security-boundary sentence.
+
+Source text corrected or completed while copying:
+
+- README Native Loop said a legacy verification is tied to "the connection's host". The identity hash covers host, port, database, and username (`LegacyCatalogConnectionProvider.cs`), which the README's own Connecting section already said.
+- README Local OIDC Interoperability Sidecar listed `OIDC_INTEROP_CLIENT_SECRET` as required and said `OIDC_PROVIDERS_JSON` bypasses the interop variables. `src/config/runtime.exs` requires only the issuer and client ID, and merges the two sources.
+- README Database Bootstrap did not say that `seeds.exs` audits signing credentials first and refuses on noncompliant state.
+- README `## Database Bootstrap` and `## MTG Catalog and Scryfall Sync`, and architecture `## Catalog Shape`, call the third `/admin` card-data tool a "seed refresh", which reads as regenerating the seed. It queues an import of the committed seed (`import_mtg(:seed, …)`), skipped with no audit row when the catalog is already current (G104).
+- README MTG Catalog commands omitted `mix catalog.bootstrap mtg --force` and `mix catalog.sync mtg --sets-from-file`, and README Quality Gates omitted `mix precommit`, which `AGENTS.md` names as the Phoenix gate.
+
+#### Task 4.6 Review Evidence
+
+- Round 1 (independent reviewer, about 75 of 103 rows sampled): P2-1 (seed-import audit-row and shared-path wording in `phoenix-operations.md`) and P2-2 (missing Development-Only Principal source record), plus four P3s (Docker context rule, Phoenix volume name qualifier, Phoenix prerequisites, rebase placement). All fixed; rows G104-G108 added; the five flagged README corrections and three dropped facts were confirmed.
+- Round 2: no material findings. Two nits folded by the orchestrator: G77 narrowed to snapshot and pricing audit rows, and the Phoenix prerequisites now distinguish host-run browser tests from the containerized `pnpm test:e2e`.
+
+### Slice 4 Source Records
+
+Every guide section copied from `README.md` or `docs/architecture.md` was copied at source commit `2666483`. Before the Slice 4 commit, diff each listed heading from `2666483` to `HEAD` and recopy any change (Decision 10, Task 4.6).
+
+Recopy check after rebasing onto `8f2ad6a`: `git diff --quiet 2666483 8f2ad6a -- README.md docs/architecture.md AGENTS.md` exits `0`, so no source section changed and nothing needed recopying.
+
+| Source file | Source heading at `2666483` | Copied into |
+| --- | --- | --- |
+| `README.md` | `## Target Stack Bootstrap` (intro paragraph) | TD intro |
+| `README.md` | `### Prerequisites` | TD Prerequisites |
+| `README.md` | `### Compose Loop` | TD Compose Loop, Stack Guards, Overrides |
+| `README.md` | `### Native Loop` | TD Native Loop |
+| `README.md` | `### Connecting a Legacy Catalog` | TD Connecting A Legacy Catalog |
+| `README.md` | `### Validation` | TD Validation, Contract Regeneration |
+| `README.md` | `## Quality Gates` (target paragraph and narrower checks) | TD Narrower Checks |
+| `README.md` | `### Catalog Health States` | TO Catalog States, Inspection Outcomes |
+| `README.md` | `### Reset and Rollback` | TO Reset And Rollback |
+| `docs/architecture.md` | `### Health and Catalog State` | TO Health Endpoints, Catalog States, Inspection Outcomes |
+| `docs/architecture.md` | `### Structured Diagnostics` | TO Diagnostics |
+| `docs/architecture.md` | `### Database Roles` (legacy reader row) | TO Local Security Boundary |
+| `docs/architecture.md` | `### OpenAPI and the Drift Gate` (regeneration commands) | TD Contract Regeneration |
+| `docs/architecture.md` | `## Development Topology` (target part) | TD Compose Loop, Native Loop; TO Reset And Rollback; TO Local Security Boundary |
+| `README.md` | `### Development-Only Principal` (fixed-principal and port-4100 sentences) | TO Local Security Boundary |
+| `README.md` | `## Current Product Shape` (layout highlights) | PD intro |
+| `README.md` | `### Docker-First Workflow` | PD Compose Loop |
+| `README.md` | `### Local OIDC Interoperability Sidecar` | PD Keycloak Sidecar |
+| `README.md` | `### Native Elixir Workflow` | PD Native Loop |
+| `README.md` | `## Database Bootstrap` (seed paragraph) | PD Database Bootstrap And Seeded Defaults |
+| `docs/architecture.md` | `## Seeded Defaults` | PD Database Bootstrap And Seeded Defaults |
+| `README.md` | `## MTG Catalog and Scryfall Sync` (catalog commands, cache, native and Docker bootstrap) | PD Catalog Data, Catalog Commands, Seed Manifest, Download Cache |
+| `README.md` | `## Quality Gates` (Phoenix commands and Playwright) | PD Quality Gates, Browser Tests |
+| `docs/architecture.md` | `## Development Topology` (Phoenix part) | PD Compose Loop |
+| `README.md` | `## Database Bootstrap` (admin commands and `/admin` paragraph) | PO Admin Bootstrap And Recovery, Operator Console, Command-Line And API Seams |
+| `README.md` | `## Premium Analytics` (grant task bullet) | PO Admin Bootstrap And Recovery |
+| `README.md` | `## MTG Catalog and Scryfall Sync` (cadences, `/admin` tools, pricing paragraphs and caveats) | PO Scheduled Jobs, Operator Console |
+| `README.md` | `## REST API` (`/admin` console paragraph) | PO Operator Console |
+| `README.md` | `### Local OIDC Signing-Key Lifecycle` | PO OIDC Signing-Key Audit And Rotation and its subsections |
+| `docs/architecture.md` | `### Signing Credential Lifecycle` | PO OIDC Signing-Key Audit And Rotation (cross-checked; procedure text comes from the README) |
+| `docs/architecture.md` | `## Catalog Shape` (freshness bullets) | PO Catalog And Pricing Operations, Scheduled Jobs |
+| `docs/architecture.md` | `## Operator Console Shape` | PO Operator Console |
+| `docs/architecture.md` | `## Authorization Model` (`/admin` bullets) | PO Operator Console |
+
 ## Host-Local Pruning Evidence
 
 Filled in by Tasks 7.1 and 7.2 (Decision 12). Columns: item (repository-relative path, configuration variable, or Docker name), size, regenerability or no-consumer proof with cited sources, owner approval date, outcome (deleted, or kept and why).

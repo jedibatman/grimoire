@@ -47,10 +47,10 @@
 
 ## 4. Development And Operations Guides
 
-- [ ] 4.0 Tell the identity lane that the tracked window from design Decision 10 is open on the shared branch (`main` as advanced by the orchestrator). For every README or architecture section that this slice copies, record its source commit and heading in the Slice 4 evidence.
-- [ ] 4.1 Create `docs/development/target-development.md` from the README target sections: prerequisites, Compose loop, guards and overrides, native loop, connecting a legacy catalog, validation, and contract regeneration. Check every command, port, variable, and script behavior against `package.json`, `scripts/target/stack.mjs`, `compose.target.yml`, and `src/backend/Grimoire.Server/Properties/launchSettings.json`. Refer to the `GRIMOIRE_TARGET_*_PASSWORD` variables and `compose.target.yml` for local default passwords instead of quoting the `*_local_only` values.
-- [ ] 4.2 Create `docs/operations/target-operations.md` with catalog health states, readiness reason codes, diagnostics and event IDs, reset and rollback, and `## Local Security Boundary` (loopback-only target ports). Check against the target source, the delivery spec, `compose.target.yml`, and the stack script.
-- [ ] 4.3 Create `docs/development/phoenix-development.md` covering:
+- [x] 4.0 Tell the identity lane that the tracked window from design Decision 10 is open on the shared branch (`main` as advanced by the orchestrator). For every README or architecture section that this slice copies, record its source commit and heading in the Slice 4 evidence.
+- [x] 4.1 Create `docs/development/target-development.md` from the README target sections: prerequisites, Compose loop, guards and overrides, native loop, connecting a legacy catalog, validation, and contract regeneration. Check every command, port, variable, and script behavior against `package.json`, `scripts/target/stack.mjs`, `compose.target.yml`, and `src/backend/Grimoire.Server/Properties/launchSettings.json`. Refer to the `GRIMOIRE_TARGET_*_PASSWORD` variables and `compose.target.yml` for local default passwords instead of quoting the `*_local_only` values.
+- [x] 4.2 Create `docs/operations/target-operations.md` with catalog health states, readiness reason codes, diagnostics and event IDs, reset and rollback, and `## Local Security Boundary` (loopback-only target ports). Check against the target source, the delivery spec, `compose.target.yml`, and the stack script.
+- [x] 4.3 Create `docs/development/phoenix-development.md` covering:
   - Compose and native loops, and the Keycloak sidecar;
   - catalog bootstrap, sync, and seed commands, pointing to `src/priv/catalog/mtg/default_cards_seed_manifest.json` and `mix catalog.seed.refresh mtg` instead of counts;
   - the Scryfall cache facts from design Decision 12, in neutral wording: the cache is not authoritative, is refilled on demand from Scryfall's current bulk file, and is not needed for bootstrap or recovery;
@@ -59,15 +59,15 @@
   - the quality gates and the Playwright browser suite.
 
   Check against `mix.exs`, `src/lib/mix/tasks/**`, `src/config/**`, `docker-compose.yml`, and `package.json`.
-- [ ] 4.4 Create `docs/operations/phoenix-operations.md` covering:
+- [x] 4.4 Create `docs/operations/phoenix-operations.md` covering:
   - admin bootstrap and recovery tasks;
   - catalog and pricing operations, with cadences from `src/config/config.exs`;
   - the `/admin` and `/admin/jobs/:id` operator controls;
   - `mix collection.export`;
   - the OIDC signing-key audit and rotation runbook moved from the README;
   - `## Local Security Boundary`, verified against `docker-compose.yml`.
-- [ ] 4.5 Add Fact Verification Evidence rows for every retained fact group in Tasks 4.1-4.4. Drop any fact that cannot be verified.
-- [ ] 4.6 Obtain independent review covering fact accuracy against the source (sampling the evidence table), single-stack scoping, and no plan vocabulary or dated counts. Fix and rereview material findings. Before committing, diff each copied section from its recorded source commit to `HEAD` and recopy any change. Confirm `pnpm run check:docs --paths docs/development/ docs/operations/` reports nothing, then run strict validation, `pnpm run check:openspec`, and `git diff --check`. Record "Slice 4 Implementation Review Evidence", update Tasks 4.1-4.5, and commit the slice.
+- [x] 4.5 Add Fact Verification Evidence rows for every retained fact group in Tasks 4.1-4.4. Drop any fact that cannot be verified.
+- [x] 4.6 Obtain independent review covering fact accuracy against the source (sampling the evidence table), single-stack scoping, and no plan vocabulary or dated counts. Fix and rereview material findings. Before committing, diff each copied section from its recorded source commit to `HEAD` and recopy any change. Confirm `pnpm run check:docs --paths docs/development/ docs/operations/` reports nothing, then run strict validation, `pnpm run check:openspec`, and `git diff --check`. Record "Slice 4 Implementation Review Evidence", update Tasks 4.1-4.5, and commit the slice.
 
 ## 5. Entry Documents, AGENTS, And CI Wiring
 

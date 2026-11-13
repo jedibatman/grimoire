@@ -1,0 +1,126 @@
+# Target Development
+
+This guide covers only the .NET 11 and Vue 3 target: a noncanonical bootstrap that runs on `http://localhost:4100` with its own database. It does not cover the Phoenix reference app; see [Phoenix Development](phoenix-development.md) for that. Health states, diagnostics, and reset steps are in [Target Operations](../operations/target-operations.md).
+
+The target is one ASP.NET Core process that serves the Vue build, its own API under `/app-api/`, and `/health/*`. On a clean start it has no catalog to read: readiness passes, catalog state is `absent`, and the catalog page explains how to connect one.
+
+## Prerequisites
+
+- Docker with Compose.
+- Node 24.11 or later and pnpm 10.17.1 (`corepack enable pnpm`). Run `pnpm install` once at the repository root.
+- For the native loop and `pnpm target:validate` only: the .NET SDK pinned in `global.json` (11.0.100, latest patch), then `dotnet tool restore`.
+
+The Compose loop needs only the first two; the SDK and Node build tools run inside the image build.
+
+## Compose Loop
+
+`compose.target.yml` defines three services: `target-db` (PostgreSQL 16, published on `127.0.0.1:55433`), a one-shot `target-migrate`, and `target-web` (published on `127.0.0.1:4100`). Both app services run the same image, built from `Dockerfile.target`. Drive the stack through `scripts/target/stack.mjs`, using the `pnpm target:*` scripts, rather than raw Compose.
+
+| Command | What It Does |
+| --- | --- |
+| `pnpm target:start` | Builds `grimoire-target:local`, starts `target-db`, runs `target-migrate`, then waits for `target-web` to be ready. Add `--no-build` to reuse the existing image. |
+| `pnpm target:stop` | Stops and removes the target containers. Keeps the target volume. |
+| `pnpm target:status` | Shows the target containers and the current `/health/ready` response. |
+| `pnpm target:reset` | Deletes the disposable target volume, then starts clean. Accepts `--no-build`. |
+| `pnpm target:inspect-legacy` | Verifies the legacy catalog connection and records the result in the target database. See [Connecting A Legacy Catalog](#connecting-a-legacy-catalog). |
+| `pnpm target:verify` | Checks a running stack started without a legacy connection: non-root image, no SDK or Node in it, same-origin shell and assets, cache headers, Problem Details, readiness with catalog `absent`, one image for both roles, idempotent migration, and an untouched Phoenix volume. |
+| `pnpm target:validate` | The full target gate. See [Validation](#validation). |
+
+### Stack Guards
+
+The guards exist so a target command can only ever touch the target:
+
+- Every Compose call pins the project (`grimoire-target`), the file, and an empty env file (`scripts/target/compose.env`). `COMPOSE_*` variables are stripped, and the repository `.env` is never read. Configure the target with `GRIMOIRE_TARGET_*` shell variables instead.
+- Every start checks the resolved Compose config: one volume named `grimoire-target-pgdata`, nothing mounting another volume, platform and migration connections that point at `target-db` with the expected users, and no migration credential on `target-web`. Password variables may not contain `;`, `=`, quotes, braces, or whitespace, so they cannot rewrite a connection string.
+- `reset` and `validate` also refuse when any `COMPOSE_*` variable is set, when `DOCKER_HOST` is set, or when the Docker context (or `DOCKER_CONTEXT`) is not `default` or `desktop-linux`. Before deleting, they confirm that the volume carries the target project labels and `grimoire.target=disposable`, that no other container uses it, and that it did not change while the stack stopped.
+- Nothing deletes or mounts the Phoenix volume `grimoire_postgres-data` (the name Compose gives it in a checkout directory named `grimoire`). `start` records its metadata, and `verify` confirms it did not change.
+
+### Overrides
+
+`GRIMOIRE_TARGET_DB_PORT` and `GRIMOIRE_TARGET_IMAGE` override the database port and the image tag. The three password variables, `GRIMOIRE_TARGET_DB_ADMIN_PASSWORD`, `GRIMOIRE_TARGET_MIGRATOR_PASSWORD`, and `GRIMOIRE_TARGET_WEB_PASSWORD`, override the local-only defaults defined in `compose.target.yml`. Every port binds to `127.0.0.1`.
+
+The database init script, `scripts/target/postgres-init/10-target-roles.sh`, creates the roles only when the volume is empty, so a password change needs `pnpm target:reset`. The native launch profiles hard-code the default port and passwords, so keep the defaults when you use the native loop.
+
+## Native Loop
+
+The native loop is faster for backend and frontend changes. It still uses Compose for the database. Run these from the repository root. The raw Compose call skips the stack script's guards, so keep it to `target-db`:
+
+```bash
+pnpm target:stop   # if the Compose stack is up; target-web holds port 4100
+docker compose --project-name grimoire-target --file compose.target.yml \
+  --env-file scripts/target/compose.env up --detach --wait target-db
+
+dotnet run --project src/backend/Grimoire.Server --launch-profile migrate
+dotnet run --project src/backend/Grimoire.Server --launch-profile http
+pnpm frontend:dev
+```
+
+- The `migrate` and `http` launch profiles in `src/backend/Grimoire.Server/Properties/launchSettings.json` connect to `127.0.0.1:55433` with the same default credentials as Compose. `migrate` also grants the web role its table privileges.
+- The `http` profile serves the API and health endpoints on `http://localhost:4100` in the Development environment. That is the same port as Compose `target-web`, so only one can run at a time.
+- `pnpm frontend:dev` runs Vite on `http://127.0.0.1:5173` and proxies `/app-api` and `/health` to `localhost:4100`. Use the Vite URL during native development. The source `src/backend/Grimoire.Server/wwwroot` holds only a placeholder, so the native backend has no built shell to serve.
+- Both loops share the target volume, so platform data carries over. A legacy verification does not carry over between connections: it is tied to the connection's host, port, database, and username, and only the latest one is kept.
+- Every build checks the OpenAPI document. After changing an endpoint, run the commands under [Contract Regeneration](#contract-regeneration), or `dotnet run` fails with a drift error.
+
+## Connecting A Legacy Catalog
+
+Connecting is explicit, read-only, and never automatic. The target opens the legacy connection with read-only transactions, its legacy context refuses any statement that is not a read, and it writes the inspection result only to its own database.
+
+1. Make the Phoenix database reachable by starting only its database service:
+
+   ```bash
+   docker compose up --detach db
+   ```
+
+   Never run plain `docker compose up`, or start Phoenix's `web` or `app-init`, for this purpose. `web` depends on `app-init`, and `app-init` runs `mix ecto.setup`, which migrates and seeds the database you meant to read.
+
+2. Point the target at it, then start (or restart) the stack so `target-web` picks up the connection:
+
+   ```bash
+   export GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION='Host=host.docker.internal;Port=5432;Database=grimoire_dev;Username=postgres;Password=<phoenix-db-password>'
+   pnpm target:start
+   ```
+
+   Host, port, database, and username are Phoenix's Compose defaults. Use the Phoenix database password from `POSTGRES_PASSWORD`, whose local default is in `docker-compose.yml`, and match `POSTGRES_PORT`, `POSTGRES_DB`, and `POSTGRES_USER` if you changed them. The connection string must name host, database, and username, and must not set PostgreSQL `Options`; the target sets those itself.
+
+3. Inspect, then check readiness:
+
+   ```bash
+   pnpm target:inspect-legacy
+   pnpm target:status
+   ```
+
+   Inspection needs `target-db` running. It exits `0` when it records a match and `2` when it refuses. A refusal logs the object class without row data or credentials; [Target Operations](../operations/target-operations.md#inspection-outcomes) lists the classes and reasons. If you change the variable later, run `pnpm target:start` again and re-inspect.
+
+In the native loop, set `ConnectionStrings__LegacyCatalog` instead (with `Host=127.0.0.1`), run `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- inspect-legacy` with it, and start the web profile with the same value. The recorded match covers host, port, database, and username, so switching between `host.docker.internal` and `127.0.0.1` means inspecting again.
+
+To disconnect, unset the variable and run `pnpm target:start`. The state returns to `absent`.
+
+## Validation
+
+```bash
+pnpm target:stop
+pnpm target:validate
+```
+
+This is the single target gate. It runs, in order:
+
+- `dotnet tool restore`, .NET format, the Release build with the OpenAPI drift check, unit, architecture, and PostgreSQL integration tests, and the EF Core pending-model check
+- `pnpm frontend:check`: contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets
+- `pnpm frontend:e2e`: release-mode Playwright and axe at 390 px and 1440 px, on its own disposable database container
+- the stack-script tests and the image build
+- a clean-volume start, `verify`, and stop
+
+`validate` refuses to run while any target container exists, because it wipes the target volume. It also ignores `GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION`, so it always tests the clean state.
+
+### Narrower Checks
+
+While iterating, run one part of the gate: `pnpm frontend:check`, `pnpm frontend:e2e`, `pnpm test:target-scripts`, or `dotnet test --solution src/backend/Grimoire.slnx`.
+
+## Contract Regeneration
+
+The checked-in `src/backend/Grimoire.Server/openapi/grimoire-target.json` is the target's wire contract, and `src/frontend/src/api/generated/schema.ts` is generated from it. After changing a target endpoint, regenerate both:
+
+```bash
+dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true
+pnpm --filter @grimoire/frontend run contract:generate
+```
