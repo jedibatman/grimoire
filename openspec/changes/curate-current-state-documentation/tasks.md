@@ -1,20 +1,20 @@
 ## 1. Plan Approval And Program Alignment
 
-- [ ] 1.1 Strictly validate the proposal, design, `current-state-documentation` delta, and this task graph. Confirm the normal-sync archive mode, that no `openspec-change-governance` delta is needed (design Decision 9), and that each owner decision on OD-1 to OD-6 (2026-11-13) is reflected where the design marks it.
-- [ ] 1.2 Obtain independent plan review in two lanes: (a) OpenSpec semantics and fidelity to the umbrella `current-state-documentation` handoff, Task 3.5 wording, and the legacy disposition table; (b) documentation authority, checker rule precision, and coordination with `establish-dotnet-identity`. Fix material findings, rereview until no material feedback remains, and record each lane under "Plan Review Evidence".
-- [ ] 1.3 Record the Repository Owner's answers to OD-1 to OD-6. Where an answer differs from the default, revise the affected decision, delta, and tasks, and rerun Task 1.2's review for the change. The 2026-11-13 answers are in the design's Open Decisions table; OD-6 changed, so its revision needs that rereview.
-- [ ] 1.4 Check umbrella Task 3.5 and add the design Decision 13 coordination clause to umbrella Task 8.4. Commit the apply-ready change, its plan-review evidence, and both umbrella edits together.
+- [x] 1.1 Strictly validate the proposal, design, `current-state-documentation` delta, and this task graph. Confirm the normal-sync archive mode, that no `openspec-change-governance` delta is needed (design Decision 9), and that each owner decision on OD-1 to OD-6 (2026-11-13) is reflected where the design marks it.
+- [x] 1.2 Obtain independent plan review in two lanes: (a) OpenSpec semantics and fidelity to the umbrella `current-state-documentation` handoff, Task 3.5 wording, and the legacy disposition table; (b) documentation authority, checker rule precision, and coordination with `establish-dotnet-identity`. Fix material findings, rereview until no material feedback remains, and record each lane under "Plan Review Evidence".
+- [x] 1.3 Record the Repository Owner's answers to OD-1 to OD-6. Where an answer differs from the default, revise the affected decision, delta, and tasks, and rerun Task 1.2's review for the change. The 2026-11-13 answers are in the design's Open Decisions table; OD-6 changed, so its revision needs that rereview.
+- [x] 1.4 Check umbrella Task 3.5 and add the design Decision 13 coordination clause to umbrella Task 8.4. Commit the apply-ready change, its plan-review evidence, and both umbrella edits together.
 
 ## 2. Documentation Quality Checker
 
-- [ ] 2.1 Add the authorized one-word `export` to `enumerateGitCandidates` in `scripts/check_openspec_governance.mjs`. Change nothing else, and prove `pnpm run test:openspec-governance` passes unchanged.
-- [ ] 2.2 Implement `scripts/check_docs.mjs` per design Decision 8:
+- [x] 2.1 Add the authorized one-word `export` to `enumerateGitCandidates` in `scripts/check_openspec_governance.mjs`. Change nothing else, and prove `pnpm run test:openspec-governance` passes unchanged.
+- [x] 2.2 Implement `scripts/check_docs.mjs` per design Decision 8:
   - reuse `enumerateGitCandidates` and `CANONICAL_LEGACY_ENTRIES`;
   - apply the links-and-anchors, unique-heading, unique-basename-and-ExDoc-extras, repository-path, command, retired-corpus, decision-record, machine-local-path, and secret-grammar rules;
   - accept the listed pnpm and Mix built-ins;
   - support `--paths <prefix>...`;
   - produce repository-relative, value-masked diagnostics, with no network access and no new dependencies.
-- [ ] 2.3 Implement `scripts/check_docs.test.mjs` with Node's test runner in temporary directories. Cover one positive and one negative case per rule, plus these named cases:
+- [x] 2.3 Implement `scripts/check_docs.test.mjs` with Node's test runner in temporary directories. Cover one positive and one negative case per rule, plus these named cases:
   - **Links and headings:** a link to an archived change; a GitHub slug with a duplicate suffix; a duplicate heading in one file; a link-shaped template such as `[NNNN](NNNN-....md)` inside a fenced code block and inside an inline code span, both not flagged; a link from a current doc to an archived change's `README.md` fails because it shares the `README.md` basename with a current doc.
   - **Commands:** an unknown `mix` task; a `mix.exs` alias; a `pnpm --filter` script.
   - **Paths and placeholders:** placeholder and `docs/0` name/arity skipping; a path that exists only as an ignored file and still fails.
@@ -33,9 +33,9 @@
   - **Machine-local paths:** a `file://` URL flagged.
 
   Build every token-shaped fixture (GitHub and AWS prefixes, PEM headers, JWTs) at runtime from fragments so no literal reaches the source file.
-- [ ] 2.4 Add `check:docs` and `test:docs` to the root `package.json` scripts only. Prove `pnpm install --frozen-lockfile --ignore-scripts` leaves the lockfile unchanged.
-- [ ] 2.5 Run `pnpm run test:docs`. Run `pnpm run check:docs` on the current tree and record its violations in the design as the curation worklist. Do not wire CI yet.
-- [ ] 2.6 Obtain independent checker review covering rule precision, false-positive and false-negative risk, and the export-only governance edit. Fix and rereview material findings, run strict validation and `pnpm run check:openspec`, record "Slice 2 Implementation Review Evidence", update Tasks 2.1-2.5, and commit the slice.
+- [x] 2.4 Add `check:docs` and `test:docs` to the root `package.json` scripts only. Prove `pnpm install --frozen-lockfile --ignore-scripts` leaves the lockfile unchanged.
+- [x] 2.5 Run `pnpm run test:docs`. Run `pnpm run check:docs` on the current tree and record its violations in the design as the curation worklist. Do not wire CI yet.
+- [x] 2.6 Obtain independent checker review covering rule precision, false-positive and false-negative risk, and the export-only governance edit. Fix and rereview material findings, run strict validation and `pnpm run check:openspec`, record "Slice 2 Implementation Review Evidence", update Tasks 2.1-2.5, and commit the slice.
 
 ## 3. Decision Records
 

@@ -281,9 +281,19 @@ Secret grammar:
 - **Key/value assignments.** The key is split into words on `_`, `-`, `.`, `:` (so `__` and `::` too), lower-to-upper case boundaries (`accessToken` → `access`, `Token`), and acronym boundaries (`APIKey` → `API`, `Key`). The key matches when its final word, compared case-insensitively as a whole word, is one of `password`, `passwd`, `pwd`, `secret`, `token`, or `apikey`, or when its final two words are `api` and `key`. Matches include `CLIENT_SECRET`, `access_token`, `Password`, `ClientSecret`, `accessToken`, `refreshToken`, `dbPassword`, `apiKey`, `Section__ClientSecret`, and `Target__Identity__ClientSecret`. Non-matches include `tokenCount` (final word `Count`), `oauth_tokens` (`tokens`), and `secretBearingRecordFamilyCountCompared` (`Compared`). The assignment forms are `KEY=value`, connection-string `Key=value;`, YAML `key: value`, and JSON or code `"key": "value"`.
 - **Values.** Only string values are checked: a quoted string, or an unquoted token that is not a number, `true`, `false`, or `null`. The value must be at least 6 characters after placeholder handling.
 - **Placeholders.** A value is a placeholder when it is wholly `<...>`, `${NAME}` with no default, `$NAME`, `%NAME%`, only `*`, `x`, or `.` characters, or `REDACTED`. For `${NAME:-default}` and `${NAME-default}`, the default is checked as a value when either `NAME` or the enclosing assignment's key matches the key grammar, so a real default is not hidden behind a variable.
-- **URL credentials.** `scheme://user:password@host` is checked with the password part as the value.
+- **URL credentials.** `scheme://user:<password>@host` is checked with the password part as the value.
 - **Known formats**, always failing: PEM `PRIVATE KEY` headers, GitHub token prefixes, AWS access-key IDs, Slack tokens, OpenAI-style secret keys, and JWTs. A JWT match requires a base64url header and payload that each begin with `eyJ` and have at least 10 characters, then a signature of at least 10 base64url characters, all dot-separated. Dotted names such as `Grimoire.Server.Features` therefore do not match.
 - **Allowed local defaults:** exactly `postgres`, the documented Phoenix Compose default. The target Compose `*_local_only` password defaults are deliberately not allowlisted. `docs/development/target-development.md` points at the password variables and `compose.target.yml` instead of quoting the default values.
+
+Implementation clarifications from the Slice 2 review (Task 2.6). These narrow or sharpen the rules above without changing what they protect:
+
+- **Prose versus code in Markdown.** In a Markdown file, an unquoted YAML-form value (`key: value`) counts only inside code: fenced code, an inline code span, an indented code block outside a list, or YAML front matter (a leading `---` counts as front matter only when a YAML `key:` line follows it). Indented code blocks also yield no links, anchors, code spans, or commands. A value that is a `${...}` shell expression counts everywhere. Prose such as the heading "Client Secret: Rotation" or the list item "Password: Accepted" is not a credential. Quoted values, `KEY=value`, URL credentials, shell defaults, and known formats apply everywhere, and JSON and YAML files are checked in full.
+- **YAML values.** A YAML-form value may be a whole `${NAME:-default}` expression, and an unquoted value may end at the closing backtick of an inline code span as well as at the end of the line.
+- **Command position.** `pnpm` and `mix` are checked only in command position: at the start of a code span or fenced line, or after `$ `, `&&`, `||`, `|`, `;`, or `iex -S`, optionally preceded by environment assignments. Prose inside a fence, such as "Phoenix mix tasks live under …", is not a command. The command run by `docker compose exec|run [flags] <service>` (or `docker-compose`) is also in command position, including flags that take values and an `env VAR=x` prefix. `pnpm --filter=<pkg>` is accepted like `--filter <pkg>`, and any other leading flag fails as an unsupported pnpm flag.
+- **Links.** Setext headings are anchors, link text may contain one level of nested brackets, and HTML `<a href>` targets are checked like Markdown links.
+- **Machine-local paths.** A user-home path is also flagged when it ends at whitespace, the end of the line, or a closing delimiter, and when it follows a colon as in a `PATH` list. Only a single drive letter before it is excluded, so a Windows profile path is reported once, with its own label.
+- **Decision records.** External links must be `https:`. The index is read as a table: Status and Current state are compared by column position (a combined "Status / Current state" cell is split on `/`), and each row is keyed by its first record link only. A record listed in more than one row fails. A missing index is reported against `docs/decisions/decision-index.md`, so `--paths docs/decisions/` shows it.
+- **Ordering.** Diagnostics sort by code unit, so output is identical across locales.
 
 Staleness is mechanical (**Open Decision OD-3**). A reference to something the repository no longer has fails: a path, anchor, command, or archived change. Freshness stamps such as "last reviewed" dates are not used, because they rot without telling anyone what changed. The secret scan is an in-repo pattern scanner scoped to documentation and OpenSpec (**Open Decision OD-4**). It adds no downloaded third-party binary, and application source stays covered by code review and the existing target redaction tests.
 
@@ -506,6 +516,28 @@ Every slice runs `pnpm exec openspec validate curate-current-state-documentation
 | Owner decisions (2026-11-13) | OD-1 to OD-5 take the default, with OD-5 allowing the `mix.exs` extras edit. OD-6 changed from retain to prune: Decision 12 rewritten; the OD table, Non-Goals, risks, migration, rollback, and validation updated; Tasks 7.1-7.2 added; the guide wording made neutral; and a spec scenario added for cache wording. | Fixed. Round-5 rereview found no material problems. |
 | Independent plan review, round 5 (rereview of the OD-6 revision) | No material findings. Five nits: N1 widens the Task 7.2 in-use check (no running Phoenix process, native or container; no catalog or pricing refresh job executing; no `*.part` file) and tells the owner the daily pricing run re-downloads one current bulk file; N2 names both permanent losses (past Scryfall snapshots and the recognition artifacts) in Risks and in the approval request per item; N3 adds `src/lib` and `src/config` to the Task 7.1 search, lists every cache location, and cites the `@daily` pricing refresh as a second consumer; N4 aligns the spec requirement with the scenario wording; N5 adds the approval-gated deletion to the Orchestrator row in Decision 13. | No material findings; nits N1–N5 folded. Plan review closed. |
 
+### Slice 1 Plan Approval Evidence
+
+| Task | Evidence |
+| --- | --- |
+| 1.1 | `pnpm exec openspec validate curate-current-state-documentation --strict` reported "Change 'curate-current-state-documentation' is valid". `pnpm exec openspec validate --specs --strict --no-interactive` reported 12 passed, 0 failed. `pnpm run check:openspec` passed. OpenSpec CLI 1.4.1. The archive mode is normal sync (Decision 13 and Task 7.6). No `openspec-change-governance` delta is needed (Decision 9). Each owner decision is marked where the design cites it: OD-1 in Decision 4, OD-2 in Decision 5, OD-3 and OD-4 in Decision 8, OD-5 in Decision 11, OD-6 in Decision 12, and all six in the Open Decisions table. |
+| 1.2 | Five independent plan-review rounds are recorded in the table above. Round 1 covered both lanes: (a) OpenSpec semantics and umbrella fidelity, and (b) checker rule precision, documentation authority, and identity coordination. Rounds 2 to 5 reran review over each set of fixes. Rounds 4 and 5 closed with no material findings. |
+| 1.3 | The Repository Owner decided OD-1 to OD-6 on 2026-11-13 (Open Decisions table). OD-6 changed from the default. Decision 12, Tasks 7.1-7.2, the proposal, and the spec were revised, and the round-5 rereview of that revision found no material findings. |
+| 1.4 | Umbrella Task 3.5 landed checked in commit `b9447c3` with the approved plan. The Decision 13 coordination clause on umbrella Task 8.4 (the only umbrella edit in this step) and the Slice 1 closeout ticks for Tasks 1.1-1.3 land with the Slice 2 commit. The orchestrator ticks Task 1.4 in that commit. |
+
+## Curation Worklist
+
+Recorded by Task 2.5: `pnpm run check:docs` on the Slice 2 working tree (base commit `b9447c3`, plus the Slice 2 checker, tests, package scripts, and governance export). The run failed with 4 violations, as expected before curation. By rule: retired-corpus 4; links 0; headings 0; basenames 0; paths 0; commands 0; decision-records 0; machine-local-paths 0; secrets 0.
+
+| Diagnostic | Owning task |
+| --- | --- |
+| `AGENTS.md:18` retired-corpus: names the legacy manifest path | Task 5.4 (interim wording from Decision 9) |
+| `docs/architecture.md:322` retired-corpus: milestone token in "post-M002" | Task 5.3 (Deferred Work list removed) |
+| `docs/architecture.md:364` retired-corpus: links the catalog roadmap | Task 5.3 (roadmap link removed) |
+| `README.md:305` retired-corpus: links the catalog roadmap | Task 5.2 (replaced by decision record 0001) |
+
+A first run also flagged this design's own URL-credential example, which used a literal password word. The example now uses the `<password>` placeholder, so it describes the grammar without tripping it. The backtick that closes an inline code span is no longer read as part of an unquoted value, so `Password=postgres` in code spans matches the allowed local default.
+
 ## Fact Verification Evidence
 
 Filled in by Slices 3-5 (Decision 6). Columns: target doc and section, retained fact or fact group, verifying source.
@@ -517,3 +549,66 @@ Filled in by Tasks 7.1 and 7.2 (Decision 12). Columns: item (repository-relative
 ## Implementation Review Evidence
 
 Each slice records its review under a "Slice N Implementation Review Evidence" heading added here when the slice's review closes. Each entry gives the reviewer lane, the material findings and how they were resolved, the rereview outcome, and the exact validation commands and results. This follows the `bootstrap-dotnet-platform` archive. Slice 6 also records the inbound-reference, runtime-reference, and zero-exception results.
+
+### Slice 2 Implementation Review Evidence
+
+**Reviewer lane:** independent checker review (Task 2.6), run by the orchestrator over `scripts/check_docs.mjs`, `scripts/check_docs.test.mjs`, the `package.json` scripts, and the one-word export in `scripts/check_openspec_governance.mjs`.
+
+**Confirmed by the review:** the 4-violation baseline in the Curation Worklist is genuine; every rule catches a violation planted for it; the governance edit is the export only; runs are deterministic and make no network calls; and the Task 2.3 named-case coverage is complete.
+
+**Findings and dispositions (round 1):**
+
+| ID | Finding | Disposition |
+| --- | --- | --- |
+| P2-1 | A YAML shell default was missed when only the enclosing key matched, because the YAML value class excluded `}`. | Fixed: the YAML (and JSON) value group accepts a whole `${...}` expression. Test: `CLIENT_SECRET: ${IDENTITY_VALUE:-…}` is flagged, and the `postgres` default is not. |
+| P2-2 | A YAML-form assignment inside inline code was missed, because the lookahead required the end of the line. | Fixed: an unquoted value may end at a closing backtick. Test added. |
+| P2-3 | A missing decision index was filed against `docs/decisions` and so was invisible to `--paths docs/decisions/`. | Fixed: it is filed against `docs/decisions/decision-index.md`. A `--paths` test was added. |
+| P3-1 | Index agreement used a set of cells, and any record link could re-key a row. | Fixed: columns come from the header and are compared by position; a combined cell is split on `/`; rows are keyed by their first record link. Tests: a positional mismatch fails, a combined column passes, and a cross-link does not cause a false failure. |
+| P3-2 | Decision records allowed `http:`. | Fixed: `https:` only. Test added. |
+| P3-3 | Unquoted YAML-form values in Markdown prose produced false positives. | Fixed per the orchestrator's decision, recorded as an implementation clarification in Decision 8. Tests: heading and list prose pass; quoted and `KEY=value` prose still fail; YAML files are still checked in full. |
+| P3-4 | `pnpm` and `mix` matched outside command position. | Fixed: command position only. Test: a `text` fence line about mix tasks is not flagged, while prompt, env-prefixed, `&&`, and inline-code commands are. The current docs still yield all 76 command checks. |
+| P3-5 | `--filter=pkg` was unsupported and other flags were reported as unknown commands. | Fixed: `--filter=pkg` is supported; other leading flags report "unsupported pnpm flag". Test added. |
+| P3-6 | Bare macOS and Linux user-home paths (a home directory followed only by a user name) were missed, and a Windows profile path was double-reported. | Fixed: end-of-line and closing-delimiter forms are flagged, and `:` is in the lookbehind. Test added, with one finding per line and the right label. |
+| P3-7 | Setext headings, nested-bracket link text, and HTML `<a href>` were not handled. | Fixed: all three are handled. Tests added. |
+| P3-8 | Sorting used `localeCompare`. | Fixed: code-unit comparison. Test added. |
+| P3-9 | Missing tests for the Slack and OpenAI-style formats, the Linux, Windows, and temp-root positives, and the P2-1 and P2-3 cases. | Fixed: all added. |
+| P3-10 | The Slice 1 evidence overstated what had landed. | Fixed: the Task 1.4 row now says Task 3.5 landed in `b9447c3` and the Task 8.4 clause and the Slice 1 ticks land with the Slice 2 commit. |
+
+**Departures from the plan as first implemented, and the verdict on each.**
+
+| # | Departure | Verdict |
+| --- | --- | --- |
+| 1 | Extra assignment forms (`"key" => "value"`, `key = "value"`); an unquoted value counts only as the last token; backticks never belong to a value | Stands, refined by P2-1, P2-2, and P3-3 |
+| 2 | Index-row agreement read from any cell split on `\|` and `/` | Replaced by positional columns and first-link keying (P3-1) |
+| 3 | Decision records also allowed `http:` | Rejected: `https:` only (P3-2) |
+| 4 | Extras diagnostics filed against `mix.exs`, so slice-scoped `--paths` gates are not blocked by the Slice 5 extras edit | Judged acceptable by the reviewer; P2-3 applies the same principle to the missing index |
+| 5 | Leading pnpm flags other than `--filter`, `-F`, and `--version` fail | Stands, with `--filter=pkg` support and "unsupported pnpm flag" wording (P3-5) |
+| 6 | `--paths` with no prefix is an error (exit 2) | Judged acceptable by the reviewer |
+| 7 | The machine-local and secret scope also covers `.yml` under `openspec/` | Judged acceptable by the reviewer |
+| 8 | This design's URL-credential example uses `<password>` | Judged acceptable by the reviewer |
+
+**Findings and dispositions (round 2).** The round-2 rereview verified all 13 round-1 items fixed and raised:
+
+| ID | Finding | Disposition |
+| --- | --- | --- |
+| P2-R1 | The round-1 `:` lookbehind (P3-6) stopped `PATH`-style home paths after a colon from being flagged. | Fixed: only a single drive letter (`\b[A-Za-z]:`) is excluded. Test: `PATH` entries for macOS and Linux homes are flagged, and a Windows profile path is still reported once, as Windows. |
+| P2-R2 | A bare home path followed by whitespace was missed. | Fixed: whitespace ends a home path. Test: `cd <home> && ls` and `HOME=<home> npm test` are flagged. |
+| P3-A | The Markdown prose skip also skipped `${...}` values, and indented code and front matter were treated as prose. | Fixed: `${...}` values count everywhere; indented code blocks outside lists and YAML front matter count as code. Tests: a prose shell default is flagged, front matter and an indented block are flagged, and a nested list item is not. |
+| P3-B | Commands run through `docker compose exec\|run` were not in command position. | Fixed: the inner command after `[flags] <service>` is checked. Test: unknown inner commands are flagged, and a known one with `--profile` and `-e` flags passes. |
+| P3-C | A record listed twice in the index was not reported. | Fixed: duplicate rows fail. Test added. |
+
+Writing this evidence also exercised the checker: an early draft quoted literal home paths and a prose credential example, `check:docs` flagged them, and the text was reworded.
+
+**Round 3:** No material findings; nits folded. Task 2.6 review closed. The three nits:
+
+| ID | Nit | Disposition |
+| --- | --- | --- |
+| N1 | A document opening with a `---` horizontal rule was treated as front matter, which could hide violations. | Folded: front matter needs a YAML `key:` line right after the opening `---`. Test: a leading rule hides nothing. |
+| N2 | The Docker parser missed flag values such as `-w /app`, an `env VAR=x` prefix, and `docker-compose`. | Folded: any non-flag token may be a run or exec flag value, `env` may precede the inner command, and the hyphenated form is accepted. Tests added. |
+| N3 | Indented code blocks were code only for the secrets rule. | Folded: they yield no links, anchors, code spans, or commands. Test added. The current tree has no indented code blocks, so no existing check was lost. |
+
+**Validation after the round-2 fixes:** `pnpm run test:docs` (64 tests, 64 pass); `pnpm run check:docs` (fails with the same 4 retired-corpus worklist violations, as expected); `pnpm run test:openspec-governance` (76 pass); `pnpm run check:openspec` (passed); strict validation of this change and the umbrella (valid); and `git diff --check` (clean).
+
+**Final validation after the round-3 nits:** `pnpm run test:docs` (67 tests, 67 pass); `pnpm run check:docs` (fails with the same 4 retired-corpus worklist violations, as expected before curation); `pnpm run test:openspec-governance` (76 pass); `pnpm run check:openspec` (passed); strict validation of this change and the umbrella (valid); and `git diff --check` (clean).
+
+**Closeout:** Tasks 2.1-2.6 are complete. The orchestrator commits Slices 1 and 2 together, with Task 1.4. After a clean rereview, Tasks 2.1-2.6 are ticked and the orchestrator commits Slices 1 and 2 together.

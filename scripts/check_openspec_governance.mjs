@@ -239,7 +239,7 @@ function nulRecords(output) {
   return records;
 }
 
-function enumerateGitCandidates(root, spawn = spawnSync) {
+export function enumerateGitCandidates(root, spawn = spawnSync) {
   const candidates = new Map();
   const output = runGit(
     root,
