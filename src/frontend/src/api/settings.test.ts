@@ -57,13 +57,51 @@ function problem(status: number, type: string, extra: Record<string, unknown> = 
 describe('settings read', () => {
   it('reads the email and locale', async () => {
     serve(() => HttpResponse.json({ email: 'a@example.test', locale: 'en-GB', identities: [], linkableProviders: [] }))
-    expect(await getAccountSettings()).toEqual({ ok: true, data: { email: 'a@example.test', locale: 'en-GB' } })
+    expect(await getAccountSettings()).toEqual({
+      ok: true,
+      data: { email: 'a@example.test', locale: 'en-GB', identities: [], linkableProviders: [] },
+    })
     expect(seen[0]).toMatchObject({ method: 'GET', path: '/app-api/account/settings', token: null, expectedUser: null })
   })
 
   it('reads an unknown locale as the en-US default', async () => {
     serve(() => HttpResponse.json({ email: 'a@example.test', locale: 'fr-FR' }))
-    expect(await getAccountSettings()).toEqual({ ok: true, data: { email: 'a@example.test', locale: 'en-US' } })
+    expect(await getAccountSettings()).toEqual({
+      ok: true,
+      data: { email: 'a@example.test', locale: 'en-US', identities: [], linkableProviders: [] },
+    })
+  })
+
+  it('reads linked identities and linkable providers, keeping only well-formed entries', async () => {
+    const id = '5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e'
+    serve(() =>
+      HttpResponse.json({
+        email: 'a@example.test',
+        locale: 'en-US',
+        identities: [
+          { id, provider: 'github', label: 'GitHub', email: 'octo@example.test' },
+          { id: `${id}-2`, provider: 'gitlab', label: '', email: null },
+          { provider: 'nameless' },
+          'garbage',
+        ],
+        linkableProviders: [{ slug: 'google', label: 'Google' }, { slug: 'bare' }, { label: 'No slug' }, null],
+      }),
+    )
+    expect(await getAccountSettings()).toEqual({
+      ok: true,
+      data: {
+        email: 'a@example.test',
+        locale: 'en-US',
+        identities: [
+          { id, provider: 'github', label: 'GitHub', email: 'octo@example.test' },
+          { id: `${id}-2`, provider: 'gitlab', label: 'gitlab', email: null },
+        ],
+        linkableProviders: [
+          { slug: 'google', label: 'Google' },
+          { slug: 'bare', label: 'bare' },
+        ],
+      },
+    })
   })
 
   it('treats a read without an email as unexpected', async () => {

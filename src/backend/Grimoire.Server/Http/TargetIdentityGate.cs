@@ -33,7 +33,10 @@ public sealed class TargetIdentityGateMetadata
 /// <c>/auth/**</c> path, and every endpoint carrying <see cref="TargetIdentityGateMetadata"/>:
 /// <c>urn:grimoire:problem:identity-unavailable</c> Problem Details. The authorization
 /// endpoints never redirect while the gate is closed, because a redirect needs a
-/// validated client and redirect URI.</item>
+/// validated client and redirect URI. The one exception is an endpoint carrying
+/// <see cref="TargetIdentityGateRedirectMetadata"/>, a top-level browser form post whose
+/// browser cannot show a Problem Details body: it gets <c>303</c> to its fixed local
+/// page instead, with no body and no other effect.</item>
 /// </list>
 /// </summary>
 public static class TargetIdentityGate
@@ -85,6 +88,14 @@ public static class TargetIdentityGate
                 var family = Classify(
                     context.Request.Path,
                     context.GetEndpoint()?.Metadata.GetMetadata<TargetIdentityGateMetadata>() is not null);
+                if (family == GateFamily.ProblemDetails &&
+                    context.GetEndpoint()?.Metadata.GetMetadata<TargetIdentityGateRedirectMetadata>() is { } redirect)
+                {
+                    context.Response.StatusCode = StatusCodes.Status303SeeOther;
+                    context.Response.Headers.Location = redirect.Location;
+                    return;
+                }
+
                 if (family != GateFamily.None)
                 {
                     await WriteUnavailableAsync(context, family);
@@ -217,3 +228,9 @@ public static class TargetIdentityGate
         [property: System.Text.Json.Serialization.JsonPropertyName("error")] string Error,
         [property: System.Text.Json.Serialization.JsonPropertyName("error_description")] string ErrorDescription);
 }
+
+/// <summary>
+/// The fixed local page a gated browser form-post endpoint redirects to with <c>303</c>
+/// while the readiness gate is closed, in place of the <c>503</c> Problem Details body.
+/// </summary>
+public sealed record TargetIdentityGateRedirectMetadata(string Location);

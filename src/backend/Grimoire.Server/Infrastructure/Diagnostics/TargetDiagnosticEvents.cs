@@ -720,12 +720,124 @@ internal static partial class TargetDiagnosticEvents
         Message = "Account access traceId={traceId} route={route} outcome={outcome} userId={userId}")]
     private static partial void LogAccountAccessUpdated(ILogger logger, string traceId, string route, string outcome, Guid userId);
 
+    /// <summary>
+    /// An external sign-in or link start: the provider slug, the intent (<c>login</c> or
+    /// <c>link</c>), the outcome (<c>redirected</c>, <c>unknown_provider</c>,
+    /// <c>antiforgery</c>, <c>unauthenticated</c>, <c>reauthentication_required</c>, or
+    /// <c>provider_unreachable</c>), and the session user, if any.
+    /// </summary>
+    public static void ExternalStart(ILogger logger, string slug, string intent, string outcome, Guid? userId)
+    {
+        var safeOutcome = SafeToken(outcome, "unknown");
+        var safeSlug = SafeSlug(slug);
+        var safeIntent = SafeToken(intent, "unknown");
+        LogExternalStart(logger, LifecycleTraceId, "auth_external_start", safeOutcome, safeSlug, safeIntent, userId);
+    }
+
+    /// <summary>
+    /// An upstream callback that failed validation or that the provider refused, never its
+    /// exception. The outcome is a fixed reason: <c>failed</c>, <c>issuer_mismatch</c> (a
+    /// discovery issuer that is not the configured authority), <c>response_invalid</c> (not
+    /// a query-mode GET with a code or an error and no token), <c>state_replayed</c>,
+    /// <c>state_expired</c>, <c>state_store_full</c>, <c>state_unconsumed</c>,
+    /// <c>claims_too_large</c>, <c>ticket_invalid</c>, or <c>ticket_store_full</c>.
+    /// </summary>
+    public static void ExternalCallbackFailed(ILogger logger, string slug, string outcome = "failed")
+    {
+        var safeOutcome = SafeToken(outcome, "failed");
+        var safeSlug = SafeSlug(slug);
+        LogExternalCallbackFailed(logger, LifecycleTraceId, "auth_external_callback", safeOutcome, safeSlug);
+    }
+
+    /// <summary>
+    /// A completed external ceremony: <c>signed_in</c>, <c>provisioned</c>,
+    /// <c>approval_sent</c>, <c>linked</c>, <c>already_linked</c>, or a refusal such as
+    /// <c>email_unverified</c>, <c>owned_elsewhere</c>, or <c>session_changed</c>.
+    /// </summary>
+    public static void ExternalCompleted(ILogger logger, string slug, string outcome, Guid? userId)
+    {
+        var safeOutcome = SafeToken(outcome, "unknown");
+        var safeSlug = SafeSlug(slug);
+        LogExternalCompleted(logger, LifecycleTraceId, "auth_external_complete", safeOutcome, safeSlug, userId);
+    }
+
+    /// <summary>An external-approval preview or consumption outcome and the account's internal user ID.</summary>
+    public static void ExternalApproval(ILogger logger, string outcome, Guid? userId)
+    {
+        var safeOutcome = SafeToken(outcome, "unknown");
+        LogExternalApproval(logger, LifecycleTraceId, "account_external_approval", safeOutcome, userId);
+    }
+
+    /// <summary>An unlink outcome: <c>unlinked</c>, <c>not_found</c>, <c>last_sign_in_method</c>, or <c>session_gone</c>.</summary>
+    public static void ExternalUnlinked(ILogger logger, string outcome, Guid userId)
+    {
+        var safeOutcome = SafeToken(outcome, "unknown");
+        LogExternalUnlinked(logger, LifecycleTraceId, "account_external_identity", safeOutcome, userId);
+    }
+
+    [LoggerMessage(
+        EventId = 1414,
+        EventName = "AccountExternalStart",
+        Level = LogLevel.Information,
+        Message = "Account external start traceId={traceId} route={route} outcome={outcome} provider={provider} intent={intent} userId={userId}")]
+    private static partial void LogExternalStart(
+        ILogger logger,
+        string traceId,
+        string route,
+        string outcome,
+        string provider,
+        string intent,
+        Guid? userId);
+
+    [LoggerMessage(
+        EventId = 1415,
+        EventName = "AccountExternalCallbackFailed",
+        Level = LogLevel.Warning,
+        Message = "Account external callback traceId={traceId} route={route} outcome={outcome} provider={provider}")]
+    private static partial void LogExternalCallbackFailed(ILogger logger, string traceId, string route, string outcome, string provider);
+
+    [LoggerMessage(
+        EventId = 1416,
+        EventName = "AccountExternalCompleted",
+        Level = LogLevel.Information,
+        Message = "Account external completion traceId={traceId} route={route} outcome={outcome} provider={provider} userId={userId}")]
+    private static partial void LogExternalCompleted(
+        ILogger logger,
+        string traceId,
+        string route,
+        string outcome,
+        string provider,
+        Guid? userId);
+
+    [LoggerMessage(
+        EventId = 1417,
+        EventName = "AccountExternalApproval",
+        Level = LogLevel.Information,
+        Message = "Account external approval traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogExternalApproval(ILogger logger, string traceId, string route, string outcome, Guid? userId);
+
+    [LoggerMessage(
+        EventId = 1418,
+        EventName = "AccountExternalIdentityUnlinked",
+        Level = LogLevel.Information,
+        Message = "Account external identity traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogExternalUnlinked(ILogger logger, string traceId, string route, string outcome, Guid userId);
+
+    /// <summary>A configured provider slug: lower-case letters, digits, and hyphens, at most 32 characters.</summary>
+    private static string SafeSlug(string slug)
+    {
+        return slug.Length is > 0 and <= 32 &&
+               slug.All(static character => character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-')
+            ? slug
+            : "unknown";
+    }
+
     /// <summary><c>magic_link</c>, <c>password</c>, or <c>external:</c> plus a slug token.</summary>
     private static string SafeMethod(string method)
     {
         const string ExternalPrefix = "external:";
         return method.StartsWith(ExternalPrefix, StringComparison.Ordinal)
-            ? ExternalPrefix + SafeToken(method[ExternalPrefix.Length..], "unknown")
+            ? ExternalPrefix + SafeSlug(method[ExternalPrefix.Length..])
             : SafeToken(method, "unknown");
     }
 

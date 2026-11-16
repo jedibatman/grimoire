@@ -62,6 +62,8 @@ public sealed class AccountHttpBoundaryTests
         "GET /app-api/account/antiforgery",
         "GET /app-api/account/session",
         "POST /app-api/account/access-requests",
+        "POST /app-api/account/external-approvals/consume",
+        "POST /app-api/account/external-approvals/preview",
         "POST /app-api/account/magic-links/consume",
         "POST /app-api/account/password-sessions"
     ];
@@ -136,6 +138,7 @@ public sealed class AccountHttpBoundaryTests
             ["PUT /app-api/account/locale"] = TimeSpan.FromMinutes(10),
             ["POST /app-api/account/email-changes"] = TimeSpan.FromMinutes(10),
             ["POST /app-api/account/email-changes/consume"] = TimeSpan.FromMinutes(10),
+            ["DELETE /app-api/account/external-identities/{id:guid}"] = TimeSpan.FromMinutes(10),
             ["POST /app-api/account/password"] = TimeSpan.FromMinutes(20)
         };
 
@@ -703,9 +706,16 @@ public sealed class AccountHttpBoundaryTests
             .Select(static scheme => scheme.Name)
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(
-            [AccountSessionDefaults.NoResultScheme, AccountSessionDefaults.PathPolicyScheme, AccountSessionDefaults.Scheme],
-            schemes);
+        // With no upstream provider configured, the only scheme beside the session
+        // schemes is the external sign-in scheme, which never authenticates a request.
+        string[] expected =
+        [
+            AccountSessionDefaults.NoResultScheme,
+            AccountSessionDefaults.PathPolicyScheme,
+            AccountSessionDefaults.Scheme,
+            Grimoire.Server.Features.Accounts.Internal.External.ExternalTicketHandler.SchemeName
+        ];
+        Assert.Equal(expected.Order(StringComparer.Ordinal), schemes);
     }
 
     /// <summary>

@@ -93,3 +93,28 @@ internal sealed record AccountEmailChangeRequest(string Email);
 
 /// <summary><c>POST /app-api/account/email-changes/consume</c>: the token from the mailed link.</summary>
 internal sealed record AccountEmailChangeConsumption(string Token);
+
+/// <summary>
+/// <c>POST /app-api/account/external-approvals/preview</c> and <c>/consume</c>: the token
+/// from the mailed approval link, only ever in the JSON body.
+/// </summary>
+internal sealed record AccountExternalApprovalToken(string Token);
+
+/// <summary>A valid approval link's provider label, and nothing else about the account or identity.</summary>
+internal sealed record AccountExternalApprovalPreview(string Label);
+
+/// <summary>
+/// <c>POST /auth/{slug}</c>, a browser form post: the antiforgery token from
+/// <c>GET /app-api/account/antiforgery</c>, and an optional local return path that an
+/// unacceptable value replaces with <c>/</c>.
+/// </summary>
+internal sealed record ExternalSignInStartForm(
+    [property: JsonPropertyName("__RequestVerificationToken")] string RequestVerificationToken,
+    string? ReturnUrl = null);
+
+/// <summary>
+/// <c>POST /auth/{slug}/link</c>, a browser form post: the antiforgery token fetched for
+/// the signed-in session. The return path is always <c>/users/settings</c>.
+/// </summary>
+internal sealed record ExternalLinkStartForm(
+    [property: JsonPropertyName("__RequestVerificationToken")] string RequestVerificationToken);

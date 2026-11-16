@@ -43,6 +43,9 @@ describe('problem mapping', () => {
     [401, 'urn:grimoire:problem:unauthenticated', 'unauthenticated'],
     [400, 'urn:grimoire:problem:validation', 'validation'],
     [400, 'urn:grimoire:problem:invalid-link', 'invalid-link'],
+    [409, 'urn:grimoire:problem:last-sign-in-method', 'last-sign-in-method'],
+    [409, 'urn:grimoire:problem:external-identity-unavailable', 'external-identity-unavailable'],
+    [404, 'urn:grimoire:problem:external-identity-not-found', 'not-found'],
     [429, null, 'rate-limited'],
     // Any other 400, such as a malformed body, reads as validation, never antiforgery or invalid-link.
     [400, 'urn:grimoire:problem:example-other', 'validation'],

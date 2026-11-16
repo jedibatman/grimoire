@@ -372,6 +372,75 @@ input[aria-invalid="true"] {
   margin-top: 1.5rem;
 }
 
+.provider-choices {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+h3 {
+  margin: 2rem 0 0;
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.choice-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choice-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  min-width: 0;
+}
+
+.choice-list form {
+  margin: 0;
+}
+
+.identity-list li {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+}
+
+.identity-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.identity-summary p {
+  margin: 0;
+}
+
+.identity-name {
+  color: #fff;
+  font-weight: 700;
+}
+
+.identity-detail {
+  margin-top: 0.25rem;
+  color: var(--muted);
+}
+
+.warning {
+  margin: 1.5rem 0 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-left: 0.3rem solid #ff9b8f;
+  border-radius: 0.45rem;
+  color: #fff;
+  line-height: 1.55;
+}
+
 .notice {
   margin: 1.5rem 0 0;
   padding: 0.85rem 1rem;

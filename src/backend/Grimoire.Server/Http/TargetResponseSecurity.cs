@@ -9,6 +9,8 @@ namespace Grimoire.Server.Http;
 /// rate-limit refusals included, sends <c>Cache-Control: no-store</c> and
 /// <c>Content-Security-Policy: frame-ancestors 'none'</c>, and
 /// <c>X-Content-Type-Options: nosniff</c> (as <c>/dev/mailbox</c> does);</item>
+/// <item>every <c>/auth/**</c> response, the upstream sign-in redirects included, sends
+/// the same three headers and <c>Referrer-Policy: no-referrer</c>;</item>
 /// <item>the HTML shell sends <c>frame-ancestors 'none'</c> and
 /// <c>Referrer-Policy: no-referrer</c>, and <c>no-store</c> for a link-token path while
 /// every other shell response keeps <c>no-cache</c> (see <see cref="TargetSpaHosting"/>).</item>
@@ -22,6 +24,7 @@ internal static class TargetResponseSecurity
     public const string NoSniff = "nosniff";
 
     private static readonly PathString AccountApi = new("/app-api/account");
+    private static readonly PathString ExternalSignIn = new("/auth");
 
     /// <summary>Add before every middleware that can answer an account request.</summary>
     public static IApplicationBuilder UseTargetResponseSecurity(this IApplicationBuilder app)
@@ -30,7 +33,8 @@ internal static class TargetResponseSecurity
 
         return app.Use(static (context, next) =>
         {
-            if (context.Request.Path.StartsWithSegments(AccountApi, StringComparison.OrdinalIgnoreCase))
+            var path = context.Request.Path;
+            if (path.StartsWithSegments(AccountApi, StringComparison.OrdinalIgnoreCase))
             {
                 context.Response.OnStarting(static state =>
                 {
@@ -38,6 +42,20 @@ internal static class TargetResponseSecurity
                     headers[HeaderNames.CacheControl] = NoStore;
                     headers[HeaderNames.ContentSecurityPolicy] = FrameAncestorsNone;
                     headers[HeaderNames.XContentTypeOptions] = NoSniff;
+                    return Task.CompletedTask;
+                }, context);
+            }
+            else if (path.StartsWithSegments(ExternalSignIn, StringComparison.OrdinalIgnoreCase))
+            {
+                // The /auth redirects carry state, codes, and return paths: never cache
+                // them and never send them on as a referrer.
+                context.Response.OnStarting(static state =>
+                {
+                    var headers = ((HttpContext)state).Response.Headers;
+                    headers[HeaderNames.CacheControl] = NoStore;
+                    headers[HeaderNames.ContentSecurityPolicy] = FrameAncestorsNone;
+                    headers[HeaderNames.XContentTypeOptions] = NoSniff;
+                    headers["Referrer-Policy"] = NoReferrer;
                     return Task.CompletedTask;
                 }, context);
             }

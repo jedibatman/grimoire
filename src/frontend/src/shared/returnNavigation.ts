@@ -52,7 +52,27 @@ export function signInRedirect(
   if (typeof reopen === 'string') {
     return { name: 'log-in', query: { ...returnUrlQuery(router, reopen), reason: 'reopen-link' } }
   }
-  return { name: 'log-in', query: { ...returnUrlQuery(router, route.fullPath), reason } }
+  return { name: 'log-in', query: { ...returnUrlQuery(router, withoutReason(route.fullPath)), reason } }
+}
+
+/**
+ * `path` without its `reason` query parameters. A reason is a one-time message for the page it
+ * was sent to, such as an external link outcome, and must not come back through a return path.
+ * Only the query is edited, so the path itself reaches the validator exactly as it was.
+ */
+export function withoutReason(path: string): string {
+  const hashAt = path.indexOf('#')
+  const beforeHash = hashAt === -1 ? path : path.slice(0, hashAt)
+  const hash = hashAt === -1 ? '' : path.slice(hashAt)
+  const queryAt = beforeHash.indexOf('?')
+  if (queryAt === -1) {
+    return path
+  }
+  const kept = beforeHash
+    .slice(queryAt + 1)
+    .split('&')
+    .filter((pair) => pair !== '' && pair.split('=')[0] !== 'reason')
+  return `${beforeHash.slice(0, queryAt)}${kept.length > 0 ? `?${kept.join('&')}` : ''}${hash}`
 }
 
 /**

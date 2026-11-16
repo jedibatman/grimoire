@@ -15,6 +15,9 @@ public sealed class TargetOpenApiDocumentTests
         "/app-api/account/antiforgery",
         "/app-api/account/email-changes",
         "/app-api/account/email-changes/consume",
+        "/app-api/account/external-approvals/consume",
+        "/app-api/account/external-approvals/preview",
+        "/app-api/account/external-identities/{id}",
         "/app-api/account/locale",
         "/app-api/account/magic-links/consume",
         "/app-api/account/password",
@@ -23,6 +26,9 @@ public sealed class TargetOpenApiDocumentTests
         "/app-api/account/settings",
         "/app-api/bootstrap/catalog/cards",
         "/app-api/bootstrap/catalog/cards/{id}",
+        "/auth/{slug}",
+        "/auth/{slug}/complete",
+        "/auth/{slug}/link",
         "/health/live",
         "/health/ready"
     ];
@@ -87,6 +93,14 @@ public sealed class TargetOpenApiDocumentTests
                     Assert.Equal(["Account"], tags);
                     Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
                 }
+                else if (path.Name.StartsWith("/auth/", StringComparison.Ordinal))
+                {
+                    Assert.False(isBootstrap, $"{path.Name} must not carry the bootstrap marker.");
+                    Assert.Equal(["ExternalSignIn"], tags);
+                    Assert.Equal(
+                        ["302", "303"],
+                        operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
+                }
                 else
                 {
                     Assert.False(isBootstrap, $"{path.Name} must not carry the bootstrap marker.");
@@ -138,6 +152,27 @@ public sealed class TargetOpenApiDocumentTests
         Assert.Equal(
             ["ConsumeAccountEmailChange", "204", "400", "401", "403", "413", "503"],
             Operation("/app-api/account/email-changes/consume", "post"));
+        Assert.Equal(
+            ["PreviewAccountExternalApproval", "200", "400", "413", "429", "503"],
+            Operation("/app-api/account/external-approvals/preview", "post"));
+        Assert.Equal(
+            ["ConsumeAccountExternalApproval", "200", "400", "409", "413", "503"],
+            Operation("/app-api/account/external-approvals/consume", "post"));
+        Assert.Equal(
+            ["DeleteAccountExternalIdentity", "204", "400", "401", "403", "404", "409", "503"],
+            Operation("/app-api/account/external-identities/{id}", "delete"));
+        Assert.Equal(["StartExternalSignIn", "302", "303"], Operation("/auth/{slug}", "post"));
+        Assert.Equal(["StartExternalLink", "302", "303"], Operation("/auth/{slug}/link", "post"));
+        Assert.Equal(["CompleteExternalSignIn", "302", "303"], Operation("/auth/{slug}/complete", "get"));
+
+        // The starts are browser form posts, never JSON.
+        foreach (var start in new[] { "/auth/{slug}", "/auth/{slug}/link" })
+        {
+            Assert.Equal(
+                ["application/x-www-form-urlencoded"],
+                paths.GetProperty(start).GetProperty("post").GetProperty("requestBody").GetProperty("content")
+                    .EnumerateObject().Select(static content => content.Name));
+        }
 
         string[] Required(string schema) =>
             [.. schemas.GetProperty(schema).GetProperty("required").EnumerateArray().Select(static name => name.GetString()!)];
@@ -159,6 +194,18 @@ public sealed class TargetOpenApiDocumentTests
         Assert.Equal(["locale"], Required("AccountLocalePreference"));
         Assert.Equal(["email"], Required("AccountEmailChangeRequest"));
         Assert.Equal(["token"], Required("AccountEmailChangeConsumption"));
+        Assert.Equal(["token"], Required("AccountExternalApprovalToken"));
+        Assert.Equal(["label"], Required("AccountExternalApprovalPreview"));
+        Assert.Equal(
+            ["label"],
+            schemas.GetProperty("AccountExternalApprovalPreview").GetProperty("properties").EnumerateObject()
+                .Select(static property => property.Name));
+        Assert.Equal(["__RequestVerificationToken"], Required("ExternalSignInStartForm"));
+        Assert.Equal(
+            ["__RequestVerificationToken", "returnUrl"],
+            schemas.GetProperty("ExternalSignInStartForm").GetProperty("properties").EnumerateObject()
+                .Select(static property => property.Name));
+        Assert.Equal(["__RequestVerificationToken"], Required("ExternalLinkStartForm"));
         Assert.Equal(
             ["en-US", "en-GB"],
             schemas.GetProperty("AccountLocale").GetProperty("enum").EnumerateArray().Select(static value => value.GetString()!));
@@ -222,6 +269,23 @@ public sealed class TargetOpenApiDocumentTests
             ["post /app-api/account/email-changes 413"] = ["urn:grimoire:problem:payload-too-large"],
             ["post /app-api/account/email-changes 429"] = ["urn:grimoire:problem:rate-limited"],
             ["post /app-api/account/email-changes 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/account/external-approvals/preview 400"] =
+                ["urn:grimoire:problem:invalid-link", "urn:grimoire:problem:antiforgery"],
+            ["post /app-api/account/external-approvals/preview 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["post /app-api/account/external-approvals/preview 429"] = ["urn:grimoire:problem:rate-limited"],
+            ["post /app-api/account/external-approvals/preview 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/account/external-approvals/consume 400"] =
+                ["urn:grimoire:problem:invalid-link", "urn:grimoire:problem:antiforgery"],
+            ["post /app-api/account/external-approvals/consume 409"] = ["urn:grimoire:problem:external-identity-unavailable"],
+            ["post /app-api/account/external-approvals/consume 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["post /app-api/account/external-approvals/consume 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["delete /app-api/account/external-identities/{id} 400"] = ["urn:grimoire:problem:antiforgery"],
+            ["delete /app-api/account/external-identities/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["delete /app-api/account/external-identities/{id} 403"] = ["urn:grimoire:problem:reauthentication-required"],
+            ["delete /app-api/account/external-identities/{id} 404"] = ["urn:grimoire:problem:external-identity-not-found"],
+            ["delete /app-api/account/external-identities/{id} 409"] =
+                ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:last-sign-in-method"],
+            ["delete /app-api/account/external-identities/{id} 503"] = ["urn:grimoire:problem:identity-unavailable"],
             ["get /app-api/bootstrap/catalog/cards 400"] = ["urn:grimoire:problem:validation"],
             ["get /app-api/bootstrap/catalog/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
             ["get /app-api/bootstrap/catalog/cards 503"] =
@@ -258,6 +322,60 @@ public sealed class TargetOpenApiDocumentTests
         {
             Assert.Equal(types, actual[key]);
         }
+    }
+
+    /// <summary>
+    /// The <c>/auth</c> operations are top-level browser navigations: they answer only
+    /// redirects, each with a <c>Location</c> header, and every fixed location a refusal or
+    /// an outcome can send the browser to is named in <c>x-grimoire-redirect-locations</c>.
+    /// </summary>
+    [Fact]
+    public void ExternalSignInOperationsAnswerOnlyNamedRedirects()
+    {
+        using var document = TargetOpenApiDocument.Load();
+        var paths = document.RootElement.GetProperty("paths");
+
+        string[] Locations(string path, string method, string status)
+        {
+            var response = paths.GetProperty(path).GetProperty(method).GetProperty("responses").GetProperty(status);
+            Assert.True(response.GetProperty("headers").TryGetProperty("Location", out _), $"{method} {path} {status} has no Location header.");
+            Assert.False(response.TryGetProperty("content", out _), $"{method} {path} {status} has a body.");
+            return response.TryGetProperty("x-grimoire-redirect-locations", out var locations)
+                ? [.. locations.EnumerateArray().Select(static location => location.GetString()!)]
+                : [];
+        }
+
+        Assert.Empty(Locations("/auth/{slug}", "post", "302"));
+        Assert.Equal(
+            [
+                "/users/log-in?reason=external-failed",
+                "/users/log-in?reason=external-rate-limited",
+                "/users/log-in?reason=external-unavailable"
+            ],
+            Locations("/auth/{slug}", "post", "303"));
+        Assert.Empty(Locations("/auth/{slug}/link", "post", "302"));
+        Assert.Equal(
+            [
+                "/users/settings?reason=external-link-failed",
+                "/users/settings?reason=external-rate-limited",
+                "/users/log-in?reason=sign-in-required&returnUrl=/users/settings",
+                "/users/log-in?reason=reauthentication-required&returnUrl=/users/settings"
+            ],
+            Locations("/auth/{slug}/link", "post", "303"));
+        Assert.Equal(
+            [
+                "{returnUrl}",
+                "/users/log-in?reason=external-failed",
+                "/users/log-in?reason=external-approval-sent",
+                "/users/log-in?reason=external-email-missing",
+                "/users/log-in?reason=external-email-unverified",
+                "/users/settings?reason=external-linked",
+                "/users/settings?reason=external-already-linked",
+                "/users/settings?reason=external-identity-taken",
+                "/users/settings?reason=external-link-failed"
+            ],
+            Locations("/auth/{slug}/complete", "get", "302"));
+        Assert.Equal(["/users/log-in?reason=external-unavailable"], Locations("/auth/{slug}/complete", "get", "303"));
     }
 
     [Fact]

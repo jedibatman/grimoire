@@ -2,6 +2,7 @@ using System.Threading.RateLimiting;
 using Grimoire.Server.Features.Accounts.Internal.Access;
 using Grimoire.Server.Features.Accounts.Internal.Authorization;
 using Grimoire.Server.Features.Accounts.Internal.Credentials;
+using Grimoire.Server.Features.Accounts.Internal.External;
 using Grimoire.Server.Features.Accounts.Internal.Http;
 using Grimoire.Server.Features.Accounts.Internal.Mail;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
@@ -56,6 +57,7 @@ internal sealed class AccountsModule : IFeatureModule
         ArgumentNullException.ThrowIfNull(endpoints);
 
         AccountEndpoints.Map(endpoints);
+        ExternalSignInEndpoints.Map(endpoints);
 
         var options = endpoints.ServiceProvider.GetRequiredService<IOptions<AccountsOptions>>().Value;
         if (options.MailPreview.Enabled)
@@ -83,6 +85,12 @@ internal sealed class AccountsModule : IFeatureModule
 
         services.AddAccountsAuthentication();
         services.AddAppApiAntiforgery();
+
+        // Upstream OpenID Connect (design Decision 9): one scheme per configured provider.
+        services.AddExternalAuthentication();
+        services.AddSingleton<ExternalRequestSession>();
+        services.AddScoped<ExternalIdentityService>();
+        services.AddSingleton<ExternalApprovalMailCap>();
 
         services.AddSingleton<BrowserSessionIssuer>();
         services.AddSingleton<IBrowserSessionStore, BrowserSessionStore>();
@@ -125,6 +133,13 @@ internal sealed class AccountsModule : IFeatureModule
                         .ToString(System.Globalization.CultureInfo.InvariantCulture);
                 }
 
+                // An external start is a top-level form post: a fixed page, not a problem body.
+                if (http.GetEndpoint()?.Metadata.GetMetadata<ExternalStartRefusals>() is { } refusals)
+                {
+                    await new SeeOtherResult(refusals.RateLimited).ExecuteAsync(http);
+                    return;
+                }
+
                 await TargetProblemResults
                     .Problem(
                         StatusCodes.Status429TooManyRequests,
@@ -143,6 +158,13 @@ internal sealed class AccountsModule : IFeatureModule
             // Runs in the middleware, so it refuses before any per-email password work.
             options.AddPolicy(AccountEndpoints.PasswordSessionRateLimit, static context =>
                 PerClientPerMinute(context, static limits => limits.PasswordSessionsPerMinute));
+
+            // Refuses before any session read, antiforgery check, or discovery request.
+            options.AddPolicy(ExternalSignInEndpoints.StartRateLimit, static context =>
+                PerClientPerMinute(context, static limits => limits.ExternalStartsPerMinute));
+
+            options.AddPolicy(AccountExternalIdentityEndpoints.ApprovalPreviewRateLimit, static context =>
+                PerClientPerMinute(context, static limits => limits.ExternalApprovalPreviewsPerMinute));
         });
     }
 

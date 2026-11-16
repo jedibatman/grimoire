@@ -86,6 +86,33 @@ internal static class AccountMessages
             "If you didn't request this change, please ignore this."), sentAt);
     }
 
+    /// <summary>
+    /// The external-identity approval link, sent to the account's current email. It names
+    /// the provider and says that approving attaches it and signs in.
+    /// </summary>
+    public static AccountMessage ExternalApproval(string to, string providerLabel, string url, DateTimeOffset sentAt)
+    {
+        return new AccountMessage(to, "Confirm external sign-in", $"""
+
+            ==============================
+
+            Hi {to},
+
+            Someone tried to sign into Grimoire with {providerLabel} using your email address.
+
+            If that was you, confirm the link by visiting the URL below:
+
+            {url}
+
+            This will attach {providerLabel} to your existing Grimoire account and sign you in.
+
+            If you did not request this, you can ignore this email.
+
+            ==============================
+
+            """, sentAt);
+    }
+
     private static string Body(string to, string lead, string url, string closing)
     {
         return $"""

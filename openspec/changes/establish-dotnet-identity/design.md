@@ -135,6 +135,7 @@ Task 7.6 checks that the identity fingerprint of the Ecto-migrated disposable da
     - `/api/v1/**`: the public API `errors` envelope;
     - the JSON protocol endpoints (`/oauth/token`, `/oauth/introspect`, `/oauth/revoke`, `/openid/userinfo`, `/openid/jwks`, and `/.well-known/openid-configuration`): an OAuth-style body with `error` `temporarily_unavailable` and `Cache-Control: no-store`;
     - everything else, including `/openid/authorize`, `/oauth/authorize`, `/openid/authorize/continue`, `/auth/**`, and the gated `/app-api/account/**` endpoints: `urn:grimoire:problem:identity-unavailable` Problem Details. The authorization endpoints never redirect while the gate is closed, because a redirect needs a validated client and redirect URI.
+    - the exception, through endpoint metadata: the upstream starts (`POST /auth/{slug}` and `POST /auth/{slug}/link`) and `GET /auth/{slug}/complete` are top-level browser navigations to first-party pages, so they redirect with `303` to `/users/log-in?reason=external-unavailable` (sign-in) or `/users/settings?reason=external-link-failed` (link). The upstream callback still gets the `503`.
   - While the gate is closed, the pipeline skips `UseAuthentication()` entirely, through `UseWhen(_ => gate.IsOpen, b => b.UseAuthentication())`. OpenIddict's server and validation handlers are `IAuthenticationRequestHandler`s, which the authentication middleware initializes on every request through `IOptionsMonitor.CurrentValue`. Their post-configure step throws when no credential exists, and `OptionsCache` caches that exception, so one pre-gate request through authentication would break the provider until restart. With authentication skipped, the OpenIddict options are first built after the gate opens, when the credentials exist.
   - The credentials load only after `Build()`, so build-time OpenAPI generation never touches the database.
   - The read-only command interceptor is gate-aware: it refuses writes until the gate opens, unlike bootstrap's always-refusing legacy singleton.
@@ -286,6 +287,7 @@ When the check fails, the endpoint returns `403` Problem Details of type `urn:gr
 
 - Each configured provider under `Identity:ExternalProviders:<slug>` becomes one OpenID Connect scheme. A provider has an authority, client ID, optional secret, client-authentication method, scopes (default `openid profile email`), and label.
 - No provider is configured by default. Grimoire's own issuer may not appear in the list.
+- The issuer is bound to the configured `Authority`. The discovery document's `issuer` must equal the `Authority`, ignoring trailing slashes, or the start redirects with `external-unavailable` before any provider contact, and the ID token's `iss` must equal it too. A provider therefore cannot claim another provider's issuer or Grimoire's own. An existing identity is matched by issuer and subject and must also belong to the callback's provider; a mismatch fails and never merges.
 - Session status lists each configured provider's slug and label, and nothing else (no authority or client ID), for the unified-access page, and the settings read returns the user's linked identities and the providers still linkable.
 - `RequireHttpsMetadata` is turned off only for an authority whose host is loopback (`localhost`, `127.0.0.1`, or `::1`), which the in-process test issuer uses. Any other HTTP authority fails startup.
 
@@ -294,14 +296,19 @@ When the check fails, the endpoint returns `403` Problem Details of type `urn:gr
 - Sign-in starts with `POST /auth/{slug}` and linking starts with `POST /auth/{slug}/link`. Both are form posts that carry the antiforgery token, because an unprotected start allows login CSRF and attacker-account linking.
   - The link start also requires an authenticated session that passes the ten-minute recency check.
   - There is no GET start.
+  - Every start refusal (antiforgery, unknown provider, oversize body, rate limit, closed gate, unreachable discovery, missing session, or stale recency) redirects with `303` to a fixed first-party page carrying a `reason`, sets no correlation, nonce, external, or session cookie, and contacts no provider. A form post cannot surface a problem body to the SPA. Other methods and paths under `/auth/**` get the redacted `404`.
+  - `/auth/{slug}/complete` always answers with a redirect to a fixed location that carries no token or PII: the sanitized sign-in return path, or `/users/log-in` or `/users/settings` with one of the `external-*` reason codes recorded in the OpenAPI document. A tampered or missing state carries no intent, so even a link attempt that fails that way lands on `/users/log-in?reason=external-failed`.
+  - The handler validates state through data protection and the correlation cookie, so the protocol validator's `RequireStateValidation` stays at its default. The handler redeems the code itself for every client-authentication method, so `ValidateTokenResponse` always runs its nonce, `azp`, `at_hash`, and `iat`/`sub` checks. A manual redemption would skip that call, so `client_secret_basic` is applied by a backchannel message handler that moves the form-encoded client credentials into the `Authorization: Basic` header. The handler's log category is pinned to `None`.
+  - The handler does not make state single-use. Each start records a random ceremony ID and start time in the protected properties, and before code redemption an in-memory ledger refuses a state already used or older than 15 minutes. The callback accepts only a GET carrying a `code` or an `error` and no `id_token` or `access_token`, and a ticket is accepted only from the request that consumed its ceremony in the ledger, so a form-post or implicit response cannot skip the ledger, PKCE, or client authentication. The ledger and the external-completion store each hold at most 10,000 entries and fail closed to a fixed redirect when full; the callback never answers `500`.
+  - The handler's remote sign-out and signed-out callback paths are turned off, so they fall through to the redacted `404`.
 - The scheme uses authorization code with PKCE, state, nonce, and its correlation cookie. Callbacks arrive at `/auth/{slug}/callback`.
 - `ResponseMode` is pinned to `query`, not the handler's `form_post` default. The correlation and nonce cookies are set explicitly to `SameSite=Lax` with the same-as-request `Secure` policy, so the top-level GET callback works on plain-HTTP localhost.
 - A transient external cookie lasts five minutes and is consumed once by `/auth/{slug}/complete`.
 - Intent (`login` or `link`), the linking user's ID, and the local return path travel inside the protected authentication properties. A link completion must match the current session user, or it fails.
 
-**Issuer binding:** the target records the ID token's validated `iss`, which the handler requires to equal the discovery issuer. Phoenix stored the configured base URL instead. No canonical external identities exist, so nothing needs translating.
+**Issuer binding:** the target records the ID token's validated `iss`, which must equal the discovery issuer and therefore the configured `Authority` up to trailing slashes. Phoenix stored the configured base URL; the binding to the configured authority gives the same protection. No canonical external identities exist, so nothing needs translating.
 
-**Claims:** the stored claims map is the validated ID-token claims plus UserInfo claims. Upstream tokens are discarded and never become Grimoire credentials.
+**Claims:** the stored claims map is the validated ID-token claims plus UserInfo claims. UserInfo replaces the ID token's email only when it supplies both `email` and `email_verified`, so a verification flag never pairs with an address it did not verify. A callback whose serialized claims exceed 16 KiB (16,384 UTF-8 bytes) fails with `external-failed` or `external-link-failed` and stores nothing. Upstream tokens are discarded and never become Grimoire credentials.
 
 **Reconciliation** follows the baseline exactly:
 
@@ -312,6 +319,8 @@ When the check fails, the endpoint returns `403` Problem Details of type `urn:gr
   - an unverified or missing email creates nothing.
 - Under authenticated link intent, an unknown identity links to the starting user. Its email is ignored as an ownership signal, whether it is missing, unverified, or owned by any user. This is the Phoenix behavior.
 - An identity owned by another user is rejected.
+- An account links at most one identity per provider: a second link redirects with `external-link-failed`, and a second approval gets `409` `urn:grimoire:problem:external-identity-unavailable` without consuming the link.
+- Approving a link for an unconfirmed user confirms the account and revokes its sessions. An approval for a provider that is no longer configured is an invalid link.
 - Unlinking is allowed only when the account has a confirmed email or another external identity, the baseline definition; a stored password does not count. Otherwise the last identity stays.
 
 Truthy `email_verified` follows the Phoenix set: `true`, `"true"`, `"TRUE"`, `1`, and `"1"`.
@@ -541,13 +550,16 @@ Per-email controls must never let a stranger lock the owner out, so only the (cl
 
 - **Password sessions:** the per-IP limit runs first, before any per-email work. Only failed verifications count. A (client IP, normalized email) pair gets a hard `429` after 5 failures in 15 minutes. Across all addresses, failures for one email add a progressive delay before verification: 250 ms after 10 failures in 15 minutes, doubling per further failure, capped at 4 seconds. That is a delay, never a refusal, so a correct password still signs in.
 - **Access requests:** at most 3 mails per normalized email per 15 minutes. A further request gets the same uniform response and sends no mail and creates no token. A suppressed send leaves every earlier unexpired link valid.
+- **External-approval mails:** at most 3 per normalized email per 15 minutes, counted separately from access requests so that a holder of an upstream account with that verified email cannot use up the owner's magic-link sends. A suppressed send still redirects with `external-approval-sent` and creates nothing.
 - **Email-change requests:** at most 3 per signed-in user per 15 minutes, counting every request whether it is accepted or refused, so the "has already been taken" response cannot be probed past the limit. A further request gets `429` `rate-limited` with `Retry-After`. The owner can always retry after the window.
 - Emails are keyed by a keyed digest, and known and unknown emails are treated alike.
 - The guarantee is that the owner can always sign in with an already-sent link, and by password from a distinct address. Under Compose port publishing every host client shares one address, so the (IP, email) refusal acts per email there. An integration test with distinct addresses proves the password path, and a Compose test proves link sign-in still works while the password limit is exhausted.
 
 The client IP is the connection's remote address. `X-Forwarded-For` and other forwarded headers are never trusted. Under Compose port publishing every host client may share one address; a test proves the partitions behave as stated there.
 
-The limits are configurable, and exceeding one returns `429` Problem Details (or an OAuth error at the token endpoint). Real mail delivery ([OD-7](#open-decisions)) turns access requests and email-change requests into mail-bombing vectors, so the child that adds it must revisit these limits.
+**Accepted risk:** the external state ledger and completion store each have one global bound of 10,000 entries. Starts are limited per IP, so filling the ledger needs roughly 34 distinct client addresses, and filling the completion store, whose entries live five minutes and each need a real provider sign-in, roughly 100 addresses and real accounts; once full, every external callback fails closed to `external-unavailable` for up to 15 minutes. This is accepted for the local-only phase; a per-IP sub-cap is the remedy if it matters later.
+
+The limits are configurable, and exceeding one returns `429` Problem Details (or an OAuth error at the token endpoint). An external-identity start is a top-level form post, so its limit instead redirects with `303` and `reason=external-rate-limited`, keeping `Retry-After`. Real mail delivery ([OD-7](#open-decisions)) turns access requests, external approvals, and email-change requests into mail-bombing vectors, so the child that adds it must revisit these limits.
 
 **Diagnostics:** identity events use fixed event IDs and record only:
 
@@ -571,7 +583,7 @@ A slice is complete only when its tests and these gates pass on isolated target 
 | Sessions | Cookie flags. Tampered, unknown, expired, revoked, and logged-out cookies are anonymous. Per-row 14-day expiry. The 7-day reissue keeps the authentication time, and two concurrent reissue requests create one replacement row. Switching principals renews the session. Every successful authentication, including same-user reauthentication, creates a new row and deletes the presented lineage, including an aged session reissued during the authenticating request. Logout deletes the presented lineage and keeps other sessions. Per-user revocation racing a reissue leaves no row. Account JSON bodies over 16 KiB get `413` `urn:grimoire:problem:payload-too-large`. Account and `/dev/mailbox` responses send `X-Content-Type-Options: nosniff`. The session cookie authenticates nothing outside `/app-api/**`. The shell and account responses send `frame-ancestors 'none'`; account responses and the three token-path shell responses send `no-store`, and every other shell response keeps `no-cache`. A foreign `Host` gets `400` on `/dev/mailbox` and `/app-api/**`. A missing or wrong antiforgery token is rejected. An anonymous antiforgery token is rejected after sign-in. A cross-site POST is rejected. Open-redirect return paths are refused. `last_login_at` is updated. An email of 161 characters is refused. |
 | One-time tokens | Expiry, single use, email binding, malformed input, and replay. Mail sends beyond the per-email cap are suppressed behind the uniform response, and an earlier unexpired link still works. The database holds only digests. The response is the same for known and unknown email. The unsafe mixed state is refused. Prefetch does not consume a link (GET has no side effect). |
 | Passwords | `$2a$`/`$2b$`/`$2y$` vectors at costs 4 and 12, including one generated by the pinned Phoenix dependency without editing Phoenix. Null, malformed, unknown-email, and wrong-password cases give one generic outcome, with exactly one dummy V3 verification for the first three. Rehash happens on success only, and the next sign-in uses V3. The 72-byte and 20-minute rules hold. Replacement revokes sessions and one-time tokens; Task 6.6 adds OAuth-grant revocation. The per-IP limit runs before the per-(IP, email) failure limit and the per-email progressive delay. An attacker exhausting the owner's quotas from another address cannot stop the owner signing in by link, or by password from a distinct address. |
-| Upstream OIDC | A GET start, or a start without antiforgery, is rejected. A link start needs a recent session. Missing or replayed state, wrong nonce, wrong `iss`, wrong audience, missing `sub`, and an expired external cookie all fail. A link completion with a switched session user fails. Unverified email is refused for anonymous provisioning. An existing email takes the approval path with no link. An identity owned elsewhere is rejected. The approval page shows the provider label and warning. The last-method unlink guard follows the baseline definition. A non-loopback HTTP authority fails startup. The same email at a different issuer never merges anonymously. Under link intent, an identity whose verified email belongs to another user links to the starting user. |
+| Upstream OIDC | A GET start, or a start without antiforgery, is rejected. A link start needs a recent session. Missing or replayed state, wrong nonce, wrong `iss`, a discovery `issuer` other than the configured authority, wrong audience, wrong `azp` or `at_hash`, missing `sub`, and an expired external cookie all fail. A link completion with a switched session user fails. Unverified email is refused for anonymous provisioning. An existing email takes the approval path with no link. An identity owned elsewhere is rejected. The approval page shows the provider label and warning. The last-method unlink guard follows the baseline definition. A non-loopback HTTP authority fails startup. The same email at a different issuer never merges anonymously. Under link intent, an identity whose verified email belongs to another user links to the starting user. |
 | Provider | Discovery matches exactly. JWKS has no private member. An RS512 ID token verifies through JWKS against issuer, audience, nonce, `at_hash`, and expiry. `alg=none`, HS, wrong-key, and modified tokens are rejected. Code reuse, PKCE missing/plain/wrong-verifier, redirect mismatch, and unknown client (no redirect) are rejected. `prompt=none`, `prompt=login`, and `max_age` behave as specified. Discovery has exactly the seven scopes, yet refresh tokens are issued, and no token response or access token lists `offline_access`. PKCE is required globally. Access tokens carry no email or profile claim. An ID token presented as a bearer is rejected. Refresh rotates. A redeemed token fails immediately and revokes its authorization's tokens. Rotation never extends the 14-day ceiling. A refresh for a deleted user fails, and a refresh for a demoted administrator drops `catalog:admin`. Revocation of a current refresh token works. Introspection requires client auth. The UserInfo 401 shape matches. `catalog:admin` is filtered for non-administrators. A token for a deleted user, or issued before password replacement, is rejected. Pruning removes expired entries, and a redeemed refresh token replayed after a prune run still revokes its authorization. |
 | Authorization | Administrator and product-capability denial. Scope independence for all seven scopes. A bearer token is refused on `/app-api`, and a cookie on `/api/v1`. The route-table test passes, unknown `/app-api` and `/health` paths stay redacted `404`s, an endpoint without a policy is denied by the fallback policy, and the current-user contract refuses on such an endpoint. The final-administrator guard holds, including under concurrent demotions. Every envelope matches the public API. |
 | Target-database guard | `migrate`, `web`, `promote-admin`, and `inspect-legacy` against a Phoenix-shaped fixture without the opt-in refuse and leave a byte-identical dump. An opt-in `migrate` run on the same fixture succeeds and stamps `adopted`. Existing adopted tables without a marker, an opt-in naming another server identity or database, an opt-in while another session, held by an unrelated non-member role, is connected, and a platform connection that reaches a legacy database under another host alias are refused. A restored dump is refused until re-stamped. The preflight prints identity and name on the Phoenix-shaped fixture and a restored database and leaves a byte-identical dump. Re-stamp keeps the origin and records the previous identity, and is refused without a marker or for a `created` marker beside Phoenix markers. The session check ignores non-client backends and counts a session whose `backend_type` is hidden. An unreadable `pg_control_system()` fails closed, and an unreachable legacy connection logs the fallback warning. Before the gate opens, a request with a session cookie against a reachable pending database is anonymous, writes nothing, and returns no `500`; protocol, callback, and `/api/v1` paths return `503` with each family's Decision 4 body, and `/openid/authorize` never redirects; and the authentication middleware is skipped, so no OpenIddict handler runs. After `/health/ready` and `/app-api/account/session` are requested before `migrate`, the gate opens without a restart once `migrate` runs, and discovery, JWKS, and a token flow work. Web with an unreachable database, pending migrations, a held `migrate` lock, or a missing credential starts, fails readiness, and returns `503` from identity endpoints, and the held-lock and missing-credential cases each open the gate once `migrate` completes; web against a reachable database that fails the guard, shape, or audit refuses to start. The extended web-role fact check fails on each injected excess privilege and each missing required privilege. Each `migrate` step runs as the migration role, and `web`, `promote-admin`, and catalog `inspect-legacy` run as the web role. `promote-admin` and catalog `inspect-legacy` write only after the guard passes. The positive adoption tests run against a fixture server started with `autovacuum=off`, so no autovacuum worker can trip the session check. An extra column, a partial or expression index, a trigger, or a row-security policy on an adopted table is refused. A refusal found after startup exits non-zero. Concurrent `migrate` runs provision one credential per purpose. |
@@ -1030,3 +1042,69 @@ A documentation lane updated the current-state docs in the merged tree.
 
   Both were fixed, along with the nits: rendering, counting wording, the override note and native-loop form, the cookie-jar tip, a single limits table, and the README description.
 - **Round 2:** no findings in the docs. One P2 in this design's Decision 17 exit-code wording was fixed.
+
+### Slice 5 Implementation Review Evidence
+
+Tasks 5.1–5.5 were built on `91dee05` in two concurrent lanes:
+- **Backend lane:** Tasks 5.1–5.3 and 5.5. It owns the OpenAPI document and the generated schema.
+- **Frontend lane:** Task 5.4 and the browser part of Task 5.6.
+
+The backend lane published the contract first, and the frontend lane built against it. The orchestrator copied the backend files into the frontend lane's tree and confirmed every one matches its source byte for byte. A documentation lane updated the current-state docs in that merged tree.
+
+**Orchestrator decisions made during implementation.**
+- **Start refusals:** every start refusal redirects with `303` to a fixed page carrying a `reason`, because a top-level form post cannot show a problem body. While the gate is closed, the starts and `/complete` redirect too; the callback still returns `503`. Decisions 2, 9, and 17 and both delta specs record this.
+- **Issuer binding:** the discovery `issuer` and the ID token's `iss` must equal the configured `Authority`, ignoring trailing slashes. An identity must also belong to the callback's provider.
+- **Token-response validation:** the handler redeems the code for every client-authentication method. `client_secret_basic` is supplied by a backchannel message handler, so `ValidateTokenResponse` always runs.
+- **Single-use state:** an in-memory ledger records the first use of each ceremony. The callback accepts only a GET with a `code` or an `error`.
+- **Claims:** claims are capped at 16 KiB, and UserInfo's email is adopted only together with its `email_verified`.
+- **Approval mails:** they have their own silent per-email cap.
+- **Accepted risk:** the ledger and completion store share one global bound (Decision 17).
+- **Accepted nits:**
+  - A link outcome is lost if the 10-minute recency window closes during the provider round trip, because reasons are stripped from return paths.
+  - A link start discards an unsaved settings draft, because the app has no `beforeunload` guard.
+- **E2e scope:** the e2e servers configure no provider. The closed gate is simulated with a mocked `503`, and real provider round trips belong to Task 7.4.
+
+**Validation (final merged tree).**
+
+| Check | Result |
+| --- | --- |
+| `pnpm target:validate` | Exit 0: format clean, Release build with 0 warnings, 831 backend tests (unit and integration), no EF model drift for either context, frontend check with 490/490 unit tests and bundle budgets within limits (initial 52,659 of 256,000 and accounts 16,136 of 61,440 bytes gzip), release e2e 136/136 at 390 and 1440 px, target scripts 45/45, image build, Compose verify 16/16 |
+| Backend rerun after the last security fix | Format clean, Release build with 0 warnings, 837/837 backend tests, OpenAPI document unchanged |
+| External-mode e2e against the Compose stack (`GRIMOIRE_E2E_BASE_URL=http://localhost:4100`) | 18/18, on an image built from the final tree (the external-mode set; the settings and identity journeys run in release mode) |
+| `pnpm run check:docs`, `pnpm run check:openspec`, `openspec validate --strict`, `git diff --check` | Clean |
+
+**Implementation review, security lane (independent reviewer, 2026-11-16).**
+- **Round 1:** one P1 and two P2s.
+  - **P1, issuer impersonation:** one configured provider could advertise another's issuer, or Grimoire's own, and sign in as that provider's users. Fixed with issuer-bound discovery, an `iss` check against the `Authority`, and provider-bound identity lookup.
+  - **P2, skipped validation:** manual code redemption skipped `ValidateTokenResponse`, so `azp`, `at_hash`, and `iat`/`sub` went unchecked under `client_secret_basic`. The design's nonce rationale was also wrong. Fixed by the backchannel basic handler; a nine-case matrix proves wrong nonce, `azp`, and `at_hash` fail under basic, post, and none.
+  - **P2, missing evidence:** approval tests were missing for expiry, email rebinding, a removed provider, unconfirmed confirm-and-revoke, and the second-identity `409`. Added.
+
+  All six nits were fixed: slug logging, the sign-out paths, a full-store `500`, the UserInfo email pairing, the approval mail cap, and the claims cap. The backend lane's rewritten replay test exposed a further hole: a copied state, correlation, and nonce cookie set plus a fresh code signed in elsewhere. The state ledger closes it.
+- **Round 2:** one P2. A form-post or implicit `id_token` callback skipped the ledger, PKCE, and client authentication. Fixed by accepting only a GET with a `code` or an `error`, plus a ticket backstop that requires the request to have consumed its ceremony. Six new cases cover it. Two design-text nits were fixed.
+- **Round 3:** no material findings. Eight bypass attempts were all refused or fell back to the normal code flow, each replay was refused, and the per-request marker cannot be set from another request. Two wording nits were fixed.
+
+**Implementation review, Vue/browser lane (independent reviewer, 2026-11-16).**
+- **Round 1:** two P2s.
+  - **Stuck start:** a network failure while fetching the antiforgery token left a start stuck and disabled the email form and unlink. Fixed: the start returns `false`, and the page shows its "unavailable right now" alert.
+  - **Coverage:** browser evidence was incomplete for each Decision 18 state. Added:
+    - provider choices while session status fails (`503` and aborted);
+    - unlink `429` and `503`, and a real recency `403`;
+    - real unknown-slug sign-in and link starts;
+    - a real keyboard unlink against a seeded identity;
+    - a Back/Forward check that can fail.
+
+  The nits were fixed:
+  - repeated preview failures are announced;
+  - outcomes are new focused elements, one announcement each;
+  - a stale link start uses plain `reauthentication-required`.
+- **Round 2:** no material findings. Mutation checks confirmed the new tests fail without their fixes. Two further nits were fixed: old outcomes clear on a new attempt, and the e2e `psql` helper escapes its values.
+
+**Documentation review (independent reviewer, 2026-11-16).**
+- **Round 1:** one P1 and two P2s.
+  - **P1:** the local-provider guide pointed native-loop users at `127.0.0.1`, which loses the correlation cookie.
+  - **P2:** not every refused start uses an `external-*` reason.
+  - **P2:** the abuse-controls bullet said external starts return `429`.
+
+  All three were fixed, with six nits.
+- **Round 2:** no material findings. The reviewer checked the `localhost:5173` guidance against Vite with a stand-in backend. Two nits were fixed.
+- **Round 3:** after the security fixes, the updated event, limit, and issuer lines were rechecked against the code. No material findings; two nits were fixed.

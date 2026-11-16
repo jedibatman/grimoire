@@ -21,7 +21,7 @@ function holdTokenThenConfirm(
 
 const confirmMagicLink = () => import('./MagicLinkConfirmView.vue')
 const confirmEmailChange = () => import('./EmailChangeConfirmView.vue')
-const linkNotAvailable = () => import('./LinkNotAvailableView.vue')
+const confirmExternalApproval = () => import('./ExternalApprovalConfirmView.vue')
 
 /**
  * Lazy account routes. The app router composes these; the views and their code load only when an
@@ -93,18 +93,18 @@ export const accountRoutes: RouteRecordRaw[] = [
     beforeEnter: holdTokenThenConfirm('email-change', 'email-change-confirm'),
     meta: { linkToken: true },
   },
-  // External-approval confirmation lands with upstream sign-in (Slice 5). Its token route exists
-  // now so no token stays in the address bar.
+  // External-identity approval: the email owner approves an external sign-in. It needs no
+  // session, because approving signs the owner in, so it never goes to reauthentication.
   {
     path: '/users/external-identities/confirm',
     name: 'external-approval-confirm',
-    component: linkNotAvailable,
-    meta: { title: 'Link Not Available Yet', heldLinkToken: 'external-approval' },
+    component: confirmExternalApproval,
+    meta: { title: 'Approve External Sign-In', heldLinkToken: 'external-approval' },
   },
   {
     path: '/users/external-identities/confirm/:token',
     name: 'external-approval',
-    component: linkNotAvailable,
+    component: confirmExternalApproval,
     beforeEnter: holdTokenThenConfirm('external-approval', 'external-approval-confirm'),
     meta: { linkToken: true },
   },

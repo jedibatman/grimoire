@@ -234,7 +234,7 @@ describe('settings route guard', () => {
 })
 
 describe('settings page', () => {
-  it('shows the email, locale, and identities placeholder under a focusable heading', async () => {
+  it('shows the email, locale, and identities region under a focusable heading', async () => {
     session = signedIn()
     const { field } = await openSettings()
 
@@ -262,6 +262,8 @@ describe('settings page', () => {
       'email-error',
       'locale-status',
       'locale-error',
+      'identities-status',
+      'identities-error',
     ].map((id) => screen.getByTestId(id))
     for (const region of regions) {
       expect(region.textContent?.trim()).toBe('')

@@ -10,17 +10,64 @@ export type AccountLocale = Schemas['AccountLocale']
 const localeSet: Readonly<Record<AccountLocale, true>> = { 'en-US': true, 'en-GB': true }
 export const accountLocales = Object.keys(localeSet) as readonly AccountLocale[]
 
+/** An external identity linked to the account. `email` is what the provider shared, if anything. */
+export interface LinkedIdentity {
+  id: string
+  /** The provider slug. */
+  provider: string
+  /** The provider's display label. */
+  label: string
+  email: string | null
+}
+
+/** A configured external provider: its slug and display label only. */
+export type ExternalProvider = Schemas['AccountExternalProvider']
+
 /**
- * App-owned settings read: the account's current email and its resolved display locale. Linked
- * identities and linkable providers arrive with the identities region (Slice 5).
+ * App-owned settings read: the account's current email, its resolved display locale, its linked
+ * external identities, and the configured providers it may still link.
  */
 export interface AccountSettings {
   email: string
   locale: AccountLocale
+  identities: readonly LinkedIdentity[]
+  linkableProviders: readonly ExternalProvider[]
 }
 
 function isLocale(value: unknown): value is AccountLocale {
   return typeof value === 'string' && Object.hasOwn(localeSet, value)
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
+/** Linked identities, keeping only well-formed entries. */
+function linkedIdentities(value: unknown): LinkedIdentity[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  return value.flatMap((entry: unknown) => {
+    const item = typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>) : {}
+    const id = text(item['id'])
+    const provider = text(item['provider'])
+    if (id === null || provider === null) {
+      return []
+    }
+    return [{ id, provider, label: text(item['label']) ?? provider, email: text(item['email']) }]
+  })
+}
+
+/** Providers by slug and label, keeping only well-formed entries. */
+function providers(value: unknown): ExternalProvider[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  return value.flatMap((entry: unknown) => {
+    const item = typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>) : {}
+    const slug = text(item['slug'])
+    return slug === null ? [] : [{ slug, label: text(item['label']) ?? slug }]
+  })
 }
 
 /** Reads the signed-in account's settings. Needs a sign-in from the last ten minutes. */
@@ -29,13 +76,21 @@ export async function getAccountSettings(options: RequestOptions = {}): Promise<
   if (!outcome.ok) {
     return outcome
   }
-  const { email, locale } = outcome.data
+  const { email, locale, identities, linkableProviders } = outcome.data
   if (typeof email !== 'string' || email === '') {
     return { ok: false, problem: unreadableSuccessProblem(200) }
   }
   // The server resolves the locale (saved, session, request, then `en-US`); anything else reads
   // as that final default.
-  return { ok: true, data: { email, locale: isLocale(locale) ? locale : 'en-US' } }
+  return {
+    ok: true,
+    data: {
+      email,
+      locale: isLocale(locale) ? locale : 'en-US',
+      identities: linkedIdentities(identities),
+      linkableProviders: providers(linkableProviders),
+    },
+  }
 }
 
 /**

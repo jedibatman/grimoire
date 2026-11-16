@@ -57,7 +57,7 @@ pnpm frontend:dev
 
 - The `migrate` and `http` launch profiles in `src/backend/Grimoire.Server/Properties/launchSettings.json` connect to `127.0.0.1:55433` with the same default credentials as Compose. `migrate` also grants the web role its table privileges.
 - The `http` profile serves the API and health endpoints on `http://localhost:4100` in the Development environment, which turns on the `/dev/mailbox` mail preview ([Target Identity In Development](#target-identity-in-development)). That is the same port as Compose `target-web`, so only one can run at a time.
-- `pnpm frontend:dev` runs Vite on `http://127.0.0.1:5173` and proxies `/app-api`, `/health`, `/dev/mailbox`, and the `/auth/`, `/openid/`, `/oauth/`, and `/.well-known/` prefixes to `localhost:4100`. Use the Vite URL during native development. The source `src/backend/Grimoire.Server/wwwroot` holds only a placeholder, so the native backend has no built shell to serve.
+- `pnpm frontend:dev` runs Vite on `http://127.0.0.1:5173` and proxies `/app-api`, `/health`, `/dev/mailbox`, and the `/auth/`, `/openid/`, `/oauth/`, and `/.well-known/` prefixes to `localhost:4100`. Use the Vite URL during native development; for external sign-in, open it as `http://localhost:5173` instead ([Configuring A Local Provider](#configuring-a-local-provider)). The source `src/backend/Grimoire.Server/wwwroot` holds only a placeholder, so the native backend has no built shell to serve.
 - Both loops share the target volume, so platform data carries over. A legacy verification does not carry over between connections: it is tied to the connection's host, port, database, and username, and only the latest one is kept.
 - Every build checks the OpenAPI document. After changing an endpoint, run the commands under [Contract Regeneration](#contract-regeneration), or `dotnet run` fails with a drift error.
 
@@ -93,12 +93,34 @@ Every limit lives under `Identity:RateLimits`, is held in process memory (a rest
 | --- | --- | --- |
 | Access requests per client IP | 10 per minute | `AccessRequestsPerMinute` |
 | Sign-in mails per email | 3 per 15 minutes; a further request still gets `202` and sends nothing | `AccessRequestMailsPerEmail`, `AccessRequestMailWindow` |
+| External-approval mails per email | 3 per 15 minutes, counted apart from sign-in mails; a further approval sends nothing and the browser still gets the approval-sent page | `AccessRequestMailsPerEmail`, `AccessRequestMailWindow` |
 | Password sign-in attempts per client IP | 10 per minute | `PasswordSessionsPerMinute` |
 | Failed password verifications per (client IP, email) | 5 per 15 minutes | `PasswordFailuresPerClientAndEmail`, `PasswordFailureWindow` |
 | Password delay per email, from any address | After 10 failures in the failure window, 250 ms, doubling per further failure up to 4 seconds; a delay, never a refusal | `PasswordDelayAfterFailures`, `PasswordDelayBase`, `PasswordDelayCap` |
 | Email-change requests per user | 3 per 15 minutes | `EmailChangeRequestsPerUser`, `EmailChangeRequestWindow` |
+| External sign-in and link starts per client IP | 20 per minute; a refused start redirects to the sign-in or settings page with `reason=external-rate-limited` | `ExternalStartsPerMinute` |
+| External-approval previews per client IP | 10 per minute | `ExternalApprovalPreviewsPerMinute` |
 
 The email-change limit counts every request that reaches the service, including ones refused for an invalid, unchanged, or taken address. Requests rejected earlier, with `401`, `403`, `409`, `413`, or an antiforgery `400`, do not count.
+
+### Configuring A Local Provider
+
+No external provider is configured by default, and none ships with the repository. Each provider is one `Identity:ExternalProviders:<slug>` section, where the slug is lower-case letters, digits, and inner hyphens, at most 32 characters, and names its `/auth/<slug>` routes. Startup fails when a setting breaks its rule.
+
+| Setting | Rule |
+| --- | --- |
+| `Authority` | The provider's issuer URL: `https`, or plain `http` only for a loopback host, with no query, fragment, or user info. It must not be Grimoire's own issuer, and it must equal the `issuer` in the provider's discovery document, ignoring trailing slashes, or sign-in fails with event `1415` `issuer_mismatch`. |
+| `ClientId` | Required. |
+| `ClientAuthenticationMethod` | `client_secret_basic`, `client_secret_post`, or `none`. Unset means `client_secret_basic` with a secret and `none` without one. |
+| `ClientSecret` | Required for the two secret methods and refused for `none`. |
+| `Scopes` | Space-separated and must include `openid`. Unset means `openid profile email`. |
+| `Label` | The name sign-in and settings show; required, at most 64 characters, with no control characters. |
+
+- Register `<Identity:Issuer>/auth/<slug>/callback` at the provider as the redirect URI: `http://localhost:4100/auth/<slug>/callback` with the default issuer.
+- External sign-in needs the native loop, because Compose `target-web` passes no provider settings. Set the section as environment variables, such as `Identity__ExternalProviders__<slug>__Authority`, before `dotnet run`.
+- Open the app at `http://localhost:5173`, not `http://127.0.0.1:5173`. Cookies are scoped by host, not port, so a start from `127.0.0.1` reaches the callback without its correlation cookie and fails with event `1415`.
+- The provider returns the browser to `http://localhost:4100`, which shows only the placeholder. Reopen the same path and query on `http://localhost:5173` to see the outcome. A session started at `127.0.0.1` does not carry over to `localhost`, so sign in again there before linking.
+- A new account needs a verified email from the provider. A verified email that an existing user owns sends that user an approval link instead, which appears in `/dev/mailbox`.
 
 ## Connecting A Legacy Catalog
 

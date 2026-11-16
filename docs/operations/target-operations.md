@@ -68,7 +68,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1402` | `AccountSessionIssued`: a browser session was created, with its authentication method |
 | `1403` | `AccountSessionReissued`: a session at least 7 days old was reissued under a new key |
 | `1404` | `AccountSessionEnded`: a logout request (`DELETE /app-api/account/session`) |
-| `1405` | `IdentityRateLimited` (warning): an identity limit refused a request; the route names it (`identity_access_requests`, `identity_password_sessions`, `identity_password_failures`, or `identity_email_change_requests`) |
+| `1405` | `IdentityRateLimited` (warning): an identity limit refused a request; the route names it (`identity_access_requests`, `identity_password_sessions`, `identity_password_failures`, `identity_email_change_requests`, `identity_external_starts`, or `identity_external_approval_previews`) |
 | `1406` | `AccountMailUndelivered` (warning): account mail was dropped because no mail adapter is configured outside the Development preview |
 | `1407` | `AccountSessionsPruned`: expired sessions and one-time tokens were deleted, with both counts |
 | `1408` | `AccountPasswordSignIn`: outcome `signed_in`, `signed_in_rehashed`, or `invalid` |
@@ -76,9 +76,15 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1410` | `AccountEmailChange`: outcome `requested`, `confirmed`, `invalid`, or `session_gone` |
 | `1411` | `AccountLocaleChanged`: a locale preference was saved |
 | `1412` | `AccountAdministratorPromoted`: a `promote-admin` outcome, `promoted` or `already_administrator`, or `user_not_found` as a warning |
+| `1413` | `AccountAccessUpdated`: an administrator-status or product-tier update (no route or runtime mode makes one yet), with the user ID and outcome `updated`, `unchanged`, `user_not_found`, `final_administrator`, or `unknown_product_tier` |
+| `1414` | `AccountExternalStart`: an external sign-in or link start, with the provider slug, the intent (`login` or `link`), and an outcome such as `redirected`, `unknown_provider`, `antiforgery`, `reauthentication_required`, or `provider_unreachable` |
+| `1415` | `AccountExternalCallbackFailed` (warning): a provider callback or discovery document was refused, with a fixed reason: `failed`, `issuer_mismatch` (the discovery issuer is not the configured `Authority`), `response_invalid` (not a GET with only a `code` or `error`), `state_replayed`, `state_expired`, `state_unconsumed`, `state_store_full`, `claims_too_large`, `ticket_invalid`, or `ticket_store_full`. The underlying error is never logged. |
+| `1416` | `AccountExternalCompleted`: a completed external ceremony, with an outcome such as `signed_in`, `provisioned`, `approval_sent`, `approval_suppressed` (the approval mail cap), `linked`, or a refusal such as `email_unverified`, `owned_elsewhere`, or `provider_mismatch` (an identity stored under another provider) |
+| `1417` | `AccountExternalApproval`: an approval preview or consumption, such as `previewed`, `approved`, `invalid`, or `provider_mismatch` |
+| `1418` | `AccountExternalIdentityUnlinked`: outcome `unlinked`, `not_found`, `last_sign_in_method`, or `session_gone` |
 | `1900` | Process failure, written to standard error |
 
-- Identity events (`1400`–`1412`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings. They never carry an email, token, cookie, or key material.
+- Identity events (`1400`–`1418`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings. They never carry an email, token, cookie, or key material. The OpenID Connect handler's own log category is silenced, because its errors carry upstream exception text.
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, and `catalogState`.
 - A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Target:Platform:WebRole`), `target_database_refused` (the target-database guard, the adopted identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_inspection_failed`, `target_promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `target_configuration_invalid` (including a `migrate` flag such as `--adopt-existing-identity` passed to another mode), or `target_startup_failed`.
 - A credential-audit refusal (`1205` with reason `target_credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect` or `encryption_key_size`, never key material.

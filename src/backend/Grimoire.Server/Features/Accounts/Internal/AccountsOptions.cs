@@ -1,4 +1,5 @@
 using System.Net;
+using Grimoire.Server.Features.Accounts.Internal.External;
 using Microsoft.Extensions.Options;
 
 namespace Grimoire.Server.Features.Accounts.Internal;
@@ -17,6 +18,13 @@ internal sealed class AccountsOptions
     public MailPreviewOptions MailPreview { get; set; } = new();
 
     public AccountRateLimitOptions RateLimits { get; set; } = new();
+
+    /// <summary>
+    /// The upstream OpenID Connect providers by slug (design Decision 9, OD-1). None is
+    /// configured by default; each becomes one OpenID Connect scheme.
+    /// </summary>
+    public Dictionary<string, ExternalProviderOptions> ExternalProviders { get; set; } =
+        new(StringComparer.Ordinal);
 
     /// <summary>
     /// The validated issuer's origin (scheme, host, and any non-default port) from the
@@ -75,6 +83,12 @@ internal sealed class AccountRateLimitOptions
     public int EmailChangeRequestsPerUser { get; set; } = 3;
 
     public TimeSpan EmailChangeRequestWindow { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>External sign-in and link starts per client IP per minute.</summary>
+    public int ExternalStartsPerMinute { get; set; } = 20;
+
+    /// <summary>External-approval previews per client IP per minute.</summary>
+    public int ExternalApprovalPreviewsPerMinute { get; set; } = 10;
 }
 
 /// <summary>
@@ -112,10 +126,14 @@ internal sealed class AccountsOptionsValidator(IHostEnvironment environment) : I
             limits.PasswordDelayBase <= TimeSpan.Zero ||
             limits.PasswordDelayCap < limits.PasswordDelayBase ||
             limits.EmailChangeRequestsPerUser <= 0 ||
-            limits.EmailChangeRequestWindow <= TimeSpan.Zero)
+            limits.EmailChangeRequestWindow <= TimeSpan.Zero ||
+            limits.ExternalStartsPerMinute <= 0 ||
+            limits.ExternalApprovalPreviewsPerMinute <= 0)
         {
             failures.Add("Identity:RateLimits values must be positive, and PasswordDelayCap must be at least PasswordDelayBase.");
         }
+
+        failures.AddRange(ExternalProviderRules.Validate(options));
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }

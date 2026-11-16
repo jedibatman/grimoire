@@ -2,7 +2,7 @@
   "openapi": "3.1.2",
   "info": {
     "title": "Grimoire Target API",
-    "description": "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account serve the first-party browser under /app-api. Operations tagged Bootstrap are temporary evidence for the stack. Neither is part of, or claims ownership of, the versioned /api/v1 contract.",
+    "description": "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. Operations tagged Bootstrap are temporary evidence for the stack. None of them is part of, or claims ownership of, the versioned /api/v1 contract.",
     "version": "bootstrap"
   },
   "paths": {
@@ -305,6 +305,278 @@
             },
             "x-grimoire-problem-types": [
               "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/account/external-approvals/consume": {
+      "post": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Approve an external sign-in with its link and sign in",
+        "operationId": "ConsumeAccountExternalApproval",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountExternalApprovalToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSignIn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:invalid-link, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:invalid-link",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:external-identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:external-identity-unavailable"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/account/external-approvals/preview": {
+      "post": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Read the provider label of an external sign-in approval link without using it",
+        "operationId": "PreviewAccountExternalApproval",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountExternalApprovalToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountExternalApprovalPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:invalid-link, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:invalid-link",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "429": {
+            "description": "Too Many Requests. Problem types: urn:grimoire:problem:rate-limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:rate-limited"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/account/external-identities/{id}": {
+      "delete": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Unlink an external identity from the signed-in account",
+        "operationId": "DeleteAccountExternalIdentity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Forbidden. Problem types: urn:grimoire:problem:reauthentication-required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:reauthentication-required"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:external-identity-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:external-identity-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:last-sign-in-method.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed",
+              "urn:grimoire:problem:last-sign-in-method"
             ]
           },
           "503": {
@@ -986,6 +1258,189 @@
         "x-grimoire-bootstrap": true
       }
     },
+    "/auth/{slug}": {
+      "post": {
+        "tags": [
+          "ExternalSignIn"
+        ],
+        "summary": "Start signing in with an external provider (a browser form post)",
+        "description": "A top-level form post, never a fetch. Fetch the token from GET /app-api/account/antiforgery and send it in the form field it names (__RequestVerificationToken). On success the browser is redirected to the provider, and the ceremony ends at GET /auth/{slug}/complete. A refused start redirects with 303 to a fixed page and never reaches the provider.",
+        "operationId": "StartExternalSignIn",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalSignInStartForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "302": {
+            "description": "The provider's authorization endpoint.",
+            "headers": {
+              "Location": {
+                "description": "The provider's authorization endpoint.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "303": {
+            "description": "A refused start: an antiforgery failure, an unknown provider, or an oversized form (external-failed); the rate limit (external-rate-limited); a closed identity gate or an unreachable provider (external-unavailable). Locations: /users/log-in?reason=external-failed, /users/log-in?reason=external-rate-limited, /users/log-in?reason=external-unavailable.",
+            "headers": {
+              "Location": {
+                "description": "A refused start: an antiforgery failure, an unknown provider, or an oversized form (external-failed); the rate limit (external-rate-limited); a closed identity gate or an unreachable provider (external-unavailable).",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "x-grimoire-redirect-locations": [
+              "/users/log-in?reason=external-failed",
+              "/users/log-in?reason=external-rate-limited",
+              "/users/log-in?reason=external-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/auth/{slug}/complete": {
+      "get": {
+        "tags": [
+          "ExternalSignIn"
+        ],
+        "summary": "Finish an external sign-in or link (a browser redirect)",
+        "description": "Reached only by the redirect from the provider callback. Takes the single-use external cookie and redirects: after a sign-in to the validated return path from the start; otherwise to a fixed page. While the identity gate is closed it redirects with 303 to the unavailable page.",
+        "operationId": "CompleteExternalSignIn",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "The validated return path after a sign-in, or a fixed page. Locations: {returnUrl}, /users/log-in?reason=external-failed, /users/log-in?reason=external-approval-sent, /users/log-in?reason=external-email-missing, /users/log-in?reason=external-email-unverified, /users/settings?reason=external-linked, /users/settings?reason=external-already-linked, /users/settings?reason=external-identity-taken, /users/settings?reason=external-link-failed.",
+            "headers": {
+              "Location": {
+                "description": "The validated return path after a sign-in, or a fixed page.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "x-grimoire-redirect-locations": [
+              "{returnUrl}",
+              "/users/log-in?reason=external-failed",
+              "/users/log-in?reason=external-approval-sent",
+              "/users/log-in?reason=external-email-missing",
+              "/users/log-in?reason=external-email-unverified",
+              "/users/settings?reason=external-linked",
+              "/users/settings?reason=external-already-linked",
+              "/users/settings?reason=external-identity-taken",
+              "/users/settings?reason=external-link-failed"
+            ]
+          },
+          "303": {
+            "description": "The identity gate is closed. Locations: /users/log-in?reason=external-unavailable.",
+            "headers": {
+              "Location": {
+                "description": "The identity gate is closed.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "x-grimoire-redirect-locations": [
+              "/users/log-in?reason=external-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/auth/{slug}/link": {
+      "post": {
+        "tags": [
+          "ExternalSignIn"
+        ],
+        "summary": "Start linking an external provider to the signed-in account (a browser form post)",
+        "description": "A top-level form post from account settings, never a fetch. It needs a session whose sign-in is at most ten minutes old and the antiforgery token fetched for that session. The ceremony ends at GET /auth/{slug}/complete, which returns to /users/settings. A refused start redirects with 303 to a fixed page and never reaches the provider.",
+        "operationId": "StartExternalLink",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalLinkStartForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "302": {
+            "description": "The provider's authorization endpoint.",
+            "headers": {
+              "Location": {
+                "description": "The provider's authorization endpoint.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "303": {
+            "description": "A refused start: an antiforgery failure, an unknown provider, an oversized form, a closed identity gate, or an unreachable provider (external-link-failed); the rate limit (external-rate-limited); no session (sign-in-required); a session older than ten minutes (reauthentication-required). Locations: /users/settings?reason=external-link-failed, /users/settings?reason=external-rate-limited, /users/log-in?reason=sign-in-required&returnUrl=/users/settings, /users/log-in?reason=reauthentication-required&returnUrl=/users/settings.",
+            "headers": {
+              "Location": {
+                "description": "A refused start: an antiforgery failure, an unknown provider, an oversized form, a closed identity gate, or an unreachable provider (external-link-failed); the rate limit (external-rate-limited); no session (sign-in-required); a session older than ten minutes (reauthentication-required).",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "x-grimoire-redirect-locations": [
+              "/users/settings?reason=external-link-failed",
+              "/users/settings?reason=external-rate-limited",
+              "/users/log-in?reason=sign-in-required&returnUrl=/users/settings",
+              "/users/log-in?reason=reauthentication-required&returnUrl=/users/settings"
+            ]
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "tags": [
@@ -1093,6 +1548,28 @@
         "type": "object",
         "properties": {
           "email": {
+            "type": "string"
+          }
+        }
+      },
+      "AccountExternalApprovalPreview": {
+        "required": [
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "AccountExternalApprovalToken": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
             "type": "string"
           }
         }
@@ -1547,6 +2024,34 @@
         ],
         "type": "string"
       },
+      "ExternalLinkStartForm": {
+        "required": [
+          "__RequestVerificationToken"
+        ],
+        "type": "object",
+        "properties": {
+          "__RequestVerificationToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ExternalSignInStartForm": {
+        "required": [
+          "__RequestVerificationToken"
+        ],
+        "type": "object",
+        "properties": {
+          "__RequestVerificationToken": {
+            "type": "string"
+          },
+          "returnUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "HttpValidationProblemDetails": {
         "required": [
           "traceId"
@@ -1706,6 +2211,10 @@
     {
       "name": "Bootstrap",
       "description": "Temporary bootstrap operations for signed-in users. Not /api/v1."
+    },
+    {
+      "name": "ExternalSignIn",
+      "description": "Browser form posts and redirects for upstream OpenID Connect sign-in and linking. Never fetched. Not /api/v1."
     },
     {
       "name": "Health",

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Accounts.Internal.Access;
+using Grimoire.Server.Features.Accounts.Internal.External;
 using Grimoire.Server.Features.Accounts.Internal.Sessions;
 using Grimoire.Server.Http;
 using Microsoft.AspNetCore.Antiforgery;
@@ -107,12 +108,13 @@ internal static class AccountEndpoints
 
         AccountPasswordEndpoints.Map(group);
         AccountSettingsEndpoints.Map(group);
+        AccountExternalIdentityEndpoints.Map(group);
     }
 
-    private static AccountSessionStatus GetSessionStatus(HttpContext context)
+    private static AccountSessionStatus GetSessionStatus(HttpContext context, ExternalProviderCatalog catalog)
     {
-        // No provider is configured before Task 5.1, so the list is empty.
-        IReadOnlyList<AccountExternalProvider> providers = [];
+        IReadOnlyList<AccountExternalProvider> providers =
+            [.. catalog.All().Select(static provider => new AccountExternalProvider(provider.Slug, provider.Label))];
         var session = AccountSessionContext.Current(context);
 
         return session is null

@@ -7,7 +7,7 @@ Grimoire is a personal trading-card collection manager, with Magic: The Gatherin
 | Stack | Source | Origin | Database | Role | Implemented scope |
 | --- | --- | --- | --- | --- | --- |
 | Phoenix reference | `src/lib`, `src/assets`, `src/priv`, `docker-compose.yml` | `http://localhost:4000` | Phoenix PostgreSQL (Compose volume `postgres-data`) | Canonical local runtime and data writer; frozen reference | The working product: catalog, collection, decks and playtester, analytics, operator console, REST API, and first-party OIDC provider |
-| .NET and Vue target | `src/backend`, `src/frontend`, `compose.target.yml` | `http://localhost:4100` | Its own PostgreSQL 16 (volume `grimoire-target-pgdata`) | Noncanonical bootstrap | Shell, health, magic-link and password sign-in, account settings, one read-only catalog slice |
+| .NET and Vue target | `src/backend`, `src/frontend`, `compose.target.yml` | `http://localhost:4100` | Its own PostgreSQL 16 (volume `grimoire-target-pgdata`) | Noncanonical bootstrap | Shell, health, magic-link, password, and external OIDC sign-in, account settings, one read-only catalog slice |
 
 Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything.
 
@@ -47,7 +47,7 @@ Phoenix signs users in with passwordless magic links or a configured external OI
 
 ### Target Identity
 
-The target signs users in with emailed magic links from `/users/log-in`, accepts existing passwords through a JSON compatibility endpoint with no browser form, and keeps server-side browser sessions in its own database. Signed-in users manage their email and locale at `/users/settings`, and the one-shot `promote-admin` mode grants administrator status. It ships no mail adapter: in Development, account mail goes to an in-memory preview at `/dev/mailbox`. The catalog needs a signed-in session. External OIDC sign-in and identity linking, the OIDC provider, and mail delivery outside the Development preview are not built; the [`establish-dotnet-identity`](openspec/changes/establish-dotnet-identity/) change scopes them. [Target Identity](docs/architecture.md#target-identity) has the model.
+The target signs users in with emailed magic links from `/users/log-in`, accepts existing passwords through a JSON compatibility endpoint with no browser form, and keeps server-side browser sessions in its own database. Users can also sign in with a configured external OpenID Connect provider (none is configured by default). Signed-in users manage their email, locale, and linked identities at `/users/settings`, and the one-shot `promote-admin` mode grants administrator status. It ships no mail adapter: in Development, account mail goes to an in-memory preview at `/dev/mailbox`. The catalog needs a signed-in session. Grimoire's own OAuth2/OIDC provider and mail delivery outside the Development preview are not built; the [`establish-dotnet-identity`](openspec/changes/establish-dotnet-identity/) change scopes them. [Target Identity](docs/architecture.md#target-identity) has the model.
 
 ## Documentation
 

@@ -70,6 +70,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-api/account/external-approvals/consume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve an external sign-in with its link and sign in */
+        post: operations["ConsumeAccountExternalApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/account/external-approvals/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the provider label of an external sign-in approval link without using it */
+        post: operations["PreviewAccountExternalApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/account/external-identities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unlink an external identity from the signed-in account */
+        delete: operations["DeleteAccountExternalIdentity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/app-api/account/locale": {
         parameters: {
             query?: never;
@@ -207,6 +258,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start signing in with an external provider (a browser form post)
+         * @description A top-level form post, never a fetch. Fetch the token from GET /app-api/account/antiforgery and send it in the form field it names (__RequestVerificationToken). On success the browser is redirected to the provider, and the ceremony ends at GET /auth/{slug}/complete. A refused start redirects with 303 to a fixed page and never reaches the provider.
+         */
+        post: operations["StartExternalSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/{slug}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish an external sign-in or link (a browser redirect)
+         * @description Reached only by the redirect from the provider callback. Takes the single-use external cookie and redirects: after a sign-in to the validated return path from the start; otherwise to a fixed page. While the identity gate is closed it redirects with 303 to the unavailable page.
+         */
+        get: operations["CompleteExternalSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/{slug}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start linking an external provider to the signed-in account (a browser form post)
+         * @description A top-level form post from account settings, never a fetch. It needs a session whose sign-in is at most ten minutes old and the antiforgery token fetched for that session. The ceremony ends at GET /auth/{slug}/complete, which returns to /users/settings. A refused start redirects with 303 to a fixed page and never reaches the provider.
+         */
+        post: operations["StartExternalLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -257,6 +368,12 @@ export interface components {
         };
         AccountEmailChangeRequest: {
             email: string;
+        };
+        AccountExternalApprovalPreview: {
+            label: string;
+        };
+        AccountExternalApprovalToken: {
+            token: string;
         };
         AccountExternalProvider: {
             slug: string;
@@ -371,6 +488,13 @@ export interface components {
         };
         /** @enum {string} */
         CatalogUnavailableState: "absent" | "incompatible" | "not_ready";
+        ExternalLinkStartForm: {
+            __RequestVerificationToken: string;
+        };
+        ExternalSignInStartForm: {
+            __RequestVerificationToken: string;
+            returnUrl?: null | string;
+        };
         HttpValidationProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -636,6 +760,200 @@ export interface operations {
             };
             /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ConsumeAccountExternalApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountExternalApprovalToken"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSignIn"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:invalid-link, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:external-identity-unavailable. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PreviewAccountExternalApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountExternalApprovalToken"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExternalApprovalPreview"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:invalid-link, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests. Problem types: urn:grimoire:problem:rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteAccountExternalIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden. Problem types: urn:grimoire:problem:reauthentication-required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:external-identity-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:principal-changed, urn:grimoire:problem:last-sign-in-method. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1136,6 +1454,107 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["CatalogUnavailableProblemDetails"];
                 };
+            };
+        };
+    };
+    StartExternalSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["ExternalSignInStartForm"];
+            };
+        };
+        responses: {
+            /** @description The provider's authorization endpoint. */
+            302: {
+                headers: {
+                    /** @description The provider's authorization endpoint. */
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A refused start: an antiforgery failure, an unknown provider, or an oversized form (external-failed); the rate limit (external-rate-limited); a closed identity gate or an unreachable provider (external-unavailable). Locations: /users/log-in?reason=external-failed, /users/log-in?reason=external-rate-limited, /users/log-in?reason=external-unavailable. */
+            303: {
+                headers: {
+                    /** @description A refused start: an antiforgery failure, an unknown provider, or an oversized form (external-failed); the rate limit (external-rate-limited); a closed identity gate or an unreachable provider (external-unavailable). */
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CompleteExternalSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The validated return path after a sign-in, or a fixed page. Locations: {returnUrl}, /users/log-in?reason=external-failed, /users/log-in?reason=external-approval-sent, /users/log-in?reason=external-email-missing, /users/log-in?reason=external-email-unverified, /users/settings?reason=external-linked, /users/settings?reason=external-already-linked, /users/settings?reason=external-identity-taken, /users/settings?reason=external-link-failed. */
+            302: {
+                headers: {
+                    /** @description The validated return path after a sign-in, or a fixed page. */
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The identity gate is closed. Locations: /users/log-in?reason=external-unavailable. */
+            303: {
+                headers: {
+                    /** @description The identity gate is closed. */
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StartExternalLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["ExternalLinkStartForm"];
+            };
+        };
+        responses: {
+            /** @description The provider's authorization endpoint. */
+            302: {
+                headers: {
+                    /** @description The provider's authorization endpoint. */
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A refused start: an antiforgery failure, an unknown provider, an oversized form, a closed identity gate, or an unreachable provider (external-link-failed); the rate limit (external-rate-limited); no session (sign-in-required); a session older than ten minutes (reauthentication-required). Locations: /users/settings?reason=external-link-failed, /users/settings?reason=external-rate-limited, /users/log-in?reason=sign-in-required&returnUrl=/users/settings, /users/log-in?reason=reauthentication-required&returnUrl=/users/settings. */
+            303: {
+                headers: {
+                    /** @description A refused start: an antiforgery failure, an unknown provider, an oversized form, a closed identity gate, or an unreachable provider (external-link-failed); the rate limit (external-rate-limited); no session (sign-in-required); a session older than ten minutes (reauthentication-required). */
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

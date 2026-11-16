@@ -42,4 +42,19 @@ internal static class ProblemTypes
 
     /// <summary><c>413</c>: an account request body is larger than 16 KiB.</summary>
     public const string PayloadTooLarge = "urn:grimoire:problem:payload-too-large";
+
+    /// <summary><c>404</c>: an unlink names no external identity of the signed-in account.</summary>
+    public const string ExternalIdentityNotFound = "urn:grimoire:problem:external-identity-not-found";
+
+    /// <summary>
+    /// <c>409</c>: an unlink would remove the last sign-in method of an account with no
+    /// confirmed email and no other external identity.
+    /// </summary>
+    public const string LastSignInMethod = "urn:grimoire:problem:last-sign-in-method";
+
+    /// <summary>
+    /// <c>409</c>: an approval names an external identity that another account already
+    /// links, or a provider this account already links. Nothing is linked or consumed.
+    /// </summary>
+    public const string ExternalIdentityUnavailable = "urn:grimoire:problem:external-identity-unavailable";
 }

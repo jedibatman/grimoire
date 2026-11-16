@@ -26,6 +26,13 @@ export type ApiProblem =
   | (ProblemBase & { kind: 'invalid-link' })
   /** A password sign-in that failed, for any reason (`401`); not a session expiry. */
   | (ProblemBase & { kind: 'invalid-credentials' })
+  /** Unlink refused: the identity is the account's last sign-in method. */
+  | (ProblemBase & { kind: 'last-sign-in-method' })
+  /**
+   * Approval refused without consuming the link: the external identity belongs to another
+   * account, or the account already links that provider.
+   */
+  | (ProblemBase & { kind: 'external-identity-unavailable' })
   | (ProblemBase & { kind: 'unexpected' })
   | (ProblemBase & { kind: 'network'; status: null })
 
@@ -43,6 +50,9 @@ export const problemTypes = {
   principalChanged: 'urn:grimoire:problem:principal-changed',
   invalidLink: 'urn:grimoire:problem:invalid-link',
   invalidCredentials: 'urn:grimoire:problem:invalid-credentials',
+  lastSignInMethod: 'urn:grimoire:problem:last-sign-in-method',
+  externalIdentityUnavailable: 'urn:grimoire:problem:external-identity-unavailable',
+  externalIdentityNotFound: 'urn:grimoire:problem:external-identity-not-found',
 } as const
 
 /** Whole seconds from a `Retry-After` header; an HTTP-date or garbage reads as unknown. */
@@ -113,6 +123,12 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
       return { ...base, kind: 'invalid-link' }
     case problemTypes.invalidCredentials:
       return { ...base, kind: 'invalid-credentials' }
+    case problemTypes.lastSignInMethod:
+      return { ...base, kind: 'last-sign-in-method' }
+    case problemTypes.externalIdentityUnavailable:
+      return { ...base, kind: 'external-identity-unavailable' }
+    case problemTypes.externalIdentityNotFound:
+      return { ...base, kind: 'not-found' }
     case problemTypes.reauthenticationRequired:
       return { ...base, kind: 'reauthentication-required' }
     case problemTypes.rateLimited:

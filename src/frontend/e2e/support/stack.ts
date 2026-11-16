@@ -146,6 +146,15 @@ function docker(args: readonly string[], input?: string): string {
   return result.stdout.trim()
 }
 
+/**
+ * A value for a single-quoted psql meta-command argument. psql applies C-like escapes there, so
+ * a backslash is doubled, a quote is doubled, and a line break, which would end the `\set` line,
+ * is written as its escape.
+ */
+function psqlQuoted(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll("'", "''").replaceAll('\n', '\\n').replaceAll('\r', '\\r')
+}
+
 /** Runs SQL through psql inside the container. Variables travel on stdin, not argv. */
 function psql(
   container: string,
@@ -154,7 +163,7 @@ function psql(
   variables: Record<string, string> = {},
 ): void {
   const preamble = Object.entries(variables)
-    .map(([name, value]) => `\\set ${name} '${value}'\n`)
+    .map(([name, value]) => `\\set ${name} '${psqlQuoted(value)}'\n`)
     .join('')
   docker(
     [
@@ -299,23 +308,71 @@ async function stopServer(child: ChildProcess): Promise<void> {
   }
 }
 
+/** The suite's own disposable container and the named server's database, from the state file. */
+function suiteDatabase(server: ServerName, helper: string): { container: string; database: string } {
+  const plan = serverPlans.find((candidate) => candidate.name === server)
+  if (plan === undefined || !existsSync(stateFile)) {
+    throw new Error(`No disposable e2e database for the ${server} server; ${helper} needs the suite's own stack.`)
+  }
+  const { container } = JSON.parse(readFileSync(stateFile, 'utf8')) as StackState
+  return { container, database: plan.targetDatabase }
+}
+
+/**
+ * Links an external identity to the account `email` holds on the named server, as a completed
+ * external sign-in would have, so unlink runs against a real row. A provider slug no server
+ * configures shows with the slug as its label. Fails, inserting nothing, when no such account
+ * exists. Only for this suite's own disposable container.
+ */
+export function seedExternalIdentity(
+  server: ServerName,
+  email: string,
+  identity: { id: string; provider: string; issuer: string; subject: string; email: string | null },
+): void {
+  const { container, database } = suiteDatabase(server, 'seedExternalIdentity')
+  psql(
+    container,
+    database,
+    // The scalar user lookup is NULL for an unknown account, which the NOT NULL user_id refuses.
+    `INSERT INTO public.external_identities
+       (id, user_id, provider, issuer, subject, email, email_verified, claims, inserted_at, updated_at, last_used_at)
+     VALUES (
+       :'id'::uuid,
+       (SELECT id FROM public.users WHERE email = :'email'),
+       :'provider',
+       :'issuer',
+       :'subject',
+       NULLIF(:'identity_email', ''),
+       true,
+       '{}'::jsonb,
+       timezone('utc', now()),
+       timezone('utc', now()),
+       timezone('utc', now())
+     );\n`,
+    {
+      id: identity.id,
+      email,
+      provider: identity.provider,
+      issuer: identity.issuer,
+      subject: identity.subject,
+      identity_email: identity.email ?? '',
+    },
+  )
+}
+
 /**
  * Moves the authentication time of every session `email` holds on the named server back by
  * `minutes`, so the ten-minute settings recency check sees an old sign-in. Only for this suite's
  * own disposable container, named in the state file; external mode runs no account journeys.
  */
 export function ageAuthentication(server: ServerName, email: string, minutes: number): void {
-  const plan = serverPlans.find((candidate) => candidate.name === server)
-  if (plan === undefined || !existsSync(stateFile)) {
-    throw new Error(`No disposable e2e database for the ${server} server; ageAuthentication needs the suite's own stack.`)
-  }
-  const { container } = JSON.parse(readFileSync(stateFile, 'utf8')) as StackState
+  const { container, database } = suiteDatabase(server, 'ageAuthentication')
   if (!Number.isInteger(minutes) || minutes <= 0) {
     throw new Error(`ageAuthentication takes a positive whole number of minutes (got ${String(minutes)}).`)
   }
   psql(
     container,
-    plan.targetDatabase,
+    database,
     `UPDATE grimoire_identity.browser_sessions
         SET authenticated_at = authenticated_at - make_interval(mins => ${String(minutes)})
       WHERE user_id = (SELECT id FROM public.users WHERE email = :'email');\n`,

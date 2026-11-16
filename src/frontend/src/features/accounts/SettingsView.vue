@@ -5,19 +5,26 @@ import { useRoute, useRouter } from 'vue-router'
 
 import {
   accountLocales,
+  externalStartAction,
   getAccountSettings,
   requestEmailChange,
+  unlinkExternalIdentity,
   updateLocale,
   type AccountLocale,
   type AccountSettings,
   type ApiOutcome,
   type ApiProblem,
+  type ExternalProvider,
+  type LinkedIdentity,
 } from '@/api'
 import { announce } from '@/shared/announcer'
+import { onRestoredFromCache, submitExternalStart } from '@/shared/externalStart'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { signInRedirect } from '@/shared/returnNavigation'
+import { currentSession, isRecentlyAuthenticated } from '@/shared/session'
 import { useUnsavedWork } from '@/shared/unsavedWork'
 
+import { settingsOutcomes, takeExternalOutcome, type ExternalOutcome } from './externalOutcome'
 import { settingsQueryKey, takeSettingsNotice } from './settingsState'
 
 const route = useRoute()
@@ -99,11 +106,24 @@ async function retryLoad(): Promise<void> {
 
 // A message left by another account page, such as a confirmed email change. Filled after mount,
 // so the empty region is already in the accessibility tree when its text arrives.
+//
+// An external link outcome (`reason=external-…`) is shown once: it leaves the address at once, so
+// neither a refresh nor a later return path repeats it, then arrives as a new message that takes
+// focus, as the magic-link confirm page shows its failure, rather than through a live region that
+// focus would announce a second time.
 const pageNotice = ref('')
+const outcome = ref<ExternalOutcome | null>(null)
+const outcomeMessage = ref<HTMLElement | null>(null)
 onMounted(async () => {
   const notice = takeSettingsNotice()
+  const taken = await takeExternalOutcome(route, router, settingsOutcomes)
   await nextTick()
   pageNotice.value = notice ?? ''
+  if (taken !== null && !unmounted) {
+    outcome.value = taken
+    await nextTick()
+    outcomeMessage.value?.focus()
+  }
 })
 
 // Each form edits its own draft against the value last loaded or saved.
@@ -147,11 +167,23 @@ watch(settings, (value) => {
   }
 })
 
+// The identity being unlinked, or the provider whose link start is under way (by slug).
+const unlinkPending = ref<string | null>(null)
+const linkPending = ref<string | null>(null)
+const identitiesStatus = ref('')
+const identitiesError = ref('')
+const identitiesHeading = ref<HTMLElement | null>(null)
+onRestoredFromCache(() => {
+  linkPending.value = null
+})
+
 // Session handling asks this before it leaves or remounts the page for a session or user change.
 useUnsavedWork(
   () =>
     emailPending.value ||
     localePending.value ||
+    unlinkPending.value !== null ||
+    linkPending.value !== null ||
     refusedSave.value ||
     (savedEmail.value !== null && emailDraft.value.trim() !== savedEmail.value) ||
     (savedLocale.value !== null && localeDraft.value !== savedLocale.value),
@@ -301,6 +333,117 @@ async function submitLocale(): Promise<void> {
     localeFormError.value = result.form
   }
 }
+
+/** Before a new link or unlink attempt: no earlier message, including a link outcome, stays beside its result. */
+function clearIdentityMessages(): void {
+  identitiesStatus.value = ''
+  identitiesError.value = ''
+  outcome.value = null
+}
+
+/** The settings read after `identity` is gone: it leaves the list, and its provider can be linked again. */
+function withoutIdentity(current: AccountSettings, identity: LinkedIdentity): AccountSettings {
+  const identities = current.identities.filter((candidate) => candidate.id !== identity.id)
+  const session = currentSession.value
+  const linked = new Set(identities.map((candidate) => candidate.provider))
+  // Session status lists every configured provider; an unlinked provider that is no longer
+  // configured is not offered again.
+  const linkableProviders: readonly ExternalProvider[] =
+    session?.ok === true
+      ? session.data.providers.filter((provider) => !linked.has(provider.slug))
+      : current.linkableProviders
+  return { ...current, identities, linkableProviders }
+}
+
+function describeUnlink(problem: ApiProblem): string {
+  switch (problem.kind) {
+    case 'last-sign-in-method':
+      return 'You must keep at least one sign-in method linked to your account.'
+    case 'identity-unavailable':
+      return 'Linked identities are unavailable right now. Nothing was changed. Try again in a moment.'
+    case 'unauthenticated':
+      return "You're no longer signed in, so nothing was changed."
+    case 'rate-limited':
+    case 'antiforgery':
+    case 'network':
+      return describe(problem)
+    default:
+      return 'The external identity could not be unlinked. Try again.'
+  }
+}
+
+async function unlink(identity: LinkedIdentity): Promise<void> {
+  if (unlinkPending.value !== null || linkPending.value !== null) {
+    return
+  }
+  if (!window.confirm(`Unlink ${identity.label}? You will no longer be able to sign in with it.`)) {
+    return
+  }
+  clearIdentityMessages()
+  unlinkPending.value = identity.id
+  void announce(`Unlinking ${identity.label}…`)
+  let outcome: ApiOutcome<void>
+  try {
+    outcome = await unlinkExternalIdentity({ id: identity.id })
+  } finally {
+    unlinkPending.value = null
+  }
+  if (unmounted) {
+    return
+  }
+  // Already gone (another tab unlinked it): the list catches up the same way.
+  if (outcome.ok || outcome.problem.kind === 'not-found') {
+    const current = settings.value
+    if (current !== null) {
+      queryClient.setQueryData(settingsQueryKey, { ok: true, data: withoutIdentity(current, identity) })
+    }
+    refusedSave.value = false
+    identitiesStatus.value = 'The external identity was unlinked.'
+    // The Unlink button left with its row: keep focus in the region, at its heading.
+    await nextTick()
+    identitiesHeading.value?.focus()
+    return
+  }
+  const problem = outcome.problem
+  if (problem.kind === 'principal-changed') {
+    return
+  }
+  if (problem.kind === 'reauthentication-required') {
+    void reauthenticate(true)
+    return
+  }
+  if (problem.kind === 'unauthenticated') {
+    refusedSave.value = true
+  }
+  identitiesError.value = describeUnlink(problem)
+}
+
+/**
+ * Starts linking a provider: a form post to `/auth/{slug}/link`, which leaves for the provider.
+ * The server also requires a sign-in from the last ten minutes; a closed window goes to
+ * reauthentication first, back to this page.
+ */
+async function link(event: Event, provider: ExternalProvider): Promise<void> {
+  if (unlinkPending.value !== null || linkPending.value !== null) {
+    return
+  }
+  clearIdentityMessages()
+  const session = currentSession.value
+  if (session?.ok === true && session.data.authenticated && !isRecentlyAuthenticated(session.data)) {
+    // Nothing was being saved: the start simply needs a fresh sign-in first.
+    void reauthenticate(false)
+    return
+  }
+  linkPending.value = provider.slug
+  void announce(`Opening ${provider.label}…`)
+  const started = await submitExternalStart(event.currentTarget as HTMLFormElement)
+  if (unmounted || started) {
+    // On its way to the provider: stay busy until the page leaves.
+    return
+  }
+  linkPending.value = null
+  identitiesError.value = `Linking ${provider.label} is unavailable right now. Try again in a moment.`
+}
 </script>
 
 <template>
@@ -328,6 +471,17 @@ async function submitLocale(): Promise<void> {
       data-testid="settings-notice"
     >
       {{ pageNotice }}
+    </p>
+    <p
+      v-if="outcome"
+      ref="outcomeMessage"
+      class="notice"
+      :class="{ 'notice-error': outcome.tone === 'alert' }"
+      :role="outcome.tone"
+      tabindex="-1"
+      data-testid="settings-outcome"
+    >
+      {{ outcome.text }}
     </p>
     <p
       class="notice notice-error"
@@ -491,8 +645,6 @@ async function submitLocale(): Promise<void> {
         </form>
       </section>
 
-      <!-- Slice 5 fills this region with linked identities, link, and unlink; unlink recovers
-           focus to its heading. -->
       <section
         class="settings-section"
         aria-labelledby="identities-title"
@@ -500,12 +652,99 @@ async function submitLocale(): Promise<void> {
       >
         <h2
           id="identities-title"
+          ref="identitiesHeading"
           tabindex="-1"
         >
           Linked Identities
         </h2>
         <p class="lede">
-          Linking external sign-in providers is not available in this build yet.
+          Link an external OpenID Connect provider to sign in to this same account.
+        </p>
+        <p
+          class="notice"
+          role="status"
+          data-testid="identities-status"
+        >
+          {{ identitiesStatus }}
+        </p>
+        <p
+          class="notice notice-error"
+          role="alert"
+          data-testid="identities-error"
+        >
+          {{ identitiesError }}
+        </p>
+
+        <ul
+          v-if="settings.identities.length > 0"
+          class="choice-list identity-list"
+          aria-label="Linked identities"
+        >
+          <li
+            v-for="identity in settings.identities"
+            :key="identity.id"
+          >
+            <div class="identity-summary">
+              <p class="identity-name">
+                {{ identity.label }}
+              </p>
+              <p class="identity-detail">
+                {{ identity.email ?? 'No email shared by this provider' }}
+              </p>
+            </div>
+            <button
+              type="button"
+              class="button button-secondary"
+              :aria-disabled="unlinkPending !== null || linkPending !== null ? 'true' : undefined"
+              @click="unlink(identity)"
+            >
+              Unlink {{ identity.label }}
+            </button>
+          </li>
+        </ul>
+        <p
+          v-else
+          class="lede"
+        >
+          No external identities are linked yet.
+        </p>
+
+        <template v-if="settings.linkableProviders.length > 0">
+          <h3 id="linkable-title">
+            Available Providers
+          </h3>
+          <ul
+            class="choice-list identity-list"
+            aria-labelledby="linkable-title"
+          >
+            <li
+              v-for="provider in settings.linkableProviders"
+              :key="provider.slug"
+            >
+              <p class="identity-name">
+                {{ provider.label }}
+              </p>
+              <form
+                method="post"
+                :action="externalStartAction(provider.slug, 'link')"
+                @submit.prevent="link($event, provider)"
+              >
+                <button
+                  type="submit"
+                  class="button"
+                  :aria-disabled="unlinkPending !== null || linkPending !== null ? 'true' : undefined"
+                >
+                  Link {{ provider.label }}
+                </button>
+              </form>
+            </li>
+          </ul>
+        </template>
+        <p
+          v-else-if="settings.identities.length === 0"
+          class="lede"
+        >
+          No external sign-in providers are configured.
         </p>
       </section>
     </template>

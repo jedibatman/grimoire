@@ -71,6 +71,31 @@ internal sealed class AccountSessionHandler(
 
         Context.Features.Set(new AccountSessionFeature(session));
 
+        return AuthenticateResult.Success(new AuthenticationTicket(AccountSessionPrincipals.Create(session), Scheme.Name));
+    }
+
+    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        return AccountsAuthenticationResponses.WriteUnauthenticatedAsync(Context);
+    }
+
+    protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
+    {
+        return AccountsAuthenticationResponses.WriteForbiddenAsync(Context);
+    }
+}
+
+/// <summary>
+/// The principal a valid session stands for. The session handler and the external
+/// starts build it the same way, so an antiforgery token bound to a session user on
+/// <c>/app-api/**</c> validates for that user on a <c>/auth/**</c> form post.
+/// </summary>
+internal static class AccountSessionPrincipals
+{
+    public static ClaimsPrincipal Create(SessionPrincipal session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
         var identity = new ClaimsIdentity(
             [
                 new Claim(TargetClaimTypes.Subject, session.UserId.ToString("D")),
@@ -85,17 +110,7 @@ internal sealed class AccountSessionHandler(
             TargetClaimTypes.Subject,
             roleType: null);
 
-        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
-    }
-
-    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
-    {
-        return AccountsAuthenticationResponses.WriteUnauthenticatedAsync(Context);
-    }
-
-    protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
-    {
-        return AccountsAuthenticationResponses.WriteForbiddenAsync(Context);
+        return new ClaimsPrincipal(identity);
     }
 }
 

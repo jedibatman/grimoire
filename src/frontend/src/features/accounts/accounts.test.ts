@@ -88,7 +88,7 @@ describe('account routes', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it.each(['/users/log-in', '/users/check-email', '/users/log-in/confirm'])(
+  it.each(['/users/log-in', '/users/check-email', '/users/log-in/confirm', '/users/external-identities/confirm'])(
     '%s has a focusable level-one heading',
     async (path) => {
       await renderRoute(path)

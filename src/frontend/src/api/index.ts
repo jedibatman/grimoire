@@ -22,6 +22,12 @@ export {
   type CatalogPrintSummary,
   type RequestOptions,
 } from './catalog'
+export {
+  consumeExternalApproval,
+  previewExternalApproval,
+  unlinkExternalIdentity,
+  type ExternalApprovalPreview,
+} from './externalIdentities'
 export { forgetAntiforgeryToken, onPrincipalChanged, onSessionExpired, setExpectedUser } from './client'
 export { classifyProblem, type ApiOutcome, type ApiProblem, type CatalogState } from './problem'
 export {
@@ -32,6 +38,8 @@ export {
   updateLocale,
   type AccountLocale,
   type AccountSettings,
+  type ExternalProvider,
+  type LinkedIdentity,
 } from './settings'
 export {
   authorizationContinuePath,

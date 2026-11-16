@@ -2,10 +2,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { requestAccess, type ApiProblem } from '@/api'
+import { externalStartAction, requestAccess, type AccountProvider, type ApiProblem } from '@/api'
 import { announce } from '@/shared/announcer'
+import { onRestoredFromCache, submitExternalStart } from '@/shared/externalStart'
 import { returnUrlQuery, type SignInReason } from '@/shared/returnNavigation'
 import { currentSession } from '@/shared/session'
+
+import { signInOutcomes, takeExternalOutcome, type ExternalOutcome } from './externalOutcome'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,6 +25,16 @@ const reauthenticating = computed(
 const accountEmail = computed(() => {
   const session = currentSession.value
   return session?.ok === true && session.data.authenticated && session.data.email ? session.data.email : null
+})
+
+/**
+ * External providers offered for sign-in: none while reauthenticating, which re-proves the
+ * account's own email, and none when the session status is unknown or a problem. No provider is
+ * configured by default.
+ */
+const providers = computed<readonly AccountProvider[]>(() => {
+  const session = currentSession.value
+  return session?.ok === true && !session.data.authenticated ? session.data.providers : []
 })
 
 const heading = computed(() => {
@@ -43,9 +56,22 @@ const reasonMessages: Readonly<Record<SignInReason, string>> = {
 
 // Filled after mount, so the region is already in the accessibility tree (an empty notice is
 // visually hidden, not `display: none`) when its text arrives, and the reason is announced.
+//
+// An external sign-in outcome (`reason=external-…`) is shown once: it leaves the address at once,
+// then arrives as a new message that takes focus, as the magic-link confirm page shows its
+// failure, rather than through a live region that focus would announce a second time.
 const reasonMessage = ref('')
+const outcome = ref<ExternalOutcome | null>(null)
+const outcomeMessage = ref<HTMLElement | null>(null)
 onMounted(async () => {
   const reason = route.query['reason']
+  const taken = await takeExternalOutcome(route, router, signInOutcomes)
+  if (taken !== null) {
+    outcome.value = taken
+    await nextTick()
+    outcomeMessage.value?.focus()
+    return
+  }
   await nextTick()
   reasonMessage.value =
     typeof reason === 'string' && Object.hasOwn(reasonMessages, reason)
@@ -72,6 +98,34 @@ onBeforeUnmount(() => {
   unmounted = true
 })
 
+// The provider whose start is under way; the page leaves for the provider when it succeeds.
+const providerPending = ref<string | null>(null)
+onRestoredFromCache(() => {
+  providerPending.value = null
+})
+
+async function startProvider(event: Event, provider: AccountProvider): Promise<void> {
+  if (providerPending.value !== null || pending.value) {
+    return
+  }
+  // A new attempt: an earlier external outcome no longer describes the page.
+  outcome.value = null
+  formError.value = ''
+  providerPending.value = provider.slug
+  void announce(`Opening ${provider.label}…`)
+  const query = returnUrl()
+  const started = await submitExternalStart(
+    event.currentTarget as HTMLFormElement,
+    query.returnUrl === undefined ? {} : { returnUrl: query.returnUrl },
+  )
+  if (unmounted || started) {
+    // On its way to the provider: stay busy until the page leaves.
+    return
+  }
+  providerPending.value = null
+  formError.value = `Sign-in with ${provider.label} is unavailable right now. Try again in a moment.`
+}
+
 function returnUrl(): { returnUrl?: string } {
   const value = route.query['returnUrl']
   return typeof value === 'string' ? returnUrlQuery(router, value) : {}
@@ -95,9 +149,10 @@ function describe(problem: ApiProblem): string {
 }
 
 async function submit(): Promise<void> {
-  if (pending.value) {
+  if (pending.value || providerPending.value !== null) {
     return
   }
+  outcome.value = null
   fieldError.value = ''
   formError.value = ''
   pending.value = true
@@ -146,8 +201,29 @@ async function submit(): Promise<void> {
     <p
       class="notice"
       role="status"
+      data-testid="sign-in-reason"
     >
       {{ reasonMessage }}
+    </p>
+    <p
+      v-if="outcome"
+      ref="outcomeMessage"
+      class="notice"
+      :class="{ 'notice-error': outcome.tone === 'alert' }"
+      :role="outcome.tone"
+      tabindex="-1"
+      data-testid="sign-in-outcome"
+    >
+      {{ outcome.text }}
+    </p>
+    <!-- The page's one live alert, in the tree from the start: access-request and provider-start
+         failures. -->
+    <p
+      class="notice notice-error"
+      role="alert"
+      data-testid="access-error"
+    >
+      {{ formError }}
     </p>
 
     <p
@@ -167,13 +243,6 @@ async function submit(): Promise<void> {
           Enter your email and Grimoire will send you a sign-in link. The same link works for a new
           account and an existing one.
         </template>
-      </p>
-
-      <p
-        class="notice notice-error"
-        role="alert"
-      >
-        {{ formError }}
       </p>
 
       <form
@@ -214,6 +283,41 @@ async function submit(): Promise<void> {
           </button>
         </div>
       </form>
+
+      <section
+        v-if="!reauthenticating && providers.length > 0"
+        class="provider-choices"
+        aria-labelledby="provider-choices-title"
+        data-testid="provider-choices"
+      >
+        <h2 id="provider-choices-title">
+          Or Use Another Provider
+        </h2>
+        <p class="lede">
+          If the provider returns a verified email that already belongs to a Grimoire account,
+          Grimoire emails that account an approval link instead of signing you in.
+        </p>
+        <ul class="choice-list">
+          <li
+            v-for="provider in providers"
+            :key="provider.slug"
+          >
+            <form
+              method="post"
+              :action="externalStartAction(provider.slug)"
+              @submit.prevent="startProvider($event, provider)"
+            >
+              <button
+                type="submit"
+                class="button button-secondary"
+                :aria-disabled="providerPending !== null ? 'true' : undefined"
+              >
+                Continue With {{ provider.label }}
+              </button>
+            </form>
+          </li>
+        </ul>
+      </section>
     </template>
   </section>
 </template>

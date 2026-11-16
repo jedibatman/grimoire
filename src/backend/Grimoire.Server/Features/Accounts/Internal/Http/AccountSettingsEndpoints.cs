@@ -1,5 +1,6 @@
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Accounts.Internal.Access;
+using Grimoire.Server.Features.Accounts.Internal.External;
 using Grimoire.Server.Features.Accounts.Internal.Sessions;
 using Grimoire.Server.Http;
 using Microsoft.AspNetCore.Http.Json;
@@ -106,6 +107,7 @@ internal static class AccountSettingsEndpoints
     private static async Task<IResult> ReadAsync(
         HttpContext context,
         AccountSettingsService settings,
+        ExternalProviderCatalog catalog,
         CancellationToken cancellationToken)
     {
         var session = AccountSettingsSession.Required(context);
@@ -115,16 +117,23 @@ internal static class AccountSettingsEndpoints
             return AccountPasswordEndpoints.AccountsAuthenticationProblem();
         }
 
-        // No provider is configured before Task 5.1, so a linked identity's label is its
-        // provider slug and nothing is linkable yet.
-        IReadOnlyList<AccountExternalProvider> linkable = [];
+        // A linked identity whose provider is no longer configured keeps its slug as its
+        // label, so it can still be unlinked. A provider is linkable while configured and
+        // not linked: an account holds at most one identity per provider.
+        IReadOnlyList<AccountExternalProvider> linkable =
+        [
+            .. catalog.All()
+                .Where(provider => !view.Identities.Any(identity =>
+                    string.Equals(identity.Provider, provider.Slug, StringComparison.Ordinal)))
+                .Select(static provider => new AccountExternalProvider(provider.Slug, provider.Label))
+        ];
         return TypedResults.Ok(new AccountSettings(
             view.Email,
             view.Locale == AccountLocales.GreatBritain ? AccountLocale.EnGb : AccountLocale.EnUs,
-            [.. view.Identities.Select(static identity => new AccountLinkedIdentity(
+            [.. view.Identities.Select(identity => new AccountLinkedIdentity(
                 identity.Id,
                 identity.Provider,
-                identity.Provider,
+                catalog.LabelOf(identity.Provider) ?? identity.Provider,
                 identity.Email))],
             linkable));
     }
