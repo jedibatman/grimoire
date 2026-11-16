@@ -15,6 +15,7 @@ internal static class TargetBoundaryFallbacks
                     title: "Target API endpoint not found",
                     type: NotFoundType,
                     instance: ProblemDetailsInstances.TargetApi))
+            .AllowAnonymous()
             .ExcludeFromDescription();
 
         endpoints
@@ -24,6 +25,7 @@ internal static class TargetBoundaryFallbacks
                     title: "Health endpoint not found",
                     type: NotFoundType,
                     instance: ProblemDetailsInstances.Health))
+            .AllowAnonymous()
             .ExcludeFromDescription();
 
         return endpoints;

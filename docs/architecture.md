@@ -7,7 +7,7 @@ This document describes the implemented architecture and current local topology 
 Grimoire is being rewritten from Phoenix to a .NET 11 backend with a Vue 3 frontend. Until one final local cutover, two independent apps run side by side, each on its own origin with its own database:
 
 - **Phoenix reference** on `http://localhost:4000` is the canonical local runtime and data writer. It is frozen as reference behavior.
-- **Target** on `http://localhost:4100` is a noncanonical bootstrap: one ASP.NET Core process serving a Vue shell, health endpoints, and one read-only catalog slice. It owns no product route.
+- **Target** on `http://localhost:4100` is a noncanonical bootstrap: one ASP.NET Core process serving a Vue shell, health endpoints, magic-link sign-in, and one read-only catalog slice. It owns no product route.
 
 The [README status table](../README.md#status) is the one summary of each stack's scope. Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything.
 
@@ -142,9 +142,9 @@ The generated `/api/openapi` document is the wire authority; this list is not ex
 
 ### Target Platform Shape
 
-The target is a single ASP.NET Core host, `src/backend/Grimoire.Server`. One image runs it in three modes, chosen by the first argument: `web` (the default), `migrate`, and `inspect-legacy`. Everything here is bootstrap scope; the [`bootstrap-dotnet-platform`](../openspec/changes/archive/2026-11-13-bootstrap-dotnet-platform/) archive records how it was built.
+The target is a single ASP.NET Core host, `src/backend/Grimoire.Server`. One image runs it in four modes, chosen by the first argument: `web` (the default), `migrate`, `inspect-legacy`, and `inspect-legacy-identity`. Everything here is bootstrap scope; the [`bootstrap-dotnet-platform`](../openspec/changes/archive/2026-11-13-bootstrap-dotnet-platform/) archive records how it was built.
 
-- The backend is a feature-first modular monolith in one project ([decision record 0004](decisions/0004-dotnet-feature-first-modular-monolith.md)). Each feature implements `IFeatureModule` (`AddServices`, `MapEndpoints`) once, keeps its code under its own `Internal` namespace, and is discovered by the composition root in a fixed order. Catalog is the only feature: its reader, readiness rule, legacy EF context, and inspection runner live in `Features/Catalog/Internal/Persistence`, and other code sees only `Features/Catalog/Contracts`.
+- The backend is a feature-first modular monolith in one project ([decision record 0004](decisions/0004-dotnet-feature-first-modular-monolith.md)). Each feature implements `IFeatureModule` (`AddServices`, `MapEndpoints`) once, keeps its code under its own `Internal` namespace, and is discovered by the composition root in a fixed order. There are two features. Accounts owns target identity ([Target Identity](#target-identity)), and other code sees only `Features/Accounts/Contracts`, such as its authorization policy names. Catalog's reader, readiness rule, legacy EF context, and inspection runner live in `Features/Catalog/Internal/Persistence`, and other code sees only `Features/Catalog/Contracts`.
 - `Infrastructure/Persistence` and `Infrastructure/Diagnostics` hold adapters, not product rules: the platform context and migrations, the legacy connection provider, and the generic required-shape probe. Architecture tests in `tests/Grimoire.Server.Tests` enforce the feature and infrastructure boundaries, and probe types prove each dependency rule fails on a real violation.
 - There is no mediator, generic repository, or object mapper. A separate library appears only when a pure domain such as the rules kernel earns one.
 - The Vue app in `src/frontend` ([decision record 0003](decisions/0003-vue-frontend-for-target.md)) mirrors this with `api`, `app`, `features`, and `shared` folders and lint-enforced import boundaries. Router query parameters own search and page state, TanStack Query owns server state, and nothing stores identity material in browser storage.
@@ -153,9 +153,10 @@ Specs: [`modern-dotnet-platform`](../openspec/specs/modern-dotnet-platform/spec.
 
 ### Target Persistence And Database Roles
 
-Two EF Core contexts make data ownership explicit:
+Three EF Core contexts make data ownership explicit:
 
-- `PlatformDbContext` uses `ConnectionStrings:Platform` and owns only the `grimoire_platform` schema in the target database: its migration history (`__ef_migrations_history`) and one table, `legacy_catalog_verifications`, which holds a single row recording the last successful inspection.
+- `PlatformDbContext` uses `ConnectionStrings:Platform` and owns only the `grimoire_platform` schema in the target database: its migration history (`__ef_migrations_history`), `legacy_catalog_verifications` (a single row recording the last successful inspection), `data_protection_keys`, and `target_database_marker`.
+- `AccountsDbContext`, in the Accounts feature, uses the same target-database connection and owns the `grimoire_identity` schema (its own migration history, browser sessions, one-time tokens, credentials, and the OpenIddict stores). It also maps the adopted `public.users` and `public.external_identities` tables, which it excludes from migrations.
 - `LegacyCatalogDbContext` uses the optional `ConnectionStrings:LegacyCatalog`. It maps only the columns the bootstrap reads from `catalog_imports`, `catalog_oracle_cards`, and `catalog_prints`, excludes them from migrations, runs without tracking, and throws on every save. A command interceptor refuses any statement that is not a single `SELECT` or `SHOW` before it reaches the server, which covers migrations, bulk updates and deletes, and raw SQL. The connection refuses caller-supplied PostgreSQL `Options`, forces `default_transaction_read_only=on`, and the probe confirms the session is read-only before reading anything.
 
 The expected legacy shape is a checked-in manifest (`LegacyCatalogShape.v1.json`) with a SHA-256 fingerprint over those tables' columns, types, nullability, keys, indexes, and foreign keys. It ignores the Ecto migration ledger and every other table.
@@ -205,30 +206,45 @@ The target writes single-line JSON logs with fixed event IDs and redacts secrets
 | `GET /app-api/bootstrap/catalog/cards` | Lists up to 20 cards by name and stable ID, with optional `q` and positive `page`; returns `data` plus `meta`. |
 | `GET /app-api/bootstrap/catalog/cards/{id}` | Returns one card concept and its featured print. |
 
-- Both require the Development-only bootstrap principal described in [Target Identity](#target-identity); without it they return `401`.
-- Both return `503` Problem Details (`urn:grimoire:problem:catalog-unavailable`) with a `catalogState` member until the catalog is `available`. Invalid or repeated `q`/`page` values return a `400` validation problem.
+- Both require a signed-in browser session through the `AuthenticatedUser` policy described in [Target Identity](#target-identity). An anonymous request gets a `401` `urn:grimoire:problem:unauthenticated` problem, and while the identity readiness gate is closed they return `503` `urn:grimoire:problem:identity-unavailable`.
+- For a signed-in user, both return `503` Problem Details (`urn:grimoire:problem:catalog-unavailable`) with a `catalogState` member until the catalog is `available`. Invalid or repeated `q`/`page` values return a `400` validation problem.
 - The OpenAPI document tags them `Bootstrap` and marks them `x-grimoire-bootstrap: true`. The planned `migrate-catalog-read-api` child, listed in the [umbrella's child table](../openspec/changes/modernize-grimoire-platform/design.md#2-child-contract-dependencies-and-write-ownership) but not yet opened as a change, removes these routes.
 
 ### Target SPA Hosting
 
 - The Vite build uses base `/app-assets/`. `src/frontend/scripts/release.mjs` puts `index.html` at the web root and every other file under `/app-assets/`, with content-hashed bundles under `/app-assets/assets/`.
 - Requests are matched in this order: static files, health endpoints, feature endpoints, `404` fallbacks for unknown `/app-api/**` and `/health/**`, then the SPA fallback. A direct refresh of a client route gets the shell, while a missing API route gets Problem Details.
-- Vite's content-hashed files directly under `/app-assets/assets/` are served `public, max-age=31536000, immutable`. The shell and every other file are served `no-cache`.
+- Vite's content-hashed files directly under `/app-assets/assets/` are served `public, max-age=31536000, immutable`. Every other static file is served `no-cache`.
+- Every shell response sends `Content-Security-Policy: frame-ancestors 'none'` and `Referrer-Policy: no-referrer`. A shell response for one of the three link-token paths (`/users/log-in/<token>`, `/users/settings/confirm-email/<token>`, and `/users/external-identities/confirm/<token>`) is `no-store`, and every other shell response is `no-cache`. `/users/log-in/confirm` is not a token path. Shell and token-path matching ignore case, and a path counts as a token path when either its raw or its percent-decoded form names one.
 - A missing file under `/app-assets/` returns a `404` problem, never the HTML shell.
 
 ### Target Identity
 
-There is no real sign-in yet. The catalog endpoints require a principal, and the only one is a fixed local user (`local-development`, "Local Developer") enabled by `Target:BootstrapPrincipal:Enabled` in `appsettings.Development.json`. It reads nothing from the request and issues no cookies or tokens, so anyone who can reach port 4100 is that user. Compose runs the target in Development for this reason.
+The Accounts feature owns target identity. A user is a row in the adopted `public.users` table, and browser sessions and one-time tokens live in `grimoire_identity`. Sign-in is by emailed magic link only; [README Target Identity](../README.md#target-identity) lists what is not built. The [`establish-dotnet-identity`](../openspec/changes/establish-dotnet-identity/) change and its [`identity-and-access` delta](../openspec/changes/establish-dotnet-identity/specs/identity-and-access/spec.md) have the rules and details, and the generated OpenAPI document has the wire contract.
 
-Startup fails if the switch is enabled in any other environment. With it off, the catalog endpoints return `401` Problem Details. The generated OpenAPI document tags these operations `Bootstrap` with `x-grimoire-bootstrap: true`. The planned `establish-dotnet-identity` change removes the switch rather than extending it.
+| Route | Purpose |
+| --- | --- |
+| `GET /app-api/account/session` | Session status |
+| `GET /app-api/account/antiforgery` | An antiforgery token bound to the current user |
+| `POST /app-api/account/access-requests` | Mails a magic link; `202` for a known and an unknown email alike |
+| `POST /app-api/account/magic-links/consume` | Signs in with a link token |
+| `DELETE /app-api/account/session` | Signs this browser out |
+
+- **Access and links.** A new email creates an unconfirmed passwordless user, and its first sign-in confirms it. Links are `/users/log-in/<token>` on the `Identity:Issuer` origin, never the request `Host`, and expire after 15 minutes. No mail adapter ships: Development has the `/dev/mailbox` preview ([Local Security Boundary](operations/target-operations.md#local-security-boundary)), and elsewhere a message is dropped with event `1406`.
+- **Sessions.** The `grimoire_session` cookie (`HttpOnly`, `SameSite=Lax`) carries a random key, and the database stores only its digest. Each row expires 14 days after it is created. On the first authenticated request after a row is 7 days old, a new row with a new key joins the same lineage and keeps the authentication time; the old row stays valid until it expires or is revoked. Every sign-in, reauthentication included, and every logout deletes the presented session's lineage. The cookie authenticates nothing outside `/app-api/**`.
+- **Request protection.** Unsafe requests to `/app-api` feature endpoints need the antiforgery token in `X-XSRF-TOKEN`, or they get `400` `antiforgery`. An expected-user check (`X-Grimoire-Expected-User`, `409` `principal-changed`) is in place, but no current endpoint requires it: all three unsafe account endpoints are exempt. An unknown `/app-api/**` path gets the redacted `404` for every method. Account request bodies over 16 KiB get `413` `payload-too-large`.
+- **Abuse controls.** Access requests are limited per client IP by `Identity:RateLimits:AccessRequestsPerMinute` (default 10), with `429` `rate-limited` beyond it. Each email also gets at most `AccessRequestMailsPerEmail` mails per `AccessRequestMailWindow` (defaults 3 and 15 minutes); a capped request still gets `202` and sends nothing. The cap is held in memory, so a restart resets it.
+- **Catalog.** The catalog endpoints require the `AuthenticatedUser` policy ([Target Bootstrap-Only Routes](#target-bootstrap-only-routes)).
+- **Browser app.** The SPA serves `/users/log-in` (sign-in and account creation) and `/users/check-email`. A link at `/users/log-in/<token>` moves the token out of the address bar into memory and opens `/users/log-in/confirm`, which consumes it only on an explicit submit. Catalog routes send an anonymous visitor to sign-in with a safe return path, and signing out is a header button. A signed-in visitor to `/users/log-in` reauthenticates with the account email prefilled read-only; the server does not check that field. While identity is unavailable, the shell shows a "Sign-In Is Unavailable" state with a retry.
+- **Retired setting.** Any `Target:BootstrapPrincipal` key, from any configuration source, in any environment or runtime mode, stops the process with the `target_configuration_invalid` reason.
 
 ### Target Local Topology
 
 - `compose.target.yml` is a separate Compose project (`grimoire-target`) with three services: `target-db` (PostgreSQL 16 on `127.0.0.1:55433`, volume `grimoire-target-pgdata` labelled `grimoire.target=disposable`), a one-shot `target-migrate`, and `target-web` on `127.0.0.1:4100`. `target-web` starts only after the database is healthy and migration has succeeded, and its own health check is `/health/ready`.
 - `Dockerfile.target` builds Vue in a Node stage, publishes .NET in an SDK stage, and copies only the published output and staged `wwwroot` into an ASP.NET Core runtime image that runs as non-root UID 1654. `migrate` and `web` run the same image with different commands.
-- Compose runs the target in the Development environment so the bootstrap principal is available. The optional legacy connection comes from `GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION`, and `host.docker.internal` resolves to the host so it can reach a Phoenix database port.
+- Compose runs the target in the Development environment for the `/dev/mailbox` mail preview, and sets `Identity__Issuer` to `http://localhost:4100` and `Identity__MailPreview__Enabled` to `true` on `target-web`. The optional legacy connection comes from `GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION`, and `host.docker.internal` resolves to the host so it can reach a Phoenix database port.
 - `scripts/target/stack.mjs`, run through the `pnpm target:*` scripts, is the supported way to start, stop, reset, inspect, verify, and validate. It pins the Compose project, file, and an empty env file, and refuses configuration that points the platform or migration connections, or any volume, outside the target. The optional legacy connection is not checked; the target reads it with read-only sessions. Reset deletes only the labelled target volume.
-- The native loop runs `target-db` from Compose, the backend with `dotnet run` (`migrate` and `http` launch profiles), and Vite on `127.0.0.1:5173`, which proxies `/app-api` and `/health` to `localhost:4100`. The native backend and Compose `target-web` share port 4100, so only one runs at a time.
+- The native loop runs `target-db` from Compose, the backend with `dotnet run` (`migrate` and `http` launch profiles), and Vite on `127.0.0.1:5173`, which proxies `/app-api`, `/health`, `/dev/mailbox`, and the `/auth/`, `/openid/`, `/oauth/`, and `/.well-known/` prefixes to `localhost:4100`. The native backend and Compose `target-web` share port 4100, so only one runs at a time.
 - The target volume is disposable, the Phoenix volume is never touched, and a connected legacy database is only read, so removing the target leaves nothing in Phoenix data to reverse.
 
 [Target Development](development/target-development.md) has the commands, and [Reset And Rollback](operations/target-operations.md#reset-and-rollback) the removal steps. Spec: [Repeatable Target Local Topology](../openspec/specs/delivery-and-operability/spec.md#requirement-repeatable-target-local-topology).

@@ -237,7 +237,6 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
         startInfo.Environment["ASPNETCORE_URLS"] = "http://127.0.0.1:0";
         startInfo.Environment["ConnectionStrings__Platform"] = fixture.TargetWebConnectionString;
         startInfo.Environment["Target__Platform__ReadinessPollInterval"] = "00:00:00.200";
-        startInfo.Environment["Target__BootstrapPrincipal__Enabled"] = "false";
 
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Target process could not be started.");

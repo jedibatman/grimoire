@@ -20,6 +20,7 @@ public sealed class SpaHostingTests : IDisposable
     private const string PublicAsset = "/app-assets/favicon.svg";
     private const string Immutable = "public, max-age=31536000, immutable";
     private const string Revalidate = "no-cache";
+    private const string NoStore = "no-store";
     private const string ProblemJson = "application/problem+json";
 
     private readonly TemporaryContentRoot root = new(ShellMarker, AssetMarker);
@@ -39,6 +40,8 @@ public sealed class SpaHostingTests : IDisposable
     [Theory]
     [InlineData("/")]
     [InlineData("/index.html")]
+    [InlineData("/Index.html")]
+    [InlineData("/INDEX.HTML")]
     [InlineData("/catalog")]
     [InlineData("/catalog?q=alpha&page=2")]
     [InlineData("/catalog/cards/20000000-0000-0000-0000-000000000001")]
@@ -55,6 +58,58 @@ public sealed class SpaHostingTests : IDisposable
         Assert.Contains(ShellMarker, body, StringComparison.Ordinal);
         Assert.Equal(Revalidate, response.Headers.CacheControl?.ToString());
         Assert.NotNull(response.Headers.ETag);
+        AssertShellFraming(response);
+    }
+
+    /// <summary>
+    /// The three link-token routes never enter the HTTP cache; their token-free
+    /// neighbours keep revalidation. Every shell response refuses framing and referrers.
+    /// </summary>
+    [Theory]
+    [InlineData("/users/log-in/abc123", NoStore)]
+    [InlineData("/users/log-in/abc123/", NoStore)]
+    [InlineData("/USERS/Log-In/abc123", NoStore)]
+    [InlineData("/users/log-in/abc123?returnUrl=%2Fcards", NoStore)]
+    [InlineData("/users/settings/confirm-email/abc123", NoStore)]
+    [InlineData("/users/external-identities/confirm/abc123", NoStore)]
+    [InlineData("/users/log-in", Revalidate)]
+    [InlineData("/users/log-in/confirm", Revalidate)]
+    [InlineData("/users/settings/confirm-email", Revalidate)]
+    [InlineData("/users/log-in/abc123/extra", Revalidate)]
+    public async Task LinkTokenShellResponsesAreNeverStored(string path, string expectedCacheControl)
+    {
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains(ShellMarker, body, StringComparison.Ordinal);
+        Assert.Equal(expectedCacheControl, response.Headers.CacheControl?.ToString());
+        AssertShellFraming(response);
+    }
+
+    /// <summary>
+    /// The token-route decision reads both the raw request target, which the browser
+    /// router matches, and the decoded path, which the server rule decodes first.
+    /// HttpClient normalizes some escapes, so the raw target is set directly here.
+    /// </summary>
+    [Theory]
+    [InlineData("/users/log%2Din/abc123", "/users/log-in/abc123", true)]
+    [InlineData("/users/log-in/conf%69rm", "/users/log-in/confirm", true)]
+    [InlineData("/users/log-in/confirm", "/users/log-in/confirm", false)]
+    [InlineData("/users/log-in%2Fabc", "/users/log-in%2Fabc", false)]
+    [InlineData("/users/log-in/%zz", "/users/log-in/%zz", true)]
+    [InlineData("/users/log-in/abc?x=1", "/users/log-in/abc", true)]
+    [InlineData(null, "/users/settings/confirm-email/abc", true)]
+    [InlineData(null, "/catalog", false)]
+    public void LinkTokenRequestReadsRawAndDecodedPaths(string? rawTarget, string decodedPath, bool expected)
+    {
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Request.Path = decodedPath;
+        context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()!.RawTarget = rawTarget!;
+
+        Assert.Equal(expected, Grimoire.Server.Http.TargetSpaHosting.IsLinkTokenRequest(context));
     }
 
     [Fact]
@@ -201,6 +256,15 @@ public sealed class SpaHostingTests : IDisposable
     {
         factory.Dispose();
         root.Dispose();
+    }
+
+    private static void AssertShellFraming(HttpResponseMessage response)
+    {
+        Assert.Equal(
+            "frame-ancestors 'none'",
+            Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.False(response.Headers.Contains("X-Frame-Options"));
     }
 
     private static void AssertRedactedNotFoundProblem(string body, string instance)

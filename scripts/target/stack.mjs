@@ -646,12 +646,37 @@ export async function verify() {
     'Task 4.5',
   )
 
-  await check('GET /app-api/bootstrap/catalog/cards is 503 problem with catalogState absent', async () => {
+  await check('shell responses forbid framing and send no referrer', async () => {
+    const seen = []
+    for (const path of ['/', '/catalog', '/users/log-in']) {
+      const response = await fetch(`${BASE_URL}${path}`, { redirect: 'manual' })
+      await response.arrayBuffer()
+      const csp = response.headers.get('content-security-policy') ?? ''
+      const referrer = response.headers.get('referrer-policy') ?? ''
+      expect(/(?:^|;)\s*frame-ancestors 'none'\s*(?:;|$)/.test(csp), `${path} Content-Security-Policy is ${JSON.stringify(csp)}`)
+      expect(referrer === 'no-referrer', `${path} Referrer-Policy is ${JSON.stringify(referrer)}`)
+      seen.push(path)
+    }
+    return seen.join(', ')
+  })
+
+  await check('account responses forbid framing and caching', async () => {
+    const response = await fetch(`${BASE_URL}/app-api/account/session`, { headers: { Accept: 'application/json' } })
+    await response.arrayBuffer()
+    const csp = response.headers.get('content-security-policy') ?? ''
+    const cacheControl = response.headers.get('cache-control') ?? ''
+    expect(response.status === 200, `status ${response.status}`)
+    expect(/(?:^|;)\s*frame-ancestors 'none'\s*(?:;|$)/.test(csp), `Content-Security-Policy is ${JSON.stringify(csp)}`)
+    expect(/no-store/.test(cacheControl), `Cache-Control is ${JSON.stringify(cacheControl)}`)
+  })
+
+  await check('anonymous GET /app-api/bootstrap/catalog/cards is a 401 unauthenticated problem', async () => {
     const response = await fetch(`${BASE_URL}/app-api/bootstrap/catalog/cards`)
     const body = await response.json()
-    expect(response.status === 503, `status ${response.status}`)
+    expect(response.status === 401, `status ${response.status}`)
     expect(response.headers.get('content-type')?.startsWith('application/problem+json'), 'not a problem')
-    expect(body.catalogState === 'absent', `catalogState ${JSON.stringify(body.catalogState)}`)
+    expect(body.type === 'urn:grimoire:problem:unauthenticated', `type ${JSON.stringify(body.type)}`)
+    expect(!JSON.stringify(body).includes('catalogState'), 'an anonymous problem reveals catalog state')
   })
 
   await check('GET /app-api/nope is a 404 problem, not the shell', async () => {

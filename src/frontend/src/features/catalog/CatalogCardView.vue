@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, useTemplateRef, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
+import { useFocusRecovery } from '@/shared/focusRecovery'
+
 import CatalogProblem from './CatalogProblem.vue'
-import { useFocusRecovery } from './focusRecovery'
 import ProbeNote from './ProbeNote.vue'
 import { catalogCardQuery } from './queries'
 import { parseCatalogQuery, toCatalogQuery } from './urlState'

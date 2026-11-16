@@ -80,6 +80,12 @@ internal sealed class BrowserSession
 
     /// <summary>Set once by the single request that wins the reissue.</summary>
     public DateTimeOffset? ReissuedAt { get; set; }
+
+    /// <summary>
+    /// The reissue lineage: a new row's own <see cref="Id"/>, copied to each replacement.
+    /// Sign-in and logout delete every row of the presented lineage.
+    /// </summary>
+    public Guid LineageId { get; set; }
 }
 
 /// <summary>

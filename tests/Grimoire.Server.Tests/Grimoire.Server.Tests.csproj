@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="../Fixtures/return-path-vectors.json" Link="Fixtures/return-path-vectors.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/backend/Grimoire.Server/Grimoire.Server.csproj" />
   </ItemGroup>
 

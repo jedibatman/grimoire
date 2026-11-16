@@ -20,7 +20,46 @@ test.describe('release shell', { tag: '@absent' }, () => {
     await expect(page.getByRole('main')).toBeVisible()
     await expectAxeClean(page)
     await expectNoHorizontalOverflow(page)
-    await expectNoClientSecrets(page)
+    await expectNoClientSecrets(page, 'anonymous')
+  })
+
+  test('shell responses forbid framing, send no referrer, and keep link-token paths out of caches', async ({
+    request,
+  }) => {
+    const frameAncestorsNone = /(?:^|;)\s*frame-ancestors 'none'\s*(?:;|$)/u
+    for (const path of ['/', '/catalog', '/users/log-in', '/users/log-in/confirm']) {
+      const response = await request.get(new URL(path, server('absent')).href)
+      expect(response.status(), path).toBe(200)
+      expect(response.headers()['content-security-policy'], path).toMatch(frameAncestorsNone)
+      expect(response.headers()['referrer-policy'], path).toBe('no-referrer')
+      expect(response.headers()['cache-control'], path).toBe('no-cache')
+    }
+    for (const path of [
+      `/users/log-in/${'a'.repeat(43)}`,
+      `/users/settings/confirm-email/${'a'.repeat(43)}`,
+      `/users/external-identities/confirm/${'a'.repeat(43)}`,
+    ]) {
+      const response = await request.get(new URL(path, server('absent')).href)
+      expect(response.status(), path).toBe(200)
+      expect(response.headers()['content-security-policy'], path).toMatch(frameAncestorsNone)
+      expect(response.headers()['referrer-policy'], path).toBe('no-referrer')
+      expect(response.headers()['cache-control'], path).toContain('no-store')
+    }
+
+    const session = await request.get(new URL('/app-api/account/session', server('absent')).href)
+    expect(session.status()).toBe(200)
+    expect(session.headers()['content-security-policy']).toMatch(frameAncestorsNone)
+    expect(session.headers()['cache-control']).toContain('no-store')
+    expect(await session.json()).toEqual({ authenticated: false, providers: [] })
+  })
+
+  test('anonymous catalog API requests are 401 problems that reveal no catalog state', async ({ request }) => {
+    const response = await request.get(new URL('/app-api/bootstrap/catalog/cards', server('absent')).href)
+    expect(response.status()).toBe(401)
+    expect(response.headers()['content-type']).toContain('application/problem+json')
+    const body = (await response.json()) as Record<string, unknown>
+    expect(body['type']).toBe('urn:grimoire:problem:unauthenticated')
+    expect(body).not.toHaveProperty('catalogState')
   })
 
   test('an unknown client route renders the not-found view on direct load and refresh', async ({
@@ -70,9 +109,14 @@ test.describe('release shell', { tag: '@absent' }, () => {
     expect(root?.headers()['cache-control']).toBe('no-cache')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 
+    // Anonymous: the catalog shell still revalidates, and the app sends the browser to sign-in.
     const catalog = await page.goto(new URL('/catalog', server('absent')).href)
     expect(catalog?.headers()['cache-control']).toBe('no-cache')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Catalog')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign In Or Create Your Account')
+    const signIn = new URL(page.url())
+    expect(signIn.pathname).toBe('/users/log-in')
+    expect(signIn.searchParams.get('returnUrl')).toBe('/catalog')
+    expect(signIn.searchParams.get('reason')).toBe('sign-in-required')
 
     // Every script and stylesheet the shell references lives under /app-assets/.
     const references = await page.evaluate(() =>

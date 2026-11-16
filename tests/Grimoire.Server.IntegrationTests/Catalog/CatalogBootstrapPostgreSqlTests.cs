@@ -1,9 +1,12 @@
 using System.Net;
 using System.Text.Json;
+using Grimoire.Server.Features.Accounts.Internal.Mail;
 using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.IntegrationTests.Accounts;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -25,6 +28,9 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
     private const string CrossSourceId = "50000000-0000-0000-0000-000000000001";
     private const int MtgScryfallCardCount = 29;
 
+    private readonly CapturingAccountMailer _mailer = new();
+    private readonly SessionCookieHolder _session = new();
+
     [Fact]
     public async Task VerifiedCatalogServesBoundedDeterministicResultsWithoutChangingLegacyRows()
     {
@@ -34,6 +40,16 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
         await PrepareTargetAsync(fixture.LegacyReaderBaseConnectionString, inspect: true, cancellationToken);
         using var factory = CreateFactory(fixture.LegacyReaderBaseConnectionString);
         using var client = factory.CreateClient();
+
+        // Anonymous: the AuthenticatedUser policy answers 401 Problem Details.
+        using (var anonymous = await client.GetAsync(ListPath, cancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+            using var problem = JsonDocument.Parse(await anonymous.Content.ReadAsStringAsync(cancellationToken));
+            Assert.Equal("urn:grimoire:problem:unauthenticated", problem.RootElement.GetProperty("type").GetString());
+        }
+
+        await SignInAsync(factory, cancellationToken);
 
         var firstBody = await GetOkBodyAsync(client, ListPath);
         var repeatedBody = await GetOkBodyAsync(client, $"{ListPath}?page=1");
@@ -152,6 +168,7 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
         await PrepareTargetAsync(legacyConnection, inspect, cancellationToken);
         using var factory = CreateFactory(legacyConnection);
         using var client = factory.CreateClient();
+        await SignInAsync(factory, cancellationToken);
 
         foreach (var path in new[] { ListPath, $"{ListPath}?q=alpha&page=1", $"{ListPath}/{AlphaId}" })
         {
@@ -185,6 +202,7 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
         await PrepareTargetAsync(fixture.LegacyReaderBaseConnectionString, inspect: true, cancellationToken);
         using var factory = CreateFactory(fixture.LegacyReaderBaseConnectionString, logs);
         using var client = factory.CreateClient();
+        await SignInAsync(factory, cancellationToken);
 
         await using (await fixture.AcquireCatalogAccessExclusiveLockAsync(cancellationToken))
         {
@@ -216,7 +234,6 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
             fixture.TargetWebConnectionString,
             new Dictionary<string, string?>
             {
-                ["Target:BootstrapPrincipal:Enabled"] = "true",
                 ["ConnectionStrings:LegacyCatalog"] = legacyConnectionString
             },
             builder =>
@@ -226,7 +243,26 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
                 {
                     builder.ConfigureLogging(logging => logging.AddProvider(logs));
                 }
+
+                builder.ConfigureTestServices(services =>
+                {
+                    services.AddSingleton<IAccountMailer>(_mailer);
+                    AccountTestHosts.InjectSessionCookie(services, _session);
+                });
             });
+    }
+
+    /// <summary>
+    /// Signs in through the real magic-link flow; the test's plain client then presents
+    /// the session cookie on every request.
+    /// </summary>
+    private async Task SignInAsync(TargetWebApplicationFactory factory, CancellationToken cancellationToken)
+    {
+        using var raw = factory.CreateRawClient();
+        await AccountTestHosts.WaitUntilReadyAsync(raw, cancellationToken);
+        var browser = new AccountBrowser(raw);
+        await browser.SignInAsync(_mailer, "catalog-reader@example.test", cancellationToken);
+        _session.Value = browser.SessionCookie;
     }
 
     /// <summary>

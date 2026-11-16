@@ -1,0 +1,94 @@
+import type { NavigationGuardWithThis, RouteRecordRaw } from 'vue-router'
+
+import { isSafeReturnPath, type LinkTokenKind } from '@/api'
+import { holdLinkToken } from '@/shared/linkTokenHolder'
+
+/**
+ * An in-app navigation to a link-token route moves the token into the in-memory holder and
+ * replaces itself with the token-free confirm route before any session guard runs. Cold loads
+ * never reach this: `main.ts` strips the token first.
+ */
+function holdTokenThenConfirm(
+  kind: LinkTokenKind,
+  confirmName: string,
+): NavigationGuardWithThis<undefined> {
+  return (to) => {
+    const token = to.params['token']
+    holdLinkToken(kind, typeof token === 'string' ? token : '')
+    return { name: confirmName, replace: true }
+  }
+}
+
+const confirmMagicLink = () => import('./MagicLinkConfirmView.vue')
+const linkNotAvailable = () => import('./LinkNotAvailableView.vue')
+
+/**
+ * Lazy account routes. The app router composes these; the views and their code load only when an
+ * account route is visited. Token routes carry `meta.linkToken` so return-path checks can refuse
+ * them by the route name the router resolves; they never render.
+ */
+export const accountRoutes: RouteRecordRaw[] = [
+  {
+    path: '/users/log-in',
+    name: 'log-in',
+    component: () => import('./LogInView.vue'),
+    meta: { title: 'Sign In' },
+  },
+  {
+    path: '/users/check-email',
+    name: 'check-email',
+    component: () => import('./CheckEmailView.vue'),
+    meta: { title: 'Check Your Email' },
+  },
+  {
+    path: '/users/log-in/confirm',
+    name: 'magic-link-confirm',
+    component: confirmMagicLink,
+    meta: { title: 'Confirm Sign-In' },
+  },
+  {
+    path: '/users/log-in/:token',
+    name: 'magic-link',
+    component: confirmMagicLink,
+    beforeEnter: holdTokenThenConfirm('magic-link', 'magic-link-confirm'),
+    meta: { linkToken: true },
+  },
+  {
+    path: '/users/register',
+    name: 'register',
+    // Registration is unified access; a safe return path survives the move (string rules,
+    // which already refuse every link-token route).
+    redirect: (to) => {
+      const returnUrl = to.query['returnUrl']
+      return { name: 'log-in', query: isSafeReturnPath(returnUrl) ? { returnUrl } : {} }
+    },
+  },
+  // Email-change and external-approval confirmation land with settings (Slice 4) and upstream
+  // sign-in (Slice 5). Their token routes exist now so no token stays in the address bar.
+  {
+    path: '/users/settings/confirm-email',
+    name: 'email-change-confirm',
+    component: linkNotAvailable,
+    meta: { title: 'Link Not Available Yet' },
+  },
+  {
+    path: '/users/settings/confirm-email/:token',
+    name: 'email-change',
+    component: linkNotAvailable,
+    beforeEnter: holdTokenThenConfirm('email-change', 'email-change-confirm'),
+    meta: { linkToken: true },
+  },
+  {
+    path: '/users/external-identities/confirm',
+    name: 'external-approval-confirm',
+    component: linkNotAvailable,
+    meta: { title: 'Link Not Available Yet' },
+  },
+  {
+    path: '/users/external-identities/confirm/:token',
+    name: 'external-approval',
+    component: linkNotAvailable,
+    beforeEnter: holdTokenThenConfirm('external-approval', 'external-approval-confirm'),
+    meta: { linkToken: true },
+  },
+]

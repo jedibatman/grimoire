@@ -2,10 +2,264 @@
   "openapi": "3.1.2",
   "info": {
     "title": "Grimoire Target API",
-    "description": "Target-owned operations of the .NET/Vue rewrite. Operations tagged Bootstrap are temporary, Development-only evidence for the stack; they are not part of, and claim no ownership of, the versioned /api/v1 contract.",
+    "description": "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account serve the first-party browser under /app-api. Operations tagged Bootstrap are temporary evidence for the stack. Neither is part of, or claims ownership of, the versioned /api/v1 contract.",
     "version": "bootstrap"
   },
   "paths": {
+    "/app-api/account/access-requests": {
+      "post": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Request a sign-in link by email",
+        "operationId": "CreateAccountAccessRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "429": {
+            "description": "Too Many Requests. Problem types: urn:grimoire:problem:rate-limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:rate-limited"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/account/antiforgery": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Issue an antiforgery token bound to the current user",
+        "operationId": "GetAccountAntiforgeryToken",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountAntiforgeryToken"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/account/magic-links/consume": {
+      "post": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Sign in with a magic link",
+        "operationId": "ConsumeAccountMagicLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountMagicLinkConsumption"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSignIn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:invalid-link, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:invalid-link",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/account/session": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Read the browser session status",
+        "operationId": "GetAccountSession",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSessionStatus"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Sign out of this browser session",
+        "operationId": "DeleteAccountSession",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
     "/app-api/bootstrap/catalog/cards": {
       "get": {
         "tags": [
@@ -48,34 +302,44 @@
             }
           },
           "400": {
-            "description": "Bad Request",
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation.",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
-            }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation"
+            ]
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
-            }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
           },
           "503": {
-            "description": "Service Unavailable",
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable.",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CatalogUnavailableProblemDetails"
                 }
               }
-            }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
           }
         },
         "x-grimoire-bootstrap": true
@@ -111,34 +375,44 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
-            }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
           },
           "404": {
-            "description": "Not Found",
+            "description": "Not Found. Problem types: urn:grimoire:problem:catalog-card-not-found.",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
-            }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-card-not-found"
+            ]
           },
           "503": {
-            "description": "Service Unavailable",
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable.",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CatalogUnavailableProblemDetails"
                 }
               }
-            }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
           }
         },
         "x-grimoire-bootstrap": true
@@ -197,6 +471,126 @@
   },
   "components": {
     "schemas": {
+      "AccountAccessRequest": {
+        "required": [
+          "email"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "returnUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AccountAntiforgeryToken": {
+        "required": [
+          "token",
+          "headerName",
+          "formFieldName"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "headerName": {
+            "type": "string"
+          },
+          "formFieldName": {
+            "type": "string"
+          }
+        }
+      },
+      "AccountExternalProvider": {
+        "required": [
+          "slug",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "AccountMagicLinkConsumption": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "remember": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "AccountSessionStatus": {
+        "required": [
+          "authenticated",
+          "providers"
+        ],
+        "type": "object",
+        "properties": {
+          "authenticated": {
+            "type": "boolean"
+          },
+          "userId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recentAuthenticationExpiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountExternalProvider"
+            }
+          }
+        }
+      },
+      "AccountSignIn": {
+        "required": [
+          "userId",
+          "next"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "next": {
+            "type": "string"
+          }
+        }
+      },
       "CatalogCardDetail": {
         "required": [
           "id",
@@ -600,8 +994,12 @@
   },
   "tags": [
     {
+      "name": "Account",
+      "description": "First-party browser session, sign-in, and request-protection operations. Not /api/v1."
+    },
+    {
       "name": "Bootstrap",
-      "description": "Development-only bootstrap operations. Not /api/v1."
+      "description": "Temporary bootstrap operations for signed-in users. Not /api/v1."
     },
     {
       "name": "Health",

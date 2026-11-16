@@ -1,7 +1,8 @@
 // Builds and tears down the real release-mode stack for browser tests: a disposable,
 // labelled PostgreSQL container seeded from e2e/fixtures/*.sql, the published target
 // (`pnpm run release:prepare`) migrated (including its web-role grant step) and inspected, then
-// three web servers whose catalogs are absent, available, and not_ready.
+// five web servers: one per catalog state (absent, available, not_ready) for read-only catalog
+// checks, one for account journeys with raised rate limits, and one with a low limit for `429`.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -24,29 +25,69 @@ const readinessTimeoutMs = 90_000
 
 export type CatalogState = 'absent' | 'available' | 'not_ready'
 
+/**
+ * The e2e servers. Three serve read-only catalog checks, one per catalog state. `accounts`
+ * serves account journeys with raised rate limits, because every sign-in and sign-out replaces
+ * the session a shared `storageState` would hold. `rate-limited` has its own low limit for the
+ * `429` test. Each is a separate origin with its own issuer and its own browser contexts.
+ */
+export type ServerName = CatalogState | 'accounts' | 'rate-limited'
+
 export const serverEnvironment = {
   absent: 'GRIMOIRE_E2E_ABSENT_URL',
   available: 'GRIMOIRE_E2E_AVAILABLE_URL',
   not_ready: 'GRIMOIRE_E2E_NOT_READY_URL',
-} as const satisfies Record<CatalogState, string>
+  accounts: 'GRIMOIRE_E2E_ACCOUNTS_URL',
+  'rate-limited': 'GRIMOIRE_E2E_RATE_LIMITED_URL',
+} as const satisfies Record<ServerName, string>
+
+/** Access requests per minute per client address on the `rate-limited` server. */
+export const lowAccessRequestLimit = 2
+const raisedAccessRequestLimit = 1000
 
 interface ServerPlan {
-  state: CatalogState
+  name: ServerName
+  catalog: CatalogState
   targetDatabase: string
   legacyDatabase: string | null
+  accessRequestsPerMinute: number | null
 }
 
 const serverPlans: readonly ServerPlan[] = [
-  { state: 'absent', targetDatabase: 'grimoire_target_absent', legacyDatabase: null },
   {
-    state: 'available',
-    targetDatabase: 'grimoire_target_available',
-    legacyDatabase: 'grimoire_legacy_ready',
+    name: 'absent',
+    catalog: 'absent',
+    targetDatabase: 'grimoire_target_absent',
+    legacyDatabase: null,
+    accessRequestsPerMinute: null,
   },
   {
-    state: 'not_ready',
+    name: 'available',
+    catalog: 'available',
+    targetDatabase: 'grimoire_target_available',
+    legacyDatabase: 'grimoire_legacy_ready',
+    accessRequestsPerMinute: null,
+  },
+  {
+    name: 'not_ready',
+    catalog: 'not_ready',
     targetDatabase: 'grimoire_target_not_ready',
     legacyDatabase: 'grimoire_legacy_not_ready',
+    accessRequestsPerMinute: null,
+  },
+  {
+    name: 'accounts',
+    catalog: 'available',
+    targetDatabase: 'grimoire_target_accounts',
+    legacyDatabase: 'grimoire_legacy_ready',
+    accessRequestsPerMinute: raisedAccessRequestLimit,
+  },
+  {
+    name: 'rate-limited',
+    catalog: 'absent',
+    targetDatabase: 'grimoire_target_rate_limited',
+    legacyDatabase: null,
+    accessRequestsPerMinute: lowAccessRequestLimit,
   },
 ]
 
@@ -199,14 +240,18 @@ function connectionString(
   return `Host=127.0.0.1;Port=${port};Database=${database};Username=${username};Password=${password}`
 }
 
-/** The host environment minus anything that could redirect the target's configuration. */
+/**
+ * The host environment minus anything that could redirect the target's configuration: no
+ * inherited connection strings, `Target__` keys (a `Target:BootstrapPrincipal` key would fail
+ * startup), `Identity__` keys (each server gets its own issuer), or hosting environment.
+ */
 function targetEnvironment(settings: Record<string, string>): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(
     Object.entries(process.env).filter(
-      ([name]) => !/^(ConnectionStrings__|Target__|ASPNETCORE_|DOTNET_ENVIRONMENT$)/i.test(name),
+      ([name]) => !/^(ConnectionStrings__|Target__|Identity__|ASPNETCORE_|DOTNET_ENVIRONMENT$)/i.test(name),
     ),
   )
-  // The bootstrap principal is Development-only, so the release build runs as Development.
+  // The mail preview at /dev/mailbox is Development-only, so the release build runs as Development.
   return { ...inherited, ASPNETCORE_ENVIRONMENT: 'Development', ...settings }
 }
 
@@ -330,6 +375,9 @@ export async function startStack(): Promise<Teardown> {
     })
 
     for (const plan of serverPlans) {
+      // The port is chosen first so every mode runs with this server's own issuer origin, which
+      // is also the origin mailed links point at.
+      const baseUrl = `http://127.0.0.1:${await freePort()}`
       const settings: Record<string, string> = {
         ConnectionStrings__Platform: connectionString(
           port,
@@ -337,6 +385,7 @@ export async function startStack(): Promise<Teardown> {
           'target_web',
           credentials.web,
         ),
+        Identity__Issuer: baseUrl,
       }
       if (plan.legacyDatabase) {
         settings['ConnectionStrings__LegacyCatalog'] = connectionString(
@@ -349,7 +398,7 @@ export async function startStack(): Promise<Teardown> {
 
       const migrate = runTarget(
         'migrate',
-        `migrate-${plan.state}`,
+        `migrate-${plan.name}`,
         targetEnvironment({
           ...settings,
           ConnectionStrings__PlatformMigrations: connectionString(
@@ -363,12 +412,12 @@ export async function startStack(): Promise<Teardown> {
         }),
       )
       if (migrate.status !== 0) {
-        throw new Error(`migrate for ${plan.state} exited with ${migrate.status}; see ${migrate.log}.`)
+        throw new Error(`migrate for ${plan.name} exited with ${migrate.status}; see ${migrate.log}.`)
       }
 
       if (plan.legacyDatabase) {
         // inspect-legacy must use exactly the legacy connection the web server uses.
-        const inspect = runTarget('inspect-legacy', `inspect-${plan.state}`, targetEnvironment(settings))
+        const inspect = runTarget('inspect-legacy', `inspect-${plan.name}`, targetEnvironment(settings))
         if (inspect.status === 2) {
           throw new Error(
             `inspect-legacy refused ${plan.legacyDatabase}: the fixture no longer matches ` +
@@ -376,27 +425,34 @@ export async function startStack(): Promise<Teardown> {
           )
         }
         if (inspect.status !== 0) {
-          throw new Error(`inspect-legacy for ${plan.state} exited with ${inspect.status}; see ${inspect.log}.`)
+          throw new Error(`inspect-legacy for ${plan.name} exited with ${inspect.status}; see ${inspect.log}.`)
         }
       }
 
-      const baseUrl = `http://127.0.0.1:${await freePort()}`
-      const log = join(logsRoot, `web-${plan.state}.log`)
+      const webSettings: Record<string, string> = {
+        ...settings,
+        // Tests read sign-in links from the Development mail preview.
+        Identity__MailPreview__Enabled: 'true',
+      }
+      if (plan.accessRequestsPerMinute !== null) {
+        webSettings['Identity__RateLimits__AccessRequestsPerMinute'] = String(plan.accessRequestsPerMinute)
+      }
+      const log = join(logsRoot, `web-${plan.name}.log`)
       const output = openSync(log, 'w')
       const child = spawn('dotnet', [serverAssembly, 'web', '--urls', baseUrl], {
         cwd: releaseRoot,
-        env: targetEnvironment(settings),
+        env: targetEnvironment(webSettings),
         stdio: ['ignore', output, output],
       })
       closeSync(output)
       servers.push(child)
 
-      await waitForReadiness(baseUrl, plan.state, () =>
+      await waitForReadiness(baseUrl, plan.catalog, () =>
         child.exitCode !== null || child.signalCode !== null
-          ? `The ${plan.state} server exited (${child.exitCode ?? child.signalCode}); see ${log}.`
+          ? `The ${plan.name} server exited (${child.exitCode ?? child.signalCode}); see ${log}.`
           : null,
       )
-      process.env[serverEnvironment[plan.state]] = baseUrl
+      process.env[serverEnvironment[plan.name]] = baseUrl
     }
   } catch (error) {
     // Report the setup failure even when cleanup also fails.

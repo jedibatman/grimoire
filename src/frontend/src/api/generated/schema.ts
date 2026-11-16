@@ -2,6 +2,75 @@
 // Do not edit by hand; regenerate after the backend contract changes.
 
 export interface paths {
+    "/app-api/account/access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request a sign-in link by email */
+        post: operations["CreateAccountAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/account/antiforgery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Issue an antiforgery token bound to the current user */
+        get: operations["GetAccountAntiforgeryToken"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/account/magic-links/consume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign in with a magic link */
+        post: operations["ConsumeAccountMagicLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/account/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the browser session status */
+        get: operations["GetAccountSession"];
+        put?: never;
+        post?: never;
+        /** Sign out of this browser session */
+        delete: operations["DeleteAccountSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/app-api/bootstrap/catalog/cards": {
         parameters: {
             query?: never;
@@ -72,6 +141,38 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountAccessRequest: {
+            email: string;
+            returnUrl?: null | string;
+        };
+        AccountAntiforgeryToken: {
+            token: string;
+            headerName: string;
+            formFieldName: string;
+        };
+        AccountExternalProvider: {
+            slug: string;
+            label: string;
+        };
+        AccountMagicLinkConsumption: {
+            token: string;
+            /** @default false */
+            remember: boolean;
+        };
+        AccountSessionStatus: {
+            authenticated: boolean;
+            /** Format: uuid */
+            userId?: null | string;
+            email?: null | string;
+            /** Format: date-time */
+            recentAuthenticationExpiresAt?: null | string;
+            providers: components["schemas"]["AccountExternalProvider"][];
+        };
+        AccountSignIn: {
+            /** Format: uuid */
+            userId: string;
+            next: string;
+        };
         CatalogCardDetail: {
             /** Format: uuid */
             id: string;
@@ -177,6 +278,209 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    CreateAccountAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests. Problem types: urn:grimoire:problem:rate-limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAccountAntiforgeryToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountAntiforgeryToken"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ConsumeAccountMagicLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountMagicLinkConsumption"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSignIn"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:invalid-link, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAccountSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSessionStatus"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteAccountSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     ListBootstrapCatalogCards: {
         parameters: {
             query?: {
@@ -200,7 +504,7 @@ export interface operations {
                     "application/json": components["schemas"]["CatalogCardPage"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -209,7 +513,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -218,7 +522,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -249,7 +553,7 @@ export interface operations {
                     "application/json": components["schemas"]["CatalogCardDetail"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -258,7 +562,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Not Found. Problem types: urn:grimoire:problem:catalog-card-not-found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -267,7 +571,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Service Unavailable */
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable. */
             503: {
                 headers: {
                     [name: string]: unknown;

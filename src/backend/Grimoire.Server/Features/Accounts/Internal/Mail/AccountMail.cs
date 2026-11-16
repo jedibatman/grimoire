@@ -1,0 +1,97 @@
+using System.Collections.Concurrent;
+using Grimoire.Server.Infrastructure.Diagnostics;
+
+namespace Grimoire.Server.Features.Accounts.Internal.Mail;
+
+/// <summary>One rendered account message. It carries the raw link token, so it never reaches a log.</summary>
+internal sealed record AccountMessage(string To, string Subject, string Text, DateTimeOffset SentAt);
+
+/// <summary>
+/// The replaceable mail boundary (design Decision 6). This child ships no SMTP adapter
+/// (OD-7): Development uses the in-memory preview, tests replace the mailer with a
+/// capture sink, and any other environment records that the mail was not delivered.
+/// </summary>
+internal interface IAccountMailer
+{
+    Task SendAsync(AccountMessage message, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The Development-only in-memory preview behind <c>GET /dev/mailbox</c>. Messages live
+/// only in this process, so a restart loses them, as the baseline mailbox did.
+/// </summary>
+internal sealed class DevelopmentMailbox : IAccountMailer
+{
+    /// <summary>Bounds memory; the oldest message is dropped first.</summary>
+    public const int Capacity = 500;
+
+    private readonly ConcurrentQueue<AccountMessage> _messages = new();
+
+    public Task SendAsync(AccountMessage message, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        _messages.Enqueue(message);
+        while (_messages.Count > Capacity && _messages.TryDequeue(out _))
+        {
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Every held message, oldest first.</summary>
+    public IReadOnlyList<AccountMessage> Messages => [.. _messages];
+}
+
+/// <summary>Outside Development no adapter exists; the mail is dropped with a fixed event.</summary>
+internal sealed class UndeliveredAccountMailer(ILoggerFactory loggers) : IAccountMailer
+{
+    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+
+    public Task SendAsync(AccountMessage message, CancellationToken cancellationToken)
+    {
+        TargetDiagnosticEvents.AccountMailUndelivered(_events);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// The baseline message text (design Decision 6), rendered in the user's saved locale.
+/// Both supported locales are English, so the text is the same for each.
+/// </summary>
+internal static class AccountMessages
+{
+    public static AccountMessage MagicLink(string to, bool confirmed, string url, DateTimeOffset sentAt)
+    {
+        return confirmed
+            ? new AccountMessage(to, "Your Grimoire sign-in link", Body(
+                to,
+                "You can access your Grimoire account by visiting the URL below:",
+                url,
+                "If you didn't request this email, please ignore this."), sentAt)
+            : new AccountMessage(to, "Confirm your Grimoire account", Body(
+                to,
+                "Your Grimoire account is ready. Confirm it by visiting the URL below:",
+                url,
+                "If you didn't create an account with us, please ignore this."), sentAt);
+    }
+
+    private static string Body(string to, string lead, string url, string closing)
+    {
+        return $"""
+
+            ==============================
+
+            Hi {to},
+
+            {lead}
+
+            {url}
+
+            {closing}
+
+            ==============================
+
+            """;
+    }
+}

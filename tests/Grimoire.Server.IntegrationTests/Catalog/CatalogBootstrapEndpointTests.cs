@@ -1,13 +1,15 @@
 using System.Net;
 using System.Text.Json;
+using Grimoire.Server.Features.Accounts.Internal.Sessions;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
-using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.IntegrationTests.Accounts;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.OpenApi;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -37,12 +39,12 @@ public sealed class CatalogBootstrapEndpointTests
     [InlineData("/app-api/bootstrap/catalog/cards?page=0&q=ignored", null)]
     [InlineData(ListPath, "text/html")]
     [InlineData("/app-api/bootstrap/catalog/cards/20000000-0000-0000-0000-000000000001", "text/html")]
-    public async Task DisabledBootstrapPrincipalIsRejectedBeforeTheCatalogIsRead(
+    public async Task AnonymousRequestIsRejectedBeforeTheCatalogIsRead(
         string path,
         string? accept)
     {
         var reader = new FakeCatalogReader();
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: false);
+        using var factory = CreateFactory(reader, signedIn: false);
         using var client = factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         if (accept is not null)
@@ -54,7 +56,8 @@ public sealed class CatalogBootstrapEndpointTests
         using var problem = await ReadProblemAsync(response);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("BootstrapPrincipal", Assert.Single(response.Headers.WwwAuthenticate).Scheme);
+        Assert.Empty(response.Headers.WwwAuthenticate);
+        Assert.Null(response.Headers.Location);
         TargetOpenApiDocument.AssertConformsToResponse(
             path.Contains("cards/", StringComparison.Ordinal) ? DocumentedDetailPath : ListPath,
             401,
@@ -99,7 +102,7 @@ public sealed class CatalogBootstrapEndpointTests
                 20,
                 HasMore: true))
         };
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: true);
+        using var factory = CreateFactory(reader, signedIn: true);
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(
@@ -126,7 +129,7 @@ public sealed class CatalogBootstrapEndpointTests
         string? expectedQuery)
     {
         var reader = new FakeCatalogReader();
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: true);
+        using var factory = CreateFactory(reader, signedIn: true);
         using var client = factory.CreateClient();
         var parameters = new List<string>();
         if (rawQuery is not null)
@@ -162,7 +165,7 @@ public sealed class CatalogBootstrapEndpointTests
     public async Task SearchTextAtTheBoundAfterTrimmingIsAccepted()
     {
         var reader = new FakeCatalogReader();
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: true);
+        using var factory = CreateFactory(reader, signedIn: true);
         using var client = factory.CreateClient();
         var atBound = new string('x', 200);
 
@@ -198,7 +201,7 @@ public sealed class CatalogBootstrapEndpointTests
     {
         var oversized = new string('y', 201);
         var reader = new FakeCatalogReader();
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: true);
+        using var factory = CreateFactory(reader, signedIn: true);
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(
@@ -258,7 +261,7 @@ public sealed class CatalogBootstrapEndpointTests
             Detail = (_, _) => throw unavailable
         };
         using var logs = new TestLogCollectorProvider();
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: true, logs);
+        using var factory = CreateFactory(reader, signedIn: true, logs);
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(
@@ -298,7 +301,7 @@ public sealed class CatalogBootstrapEndpointTests
     {
         var reader = new FakeCatalogReader();
         using var logs = new TestLogCollectorProvider();
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: true, logs);
+        using var factory = CreateFactory(reader, signedIn: true, logs);
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(ListPath, TestContext.Current.CancellationToken);
@@ -327,7 +330,7 @@ public sealed class CatalogBootstrapEndpointTests
                     null,
                     "https://example.invalid/cards/alpha")))
         };
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: true);
+        using var factory = CreateFactory(reader, signedIn: true);
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(DetailPath, TestContext.Current.CancellationToken);
@@ -347,7 +350,7 @@ public sealed class CatalogBootstrapEndpointTests
         {
             Detail = static (_, _) => Task.FromResult<CatalogCardDetail?>(null)
         };
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: true);
+        using var factory = CreateFactory(reader, signedIn: true);
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(DetailPath, TestContext.Current.CancellationToken);
@@ -390,7 +393,7 @@ public sealed class CatalogBootstrapEndpointTests
                 null)),
             Detail = static (_, _) => Task.FromResult<CatalogCardDetail?>(null)
         };
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: true);
+        using var factory = CreateFactory(reader, signedIn: true);
         using var client = factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Accept.ParseAdd("text/html");
@@ -433,7 +436,7 @@ public sealed class CatalogBootstrapEndpointTests
         {
             List = static (_, _, _) => throw new InvalidOperationException(exceptionSecret)
         };
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: true);
+        using var factory = CreateFactory(reader, signedIn: true);
         using var client = factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, ListPath);
         if (accept is not null)
@@ -471,7 +474,7 @@ public sealed class CatalogBootstrapEndpointTests
     {
         var reader = new FakeCatalogReader { BlockUntilCancelled = true };
         using var logs = new TestLogCollectorProvider();
-        using var factory = CreateFactory(reader, bootstrapPrincipalEnabled: true, logs);
+        using var factory = CreateFactory(reader, signedIn: true, logs);
         using var client = factory.CreateClient();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
             TestContext.Current.CancellationToken);
@@ -500,7 +503,7 @@ public sealed class CatalogBootstrapEndpointTests
         var reader = new FakeCatalogReader();
         using var factory = CreateFactory(
             reader,
-            bootstrapPrincipalEnabled: true,
+            signedIn: true,
             webRoot: webRoot.Path);
         using var client = factory.CreateClient();
 
@@ -524,9 +527,85 @@ public sealed class CatalogBootstrapEndpointTests
         Assert.Equal(0, reader.Calls);
     }
 
+    /// <summary>
+    /// A session cookie for an unknown key, a tampered value, or one protected for another
+    /// purpose is anonymous: the catalog answers <c>401</c> and is never read.
+    /// </summary>
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("tampered")]
+    [InlineData("foreign-purpose")]
+    [InlineData("not-base64")]
+    public async Task UnusableSessionCookieIsAnonymous(string variant)
+    {
+        var reader = new FakeCatalogReader();
+        var store = new InMemoryBrowserSessionStore();
+        IDataProtectionProvider? protection = null;
+        using var factory = TargetWebApplicationFactory.Unreachable(configure: builder =>
+        {
+            builder.UseEnvironment(Environments.Development);
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<ICatalogReader>(reader);
+                protection = AccountTestHosts.AddInMemorySessions(services, store);
+            });
+        });
+        using var client = factory.CreateClient();
+        store.Add(Guid.NewGuid(), "reader@example.test", out var key);
+        var sessionProtector = protection!.CreateProtector(AccountSessionDefaults.ProtectorPurpose);
+        var cookie = variant switch
+        {
+            "unknown" => WebEncoders.Base64UrlEncode(sessionProtector.Protect(new byte[AccountSessionDefaults.KeyBytes])),
+            "tampered" => Tamper(WebEncoders.Base64UrlEncode(sessionProtector.Protect(key))),
+            "foreign-purpose" => WebEncoders.Base64UrlEncode(protection.CreateProtector("Another.Purpose").Protect(key)),
+            _ => "%%%not-base64%%%"
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Get, ListPath);
+        request.Headers.Add("Cookie", $"{AccountTestHosts.SessionCookie}={cookie}");
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        using var problem = await ReadProblemAsync(response);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("urn:grimoire:problem:unauthenticated", problem.RootElement.GetProperty("type").GetString());
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        Assert.Equal(0, reader.Calls);
+    }
+
+    [Fact]
+    public async Task SignedInRequestReadsTheCatalogAndAnonymousDoesNot()
+    {
+        var reader = new FakeCatalogReader();
+        using (var factory = CreateFactory(reader, signedIn: true))
+        using (var client = factory.CreateClient())
+        using (var response = await client.GetAsync(ListPath, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        Assert.Equal(1, reader.Calls);
+
+        using (var factory = CreateFactory(reader, signedIn: false))
+        using (var client = factory.CreateClient())
+        using (var response = await client.GetAsync(ListPath, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
+        Assert.Equal(1, reader.Calls);
+    }
+
+    private static string Tamper(string value)
+    {
+        var characters = value.ToCharArray();
+        var index = characters.Length / 2;
+        characters[index] = characters[index] == 'A' ? 'B' : 'A';
+        return new string(characters);
+    }
+
     private static TargetWebApplicationFactory CreateFactory(
         ICatalogReader reader,
-        bool bootstrapPrincipalEnabled,
+        bool signedIn,
         ILoggerProvider? logs = null,
         string? webRoot = null)
     {
@@ -543,32 +622,30 @@ public sealed class CatalogBootstrapEndpointTests
                 builder.ConfigureLogging(logging => logging.AddProvider(logs));
             }
 
-            builder.ConfigureAppConfiguration((_, configuration) =>
-            {
-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Target:BootstrapPrincipal:Enabled"] = bootstrapPrincipalEnabled.ToString()
-                });
-            });
             builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton(reader);
 
                 // These tests exercise the catalog endpoints against a fake reader with
-                // no platform database. Authentication, and so the bootstrap principal,
-                // runs only once the readiness gate opens, so they hold it open.
-                services.AddSingleton<ITargetReadinessGate>(OpenReadinessGate.Instance);
+                // no platform database. Authentication runs only once the readiness gate
+                // opens, so they hold it open, and a signed-in run presents a real
+                // session cookie that the Accounts handler resolves from an in-memory store.
+                var store = new InMemoryBrowserSessionStore();
+                if (signedIn)
+                {
+                    var cookie = AccountTestHosts.AddSignedInTestSession(
+                        services,
+                        store,
+                        Guid.Parse("40000000-0000-0000-0000-000000000001"),
+                        "reader@example.test");
+                    AccountTestHosts.InjectSessionCookie(services, new SessionCookieHolder { Value = cookie });
+                }
+                else
+                {
+                    AccountTestHosts.AddInMemorySessions(services, store);
+                }
             });
         });
-    }
-
-    private sealed class OpenReadinessGate : ITargetReadinessGate
-    {
-        public static OpenReadinessGate Instance { get; } = new();
-
-        public bool IsOpen => true;
-
-        public Task WhenOpenAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private static async Task<JsonDocument> ReadProblemAsync(HttpResponseMessage response)

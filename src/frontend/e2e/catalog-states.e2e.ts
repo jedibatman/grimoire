@@ -20,10 +20,12 @@ const unknownCardId = '2fffffff-ffff-4fff-8fff-ffffffffffff'
 async function expectCheckedState(page: Page): Promise<void> {
   await expectAxeClean(page)
   await expectNoHorizontalOverflow(page)
-  await expectNoClientSecrets(page)
+  await expectNoClientSecrets(page, 'signed-in')
 }
 
 test.describe('unavailable catalog states', { tag: '@absent' }, () => {
+  test.use({ catalogServer: 'absent' })
+
   test('absent: explains the local connection step', async ({ page }) => {
     await page.goto(new URL('/catalog', server('absent')).href)
 
@@ -34,9 +36,10 @@ test.describe('unavailable catalog states', { tag: '@absent' }, () => {
     await expectCheckedState(page)
   })
 
-  test('incompatible: rendered from a real 503 body', async ({ page, request }) => {
+  test('incompatible: rendered from a real 503 body', async ({ page }) => {
+    // Signed in through this context, so the API answers with the catalog state, not 401.
     const absent = await realProblem(
-      request,
+      page.request,
       new URL(catalogListPath, server('absent')).href,
       503,
     )
@@ -58,7 +61,10 @@ test.describe('unavailable catalog states', { tag: '@absent' }, () => {
   })
 })
 
-test.describe('connected catalog states', () => {
+// One describe per server: a signed-in storage state is never used against another server.
+test.describe('not-ready catalog state', () => {
+  test.use({ catalogServer: 'not_ready' })
+
   test('not_ready: explains that the import has not completed', async ({ page }) => {
     await page.goto(new URL('/catalog', server('not_ready')).href)
 
@@ -66,6 +72,10 @@ test.describe('connected catalog states', () => {
     await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
     await expectCheckedState(page)
   })
+})
+
+test.describe('connected catalog states', () => {
+  test.use({ catalogServer: 'available' })
 
   test('list: renders the first page with pagination', async ({ page }) => {
     await page.goto(new URL('/catalog', server('available')).href)
@@ -97,13 +107,10 @@ test.describe('connected catalog states', () => {
     await expectCheckedState(page)
   })
 
-  test('retryable error: keyboard retry replaces the error with results', async ({
-    page,
-    request,
-  }) => {
+  test('retryable error: keyboard retry replaces the error with results', async ({ page }) => {
     // A real problem body from this server, turned into a transient server failure.
     const notFound = await realProblem(
-      request,
+      page.request,
       new URL('/app-api/nope', server('available')).href,
       404,
     )

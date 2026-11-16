@@ -1,0 +1,870 @@
+using System.Net;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Grimoire.Server.Configuration;
+using Grimoire.Server.Features.Accounts.Contracts;
+using Grimoire.Server.Features.Accounts.Internal;
+using Grimoire.Server.Features.Accounts.Internal.Sessions;
+using Grimoire.Server.Http;
+using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.IntegrationTests.OpenApi;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Logging;
+
+namespace Grimoire.Server.IntegrationTests.Accounts;
+
+/// <summary>
+/// The account HTTP boundary through the real composition root with no platform
+/// database: the route table and policies, host filtering, the closed-gate answers,
+/// request protection that runs before any database work, startup guards, and the
+/// removed bootstrap principal. PostgreSQL-backed flows live in
+/// <see cref="AccountSessionPostgreSqlTests"/>.
+/// </summary>
+public sealed class AccountHttpBoundaryTests
+{
+    private const string ProblemJson = "application/problem+json";
+    private const string SessionPath = "/app-api/account/session";
+    private const string AntiforgeryPath = "/app-api/account/antiforgery";
+    private const string AccessPath = "/app-api/account/access-requests";
+    private const string ConsumePath = "/app-api/account/magic-links/consume";
+    private const string CatalogPath = "/app-api/bootstrap/catalog/cards";
+
+    /// <summary>The seven Decision 5 expected-user exemptions.</summary>
+    private static readonly string[] DecisionFiveExemptions =
+    [
+        "POST /app-api/account/access-requests",
+        "POST /app-api/account/password-sessions",
+        "POST /app-api/account/magic-links/consume",
+        "POST /app-api/account/external-approvals/consume",
+        "POST /app-api/account/email-changes/consume",
+        "POST /app-api/account/external-approvals/preview",
+        "DELETE /app-api/account/session"
+    ];
+
+    /// <summary>The Decision 13 anonymous <c>/app-api</c> endpoints that exist in this slice.</summary>
+    private static readonly string[] AnonymousAppApiEndpoints =
+    [
+        "* /app-api/{**path}",
+        "DELETE /app-api/account/session",
+        "GET /app-api/account/antiforgery",
+        "GET /app-api/account/session",
+        "POST /app-api/account/access-requests",
+        "POST /app-api/account/magic-links/consume"
+    ];
+
+    [Fact]
+    public void RouteTableDeclaresAPolicyOrAnonymousAndProtectsEveryUnsafeFeatureEndpoint()
+    {
+        using var factory = CreateFactory(open: false);
+        var endpoints = AppApiEndpoints(factory);
+
+        Assert.NotEmpty(endpoints);
+        var anonymous = new List<string>();
+        var exempt = new List<string>();
+        foreach (var (name, endpoint) in endpoints)
+        {
+            var allowsAnonymous = endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+            var declaresAccountsPolicy = endpoint.Metadata
+                .GetOrderedMetadata<IAuthorizeData>()
+                .Any(static data => data.Policy is { } policy && AccountsPolicies.All.Contains(policy));
+            Assert.True(allowsAnonymous || declaresAccountsPolicy, $"{name} declares neither an Accounts policy nor anonymous access.");
+            if (allowsAnonymous)
+            {
+                anonymous.Add(name);
+            }
+
+            if (endpoint.Metadata.GetMetadata<ExpectedUserExemptionMetadata>() is not null)
+            {
+                exempt.Add(name);
+            }
+
+            var isBoundary = ((RouteEndpoint)endpoint).RoutePattern.RawText == "/app-api/{**path}";
+            var hasExpectedUser = endpoint.Metadata.GetMetadata<ExpectedUserProtectionMetadata>() is not null;
+            var hasAntiforgery = endpoint.Metadata.GetMetadata<AntiforgeryProtectionMetadata>() is not null;
+            if (isBoundary)
+            {
+                Assert.False(hasExpectedUser, "The boundary fallback must not run the expected-user filter.");
+                Assert.False(hasAntiforgery, "The boundary fallback must not run the antiforgery filter.");
+            }
+            else if (Methods(endpoint).Any(AppApiRequestProtection.IsUnsafe))
+            {
+                Assert.True(hasExpectedUser, $"{name} lacks the expected-user filter.");
+                Assert.True(hasAntiforgery, $"{name} lacks the antiforgery filter.");
+            }
+        }
+
+        Assert.Equal(AnonymousAppApiEndpoints, anonymous.Order(StringComparer.Ordinal));
+
+        // Exactly the Decision 5 exemptions that exist so far; the rest arrive with their tasks.
+        Assert.Subset(DecisionFiveExemptions.ToHashSet(StringComparer.Ordinal), exempt.ToHashSet(StringComparer.Ordinal));
+        Assert.Equal(
+            DecisionFiveExemptions.Where(name => endpoints.Any(endpoint => endpoint.Name == name)).Order(StringComparer.Ordinal),
+            exempt.Order(StringComparer.Ordinal));
+
+        Assert.Contains(endpoints, static endpoint =>
+            endpoint.Name == "GET /app-api/bootstrap/catalog/cards" &&
+            endpoint.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
+                .Any(static data => data.Policy == AccountsPolicies.AuthenticatedUser));
+    }
+
+    [Theory]
+    [InlineData("Development", true)]
+    [InlineData("Production", false)]
+    public void MailPreviewIsMappedOnlyInDevelopmentAndAnonymous(string environment, bool mapped)
+    {
+        using var factory = CreateFactory(open: false, environment: environment);
+        var mailbox = factory.Services
+            .GetRequiredService<EndpointDataSource>()
+            .Endpoints
+            .OfType<RouteEndpoint>()
+            .SingleOrDefault(static endpoint => endpoint.RoutePattern.RawText == "/dev/mailbox");
+
+        Assert.Equal(mapped, mailbox is not null);
+        if (mailbox is not null)
+        {
+            Assert.NotNull(mailbox.Metadata.GetMetadata<IAllowAnonymous>());
+        }
+    }
+
+    [Fact]
+    public async Task FallbackPolicyDeniesAnyoneWithoutAnAuthenticatedUser()
+    {
+        using var factory = CreateFactory(open: false);
+        var options = factory.Services.GetRequiredService<IOptions<AuthorizationOptions>>().Value;
+        var authorization = factory.Services.GetRequiredService<IAuthorizationService>();
+
+        Assert.NotNull(options.FallbackPolicy);
+        var anonymous = await authorization.AuthorizeAsync(new ClaimsPrincipal(new ClaimsIdentity()), options.FallbackPolicy!);
+        var authenticated = await authorization.AuthorizeAsync(
+            new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", Guid.NewGuid().ToString())], AccountSessionDefaults.Scheme)),
+            options.FallbackPolicy!);
+
+        Assert.False(anonymous.Succeeded);
+        Assert.True(authenticated.Succeeded);
+    }
+
+    [Fact]
+    public void CurrentUserAccessorRefusesWithoutAnAccountsPolicyOrSession()
+    {
+        using var factory = CreateFactory(open: false);
+        using var scope = factory.Services.CreateScope();
+        var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+        var currentUser = scope.ServiceProvider.GetRequiredService<ICurrentUserAccessor>();
+
+        accessor.HttpContext = null;
+        Assert.Throws<InvalidOperationException>(currentUser.GetRequired);
+
+        var withoutPolicy = new DefaultHttpContext();
+        withoutPolicy.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(new AllowAnonymousAttribute()), "anonymous"));
+        accessor.HttpContext = withoutPolicy;
+        var refusal = Assert.Throws<InvalidOperationException>(currentUser.GetRequired);
+        Assert.Contains("Accounts policy", refusal.Message, StringComparison.Ordinal);
+
+        var otherPolicy = new DefaultHttpContext();
+        otherPolicy.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(new AuthorizeAttribute("SomethingElse")), "other"));
+        accessor.HttpContext = otherPolicy;
+        Assert.Throws<InvalidOperationException>(currentUser.GetRequired);
+
+        // The policy is declared but no session resolved a persisted user.
+        var noSession = new DefaultHttpContext();
+        noSession.SetEndpoint(new Endpoint(
+            null,
+            new EndpointMetadataCollection(new AuthorizeAttribute(AccountsPolicies.AuthenticatedUser)),
+            "policy"));
+        accessor.HttpContext = noSession;
+        refusal = Assert.Throws<InvalidOperationException>(currentUser.GetRequired);
+        Assert.Contains("persisted user", refusal.Message, StringComparison.Ordinal);
+        accessor.HttpContext = null;
+    }
+
+    [Theory]
+    [InlineData("http://evil.example" + SessionPath)]
+    [InlineData("http://evil.example/dev/mailbox")]
+    [InlineData("http://evil.example" + CatalogPath)]
+    [InlineData("http://localhost.evil.example" + SessionPath)]
+    [InlineData("http://127.0.0.2" + SessionPath)]
+    public async Task ForeignHostIsRefusedBeforeAnyEndpoint(string url)
+    {
+        using var factory = CreateFactory(open: true);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri(url), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+    }
+
+    [Theory]
+    [InlineData("http://localhost" + SessionPath)]
+    [InlineData("http://localhost:4100" + SessionPath)]
+    [InlineData("http://127.0.0.1:4100" + SessionPath)]
+    [InlineData("http://LOCALHOST/dev/mailbox")]
+    public async Task LoopbackHostsAreAccepted(string url)
+    {
+        using var factory = CreateFactory(open: true);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri(url), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task IssuerHostIsAcceptedBesideTheLoopbackHosts()
+    {
+        using var factory = CreateFactory(
+            open: true,
+            settings: new Dictionary<string, string?> { ["Identity:Issuer"] = "https://grimoire.example.test" });
+        using var client = factory.CreateClient();
+
+        using var issuer = await client.GetAsync(new Uri("http://grimoire.example.test" + SessionPath), TestContext.Current.CancellationToken);
+        using var foreign = await client.GetAsync(new Uri("http://other.example.test" + SessionPath), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, issuer.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, foreign.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("GET", SessionPath)]
+    [InlineData("GET", AntiforgeryPath)]
+    [InlineData("DELETE", SessionPath)]
+    [InlineData("POST", AccessPath)]
+    [InlineData("POST", ConsumePath)]
+    [InlineData("GET", CatalogPath)]
+    public async Task ClosedGateAnswersIdentityUnavailable(string method, string path)
+    {
+        using var factory = CreateFactory(open: false);
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        request.Headers.Add("Cookie", $"{AccountTestHosts.SessionCookie}=forged-session-value");
+        if (method == "POST")
+        {
+            request.Content = new StringContent("{\"email\":\"a@example.test\"}", Encoding.UTF8, "application/json");
+        }
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        using var problem = await ReadProblemAsync(response);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(TargetIdentityGate.IdentityUnavailableType, problem.RootElement.GetProperty("type").GetString());
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        Assert.Null(response.Headers.Location);
+    }
+
+    /// <summary>
+    /// Slice 2 review obligation: with the gate closed, an authorization-driven
+    /// authenticate, challenge, or forbid never reaches the Accounts handler beyond a
+    /// no-result answer. The control run with the gate open proves the probe reaches it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClosedGateKeepsAuthorizationDrivenCallsAwayFromTheSessionHandler(bool open)
+    {
+        var counter = new SessionHandlerCounter();
+        using var factory = CreateFactory(open, configureServices: services =>
+        {
+            services.AddSingleton(counter);
+            services.PostConfigure<AuthenticationOptions>(static options =>
+                options.SchemeMap[AccountSessionDefaults.Scheme].HandlerType = typeof(CountingSessionHandler));
+            services.AddSingleton<IStartupFilter, AuthenticationProbeStartupFilter>();
+        });
+        using var client = factory.CreateClient();
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        // The authorization middleware's own calls, through the AuthenticatedUser policy.
+        using (var request = new HttpRequestMessage(HttpMethod.Get, CatalogPath))
+        {
+            request.Headers.Add("Cookie", $"{AccountTestHosts.SessionCookie}=forged-session-value");
+            using var catalog = await client.SendAsync(request, cancellationToken);
+            Assert.Equal(open ? HttpStatusCode.Unauthorized : HttpStatusCode.ServiceUnavailable, catalog.StatusCode);
+        }
+
+        foreach (var operation in new[] { "authenticate", "challenge", "forbid" })
+        {
+            using var probe = await client.GetAsync($"/__test/auth/{operation}", cancellationToken);
+            if (open)
+            {
+                continue;
+            }
+
+            if (operation == "authenticate")
+            {
+                Assert.Equal("none", await probe.Content.ReadAsStringAsync(cancellationToken));
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, probe.StatusCode);
+                using var problem = await ReadProblemAsync(probe);
+                Assert.Equal(TargetIdentityGate.IdentityUnavailableType, problem.RootElement.GetProperty("type").GetString());
+            }
+        }
+
+        if (open)
+        {
+            Assert.True(counter.Authenticate > 0);
+            Assert.True(counter.Challenge > 0);
+            Assert.True(counter.Forbid > 0);
+        }
+        else
+        {
+            Assert.Equal(0, counter.Authenticate);
+            Assert.Equal(0, counter.Challenge);
+            Assert.Equal(0, counter.Forbid);
+        }
+    }
+
+    /// <summary>
+    /// Defense in depth beside the path policy scheme: even a call that names the session
+    /// scheme directly, as the <c>AuthenticatedUser</c> policy does, cannot let a valid
+    /// cookie authenticate <c>/api/v1</c>, the protocol paths, or anything outside
+    /// <c>/app-api/**</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("/app-api/__probe", "success")]
+    [InlineData("/APP-API/__probe", "success")]
+    [InlineData("/api/v1/__probe", "none")]
+    [InlineData("/openid/__probe", "none")]
+    [InlineData("/oauth/__probe", "none")]
+    [InlineData("/dev/__probe", "none")]
+    [InlineData("/app-apix/__probe", "none")]
+    [InlineData("/__probe", "none")]
+    public async Task SessionCookieAuthenticatesOnlyUnderAppApiEvenWhenTheSchemeIsNamed(string path, string expected)
+    {
+        var cookie = string.Empty;
+        using var factory = CreateFactory(open: false, configureServices: services =>
+        {
+            cookie = AccountTestHosts.AddSignedInTestSession(
+                services,
+                new InMemoryBrowserSessionStore(),
+                Guid.Parse("70000000-0000-0000-0000-000000000007"),
+                "probe@example.test");
+            services.AddSingleton<IStartupFilter, NamedSchemeProbeStartupFilter>();
+        });
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("Cookie", $"{AccountTestHosts.SessionCookie}={cookie}");
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AnonymousSessionStatusCarriesOnlyAuthenticatedAndProviders()
+    {
+        using var factory = CreateFactory(open: true);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(SessionPath, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("""{"authenticated":false,"providers":[]}""", body);
+        AssertAccountResponseHeaders(response);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        using var document = JsonDocument.Parse(body);
+        TargetOpenApiDocument.AssertConformsToResponse(SessionPath, 200, "application/json", document.RootElement);
+    }
+
+    [Fact]
+    public async Task SignedInSessionStatusCarriesTheUserEmailAndRecencyExpiry()
+    {
+        var store = new InMemoryBrowserSessionStore();
+        var userId = Guid.NewGuid();
+        var holder = new SessionCookieHolder();
+        using var factory = CreateFactory(open: false, configureServices: services =>
+        {
+            holder.Value = AccountTestHosts.AddSignedInTestSession(services, store, userId, "status@example.test");
+        });
+        using var client = factory.CreateRawClient();
+        var browser = new AccountBrowser(client);
+        browser.Cookies[AccountTestHosts.SessionCookie] = holder.Value!;
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, SessionPath);
+        using var response = await browser.SendAsync(request, TestContext.Current.CancellationToken);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var root = body.RootElement;
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertAccountResponseHeaders(response);
+        Assert.True(root.GetProperty("authenticated").GetBoolean());
+        Assert.Equal(userId, root.GetProperty("userId").GetGuid());
+        Assert.Equal("status@example.test", root.GetProperty("email").GetString());
+        var expiry = root.GetProperty("recentAuthenticationExpiresAt").GetDateTimeOffset();
+        Assert.InRange(expiry - DateTimeOffset.UtcNow, TimeSpan.FromMinutes(9), TimeSpan.FromMinutes(10));
+        Assert.Equal(0, root.GetProperty("providers").GetArrayLength());
+        TargetOpenApiDocument.AssertConformsToResponse(SessionPath, 200, "application/json", root);
+    }
+
+    [Fact]
+    public async Task AntiforgeryTokenEndpointIssuesAStrictHttpOnlyCookie()
+    {
+        using var factory = CreateFactory(open: true);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(AntiforgeryPath, TestContext.Current.CancellationToken);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertAccountResponseHeaders(response);
+        Assert.False(string.IsNullOrEmpty(body.RootElement.GetProperty("token").GetString()));
+        Assert.Equal("X-XSRF-TOKEN", body.RootElement.GetProperty("headerName").GetString());
+        Assert.Equal("__RequestVerificationToken", body.RootElement.GetProperty("formFieldName").GetString());
+        var cookie = SetCookies.Find(response, AccountTestHosts.AntiforgeryCookie);
+        Assert.NotNull(cookie);
+        Assert.True(cookie.HttpOnly);
+        Assert.Equal(Microsoft.Net.Http.Headers.SameSiteMode.Strict, cookie.SameSite);
+        Assert.Equal("/", cookie.Path.ToString());
+        Assert.Null(cookie.Expires);
+        Assert.False(response.Headers.Contains("X-Frame-Options"));
+        TargetOpenApiDocument.AssertConformsToResponse(AntiforgeryPath, 200, "application/json", body.RootElement);
+    }
+
+    /// <summary>
+    /// Antiforgery runs before any body is read or any database work: a missing or wrong
+    /// token, or a token bound to anonymous presented by a signed-in browser, is the
+    /// <c>antiforgery</c> problem.
+    /// </summary>
+    [Theory]
+    [InlineData("missing", "POST", AccessPath)]
+    [InlineData("wrong", "POST", AccessPath)]
+    [InlineData("missing", "POST", ConsumePath)]
+    [InlineData("missing", "DELETE", SessionPath)]
+    [InlineData("wrong", "DELETE", SessionPath)]
+    [InlineData("anonymous-token-after-sign-in", "DELETE", SessionPath)]
+    [InlineData("anonymous-token-after-sign-in", "POST", AccessPath)]
+    public async Task UnsafeAccountRequestWithoutAValidTokenIsRefused(string variant, string method, string path)
+    {
+        var store = new InMemoryBrowserSessionStore();
+        var userId = Guid.NewGuid();
+        var holder = new SessionCookieHolder();
+        using var factory = CreateFactory(open: false, configureServices: services =>
+        {
+            holder.Value = AccountTestHosts.AddSignedInTestSession(services, store, userId, "csrf@example.test");
+        });
+        using var client = factory.CreateRawClient();
+        var browser = new AccountBrowser(client);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        if (variant != "missing")
+        {
+            await browser.FetchAntiforgeryAsync(cancellationToken);
+        }
+
+        if (variant == "wrong")
+        {
+            browser.AntiforgeryToken = "CfDJ8-not-a-real-token";
+        }
+
+        if (variant == "anonymous-token-after-sign-in")
+        {
+            browser.Cookies[AccountTestHosts.SessionCookie] = holder.Value!;
+            browser.ExpectedUser = userId;
+        }
+
+        var readsBefore = store.Reads;
+        using var response = method == "DELETE"
+            ? await browser.DeleteSessionAsync(cancellationToken)
+            : await browser.PostJsonAsync(
+                path,
+                new Dictionary<string, object?> { ["email"] = "csrf@example.test", ["token"] = "x" },
+                cancellationToken);
+        using var problem = await ReadProblemAsync(response);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("urn:grimoire:problem:antiforgery", problem.RootElement.GetProperty("type").GetString());
+        Assert.Equal(400, problem.RootElement.GetProperty("status").GetInt32());
+        AssertAccountResponseHeaders(response);
+        Assert.Null(SetCookies.Find(response, AccountTestHosts.SessionCookie));
+        Assert.True(store.Reads - readsBefore <= 1, "Only authentication may read the session store.");
+        TargetOpenApiDocument.AssertConformsToResponse(path, 400, ProblemJson, problem.RootElement, method == "DELETE" ? "delete" : "post");
+    }
+
+    [Fact]
+    public async Task AnonymousLogoutWithAnAnonymousTokenClearsTheCookie()
+    {
+        using var factory = CreateFactory(open: true);
+        using var client = factory.CreateRawClient();
+        var browser = new AccountBrowser(client);
+        await browser.FetchAntiforgeryAsync(TestContext.Current.CancellationToken);
+
+        using var response = await browser.DeleteSessionAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        AssertAccountResponseHeaders(response);
+        var cleared = SetCookies.Find(response, AccountTestHosts.SessionCookie);
+        Assert.NotNull(cleared);
+        Assert.Equal(string.Empty, cleared.Value.ToString());
+        Assert.True(cleared.Expires < DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>
+    /// Program reports a startup failure as the redacted process event and exits, so the
+    /// test host only sees that it never started; the validator itself names the rule.
+    /// <see cref="Diagnostics.TargetProcessFailureBoundaryTests"/> checks the real process.
+    /// </summary>
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void MailPreviewOutsideDevelopmentFailsStartup(string environment)
+    {
+        using var factory = CreateFactory(
+            open: false,
+            environment: environment,
+            settings: new Dictionary<string, string?> { ["Identity:MailPreview:Enabled"] = "true" });
+
+        Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        var result = Validate(environment, new AccountsOptions
+        {
+            Issuer = "http://localhost:4100",
+            MailPreview = { Enabled = true }
+        });
+        Assert.True(result.Failed);
+        Assert.Contains("Identity:MailPreview:Enabled", result.FailureMessage, StringComparison.Ordinal);
+        Assert.True(Validate(Environments.Development, new AccountsOptions
+        {
+            Issuer = "http://localhost:4100",
+            MailPreview = { Enabled = true }
+        }).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not a url")]
+    [InlineData("http://grimoire.example.test")]
+    [InlineData("https://grimoire.example.test/path")]
+    [InlineData("https://grimoire.example.test/?x=1")]
+    [InlineData("https://grimoire.example.test/#x")]
+    [InlineData("https://user:secret@grimoire.example.test")]
+    [InlineData("ftp://localhost")]
+    public void UnusableIssuerFailsStartup(string issuer)
+    {
+        using var factory = CreateFactory(
+            open: false,
+            settings: new Dictionary<string, string?> { ["Identity:Issuer"] = issuer });
+
+        Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        var result = Validate(Environments.Development, new AccountsOptions { Issuer = issuer });
+        Assert.True(result.Failed);
+        Assert.Contains("Identity:Issuer", result.FailureMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", result.FailureMessage, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(" http://localhost:4100")]
+    [InlineData("http://localhost:4100 ")]
+    [InlineData("http://localhost:4100\n")]
+    [InlineData("\thttps://grimoire.example.test")]
+    public void IssuerWithSurroundingWhitespaceIsUnusable(string issuer)
+    {
+        Assert.True(Validate(Environments.Development, new AccountsOptions { Issuer = issuer }).Failed);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:4100", "http://localhost:4100")]
+    [InlineData("http://127.0.0.1:4100/", "http://127.0.0.1:4100")]
+    [InlineData("http://[::1]:4100", "http://[::1]:4100")]
+    [InlineData("https://grimoire.example.test", "https://grimoire.example.test")]
+    [InlineData("HTTPS://Grimoire.Example.TEST:443/", "https://grimoire.example.test")]
+    [InlineData("http://LOCALHOST:80", "http://localhost")]
+    public void UsableIssuerPassesValidationAndYieldsItsParsedOrigin(string issuer, string origin)
+    {
+        var options = new AccountsOptions { Issuer = issuer };
+
+        Assert.True(Validate(Environments.Production, options).Succeeded);
+        Assert.Equal(origin, options.IssuerOrigin);
+    }
+
+    [Theory]
+    [InlineData("Development", "Target:BootstrapPrincipal:Enabled", "false")]
+    [InlineData("Development", "Target:BootstrapPrincipal:Enabled", "true")]
+    [InlineData("Production", "Target:BootstrapPrincipal:Subject", "local-development")]
+    [InlineData("Production", "Target:BootstrapPrincipal", "")]
+    public void AnyBootstrapPrincipalSettingFailsStartup(string environment, string key, string value)
+    {
+        using var factory = CreateFactory(
+            open: false,
+            environment: environment,
+            settings: new Dictionary<string, string?> { [key] = value });
+
+        Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [key] = value })
+            .Build();
+        var refusal = Assert.Throws<TargetUsageException>(() => RetiredTargetConfiguration.ThrowIfPresent(configuration));
+        Assert.Equal(RetiredTargetConfiguration.BootstrapPrincipalRemoved, refusal.Message);
+    }
+
+    [Fact]
+    public void OtherTargetSettingsAreNotRetired()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Target:Platform:WebRole"] = "grimoire_web",
+                ["Target:BootstrapPrincipalX"] = "unrelated"
+            })
+            .Build();
+
+        RetiredTargetConfiguration.ThrowIfPresent(configuration);
+    }
+
+    private static ValidateOptionsResult Validate(string environment, AccountsOptions options)
+    {
+        var host = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = environment };
+        return new AccountsOptionsValidator(host).Validate(Options.DefaultName, options);
+    }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public async Task StartupNeedsNoTargetSection(string environment)
+    {
+        using var factory = CreateFactory(open: false, environment: environment);
+        using var client = factory.CreateClient();
+
+        using var live = await client.GetAsync("/health/live", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+        var configuration = factory.Services.GetRequiredService<IConfiguration>();
+        Assert.False(configuration.GetSection("Target:BootstrapPrincipal").Exists());
+        Assert.Null(Type.GetType("Grimoire.Server.Configuration.TargetOptions, Grimoire.Server"));
+    }
+
+    [Fact]
+    public async Task NoBootstrapPrincipalTypeOrSchemeRemains()
+    {
+        var types = typeof(Program).Assembly.GetTypes();
+
+        Assert.DoesNotContain(types, static type =>
+            type.Name.Contains("BootstrapPrincipal", StringComparison.Ordinal) ||
+            type.Name is "TargetOptions" or "TargetOptionsValidator");
+
+        using var factory = CreateFactory(open: false);
+        var schemes = (await factory.Services
+            .GetRequiredService<IAuthenticationSchemeProvider>()
+            .GetAllSchemesAsync())
+            .Select(static scheme => scheme.Name)
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(
+            [AccountSessionDefaults.NoResultScheme, AccountSessionDefaults.PathPolicyScheme, AccountSessionDefaults.Scheme],
+            schemes);
+    }
+
+    /// <summary>
+    /// Identity libraries log protocol material at Debug and Information, so their
+    /// categories are pinned to Warning, and Microsoft.IdentityModel shows no PII.
+    /// </summary>
+    [Fact]
+    public void IdentityLibraryLogCategoriesArePinnedWithPiiOff()
+    {
+        using var factory = CreateFactory(open: false);
+        var filters = factory.Services.GetRequiredService<IOptions<LoggerFilterOptions>>().Value;
+
+        foreach (var category in new[] { "OpenIddict", "Microsoft.IdentityModel" })
+        {
+            Assert.Contains(filters.Rules, rule =>
+                rule.CategoryName == category &&
+                rule.ProviderName is null &&
+                rule.LogLevel == LogLevel.Warning);
+        }
+
+        Assert.False(IdentityModelEventSource.ShowPII);
+        Assert.False(IdentityModelEventSource.LogCompleteSecurityArtifact);
+    }
+
+    private static void AssertAccountResponseHeaders(HttpResponseMessage response)
+    {
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        Assert.Equal("frame-ancestors 'none'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    private static List<(string Name, Endpoint Endpoint)> AppApiEndpoints(TargetWebApplicationFactory factory)
+    {
+        return factory.Services
+            .GetRequiredService<EndpointDataSource>()
+            .Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(static endpoint =>
+                endpoint.RoutePattern.RawText is { } raw &&
+                (raw.StartsWith("/app-api", StringComparison.OrdinalIgnoreCase) ||
+                 raw.StartsWith("/api/v1", StringComparison.OrdinalIgnoreCase)))
+            .SelectMany(static endpoint =>
+            {
+                var methods = Methods(endpoint);
+                return (methods.Count == 0 ? ["*"] : methods)
+                    .Select(method => ($"{method} {endpoint.RoutePattern.RawText}", (Endpoint)endpoint));
+            })
+            .ToList();
+    }
+
+    private static IReadOnlyList<string> Methods(Endpoint endpoint)
+    {
+        return endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [];
+    }
+
+    private static async Task<JsonDocument> ReadProblemAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(ProblemJson, response.Content.Headers.ContentType?.MediaType);
+        var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.False(string.IsNullOrWhiteSpace(document.RootElement.GetProperty("traceId").GetString()));
+        return document;
+    }
+
+    private static IEnumerable<Exception> Flatten(Exception exception)
+    {
+        var pending = new Stack<Exception>([exception]);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            yield return current;
+            if (current is AggregateException aggregate)
+            {
+                foreach (var inner in aggregate.InnerExceptions)
+                {
+                    pending.Push(inner);
+                }
+            }
+            else if (current.InnerException is not null)
+            {
+                pending.Push(current.InnerException);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A host with no platform database. <paramref name="open"/> holds the readiness gate
+    /// open with an in-memory session store and an ephemeral key ring; otherwise the gate
+    /// stays closed, as it does against an unreachable database.
+    /// </summary>
+    private static TargetWebApplicationFactory CreateFactory(
+        bool open,
+        string environment = "Development",
+        IReadOnlyDictionary<string, string?>? settings = null,
+        Action<IServiceCollection>? configureServices = null)
+    {
+        return TargetWebApplicationFactory.Unreachable(settings, builder =>
+        {
+            builder.UseEnvironment(environment);
+            builder.ConfigureTestServices(services =>
+            {
+                if (open)
+                {
+                    AccountTestHosts.AddInMemorySessions(services, new InMemoryBrowserSessionStore());
+                }
+
+                configureServices?.Invoke(services);
+            });
+        });
+    }
+
+    internal sealed class SessionHandlerCounter
+    {
+        public int Authenticate;
+        public int Challenge;
+        public int Forbid;
+    }
+
+    /// <summary>Stands in for the Accounts session handler and counts every call that reaches it.</summary>
+    internal sealed class CountingSessionHandler(
+        IOptionsMonitor<AuthenticationSchemeOptions> options,
+        ILoggerFactory logger,
+        UrlEncoder encoder,
+        SessionHandlerCounter counter) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            Interlocked.Increment(ref counter.Authenticate);
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
+        protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+        {
+            Interlocked.Increment(ref counter.Challenge);
+            Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        }
+
+        protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
+        {
+            Interlocked.Increment(ref counter.Forbid);
+            Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Authenticates any path ending in <c>/__probe</c> with the session scheme named directly.</summary>
+    private sealed class NamedSchemeProbeStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
+        {
+            return app =>
+            {
+                app.Use(static async (context, nextMiddleware) =>
+                {
+                    if (context.Request.Path.Value?.EndsWith("/__probe", StringComparison.Ordinal) is true)
+                    {
+                        var result = await context.AuthenticateAsync(AccountSessionDefaults.Scheme);
+                        await context.Response.WriteAsync(result.None ? "none" : result.Succeeded ? "success" : "failure");
+                        return;
+                    }
+
+                    await nextMiddleware(context);
+                });
+                next(app);
+            };
+        }
+    }
+
+    /// <summary>
+    /// Calls authenticate, challenge, and forbid on the session scheme through
+    /// <see cref="IAuthenticationService"/>, the way authorization does.
+    /// </summary>
+    private sealed class AuthenticationProbeStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
+        {
+            return app =>
+            {
+                app.Use(static async (context, nextMiddleware) =>
+                {
+                    switch (context.Request.Path.Value)
+                    {
+                        case "/__test/auth/authenticate":
+                            var result = await context.AuthenticateAsync(AccountSessionDefaults.Scheme);
+                            await context.Response.WriteAsync(result.None ? "none" : result.Succeeded ? "success" : "failure");
+                            return;
+                        case "/__test/auth/challenge":
+                            await context.ChallengeAsync(AccountSessionDefaults.Scheme);
+                            return;
+                        case "/__test/auth/forbid":
+                            await context.ForbidAsync(AccountSessionDefaults.Scheme);
+                            return;
+                        default:
+                            await nextMiddleware(context);
+                            return;
+                    }
+                });
+                next(app);
+            };
+        }
+    }
+}

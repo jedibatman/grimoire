@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
@@ -13,17 +15,20 @@ namespace Grimoire.Server.Http;
 internal static class TargetOpenApi
 {
     public const string DocumentName = "v1";
+    public const string AccountTag = "Account";
     public const string BootstrapTag = "Bootstrap";
     public const string HealthTag = "Health";
     public const string BootstrapExtension = "x-grimoire-bootstrap";
+    public const string ProblemTypesExtension = "x-grimoire-problem-types";
 
     private const string TraceIdMember = TargetProblemResults.TraceIdMember;
     private const string DocumentTitle = "Grimoire Target API";
     private const string DocumentVersion = "bootstrap";
     private const string DocumentDescription =
-        "Target-owned operations of the .NET/Vue rewrite. Operations tagged Bootstrap " +
-        "are temporary, Development-only evidence for the stack; they are not part of, " +
-        "and claim no ownership of, the versioned /api/v1 contract.";
+        "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account serve " +
+        "the first-party browser under /app-api. Operations tagged Bootstrap are temporary " +
+        "evidence for the stack. Neither is part of, or claims ownership of, the versioned " +
+        "/api/v1 contract.";
 
     public static IServiceCollection AddTargetOpenApi(this IServiceCollection services)
     {
@@ -39,6 +44,21 @@ internal static class TargetOpenApi
                     values.All(static value => value?.GetValueKind() == System.Text.Json.JsonValueKind.String))
                 {
                     schema.Type = JsonSchemaType.String;
+                }
+
+                // A member omitted when null is optional, not required-and-nullable.
+                if (schema.Required is { Count: > 0 } required)
+                {
+                    foreach (var property in context.JsonTypeInfo.Properties)
+                    {
+                        if (property.AttributeProvider?
+                                .GetCustomAttributes(typeof(JsonIgnoreAttribute), inherit: true)
+                                .OfType<JsonIgnoreAttribute>()
+                                .Any(static ignore => ignore.Condition == JsonIgnoreCondition.WhenWritingNull) == true)
+                        {
+                            required.Remove(property.Name);
+                        }
+                    }
                 }
 
                 if ((type == typeof(ProblemDetails) || type == typeof(HttpValidationProblemDetails)) &&
@@ -68,6 +88,7 @@ internal static class TargetOpenApi
                         JsonValue.Create(true));
                 }
 
+                DescribeProblemTypes(operation, context.Description.ActionDescriptor.EndpointMetadata);
                 return Task.CompletedTask;
             });
             options.AddDocumentTransformer(static (document, _, _) =>
@@ -83,8 +104,13 @@ internal static class TargetOpenApi
                 {
                     new()
                     {
+                        Name = AccountTag,
+                        Description = "First-party browser session, sign-in, and request-protection operations. Not /api/v1."
+                    },
+                    new()
+                    {
                         Name = BootstrapTag,
-                        Description = "Development-only bootstrap operations. Not /api/v1."
+                        Description = "Temporary bootstrap operations for signed-in users. Not /api/v1."
                     },
                     new()
                     {
@@ -115,6 +141,43 @@ internal static class TargetOpenApi
         return builder
             .WithTags(BootstrapTag)
             .WithMetadata(BootstrapOperationMetadata.Instance);
+    }
+
+    /// <summary>
+    /// Names the Problem Details <c>type</c> URNs a declared problem response can carry.
+    /// The generated document lists them in that response's description and in its
+    /// <c>x-grimoire-problem-types</c> array, so a client maps each one explicitly.
+    /// </summary>
+    public static TBuilder WithProblemTypes<TBuilder>(this TBuilder builder, int statusCode, params string[] types)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(types);
+
+        return builder.WithMetadata(new ProblemTypesMetadata(statusCode, [.. types]));
+    }
+
+    private static void DescribeProblemTypes(OpenApiOperation operation, IList<object> metadata)
+    {
+        foreach (var group in metadata
+                     .OfType<ProblemTypesMetadata>()
+                     .GroupBy(static entry => entry.StatusCode)
+                     .OrderBy(static group => group.Key))
+        {
+            var key = group.Key.ToString(CultureInfo.InvariantCulture);
+            if (operation.Responses?.TryGetValue(key, out var declared) is not true ||
+                declared is not OpenApiResponse response)
+            {
+                throw new InvalidOperationException(
+                    $"Problem types are named for {key}, but the operation declares no {key} response.");
+            }
+
+            var types = group.SelectMany(static entry => entry.Types).Distinct(StringComparer.Ordinal).ToArray();
+            response.Description = $"{response.Description}. Problem types: {string.Join(", ", types)}.";
+            response.Extensions ??= new Dictionary<string, IOpenApiExtension>(StringComparer.Ordinal);
+            response.Extensions[ProblemTypesExtension] = new JsonNodeExtension(
+                new JsonArray([.. types.Select(static type => (JsonNode?)JsonValue.Create(type))]));
+        }
     }
 
     private static void SortPaths(OpenApiDocument document)
@@ -154,4 +217,6 @@ internal static class TargetOpenApi
     {
         public static BootstrapOperationMetadata Instance { get; } = new();
     }
+
+    private sealed record ProblemTypesMetadata(int StatusCode, IReadOnlyList<string> Types);
 }

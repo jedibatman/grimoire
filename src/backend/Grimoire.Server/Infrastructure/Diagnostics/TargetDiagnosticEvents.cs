@@ -486,6 +486,143 @@ internal static partial class TargetDiagnosticEvents
         long? duplicateCaseFoldedEmails,
         long? duplicateIssuerSubjects);
 
+    /// <summary>
+    /// The logger category of identity events (design Decision 17). Each event records
+    /// only a fixed event ID, an outcome token, and where relevant the internal user ID
+    /// and a fixed method token; never an email, subject, token, code, cookie, password,
+    /// hash, claim, or key material.
+    /// </summary>
+    public const string IdentityCategory = "Grimoire.Server.Identity";
+
+    public static void AccessRequested(ILogger logger, string outcome, Guid? userId)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var safeOutcome = SafeToken(outcome, "unknown");
+        LogAccessRequested(logger, LifecycleTraceId, "account_access_request", safeOutcome, userId);
+    }
+
+    public static void MagicLinkConsumed(ILogger logger, string outcome, Guid? userId)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var safeOutcome = SafeToken(outcome, "unknown");
+        LogMagicLinkConsumed(logger, LifecycleTraceId, "account_magic_link", safeOutcome, userId);
+    }
+
+    public static void SessionIssued(ILogger logger, Guid userId, string method)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var safeMethod = SafeMethod(method);
+        LogSessionIssued(logger, LifecycleTraceId, "account_session", "issued", userId, safeMethod);
+    }
+
+    public static void SessionReissued(ILogger logger, Guid userId)
+    {
+        LogSessionReissued(logger, LifecycleTraceId, "account_session", "reissued", userId);
+    }
+
+    public static void SessionEnded(ILogger logger, Guid? userId)
+    {
+        LogSessionEnded(logger, LifecycleTraceId, "account_session", "ended", userId);
+    }
+
+    public static void IdentityRateLimited(ILogger logger, string policy)
+    {
+        if (!logger.IsEnabled(LogLevel.Warning))
+        {
+            return;
+        }
+
+        var safeRoute = SafeToken(policy.Replace('-', '_'), "unknown");
+        LogIdentityRateLimited(logger, LifecycleTraceId, safeRoute, "rate_limited");
+    }
+
+    public static void AccountMailUndelivered(ILogger logger)
+    {
+        LogAccountMailUndelivered(logger, LifecycleTraceId, "account_mail", "undelivered");
+    }
+
+    public static void SessionsPruned(ILogger logger, int sessions, int oneTimeTokens)
+    {
+        LogSessionsPruned(logger, LifecycleTraceId, "account_pruning", "completed", sessions, oneTimeTokens);
+    }
+
+    [LoggerMessage(
+        EventId = 1400,
+        EventName = "AccountAccessRequested",
+        Level = LogLevel.Information,
+        Message = "Account access request traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogAccessRequested(ILogger logger, string traceId, string route, string outcome, Guid? userId);
+
+    [LoggerMessage(
+        EventId = 1401,
+        EventName = "AccountMagicLinkConsumed",
+        Level = LogLevel.Information,
+        Message = "Account magic link traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogMagicLinkConsumed(ILogger logger, string traceId, string route, string outcome, Guid? userId);
+
+    [LoggerMessage(
+        EventId = 1402,
+        EventName = "AccountSessionIssued",
+        Level = LogLevel.Information,
+        Message = "Account session traceId={traceId} route={route} outcome={outcome} userId={userId} method={method}")]
+    private static partial void LogSessionIssued(ILogger logger, string traceId, string route, string outcome, Guid userId, string method);
+
+    [LoggerMessage(
+        EventId = 1403,
+        EventName = "AccountSessionReissued",
+        Level = LogLevel.Information,
+        Message = "Account session traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogSessionReissued(ILogger logger, string traceId, string route, string outcome, Guid userId);
+
+    [LoggerMessage(
+        EventId = 1404,
+        EventName = "AccountSessionEnded",
+        Level = LogLevel.Information,
+        Message = "Account session traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogSessionEnded(ILogger logger, string traceId, string route, string outcome, Guid? userId);
+
+    [LoggerMessage(
+        EventId = 1405,
+        EventName = "IdentityRateLimited",
+        Level = LogLevel.Warning,
+        Message = "Identity rate limit traceId={traceId} route={route} outcome={outcome}")]
+    private static partial void LogIdentityRateLimited(ILogger logger, string traceId, string route, string outcome);
+
+    [LoggerMessage(
+        EventId = 1406,
+        EventName = "AccountMailUndelivered",
+        Level = LogLevel.Warning,
+        Message = "Account mail traceId={traceId} route={route} outcome={outcome}: no mail adapter is configured outside Development")]
+    private static partial void LogAccountMailUndelivered(ILogger logger, string traceId, string route, string outcome);
+
+    [LoggerMessage(
+        EventId = 1407,
+        EventName = "AccountSessionsPruned",
+        Level = LogLevel.Information,
+        Message = "Account pruning traceId={traceId} route={route} outcome={outcome} sessions={sessions} oneTimeTokens={oneTimeTokens}")]
+    private static partial void LogSessionsPruned(ILogger logger, string traceId, string route, string outcome, int sessions, int oneTimeTokens);
+
+    /// <summary><c>magic_link</c>, <c>password</c>, or <c>external:</c> plus a slug token.</summary>
+    private static string SafeMethod(string method)
+    {
+        const string ExternalPrefix = "external:";
+        return method.StartsWith(ExternalPrefix, StringComparison.Ordinal)
+            ? ExternalPrefix + SafeToken(method[ExternalPrefix.Length..], "unknown")
+            : SafeToken(method, "unknown");
+    }
+
     private static string SafeToken(string value, string fallback)
     {
         return value.Length is > 0 and <= 64 &&

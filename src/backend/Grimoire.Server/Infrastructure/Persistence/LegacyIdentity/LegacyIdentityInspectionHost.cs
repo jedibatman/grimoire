@@ -16,7 +16,12 @@ public static class LegacyIdentityInspectionHost
 
     public static async Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
     {
-        using var host = CreateBuilder(args).Build();
+        var builder = CreateBuilder(args);
+
+        // The retired bootstrap-principal setting refuses this mode like every other.
+        RetiredTargetConfiguration.ThrowIfPresent(builder.Configuration);
+
+        using var host = builder.Build();
         return await RunAsync(host, cancellationToken);
     }
 

@@ -34,7 +34,21 @@ const fireIce = {
 
 type ListRequest = { q: string | null; page: string | null }
 
-const server = setupServer()
+const sessionUrl = '/app-api/account/session'
+const userId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
+
+// The catalog requires a session; every test starts signed in unless it overrides this.
+const server = setupServer(
+  http.get(sessionUrl, () =>
+    HttpResponse.json({
+      authenticated: true,
+      userId,
+      email: 'reader@example.test',
+      recentAuthenticationExpiresAt: null,
+      providers: [],
+    }),
+  ),
+)
 const histories: RouterHistory[] = []
 
 beforeAll(() => {
@@ -82,8 +96,8 @@ async function renderApp(path: string) {
   window.history.replaceState(null, '', path)
   const history = createWebHistory('/')
   histories.push(history)
-  const router = createAppRouter(history)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const router = createAppRouter(history, queryClient)
 
   render(AppShell, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } })
   await router.isReady()
@@ -278,13 +292,58 @@ describe('catalog list route', () => {
     expect(screen.getByRole('link', { name: 'Return To Catalog' }).getAttribute('href')).toBe('/catalog')
   })
 
-  it('explains a disabled bootstrap principal', async () => {
+  it('asks the user to sign in again when the catalog API answers 401', async () => {
     serveList(() => problem(401, { type: 'urn:grimoire:problem:unauthenticated' }))
+
+    await renderApp('/catalog?q=bolt')
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Sign In Required' })).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/BootstrapPrincipal|bootstrap principal/i)
+    expect(screen.queryByRole('button', { name: /Retry|Try Again/ })).toBeNull()
+    const signIn = new URL(screen.getByRole('link', { name: 'Sign In' }).getAttribute('href') ?? '', window.location.origin)
+    expect(signIn.pathname).toBe('/users/log-in')
+    expect(signIn.searchParams.get('returnUrl')).toBe('/catalog?q=bolt')
+    expect(signIn.searchParams.get('reason')).toBe('session-expired')
+  })
+
+  it('sends an anonymous browser to sign-in with a safe return path, without a catalog request', async () => {
+    const requests = serveList(() => HttpResponse.json(page([bolt])))
+    server.use(http.get(sessionUrl, () => HttpResponse.json({ authenticated: false, providers: [] })))
+
+    await renderApp('/catalog?q=bolt')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign In Or Create Your Account' })).toBeTruthy()
+    const url = new URL(window.location.href)
+    expect(url.pathname).toBe('/users/log-in')
+    expect(url.searchParams.get('returnUrl')).toBe('/catalog?q=bolt')
+    expect(url.searchParams.get('reason')).toBe('sign-in-required')
+    expect(requests).toEqual([])
+    expect(await screen.findByText('Sign in to open that page.')).toBeTruthy()
+  })
+
+  it('shows identity unavailable instead of redirecting, and retries in place', async () => {
+    let gateOpen = false
+    const requests = serveList(() => HttpResponse.json(page([bolt])))
+    server.use(
+      http.get(sessionUrl, () =>
+        gateOpen
+          ? HttpResponse.json({ authenticated: true, userId, email: null, recentAuthenticationExpiresAt: null, providers: [] })
+          : problem(503, { type: 'urn:grimoire:problem:identity-unavailable' }),
+      ),
+    )
 
     await renderApp('/catalog')
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Bootstrap Principal Not Enabled' })).toBeTruthy()
-    expect(screen.getByText(/Target:BootstrapPrincipal/)).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign-In Is Unavailable' })).toBeTruthy()
+    expect(currentUrl()).toBe('/catalog')
+    expect(requests).toEqual([])
+
+    gateOpen = true
+    await fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+
+    expect(await screen.findByRole('link', { name: 'Lightning Bolt' })).toBeTruthy()
+    expect(currentUrl()).toBe('/catalog')
+    expect(requests).toHaveLength(1)
   })
 
   it('replaces an unexpected error with results after a keyboard-operable retry', async () => {

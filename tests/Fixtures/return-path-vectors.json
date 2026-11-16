@@ -1,0 +1,481 @@
+{
+  "description": "Return-path and link-token-route vectors shared by the .NET and Vue stacks (establish-dotnet-identity design Decisions 5 and 21). accepted: the value is kept as a return path; otherwise it is replaced with '/'. linkTokenPath: the path part (before any '?' or '#') names a link-token route, so the server serves the shell no-store and the browser strips it on cold load. Token routes are classified by splitting on '/', percent-decoding each segment (a segment that cannot be decoded is compared raw), comparing case-insensitively, and ignoring one trailing slash; only a literal 'confirm' final segment (any case) under /users/log-in is the token-free confirmation route.",
+  "default": "/",
+  "maxLength": 512,
+  "vectors": [
+    {
+      "value": "/",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "the local default"
+    },
+    {
+      "value": "/cards",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "a plain local path"
+    },
+    {
+      "value": "/cards?page=2&q=bolt",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "a query is kept"
+    },
+    {
+      "value": "/cards#top",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "a fragment is kept"
+    },
+    {
+      "value": "/collections/My%20Deck",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "a valid percent-encoding"
+    },
+    {
+      "value": "/search?q=50%25",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "an encoded percent sign in the query"
+    },
+    {
+      "value": "/caf%C3%A9",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "a valid multi-byte UTF-8 encoding"
+    },
+    {
+      "value": "/%2F%2Fevil.example",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "encoded slashes stay inside one same-origin segment"
+    },
+    {
+      "value": "/users/log-in",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "the sign-in page itself carries no token"
+    },
+    {
+      "value": "/users/log-in/",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "one trailing slash on the sign-in page"
+    },
+    {
+      "value": "/users/log-in/confirm",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "the token-free confirmation route"
+    },
+    {
+      "value": "/users/log-in/CONFIRM",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "the confirmation segment in any case"
+    },
+    {
+      "value": "/users/log-in/confirm/",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "the confirmation route with one trailing slash"
+    },
+    {
+      "value": "/users/settings",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "settings without a token"
+    },
+    {
+      "value": "/users/settings/confirm-email",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "the email-confirmation prefix without a token"
+    },
+    {
+      "value": "/users/external-identities/confirm",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "the external-identity prefix without a token"
+    },
+    {
+      "value": "/users/log-in%2Fabc",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "an encoded slash inside a segment does not split it"
+    },
+    {
+      "value": "/users%2Flog-in/abc",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "split on / first: users%2Flog-in is one segment"
+    },
+    {
+      "value": "/openidx/authorize/continue",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "openidx is not the openid root"
+    },
+    {
+      "value": "/oauthorize",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "oauthorize is not the oauth root"
+    },
+    {
+      "value": "/openid/authorize/continue",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "the only accepted /openid or /oauth return path"
+    },
+    {
+      "value": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "accepted": true,
+      "linkTokenPath": false,
+      "note": "exactly 512 characters"
+    },
+    {
+      "value": "/users/log-in/abc123",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "a magic-link token route"
+    },
+    {
+      "value": "/users/log-in/abc123/",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "one trailing slash is ignored"
+    },
+    {
+      "value": "/users/log-in/abc123?x=1",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "a query does not hide the token route"
+    },
+    {
+      "value": "/users/log-in/abc123#x",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "a fragment does not hide the token route"
+    },
+    {
+      "value": "/USERS/Log-In/abc123",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "static segments compare case-insensitively"
+    },
+    {
+      "value": "/users/log%2Din/abc123",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "an encoded static segment decodes to log-in"
+    },
+    {
+      "value": "/users/LOG%2din/abc123",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "encoded and mixed-case static segment"
+    },
+    {
+      "value": "/%75sers/log-in/abc123",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "an encoded first segment decodes to users"
+    },
+    {
+      "value": "/users/log-in/conf%69rm",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "only the literal confirm segment is the confirmation route"
+    },
+    {
+      "value": "/users/log-in/%zz",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "a malformed token segment is still a token route"
+    },
+    {
+      "value": "/users/settings/confirm-email/abc123",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "an email-change token route"
+    },
+    {
+      "value": "/Users/Settings/Confirm-Email/abc123/",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "email-change token route, mixed case, trailing slash"
+    },
+    {
+      "value": "/users/settings/confirm%2Demail/abc123",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "an encoded static segment decodes to confirm-email"
+    },
+    {
+      "value": "/users/external-identities/confirm/abc123",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "an external-identity link token route"
+    },
+    {
+      "value": "/users/external-identities/confirm/confirm",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "confirm is a token value on this route"
+    },
+    {
+      "value": "/users/external%2Didentities/confirm/abc123",
+      "accepted": false,
+      "linkTokenPath": true,
+      "note": "an encoded static segment decodes to external-identities"
+    },
+    {
+      "value": "",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "empty"
+    },
+    {
+      "value": "cards",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "relative"
+    },
+    {
+      "value": " /cards",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "leading space"
+    },
+    {
+      "value": "//evil.example",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "protocol-relative"
+    },
+    {
+      "value": "//evil.example/users/log-in/abc123",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "protocol-relative with a token-looking path"
+    },
+    {
+      "value": "/\\evil.example",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "slash then backslash"
+    },
+    {
+      "value": "/cards\\x",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "a backslash anywhere"
+    },
+    {
+      "value": "https://evil.example/",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an absolute URL"
+    },
+    {
+      "value": "javascript:alert(1)",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "a script URL"
+    },
+    {
+      "value": "/./cards",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "a dot segment"
+    },
+    {
+      "value": "/cards/..",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "a dot-dot segment"
+    },
+    {
+      "value": "/cards/%2e%2e/x",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded dot-dot segment"
+    },
+    {
+      "value": "/cards/.%2E",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "a mixed encoded dot-dot segment"
+    },
+    {
+      "value": "/%2E/cards",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded dot segment"
+    },
+    {
+      "value": "/cards\tx",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "a raw control character"
+    },
+    {
+      "value": "/cards%00",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded NUL"
+    },
+    {
+      "value": "/cards%0Ax",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded line feed"
+    },
+    {
+      "value": "/cards?q=%0D",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded carriage return in the query"
+    },
+    {
+      "value": "/cards%7F",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded DEL"
+    },
+    {
+      "value": "/cards%C2%85",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded C1 control (NEL)"
+    },
+    {
+      "value": "/cards%",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "a truncated percent-encoding"
+    },
+    {
+      "value": "/cards%zz",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "a non-hex percent-encoding"
+    },
+    {
+      "value": "/cards%E0%A4",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "a truncated UTF-8 sequence"
+    },
+    {
+      "value": "/cards%C0%AF",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an overlong UTF-8 encoding"
+    },
+    {
+      "value": "/search?q=100%",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "a malformed percent-encoding in the query"
+    },
+    {
+      "value": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "513 characters"
+    },
+    {
+      "value": "/openid/authorize",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an /openid path other than the continue path"
+    },
+    {
+      "value": "/openid/authorizeX",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "a near-miss of the continue path"
+    },
+    {
+      "value": "/openid/authorize/continue?client_id=x",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "the continue path with a query"
+    },
+    {
+      "value": "/openid/authorize/continue/",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "the continue path with a trailing slash"
+    },
+    {
+      "value": "/OpenID/authorize/continue",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "the continue path compares exactly"
+    },
+    {
+      "value": "/%6Fpenid/authorize/continue",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded openid root"
+    },
+    {
+      "value": "/oauth/authorize/continue",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "nothing under /oauth is accepted"
+    },
+    {
+      "value": "/oauth/token",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an oauth protocol endpoint"
+    },
+    {
+      "value": "/openid/authorize?client_id=x",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an authorization request with a query"
+    },
+    {
+      "value": "/openid%2Fauthorize",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded slash after the openid root"
+    },
+    {
+      "value": "/oauth%2Fauthorize",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded slash after the oauth root"
+    },
+    {
+      "value": "/OpenID%2fauthorize",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded slash, lower-case hex, mixed-case root"
+    },
+    {
+      "value": "/openid%2Fauthorize%2Fcontinue",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "the continue path with encoded slashes is not exact"
+    },
+    {
+      "value": "/openid%5Cauthorize",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded backslash after the openid root"
+    },
+    {
+      "value": "/oauth%2F",
+      "accepted": false,
+      "linkTokenPath": false,
+      "note": "an encoded trailing slash after the oauth root"
+    }
+  ]
+}

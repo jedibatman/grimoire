@@ -1,4 +1,6 @@
 using Grimoire.Server.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Grimoire.Server.Http;
 
@@ -120,6 +122,24 @@ public static class TargetIdentityGate
     /// </summary>
     internal const string AuthenticationMiddlewareSetKey = "__AuthenticationMiddlewareSet";
 
+    /// <summary>
+    /// Wraps the registered <see cref="IAuthenticationService"/> so that, while the gate
+    /// is closed, an authorization-driven authenticate, challenge, or forbid reaches no
+    /// handler: authenticate answers no result, and challenge and forbid answer the
+    /// <c>identity-unavailable</c> <c>503</c>. Call after every authentication registration.
+    /// </summary>
+    public static IServiceCollection AddTargetIdentityGateAuthentication(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.Replace(ServiceDescriptor.Scoped<IAuthenticationService>(static serviceProvider =>
+            new GateAwareAuthenticationService(
+                ActivatorUtilities.CreateInstance<AuthenticationService>(serviceProvider),
+                serviceProvider.GetRequiredService<ITargetReadinessGate>())));
+
+        return services;
+    }
+
     public static TBuilder RequireIdentityGate<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder
     {
@@ -154,6 +174,11 @@ public static class TargetIdentityGate
     {
         return path.StartsWithSegments(expected, StringComparison.OrdinalIgnoreCase, out var remaining) &&
                (!remaining.HasValue || remaining.Value == "/");
+    }
+
+    internal static Task WriteProblemUnavailableAsync(HttpContext context)
+    {
+        return WriteUnavailableAsync(context, GateFamily.ProblemDetails);
     }
 
     private static Task WriteUnavailableAsync(HttpContext context, GateFamily family)

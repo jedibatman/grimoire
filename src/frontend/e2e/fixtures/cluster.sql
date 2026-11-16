@@ -16,12 +16,18 @@ CREATE ROLE legacy_reader LOGIN PASSWORD :'reader_password'
 CREATE DATABASE grimoire_target_absent OWNER target_migrator;
 CREATE DATABASE grimoire_target_available OWNER target_migrator;
 CREATE DATABASE grimoire_target_not_ready OWNER target_migrator;
+CREATE DATABASE grimoire_target_accounts OWNER target_migrator;
+CREATE DATABASE grimoire_target_rate_limited OWNER target_migrator;
 REVOKE ALL ON DATABASE grimoire_target_absent FROM PUBLIC;
 REVOKE ALL ON DATABASE grimoire_target_available FROM PUBLIC;
 REVOKE ALL ON DATABASE grimoire_target_not_ready FROM PUBLIC;
+REVOKE ALL ON DATABASE grimoire_target_accounts FROM PUBLIC;
+REVOKE ALL ON DATABASE grimoire_target_rate_limited FROM PUBLIC;
 GRANT CONNECT ON DATABASE grimoire_target_absent TO target_web;
 GRANT CONNECT ON DATABASE grimoire_target_available TO target_web;
 GRANT CONNECT ON DATABASE grimoire_target_not_ready TO target_web;
+GRANT CONNECT ON DATABASE grimoire_target_accounts TO target_web;
+GRANT CONNECT ON DATABASE grimoire_target_rate_limited TO target_web;
 
 CREATE DATABASE grimoire_legacy_ready OWNER legacy_owner;
 CREATE DATABASE grimoire_legacy_not_ready OWNER legacy_owner;

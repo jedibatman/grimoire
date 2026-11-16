@@ -84,7 +84,7 @@ This answers how target identity reads or adopts the user tables.
 Target-owned additions:
 
 - `grimoire_identity` schema, migrated by EF Core with its own history table:
-  - `browser_sessions`: session-key digest (unique index), user (indexed), created, authenticated, authentication method, expiry (indexed), remember flag, and `reissued_at`;
+  - `browser_sessions`: session-key digest (unique index), user (indexed), created, authenticated, authentication method, expiry (indexed), remember flag, `reissued_at`, and `lineage_id` (indexed; a new row's own ID, copied to its reissue replacement);
   - `one_time_tokens`: digest, purpose, user, bound email, expiry, consumed, and a bounded payload (Decision 6);
   - the OpenIddict application, authorization, scope, and token tables;
   - `credentials`: DP-protected signing and encryption keys with a key identifier (unique index) and status.
@@ -181,14 +181,15 @@ This extends the bootstrap rule that legacy mappings are read-only. The Reposito
 - **Lifetimes ([OD-4](#open-decisions)):**
   - Each session row expires 14 days after its own creation.
   - Sign-in is browser-session-only by default. "Remember this device" makes the same cookie persistent for 14 days.
-  - A session row at least 7 days old is replaced on its next authenticated request by a new row with its own 14-day expiry, keeping the original authentication time. The prior row stays valid until its own expiry or revocation. Reissue is single-winner: only the request whose `UPDATE … SET reissued_at = now() WHERE id = @id AND reissued_at IS NULL` changes the row inserts the replacement and sets the new cookie; a concurrent request keeps the prior row.
+  - A session row at least 7 days old is replaced on its next authenticated request by a new row with its own 14-day expiry, keeping the original authentication time. The prior row stays valid until its own expiry or revocation, and the replacement joins the prior row's lineage. Reissue is single-winner: only the request whose `UPDATE … SET reissued_at = now() WHERE id = @id AND reissued_at IS NULL` changes the row inserts the replacement and sets the new cookie; a concurrent request keeps the prior row.
   - As in Phoenix, steady use therefore extends sign-in indefinitely, while recency checks still use the original authentication time.
   - These values satisfy the baseline unchanged.
 - **Sign-in side effects:** set `users.last_login_at` and seed a blank `preferred_locale`.
-- **Logout:** `DELETE /app-api/account/session` deletes only the current session row, clears the cookie, keeps the locale, and returns to sign-in.
-- **Rotation on authentication:** every successful authentication issues a new session row and key and deletes the presented row. This includes reauthentication as the same user. `authenticated_at` is never updated in place.
+- **Logout:** `DELETE /app-api/account/session` deletes the presented session's whole reissue lineage (the presented row, any predecessor, and any replacement, even when the presented row has expired) and no other session, clears the cookie, keeps the locale, and returns to sign-in.
+- **Rotation on authentication:** every successful authentication issues a new session row and key and, in the same transaction, deletes the presented session's whole reissue lineage. This includes reauthentication as the same user, so neither a predecessor nor a replacement reissued earlier in the same browser stays usable. `authenticated_at` is never updated in place.
 - **Switching principals:** clears the prior session first.
 - **Revoking a user's sessions:** deletes all of that user's rows.
+- **Lineage serialization:** reissue, lineage deletion, and per-user revocation each take a transaction-scoped advisory lock per lineage (per-user revocation takes the user's lineage locks in sorted order before deleting), so a concurrent reissue either commits first and its replacement is deleted, or finds its prior row gone and inserts nothing.
 - **Unauthenticated requests:** `/app-api/**` returns `401` Problem Details instead of a login redirect. Browser routes are guarded by the Vue router through a session-status endpoint. Protocol endpoints use their own challenge.
 - **CSRF:** every unsafe-method endpoint in the `/app-api` feature route groups validates an ASP.NET Core antiforgery header token through one endpoint filter. The filters attach to the feature route groups, not to the `/app-api/{**path}` boundary fallback, so an unknown path returns the redacted `404` for every method. The external sign-in and link starts (Decision 9) validate the same token as a form field. OAuth protocol endpoints and the upstream callback are not covered; they rely on client authentication, PKCE, state, and nonce.
   - The SPA gets the token from `GET /app-api/account/antiforgery` and sends it as `X-XSRF-TOKEN`.
@@ -565,7 +566,7 @@ A slice is complete only when its tests and these gates pass on isolated target 
 
 | Area | Required proof |
 | --- | --- |
-| Sessions | Cookie flags. Tampered, unknown, expired, revoked, and logged-out cookies are anonymous. Per-row 14-day expiry. The 7-day reissue keeps the authentication time, and two concurrent reissue requests create one replacement row. Switching principals renews the session. Every successful authentication, including same-user reauthentication, creates a new row and deletes the presented one. Logout keeps other sessions. The shell and account responses send `frame-ancestors 'none'`; account responses and the three token-path shell responses send `no-store`, and every other shell response keeps `no-cache`. A foreign `Host` gets `400` on `/dev/mailbox` and `/app-api/**`. A missing or wrong antiforgery token is rejected. An anonymous antiforgery token is rejected after sign-in. A cross-site POST is rejected. Open-redirect return paths are refused. `last_login_at` is updated. An email of 161 characters is refused. |
+| Sessions | Cookie flags. Tampered, unknown, expired, revoked, and logged-out cookies are anonymous. Per-row 14-day expiry. The 7-day reissue keeps the authentication time, and two concurrent reissue requests create one replacement row. Switching principals renews the session. Every successful authentication, including same-user reauthentication, creates a new row and deletes the presented lineage, including an aged session reissued during the authenticating request. Logout deletes the presented lineage and keeps other sessions. Per-user revocation racing a reissue leaves no row. Account JSON bodies over 16 KiB get `413` `urn:grimoire:problem:payload-too-large`. Account and `/dev/mailbox` responses send `X-Content-Type-Options: nosniff`. The session cookie authenticates nothing outside `/app-api/**`. The shell and account responses send `frame-ancestors 'none'`; account responses and the three token-path shell responses send `no-store`, and every other shell response keeps `no-cache`. A foreign `Host` gets `400` on `/dev/mailbox` and `/app-api/**`. A missing or wrong antiforgery token is rejected. An anonymous antiforgery token is rejected after sign-in. A cross-site POST is rejected. Open-redirect return paths are refused. `last_login_at` is updated. An email of 161 characters is refused. |
 | One-time tokens | Expiry, single use, email binding, malformed input, and replay. Mail sends beyond the per-email cap are suppressed behind the uniform response, and an earlier unexpired link still works. The database holds only digests. The response is the same for known and unknown email. The unsafe mixed state is refused. Prefetch does not consume a link (GET has no side effect). |
 | Passwords | `$2a$`/`$2b$`/`$2y$` vectors at costs 4 and 12, including one generated by the pinned Phoenix dependency without editing Phoenix. Null, malformed, unknown-email, and wrong-password cases give one generic outcome, with exactly one dummy V3 verification for the first three. Rehash happens on success only, and the next sign-in uses V3. The 72-byte and 20-minute rules hold. Replacement revokes sessions and one-time tokens; Task 6.6 adds OAuth-grant revocation. The per-IP limit runs before the per-(IP, email) failure limit and the per-email progressive delay. An attacker exhausting the owner's quotas from another address cannot stop the owner signing in by link, or by password from a distinct address. |
 | Upstream OIDC | A GET start, or a start without antiforgery, is rejected. A link start needs a recent session. Missing or replayed state, wrong nonce, wrong `iss`, wrong audience, missing `sub`, and an expired external cookie all fail. A link completion with a switched session user fails. Unverified email is refused for anonymous provisioning. An existing email takes the approval path with no link. An identity owned elsewhere is rejected. The approval page shows the provider label and warning. The last-method unlink guard follows the baseline definition. A non-loopback HTTP authority fails startup. The same email at a different issuer never merges anonymously. Under link intent, an identity whose verified email belongs to another user links to the starting user. |
@@ -683,9 +684,9 @@ The SPA follows the bootstrap shape: one `accounts` feature, the app-owned API a
 **Return paths and authorization resume:**
 
 - The access request sends `returnUrl`; the server validates it and binds it into the one-time-token payload, and consuming the token returns a validated `next`. Password and external sign-in return `next` the same way.
-- One SPA validator in `src/api/**` mirrors the server rules and runs before every `router.push`, `router.replace`, or `location.assign`. Both suites read one vector file, `tests/Fixtures/return-path-vectors.json`: Vitest reads it with `readFileSync(new URL(…, import.meta.url))`, not `import`, so the boundaries lint rule and the tsconfig include are untouched, and the .NET test projects copy it to their output.
+- One SPA validator in `src/api/**` mirrors the server rules and runs before every `router.push`, `router.replace`, or `location.assign`. Both suites read one vector file, `tests/Fixtures/return-path-vectors.json`: Vitest reads it with `readFileSync` (resolved from `import.meta.dirname`, because `import.meta.url` is not a file URL under jsdom), not `import`, so the boundaries lint rule and the tsconfig include are untouched, and the .NET test projects copy it to their output.
 - `location.assign` is used only when `next`, parsed against the current origin, has the same origin, the exact pathname `/openid/authorize/continue`, and no query or fragment. Everything else uses `router.replace`.
-- The SPA refuses token routes by the route name that `router.resolve()` returns, not by string matching. The vectors include mixed case, trailing slashes, encoded segments (including `%2F` inside a segment), dot segments, `/openid/authorizeX`, `/openid/authorize?client_id=x`, `/openid/authorize/continue?x=1`, and `/oauth/authorize/continue`.
+- The SPA refuses token routes with the decode-first, segment-wise matcher that mirrors the server rule, and also by the route name that `router.resolve()` returns as a second layer. The `main.ts` strip and the router agree on outcomes: for every vector, no token reaches `currentRoute`, history, or any `returnUrl`, and every token-route vector is stripped or refused. `router.resolve()` alone may report not-found for an encoded static segment that the strip has already caught. The `/openid` and `/oauth` prefixes are recognized from the decoded first segment, cut at a decoded `/` or `\`, case-insensitively. The vectors include mixed case, trailing slashes, encoded segments (including `%2F` inside a segment), dot segments, `/openid/authorizeX`, `/openid/authorize?client_id=x`, `/openid/authorize/continue?x=1`, and `/oauth/authorize/continue`.
 
 **Adapter and server state:**
 
@@ -903,3 +904,62 @@ Every package builds on `net11.0` with zero warnings under the NuGet audit.
 - Slice 6: before `migrate` writes token or authorization rows (Task 6.4 secret rotation), forbid TRIGGER on every table `migrate` writes.
 
 Task 2.7 lane cleanup: that lane's worktree was merged into the core lane and is removed after this commit.
+
+### Slice 3 Implementation Review Evidence
+
+Tasks 3.1–3.8 were built in two concurrent lanes on `6f2488c`. The backend lane owned `src/backend/**`, root `tests/**`, the OpenAPI document, and the generated browser schema. The frontend lane owned the rest of `src/frontend/**`, the release e2e harness, and `scripts/target/stack.mjs`. The orchestrator merged the backend lane into the frontend lane's tree file by file, confirmed each file was byte-identical to its source, and applied the backend lane's deletions with `git rm`. A documentation lane then did the Task 3.8 docs in the merged tree.
+
+**Orchestrator decisions made during implementation.**
+- **Session lineage:** every successful authentication, including same-user reauthentication, and every logout deletes the presented session's whole reissue lineage. Decision 5 and the Decision 18 Sessions row record this. Per-user revocation takes the user's lineage locks in sorted order before deleting.
+- **Return-path agreement is defined on outcomes:** for five encoded-static-segment vectors, `router.resolve()` alone reports not-found, but the `main.ts` strip catches them first. Decision 21 and Task 3.7 are worded this way.
+- **Principal-change test:** no current endpoint requires the expected-user header, because all three unsafe account endpoints are exempt. So the Task 3.7 test "a principal switch between form load and submit applies nothing to the new user" drives a mocked `409` through the app, and the client test proves the header value is captured before any `await` and reused on the single resend.
+- **Accepted wording tradeoff:** when a principal-changed check ends in a sign-in redirect, the sign-in page's status speaks alone ("Your session ended. Sign in again to continue."), without "nothing was saved". No Slice 3 form can reach that path; the Task 4.3 settings forms must revisit it.
+
+**Validation (final merged tree).**
+
+| Check | Result |
+| --- | --- |
+| `pnpm target:validate` | Exit 0: format clean, Release build with 0 warnings, 626 backend tests (unit and integration), no EF model drift for `PlatformDbContext` or `AccountsDbContext`, frontend check with 346/346 unit tests and bundle budgets within limits (accounts route 4,288 of 61,440 bytes gzip), release e2e 60/60 at 390 and 1440 px, target scripts 45/45, image build, Compose verify 16/16 |
+| External-mode e2e against the Compose stack (`GRIMOIRE_E2E_BASE_URL=http://localhost:4100`) | 18/18 |
+| `pnpm run check:docs`, `pnpm run check:openspec`, `git diff --check` | Clean |
+
+**Implementation review, security lane (independent reviewer, 2026-11-16).**
+- Round 1 found no P1 and one P2: an aged session reissued during the authenticating request survived sign-in, because sign-in deleted the replacement rather than the browser's row, and the GET-then-consume SPA order left the predecessor alive. Fixed with the lineage decision above, migration `BrowserSessionLineage`, and a transaction-scoped advisory lock per lineage. Three tests fail when the old single-row delete is restored.
+- Round 1 nits, all fixed:
+  - raw-encoded `/openid` and `/oauth` return paths are refused, with seven new shared vectors (79 in all);
+  - shell detection ignores case;
+  - one upsert for known and unknown emails;
+  - the retired-setting check runs before every early mode;
+  - the issuer origin comes from the parsed URI;
+  - a 16 KiB account body cap returns `413` `payload-too-large`;
+  - the session handler gives no result outside `/app-api/**`;
+  - a concurrent-consume test;
+  - `nosniff` on account and mailbox responses.
+- Round 2 found no material findings. Its latent nit, per-user revocation racing a reissue (a P2 once Task 4.2 reuses it), was fixed with sorted lineage locks and a deterministic race test that fails without them. Its governance nit was fixed by the design amendments above, and its stale-test-comment nit was fixed.
+
+**Implementation review, Vue/browser lane (independent reviewer, 2026-11-16).**
+- Round 1 found one P1 and four P2s:
+  - P1: the expected-user header was read at send time, after the antiforgery `await`, and again on resend;
+  - P2: no central `principal-changed` handling;
+  - P2: one failed focus or `pageshow` recheck replaced a signed-in view;
+  - P2: focus fell to the body after a successful "Try Again";
+  - P2: missing reauthentication, identity-unavailable, and keyboard-only e2e coverage.
+  All fixed with tests. Ten nits were fixed, including busy announcements, the cold-load pending state, the null-email fallback, `readFileSync` vector loading, and the one-stored-session-per-server harness check.
+- Round 2 found two new P2s: focus fell to the body when the signed-in account changed in place, and empty live regions were `display: none` and so left the accessibility tree. Both were fixed, with a mutation check (four focus tests fail without the fix) and an e2e test of the empty regions. Six nits were fixed.
+- Round 3 found no material findings. Its one nit, the unavailable state sticking after identity recovered while the browser was signed out, was fixed: the shell owns that redirect. A final pass confirmed the redirect fires exactly once for every trigger and that earlier fixes still hold.
+
+**Documentation review (independent reviewer, 2026-11-16).**
+- Round 1 found two P2s:
+  - the operations Catalog States section still said anonymous catalog requests get `503` with `catalogState`, when they now get `401` first;
+  - the architecture claimed antiforgery applies to every unsafe `/app-api` request, when it applies only to feature endpoints and unknown paths get the redacted `404`.
+  It also found nits on wording, defaults, and duplicated facts, and three older Slice 2 errors that the new text relies on (the EF context count, the legacy identity inspection connection, the missing `target_database_refused` readiness reason). All were fixed, and each fact now has one owner.
+- Round 2 found no material findings. Its one wording nit, the `/health/ready` `200` condition, was fixed.
+- **Edits beyond Task 3.8's coordination list,** made because the current-state documentation spec requires same-slice corrections:
+  - architecture: Target Platform Shape, Target SPA Hosting, and Target Persistence And Database Roles;
+  - operations: Health Endpoints, Catalog States, and Diagnostics (events `1400`–`1407`);
+  - development: the intro, the Compose Loop `target:verify` row, and the Native Loop Vite proxy list;
+  - the README Status paragraph.
+
+**Obligations carried forward.**
+- Task 4.2 reuses the lineage-locked per-user revocation.
+- Task 4.3 forms must handle `principal-changed` and decide the "nothing was saved" wording on the redirect path.

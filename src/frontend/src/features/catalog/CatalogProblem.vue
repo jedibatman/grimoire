@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import type { ApiProblem } from '@/api'
+import { returnUrlQuery } from '@/shared/returnNavigation'
 
 const props = defineProps<{
   /** The classified problem; `null` means the request failed in transport (network, abort, parse). */
@@ -17,7 +18,16 @@ interface ProblemCopy {
   body: string
   retryLabel: string | null
   startOver: boolean
+  signIn?: boolean
 }
+
+const route = useRoute()
+const router = useRouter()
+// Signing in brings the user back to this catalog page.
+const signInQuery = computed(() => ({
+  ...returnUrlQuery(router, route.fullPath),
+  reason: 'session-expired',
+}))
 
 const copy = computed<ProblemCopy>(() => {
   const problem = props.problem
@@ -76,12 +86,11 @@ const copy = computed<ProblemCopy>(() => {
       }
     case 'unauthenticated':
       return {
-        heading: 'Bootstrap Principal Not Enabled',
-        body:
-          'Catalog probes need the Development bootstrap principal. Enable ' +
-          'Target:BootstrapPrincipal in the local Development configuration, then try again.',
-        retryLabel: 'Try Again',
+        heading: 'Sign In Required',
+        body: 'Your session has ended, or this browser is not signed in. Sign in to keep browsing the catalog.',
+        retryLabel: null,
         startOver: false,
+        signIn: true,
       }
     case 'network':
       return {
@@ -134,6 +143,13 @@ const copy = computed<ProblemCopy>(() => {
         :to="{ name: 'catalog' }"
       >
         Return To Catalog
+      </RouterLink>
+      <RouterLink
+        v-if="copy.signIn"
+        class="button"
+        :to="{ name: 'log-in', query: signInQuery }"
+      >
+        Sign In
       </RouterLink>
     </div>
   </section>

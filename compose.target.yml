@@ -59,9 +59,13 @@ services:
       dockerfile: Dockerfile.target
     command: ["web"]
     environment:
-      # The bootstrap principal is Development-only; this is a local bootstrap.
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Platform: *platform-connection
+      # Mailed links and the accepted Host use the published origin below. The
+      # /dev/mailbox sign-in link preview is Development-only; startup refuses it
+      # in any other environment.
+      Identity__Issuer: http://localhost:4100
+      Identity__MailPreview__Enabled: "true"
       # Optional, read-only. Empty means catalog state `absent`. When set, run
       # `pnpm target:inspect-legacy` so the same connection is verified first.
       ConnectionStrings__LegacyCatalog: ${GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION:-}

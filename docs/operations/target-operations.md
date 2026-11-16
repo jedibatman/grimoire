@@ -5,13 +5,14 @@ This guide covers only the .NET 11 and Vue 3 target on `http://localhost:4100`. 
 ## Health Endpoints
 
 - `/health/live` reports process liveness only.
-- `/health/ready` returns `200` when the target database is reachable and has no pending migrations. Otherwise it returns `503` with one of these `reasonCode` values:
+- `/health/ready` returns `200` once the readiness gate is open: the target database is reachable, migrated, and accepted by the target-database guard, the adopted identity shape matches, and both credentials exist and pass their audit. Otherwise it returns `503` with one of these `reasonCode` values:
 
 | Reason Code | Meaning |
 | --- | --- |
 | `target_database_unreachable` | The platform database cannot be reached. |
-| `target_migrations_out_of_date` | The platform database has pending migrations. |
+| `target_migrations_out_of_date` | The database is reachable but pending: migrations not applied, no target-database marker, a missing credential, or `migrate` holding its lock. Run `migrate`, or let a running one finish; readiness recovers without a restart. |
 | `target_readiness_probe_failed` | The readiness probe failed for another reason. |
+| `target_database_refused` | The target-database guard, the adopted identity shape, or the credential audit refused a reachable database. The `1205` event names the reason. |
 
 The readiness body also carries `status`, `platform` (database and migration state), `catalog.state`, and `traceId`. `pnpm target:status` prints it.
 
@@ -19,11 +20,11 @@ Catalog state never makes readiness fail, so a clean target is ready with catalo
 
 ## Catalog States
 
-Catalog state is probed on each request. Until it is `available`, the catalog endpoints answer `503` Problem Details with a `catalogState` member.
+Catalog state is probed on each request. An anonymous catalog request gets `401` `urn:grimoire:problem:unauthenticated` first, with no catalog state. For a signed-in user, the catalog endpoints answer `503` Problem Details with a `catalogState` member until the state is `available`.
 
 | State | Meaning | Remedy |
 | --- | --- | --- |
-| `available` | The legacy connection has the expected catalog shape, a completed card import, and a recorded inspection that matches this connection. | None. The catalog page shows results. |
+| `available` | The legacy connection has the expected catalog shape, a completed card import, and a recorded inspection that matches this connection. | None. Once you sign in, the catalog page shows results. |
 | `absent` | No legacy connection is configured, or the database it names has none of the three catalog tables. This is the normal clean-start state. | Nothing, unless you want catalog data. Then [connect a legacy catalog](../development/target-development.md#connecting-a-legacy-catalog). |
 | `incompatible` | The connection is configured but cannot be trusted for reads: the connection failed, the session is not read-only, some tables are missing, the shape differs from the checked-in manifest, or no matching inspection is recorded. A matching inspection has the same manifest version, fingerprint, and connection identity (host, port, database, and username). | Run `pnpm target:inspect-legacy` with the exact connection `target-web` uses, then read the [inspection outcome](#inspection-outcomes). Do not alter the database to fit. |
 | `not_ready` | The shape matches, but there is no completed `mtg`/`scryfall`/`default_cards` import with sets recorded. | Point at a database whose Phoenix catalog import has completed. The target only reads, so it cannot fix this itself. |
@@ -62,8 +63,17 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1209` | Credentials provisioned, with the number created by this run |
 | `1300`, `1301` | Legacy inspection recorded, legacy inspection refused |
 | `1310` | Legacy identity inspected by `inspect-legacy-identity`: shape match or the mismatched object class, with aggregate counts only on a match |
+| `1400` | `AccountAccessRequested`: an access request was accepted, with outcome `sent` or `suppressed` (the per-email mail cap) |
+| `1401` | `AccountMagicLinkConsumed`: outcome `signed_in`, `confirmed`, `invalid`, or `refused_mixed_state` (an unconfirmed user with a stored password) |
+| `1402` | `AccountSessionIssued`: a browser session was created, with its authentication method |
+| `1403` | `AccountSessionReissued`: a session at least 7 days old was replaced |
+| `1404` | `AccountSessionEnded`: a logout request (`DELETE /app-api/account/session`) |
+| `1405` | `IdentityRateLimited` (warning): an identity rate limit refused a request |
+| `1406` | `AccountMailUndelivered` (warning): account mail was dropped because no mail adapter is configured outside the Development preview |
+| `1407` | `AccountSessionsPruned`: expired sessions and one-time tokens were deleted, with both counts |
 | `1900` | Process failure, written to standard error |
 
+- Identity events (`1400`–`1407`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings. They never carry an email, token, cookie, or key material.
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, and `catalogState`.
 - A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Target:Platform:WebRole`), `target_database_refused` (the target-database guard, the adopted identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_inspection_failed`, `target_configuration_invalid` (including a `migrate` flag such as `--adopt-existing-identity` passed to another mode), or `target_startup_failed`.
 - A credential-audit refusal (`1205` with reason `target_credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect` or `encryption_key_size`, never key material.
@@ -85,5 +95,5 @@ Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-op
 
 - Every target port binds to loopback: Compose publishes `target-db` on `127.0.0.1:55433` and `target-web` on `127.0.0.1:4100`. The native `http` profile listens on `localhost:4100`, and Vite on `127.0.0.1:5173`.
 - The default database passwords in `compose.target.yml` are local-only and protect nothing beyond this machine. Override them with the `GRIMOIRE_TARGET_*_PASSWORD` variables; the stack script never reads the repository `.env`.
-- Compose runs the target in the Development environment, where a fixed local principal is enabled. Anyone who can reach port 4100 acts as that user, which is why the ports stay on loopback.
+- Compose runs the target in the Development environment, which turns on the `/dev/mailbox` mail preview. The preview shows every sign-in link, so anyone who can reach port 4100 can sign in as any account; that is why the ports stay on loopback. Host filtering accepts only `localhost`, `127.0.0.1`, and the `Identity:Issuer` host, so a DNS-rebinding page in your browser gets `400` instead of reaching `/dev/mailbox` or `/app-api/**`. Startup refuses the preview in any other environment.
 - The legacy connection opens read-only sessions, and its context refuses writes. A read-only session is a default, not a permission: for a database-enforced guarantee, connect with a role that has only `SELECT` on the three catalog tables.

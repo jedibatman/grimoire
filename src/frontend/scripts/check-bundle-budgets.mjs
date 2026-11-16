@@ -4,6 +4,12 @@
 //            src/features/bootstrap/ entry the default `/` route loads     <= 256000 bytes
 //   catalog  the static-import closure of the lazy src/features/catalog/
 //            entries, minus anything already in the initial closure      <= 153600 bytes
+//   accounts the static-import closure of the lazy src/features/accounts/
+//            entries, minus anything already in the initial closure      <=  61440 bytes
+//
+// The session guard and session-status query are statically imported by the router, so they
+// are part of the initial closure and count against the initial budget, not the accounts one.
+// A chunk shared by two lazy groups (but not initial) counts against both.
 //
 // Every emitted JavaScript file must belong to one of these groups, so a new lazy import
 // cannot escape both budgets unnoticed; add a group and budget when a new route needs one.
@@ -22,10 +28,15 @@ const manifestPath = join(dist, '.vite', 'manifest.json')
 const budgets = {
   initial: 256_000,
   catalog: 153_600,
+  accounts: 61_440,
 }
 const htmlEntry = 'index.html'
 const defaultRouteSourcePrefix = 'src/features/bootstrap/'
-const catalogSourcePrefix = 'src/features/catalog/'
+/** Lazy route groups: each budget name and the source prefix of its lazy entries. */
+const lazyGroups = [
+  ['catalog', 'src/features/catalog/'],
+  ['accounts', 'src/features/accounts/'],
+]
 
 function readManifest() {
   try {
@@ -106,24 +117,26 @@ function main() {
     throw new Error(`The ${htmlEntry} entry emitted no JavaScript.`)
   }
 
-  const catalogEntries = dynamicEntries(manifest, catalogSourcePrefix)
+  const groupFiles = lazyGroups.map(([name, prefix]) => {
+    const keys = [...staticClosure(manifest, dynamicEntries(manifest, prefix))].filter(
+      (key) => !initialKeys.has(key),
+    )
+    return [name, javascriptFiles(manifest, keys)]
+  })
 
-  const catalogKeys = [...staticClosure(manifest, catalogEntries)].filter(
-    (key) => !initialKeys.has(key),
-  )
-  const catalogFiles = javascriptFiles(manifest, catalogKeys)
+  const verdicts = [
+    measure('initial', initialFiles),
+    ...groupFiles.map(([name, files]) => measure(name, files)),
+  ]
 
-  const initialOk = measure('initial', initialFiles)
-  const catalogOk = measure('catalog', catalogFiles)
-
-  const attributed = new Set([...initialFiles, ...catalogFiles])
+  const attributed = new Set([...initialFiles, ...groupFiles.flatMap(([, files]) => files)])
   const unattributed = javascriptFiles(manifest, Object.keys(manifest)).filter(
     (file) => !attributed.has(file),
   )
   if (unattributed.length > 0) {
     console.error(`JavaScript outside every budget group: ${unattributed.join(', ')}`)
   }
-  if (!initialOk || !catalogOk || unattributed.length > 0) {
+  if (verdicts.includes(false) || unattributed.length > 0) {
     process.exitCode = 1
   }
 }

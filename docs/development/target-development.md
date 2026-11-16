@@ -2,7 +2,7 @@
 
 This guide covers only the .NET 11 and Vue 3 target: a noncanonical bootstrap that runs on `http://localhost:4100` with its own database. It does not cover the Phoenix reference app; see [Phoenix Development](phoenix-development.md) for that. Health states, diagnostics, and reset steps are in [Target Operations](../operations/target-operations.md).
 
-The target is one ASP.NET Core process that serves the Vue build, its own API under `/app-api/`, and `/health/*`. On a clean start it has no catalog to read: readiness passes, catalog state is `absent`, and the catalog page explains how to connect one.
+The target is one ASP.NET Core process that serves the Vue build, its own API under `/app-api/`, and `/health/*`. On a clean start it has no catalog to read: readiness passes, catalog state is `absent`, and once you sign in ([Target Identity In Development](#target-identity-in-development)) the catalog page explains how to connect one.
 
 ## Prerequisites
 
@@ -23,7 +23,7 @@ The Compose loop needs only the first two; the SDK and Node build tools run insi
 | `pnpm target:status` | Shows the target containers and the current `/health/ready` response. |
 | `pnpm target:reset` | Deletes the disposable target volume, then starts clean. Accepts `--no-build`. |
 | `pnpm target:inspect-legacy` | Verifies the legacy catalog connection and records the result in the target database. See [Connecting A Legacy Catalog](#connecting-a-legacy-catalog). |
-| `pnpm target:verify` | Checks a running stack started without a legacy connection: non-root image, no SDK or Node in it, same-origin shell and assets, cache headers, Problem Details, readiness with catalog `absent`, one image for both roles, idempotent migration, and an untouched Phoenix volume. |
+| `pnpm target:verify` | Checks a running stack started without a legacy connection: non-root image, no SDK or Node in it, same-origin shell and assets, cache and framing headers, Problem Details including an anonymous catalog `401`, readiness with catalog `absent`, one image for both roles, idempotent migration, and an untouched Phoenix volume. |
 | `pnpm target:validate` | The full target gate. See [Validation](#validation). |
 
 ### Stack Guards
@@ -56,10 +56,24 @@ pnpm frontend:dev
 ```
 
 - The `migrate` and `http` launch profiles in `src/backend/Grimoire.Server/Properties/launchSettings.json` connect to `127.0.0.1:55433` with the same default credentials as Compose. `migrate` also grants the web role its table privileges.
-- The `http` profile serves the API and health endpoints on `http://localhost:4100` in the Development environment. That is the same port as Compose `target-web`, so only one can run at a time.
-- `pnpm frontend:dev` runs Vite on `http://127.0.0.1:5173` and proxies `/app-api` and `/health` to `localhost:4100`. Use the Vite URL during native development. The source `src/backend/Grimoire.Server/wwwroot` holds only a placeholder, so the native backend has no built shell to serve.
+- The `http` profile serves the API and health endpoints on `http://localhost:4100` in the Development environment, which turns on the `/dev/mailbox` mail preview ([Target Identity In Development](#target-identity-in-development)). That is the same port as Compose `target-web`, so only one can run at a time.
+- `pnpm frontend:dev` runs Vite on `http://127.0.0.1:5173` and proxies `/app-api`, `/health`, `/dev/mailbox`, and the `/auth/`, `/openid/`, `/oauth/`, and `/.well-known/` prefixes to `localhost:4100`. Use the Vite URL during native development. The source `src/backend/Grimoire.Server/wwwroot` holds only a placeholder, so the native backend has no built shell to serve.
 - Both loops share the target volume, so platform data carries over. A legacy verification does not carry over between connections: it is tied to the connection's host, port, database, and username, and only the latest one is kept.
 - Every build checks the OpenAPI document. After changing an endpoint, run the commands under [Contract Regeneration](#contract-regeneration), or `dotnet run` fails with a drift error.
+
+## Target Identity In Development
+
+The catalog pages need a signed-in session. The target delivers no real mail; in Development, account mail goes to an in-memory preview at `/dev/mailbox`. To sign in:
+
+1. Open `/users/log-in`: `http://localhost:4100/users/log-in` in the Compose loop, or `http://127.0.0.1:5173/users/log-in` in the native loop. Enter any email; a new one creates an account.
+2. Open `/dev/mailbox` on the same origin (Vite proxies it). Messages are plain text, newest first, so copy the newest link into the address bar. For scripts, the endpoint answers `Accept: application/json` with the list oldest first.
+3. On the confirm page, choose whether this browser stays signed in.
+
+- Mailed links use the `Identity:Issuer` origin, `http://localhost:4100` in `appsettings.json` and Compose. In the native loop that origin is the backend, which has no built shell, so open the link's `/users/log-in/<token>` path on the Vite origin instead.
+- The mailbox lives in process memory: a restart empties it, and it keeps the newest 500 messages.
+- By default each email gets at most 3 mails per 15 minutes (`Identity:RateLimits:AccessRequestMailsPerEmail` and `AccessRequestMailWindow`). A further request still shows the check-your-email page but sends nothing, so reuse a link already in the mailbox, wait, or restart the backend, since the cap is held in memory. Access requests are also limited to `Identity:RateLimits:AccessRequestsPerMinute` (default 10) per client IP, and under Compose every host client shares one address.
+- `Identity:MailPreview:Enabled` is on in `appsettings.Development.json`, and Compose sets `Identity__MailPreview__Enabled` and `Identity__Issuer` on `target-web`. [Local Security Boundary](../operations/target-operations.md#local-security-boundary) covers who can reach the preview and where it is refused.
+- A leftover `Target:BootstrapPrincipal` setting, such as a `Target__BootstrapPrincipal__Enabled` shell variable, fails startup with `target_configuration_invalid`. Remove it; there is no replacement switch.
 
 ## Connecting A Legacy Catalog
 

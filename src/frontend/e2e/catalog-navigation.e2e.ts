@@ -53,6 +53,8 @@ async function focusStop(page: Page): Promise<FocusStop | null> {
 }
 
 test.describe('catalog navigation', () => {
+  test.use({ catalogServer: 'available' })
+
   test('keyboard traversal keeps focus visible, has no trap, and Enter opens a detail', async ({
     page,
   }) => {
@@ -77,13 +79,14 @@ test.describe('catalog navigation', () => {
       expect(stop.onScreen, `${stop.name} focused off screen`).toBe(true)
     }
 
-    // Logical order: skip link, header, search, results, pagination.
+    // Logical order: skip link, header (with sign-out), search, results, pagination.
     const names = stops.map((stop) => stop.name)
     const order = [
       'a:Skip To Main Content',
       'a:Grimoire',
       'a:Workspace',
       'a:Catalog',
+      'button:Sign Out',
       'input:input#catalog-search',
       'button:Search',
       'a:Alpha Card',
@@ -123,7 +126,7 @@ test.describe('catalog navigation', () => {
     await expect(catalogStatus(page)).toHaveText('Showing 2 cards for “paged” on page 2.')
     await expect(page.getByRole('link', { name: 'Previous Page' })).toBeVisible()
     await expectNoHorizontalOverflow(page)
-    await expectNoClientSecrets(page)
+    await expectNoClientSecrets(page, 'signed-in')
   })
 
   test('direct load and refresh of a detail URL', async ({ page }) => {
@@ -147,14 +150,14 @@ test.describe('catalog navigation', () => {
     await page.getByRole('button', { name: 'Search' }).click()
     await expect(page).toHaveURL(/\/catalog\?q=alpha$/)
     await expect(catalogStatus(page)).toHaveText('Showing 2 cards for “alpha” on page 1.')
-    await expectNoClientSecrets(page)
+    await expectNoClientSecrets(page, 'signed-in')
 
     await page.getByRole('link', { name: 'Alpha Card' }).first().click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alpha Card')
-    await expectNoClientSecrets(page)
+    await expectNoClientSecrets(page, 'signed-in')
 
     await page.getByRole('link', { name: 'Back To Catalog' }).click()
     await expect(page).toHaveURL(/\/catalog\?q=alpha$/)
-    await expectNoClientSecrets(page)
+    await expectNoClientSecrets(page, 'signed-in')
   })
 })

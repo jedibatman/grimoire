@@ -7,6 +7,7 @@ using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Microsoft.IdentityModel.Logging;
 
 var runtimeMode = TargetRuntimeMode.Web;
 
@@ -38,6 +39,10 @@ try
 
     builder.Logging.AddTargetJsonConsole();
 
+    // Before the early read-only branch; checked again on the built host below, which
+    // also sees configuration a test host adds at build time.
+    RetiredTargetConfiguration.ThrowIfPresent(builder.Configuration);
+
     if (migration.PrintIdentity)
     {
         // The read-only identity preflight: no migrations, no guard refusals, no writes.
@@ -48,7 +53,10 @@ try
         return;
     }
 
-    builder.Services.AddTargetConfiguration(builder.Configuration);
+    // Microsoft.IdentityModel never writes PII or whole security artifacts to the log.
+    IdentityModelEventSource.ShowPII = false;
+    IdentityModelEventSource.LogCompleteSecurityArtifact = false;
+
     builder.Services.AddTargetProblemDetails();
     builder.Services.AddTargetPersistence(
         builder.Configuration,
@@ -56,16 +64,24 @@ try
         BuildTimeDocumentGeneration.IsActive);
     builder.Services.AddTargetDiagnostics();
 
-    // Strict number handling: target endpoints accept no JSON bodies, so this changes
-    // no runtime behavior, and the generated OpenAPI integer schemas stop also
-    // admitting numeric strings (the web default is AllowReadingFromString).
+    // Strict number handling: JSON bodies never accept numeric strings, and the
+    // generated OpenAPI integer schemas stop also admitting them (the web default is
+    // AllowReadingFromString).
     builder.Services.ConfigureHttpJsonOptions(static options =>
         options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
-    builder.Services.AddTargetAuthentication();
     builder.Services.AddTargetOpenApi();
     builder.Services.AddFeatureModules();
 
+    // After every authentication registration: while the readiness gate is closed, an
+    // authorization-driven authenticate, challenge, or forbid reaches no handler.
+    builder.Services.AddTargetIdentityGateAuthentication();
+
     await using var app = builder.Build();
+
+    // Checked against the built host's configuration too, so every source (including a
+    // test host's) is included. inspect-legacy-identity checks its own configuration in
+    // LegacyIdentityInspectionHost, so every runtime mode refuses the retired setting.
+    RetiredTargetConfiguration.ThrowIfPresent(app.Configuration);
 
     if (runtimeMode == TargetRuntimeMode.Migrate)
     {
@@ -96,11 +112,13 @@ try
     }
 
     app.UseTargetRequestDiagnostics();
+    app.UseTargetResponseSecurity();
     app.UseExceptionHandler();
     app.UseTargetSpaStaticFiles();
     app.UseTargetIdentityGate();
     app.UseTargetAuthenticationWhenGateOpen();
     app.UseAuthorization();
+    app.UseRateLimiter();
 
     // Target API and health routes map before the SPA fallback.
     app.MapTargetHealthEndpoints();

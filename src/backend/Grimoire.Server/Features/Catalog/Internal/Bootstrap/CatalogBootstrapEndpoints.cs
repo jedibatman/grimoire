@@ -1,3 +1,4 @@
+using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Http;
@@ -8,7 +9,8 @@ namespace Grimoire.Server.Features.Catalog.Internal.Bootstrap;
 
 /// <summary>
 /// Development bootstrap catalog list and detail endpoints. They live under
-/// <c>/app-api/bootstrap</c>, require the bootstrap principal, and never claim
+/// <c>/app-api/bootstrap</c>, require a signed-in user through the
+/// <see cref="AccountsPolicies.AuthenticatedUser"/> policy, and never claim
 /// <c>/api/v1</c> ownership.
 /// </summary>
 internal static class CatalogBootstrapEndpoints
@@ -23,7 +25,7 @@ internal static class CatalogBootstrapEndpoints
 
         var group = endpoints
             .MapGroup(RoutePrefix)
-            .RequireAuthorization()
+            .RequireAuthorization(AccountsPolicies.AuthenticatedUser)
             .WithBootstrapOperation();
 
         group
@@ -36,6 +38,12 @@ internal static class CatalogBootstrapEndpoints
             .Produces<CatalogUnavailableProblemDetails>(
                 StatusCodes.Status503ServiceUnavailable,
                 ProblemContentType)
+            .WithProblemTypes(StatusCodes.Status400BadRequest, ProblemTypes.Validation)
+            .WithProblemTypes(StatusCodes.Status401Unauthorized, ProblemTypes.Unauthenticated)
+            .WithProblemTypes(
+                StatusCodes.Status503ServiceUnavailable,
+                CatalogProblems.UnavailableType,
+                ProblemTypes.IdentityUnavailable)
             .AddOpenApiOperationTransformer(static (operation, _, _) =>
             {
                 DescribeListParameters(operation);
@@ -51,7 +59,13 @@ internal static class CatalogBootstrapEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
             .Produces<CatalogUnavailableProblemDetails>(
                 StatusCodes.Status503ServiceUnavailable,
-                ProblemContentType);
+                ProblemContentType)
+            .WithProblemTypes(StatusCodes.Status401Unauthorized, ProblemTypes.Unauthenticated)
+            .WithProblemTypes(StatusCodes.Status404NotFound, CatalogProblems.CardNotFoundType)
+            .WithProblemTypes(
+                StatusCodes.Status503ServiceUnavailable,
+                CatalogProblems.UnavailableType,
+                ProblemTypes.IdentityUnavailable);
     }
 
     // q and page are read from the raw query collection, not bound parameters, so

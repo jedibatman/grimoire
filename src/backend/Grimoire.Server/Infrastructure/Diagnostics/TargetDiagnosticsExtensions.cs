@@ -27,9 +27,13 @@ public static class TargetDiagnosticsExtensions
             "Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware",
             LogLevel.None);
         logging.AddFilter("Microsoft.AspNetCore.StaticFiles", LogLevel.None);
-        logging.AddFilter(
-            "Grimoire.Server.Http.BootstrapPrincipalAuthenticationHandler",
-            LogLevel.Warning);
+        logging.AddFilter(TargetDiagnosticEvents.IdentityCategory, LogLevel.Information);
+
+        // Identity libraries log protocol material (tokens, claims, client requests) at
+        // Debug and Information. Only warnings and errors reach the log, and
+        // Microsoft.IdentityModel keeps PII display off (Program sets ShowPII false).
+        logging.AddFilter("OpenIddict", LogLevel.Warning);
+        logging.AddFilter("Microsoft.IdentityModel", LogLevel.Warning);
         logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
         logging.AddFilter("Npgsql", LogLevel.None);
 

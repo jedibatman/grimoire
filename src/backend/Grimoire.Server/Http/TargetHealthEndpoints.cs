@@ -23,12 +23,14 @@ public static class TargetHealthEndpoints
         endpoints
             .MapGet("/health/live", HandleLiveness)
             .WithName("TargetLiveness")
+            .AllowAnonymous()
             .WithTags(TargetOpenApi.HealthTag)
             .Produces<LivenessResponse>(StatusCodes.Status200OK);
 
         endpoints
             .MapGet("/health/ready", HandleReadinessAsync)
             .WithName("TargetReadiness")
+            .AllowAnonymous()
             .WithTags(TargetOpenApi.HealthTag)
             .Produces<ReadinessResponse>(StatusCodes.Status200OK)
             .Produces<ReadinessResponse>(StatusCodes.Status503ServiceUnavailable);

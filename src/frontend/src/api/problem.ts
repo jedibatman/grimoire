@@ -15,17 +15,38 @@ export type ApiProblem =
   | (ProblemBase & { kind: 'not-found' })
   | (ProblemBase & { kind: 'validation'; errors: Readonly<Record<string, readonly string[]>> })
   | (ProblemBase & { kind: 'unauthenticated' })
+  | (ProblemBase & { kind: 'reauthentication-required' })
+  /** `retryAfterSeconds` comes from the `Retry-After` header, or `null` when absent or unreadable. */
+  | (ProblemBase & { kind: 'rate-limited'; retryAfterSeconds: number | null })
+  /** The identity readiness gate is closed (`503`). */
+  | (ProblemBase & { kind: 'identity-unavailable' })
+  | (ProblemBase & { kind: 'antiforgery' })
+  | (ProblemBase & { kind: 'principal-changed' })
+  /** A one-time link that is unknown, used, or expired (`400`). */
+  | (ProblemBase & { kind: 'invalid-link' })
   | (ProblemBase & { kind: 'unexpected' })
   | (ProblemBase & { kind: 'network'; status: null })
 
 export type ApiOutcome<T> = { ok: true; data: T } | { ok: false; problem: ApiProblem }
 
-const problemTypes = {
+export const problemTypes = {
   validation: 'urn:grimoire:problem:validation',
   unauthenticated: 'urn:grimoire:problem:unauthenticated',
   unavailable: 'urn:grimoire:problem:catalog-unavailable',
   notFound: 'urn:grimoire:problem:catalog-card-not-found',
+  reauthenticationRequired: 'urn:grimoire:problem:reauthentication-required',
+  rateLimited: 'urn:grimoire:problem:rate-limited',
+  identityUnavailable: 'urn:grimoire:problem:identity-unavailable',
+  antiforgery: 'urn:grimoire:problem:antiforgery',
+  principalChanged: 'urn:grimoire:problem:principal-changed',
+  invalidLink: 'urn:grimoire:problem:invalid-link',
 } as const
+
+/** Whole seconds from a `Retry-After` header; an HTTP-date or garbage reads as unknown. */
+function retryAfterSeconds(headers: Headers | undefined): number | null {
+  const value = headers?.get('Retry-After')?.trim() ?? ''
+  return /^\d+$/u.test(value) ? Number(value) : null
+}
 
 // Keyed by the generated union so a new contract state fails typecheck until it is handled here.
 const catalogStates: Readonly<Record<CatalogState, true>> = {
@@ -62,7 +83,7 @@ function validationErrors(value: unknown): Record<string, readonly string[]> {
  * framework-generated problem (for example a route-constraint 404) still lands in the right state.
  * Bodies that are not Problem Details JSON classify as `unexpected` without leaking their content.
  */
-export function classifyProblem(status: number, payload: unknown): ApiProblem {
+export function classifyProblem(status: number, payload: unknown, headers?: Headers): ApiProblem {
   const body: Record<string, unknown> =
     typeof payload === 'object' && payload !== null && !Array.isArray(payload)
       ? (payload as Record<string, unknown>)
@@ -74,6 +95,26 @@ export function classifyProblem(status: number, payload: unknown): ApiProblem {
   }
   const type = stringMember(body, 'type')
   const catalogState = stringMember(body, 'catalogState')
+
+  // Account problem types come first: the identity gate's 503 is not a catalog state, and the
+  // antiforgery and invalid-link 400s must not read as validation failures.
+  switch (type) {
+    case problemTypes.identityUnavailable:
+      return { ...base, kind: 'identity-unavailable' }
+    case problemTypes.antiforgery:
+      return { ...base, kind: 'antiforgery' }
+    case problemTypes.principalChanged:
+      return { ...base, kind: 'principal-changed' }
+    case problemTypes.invalidLink:
+      return { ...base, kind: 'invalid-link' }
+    case problemTypes.reauthenticationRequired:
+      return { ...base, kind: 'reauthentication-required' }
+    case problemTypes.rateLimited:
+      return { ...base, kind: 'rate-limited', retryAfterSeconds: retryAfterSeconds(headers) }
+  }
+  if (status === 429) {
+    return { ...base, kind: 'rate-limited', retryAfterSeconds: retryAfterSeconds(headers) }
+  }
 
   if (
     (type === problemTypes.unavailable || (type === null && status === 503)) &&

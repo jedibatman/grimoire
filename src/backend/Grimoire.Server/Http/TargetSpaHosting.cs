@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Net.Http.Headers;
@@ -22,6 +23,8 @@ internal static partial class TargetSpaHosting
     private const string NotFoundType =
         "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5";
 
+    private const string LinkTokenRequestKey = "Grimoire.Spa.LinkTokenRequest";
+
     private static readonly PathString AssetRoot = new("/app-assets");
 
     private static readonly PathString FingerprintedAssetRoot = new("/app-assets/assets");
@@ -35,6 +38,13 @@ internal static partial class TargetSpaHosting
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        // The default-files rewrite and the fallback both replace the request path with
+        // the shell file, so the token-route decision is made on the requested path first.
+        app.Use(static (context, next) =>
+        {
+            context.Items[LinkTokenRequestKey] = IsLinkTokenRequest(context);
+            return next(context);
+        });
         app.UseDefaultFiles();
         app.UseStaticFiles(CreateStaticFileOptions());
         app.Use(static (context, next) =>
@@ -59,7 +69,8 @@ internal static partial class TargetSpaHosting
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        endpoints.MapFallbackToFile(ShellFile, CreateStaticFileOptions());
+        // The shell is public; the fallback policy would otherwise deny it.
+        endpoints.MapFallbackToFile(ShellFile, CreateStaticFileOptions()).AllowAnonymous();
 
         return endpoints;
     }
@@ -71,10 +82,49 @@ internal static partial class TargetSpaHosting
 
     private static void ApplyCacheHeaders(StaticFileResponseContext context)
     {
-        context.Context.Response.Headers[HeaderNames.CacheControl] =
+        var headers = context.Context.Response.Headers;
+        if (IsShell(context))
+        {
+            // Link-token paths never enter the HTTP cache; every other shell response
+            // keeps revalidation (design Decisions 5 and 21).
+            headers[HeaderNames.CacheControl] = context.Context.Items[LinkTokenRequestKey] is true
+                ? TargetResponseSecurity.NoStore
+                : RevalidateCacheControl;
+            headers[HeaderNames.ContentSecurityPolicy] = TargetResponseSecurity.FrameAncestorsNone;
+            headers["Referrer-Policy"] = TargetResponseSecurity.NoReferrer;
+            return;
+        }
+
+        headers[HeaderNames.CacheControl] =
             IsFingerprinted(context.Context.Request.Path, context.File.Name)
                 ? ImmutableCacheControl
                 : RevalidateCacheControl;
+    }
+
+    /// <summary>
+    /// Checks both the raw request target and the server-decoded path. The browser router
+    /// matches the raw path while the server rule decodes first, so a path that either
+    /// reading names a token route gets <c>no-store</c>.
+    /// </summary>
+    internal static bool IsLinkTokenRequest(HttpContext context)
+    {
+        var rawTarget = context.Features.Get<IHttpRequestFeature>()?.RawTarget;
+        if (!string.IsNullOrEmpty(rawTarget) && rawTarget[0] == '/')
+        {
+            var end = rawTarget.IndexOfAny(['?', '#']);
+            if (TargetReturnPaths.IsLinkTokenPath(end < 0 ? rawTarget : rawTarget[..end]))
+            {
+                return true;
+            }
+        }
+
+        return TargetReturnPaths.IsLinkTokenPath(context.Request.Path.Value);
+    }
+
+    private static bool IsShell(StaticFileResponseContext context)
+    {
+        return string.Equals(context.File.Name, ShellFile, StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(context.Context.Request.Path.Value, "/" + ShellFile, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

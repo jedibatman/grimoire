@@ -7,11 +7,13 @@ import { nextTick, watch, type Ref, type WatchSource } from 'vue'
  * control. Without help, focus falls back to the document body and a keyboard or screen-reader
  * user loses their place. Whenever `source` changes, this records whether focus was inside
  * `container`; after the update renders, if that element is gone, focus moves to `target`.
+ * `target` may be a getter for content that only exists after the update, such as a restored
+ * view's heading.
  */
 export function useFocusRecovery(
   source: WatchSource<unknown>,
   container: Readonly<Ref<HTMLElement | null>>,
-  target: Readonly<Ref<HTMLElement | null>>,
+  target: Readonly<Ref<HTMLElement | null>> | (() => HTMLElement | null),
 ): void {
   watch(
     source,
@@ -22,7 +24,7 @@ export function useFocusRecovery(
       }
       await nextTick()
       if (!active.isConnected) {
-        target.value?.focus()
+        ;(typeof target === 'function' ? target() : target.value)?.focus()
       }
     },
     { flush: 'pre' },

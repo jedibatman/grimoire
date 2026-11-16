@@ -1,7 +1,18 @@
+using System.Threading.RateLimiting;
+using Grimoire.Server.Features.Accounts.Internal.Access;
+using Grimoire.Server.Features.Accounts.Internal.Authorization;
 using Grimoire.Server.Features.Accounts.Internal.Credentials;
+using Grimoire.Server.Features.Accounts.Internal.Http;
+using Grimoire.Server.Features.Accounts.Internal.Mail;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
+using Grimoire.Server.Features.Accounts.Internal.Sessions;
 using Grimoire.Server.Features.Contracts;
+using Grimoire.Server.Http;
+using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
+using Microsoft.AspNetCore.HostFiltering;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace Grimoire.Server.Features.Accounts.Internal;
 
@@ -33,9 +44,120 @@ internal sealed class AccountsModule : IFeatureModule
         services.AddSingleton<ITargetMigrationStep, IdentityMigrationsStep>();
         services.AddSingleton<ITargetMigrationStep, CredentialProvisioningStep>();
         services.AddSingleton<ITargetReadinessCheck, AccountsReadinessCheck>();
+
+        AddWebServices(services);
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
+        ArgumentNullException.ThrowIfNull(endpoints);
+
+        AccountEndpoints.Map(endpoints);
+
+        var options = endpoints.ServiceProvider.GetRequiredService<IOptions<AccountsOptions>>().Value;
+        if (options.MailPreview.Enabled)
+        {
+            DevelopmentMailboxEndpoint.Map(endpoints);
+        }
+    }
+
+    /// <summary>
+    /// Browser sessions, policies, access, mail, and abuse controls. Nothing here is
+    /// resolved outside <c>web</c>: the options validate only when a host starts, and
+    /// pruning waits for the readiness gate.
+    /// </summary>
+    private static void AddWebServices(IServiceCollection services)
+    {
+        services
+            .AddOptions<AccountsOptions>()
+            .BindConfiguration(AccountsOptions.SectionName)
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AccountsOptions>, AccountsOptionsValidator>();
+
+        // Host filtering (design Decision 6): only the issuer host, localhost, and
+        // 127.0.0.1, so a DNS-rebinding page cannot reach /dev/mailbox or /app-api/**.
+        services.AddSingleton<IPostConfigureOptions<HostFilteringOptions>, IssuerHostFiltering>();
+
+        services.AddAccountsAuthentication();
+        services.AddAppApiAntiforgery();
+
+        services.AddSingleton<BrowserSessionIssuer>();
+        services.AddSingleton<IBrowserSessionStore, BrowserSessionStore>();
+        services.AddSingleton<AccessMailCap>();
+        services.AddScoped<AccessRequestService>();
+        services.AddScoped<MagicLinkService>();
+        services.AddScoped<SessionEndService>();
+        services.AddHostedService<AccountsPruningService>();
+
+        services.AddSingleton<DevelopmentMailbox>();
+        services.AddSingleton<IAccountMailer>(static serviceProvider =>
+            serviceProvider.GetRequiredService<IOptions<AccountsOptions>>().Value.MailPreview.Enabled
+                ? serviceProvider.GetRequiredService<DevelopmentMailbox>()
+                : ActivatorUtilities.CreateInstance<UndeliveredAccountMailer>(serviceProvider));
+
+        services.AddRateLimiter(static options =>
+        {
+            options.OnRejected = static async (context, cancellationToken) =>
+            {
+                var http = context.HttpContext;
+                var policy = http.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
+                TargetDiagnosticEvents.IdentityRateLimited(
+                    http.RequestServices.GetRequiredService<ILoggerFactory>()
+                        .CreateLogger(TargetDiagnosticEvents.IdentityCategory),
+                    policy ?? "unknown");
+                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                {
+                    http.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
+                        .ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+
+                await TargetProblemResults
+                    .Problem(
+                        StatusCodes.Status429TooManyRequests,
+                        "Too many requests. Try again later.",
+                        ProblemTypes.RateLimited,
+                        ProblemDetailsInstances.TargetApi)
+                    .ExecuteAsync(http);
+                _ = cancellationToken;
+            };
+
+            // Partitioned by the connection address only: X-Forwarded-For and the other
+            // forwarded headers are never trusted (design Decision 17).
+            options.AddPolicy(AccountEndpoints.AccessRequestRateLimit, static context =>
+            {
+                var limits = context.RequestServices
+                    .GetRequiredService<IOptionsMonitor<AccountsOptions>>().CurrentValue.RateLimits;
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    ClientAddress(context),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = limits.AccessRequestsPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+        });
+    }
+
+    internal static string ClientAddress(HttpContext context)
+    {
+        return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    }
+
+    private sealed class IssuerHostFiltering(IOptions<AccountsOptions> accounts) : IPostConfigureOptions<HostFilteringOptions>
+    {
+        public void PostConfigure(string? name, HostFilteringOptions options)
+        {
+            var hosts = new List<string> { "localhost", "127.0.0.1" };
+            if (Uri.TryCreate(accounts.Value.Issuer, UriKind.Absolute, out var issuer) &&
+                !hosts.Contains(issuer.Host, StringComparer.OrdinalIgnoreCase))
+            {
+                hosts.Insert(0, issuer.Host);
+            }
+
+            options.AllowedHosts = hosts;
+            options.AllowEmptyHosts = false;
+        }
     }
 }

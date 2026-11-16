@@ -11,6 +11,10 @@ public sealed class TargetOpenApiDocumentTests
 {
     private static readonly string[] ExpectedPaths =
     [
+        "/app-api/account/access-requests",
+        "/app-api/account/antiforgery",
+        "/app-api/account/magic-links/consume",
+        "/app-api/account/session",
         "/app-api/bootstrap/catalog/cards",
         "/app-api/bootstrap/catalog/cards/{id}",
         "/health/live",
@@ -33,7 +37,7 @@ public sealed class TargetOpenApiDocumentTests
     }
 
     [Fact]
-    public void DocumentCoversOnlyTargetOwnedHealthAndBootstrapOperations()
+    public void DocumentCoversOnlyTargetOwnedAccountHealthAndBootstrapOperations()
     {
         using var document = TargetOpenApiDocument.Load();
         var paths = document.RootElement
@@ -48,7 +52,7 @@ public sealed class TargetOpenApiDocumentTests
     }
 
     [Fact]
-    public void BootstrapOperationsAreMarkedAndHealthOperationsAreNot()
+    public void BootstrapOperationsAreMarkedAndAccountAndHealthOperationsAreNot()
     {
         using var document = TargetOpenApiDocument.Load();
 
@@ -71,6 +75,12 @@ public sealed class TargetOpenApiDocumentTests
                     Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
                     Assert.Contains("401", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
                 }
+                else if (path.Name.StartsWith("/app-api/account/", StringComparison.Ordinal))
+                {
+                    Assert.False(isBootstrap, $"{path.Name} must not carry the bootstrap marker.");
+                    Assert.Equal(["Account"], tags);
+                    Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
+                }
                 else
                 {
                     Assert.False(isBootstrap, $"{path.Name} must not carry the bootstrap marker.");
@@ -78,6 +88,121 @@ public sealed class TargetOpenApiDocumentTests
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The account operations and transport shapes the browser schema is generated from.
+    /// Anonymous session status omits the user members, so only two are required.
+    /// </summary>
+    [Fact]
+    public void AccountOperationsDocumentTheBrowserContract()
+    {
+        using var document = TargetOpenApiDocument.Load();
+        var paths = document.RootElement.GetProperty("paths");
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        string[] Operation(string path, string method) =>
+        [
+            paths.GetProperty(path).GetProperty(method).GetProperty("operationId").GetString()!,
+            .. paths.GetProperty(path).GetProperty(method).GetProperty("responses").EnumerateObject().Select(static r => r.Name)
+        ];
+
+        Assert.Equal(["GetAccountSession", "200", "503"], Operation("/app-api/account/session", "get"));
+        Assert.Equal(["DeleteAccountSession", "204", "400", "503"], Operation("/app-api/account/session", "delete"));
+        Assert.Equal(["GetAccountAntiforgeryToken", "200", "503"], Operation("/app-api/account/antiforgery", "get"));
+        Assert.Equal(
+            ["CreateAccountAccessRequest", "202", "400", "413", "429", "503"],
+            Operation("/app-api/account/access-requests", "post"));
+        Assert.Equal(
+            ["ConsumeAccountMagicLink", "200", "400", "413", "503"],
+            Operation("/app-api/account/magic-links/consume", "post"));
+
+        string[] Required(string schema) =>
+            [.. schemas.GetProperty(schema).GetProperty("required").EnumerateArray().Select(static name => name.GetString()!)];
+
+        Assert.Equal(["authenticated", "providers"], Required("AccountSessionStatus"));
+        Assert.Equal(
+            ["authenticated", "email", "providers", "recentAuthenticationExpiresAt", "userId"],
+            schemas.GetProperty("AccountSessionStatus").GetProperty("properties").EnumerateObject()
+                .Select(static property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["slug", "label"], Required("AccountExternalProvider"));
+        Assert.Equal(["token", "headerName", "formFieldName"], Required("AccountAntiforgeryToken"));
+        Assert.Equal(["email"], Required("AccountAccessRequest"));
+        Assert.Equal(["token"], Required("AccountMagicLinkConsumption"));
+        Assert.Equal(["userId", "next"], Required("AccountSignIn"));
+    }
+
+    /// <summary>
+    /// Every problem response of an app-api operation names the <c>type</c> URNs it can
+    /// carry, in its description and in <c>x-grimoire-problem-types</c>, so the browser
+    /// maps each one without reading server code.
+    /// </summary>
+    [Fact]
+    public void AppApiProblemResponsesNameTheirProblemTypes()
+    {
+        using var document = TargetOpenApiDocument.Load();
+        var paths = document.RootElement.GetProperty("paths");
+        var expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["get /app-api/account/session 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["delete /app-api/account/session 400"] = ["urn:grimoire:problem:antiforgery"],
+            ["delete /app-api/account/session 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/account/antiforgery 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/account/access-requests 400"] =
+                ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
+            ["post /app-api/account/access-requests 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["post /app-api/account/access-requests 429"] = ["urn:grimoire:problem:rate-limited"],
+            ["post /app-api/account/access-requests 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/account/magic-links/consume 400"] =
+                ["urn:grimoire:problem:invalid-link", "urn:grimoire:problem:antiforgery"],
+            ["post /app-api/account/magic-links/consume 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["post /app-api/account/magic-links/consume 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/bootstrap/catalog/cards 400"] = ["urn:grimoire:problem:validation"],
+            ["get /app-api/bootstrap/catalog/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/bootstrap/catalog/cards 503"] =
+                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/bootstrap/catalog/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/bootstrap/catalog/cards/{id} 404"] = ["urn:grimoire:problem:catalog-card-not-found"],
+            ["get /app-api/bootstrap/catalog/cards/{id} 503"] =
+                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"]
+        };
+
+        var actual = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (var path in paths.EnumerateObject().Where(static path => path.Name.StartsWith("/app-api/", StringComparison.Ordinal)))
+        {
+            foreach (var operation in path.Value.EnumerateObject())
+            {
+                foreach (var response in operation.Value.GetProperty("responses").EnumerateObject()
+                             .Where(static response => response.Name[0] is '4' or '5'))
+                {
+                    var key = $"{operation.Name} {path.Name} {response.Name}";
+                    Assert.True(
+                        response.Value.TryGetProperty("x-grimoire-problem-types", out var types),
+                        $"{key} names no problem types.");
+                    actual[key] = [.. types.EnumerateArray().Select(static type => type.GetString()!)];
+                    Assert.EndsWith(
+                        $"Problem types: {string.Join(", ", actual[key])}.",
+                        response.Value.GetProperty("description").GetString(),
+                        StringComparison.Ordinal);
+                }
+            }
+        }
+
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), actual.Keys.Order(StringComparer.Ordinal));
+        foreach (var (key, types) in expected)
+        {
+            Assert.Equal(types, actual[key]);
+        }
+    }
+
+    [Fact]
+    public void DocumentNamesNoRemovedBootstrapPrincipal()
+    {
+        var text = TargetOpenApiDocument.ReadText();
+
+        Assert.DoesNotContain("BootstrapPrincipal", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("local-development", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Development-only", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -138,13 +263,14 @@ internal static class TargetOpenApiDocument
         string documentedPath,
         int status,
         string contentType,
-        JsonElement body)
+        JsonElement body,
+        string method = "get")
     {
         using var document = Load();
         var reference = document.RootElement
             .GetProperty("paths")
             .GetProperty(documentedPath)
-            .GetProperty("get")
+            .GetProperty(method)
             .GetProperty("responses")
             .GetProperty(status.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .GetProperty("content")

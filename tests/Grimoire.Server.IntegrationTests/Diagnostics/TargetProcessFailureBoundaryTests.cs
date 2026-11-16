@@ -12,8 +12,58 @@ public sealed class TargetProcessFailureBoundaryTests
     private const string UnreachableConnection =
         $"Host=127.0.0.1;Port=1;Database=grimoire_secret;Username=secret_user;Password={ConnectionSecret};Timeout=1;Command Timeout=1";
 
-    [Fact]
-    public async Task NonDevelopmentBootstrapRefusalIsRedacted()
+    /// <summary>
+    /// The removed bootstrap principal's settings refuse startup in every environment and
+    /// in every runtime mode, the read-only <c>inspect-legacy-identity</c> and
+    /// <c>migrate --print-target-identity</c> branches included, and the refusal never
+    /// echoes a configured value.
+    /// </summary>
+    [Theory]
+    [InlineData("web", "web", "Production", "")]
+    [InlineData("web", "web", "Development", "")]
+    [InlineData("migrate", "migrate", "Development", "")]
+    [InlineData("migrate", "migrate", "Production", "--print-target-identity")]
+    [InlineData("inspect-legacy", "inspect_legacy", "Production", "")]
+    [InlineData("inspect-legacy-identity", "inspect_legacy_identity", "Production", "")]
+    public async Task RetiredBootstrapPrincipalRefusalIsRedacted(
+        string mode,
+        string expectedRoute,
+        string environment,
+        string flag)
+    {
+        var result = await RunServerAsync(
+            mode,
+            new Dictionary<string, string?>
+            {
+                ["DOTNET_ENVIRONMENT"] = environment,
+                ["ASPNETCORE_ENVIRONMENT"] = environment,
+                ["Target__BootstrapPrincipal__Enabled"] = "true",
+                ["Target__BootstrapPrincipal__Subject"] = ConfigurationSecret,
+                // Pinned to an unreachable port so the run never reaches a developer's
+                // database through appsettings.json, even if validation moved later.
+                ["ConnectionStrings__Platform"] = UnreachableConnection,
+                ["ConnectionStrings__PlatformMigrations"] = UnreachableConnection,
+                ["ConnectionStrings__LegacyCatalog"] = UnreachableConnection,
+                ["ConnectionStrings__LegacyIdentityInspection"] = UnreachableConnection,
+                ["Target__Platform__WebRole"] = "grimoire_web"
+            },
+            flag.Length == 0 ? [] : [flag]);
+
+        AssertFailure(
+            result,
+            expectedRoute,
+            expectedReason: "target_configuration_invalid",
+            ConfigurationSecret);
+    }
+
+    /// <summary>
+    /// The Development-only mail preview and an unusable issuer each refuse web startup
+    /// outside their rules, without echoing the configured value.
+    /// </summary>
+    [Theory]
+    [InlineData("Identity__MailPreview__Enabled", "true")]
+    [InlineData("Identity__Issuer", "https://user:" + ConfigurationSecret + "@grimoire.example.test")]
+    public async Task AccountsConfigurationRefusalIsRedacted(string key, string value)
     {
         var result = await RunServerAsync(
             "web",
@@ -21,10 +71,7 @@ public sealed class TargetProcessFailureBoundaryTests
             {
                 ["DOTNET_ENVIRONMENT"] = "Production",
                 ["ASPNETCORE_ENVIRONMENT"] = "Production",
-                ["Target__BootstrapPrincipal__Enabled"] = "true",
-                ["Target__BootstrapPrincipal__Subject"] = ConfigurationSecret,
-                // Pinned to an unreachable port so the run never reaches a developer's
-                // database through appsettings.json, even if validation moved later.
+                [key] = value,
                 ["ConnectionStrings__Platform"] = UnreachableConnection
             });
 
@@ -51,7 +98,6 @@ public sealed class TargetProcessFailureBoundaryTests
             {
                 ["DOTNET_ENVIRONMENT"] = "Development",
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
-                ["Target__BootstrapPrincipal__Enabled"] = "false",
                 ["ConnectionStrings__Platform"] = unreachableConnection,
                 ["ConnectionStrings__PlatformMigrations"] = unreachableConnection,
                 ["ConnectionStrings__LegacyCatalog"] = unreachableConnection,
@@ -73,7 +119,6 @@ public sealed class TargetProcessFailureBoundaryTests
             {
                 ["DOTNET_ENVIRONMENT"] = "Development",
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
-                ["Target__BootstrapPrincipal__Enabled"] = "false",
                 ["ConnectionStrings__Platform"] = unreachableConnection,
                 // appsettings.json no longer carries the migrator credential; blank it in
                 // case the developer's shell exports one.
@@ -97,7 +142,6 @@ public sealed class TargetProcessFailureBoundaryTests
             {
                 ["DOTNET_ENVIRONMENT"] = "Development",
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
-                ["Target__BootstrapPrincipal__Enabled"] = "false",
                 ["ConnectionStrings__Platform"] = UnreachableConnection,
                 ["ConnectionStrings__PlatformMigrations"] = string.Empty,
                 ["Target__Platform__WebRole"] = string.Empty
@@ -125,7 +169,6 @@ public sealed class TargetProcessFailureBoundaryTests
             {
                 ["DOTNET_ENVIRONMENT"] = "Development",
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
-                ["Target__BootstrapPrincipal__Enabled"] = "false",
                 ["ConnectionStrings__Platform"] = UnreachableConnection,
                 ["ConnectionStrings__PlatformMigrations"] = UnreachableConnection,
                 ["ConnectionStrings__LegacyCatalog"] = UnreachableConnection,
@@ -151,7 +194,6 @@ public sealed class TargetProcessFailureBoundaryTests
             {
                 ["DOTNET_ENVIRONMENT"] = "Development",
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
-                ["Target__BootstrapPrincipal__Enabled"] = "false",
                 ["ConnectionStrings__Platform"] = unreachableConnection,
                 ["ConnectionStrings__PlatformMigrations"] = unreachableConnection,
                 ["Target__Platform__WebRole"] = webRole ?? string.Empty

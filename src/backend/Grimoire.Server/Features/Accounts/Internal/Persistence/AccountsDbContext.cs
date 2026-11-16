@@ -109,11 +109,13 @@ internal sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> opti
             entity.Property(session => session.ExpiresAt).HasColumnName("expires_at");
             entity.Property(session => session.Remember).HasColumnName("remember");
             entity.Property(session => session.ReissuedAt).HasColumnName("reissued_at");
+            entity.Property(session => session.LineageId).HasColumnName("lineage_id");
             entity.HasIndex(session => session.KeyDigest)
                 .IsUnique()
                 .HasDatabaseName("ix_browser_sessions_key_digest");
             entity.HasIndex(session => session.UserId).HasDatabaseName("ix_browser_sessions_user_id");
             entity.HasIndex(session => session.ExpiresAt).HasDatabaseName("ix_browser_sessions_expires_at");
+            entity.HasIndex(session => session.LineageId).HasDatabaseName("ix_browser_sessions_lineage_id");
             entity.HasOne<AccountUser>()
                 .WithMany()
                 .HasForeignKey(session => session.UserId)
