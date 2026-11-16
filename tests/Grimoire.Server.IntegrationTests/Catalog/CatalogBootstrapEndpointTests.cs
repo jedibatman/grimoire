@@ -2,10 +2,10 @@ using System.Net;
 using System.Text.Json;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
+using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.OpenApi;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -477,7 +477,7 @@ public sealed class CatalogBootstrapEndpointTests
             TestContext.Current.CancellationToken);
 
         var request = client.GetAsync(detail ? DetailPath : ListPath, cancellation.Token);
-        await reader.Entered.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await reader.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await cancellation.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await request);
@@ -524,13 +524,13 @@ public sealed class CatalogBootstrapEndpointTests
         Assert.Equal(0, reader.Calls);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(
+    private static TargetWebApplicationFactory CreateFactory(
         ICatalogReader reader,
         bool bootstrapPrincipalEnabled,
         ILoggerProvider? logs = null,
         string? webRoot = null)
     {
-        return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        return TargetWebApplicationFactory.Unreachable(configure: builder =>
         {
             builder.UseEnvironment(Environments.Development);
             if (webRoot is not null)
@@ -550,8 +550,25 @@ public sealed class CatalogBootstrapEndpointTests
                     ["Target:BootstrapPrincipal:Enabled"] = bootstrapPrincipalEnabled.ToString()
                 });
             });
-            builder.ConfigureTestServices(services => services.AddSingleton(reader));
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton(reader);
+
+                // These tests exercise the catalog endpoints against a fake reader with
+                // no platform database. Authentication, and so the bootstrap principal,
+                // runs only once the readiness gate opens, so they hold it open.
+                services.AddSingleton<ITargetReadinessGate>(OpenReadinessGate.Instance);
+            });
         });
+    }
+
+    private sealed class OpenReadinessGate : ITargetReadinessGate
+    {
+        public static OpenReadinessGate Instance { get; } = new();
+
+        public bool IsOpen => true;
+
+        public Task WhenOpenAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private static async Task<JsonDocument> ReadProblemAsync(HttpResponseMessage response)

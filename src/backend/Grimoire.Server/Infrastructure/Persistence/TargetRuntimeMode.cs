@@ -4,7 +4,8 @@ public enum TargetRuntimeMode
 {
     Web,
     Migrate,
-    InspectLegacy
+    InspectLegacy,
+    InspectLegacyIdentity
 }
 
 public static class TargetRuntimeModeParser
@@ -33,8 +34,13 @@ public static class TargetRuntimeModeParser
             return TargetRuntimeMode.InspectLegacy;
         }
 
+        if (arguments[0].Equals("inspect-legacy-identity", StringComparison.OrdinalIgnoreCase))
+        {
+            return TargetRuntimeMode.InspectLegacyIdentity;
+        }
+
         throw new InvalidOperationException(
-            "The first positional argument must be web, migrate, or inspect-legacy.");
+            "The first positional argument must be web, migrate, inspect-legacy, or inspect-legacy-identity.");
     }
 
     public static string[] HostArguments(IReadOnlyList<string> arguments)

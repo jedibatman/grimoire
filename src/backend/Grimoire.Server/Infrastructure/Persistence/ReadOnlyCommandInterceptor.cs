@@ -8,14 +8,30 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// classify as a read, before the command reaches the server. It is the app-side
 /// guard for a read-only context; the read-only PostgreSQL session and database
 /// grants remain the backstop for anything a syntactic check cannot see.
+/// <para>
+/// <see cref="Instance"/> refuses every write for the life of the process, as the
+/// legacy catalog context needs. <see cref="ForGate"/> builds the gate-aware variant
+/// the platform and Accounts contexts use: it refuses writes only until the
+/// <see cref="ITargetReadinessGate"/> opens, so nothing is written to a database the
+/// target-database guard has not accepted.
+/// </para>
 /// </summary>
 public sealed class ReadOnlyCommandInterceptor : DbCommandInterceptor
 {
-    private ReadOnlyCommandInterceptor()
+    private readonly ITargetReadinessGate? _gate;
+
+    private ReadOnlyCommandInterceptor(ITargetReadinessGate? gate)
     {
+        _gate = gate;
     }
 
-    public static ReadOnlyCommandInterceptor Instance { get; } = new();
+    public static ReadOnlyCommandInterceptor Instance { get; } = new(null);
+
+    public static ReadOnlyCommandInterceptor ForGate(ITargetReadinessGate gate)
+    {
+        ArgumentNullException.ThrowIfNull(gate);
+        return new ReadOnlyCommandInterceptor(gate);
+    }
 
     public override InterceptionResult<DbDataReader> ReaderExecuting(
         DbCommand command,
@@ -74,9 +90,14 @@ public sealed class ReadOnlyCommandInterceptor : DbCommandInterceptor
         return ValueTask.FromResult(result);
     }
 
-    private static void Guard(DbCommand command)
+    private void Guard(DbCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
+
+        if (_gate is { IsOpen: true })
+        {
+            return;
+        }
 
         if (!ReadOnlyCommandPolicy.IsRead(command.CommandText))
         {

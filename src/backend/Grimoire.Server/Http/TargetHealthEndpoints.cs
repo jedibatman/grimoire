@@ -105,9 +105,14 @@ public static class TargetHealthEndpoints
             return new PlatformHealth("reachable", "applied");
         }
 
-        return reasonCode == PlatformReadinessResult.MigrationsOutOfDateReason
-            ? new PlatformHealth("reachable", "out_of_date")
-            : new PlatformHealth("unreachable", "unknown");
+        return reasonCode switch
+        {
+            PlatformReadinessResult.MigrationsOutOfDateReason =>
+                new PlatformHealth("reachable", "out_of_date"),
+            PlatformReadinessResult.DatabaseRefusedReason =>
+                new PlatformHealth("reachable", "unknown"),
+            _ => new PlatformHealth("unreachable", "unknown")
+        };
     }
 
     private static string? StableReasonCode(PlatformReadinessResult platform)
@@ -125,6 +130,8 @@ public static class TargetHealthEndpoints
                 PlatformReadinessResult.MigrationsOutOfDateReason,
             PlatformReadinessResult.ProbeFailedReason =>
                 PlatformReadinessResult.ProbeFailedReason,
+            PlatformReadinessResult.DatabaseRefusedReason =>
+                PlatformReadinessResult.DatabaseRefusedReason,
             _ => PlatformReadinessResult.ProbeFailedReason
         };
     }

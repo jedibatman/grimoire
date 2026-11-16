@@ -1,6 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
 using DotNet.Testcontainers.Builders;
+using Grimoire.Server.Features.Accounts.Internal.Persistence;
+using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
+using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.IntegrationTests.Diagnostics;
+using Grimoire.Server.IntegrationTests.LegacyIdentity;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NpgsqlTypes;
 using Testcontainers.PostgreSql;
@@ -10,6 +17,7 @@ namespace Grimoire.Server.IntegrationTests.Persistence;
 public sealed class PostgreSqlFixture : IAsyncLifetime
 {
     public const string TargetDatabase = "grimoire_target_test";
+    public const string RestoredTargetDatabase = "grimoire_target_restored";
     public const string LegacyDatabase = "grimoire_legacy_fixture";
     public const string TargetMigrator = "target_migrator";
     public const string TargetWeb = "target_web";
@@ -30,7 +38,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         .WithDatabase(AdminDatabase)
         .WithUsername(AdminUsername)
         .WithPassword(AdminPassword)
-        .WithCommand("-c", "allow_system_table_mods=on")
+        // autovacuum=off: an autovacuum worker on the target database can appear as a
+        // hidden session and trip the adoption opt-in's no-other-sessions check.
+        .WithCommand("-c", "allow_system_table_mods=on", "-c", "autovacuum=off")
         .WithCleanUp(true)
         .Build();
 
@@ -207,22 +217,266 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// The hand-written reference for the web-role grants <c>migrate</c> applies
+    /// (design Decision 4, step 7), for comparison with its privilege snapshot.
+    /// </summary>
     public async Task GrantTargetWebPrivilegesAsync(
         CancellationToken cancellationToken = default)
     {
         const string sql = """
-            REVOKE ALL ON SCHEMA grimoire_platform FROM target_web;
-            REVOKE ALL ON ALL TABLES IN SCHEMA grimoire_platform FROM target_web;
             GRANT USAGE ON SCHEMA grimoire_platform TO target_web;
             GRANT SELECT ON TABLE grimoire_platform.__ef_migrations_history TO target_web;
+            GRANT SELECT ON TABLE grimoire_platform.target_database_marker TO target_web;
             GRANT SELECT, INSERT, UPDATE, DELETE
                 ON TABLE grimoire_platform.legacy_catalog_verifications
                 TO target_web;
+            GRANT SELECT, INSERT ON TABLE grimoire_platform.data_protection_keys TO target_web;
+            GRANT USAGE, SELECT
+                ON SEQUENCE grimoire_platform.data_protection_keys_id_seq
+                TO target_web;
+            GRANT USAGE ON SCHEMA public TO target_web;
+            GRANT SELECT, INSERT, UPDATE ON TABLE public.users TO target_web;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.external_identities TO target_web;
+            GRANT USAGE ON SCHEMA grimoire_identity TO target_web;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+                grimoire_identity.browser_sessions,
+                grimoire_identity.one_time_tokens,
+                grimoire_identity.openiddict_authorizations,
+                grimoire_identity.openiddict_tokens
+                TO target_web;
+            GRANT SELECT ON TABLE
+                grimoire_identity.credentials,
+                grimoire_identity.openiddict_applications,
+                grimoire_identity.openiddict_scopes,
+                grimoire_identity.__ef_migrations_history
+                TO target_web;
             """;
 
+        await ExecuteTargetAdminAsync(sql, cancellationToken);
+    }
+
+    /// <summary>The settings every target mode reads, pointed at this fixture.</summary>
+    public Dictionary<string, string?> TargetSettings(string? legacyCatalogConnectionString = null)
+    {
+        return new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Platform"] = TargetWebConnectionString,
+            ["ConnectionStrings:PlatformMigrations"] = TargetMigratorConnectionString,
+            ["ConnectionStrings:LegacyCatalog"] = legacyCatalogConnectionString,
+            ["Target:Platform:WebRole"] = TargetWeb
+        };
+    }
+
+    /// <summary>Runs the full <c>migrate</c>, including the marker, against the target.</summary>
+    internal Task MigrateAsync(
+        CancellationToken cancellationToken,
+        TargetMigrationArguments? arguments = null,
+        TestLogCollectorProvider? logs = null,
+        string? legacyCatalogConnectionString = null)
+    {
+        return TargetServices.MigrateAsync(
+            TargetSettings(legacyCatalogConnectionString),
+            cancellationToken,
+            arguments,
+            logs);
+    }
+
+    /// <summary>Applies only the platform EF migrations, as the migration role.</summary>
+    public async Task ApplyPlatformMigrationsDirectlyAsync(CancellationToken cancellationToken)
+    {
+        var options = new DbContextOptionsBuilder<PlatformDbContext>();
+        PlatformDbContextOptions.Configure(options, TargetMigratorConnectionString);
+        await using var context = new PlatformDbContext(options.Options);
+        await context.Database.MigrateAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Builds every target object without <c>migrate</c>: the platform migrations, the
+    /// adopted shape's create DDL, and the identity migrations, as the migration role,
+    /// with no marker and no grant.
+    /// </summary>
+    public async Task ApplyTargetMigrationsDirectlyAsync(CancellationToken cancellationToken)
+    {
+        await ApplyPlatformMigrationsDirectlyAsync(cancellationToken);
+        await using (var connection = new NpgsqlConnection(TargetMigratorConnectionString))
+        {
+            await connection.OpenAsync(cancellationToken);
+            await ExecuteAsync(connection, LegacyIdentityShapeDdl.CreateSql, cancellationToken);
+        }
+
+        var options = new DbContextOptionsBuilder<AccountsDbContext>();
+        AccountsDbContextOptions.Configure(options, TargetMigratorConnectionString);
+        await using var context = new AccountsDbContext(options.Options);
+        await context.Database.MigrateAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Makes the target database Phoenix-shaped: the Phoenix identity tables, ledger,
+    /// and Boruta store with their sentinel rows, owned by the migration role as the
+    /// canonical database's tables would be at cutover.
+    /// </summary>
+    public async Task CreatePhoenixIdentityAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(TargetAdminConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await ExecuteAsync(connection, "CREATE EXTENSION IF NOT EXISTS citext;", cancellationToken);
+        await ExecuteAsync(connection, $"SET ROLE {TargetMigrator};", cancellationToken);
+        await PhoenixIdentityDatabase.CreateAsync(connection, cancellationToken);
+        await ExecuteAsync(connection, "RESET ROLE;", cancellationToken);
+    }
+
+    /// <summary>The target database's server identity, as the preflight prints it.</summary>
+    public async Task<TargetDatabaseIdentity> ReadTargetIdentityAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(TargetAdminConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        return await TargetDatabaseIdentity.TryReadAsync(connection, null, cancellationToken)
+            ?? throw new InvalidOperationException("The target identity is unreadable.");
+    }
+
+    /// <summary>A full schema-and-data <c>pg_dump</c> of the target database.</summary>
+    public Task<string> DumpTargetAsync(CancellationToken cancellationToken)
+    {
+        return DumpAsync(TargetDatabase, cancellationToken);
+    }
+
+    private async Task<string> DumpAsync(string database, CancellationToken cancellationToken)
+    {
+        // A fixed restrict key: pg_dump otherwise writes a random one into every dump,
+        // so two dumps of an unchanged database would differ.
+        var result = await _container.ExecAsync(
+            ["pg_dump", "--username", AdminUsername, "--dbname", database, "--restrict-key", "grimoiretargettest"],
+            cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException("pg_dump failed: " + result.Stderr);
+        }
+
+        return result.Stdout;
+    }
+
+    /// <summary>
+    /// Connects a logical-replication walsender, a non-client backend, to the target
+    /// database as the migration role (temporarily granted <c>REPLICATION</c>, over the
+    /// container's local socket), so the role can see its backend type. Disposing the
+    /// result terminates it and takes the attribute back.
+    /// </summary>
+    public async Task<IAsyncDisposable> ConnectTargetWalSenderAsync(CancellationToken cancellationToken)
+    {
+        await ExecuteClusterCommandAsync($"ALTER ROLE {TargetMigrator} REPLICATION;", cancellationToken);
+        var session = _container.ExecAsync(
+            [
+                "psql", "--no-psqlrc", "--username", TargetMigrator,
+                "--dbname", $"dbname={TargetDatabase} replication=database application_name=target_walsender_test",
+                "--command", "SELECT pg_sleep(120)"
+            ],
+            CancellationToken.None);
+        var walSender = new TargetWalSender(this, session);
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            while (await ScalarTargetAdminAsync<long>(TargetWalSender.CountSql, limit.Token) == 0)
+            {
+                if (session.IsCompleted)
+                {
+                    var result = await session;
+                    throw new InvalidOperationException("The walsender session ended early: " + result.Stderr);
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(100), limit.Token);
+            }
+        }
+        catch
+        {
+            await walSender.DisposeAsync();
+            throw;
+        }
+
+        return walSender;
+    }
+
+    private sealed class TargetWalSender(PostgreSqlFixture fixture, Task session) : IAsyncDisposable
+    {
+        public const string CountSql = $"""
+            SELECT count(*) FROM pg_catalog.pg_stat_activity
+            WHERE datname = '{TargetDatabase}' AND backend_type = 'walsender'
+              AND application_name = 'target_walsender_test'
+            """;
+
+        public async ValueTask DisposeAsync()
+        {
+            await fixture.ExecuteClusterCommandAsync(
+                """
+                SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity
+                WHERE application_name = 'target_walsender_test';
+                """,
+                CancellationToken.None);
+            try
+            {
+                await session.WaitAsync(TimeSpan.FromSeconds(20));
+            }
+            finally
+            {
+                await fixture.ExecuteClusterCommandAsync(
+                    $"ALTER ROLE {TargetMigrator} NOREPLICATION;",
+                    CancellationToken.None);
+            }
+        }
+    }
+
+    public async Task ExecuteTargetAdminAsync(string sql, CancellationToken cancellationToken)
+    {
         await using var connection = new NpgsqlConnection(TargetAdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await ExecuteAsync(connection, sql, cancellationToken);
+    }
+
+    public async Task<T> ScalarTargetAdminAsync<T>(string sql, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(TargetAdminConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(sql, connection);
+        return (T)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    /// <summary>
+    /// Copies the target database to <see cref="RestoredTargetDatabase"/> with
+    /// <c>CREATE DATABASE ... TEMPLATE</c>, as a restore under a new name would, and
+    /// returns the settings that point every target connection at the copy.
+    /// </summary>
+    public async Task<Dictionary<string, string?>> RestoreTargetCopyAsync(CancellationToken cancellationToken)
+    {
+        await ExecuteClusterCommandAsync(
+            $"DROP DATABASE IF EXISTS {RestoredTargetDatabase} WITH (FORCE);",
+            cancellationToken);
+        await ExecuteClusterCommandAsync(
+            $"CREATE DATABASE {RestoredTargetDatabase} TEMPLATE {TargetDatabase} OWNER {TargetMigrator};",
+            cancellationToken);
+        await ExecuteClusterCommandAsync(
+            $"GRANT CONNECT ON DATABASE {RestoredTargetDatabase} TO {TargetWeb};",
+            cancellationToken);
+
+        var settings = TargetSettings();
+        settings["ConnectionStrings:Platform"] =
+            BuildConnectionString(RestoredTargetDatabase, TargetWeb, TargetWebPassword, readOnly: false);
+        settings["ConnectionStrings:PlatformMigrations"] =
+            BuildConnectionString(RestoredTargetDatabase, TargetMigrator, TargetMigratorPassword, readOnly: false);
+        return settings;
+    }
+
+    /// <summary>A full schema-and-data <c>pg_dump</c> of the restored copy.</summary>
+    public Task<string> DumpRestoredTargetAsync(CancellationToken cancellationToken)
+    {
+        return DumpAsync(RestoredTargetDatabase, cancellationToken);
+    }
+
+    /// <summary>A target-database connection string for another login role.</summary>
+    public string BuildTargetConnectionString(string username, string password)
+    {
+        return BuildConnectionString(TargetDatabase, username, password, readOnly: false);
     }
 
     public async Task<NpgsqlConnection> AcquireCatalogAccessExclusiveLockAsync(
@@ -248,6 +502,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     private async Task RecreateDatabasesAndRolesAsync(CancellationToken cancellationToken)
     {
+        await ExecuteClusterCommandAsync(
+            $"DROP DATABASE IF EXISTS {RestoredTargetDatabase} WITH (FORCE);",
+            cancellationToken);
         await ExecuteClusterCommandAsync(
             $"DROP DATABASE IF EXISTS {TargetDatabase} WITH (FORCE);",
             cancellationToken);
@@ -1021,7 +1278,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             pg_catalog.pg_get_userbyid(namespace.nspowner),
             COALESCE(namespace.nspacl::text, '<null>'))
         FROM pg_catalog.pg_namespace AS namespace
-        WHERE namespace.nspname = 'grimoire_platform'
+        WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'public')
         UNION ALL
         SELECT format(
             'relation|%s|%s|%s|%s|%s',
@@ -1032,7 +1289,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             COALESCE(relation.relacl::text, '<null>'))
         FROM pg_catalog.pg_class AS relation
         JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-        WHERE namespace.nspname = 'grimoire_platform'
+        WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'public')
           AND relation.relkind IN ('r', 'p', 'S', 'i');
         """;
 

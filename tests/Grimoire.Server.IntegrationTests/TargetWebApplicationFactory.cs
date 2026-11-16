@@ -1,0 +1,55 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace Grimoire.Server.IntegrationTests;
+
+/// <summary>
+/// The one factory every test that hosts <c>Program</c> goes through. It always sets
+/// <c>ConnectionStrings:Platform</c>, to a fixture database or to the unreachable
+/// <see cref="UnreachablePlatform"/> address, so no test reaches the checked-in
+/// development default, which is a developer's live Compose database.
+/// <see cref="TargetWebApplicationFactorySuiteTests"/> fails on any other
+/// <c>WebApplicationFactory&lt;Program&gt;</c>.
+/// </summary>
+public sealed class TargetWebApplicationFactory : WebApplicationFactory<Program>
+{
+    /// <summary>A platform address nothing listens on; web starts not-ready.</summary>
+    public const string UnreachablePlatform =
+        "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused;Timeout=1";
+
+    private readonly string _platformConnectionString;
+    private readonly IReadOnlyDictionary<string, string?> _settings;
+    private readonly Action<IWebHostBuilder>? _configure;
+
+    public TargetWebApplicationFactory(
+        string platformConnectionString,
+        IReadOnlyDictionary<string, string?>? settings = null,
+        Action<IWebHostBuilder>? configure = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(platformConnectionString);
+
+        _platformConnectionString = platformConnectionString;
+        _settings = settings ?? new Dictionary<string, string?>();
+        _configure = configure;
+    }
+
+    public static TargetWebApplicationFactory Unreachable(
+        IReadOnlyDictionary<string, string?>? settings = null,
+        Action<IWebHostBuilder>? configure = null)
+    {
+        return new TargetWebApplicationFactory(UnreachablePlatform, settings, configure);
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        // Settings go through UseSetting because Program reads the connection strings
+        // while it composes services, before app-configuration callbacks apply.
+        foreach (var (key, value) in _settings)
+        {
+            builder.UseSetting(key, value);
+        }
+
+        _configure?.Invoke(builder);
+        builder.UseSetting("ConnectionStrings:Platform", _platformConnectionString);
+    }
+}

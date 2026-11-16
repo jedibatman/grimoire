@@ -163,12 +163,20 @@ The expected legacy shape is a checked-in manifest (`LegacyCatalogShape.v1.json`
 | Role | Connection | Can Do |
 | --- | --- | --- |
 | `grimoire_migrator` | `ConnectionStrings:PlatformMigrations`, supplied only to `migrate` mode (the `migrate` launch profile and Compose `target-migrate`); `migrate` fails with `target_migration_connection_missing` without it | Owns the `grimoire_target` database and the `grimoire_platform` schema, and applies migrations. |
-| `grimoire_web` | `ConnectionStrings:Platform` | Reads and writes platform tables and sequences; reads but cannot write the migration history. `inspect-legacy` also uses it to record verification. |
+| `grimoire_web` | `ConnectionStrings:Platform` | Holds exactly the privileges the grant step below gives it. `inspect-legacy` also uses it to record verification. |
 | Legacy reader | `ConnectionStrings:LegacyCatalog` | Whatever login the developer supplies. The target needs only `SELECT` on the three catalog tables. It opens read-only sessions and its legacy context refuses writes; [Local Security Boundary](operations/target-operations.md#local-security-boundary) explains why a `SELECT`-only role is still the database-enforced guarantee. |
 
 In Compose, `scripts/target/postgres-init/10-target-roles.sh` creates the two target roles, the database, and the schema once, on an empty volume, and revokes `PUBLIC` access. It grants no table privileges.
 
-The grant step runs in `migrate` mode when `Target:Platform:WebRole` is set. After applying migrations, in one transaction, it revokes everything the web role holds in the schema, grants schema usage plus DML on every platform table and sequence, and takes write access to the migration history back. It then checks that the role is not a superuser, does not bypass row-level security, is not a member of the migrator role, cannot write the history, cannot create objects in the schema, and owns nothing in it; any violation rolls the whole grant back. Reruns converge on the same privileges. With the setting unset, `migrate` grants nothing and logs that it skipped.
+`migrate` requires `Target:Platform:WebRole`. Without it, `migrate` fails before any step with `target_migration_web_role_missing`; a missing migration connection is still reported first, as `target_migration_connection_missing`. The grant step runs after the migrations, the adopted identity shape, and credential provisioning, in one transaction on the migration lock connection. It first revokes everything the web role holds in `grimoire_platform`, `grimoire_identity`, and the `public` schema's adopted `users` and `external_identities` tables, then grants:
+
+- usage on all three schemas;
+- DML on every platform table and sequence, except that the platform migration history and the target-database marker stay read-only and `data_protection_keys` gets only `SELECT, INSERT`;
+- `SELECT, INSERT, UPDATE` on `users` and `SELECT, INSERT, UPDATE, DELETE` on `external_identities`;
+- DML on the browser-session, one-time-token, and OpenIddict authorization and token tables, and `USAGE` on any sequence they use;
+- `SELECT` only on credentials, the OpenIddict application and scope tables, and the identity migration history.
+
+The fact check then runs in the same transaction and checks both directions. Every required privilege must be present. The role must not be a superuser, bypass row-level security, or be a member of the migrator role. It must not create or own objects in the three schemas, write either migration history, the marker, credentials, or the client and scope store, update or delete Data Protection keys, or delete users. On those read-only tables, a column-level `INSERT`, `UPDATE`, or `REFERENCES` grant counts as a write, and so does a table-level `TRIGGER` or `REFERENCES` grant. It must hold no privilege on any other `public` table. The check reads effective privileges, so a grant that reaches the role through `PUBLIC` or a role it belongs to counts the same as a direct one. Any violation rolls the whole grant back, and reruns converge on the same privileges.
 
 Spec: [Explicit Legacy and Platform Persistence Ownership](../openspec/specs/modern-dotnet-platform/spec.md#requirement-explicit-legacy-and-platform-persistence-ownership).
 

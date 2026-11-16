@@ -30,6 +30,12 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" />
+    <PackageReference Include="OpenIddict.Server.AspNetCore" />
+    <PackageReference Include="OpenIddict.Validation.AspNetCore" />
+    <PackageReference Include="OpenIddict.Validation.ServerIntegration" />
+    <PackageReference Include="BCrypt.Net-Next" />
   </ItemGroup>
 
   <ItemGroup>
@@ -39,6 +45,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Infrastructure/Persistence/LegacyCatalog/LegacyCatalogShape.v1.json" />
+    <EmbeddedResource Include="Infrastructure/Persistence/LegacyIdentity/LegacyIdentityShape.v1.json" />
   </ItemGroup>
 
   <ItemGroup>

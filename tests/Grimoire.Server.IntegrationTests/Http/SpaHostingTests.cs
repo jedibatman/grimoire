@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Hosting;
 
 namespace Grimoire.Server.IntegrationTests.Http;
@@ -24,18 +23,16 @@ public sealed class SpaHostingTests : IDisposable
     private const string ProblemJson = "application/problem+json";
 
     private readonly TemporaryContentRoot root = new(ShellMarker, AssetMarker);
-    private readonly WebApplicationFactory<Program> factory;
+    private readonly TargetWebApplicationFactory factory;
 
     public SpaHostingTests()
     {
-        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        // The platform database is unreachable: web starts not-ready and keeps the
+        // identity surface closed, while the shell and assets are still served.
+        factory = TargetWebApplicationFactory.Unreachable(configure: builder =>
         {
             builder.UseEnvironment(Environments.Development);
             builder.UseWebRoot(root.WebRoot);
-            // Nothing here opens a connection; the composition root only requires the setting.
-            builder.UseSetting(
-                "ConnectionStrings:Platform",
-                "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused");
         });
     }
 
@@ -163,6 +160,41 @@ public sealed class SpaHostingTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         Assert.DoesNotContain(ShellMarker, body, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// With the platform database unreachable, every identity path family gets its gate
+    /// 503, never the shell, while the shell itself is still served.
+    /// </summary>
+    [Theory]
+    [InlineData("/api/v1/me", "application/json", "errors")]
+    [InlineData("/oauth/token", "application/json", "error")]
+    [InlineData("/.well-known/openid-configuration", "application/json", "error")]
+    [InlineData("/openid/authorize?client_id=any&redirect_uri=https%3A%2F%2Fclient.example.test%2Fcb", ProblemJson, "type")]
+    [InlineData("/auth/callback/upstream", ProblemJson, "type")]
+    public async Task IdentityPathsAreUnavailableWhileTheDatabaseIsUnreachable(
+        string path,
+        string mediaType,
+        string bodyProperty)
+    {
+        using var client = factory.CreateClient(
+            new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Accept.ParseAdd("text/html");
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(mediaType, response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        Assert.Null(response.Headers.Location);
+        Assert.DoesNotContain(ShellMarker, body, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(body);
+        Assert.True(document.RootElement.TryGetProperty(bodyProperty, out _), body);
+
+        using var shell = await client.GetAsync("/", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, shell.StatusCode);
     }
 
     public void Dispose()

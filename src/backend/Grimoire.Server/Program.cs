@@ -5,18 +5,55 @@ using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
+using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 
 var runtimeMode = TargetRuntimeMode.Web;
 
 try
 {
     runtimeMode = TargetRuntimeModeParser.Parse(args);
-    var builder = WebApplication.CreateBuilder(TargetRuntimeModeParser.HostArguments(args));
+    TargetMigrationArguments.RequireNoneOutsideMigrate(
+        runtimeMode,
+        TargetRuntimeModeParser.HostArguments(args));
+
+    if (runtimeMode == TargetRuntimeMode.InspectLegacyIdentity)
+    {
+        // A read-only one-shot on its own connection: no web host, and it neither
+        // requires nor resolves ConnectionStrings:Platform.
+        Environment.ExitCode = await LegacyIdentityInspectionHost.RunAsync(
+            TargetRuntimeModeParser.HostArguments(args),
+            CancellationToken.None);
+        return;
+    }
+
+    var hostArguments = TargetRuntimeModeParser.HostArguments(args);
+    var migration = TargetMigrationArguments.None;
+    if (runtimeMode == TargetRuntimeMode.Migrate)
+    {
+        migration = TargetMigrationArguments.Parse(hostArguments, out hostArguments);
+    }
+
+    var builder = WebApplication.CreateBuilder(hostArguments);
 
     builder.Logging.AddTargetJsonConsole();
+
+    if (migration.PrintIdentity)
+    {
+        // The read-only identity preflight: no migrations, no guard refusals, no writes.
+        await TargetIdentityPreflight.RunAsync(
+            PersistenceConfiguration.GetRequiredPlatformMigrationsConnectionString(builder.Configuration),
+            Console.Out,
+            CancellationToken.None);
+        return;
+    }
+
     builder.Services.AddTargetConfiguration(builder.Configuration);
     builder.Services.AddTargetProblemDetails();
-    builder.Services.AddTargetPersistence(builder.Configuration);
+    builder.Services.AddTargetPersistence(
+        builder.Configuration,
+        runtimeMode,
+        BuildTimeDocumentGeneration.IsActive);
     builder.Services.AddTargetDiagnostics();
 
     // Strict number handling: target endpoints accept no JSON bodies, so this changes
@@ -34,12 +71,18 @@ try
     {
         await app.Services
             .GetRequiredService<IPlatformMigrationRunner>()
-            .RunAsync(CancellationToken.None);
+            .RunAsync(migration, CancellationToken.None);
         return;
     }
 
     if (runtimeMode == TargetRuntimeMode.InspectLegacy)
     {
+        // The catalog inspection writes its verification to the platform database, so
+        // the target-database guard runs and opens the write gate first.
+        await app.Services
+            .GetRequiredService<TargetOneShotGuard>()
+            .RunAsync(CancellationToken.None);
+
         var inspection = await app.Services
             .GetRequiredService<ILegacyCatalogInspectionRunner>()
             .RunAsync(CancellationToken.None);
@@ -55,7 +98,8 @@ try
     app.UseTargetRequestDiagnostics();
     app.UseExceptionHandler();
     app.UseTargetSpaStaticFiles();
-    app.UseAuthentication();
+    app.UseTargetIdentityGate();
+    app.UseTargetAuthenticationWhenGateOpen();
     app.UseAuthorization();
 
     // Target API and health routes map before the SPA fallback.
@@ -64,12 +108,25 @@ try
     app.MapTargetBoundaryFallbacks();
     app.MapTargetSpaFallback();
 
+    // Resolved before RunAsync, which disposes the host and its service provider.
+    var readinessMonitor = app.Services.GetRequiredService<TargetReadinessMonitor>();
     await app.RunAsync();
+
+    // A refusal found after startup stops the host normally, so the exit code is set here.
+    if (readinessMonitor.RefusalAfterStartup is { } refusal)
+    {
+        TargetProcessFailureReporter.Write(runtimeMode, refusal);
+        Environment.ExitCode = 1;
+    }
 }
 catch (Exception exception) when (exception is not HostAbortedException)
 {
-    // Build-time OpenAPI generation stops the host after it is built by throwing
-    // HostAbortedException; that exception must reach the generator untouched.
+    // Design-time tools that resolve the host through HostFactoryResolver with
+    // stopApplication (the EF Core tools) abort it after Build by throwing
+    // HostAbortedException; that exception must reach the tool untouched. Build-time
+    // OpenAPI generation does not: it starts the host normally, writes the document,
+    // and stops it, which is why persistence registers no database-touching hosted
+    // work while BuildTimeDocumentGeneration.IsActive.
     TargetProcessFailureReporter.Write(runtimeMode, exception);
     Environment.ExitCode = 1;
 }

@@ -9,6 +9,9 @@ public sealed class TargetProcessFailureBoundaryTests
     private const string ConnectionSecret = "connection-secret-a19d7e";
     private const string ProcessBoundaryCategory = "Grimoire.Server.ProcessBoundary";
 
+    private const string UnreachableConnection =
+        $"Host=127.0.0.1;Port=1;Database=grimoire_secret;Username=secret_user;Password={ConnectionSecret};Timeout=1;Command Timeout=1";
+
     [Fact]
     public async Task NonDevelopmentBootstrapRefusalIsRedacted()
     {
@@ -19,7 +22,10 @@ public sealed class TargetProcessFailureBoundaryTests
                 ["DOTNET_ENVIRONMENT"] = "Production",
                 ["ASPNETCORE_ENVIRONMENT"] = "Production",
                 ["Target__BootstrapPrincipal__Enabled"] = "true",
-                ["Target__BootstrapPrincipal__Subject"] = ConfigurationSecret
+                ["Target__BootstrapPrincipal__Subject"] = ConfigurationSecret,
+                // Pinned to an unreachable port so the run never reaches a developer's
+                // database through appsettings.json, even if validation moved later.
+                ["ConnectionStrings__Platform"] = UnreachableConnection
             });
 
         AssertFailure(
@@ -48,7 +54,9 @@ public sealed class TargetProcessFailureBoundaryTests
                 ["Target__BootstrapPrincipal__Enabled"] = "false",
                 ["ConnectionStrings__Platform"] = unreachableConnection,
                 ["ConnectionStrings__PlatformMigrations"] = unreachableConnection,
-                ["ConnectionStrings__LegacyCatalog"] = unreachableConnection
+                ["ConnectionStrings__LegacyCatalog"] = unreachableConnection,
+                // Set so migrate reaches its connection, as every migrate run must.
+                ["Target__Platform__WebRole"] = "grimoire_web"
             });
 
         AssertFailure(result, expectedRoute, expectedReason, ConnectionSecret);
@@ -69,15 +77,93 @@ public sealed class TargetProcessFailureBoundaryTests
                 ["ConnectionStrings__Platform"] = unreachableConnection,
                 // appsettings.json no longer carries the migrator credential; blank it in
                 // case the developer's shell exports one.
-                ["ConnectionStrings__PlatformMigrations"] = string.Empty
+                ["ConnectionStrings__PlatformMigrations"] = string.Empty,
+                ["Target__Platform__WebRole"] = "grimoire_web"
             });
 
         AssertFailure(result, "migrate", "target_migration_connection_missing", ConnectionSecret);
     }
 
+    /// <summary>
+    /// With neither the migration connection nor the web role, the missing connection is
+    /// reported: it is checked first.
+    /// </summary>
+    [Fact]
+    public async Task MigrateWithoutTheMigrationConnectionOrTheWebRoleReportsTheConnection()
+    {
+        var result = await RunServerAsync(
+            "migrate",
+            new Dictionary<string, string?>
+            {
+                ["DOTNET_ENVIRONMENT"] = "Development",
+                ["ASPNETCORE_ENVIRONMENT"] = "Development",
+                ["Target__BootstrapPrincipal__Enabled"] = "false",
+                ["ConnectionStrings__Platform"] = UnreachableConnection,
+                ["ConnectionStrings__PlatformMigrations"] = string.Empty,
+                ["Target__Platform__WebRole"] = string.Empty
+            });
+
+        AssertFailure(result, "migrate", "target_migration_connection_missing", ConnectionSecret);
+    }
+
+    /// <summary>
+    /// A <c>migrate</c> flag in another mode is a configuration error, not an argument
+    /// the host silently ignores, and the process opens no connection.
+    /// </summary>
+    [Theory]
+    [InlineData("web", "web", "--adopt-existing-identity")]
+    [InlineData("inspect-legacy", "inspect_legacy", "--restamp-target-marker")]
+    [InlineData("inspect-legacy-identity", "inspect_legacy_identity", "--adopt-existing-identity")]
+    public async Task MigrateFlagOutsideMigrateIsAConfigurationError(
+        string mode,
+        string expectedRoute,
+        string flag)
+    {
+        var result = await RunServerAsync(
+            mode,
+            new Dictionary<string, string?>
+            {
+                ["DOTNET_ENVIRONMENT"] = "Development",
+                ["ASPNETCORE_ENVIRONMENT"] = "Development",
+                ["Target__BootstrapPrincipal__Enabled"] = "false",
+                ["ConnectionStrings__Platform"] = UnreachableConnection,
+                ["ConnectionStrings__PlatformMigrations"] = UnreachableConnection,
+                ["ConnectionStrings__LegacyCatalog"] = UnreachableConnection,
+                ["ConnectionStrings__LegacyIdentityInspection"] = UnreachableConnection
+            },
+            flag,
+            "7311234567890123456:grimoire_dev");
+
+        AssertFailure(result, expectedRoute, "target_configuration_invalid", ConnectionSecret);
+        Assert.DoesNotContain("7311234567890123456", result.StandardOutput + result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task MigrateWithoutTheWebRoleFailsBeforeAnyStepWithItsOwnReason(string? webRole)
+    {
+        var unreachableConnection =
+            $"Host=127.0.0.1;Port=1;Database=grimoire_secret;Username=secret_user;Password={ConnectionSecret};Timeout=1;Command Timeout=1";
+        var result = await RunServerAsync(
+            "migrate",
+            new Dictionary<string, string?>
+            {
+                ["DOTNET_ENVIRONMENT"] = "Development",
+                ["ASPNETCORE_ENVIRONMENT"] = "Development",
+                ["Target__BootstrapPrincipal__Enabled"] = "false",
+                ["ConnectionStrings__Platform"] = unreachableConnection,
+                ["ConnectionStrings__PlatformMigrations"] = unreachableConnection,
+                ["Target__Platform__WebRole"] = webRole ?? string.Empty
+            });
+
+        AssertFailure(result, "migrate", "target_migration_web_role_missing", ConnectionSecret);
+    }
+
     private static async Task<ProcessResult> RunServerAsync(
         string mode,
-        IReadOnlyDictionary<string, string?> environment)
+        IReadOnlyDictionary<string, string?> environment,
+        params string[] arguments)
     {
         var serverAssembly = typeof(Program).Assembly.Location;
         var workingDirectory = Path.GetDirectoryName(serverAssembly)
@@ -92,6 +178,10 @@ public sealed class TargetProcessFailureBoundaryTests
         };
         startInfo.ArgumentList.Add(serverAssembly);
         startInfo.ArgumentList.Add(mode);
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
 
         foreach (var (key, value) in environment)
         {
@@ -103,7 +193,17 @@ public sealed class TargetProcessFailureBoundaryTests
         var stdoutTask = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
         var stderrTask = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
 
-        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(60));
+        try
+        {
+            await process.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
 
         return new ProcessResult(
             process.ExitCode,

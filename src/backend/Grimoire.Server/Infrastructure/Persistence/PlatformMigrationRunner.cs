@@ -2,35 +2,148 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Grimoire.Server.Configuration;
 using Grimoire.Server.Infrastructure.Diagnostics;
+using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using NpgsqlTypes;
 
 namespace Grimoire.Server.Infrastructure.Persistence;
 
+/// <summary>
+/// <c>migrate</c> (design Decision 4). Before step 1 it requires the migration connection
+/// and then the web role. It opens one dedicated, non-pooled migration-role connection,
+/// takes the session advisory lock on it, and keeps it open for the whole run, so
+/// concurrent runs serialize. On that connection it runs, in order:
+/// <list type="number">
+/// <item>the target-database guard, plus the opt-in session check, then each step's
+/// read-only <see cref="ITargetMigrationStep.PreflightAsync"/>;</item>
+/// <item>platform migrations (on the platform context's own connection), then ensures a
+/// Data Protection key exists;</item>
+/// <item>every <see cref="ITargetMigrationStep"/> in <see cref="TargetMigrationStepOrder"/>
+/// order: the identity shape, identity migrations, credentials, and clients;</item>
+/// <item>the web-role grants, platform first and then each step's;</item>
+/// <item>the post-grant fact check, which rolls the grants back on any violation.</item>
+/// </list>
+/// </summary>
 public sealed partial class PlatformMigrationRunner(
     IConfiguration configuration,
+    TargetDatabaseGuard guard,
+    TargetReadinessGate gate,
+    IDbContextFactory<PlatformDbContext> platformContexts,
+    PlatformDataProtectionKeyRing keyRing,
+    IEnumerable<ITargetMigrationStep> steps,
     ILogger<PlatformMigrationRunner> logger) : IPlatformMigrationRunner
 {
-    public async Task RunAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// The <c>migrate</c> advisory lock key ("Grimoire" in ASCII). <c>migrate</c> holds
+    /// it as a session lock; a web readiness pass probes it with
+    /// <c>pg_try_advisory_xact_lock_shared</c>.
+    /// </summary>
+    public const long MigrationLockKey = 0x4772696D6F697265;
+
+    public const string ApplicationName = "grimoire-target-migrate";
+
+    private readonly ITargetMigrationStep[] _steps = [.. steps.OrderBy(static step => step.Order)];
+
+    public async Task RunAsync(TargetMigrationArguments arguments, CancellationToken cancellationToken)
     {
-        var webRole = ValidateWebRole(PersistenceConfiguration.GetPlatformWebRole(configuration));
-        var options = new DbContextOptionsBuilder<PlatformDbContext>();
-        PlatformDbContextOptions.Configure(
-            options,
-            PersistenceConfiguration.GetRequiredPlatformMigrationsConnectionString(configuration));
+        ArgumentNullException.ThrowIfNull(arguments);
 
-        await using var context = new PlatformDbContext(options.Options);
-        await context.Database.MigrateAsync(cancellationToken);
-
-        TargetDiagnosticEvents.PlatformMigrationCompleted(logger);
-
-        if (webRole is null)
+        if (arguments.PrintIdentity)
         {
-            TargetDiagnosticEvents.PlatformWebRoleNotConfigured(logger);
-            return;
+            throw new InvalidOperationException("The identity preflight is not a migration run.");
         }
 
+        var connectionString =
+            PersistenceConfiguration.GetRequiredPlatformMigrationsConnectionString(configuration);
+        var webRole = ValidateWebRole(PersistenceConfiguration.GetRequiredPlatformWebRole(configuration));
+
+        await using var lockConnection = new NpgsqlConnection(DedicatedConnectionString(connectionString));
+        await lockConnection.OpenAsync(cancellationToken);
+        await ExecuteAsync(
+            lockConnection,
+            null,
+            "SELECT pg_advisory_lock(@key)",
+            command =>
+            {
+                command.Parameters.AddWithValue("key", MigrationLockKey);
+
+                // Unbounded on purpose: a second run queues behind the first for as long
+                // as that run takes, instead of failing at the default 30-second command
+                // timeout. Waiting writes nothing, so stopping a queued run is safe.
+                command.CommandTimeout = 0;
+            },
+            cancellationToken);
+
+        TargetMigrationRun run;
+        try
+        {
+            // Step 1: the guard, then the opt-in session check, before any DDL or DML.
+            var outcome = await guard.EvaluateAsync(
+                lockConnection,
+                null,
+                connectionString,
+                TargetGuardPolicy.Migrate,
+                arguments,
+                cancellationToken);
+            if (arguments.OptInIdentity is not null)
+            {
+                await TargetDatabaseGuard.RequireNoOtherSessionsAsync(lockConnection, cancellationToken);
+            }
+
+            run = new TargetMigrationRun(lockConnection, outcome.Identity, outcome.Marker, outcome.Intent);
+
+            // Each step's read-only preflight (the marker's manifest version and the
+            // identity shape), so a run a step would refuse changes nothing.
+            foreach (var step in _steps)
+            {
+                await step.PreflightAsync(run, cancellationToken);
+            }
+        }
+        catch (TargetDatabaseRefusedException refusal)
+        {
+            TargetDiagnosticEvents.TargetDatabaseRefused(logger, "migrate", refusal.Reason, refusal.ObjectClass);
+            throw;
+        }
+
+        gate.Open();
+
+        // Step 2: platform migrations, then the Data Protection key credentials need.
+        await using (var context = await platformContexts.CreateDbContextAsync(cancellationToken))
+        {
+            await context.Database.MigrateAsync(cancellationToken);
+        }
+
+        TargetDiagnosticEvents.PlatformMigrationCompleted(logger);
+        keyRing.EnsureActiveKey();
+
+        // Steps 3 to 6, contributed by features.
+        try
+        {
+            foreach (var step in _steps)
+            {
+                await step.RunAsync(run, cancellationToken);
+            }
+        }
+        catch (TargetDatabaseRefusedException refusal)
+        {
+            TargetDiagnosticEvents.TargetDatabaseRefused(logger, "migrate", refusal.Reason, refusal.ObjectClass);
+            throw;
+        }
+
+        if (run.Intent != TargetMigrationIntent.Verify && !run.MarkerStamped)
+        {
+            throw new InvalidOperationException("No migration step stamped the target-database marker.");
+        }
+
+        if (run.MarkerStamped && run.Intent != TargetMigrationIntent.Verify)
+        {
+            TargetDiagnosticEvents.TargetMarkerStamped(logger, run.Intent);
+        }
+
+        // Steps 7 and 8.
         var stopwatch = Stopwatch.StartNew();
-        await GrantWebPrivilegesAsync(context, webRole, cancellationToken);
+        await GrantWebPrivilegesAsync(lockConnection, webRole, _steps, cancellationToken);
         TargetDiagnosticEvents.PlatformWebPrivilegesGranted(
             logger,
             webRole,
@@ -38,90 +151,180 @@ public sealed partial class PlatformMigrationRunner(
     }
 
     /// <summary>
-    /// Inside one transaction, run as the schema owner: revoke everything the web role
-    /// holds in the platform schema, grant schema USAGE, SELECT/INSERT/UPDATE/DELETE on
-    /// every platform table, and USAGE/SELECT on every platform sequence, then take
-    /// INSERT/UPDATE/DELETE on the migration history back. The result is checked before
-    /// commit: the web role must not write the history, be a superuser, bypass row-level
-    /// security, be a member of the migration role, hold CREATE on the platform schema
-    /// (for example through PUBLIC or another role), or own the schema or any relation,
-    /// type, or routine in it. Any violation throws and rolls the whole grant back. Re-running converges on
-    /// the same privileges.
+    /// The platform grants: inside the grant transaction, as the schema owner, revoke
+    /// everything the web role holds in the platform schema, grant schema USAGE,
+    /// SELECT/INSERT/UPDATE/DELETE on every platform table, and USAGE/SELECT on every
+    /// platform sequence, then take back INSERT/UPDATE/DELETE on the migration history
+    /// and the marker, and UPDATE/DELETE on the Data Protection key ring.
     /// </summary>
-    private static async Task GrantWebPrivilegesAsync(
-        PlatformDbContext context,
+    internal static IReadOnlyList<string> PlatformGrantStatements(string role)
+    {
+        const string schema = $"\"{PlatformDbContext.SchemaName}\"";
+        const string history = $"{schema}.\"{PlatformDbContext.MigrationsHistoryTableName}\"";
+        const string marker = $"{schema}.\"{TargetDatabaseMarker.TableName}\"";
+        const string keys = $"{schema}.\"{PlatformDataProtectionKey.TableName}\"";
+
+        return
+        [
+            $"REVOKE ALL ON SCHEMA {schema} FROM {role}",
+            $"REVOKE ALL ON ALL TABLES IN SCHEMA {schema} FROM {role}",
+            $"REVOKE ALL ON ALL SEQUENCES IN SCHEMA {schema} FROM {role}",
+            $"GRANT USAGE ON SCHEMA {schema} TO {role}",
+            $"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {schema} TO {role}",
+            $"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {schema} TO {role}",
+            $"REVOKE INSERT, UPDATE, DELETE ON TABLE {history} FROM {role}",
+            $"REVOKE INSERT, UPDATE, DELETE ON TABLE {marker} FROM {role}",
+            $"REVOKE UPDATE, DELETE ON TABLE {keys} FROM {role}"
+        ];
+    }
+
+    /// <summary>
+    /// The platform facts. The web role must not be a superuser, bypass row-level
+    /// security, be a member of the migration role, hold CREATE on the platform schema
+    /// or <c>public</c> (for example through PUBLIC or another role), own the platform
+    /// schema or any relation, type, or routine in it, write the platform migration
+    /// history or the marker, update or delete Data Protection keys, or hold any
+    /// privilege on a <c>public</c> table no feature adopts, which covers
+    /// <c>users_tokens</c> and every <c>oauth_</c> table. It must hold every platform
+    /// privilege the grants give.
+    /// </summary>
+    internal static IReadOnlyList<TargetPrivilegeFact> PlatformFacts(IReadOnlyList<string> adoptedTables)
+    {
+        const string schema = PlatformDbContext.SchemaName;
+        const string history = $"{schema}.{PlatformDbContext.MigrationsHistoryTableName}";
+        const string marker = $"{schema}.{TargetDatabaseMarker.TableName}";
+        const string keys = $"{schema}.{PlatformDataProtectionKey.TableName}";
+        const string verifications = $"{schema}.legacy_catalog_verifications";
+        var adopted = adoptedTables.Count == 0
+            ? "ARRAY[]::text[]"
+            : "ARRAY[" + string.Join(", ", adoptedTables.Select(static name => $"'{name}'")) + "]";
+
+        return
+        [
+            new("it is a superuser",
+                "(SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = @role)"),
+            new("it bypasses row-level security",
+                "(SELECT rolbypassrls FROM pg_catalog.pg_roles WHERE rolname = @role)"),
+            new("it is a member of the migration role",
+                "pg_has_role(@role, current_user, 'MEMBER')"),
+            new("it can create objects in the platform schema",
+                $"has_schema_privilege(@role, '{schema}', 'CREATE')"),
+            new("it can create objects in the public schema",
+                "has_schema_privilege(@role, 'public', 'CREATE')"),
+            new("it owns the platform schema or an object in it",
+                $"""
+                EXISTS (
+                    SELECT 1
+                    FROM pg_catalog.pg_namespace AS namespace
+                    JOIN pg_catalog.pg_roles AS role_value ON role_value.rolname = @role
+                    WHERE namespace.nspname = '{schema}'
+                      AND (
+                          namespace.nspowner = role_value.oid
+                          OR EXISTS (
+                              SELECT 1 FROM pg_catalog.pg_class AS relation
+                              WHERE relation.relnamespace = namespace.oid
+                                AND relation.relowner = role_value.oid)
+                          OR EXISTS (
+                              SELECT 1 FROM pg_catalog.pg_type AS type_value
+                              WHERE type_value.typnamespace = namespace.oid
+                                AND type_value.typowner = role_value.oid)
+                          OR EXISTS (
+                              SELECT 1 FROM pg_catalog.pg_proc AS routine
+                              WHERE routine.pronamespace = namespace.oid
+                                AND routine.proowner = role_value.oid)))
+                """),
+            new("it can write the migration history",
+                TargetPrivilegeFact.CanWrite(history, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
+            new("it can write the target-database marker",
+                TargetPrivilegeFact.CanWrite(marker, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
+            new("it can update or delete Data Protection keys",
+                TargetPrivilegeFact.CanWrite(keys, "UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "UPDATE,REFERENCES")),
+            new("it holds a privilege on an unadopted public table",
+                $"""
+                EXISTS (
+                    SELECT 1
+                    FROM pg_catalog.pg_class AS relation
+                    JOIN pg_catalog.pg_namespace AS namespace
+                      ON namespace.oid = relation.relnamespace
+                    WHERE namespace.nspname = 'public'
+                      AND relation.relkind IN ('r', 'p', 'v', 'm', 'f')
+                      AND NOT (namespace.nspname || '.' || relation.relname = ANY ({adopted}))
+                      AND (has_table_privilege(@role, relation.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                           OR has_any_column_privilege(@role, relation.oid, 'SELECT,INSERT,UPDATE,REFERENCES')))
+                """),
+            new("it lacks USAGE on the platform schema",
+                $"NOT has_schema_privilege(@role, '{schema}', 'USAGE')"),
+            new("it lacks SELECT on the platform migration history",
+                $"NOT has_table_privilege(@role, '{history}', 'SELECT')"),
+            new("it lacks SELECT on the target-database marker",
+                $"NOT has_table_privilege(@role, '{marker}', 'SELECT')"),
+            new("it lacks SELECT or INSERT on Data Protection keys",
+                $"NOT (has_table_privilege(@role, '{keys}', 'SELECT') AND has_table_privilege(@role, '{keys}', 'INSERT'))"),
+            new("it lacks USAGE on the Data Protection key sequence",
+                $"NOT has_sequence_privilege(@role, pg_catalog.pg_get_serial_sequence('{keys}', 'id'), 'USAGE')"),
+            new("it lacks read or write on the catalog verification",
+                $"NOT (has_table_privilege(@role, '{verifications}', 'SELECT') AND has_table_privilege(@role, '{verifications}', 'INSERT') AND has_table_privilege(@role, '{verifications}', 'UPDATE') AND has_table_privilege(@role, '{verifications}', 'DELETE'))")
+        ];
+    }
+
+    /// <summary>
+    /// Steps 7 and 8 in one transaction on the lock connection: every grant statement,
+    /// then every fact. Any violation throws before commit, so disposing the uncommitted
+    /// transaction rolls back every grant. Re-running converges on the same privileges.
+    /// </summary>
+    internal async Task GrantWebPrivilegesAsync(
+        NpgsqlConnection connection,
         string webRole,
+        IReadOnlyList<ITargetMigrationStep> grantSteps,
         CancellationToken cancellationToken)
     {
         // The role name passed validation as a lower-case PostgreSQL identifier,
         // so double-quoting it here is exact and cannot change the statement.
         var role = $"\"{webRole}\"";
-        var schema = $"\"{PlatformDbContext.SchemaName}\"";
-        var history = $"{schema}.\"{PlatformDbContext.MigrationsHistoryTableName}\"";
 
-        await using var transaction =
-            await context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        var isCurrentUser = await context.Database
-            .SqlQuery<bool>($"SELECT current_user = {webRole} AS \"Value\"")
-            .SingleAsync(cancellationToken);
+        var isCurrentUser = await ScalarAsync<bool>(
+            connection,
+            transaction,
+            "SELECT current_user = @role",
+            command => command.Parameters.AddWithValue("role", NpgsqlDbType.Name, webRole),
+            cancellationToken);
         if (isCurrentUser)
         {
             throw new InvalidOperationException(
                 $"{PersistenceConfiguration.PlatformWebRoleKey} must name a role other than the migration role.");
         }
 
-        var grants = $"""
-            REVOKE ALL ON SCHEMA {schema} FROM {role};
-            REVOKE ALL ON ALL TABLES IN SCHEMA {schema} FROM {role};
-            REVOKE ALL ON ALL SEQUENCES IN SCHEMA {schema} FROM {role};
-            GRANT USAGE ON SCHEMA {schema} TO {role};
-            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {schema} TO {role};
-            GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {schema} TO {role};
-            REVOKE INSERT, UPDATE, DELETE ON TABLE {history} FROM {role};
-            """;
-        await context.Database.ExecuteSqlRawAsync(grants, cancellationToken);
+        var roleExists = await ScalarAsync<bool>(
+            connection,
+            transaction,
+            "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = @role)",
+            command => command.Parameters.AddWithValue("role", NpgsqlDbType.Name, webRole),
+            cancellationToken);
+        if (!roleExists)
+        {
+            throw new InvalidOperationException(
+                $"{PersistenceConfiguration.PlatformWebRoleKey} names a role that does not exist.");
+        }
 
-        var historyName = $"{PlatformDbContext.SchemaName}.{PlatformDbContext.MigrationsHistoryTableName}";
-        var schemaName = PlatformDbContext.SchemaName;
-        var facts = await context.Database
-            .SqlQuery<WebRoleFacts>($"""
-                SELECT
-                    has_table_privilege(role_value.oid, {historyName}::regclass, 'INSERT,UPDATE,DELETE,TRUNCATE')
-                        AS "HistoryWritable",
-                    role_value.rolsuper AS "IsSuperuser",
-                    role_value.rolbypassrls AS "BypassesRowSecurity",
-                    pg_has_role(role_value.oid, current_user, 'MEMBER') AS "IsMigratorMember",
-                    has_schema_privilege(role_value.oid, {schemaName}, 'CREATE')
-                        AS "CanCreateInSchema",
-                    EXISTS (
-                        SELECT 1
-                        FROM pg_catalog.pg_namespace AS namespace
-                        WHERE namespace.nspname = {schemaName}
-                          AND (
-                              namespace.nspowner = role_value.oid
-                              OR EXISTS (
-                                  SELECT 1
-                                  FROM pg_catalog.pg_class AS relation
-                                  WHERE relation.relnamespace = namespace.oid
-                                    AND relation.relowner = role_value.oid)
-                              OR EXISTS (
-                                  SELECT 1
-                                  FROM pg_catalog.pg_type AS type_value
-                                  WHERE type_value.typnamespace = namespace.oid
-                                    AND type_value.typowner = role_value.oid)
-                              OR EXISTS (
-                                  SELECT 1
-                                  FROM pg_catalog.pg_proc AS routine
-                                  WHERE routine.pronamespace = namespace.oid
-                                    AND routine.proowner = role_value.oid)))
-                        AS "OwnsSchemaObject"
-                FROM pg_catalog.pg_roles AS role_value
-                WHERE role_value.rolname = {webRole}
-                """)
-            .SingleAsync(cancellationToken);
+        IEnumerable<string> statements = PlatformGrantStatements(role);
+        foreach (var step in grantSteps)
+        {
+            statements = statements.Concat(step.GrantStatements(role));
+        }
 
-        var violations = facts.Violations();
+        foreach (var statement in statements)
+        {
+            await ExecuteAsync(connection, transaction, statement, null, cancellationToken);
+        }
+
+        var violations = await FindViolationsAsync(
+            connection,
+            transaction,
+            webRole,
+            grantSteps,
+            cancellationToken);
         if (violations.Count > 0)
         {
             // Disposing the uncommitted transaction rolls back every grant above.
@@ -133,13 +336,58 @@ public sealed partial class PlatformMigrationRunner(
         await transaction.CommitAsync(cancellationToken);
     }
 
-    private static string? ValidateWebRole(string? webRole)
+    /// <summary>Evaluates every platform and step fact for the web role.</summary>
+    internal async Task<IReadOnlyList<string>> FindViolationsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        string webRole,
+        IReadOnlyList<ITargetMigrationStep> factSteps,
+        CancellationToken cancellationToken)
     {
-        if (webRole is null)
+        var facts = PlatformFacts(guard.AdoptedTables)
+            .Concat(factSteps.SelectMany(static step => step.PrivilegeFacts));
+        var violations = new List<string>();
+
+        foreach (var fact in facts)
         {
-            return null;
+            var violated = await ScalarAsync<bool?>(
+                connection,
+                transaction,
+                $"SELECT ({fact.ViolationSql})",
+                command => command.Parameters.AddWithValue("role", NpgsqlDbType.Name, webRole),
+                cancellationToken);
+
+            // A fact that cannot be evaluated (NULL) fails closed.
+            if (violated is not false)
+            {
+                violations.Add(fact.Violation);
+            }
         }
 
+        return violations;
+    }
+
+    internal IReadOnlyList<ITargetMigrationStep> Steps => _steps;
+
+    /// <summary>
+    /// The lock connection stays outside the pool: a pooled connection would lose the
+    /// session lock when the pool resets it, and idle pooled connections would count as
+    /// other sessions in the opt-in session check.
+    /// </summary>
+    private static string DedicatedConnectionString(string connectionString)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Pooling = false,
+            Multiplexing = false,
+            ApplicationName = ApplicationName
+        };
+
+        return builder.ConnectionString;
+    }
+
+    private static string ValidateWebRole(string webRole)
+    {
         if (!RoleNamePattern().IsMatch(webRole) ||
             webRole.StartsWith("pg_", StringComparison.Ordinal) ||
             webRole is "public")
@@ -151,57 +399,31 @@ public sealed partial class PlatformMigrationRunner(
         return webRole;
     }
 
+    private static async Task ExecuteAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        string sql,
+        Action<NpgsqlCommand>? bind,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        bind?.Invoke(command);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task<T> ScalarAsync<T>(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        string sql,
+        Action<NpgsqlCommand>? bind,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        bind?.Invoke(command);
+        var value = await command.ExecuteScalarAsync(cancellationToken);
+        return value is DBNull or null ? default! : (T)value;
+    }
+
     [GeneratedRegex("^[a-z_][a-z0-9_]{0,62}$", RegexOptions.CultureInvariant)]
     private static partial Regex RoleNamePattern();
-
-    private sealed class WebRoleFacts
-    {
-        public bool HistoryWritable { get; init; }
-
-        public bool IsSuperuser { get; init; }
-
-        public bool BypassesRowSecurity { get; init; }
-
-        public bool IsMigratorMember { get; init; }
-
-        public bool CanCreateInSchema { get; init; }
-
-        public bool OwnsSchemaObject { get; init; }
-
-        public List<string> Violations()
-        {
-            var violations = new List<string>();
-            if (HistoryWritable)
-            {
-                violations.Add("it can write the migration history");
-            }
-
-            if (IsSuperuser)
-            {
-                violations.Add("it is a superuser");
-            }
-
-            if (BypassesRowSecurity)
-            {
-                violations.Add("it bypasses row-level security");
-            }
-
-            if (IsMigratorMember)
-            {
-                violations.Add("it is a member of the migration role");
-            }
-
-            if (CanCreateInSchema)
-            {
-                violations.Add("it can create objects in the platform schema");
-            }
-
-            if (OwnsSchemaObject)
-            {
-                violations.Add("it owns the platform schema or an object in it");
-            }
-
-            return violations;
-        }
-    }
 }

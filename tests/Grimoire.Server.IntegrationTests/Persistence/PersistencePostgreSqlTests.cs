@@ -7,6 +7,7 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
+using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -79,7 +80,9 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         "role.target_web=login:true,super:false,createdb:false,createrole:false,replication:false,bypassrls:false",
         "schema.owner=target_migrator",
         "table.__ef_migrations_history.owner=target_migrator",
+        "table.data_protection_keys.owner=target_migrator",
         "table.legacy_catalog_verifications.owner=target_migrator",
+        "table.target_database_marker.owner=target_migrator",
         "web.database_connect=true",
         "web.history_insert=false",
         "web.history_select=true",
@@ -102,7 +105,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
     ];
 
     [Fact]
-    public async Task MigrationCreatesOnlyPlatformObjectsIsIdempotentAndNeverConnectsToLegacy()
+    public async Task MigrationCreatesOnlyTargetObjectsIsIdempotentAndLeavesLegacyUnchanged()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
@@ -110,12 +113,11 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var targetPrincipalsBefore = await fixture.CaptureTargetPrincipalSnapshotAsync(
             cancellationToken);
 
+        // An unreachable legacy connection: the guard falls back to comparing names.
         const string unreachableLegacy =
             "Host=127.0.0.1;Port=1;Database=unreachable;Username=nobody;Password=not-used;Timeout=1";
-        await using var services = CreateServices(unreachableLegacy);
-        var migrationRunner = services.GetRequiredService<IPlatformMigrationRunner>();
 
-        await migrationRunner.RunAsync(cancellationToken);
+        await fixture.MigrateAsync(cancellationToken, legacyCatalogConnectionString: unreachableLegacy);
 
         Assert.Equal(
             targetPrincipalsBefore,
@@ -123,12 +125,16 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var firstTargetShape = await CaptureTargetShapeAsync(cancellationToken);
         var targetTables = await ReadTargetUserTablesAsync(cancellationToken);
         Assert.NotEmpty(targetTables);
-        Assert.All(targetTables, static table => Assert.StartsWith("grimoire_platform.", table));
+        Assert.All(targetTables, static table => Assert.True(
+            table.StartsWith("grimoire_platform.", StringComparison.Ordinal) ||
+            table.StartsWith("grimoire_identity.", StringComparison.Ordinal) ||
+            table is "public.users" or "public.external_identities",
+            table));
         Assert.Contains("grimoire_platform.legacy_catalog_verifications", targetTables);
+        Assert.Contains("grimoire_platform.target_database_marker", targetTables);
+        Assert.Contains("grimoire_platform.data_protection_keys", targetTables);
         Assert.Contains(targetTables, static table =>
             table.Contains("migrations", StringComparison.OrdinalIgnoreCase));
-
-        await fixture.GrantTargetWebPrivilegesAsync(cancellationToken);
 
         Assert.Equal(
             ExpectedTargetOwnershipAndSecurityFacts.Order(StringComparer.Ordinal),
@@ -155,7 +161,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             "DROP TABLE grimoire_platform.migrator_ddl_probe;",
             cancellationToken);
 
-        await migrationRunner.RunAsync(cancellationToken);
+        await fixture.MigrateAsync(cancellationToken, legacyCatalogConnectionString: unreachableLegacy);
 
         Assert.Equal(firstTargetShape, await CaptureTargetShapeAsync(cancellationToken));
         Assert.Equal(
@@ -176,7 +182,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await using var services = CreateServices(
             fixture.LegacyReaderBaseConnectionString,
             logs);
-        await MigrateAndGrantAsync(services, cancellationToken);
+        await MigrateAndOpenAsync(services, cancellationToken);
         var inspectionRunner = services.GetRequiredService<ILegacyCatalogInspectionRunner>();
         var gatedBeforeInspection = await services
             .GetRequiredService<ICatalogStateProbe>()
@@ -230,7 +236,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal("legacy_catalog_verification_required", gatedBeforeMigration.Reason);
         Assert.Equal(CatalogState.Incompatible, readerBeforeMigration.State.State);
 
-        await MigrateAndGrantAsync(services, cancellationToken);
+        await MigrateAndOpenAsync(services, cancellationToken);
 
         var gatedBeforeInspection = await gatedProbe.ObserveAsync(cancellationToken);
         var readerBeforeInspection = await Assert.ThrowsAsync<CatalogUnavailableException>(() =>
@@ -262,7 +268,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
         var legacyBefore = await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken);
         await using var primaryServices = CreateServices(fixture.LegacyReaderBaseConnectionString);
-        await MigrateAndGrantAsync(primaryServices, cancellationToken);
+        await MigrateAndOpenAsync(primaryServices, cancellationToken);
         var primaryInspection = await primaryServices
             .GetRequiredService<ILegacyCatalogInspectionRunner>()
             .RunAsync(cancellationToken);
@@ -301,7 +307,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
         await using var services = CreateServices(legacyConnectionString: null);
-        await MigrateAndGrantAsync(services, cancellationToken);
+        await MigrateAndOpenAsync(services, cancellationToken);
 
         var connectionProvider = services.GetRequiredService<ILegacyCatalogConnectionProvider>();
         var state = await services
@@ -318,7 +324,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
-        await using var services = CreateServices(legacyConnectionString: null);
+        await using var services = TargetServices.Create(TargetRuntimeMode.Web, fixture.TargetSettings());
 
         var readiness = await services
             .GetRequiredService<IPlatformReadinessProbe>()
@@ -333,8 +339,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
-        await using var services = CreateServices(legacyConnectionString: null);
-        await MigrateAndGrantAsync(services, cancellationToken);
+        await using var services = TargetServices.Create(TargetRuntimeMode.Web, fixture.TargetSettings());
+        await fixture.MigrateAsync(cancellationToken);
 
         var readiness = await services
             .GetRequiredService<IPlatformReadinessProbe>()
@@ -384,7 +390,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
             services
                 .GetRequiredService<IPlatformMigrationRunner>()
-                .RunAsync(TestContext.Current.CancellationToken));
+                .RunAsync(TargetMigrationArguments.None, TestContext.Current.CancellationToken));
 
         Assert.Contains(
             "ConnectionStrings:PlatformMigrations",
@@ -402,7 +408,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
             services
                 .GetRequiredService<IPlatformMigrationRunner>()
-                .RunAsync(TestContext.Current.CancellationToken));
+                .RunAsync(TargetMigrationArguments.None, TestContext.Current.CancellationToken));
 
         Assert.Equal(
             "ConnectionStrings:PlatformMigrations is required for migration mode.",
@@ -428,7 +434,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(variant, cancellationToken);
         await using var services = CreateServices(fixture.LegacyReaderBaseConnectionString);
-        await MigrateAndGrantAsync(services, cancellationToken);
+        await MigrateAndOpenAsync(services, cancellationToken);
 
         var observation = await services
             .GetRequiredService<ILegacyCatalogObservationProbe>()
@@ -454,7 +460,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await using var services = CreateServices(
             fixture.LegacyReaderBaseConnectionString,
             logs);
-        await MigrateAndGrantAsync(services, cancellationToken);
+        await MigrateAndOpenAsync(services, cancellationToken);
         var inspectionRunner = services.GetRequiredService<ILegacyCatalogInspectionRunner>();
         var reader = services.GetRequiredService<ICatalogReader>();
 
@@ -508,7 +514,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.NotReady, cancellationToken);
         await using var services = CreateServices(fixture.LegacyReaderBaseConnectionString);
-        await MigrateAndGrantAsync(services, cancellationToken);
+        await MigrateAndOpenAsync(services, cancellationToken);
         var stateProbe = services.GetRequiredService<ICatalogStateProbe>();
         var inspectionRunner = services.GetRequiredService<ILegacyCatalogInspectionRunner>();
         var reader = services.GetRequiredService<ICatalogReader>();
@@ -545,7 +551,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var legacyBefore = await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken);
         await using var services = CreateServices(fixture.LegacyReaderBaseConnectionString);
         var reader = services.GetRequiredService<ICatalogReader>();
-        await MigrateAndGrantAsync(services, cancellationToken);
+        await MigrateAndOpenAsync(services, cancellationToken);
         await services
             .GetRequiredService<ILegacyCatalogInspectionRunner>()
             .RunAsync(cancellationToken);
@@ -613,7 +619,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
         var legacyBefore = await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken);
         await using var services = CreateServices(fixture.LegacyReaderBaseConnectionString);
-        await MigrateAndGrantAsync(services, cancellationToken);
+        await MigrateAndOpenAsync(services, cancellationToken);
         await services
             .GetRequiredService<ILegacyCatalogInspectionRunner>()
             .RunAsync(cancellationToken);
@@ -811,6 +817,10 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Contains("must not supply PostgreSQL Options", exception.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A catalog <c>inspect-legacy</c> provider: the platform context binds to the web
+    /// role, and its write gate opens only after <see cref="MigrateAndOpenAsync"/>.
+    /// </summary>
     private ServiceProvider CreateServices(
         string? legacyConnectionString,
         TestLogCollectorProvider? logProvider = null,
@@ -818,43 +828,35 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         string? migrationConnectionString = null,
         bool includeMigrationConnection = true)
     {
-        var values = new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:Platform"] =
-                platformConnectionString ?? fixture.TargetWebConnectionString,
-            ["ConnectionStrings:LegacyCatalog"] = legacyConnectionString
-        };
+        var values = fixture.TargetSettings(legacyConnectionString);
+        values["ConnectionStrings:Platform"] =
+            platformConnectionString ?? fixture.TargetWebConnectionString;
         if (includeMigrationConnection)
         {
             values["ConnectionStrings:PlatformMigrations"] =
                 migrationConnectionString ?? fixture.TargetMigratorConnectionString;
         }
-
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(values)
-            .Build();
-        var services = new ServiceCollection();
-        if (logProvider is null)
-        {
-            services.AddLogging();
-        }
         else
         {
-            services.AddLogging(logging => logging.AddProvider(logProvider));
+            values.Remove("ConnectionStrings:PlatformMigrations");
         }
 
-        services.AddSingleton<IConfiguration>(configuration);
-        services.AddTargetPersistence(configuration);
-        services.AddFeatureModules();
-        return services.BuildServiceProvider(validateScopes: true);
+        return TargetServices.Create(TargetRuntimeMode.InspectLegacy, values, logProvider);
     }
 
-    private async Task MigrateAndGrantAsync(
+    /// <summary>
+    /// Runs the full <c>migrate</c> in its own provider, then the inspection provider's
+    /// one-shot guard, which opens its write gate.
+    /// </summary>
+    private async Task MigrateAndOpenAsync(
         IServiceProvider services,
         CancellationToken cancellationToken)
     {
-        await services.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken);
-        await fixture.GrantTargetWebPrivilegesAsync(cancellationToken);
+        await fixture.MigrateAsync(
+            cancellationToken,
+            legacyCatalogConnectionString: services
+                .GetRequiredService<IConfiguration>()["ConnectionStrings:LegacyCatalog"]);
+        await services.GetRequiredService<TargetOneShotGuard>().RunAsync(cancellationToken);
     }
 
     private async Task<IReadOnlyList<string>> ReadTargetUserTablesAsync(

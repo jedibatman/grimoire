@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -21,8 +20,8 @@ public sealed class MigrationCredentialScopeTests
     [InlineData("Development")]
     public async Task WebModeStartsWithoutTheMigrationCredential(string environment)
     {
-        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.UseEnvironment(environment));
+        await using var factory = TargetWebApplicationFactory.Unreachable(
+            configure: builder => builder.UseEnvironment(environment));
         using var client = factory.CreateClient();
 
         var configuration = factory.Services.GetRequiredService<IConfiguration>();

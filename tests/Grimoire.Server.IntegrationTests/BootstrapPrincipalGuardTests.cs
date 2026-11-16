@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -77,12 +76,12 @@ public sealed class BootstrapPrincipalGuardTests
         Assert.DoesNotContain(RawQuerySecret, emitted, StringComparison.Ordinal);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(
+    private static TargetWebApplicationFactory CreateFactory(
         string environment,
         bool bootstrapPrincipalEnabled,
         ILoggerProvider? logs = null)
     {
-        return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        return TargetWebApplicationFactory.Unreachable(configure: builder =>
         {
             builder.UseEnvironment(environment);
             if (logs is not null)

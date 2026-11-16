@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Grimoire.Server.Configuration;
 using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Microsoft.Extensions.Options;
 
 namespace Grimoire.Server.Infrastructure.Diagnostics;
@@ -13,12 +14,17 @@ internal static class TargetProcessFailureReporter
 
         var reason = runtimeMode switch
         {
+            _ when exception is TargetUsageException => "target_configuration_invalid",
             TargetRuntimeMode.Migrate when exception is MissingConnectionStringException
             {
                 ConnectionName: PersistenceConfiguration.PlatformMigrationsConnectionName
             } => "target_migration_connection_missing",
+            TargetRuntimeMode.Migrate when exception is MissingWebRoleException =>
+                "target_migration_web_role_missing",
+            _ when exception is TargetDatabaseRefusedException => "target_database_refused",
             TargetRuntimeMode.Migrate => "target_migration_failed",
             TargetRuntimeMode.InspectLegacy => "target_inspection_failed",
+            TargetRuntimeMode.InspectLegacyIdentity => "target_inspection_failed",
             _ when exception is OptionsValidationException or InvalidOperationException =>
                 "target_configuration_invalid",
             _ => "target_startup_failed"
@@ -34,7 +40,7 @@ internal static class TargetProcessFailureReporter
             State = new
             {
                 traceId = "lifecycle",
-                route = RuntimeRoute(runtimeMode),
+                route = TargetDiagnosticEvents.RouteFor(runtimeMode),
                 outcome = "failed",
                 elapsedMs = 0,
                 catalogState = (string?)null,
@@ -43,15 +49,5 @@ internal static class TargetProcessFailureReporter
         };
 
         Console.Error.WriteLine(JsonSerializer.Serialize(payload));
-    }
-
-    private static string RuntimeRoute(TargetRuntimeMode runtimeMode)
-    {
-        return runtimeMode switch
-        {
-            TargetRuntimeMode.Migrate => "migrate",
-            TargetRuntimeMode.InspectLegacy => "inspect_legacy",
-            _ => "web"
-        };
     }
 }

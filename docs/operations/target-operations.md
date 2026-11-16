@@ -53,13 +53,21 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1100`, `1101` | Target started, target stopping |
 | `1200` | Platform migration completed |
 | `1201` | Platform readiness probe failed |
-| `1202`, `1203` | Web-role privileges granted, or skipped because `Target:Platform:WebRole` is unset |
+| `1202` | Web-role privileges granted and the post-grant fact check passed |
+| `1204` | Target database guard warning: a legacy connection's server identity was unreadable, so host, port, and database name were compared instead |
+| `1205` | Target database refused, with a fixed `reason` and `objectClass` |
+| `1206` | Readiness gate opened |
+| `1207` | Readiness pending, with a fixed `reason` (logged when the reason changes) |
+| `1208` | Target-database marker stamped (`created`, `adopted`, or `restamped`) |
+| `1209` | Credentials provisioned, with the number created by this run |
 | `1300`, `1301` | Legacy inspection recorded, legacy inspection refused |
+| `1310` | Legacy identity inspected by `inspect-legacy-identity`: shape match or the mismatched object class, with aggregate counts only on a match |
 | `1900` | Process failure, written to standard error |
 
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, and `catalogState`.
-- A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_failed`, `target_inspection_failed`, `target_configuration_invalid`, or `target_startup_failed`.
-- EF Core, Npgsql, static-file, and exception-middleware logging is silenced. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy connection appears only as its identity hash (a SHA-256 of host, port, database, and username).
+- A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Target:Platform:WebRole`), `target_database_refused` (the target-database guard, the adopted identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_inspection_failed`, `target_configuration_invalid` (including a `migrate` flag such as `--adopt-existing-identity` passed to another mode), or `target_startup_failed`.
+- A credential-audit refusal (`1205` with reason `target_credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect` or `encryption_key_size`, never key material.
+- EF Core, Npgsql, static-file, and exception-middleware logging is silenced. When the Data Protection key ring cannot load (for example before the first `migrate`), its warning carries only a fixed message and SQLSTATE, not the Npgsql exception. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy connection appears only as its identity hash (a SHA-256 of host, port, database, and username).
 - Every target failure response is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`. The writer falls back to `application/problem+json` even for an `Accept: text/html` request. The generated OpenAPI document, `src/backend/Grimoire.Server/openapi/grimoire-target.json`, is the wire authority for these responses.
 
 ## Reset And Rollback
@@ -68,6 +76,8 @@ Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-op
 
 - The target volume `grimoire-target-pgdata` is disposable. `pnpm target:reset` and `pnpm target:validate` delete it; no other target command does.
 - `pnpm target:stop` never deletes a volume, with or without a legacy connection.
+- If a re-stamp (`--restamp-target-marker`) fails its post-grant fact check, the marker stays re-stamped and web stays pending until you fix the offending grant and rerun `migrate`.
+- Dropping and recreating the target database while web runs with its readiness gate open needs a web restart; web checks the database again only while the gate is closed.
 - No target command touches the Phoenix volume, and the target never writes to a connected legacy database. Its only record of a legacy catalog lives in the target database.
 - To leave no local trace of the target, run `pnpm target:stop`, then `docker volume rm grimoire-target-pgdata` and `docker image rm grimoire-target:local`. No Phoenix or product data needs reversing.
 

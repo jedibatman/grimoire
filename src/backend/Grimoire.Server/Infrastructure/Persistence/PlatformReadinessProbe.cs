@@ -1,47 +1,34 @@
-using Grimoire.Server.Infrastructure.Diagnostics;
-using Microsoft.EntityFrameworkCore;
+using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 
 namespace Grimoire.Server.Infrastructure.Persistence;
 
-public sealed class PlatformReadinessProbe(
-    IDbContextFactory<PlatformDbContext> contextFactory,
-    ILogger<PlatformReadinessProbe> logger) : IPlatformReadinessProbe
+/// <summary>
+/// Platform readiness is the readiness gate: ready once it is open. While it is closed,
+/// each probe runs a gate pass on demand, so a web process that started before
+/// <c>migrate</c> opens its gate on the next readiness request after migration, without
+/// a restart. Every pending reason other than an unreachable database reports the
+/// platform as reachable but out of date.
+/// </summary>
+public sealed class PlatformReadinessProbe(TargetReadinessMonitor monitor) : IPlatformReadinessProbe
 {
     public async Task<PlatformReadinessResult> CheckAsync(CancellationToken cancellationToken)
     {
-        try
+        var snapshot = await monitor.CheckNowAsync(cancellationToken);
+
+        return snapshot.State switch
         {
-            await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-
-            if (!await context.Database.CanConnectAsync(cancellationToken))
-            {
-                return new PlatformReadinessResult(
-                    false,
-                    PlatformReadinessResult.DatabaseUnreachableReason);
-            }
-
-            var pendingMigrations = await context.Database
-                .GetPendingMigrationsAsync(cancellationToken);
-
-            return pendingMigrations.Any()
-                ? new PlatformReadinessResult(
-                    false,
-                    PlatformReadinessResult.MigrationsOutOfDateReason)
-                : PlatformReadinessResult.Ready;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            TargetDiagnosticEvents.PlatformReadinessProbeFailed(
-                logger,
-                PlatformReadinessResult.ProbeFailedReason);
-
-            return new PlatformReadinessResult(
+            TargetReadinessState.Open => PlatformReadinessResult.Ready,
+            TargetReadinessState.Refused => new PlatformReadinessResult(
                 false,
-                PlatformReadinessResult.ProbeFailedReason);
-        }
+                PlatformReadinessResult.DatabaseRefusedReason),
+            _ => new PlatformReadinessResult(
+                false,
+                snapshot.Reason switch
+                {
+                    PlatformReadinessResult.DatabaseUnreachableReason or
+                    PlatformReadinessResult.ProbeFailedReason => snapshot.Reason,
+                    _ => PlatformReadinessResult.MigrationsOutOfDateReason
+                })
+        };
     }
 }

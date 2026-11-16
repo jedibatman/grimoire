@@ -146,6 +146,44 @@ public sealed class ArchitectureBoundaryTests
             FindContractImplementationViolations(probeTypes));
     }
 
+    /// <summary>
+    /// Accounts reads and writes only through the platform connection: it never reaches a
+    /// legacy catalog or legacy identity inspection connection, or the legacy hardening.
+    /// </summary>
+    [Fact]
+    public void AccountsInternalsNeverUseALegacyConnection()
+    {
+        string[] legacyConnectionTypes =
+        [
+            "Grimoire.Server.Infrastructure.Persistence.LegacyCatalog.LegacyCatalogConnectionProvider",
+            "Grimoire.Server.Infrastructure.Persistence.LegacyCatalog.ILegacyCatalogConnectionProvider",
+            "Grimoire.Server.Infrastructure.Persistence.LegacyIdentity.LegacyIdentityInspectionConnectionProvider",
+            "Grimoire.Server.Infrastructure.Persistence.LegacyReadOnlyConnection"
+        ];
+        Assert.All(legacyConnectionTypes, static name => Assert.NotNull(ServerAssembly.GetType(name)));
+        Assert.NotEmpty(FeatureInternals("Accounts").GetObjects(ServerArchitecture));
+
+        var legacyConnections = Types()
+            .That()
+            .HaveFullName(legacyConnectionTypes[0])
+            .Or()
+            .HaveFullName(legacyConnectionTypes[1])
+            .Or()
+            .HaveFullName(legacyConnectionTypes[2])
+            .Or()
+            .HaveFullName(legacyConnectionTypes[3]);
+        Assert.Equal(4, legacyConnections.GetObjects(ServerArchitecture).Count());
+
+        var rule = Types()
+            .That()
+            .Are(FeatureInternals("Accounts"))
+            .Should()
+            .NotDependOnAny(legacyConnections)
+            .Because("Accounts persistence binds only to the platform connection");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
     [Fact]
     public void ProductRulesFollowMarkerNamingAndPlacementConvention()
     {
@@ -273,8 +311,14 @@ public sealed class ArchitectureBoundaryTests
 
             violations.AddRange(FailedSubjects(externalBoundaryRule, architecture, inScope)
                 .Select(subject => $"{featureName} internal referenced by: {subject}"));
-            violations.AddRange(FailedSubjects(contractPurityRule, architecture, inScope)
-                .Select(subject => $"{featureName} contract exposes internal: {subject}"));
+            // A feature with no contract types yet (one that only registers internal
+            // services) cannot leak through them; evaluating the rule would report the
+            // empty subject set rather than a dependency.
+            if (contracts.GetObjects(architecture).Any())
+            {
+                violations.AddRange(FailedSubjects(contractPurityRule, architecture, inScope)
+                    .Select(subject => $"{featureName} contract exposes internal: {subject}"));
+            }
         }
 
         return [.. violations.Order(StringComparer.Ordinal)];

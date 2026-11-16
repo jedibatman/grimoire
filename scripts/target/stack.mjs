@@ -750,7 +750,7 @@ export async function validate() {
     ['dotnet', ['format', 'src/backend/Grimoire.slnx', '--verify-no-changes']],
     ['dotnet', ['build', 'src/backend/Grimoire.slnx', '-c', 'Release']],
     ['dotnet', ['test', '--solution', 'src/backend/Grimoire.slnx', '-c', 'Release', '--no-build']],
-    [
+    ...['PlatformDbContext', 'AccountsDbContext'].map((context) => [
       'dotnet',
       [
         'tool',
@@ -761,12 +761,12 @@ export async function validate() {
         '--project',
         'src/backend/Grimoire.Server/Grimoire.Server.csproj',
         '--context',
-        'PlatformDbContext',
+        context,
         '--configuration',
         'Release',
         '--no-build',
       ],
-    ],
+    ]),
     ['pnpm', ['run', 'frontend:check']],
     ['pnpm', ['run', 'frontend:e2e']],
     ['pnpm', ['run', 'test:target-scripts']],

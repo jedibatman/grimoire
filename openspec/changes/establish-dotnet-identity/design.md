@@ -825,3 +825,81 @@ The Repository Owner accepted every default on 2026-11-13, so the artifacts stat
 | .NET/data plan review (post-redesign), round 2 (same reviewer, 2026-11-13) | No material findings. Five nits were folded in:<br>• the proposal's dependency list names OpenIddict 7.8.0, the EF Core floor, and the Infrastructure `IXmlRepository`;<br>• one-shot modes open their own interceptor gate after the guard and preflight and never serve HTTP, and catalog `inspect-legacy` binds to the web role;<br>• raw SQL, including step 3's create-and-stamp, runs on the lock connection while EF contexts open their own;<br>• `migrate` fails on an unset `Target:Platform:WebRole` instead of skipping grants, with a test and a Decision 18 row;<br>• a transient refusal caused by an autovacuum worker fails closed and is retried. | No material findings; nits folded. .NET/data plan review closed. |
 
 Task 1.2 needs the identity/security lane (closed), the Vue/browser lane (closed), and the post-redesign .NET/data lane (closed). The integrated OpenSpec rereview closed at round 5 with no further material findings, so Task 1.3 is complete. Task 1.4 applies the `AGENTS.md` amendment and the umbrella handoffs and commits the apply-ready change.
+
+## Implementation Evidence
+
+### Slice 2 Implementation Review Evidence
+
+Tasks 2.1-2.7 were built in two concurrent lanes on `c77f470`: one lane built the core (Tasks 2.1-2.6) and the other the read-only `inspect-legacy-identity` mode (Task 2.7). The orchestrator merged the Task 2.7 lane into the core lane. The core lane reuses its manifest and fingerprint (`Infrastructure/Persistence/LegacyIdentity/`) for `migrate`'s identity-shape step, so there is one manifest and one fingerprint. The orchestrator then rebased the slice onto `6fd9f90` and resolved two documentation conflicts with the archived documentation change: the `grimoire_web` roles-table row, and the `1900` reason list in target-operations Diagnostics. Both sides' facts were kept.
+
+**Task 2.1 pins.**
+
+| Package | Version |
+| --- | --- |
+| OpenIddict | 7.8.0 |
+| EF Core, design tools, and the `dotnet-ef` tool | 10.0.15 (OpenIddict 7.8.0 needs EF Core Relational 10.0.14 or later, still on 10.x per G12) |
+| Npgsql and its EF Core provider | 10.0.3 |
+| `Microsoft.AspNetCore.Authentication.OpenIdConnect` | 11.0.0 |
+| `Microsoft.IdentityModel.*` and `System.IdentityModel.Tokens.Jwt` | 8.23.0, one version for the whole family |
+| BCrypt.Net-Next | 4.2.1, for verification only |
+
+Every package builds on `net11.0` with zero warnings under the NuGet audit.
+
+**Validation.**
+
+| Check | Result |
+| --- | --- |
+| `pnpm target:validate` | Exit 0: format clean, Release build with 0 warnings, 78 unit and 292 integration tests, frontend 47/47, e2e 36/36, every target verify check passing |
+| EF model drift | "No changes" for both `PlatformDbContext` and `AccountsDbContext` |
+| After the last nit fixes | Unit 85/85; affected integration classes 69/69; Server build with OpenAPI generation at 0 warnings and no drift; `dotnet format --verify-no-changes`, `pnpm run check:docs`, and `git diff --check` clean |
+
+**Hang found during implementation.** One catalog endpoint test waited with no timeout. Once authentication was correctly skipped while the gate is closed, that test hung for about 20 minutes. Every test wait is now bounded, and a process-level wait now kills its process tree.
+
+**Implementation review, .NET/data lane (independent reviewer, 2026-11-16).**
+- Round 1 found one P1 and two P2s:
+  - P1: build-time OpenAPI generation started the host's hosted services and connected to the configured Platform database. A build failed outright against a Phoenix-marked database.
+  - P2: there was no web-refusal test for a drifted shape or a mismatched manifest version.
+  - P2: the Npgsql type cache held a stale `citext` once web started before `migrate`, and a test-only reload hid it.
+- Round 2 found no material findings. Every fix's new test fails with the fix switched off:
+  - the build made 0 connections and succeeded against a Phoenix-marked database;
+  - six drift cases and a manifest-version case prove web refuses;
+  - the gate reloads types before it opens;
+  - read-only preflights leave refused runs byte-identical;
+  - a walsender test proves the session check ignores non-client backends;
+  - a `current_user` theory covers each context in each mode.
+
+**Implementation review, security lane (independent reviewer, 2026-11-16).**
+- Round 1 found no P1 and three P2s:
+  - the same build-time database access;
+  - the post-grant fact check missed column-level write grants. A PUBLIC column `UPDATE` on the marker passed every fact, which was confirmed on PostgreSQL 16;
+  - refused `--restamp-target-marker` and `--adopt-existing-identity` runs applied platform migrations and inserted a Data Protection key before the shape check refused them.
+- Round 2 found no material findings:
+  - build-time generation registers no database-touching hosted service and uses an in-memory key ring, and a test runs `dotnet-getdocument` against a listener and asserts zero connections;
+  - `TargetPrivilegeFact.CanWrite` combines table and column privileges, with TRIGGER and REFERENCES forbidden on the tables `migrate` owns;
+  - `ITargetMigrationStep.PreflightAsync` runs the read-only manifest-version, table-count, and shape checks in step 1, before any DDL, and RunAsync repeats them in its own transaction as the authority.
+
+**Nits folded in after both rereviews:**
+- the key-ring warning is redacted, including when the database is unreachable;
+- `migrate`-only flags are refused in any spelling outside `migrate`;
+- the operations guide notes re-stamp recovery after a failed fact check, and the web restart needed after the target database is recreated;
+- the readiness transaction is `READ ONLY`;
+- the PKCS#8 buffer is zeroed;
+- the audit's fixed failure token is the readiness object class;
+- the test cookie has a neutral name;
+- the advisory-lock wait is unbounded, so a second `migrate` queues.
+
+**Ordering refinement.** Decision 4's step 1 now also runs each step's read-only preflight, so a refused run leaves the database unchanged, as the identity-and-access spec requires. Step 3 stays the authority.
+
+**Deferred with reasons.**
+- Caching the pending `/health/ready` guard pass, and the `connectionIdentity` hash's low-entropy inputs: an existing pattern, not material.
+- The recovery step for an expired key ring before the gate opens: Task 7.5 documents it.
+- A trailing differently-cased opt-in flag inside `migrate` itself is ignored. It fails safe, because the run is then treated as having no opt-in.
+- The RS512 self-test failure branch is untested. It needs inconsistent RSA parameters, which depend on the platform.
+
+**Slice 6 work for later slices.** These parts need the provider: the JWKS checks of the startup audit (Task 6.1), `migrate` step 6 client reconciliation (Task 6.4; the clients slot is reserved and no step is registered), and the discovery, JWKS, and token-flow checks after the gate opens (Task 6.6).
+
+**Review obligations for later slices.**
+- Slices 3 and 6: before the gate opens, authorization-driven authenticate, challenge, and forbid calls must not reach the Accounts, OpenIddict, or upstream OpenID Connect handlers. Extend the counting test to cover them (Tasks 3.2 and 6.1).
+- Slice 6: before `migrate` writes token or authorization rows (Task 6.4 secret rotation), forbid TRIGGER on every table `migrate` writes.
+
+Task 2.7 lane cleanup: that lane's worktree was merged into the core lane and is removed after this commit.

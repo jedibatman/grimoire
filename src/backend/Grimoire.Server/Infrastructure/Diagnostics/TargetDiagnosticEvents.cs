@@ -1,3 +1,7 @@
+using Grimoire.Server.Configuration;
+using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
+
 namespace Grimoire.Server.Infrastructure.Diagnostics;
 
 internal static partial class TargetDiagnosticEvents
@@ -88,14 +92,93 @@ internal static partial class TargetDiagnosticEvents
             safeWebRole);
     }
 
-    public static void PlatformWebRoleNotConfigured(ILogger logger)
+    /// <summary>The fixed route token of a runtime mode.</summary>
+    public static string RouteFor(TargetRuntimeMode mode)
     {
-        LogPlatformWebRoleNotConfigured(
+        return mode switch
+        {
+            TargetRuntimeMode.Migrate => "migrate",
+            TargetRuntimeMode.InspectLegacy => "inspect_legacy",
+            TargetRuntimeMode.InspectLegacyIdentity => "inspect_legacy_identity",
+            _ => "web"
+        };
+    }
+
+    public static void TargetDatabaseGuardFallback(ILogger logger, string connectionName)
+    {
+        var connection = connectionName switch
+        {
+            PersistenceConfiguration.LegacyCatalogConnectionName => "legacy_catalog",
+            PersistenceConfiguration.LegacyIdentityInspectionConnectionName =>
+                "legacy_identity_inspection",
+            _ => "unknown"
+        };
+
+        LogTargetDatabaseGuardFallback(
             logger,
             LifecycleTraceId,
-            "migrate_grant_web",
-            "skipped",
-            "Target:Platform:WebRole");
+            "target_database_guard",
+            "name_comparison",
+            connection);
+    }
+
+    public static void TargetDatabaseRefused(
+        ILogger logger,
+        string route,
+        string reason,
+        string objectClass)
+    {
+        LogTargetDatabaseRefused(
+            logger,
+            LifecycleTraceId,
+            SafeToken(route, "unknown"),
+            "refused",
+            SafeToken(reason, "target_database_refused"),
+            SafeToken(objectClass, "unknown"));
+    }
+
+    public static void TargetReadinessGateOpened(ILogger logger)
+    {
+        LogTargetReadinessGateOpened(logger, LifecycleTraceId, "readiness_gate", "opened");
+    }
+
+    public static void TargetReadinessPending(ILogger logger, string reason)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var safeReason = SafeToken(reason, "unknown");
+        LogTargetReadinessPending(
+            logger,
+            LifecycleTraceId,
+            "readiness_gate",
+            "pending",
+            safeReason);
+    }
+
+    public static void TargetMarkerStamped(ILogger logger, TargetMigrationIntent intent)
+    {
+        var outcome = intent switch
+        {
+            TargetMigrationIntent.Create => "created",
+            TargetMigrationIntent.Adopt => "adopted",
+            TargetMigrationIntent.Restamp => "restamped",
+            _ => "verified"
+        };
+
+        LogTargetMarkerStamped(logger, LifecycleTraceId, "migrate_marker", outcome);
+    }
+
+    public static void TargetCredentialsProvisioned(ILogger logger, int provisioned)
+    {
+        LogTargetCredentialsProvisioned(
+            logger,
+            LifecycleTraceId,
+            "migrate_credentials",
+            provisioned == 0 ? "unchanged" : "provisioned",
+            provisioned);
     }
 
     public static void LegacyInspectionRecorded(
@@ -201,17 +284,79 @@ internal static partial class TargetDiagnosticEvents
         double elapsedMs,
         string webRole);
 
+    // Event 1203 (PlatformWebRoleNotConfigured) is retired: a missing web role is now
+    // the process failure target_migration_web_role_missing (event 1900).
+
     [LoggerMessage(
-        EventId = 1203,
-        EventName = "PlatformWebRoleNotConfigured",
+        EventId = 1204,
+        EventName = "TargetDatabaseGuardFallback",
         Level = LogLevel.Warning,
-        Message = "Platform web privileges traceId={traceId} route={route} outcome={outcome} setting={setting} is unset; migrate granted the web role nothing")]
-    private static partial void LogPlatformWebRoleNotConfigured(
+        Message = "Target database guard traceId={traceId} route={route} outcome={outcome} connection={connection}: the legacy connection's server identity is unreadable, so host, port, and database name were compared instead")]
+    private static partial void LogTargetDatabaseGuardFallback(
         ILogger logger,
         string traceId,
         string route,
         string outcome,
-        string setting);
+        string connection);
+
+    [LoggerMessage(
+        EventId = 1205,
+        EventName = "TargetDatabaseRefused",
+        Level = LogLevel.Error,
+        Message = "Target database refused traceId={traceId} route={route} outcome={outcome} reason={reason} objectClass={objectClass}")]
+    private static partial void LogTargetDatabaseRefused(
+        ILogger logger,
+        string traceId,
+        string route,
+        string outcome,
+        string reason,
+        string objectClass);
+
+    [LoggerMessage(
+        EventId = 1206,
+        EventName = "TargetReadinessGateOpened",
+        Level = LogLevel.Information,
+        Message = "Target readiness traceId={traceId} route={route} outcome={outcome}")]
+    private static partial void LogTargetReadinessGateOpened(
+        ILogger logger,
+        string traceId,
+        string route,
+        string outcome);
+
+    [LoggerMessage(
+        EventId = 1207,
+        EventName = "TargetReadinessPending",
+        Level = LogLevel.Information,
+        Message = "Target readiness traceId={traceId} route={route} outcome={outcome} reason={reason}")]
+    private static partial void LogTargetReadinessPending(
+        ILogger logger,
+        string traceId,
+        string route,
+        string outcome,
+        string reason);
+
+    [LoggerMessage(
+        EventId = 1208,
+        EventName = "TargetMarkerStamped",
+        Level = LogLevel.Information,
+        Message = "Target database marker traceId={traceId} route={route} outcome={outcome}")]
+    private static partial void LogTargetMarkerStamped(
+        ILogger logger,
+        string traceId,
+        string route,
+        string outcome);
+
+    [LoggerMessage(
+        EventId = 1209,
+        EventName = "TargetCredentialsProvisioned",
+        Level = LogLevel.Information,
+        Message = "Target credentials traceId={traceId} route={route} outcome={outcome} provisioned={provisioned}")]
+    private static partial void LogTargetCredentialsProvisioned(
+        ILogger logger,
+        string traceId,
+        string route,
+        string outcome,
+        int provisioned);
 
     [LoggerMessage(
         EventId = 1201,
@@ -258,6 +403,88 @@ internal static partial class TargetDiagnosticEvents
         string connectionIdentity,
         string objectClass,
         string reason);
+
+    /// <summary>
+    /// The single <c>inspect-legacy-identity</c> event: the manifest outcome, the
+    /// mismatched object class, and aggregate counts (null when the shape mismatches).
+    /// It carries no email, hash, subject, claim, provider name, or connection string.
+    /// </summary>
+    public static void LegacyIdentityInspected(
+        ILogger logger,
+        LegacyIdentityShapeComparison comparison,
+        LegacyIdentityInventory? inventory,
+        string? connectionIdentity)
+    {
+        ArgumentNullException.ThrowIfNull(comparison);
+
+        var level = comparison.Matches ? LogLevel.Information : LogLevel.Warning;
+        if (!logger.IsEnabled(level))
+        {
+            return;
+        }
+
+        var safeManifestVersion = SafeToken(comparison.ManifestVersion, "unknown");
+        var safeObjectClass = comparison.Matches
+            ? "none"
+            : SafeToken(comparison.MismatchedObjectClass ?? "unknown", "unknown");
+        var safeConnectionIdentity = SafeConnectionIdentity(connectionIdentity);
+
+        LogLegacyIdentityInspected(
+            logger,
+            level,
+            LifecycleTraceId,
+            "inspect_legacy_identity",
+            comparison.Matches ? "matched" : "mismatched",
+            0,
+            safeManifestVersion,
+            safeObjectClass,
+            safeConnectionIdentity,
+            inventory?.Users,
+            inventory?.ConfirmedUsers,
+            inventory?.Administrators,
+            inventory?.FreeTierUsers,
+            inventory?.PremiumTierUsers,
+            inventory?.NullPasswords,
+            inventory?.BcryptCost04To09,
+            inventory?.BcryptCost10To11,
+            inventory?.BcryptCost12,
+            inventory?.BcryptCost13To31,
+            inventory?.OtherPasswords,
+            inventory?.ExternalIdentities,
+            inventory?.DistinctProviders,
+            inventory?.DuplicateCaseFoldedEmails,
+            inventory?.DuplicateIssuerSubjects);
+    }
+
+    [LoggerMessage(
+        EventId = 1310,
+        EventName = "LegacyIdentityInspected",
+        Message = "Legacy identity inspection traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} manifestVersion={manifestVersion} objectClass={objectClass} connectionIdentity={connectionIdentity} users={users} confirmedUsers={confirmedUsers} administrators={administrators} freeTierUsers={freeTierUsers} premiumTierUsers={premiumTierUsers} nullPasswords={nullPasswords} bcryptCost04To09={bcryptCost04To09} bcryptCost10To11={bcryptCost10To11} bcryptCost12={bcryptCost12} bcryptCost13To31={bcryptCost13To31} otherPasswords={otherPasswords} externalIdentities={externalIdentities} distinctProviders={distinctProviders} duplicateCaseFoldedEmails={duplicateCaseFoldedEmails} duplicateIssuerSubjects={duplicateIssuerSubjects}")]
+    private static partial void LogLegacyIdentityInspected(
+        ILogger logger,
+        LogLevel level,
+        string traceId,
+        string route,
+        string outcome,
+        double elapsedMs,
+        string manifestVersion,
+        string objectClass,
+        string connectionIdentity,
+        long? users,
+        long? confirmedUsers,
+        long? administrators,
+        long? freeTierUsers,
+        long? premiumTierUsers,
+        long? nullPasswords,
+        long? bcryptCost04To09,
+        long? bcryptCost10To11,
+        long? bcryptCost12,
+        long? bcryptCost13To31,
+        long? otherPasswords,
+        long? externalIdentities,
+        long? distinctProviders,
+        long? duplicateCaseFoldedEmails,
+        long? duplicateIssuerSubjects);
 
     private static string SafeToken(string value, string fallback)
     {

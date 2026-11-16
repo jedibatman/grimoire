@@ -1,11 +1,9 @@
 using System.Net;
 using System.Text.Json;
 using Grimoire.Server.Features.Catalog.Contracts;
-using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -33,8 +31,8 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
         var legacyBefore = await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken);
+        await PrepareTargetAsync(fixture.LegacyReaderBaseConnectionString, inspect: true, cancellationToken);
         using var factory = CreateFactory(fixture.LegacyReaderBaseConnectionString);
-        await PrepareTargetAsync(factory, inspect: true, cancellationToken);
         using var client = factory.CreateClient();
 
         var firstBody = await GetOkBodyAsync(client, ListPath);
@@ -150,9 +148,9 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(variant, cancellationToken);
         var legacyBefore = await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken);
-        using var factory = CreateFactory(
-            connectLegacy ? fixture.LegacyReaderBaseConnectionString : null);
-        await PrepareTargetAsync(factory, inspect, cancellationToken);
+        var legacyConnection = connectLegacy ? fixture.LegacyReaderBaseConnectionString : null;
+        await PrepareTargetAsync(legacyConnection, inspect, cancellationToken);
+        using var factory = CreateFactory(legacyConnection);
         using var client = factory.CreateClient();
 
         foreach (var path in new[] { ListPath, $"{ListPath}?q=alpha&page=1", $"{ListPath}/{AlphaId}" })
@@ -184,8 +182,8 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
         var legacyBefore = await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken);
         using var logs = new TestLogCollectorProvider();
+        await PrepareTargetAsync(fixture.LegacyReaderBaseConnectionString, inspect: true, cancellationToken);
         using var factory = CreateFactory(fixture.LegacyReaderBaseConnectionString, logs);
-        await PrepareTargetAsync(factory, inspect: true, cancellationToken);
         using var client = factory.CreateClient();
 
         await using (await fixture.AcquireCatalogAccessExclusiveLockAsync(cancellationToken))
@@ -210,43 +208,44 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
             await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken));
     }
 
-    private WebApplicationFactory<Program> CreateFactory(
+    private TargetWebApplicationFactory CreateFactory(
         string? legacyConnectionString,
         ILoggerProvider? logs = null)
     {
-        return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-        {
-            builder.UseEnvironment(Environments.Development);
-            builder.UseSetting("Target:BootstrapPrincipal:Enabled", "true");
-            builder.UseSetting("ConnectionStrings:Platform", fixture.TargetWebConnectionString);
-            builder.UseSetting(
-                "ConnectionStrings:PlatformMigrations",
-                fixture.TargetMigratorConnectionString);
-            if (legacyConnectionString is not null)
+        return new TargetWebApplicationFactory(
+            fixture.TargetWebConnectionString,
+            new Dictionary<string, string?>
             {
-                builder.UseSetting("ConnectionStrings:LegacyCatalog", legacyConnectionString);
-            }
-
-            if (logs is not null)
+                ["Target:BootstrapPrincipal:Enabled"] = "true",
+                ["ConnectionStrings:LegacyCatalog"] = legacyConnectionString
+            },
+            builder =>
             {
-                builder.ConfigureLogging(logging => logging.AddProvider(logs));
-            }
-        });
+                builder.UseEnvironment(Environments.Development);
+                if (logs is not null)
+                {
+                    builder.ConfigureLogging(logging => logging.AddProvider(logs));
+                }
+            });
     }
 
+    /// <summary>
+    /// Runs the full <c>migrate</c>, then, when asked, the catalog inspection in its own
+    /// guarded <c>inspect-legacy</c> provider, before the web host starts.
+    /// </summary>
     private async Task PrepareTargetAsync(
-        WebApplicationFactory<Program> factory,
+        string? legacyConnectionString,
         bool inspect,
         CancellationToken cancellationToken)
     {
-        await factory.Services
-            .GetRequiredService<IPlatformMigrationRunner>()
-            .RunAsync(cancellationToken);
-        await fixture.GrantTargetWebPrivilegesAsync(cancellationToken);
+        await fixture.MigrateAsync(cancellationToken, legacyCatalogConnectionString: legacyConnectionString);
 
         if (inspect)
         {
-            await factory.Services
+            await using var inspection = await TargetServices.CreateGuardedInspectionAsync(
+                fixture.TargetSettings(legacyConnectionString),
+                cancellationToken);
+            await inspection
                 .GetRequiredService<ILegacyCatalogInspectionRunner>()
                 .RunAsync(cancellationToken);
         }

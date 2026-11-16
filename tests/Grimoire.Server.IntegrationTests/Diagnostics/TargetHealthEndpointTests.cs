@@ -42,6 +42,39 @@ public sealed class TargetHealthEndpointTests
         Assert.Equal(0, catalog.CallCount);
     }
 
+    /// <summary>
+    /// The real composition with an unreachable platform database: readiness reports it,
+    /// liveness stays up, and the identity gate stays closed.
+    /// </summary>
+    [Fact]
+    public async Task UnreachablePlatformIsNotReadyAndKeepsTheIdentityGateClosed()
+    {
+        await using var factory = TargetWebApplicationFactory.Unreachable(
+            configure: static builder => builder.UseEnvironment(Environments.Development));
+        using var client = factory.CreateClient();
+
+        using var ready = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
+        using var readyBody = JsonDocument.Parse(
+            await ready.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var live = await client.GetAsync("/health/live", TestContext.Current.CancellationToken);
+        using var token = await client.PostAsync(
+            "/oauth/token",
+            new FormUrlEncodedContent([]),
+            TestContext.Current.CancellationToken);
+        using var tokenBody = JsonDocument.Parse(
+            await token.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+        Assert.Equal("not_ready", readyBody.RootElement.GetProperty("status").GetString());
+        Assert.Equal(
+            PlatformReadinessResult.DatabaseUnreachableReason,
+            readyBody.RootElement.GetProperty("reasonCode").GetString());
+        Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, token.StatusCode);
+        Assert.Equal("temporarily_unavailable", tokenBody.RootElement.GetProperty("error").GetString());
+        Assert.False(factory.Services.GetRequiredService<ITargetReadinessGate>().IsOpen);
+    }
+
     [Theory]
     [InlineData(CatalogState.Available, "available")]
     [InlineData(CatalogState.Absent, "absent")]
@@ -168,11 +201,11 @@ public sealed class TargetHealthEndpointTests
             TestContext.Current.CancellationToken);
 
         var request = client.GetAsync("/health/ready", cancellation.Token);
-        await platform.Entered.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await platform.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await request);
-        await platform.CancellationObserved.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await platform.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.True(platform.ObservedToken.CanBeCanceled);
         Assert.True(platform.ObservedToken.IsCancellationRequested);
@@ -272,7 +305,7 @@ public sealed class TargetHealthEndpointTests
         {
             // The real catalog probe over the real persistence registrations.
             builder.Configuration.AddInMemoryCollection(persistenceSettings);
-            builder.Services.AddTargetPersistence(builder.Configuration);
+            builder.Services.AddTargetPersistence(builder.Configuration, TargetRuntimeMode.Web);
             builder.Services.AddFeatureModules();
         }
 

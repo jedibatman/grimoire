@@ -1,6 +1,7 @@
+using Grimoire.Server.Configuration;
 using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Diagnostics;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -28,7 +29,13 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     [
         "INSERT INTO grimoire_platform.__ef_migrations_history VALUES ('x', 'y');",
         "UPDATE grimoire_platform.__ef_migrations_history SET \"ProductVersion\" = 'z';",
-        "DELETE FROM grimoire_platform.__ef_migrations_history;"
+        "DELETE FROM grimoire_platform.__ef_migrations_history;",
+        "INSERT INTO grimoire_identity.__ef_migrations_history VALUES ('x', 'y');",
+        "DELETE FROM grimoire_identity.__ef_migrations_history;",
+        "UPDATE grimoire_platform.target_database_marker SET origin = 'adopted';",
+        "DELETE FROM grimoire_platform.data_protection_keys;",
+        "DELETE FROM grimoire_identity.credentials;",
+        "DELETE FROM public.users;"
     ];
 
     [Fact]
@@ -36,30 +43,24 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
 
-        // Reference: the fixture's hand-written grant, applied after a plain migration.
+        // Reference: the EF migrations and create DDL applied directly, then the
+        // fixture's hand-written grant.
         await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
-        await using (var plain = CreateServices(webRole: null))
-        {
-            await plain.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken);
-        }
-
+        await fixture.ApplyTargetMigrationsDirectlyAsync(cancellationToken);
         await fixture.GrantTargetWebPrivilegesAsync(cancellationToken);
         var reference = await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken);
 
-        // Under test: migration mode with the configured web role, run twice.
+        // Under test: the full migrate with the configured web role, run twice.
         await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
-        await using var services = CreateServices(PostgreSqlFixture.TargetWeb);
-        var runner = services.GetRequiredService<IPlatformMigrationRunner>();
-
-        await runner.RunAsync(cancellationToken);
+        await fixture.MigrateAsync(cancellationToken);
         var first = await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken);
-        await runner.RunAsync(cancellationToken);
+        await fixture.MigrateAsync(cancellationToken);
         var second = await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken);
 
         Assert.Equal(reference, first);
         Assert.Equal(first, second);
         Assert.Equal(ExpectedWebFacts, await ReadWebFactsAsync(cancellationToken));
-        await AssertHistoryWritesDeniedAsync(cancellationToken);
+        await AssertWritesDeniedAsync(cancellationToken);
     }
 
     [Fact]
@@ -67,24 +68,24 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
-        await using var services = CreateServices(PostgreSqlFixture.TargetWeb);
-        var runner = services.GetRequiredService<IPlatformMigrationRunner>();
-        await runner.RunAsync(cancellationToken);
+        await fixture.MigrateAsync(cancellationToken);
         var expected = await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken);
 
-        await ExecuteAsync(
-            fixture.TargetAdminConnectionString,
+        await fixture.ExecuteTargetAdminAsync(
             """
             GRANT ALL ON SCHEMA grimoire_platform TO target_web;
             GRANT ALL ON ALL TABLES IN SCHEMA grimoire_platform TO target_web;
+            GRANT ALL ON SCHEMA grimoire_identity TO target_web;
+            GRANT ALL ON ALL TABLES IN SCHEMA grimoire_identity TO target_web;
+            GRANT ALL ON TABLE public.users, public.external_identities TO target_web;
             """,
             cancellationToken);
         Assert.NotEqual(expected, await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken));
 
-        await runner.RunAsync(cancellationToken);
+        await fixture.MigrateAsync(cancellationToken);
 
         Assert.Equal(expected, await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken));
-        await AssertHistoryWritesDeniedAsync(cancellationToken);
+        await AssertWritesDeniedAsync(cancellationToken);
     }
 
     [Fact]
@@ -92,30 +93,28 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
-        await ExecuteAsync(
-            fixture.TargetAdminConnectionString,
+        await fixture.ExecuteTargetAdminAsync(
             "CREATE SCHEMA grimoire_platform AUTHORIZATION target_migrator;",
             cancellationToken);
-        await using var services = CreateServices(PostgreSqlFixture.TargetWeb);
 
-        await services.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken);
+        await fixture.MigrateAsync(cancellationToken);
 
         Assert.Equal(ExpectedWebFacts, await ReadWebFactsAsync(cancellationToken));
     }
 
     [Fact]
-    public async Task UnsetWebRoleGrantsNothing()
+    public async Task UnsetWebRoleFailsWithAConfigurationErrorBeforeAnyStep()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
-        await using var services = CreateServices(webRole: null);
+        var settings = fixture.TargetSettings();
+        settings["Target:Platform:WebRole"] = null;
 
-        await services.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken);
+        var exception = await Assert.ThrowsAsync<MissingWebRoleException>(() =>
+            TargetServices.MigrateAsync(settings, cancellationToken));
 
-        var facts = await ReadWebFactsAsync(cancellationToken);
-        Assert.Contains("web.schema_usage=false", facts);
-        Assert.Contains("web.history_select=false", facts);
-        Assert.Contains("web.verification_select=false", facts);
+        Assert.Contains("Target:Platform:WebRole", exception.Message, StringComparison.Ordinal);
+        Assert.False(await PlatformSchemaExistsAsync(cancellationToken));
     }
 
     [Theory]
@@ -128,10 +127,9 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
-        await using var services = CreateServices(webRole);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            services.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken));
+            MigrateWithWebRoleAsync(webRole, cancellationToken));
 
         Assert.Contains("Target:Platform:WebRole", exception.Message, StringComparison.Ordinal);
         if (webRole == PostgreSqlFixture.TargetMigrator)
@@ -146,28 +144,18 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
         }
     }
 
-    private async Task<bool> PlatformSchemaExistsAsync(CancellationToken cancellationToken)
-    {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
-        await connection.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(
-            "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'grimoire_platform');",
-            connection);
-        return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
-    }
-
     [Fact]
     public async Task MissingWebRoleFailsWithoutPartialGrants()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
-        await using var services = CreateServices("target_web_missing");
 
-        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-            services.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            MigrateWithWebRoleAsync("target_web_missing", cancellationToken));
 
-        Assert.Equal(PostgresErrorCodes.UndefinedObject, exception.SqlState);
+        Assert.Contains("does not exist", exception.Message, StringComparison.Ordinal);
         Assert.Contains("web.schema_usage=false", await ReadWebFactsAsync(cancellationToken));
+        Assert.Equal(0, await CountWebAclEntriesAsync(cancellationToken));
     }
 
     [Theory]
@@ -178,11 +166,10 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
-        await ExecuteAsync(fixture.TargetAdminConnectionString, setupSql, cancellationToken);
-        await using var services = CreateServices(PostgreSqlFixture.TargetWeb);
+        await fixture.ExecuteTargetAdminAsync(setupSql, cancellationToken);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            services.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken));
+            fixture.MigrateAsync(cancellationToken));
 
         Assert.Contains(violation, exception.Message, StringComparison.Ordinal);
         Assert.Equal(0, await CountWebAclEntriesAsync(cancellationToken));
@@ -215,19 +202,15 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
-        await using (var plain = CreateServices(webRole: null))
-        {
-            // Create the platform schema without granting the web role anything.
-            await plain.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken);
-        }
 
-        await ExecuteAsync(fixture.TargetAdminConnectionString, setupSql, cancellationToken);
-        await using var services = CreateServices(PostgreSqlFixture.TargetWeb);
+        // Create the platform schema without granting the web role anything.
+        await fixture.ApplyPlatformMigrationsDirectlyAsync(cancellationToken);
+        await fixture.ExecuteTargetAdminAsync(setupSql, cancellationToken);
 
         try
         {
             var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
-                services.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken));
+                fixture.MigrateAsync(cancellationToken));
 
             if (violation is null)
             {
@@ -246,97 +229,147 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
         finally
         {
             // The helper role is cluster-level, so the per-test database reset keeps it.
-            await ExecuteAsync(
-                fixture.TargetAdminConnectionString,
-                """
-                DO $$
-                BEGIN
-                    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'schema_creators') THEN
-                        REVOKE ALL ON SCHEMA grimoire_platform FROM schema_creators;
-                        DROP ROLE schema_creators;
-                    END IF;
-                END
-                $$;
-                """,
-                cancellationToken);
+            await DropSchemaCreatorsAsync(cancellationToken);
         }
     }
 
-    [Fact]
-    public async Task GrantAndSkipAreLoggedWithTheirOwnEvents()
+    /// <summary>
+    /// Each forbidden privilege reached some other way than the web role's own grants
+    /// (through PUBLIC, which <c>migrate</c> never revokes) fails the post-grant check
+    /// and leaves the previous grants in place.
+    /// </summary>
+    [Theory]
+    [InlineData("GRANT CREATE ON SCHEMA public TO PUBLIC;", "it can create objects in the public schema")]
+    [InlineData("GRANT CREATE ON SCHEMA grimoire_identity TO PUBLIC;", "it can create objects in the identity schema")]
+    [InlineData("GRANT DELETE ON TABLE public.users TO PUBLIC;", "it can delete users")]
+    [InlineData("GRANT TRUNCATE ON TABLE public.users TO PUBLIC;", "it can delete users")]
+    [InlineData("GRANT INSERT ON TABLE grimoire_platform.target_database_marker TO PUBLIC;", "it can write the target-database marker")]
+    [InlineData("GRANT UPDATE ON TABLE grimoire_platform.data_protection_keys TO PUBLIC;", "it can update or delete Data Protection keys")]
+    [InlineData("GRANT DELETE ON TABLE grimoire_platform.data_protection_keys TO PUBLIC;", "it can update or delete Data Protection keys")]
+    [InlineData("GRANT INSERT ON TABLE grimoire_platform.__ef_migrations_history TO PUBLIC;", "it can write the migration history")]
+    [InlineData("GRANT INSERT ON TABLE grimoire_identity.__ef_migrations_history TO PUBLIC;", "it can write credentials, the client or scope store, or the identity migration history")]
+    [InlineData("GRANT UPDATE ON TABLE grimoire_identity.credentials TO PUBLIC;", "it can write credentials, the client or scope store, or the identity migration history")]
+    [InlineData("GRANT INSERT ON TABLE grimoire_identity.openiddict_applications TO PUBLIC;", "it can write credentials, the client or scope store, or the identity migration history")]
+    [InlineData("GRANT DELETE ON TABLE grimoire_identity.openiddict_scopes TO PUBLIC;", "it can write credentials, the client or scope store, or the identity migration history")]
+    [InlineData("CREATE TABLE public.stray (id integer); GRANT SELECT (id) ON public.stray TO PUBLIC;", "it holds a privilege on an unadopted public table")]
+    [InlineData("CREATE TABLE public.stray (id integer); GRANT SELECT ON public.stray TO PUBLIC;", "it holds a privilege on an unadopted public table")]
+    public async Task EachForbiddenWebPrivilegeTripsTheFactCheck(string setupSql, string violation)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.MigrateAsync(cancellationToken);
+        await fixture.ExecuteTargetAdminAsync(setupSql, cancellationToken);
+        var beforeRerun = await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken);
 
-        using (var skippedLogs = new TestLogCollectorProvider())
-        {
-            await using var unset = CreateServices(webRole: null, skippedLogs);
-            await unset.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.MigrateAsync(cancellationToken));
 
-            var skipped = Assert.Single(skippedLogs.Entries, static entry => entry.EventId.Id == 1203);
-            Assert.Equal(LogLevel.Warning, skipped.Level);
-            Assert.Equal("PlatformWebRoleNotConfigured", skipped.EventId.Name);
-            Assert.DoesNotContain(skippedLogs.Entries, static entry => entry.EventId.Id == 1202);
-        }
+        Assert.Contains(violation, exception.Message, StringComparison.Ordinal);
+        Assert.Equal(beforeRerun, await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken));
+    }
 
-        using var grantedLogs = new TestLogCollectorProvider();
-        await using var services = CreateServices(PostgreSqlFixture.TargetWeb, grantedLogs);
-        await services.GetRequiredService<IPlatformMigrationRunner>().RunAsync(cancellationToken);
+    /// <summary>
+    /// With every object present and nothing granted, each required-privilege fact
+    /// reports its own violation.
+    /// </summary>
+    [Fact]
+    public async Task EachMissingRequiredPrivilegeTripsTheFactCheck()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ApplyTargetMigrationsDirectlyAsync(cancellationToken);
+        await fixture.ExecuteTargetAdminAsync("REVOKE ALL ON SCHEMA public FROM PUBLIC;", cancellationToken);
+        await using var services = TargetServices.Create(TargetRuntimeMode.Migrate, fixture.TargetSettings());
+        var runner = (PlatformMigrationRunner)services.GetRequiredService<IPlatformMigrationRunner>();
+        await using var connection = new NpgsqlConnection(fixture.TargetMigratorConnectionString);
+        await connection.OpenAsync(cancellationToken);
 
-        var granted = Assert.Single(grantedLogs.Entries, static entry => entry.EventId.Id == 1202);
+        var violations = await runner.FindViolationsAsync(
+            connection,
+            null,
+            PostgreSqlFixture.TargetWeb,
+            runner.Steps,
+            cancellationToken);
+
+        var required = PlatformMigrationRunner.PlatformFacts([])
+            .Concat(runner.Steps.SelectMany(static step => step.PrivilegeFacts))
+            .Where(static fact => fact.Violation.StartsWith("it lacks", StringComparison.Ordinal))
+            .Select(static fact => fact.Violation)
+            .Where(static violation => !violation.Contains("sequence an identity table", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        Assert.True(required.Length >= 10, "Every required-privilege fact is listed.");
+        Assert.All(required, fact => Assert.Contains(fact, violations));
+    }
+
+    [Fact]
+    public async Task GrantIsLoggedWithItsEventAndTheRetiredSkipEventNeverAppears()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        using var logs = new TestLogCollectorProvider();
+
+        await fixture.MigrateAsync(cancellationToken, logs: logs);
+
+        var granted = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1202);
         Assert.Equal(LogLevel.Information, granted.Level);
         Assert.Equal(PostgreSqlFixture.TargetWeb, granted.Properties["webRole"]);
         Assert.True((double)granted.Properties["elapsedMs"]! > 0);
-        Assert.DoesNotContain(grantedLogs.Entries, static entry => entry.EventId.Id == 1203);
+        Assert.DoesNotContain(logs.Entries, static entry => entry.EventId.Id == 1203);
+        var stamped = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1208);
+        Assert.Equal("created", stamped.Properties["outcome"]);
+        var credentials = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1209);
+        Assert.Equal(2, credentials.Properties["provisioned"]);
+    }
+
+    private Task MigrateWithWebRoleAsync(string webRole, CancellationToken cancellationToken)
+    {
+        var settings = fixture.TargetSettings();
+        settings["Target:Platform:WebRole"] = webRole;
+        return TargetServices.MigrateAsync(settings, cancellationToken);
+    }
+
+    private async Task<bool> PlatformSchemaExistsAsync(CancellationToken cancellationToken)
+    {
+        return await fixture.ScalarTargetAdminAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'grimoire_platform');",
+            cancellationToken);
     }
 
     private async Task<long> CountWebAclEntriesAsync(CancellationToken cancellationToken)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
-        await connection.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(
+        return await fixture.ScalarTargetAdminAsync<long>(
             """
             SELECT count(*)
             FROM (
                 SELECT (aclexplode(namespace.nspacl)).grantee
                 FROM pg_catalog.pg_namespace AS namespace
-                WHERE namespace.nspname = 'grimoire_platform'
+                WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'public')
                 UNION ALL
                 SELECT (aclexplode(relation.relacl)).grantee
                 FROM pg_catalog.pg_class AS relation
                 JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-                WHERE namespace.nspname = 'grimoire_platform'
+                WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'public')
             ) AS entry
             WHERE entry.grantee = 'target_web'::regrole;
             """,
-            connection);
-        return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
+            cancellationToken);
     }
 
-    private ServiceProvider CreateServices(
-        string? webRole,
-        TestLogCollectorProvider? logProvider = null)
+    private async Task DropSchemaCreatorsAsync(CancellationToken cancellationToken)
     {
-        var values = new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:Platform"] = fixture.TargetWebConnectionString,
-            ["ConnectionStrings:PlatformMigrations"] = fixture.TargetMigratorConnectionString,
-            ["Target:Platform:WebRole"] = webRole
-        };
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-        var services = new ServiceCollection();
-        if (logProvider is null)
-        {
-            services.AddLogging();
-        }
-        else
-        {
-            services.AddLogging(logging => logging.AddProvider(logProvider));
-        }
-
-        services.AddSingleton<IConfiguration>(configuration);
-        services.AddTargetPersistence(configuration);
-        return services.BuildServiceProvider(validateScopes: true);
+        await fixture.ExecuteTargetAdminAsync(
+            """
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'schema_creators') THEN
+                    REVOKE ALL ON SCHEMA grimoire_platform FROM schema_creators;
+                    DROP ROLE schema_creators;
+                END IF;
+            END
+            $$;
+            """,
+            cancellationToken);
     }
 
     private async Task<IReadOnlyList<string>> ReadWebFactsAsync(CancellationToken cancellationToken)
@@ -345,24 +378,16 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
         return [.. facts.Where(static fact => fact.StartsWith("web.", StringComparison.Ordinal))];
     }
 
-    private async Task AssertHistoryWritesDeniedAsync(CancellationToken cancellationToken)
+    private async Task AssertWritesDeniedAsync(CancellationToken cancellationToken)
     {
         foreach (var sql in HistoryWriteDeniedSql)
         {
+            await using var connection = new NpgsqlConnection(fixture.TargetWebConnectionString);
+            await connection.OpenAsync(cancellationToken);
+            await using var command = new NpgsqlCommand(sql, connection);
             var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-                ExecuteAsync(fixture.TargetWebConnectionString, sql, cancellationToken));
+                command.ExecuteNonQueryAsync(cancellationToken));
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, exception.SqlState);
         }
-    }
-
-    private static async Task ExecuteAsync(
-        string connectionString,
-        string sql,
-        CancellationToken cancellationToken)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }

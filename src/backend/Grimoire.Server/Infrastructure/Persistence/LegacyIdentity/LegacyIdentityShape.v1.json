@@ -1,0 +1,52 @@
+{
+  "version": "v1",
+  "extensions": [
+    { "name": "citext", "schema": "public" }
+  ],
+  "tables": [
+    { "schema": "public", "name": "external_identities", "kind": "r", "persistence": "p", "rowSecurity": false, "forceRowSecurity": false },
+    { "schema": "public", "name": "users", "kind": "r", "persistence": "p", "rowSecurity": false, "forceRowSecurity": false }
+  ],
+  "columns": [
+    { "schema": "public", "table": "external_identities", "name": "claims", "typeSchema": "pg_catalog", "typeName": "jsonb", "typeModifier": -1, "notNull": true, "default": "'{}'::jsonb", "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "external_identities", "name": "email", "typeSchema": "public", "typeName": "citext", "typeModifier": -1, "notNull": false, "default": null, "collationSchema": "pg_catalog", "collation": "default", "identity": "", "generated": "" },
+    { "schema": "public", "table": "external_identities", "name": "email_verified", "typeSchema": "pg_catalog", "typeName": "bool", "typeModifier": -1, "notNull": true, "default": "false", "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "external_identities", "name": "id", "typeSchema": "pg_catalog", "typeName": "uuid", "typeModifier": -1, "notNull": true, "default": null, "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "external_identities", "name": "inserted_at", "typeSchema": "pg_catalog", "typeName": "timestamp", "typeModifier": 0, "notNull": true, "default": null, "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "external_identities", "name": "issuer", "typeSchema": "pg_catalog", "typeName": "varchar", "typeModifier": 259, "notNull": true, "default": null, "collationSchema": "pg_catalog", "collation": "default", "identity": "", "generated": "" },
+    { "schema": "public", "table": "external_identities", "name": "last_used_at", "typeSchema": "pg_catalog", "typeName": "timestamp", "typeModifier": 0, "notNull": true, "default": null, "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "external_identities", "name": "provider", "typeSchema": "pg_catalog", "typeName": "varchar", "typeModifier": 259, "notNull": true, "default": null, "collationSchema": "pg_catalog", "collation": "default", "identity": "", "generated": "" },
+    { "schema": "public", "table": "external_identities", "name": "subject", "typeSchema": "pg_catalog", "typeName": "varchar", "typeModifier": 259, "notNull": true, "default": null, "collationSchema": "pg_catalog", "collation": "default", "identity": "", "generated": "" },
+    { "schema": "public", "table": "external_identities", "name": "updated_at", "typeSchema": "pg_catalog", "typeName": "timestamp", "typeModifier": 0, "notNull": true, "default": null, "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "external_identities", "name": "user_id", "typeSchema": "pg_catalog", "typeName": "uuid", "typeModifier": -1, "notNull": true, "default": null, "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "users", "name": "analytics_access", "typeSchema": "pg_catalog", "typeName": "bool", "typeModifier": -1, "notNull": true, "default": "false", "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "users", "name": "confirmed_at", "typeSchema": "pg_catalog", "typeName": "timestamp", "typeModifier": 0, "notNull": false, "default": null, "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "users", "name": "email", "typeSchema": "public", "typeName": "citext", "typeModifier": -1, "notNull": true, "default": null, "collationSchema": "pg_catalog", "collation": "default", "identity": "", "generated": "" },
+    { "schema": "public", "table": "users", "name": "hashed_password", "typeSchema": "pg_catalog", "typeName": "varchar", "typeModifier": 259, "notNull": false, "default": null, "collationSchema": "pg_catalog", "collation": "default", "identity": "", "generated": "" },
+    { "schema": "public", "table": "users", "name": "id", "typeSchema": "pg_catalog", "typeName": "uuid", "typeModifier": -1, "notNull": true, "default": null, "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "users", "name": "inserted_at", "typeSchema": "pg_catalog", "typeName": "timestamp", "typeModifier": 0, "notNull": true, "default": null, "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "users", "name": "is_admin", "typeSchema": "pg_catalog", "typeName": "bool", "typeModifier": -1, "notNull": true, "default": "false", "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "users", "name": "last_login_at", "typeSchema": "pg_catalog", "typeName": "timestamp", "typeModifier": 0, "notNull": false, "default": null, "collationSchema": null, "collation": null, "identity": "", "generated": "" },
+    { "schema": "public", "table": "users", "name": "preferred_locale", "typeSchema": "pg_catalog", "typeName": "varchar", "typeModifier": 259, "notNull": false, "default": null, "collationSchema": "pg_catalog", "collation": "default", "identity": "", "generated": "" },
+    { "schema": "public", "table": "users", "name": "product_tier", "typeSchema": "pg_catalog", "typeName": "varchar", "typeModifier": 259, "notNull": true, "default": "'free'::character varying", "collationSchema": "pg_catalog", "collation": "default", "identity": "", "generated": "" },
+    { "schema": "public", "table": "users", "name": "updated_at", "typeSchema": "pg_catalog", "typeName": "timestamp", "typeModifier": 0, "notNull": true, "default": null, "collationSchema": null, "collation": null, "identity": "", "generated": "" }
+  ],
+  "indexes": [
+    { "schema": "public", "table": "external_identities", "name": "external_identities_issuer_subject_index", "method": "btree", "primary": false, "unique": true, "nullsNotDistinct": false, "exclusion": false, "immediate": true, "valid": true, "keys": ["issuer", "subject"], "include": [], "operatorClasses": ["pg_catalog.text_ops", "pg_catalog.text_ops"], "collations": ["pg_catalog.default", "pg_catalog.default"], "options": ["0", "0"], "predicate": null },
+    { "schema": "public", "table": "external_identities", "name": "external_identities_pkey", "method": "btree", "primary": true, "unique": true, "nullsNotDistinct": false, "exclusion": false, "immediate": true, "valid": true, "keys": ["id"], "include": [], "operatorClasses": ["pg_catalog.uuid_ops"], "collations": [""], "options": ["0"], "predicate": null },
+    { "schema": "public", "table": "external_identities", "name": "external_identities_user_id_index", "method": "btree", "primary": false, "unique": false, "nullsNotDistinct": false, "exclusion": false, "immediate": true, "valid": true, "keys": ["user_id"], "include": [], "operatorClasses": ["pg_catalog.uuid_ops"], "collations": [""], "options": ["0"], "predicate": null },
+    { "schema": "public", "table": "external_identities", "name": "external_identities_user_id_provider_index", "method": "btree", "primary": false, "unique": true, "nullsNotDistinct": false, "exclusion": false, "immediate": true, "valid": true, "keys": ["user_id", "provider"], "include": [], "operatorClasses": ["pg_catalog.uuid_ops", "pg_catalog.text_ops"], "collations": ["", "pg_catalog.default"], "options": ["0", "0"], "predicate": null },
+    { "schema": "public", "table": "users", "name": "users_email_index", "method": "btree", "primary": false, "unique": true, "nullsNotDistinct": false, "exclusion": false, "immediate": true, "valid": true, "keys": ["email"], "include": [], "operatorClasses": ["public.citext_ops"], "collations": ["pg_catalog.default"], "options": ["0"], "predicate": null },
+    { "schema": "public", "table": "users", "name": "users_is_admin_index", "method": "btree", "primary": false, "unique": false, "nullsNotDistinct": false, "exclusion": false, "immediate": true, "valid": true, "keys": ["is_admin"], "include": [], "operatorClasses": ["pg_catalog.bool_ops"], "collations": [""], "options": ["0"], "predicate": null },
+    { "schema": "public", "table": "users", "name": "users_pkey", "method": "btree", "primary": true, "unique": true, "nullsNotDistinct": false, "exclusion": false, "immediate": true, "valid": true, "keys": ["id"], "include": [], "operatorClasses": ["pg_catalog.uuid_ops"], "collations": [""], "options": ["0"], "predicate": null }
+  ],
+  "constraints": [
+    { "schema": "public", "table": "external_identities", "name": "external_identities_pkey", "type": "p", "definition": "PRIMARY KEY (id)", "columns": ["id"], "referencedSchema": null, "referencedTable": null, "referencedColumns": [], "onUpdate": null, "onDelete": null, "match": null, "deferrable": false, "deferred": false, "validated": true },
+    { "schema": "public", "table": "external_identities", "name": "external_identities_user_id_fkey", "type": "f", "definition": null, "columns": ["user_id"], "referencedSchema": "public", "referencedTable": "users", "referencedColumns": ["id"], "onUpdate": "a", "onDelete": "c", "match": "s", "deferrable": false, "deferred": false, "validated": true },
+    { "schema": "public", "table": "users", "name": "users_pkey", "type": "p", "definition": "PRIMARY KEY (id)", "columns": ["id"], "referencedSchema": null, "referencedTable": null, "referencedColumns": [], "onUpdate": null, "onDelete": null, "match": null, "deferrable": false, "deferred": false, "validated": true },
+    { "schema": "public", "table": "users", "name": "users_product_tier_must_be_known", "type": "c", "definition": "CHECK (product_tier::text = ANY (ARRAY['free'::character varying, 'premium'::character varying]::text[]))", "columns": ["product_tier"], "referencedSchema": null, "referencedTable": null, "referencedColumns": [], "onUpdate": null, "onDelete": null, "match": null, "deferrable": false, "deferred": false, "validated": true }
+  ],
+  "triggers": [],
+  "rules": [],
+  "policies": []
+}
