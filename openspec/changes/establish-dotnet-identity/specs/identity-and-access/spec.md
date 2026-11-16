@@ -189,6 +189,10 @@ The target application SHALL expose an OpenIddict OAuth 2.0 and OpenID Connect p
 JWKS signing entries MUST expose RSA key type, key identifier, modulus, and exponent without private key material. The provider MUST NOT expose dynamic client registration, and it MUST:
 
 - use the internal user identifier as `sub`;
+- report `email_verified` as `true` when the user's email is confirmed and `false` otherwise;
+- accept authorization requests only by GET;
+- accept only the `login` and `none` prompt values;
+- use the configured issuer as an absolute URI in discovery and token `iss`, so an origin-only issuer ends in `/`;
 - grant `catalog:admin` only to internal administrators;
 - persist authorizations and tokens and reject a revoked or redeemed entry;
 - require PKCE for every authorization-code request;
@@ -256,6 +260,10 @@ The target resumes an authorization that waited for sign-in through `/openid/aut
 - **WHEN** a client revokes its current refresh token and later refreshes with it
 - **THEN** the refresh fails
 
+#### Scenario: Read email verification for an unconfirmed account
+- **WHEN** a user whose email is unconfirmed authorizes a client with the `email` scope and the client reads the ID token or UserInfo
+- **THEN** the `email_verified` claim is `false`, and it is `true` for a user whose email is confirmed
+
 #### Scenario: Attempt dynamic client registration on the target
 - **WHEN** a caller looks for a dynamic client-registration operation on the target provider
 - **THEN** none exists, and discovery advertises no registration endpoint
@@ -302,7 +310,7 @@ The target application SHALL register first-party clients only from a checked-in
 - no secret;
 - authorization-code and refresh-token use with required S256 PKCE and response type `code`;
 - authorization, token, and revocation endpoint permissions, without introspection permission;
-- the sole redirect URI `{issuer}/api/docs/oauth2-redirect`;
+- the sole redirect URI `/api/docs/oauth2-redirect` resolved against the issuer origin;
 - all seven scopes;
 - implicit first-party consent.
 
