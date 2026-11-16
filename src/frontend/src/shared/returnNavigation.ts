@@ -1,6 +1,59 @@
-import type { Router } from 'vue-router'
+import type { RouteLocationNormalizedGeneric, RouteLocationRaw, Router } from 'vue-router'
 
-import { isSafeReturnPath, nextNavigation } from '@/api'
+import { isSafeReturnPath, linkTokenRoutes, nextNavigation, type LinkTokenKind } from '@/api'
+
+import { dropLinkToken } from './linkTokenHolder'
+
+/**
+ * Why the sign-in page was opened; the page shows a message for each. The `-unsaved` variants
+ * also say that nothing was saved, for a redirect that dropped a submitted or edited form.
+ */
+export type SignInReason =
+  | 'sign-in-required'
+  | 'session-expired'
+  | 'session-expired-unsaved'
+  | 'reauthentication-required'
+  | 'reauthentication-required-unsaved'
+  | 'reopen-link'
+
+function isLinkTokenKind(value: unknown): value is LinkTokenKind {
+  return linkTokenRoutes.some((route) => route.kind === value)
+}
+
+/**
+ * Drops, unconsumed, any link token held for `route` (a link confirm page names its kind in
+ * `meta.heldLinkToken`). Called whenever such a page is left or replaced without its view having
+ * taken the token, so the token never outlives its page. A token of another kind, such as one
+ * the next route's guard just held, is left alone.
+ */
+export function dropHeldLinkToken(route: Pick<RouteLocationNormalizedGeneric, 'meta'>): void {
+  const held = route.meta['heldLinkToken']
+  if (isLinkTokenKind(held)) {
+    dropLinkToken(held)
+  }
+}
+
+/**
+ * The sign-in location for leaving `route` because it needs a (recent) sign-in, with a safe
+ * return path and the reason the sign-in page shows.
+ *
+ * A link confirm page never returns to itself, because its token cannot come back: it carries
+ * `meta.reopenLinkReturnPath`, so sign-in returns there and asks the user to reopen the link
+ * (`reason=reopen-link`, whatever `reason` was asked for). Leaving such a page also drops any
+ * token held for it (`meta.heldLinkToken`) unconsumed, so it cannot outlive the page.
+ */
+export function signInRedirect(
+  router: Router,
+  route: Pick<RouteLocationNormalizedGeneric, 'fullPath' | 'meta'>,
+  reason: SignInReason,
+): RouteLocationRaw {
+  dropHeldLinkToken(route)
+  const reopen = route.meta['reopenLinkReturnPath']
+  if (typeof reopen === 'string') {
+    return { name: 'log-in', query: { ...returnUrlQuery(router, reopen), reason: 'reopen-link' } }
+  }
+  return { name: 'log-in', query: { ...returnUrlQuery(router, route.fullPath), reason } }
+}
 
 /**
  * Refuses link-token routes by the route name the router resolves, in addition to the

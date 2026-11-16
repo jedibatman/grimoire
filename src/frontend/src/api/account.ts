@@ -17,11 +17,31 @@ export type AccountSession =
       userId: string
       /** The user's own current email, for the read-only reauthentication field. */
       email: string | null
-      recentAuthenticationExpiresAt: string | null
+      /**
+       * When the ten-minute recency window closes, in this browser's own clock (epoch ms). It is
+       * the server's remaining time (its expiry minus its own `Date` header) added to the moment
+       * the response arrived, so a skewed browser clock cannot misjudge it. `null` when the
+       * server sent no expiry or no readable `Date`: the server's own check then decides.
+       */
+      recentAuthenticationDeadline: number | null
       providers: readonly AccountProvider[]
     }
 
-function toSession(status: Schemas['AccountSessionStatus']): ApiOutcome<AccountSession> {
+/** The recency deadline in browser time; see `AccountSession`. */
+function recencyDeadline(expiresAt: string | null | undefined, serverDate: string | null, receivedAt: number): number | null {
+  const expires = expiresAt ? Date.parse(expiresAt) : Number.NaN
+  const serverNow = serverDate ? Date.parse(serverDate) : Number.NaN
+  if (Number.isNaN(expires) || Number.isNaN(serverNow)) {
+    return null
+  }
+  return receivedAt + (expires - serverNow)
+}
+
+function toSession(
+  status: Schemas['AccountSessionStatus'],
+  serverDate: string | null,
+  receivedAt: number,
+): ApiOutcome<AccountSession> {
   const providers = status.providers.map(({ slug, label }) => ({ slug, label }))
   if (!status.authenticated) {
     return { ok: true, data: { authenticated: false, providers } }
@@ -36,7 +56,7 @@ function toSession(status: Schemas['AccountSessionStatus']): ApiOutcome<AccountS
       authenticated: true,
       userId: status.userId,
       email: status.email ?? null,
-      recentAuthenticationExpiresAt: status.recentAuthenticationExpiresAt ?? null,
+      recentAuthenticationDeadline: recencyDeadline(status.recentAuthenticationExpiresAt, serverDate, receivedAt),
       providers,
     },
   }
@@ -44,8 +64,15 @@ function toSession(status: Schemas['AccountSessionStatus']): ApiOutcome<AccountS
 
 /** Reads the browser session status. Same outcome rules as the catalog adapter. */
 export async function getAccountSession(options: RequestOptions = {}): Promise<ApiOutcome<AccountSession>> {
-  const outcome = await settle(() => transport.GET('/app-api/account/session', { ...options }), options.signal)
-  return outcome.ok ? toSession(outcome.data) : outcome
+  let serverDate: string | null = null
+  let receivedAt = 0
+  const outcome = await settle(async () => {
+    const result = await transport.GET('/app-api/account/session', { ...options })
+    serverDate = result.response.headers.get('Date')
+    receivedAt = Date.now()
+    return result
+  }, options.signal)
+  return outcome.ok ? toSession(outcome.data, serverDate, receivedAt) : outcome
 }
 
 export interface AccessRequest {
@@ -78,6 +105,26 @@ export async function consumeMagicLink(
     () => transport.POST('/app-api/account/magic-links/consume', { body: request, ...options }),
     options.signal,
   )
+}
+
+/**
+ * Signs in with an email and password (the compatibility endpoint). The browser has no password
+ * form (design Decision 7); this adapter exists so the contract is covered end to end. Every
+ * failure is the same `invalid-credentials` problem, which is not a session expiry.
+ */
+export async function signInWithPassword(
+  request: { email: string; password: string; remember: boolean; returnUrl?: string | null },
+  options: RequestOptions = {},
+): Promise<ApiOutcome<AccountSignIn>> {
+  const body: Schemas['AccountPasswordSessionRequest'] = {
+    email: request.email,
+    password: request.password,
+    remember: request.remember,
+  }
+  if (isSafeReturnPath(request.returnUrl)) {
+    body.returnUrl = request.returnUrl
+  }
+  return settle(() => transport.POST('/app-api/account/password-sessions', { body, ...options }), options.signal)
 }
 
 /** Signs this browser out. Works for an anonymous browser too. */

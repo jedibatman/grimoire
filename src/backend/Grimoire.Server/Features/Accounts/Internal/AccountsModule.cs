@@ -11,7 +11,9 @@ using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
 using Microsoft.AspNetCore.HostFiltering;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Grimoire.Server.Features.Accounts.Internal;
@@ -44,6 +46,7 @@ internal sealed class AccountsModule : IFeatureModule
         services.AddSingleton<ITargetMigrationStep, IdentityMigrationsStep>();
         services.AddSingleton<ITargetMigrationStep, CredentialProvisioningStep>();
         services.AddSingleton<ITargetReadinessCheck, AccountsReadinessCheck>();
+        services.AddAccountsAccess();
 
         AddWebServices(services);
     }
@@ -87,6 +90,17 @@ internal sealed class AccountsModule : IFeatureModule
         services.AddScoped<AccessRequestService>();
         services.AddScoped<MagicLinkService>();
         services.AddScoped<SessionEndService>();
+
+        // Passwords (design Decision 7): the shared framework's V3 hasher at its own
+        // iteration count, behind the interface so tests can count verifications.
+        services.TryAddSingleton<IPasswordHasher<AccountUser>, PasswordHasher<AccountUser>>();
+        services.AddSingleton<AccountPasswordVerifier>();
+        services.AddSingleton<PasswordFailureLimits>();
+        services.AddSingleton<EmailChangeRequestLimits>();
+        services.AddSingleton<IAccountRevocation, AccountCredentialRevocation>();
+        services.AddScoped<PasswordSessionService>();
+        services.AddScoped<PasswordReplacementService>();
+        services.AddScoped<AccountSettingsService>();
         services.AddHostedService<AccountsPruningService>();
 
         services.AddSingleton<DevelopmentMailbox>();
@@ -124,20 +138,30 @@ internal sealed class AccountsModule : IFeatureModule
             // Partitioned by the connection address only: X-Forwarded-For and the other
             // forwarded headers are never trusted (design Decision 17).
             options.AddPolicy(AccountEndpoints.AccessRequestRateLimit, static context =>
-            {
-                var limits = context.RequestServices
-                    .GetRequiredService<IOptionsMonitor<AccountsOptions>>().CurrentValue.RateLimits;
-                return RateLimitPartition.GetFixedWindowLimiter(
-                    ClientAddress(context),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = limits.AccessRequestsPerMinute,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0,
-                        AutoReplenishment = true
-                    });
-            });
+                PerClientPerMinute(context, static limits => limits.AccessRequestsPerMinute));
+
+            // Runs in the middleware, so it refuses before any per-email password work.
+            options.AddPolicy(AccountEndpoints.PasswordSessionRateLimit, static context =>
+                PerClientPerMinute(context, static limits => limits.PasswordSessionsPerMinute));
         });
+    }
+
+    private static RateLimitPartition<string> PerClientPerMinute(
+        HttpContext context,
+        Func<AccountRateLimitOptions, int> permits)
+    {
+        var limits = context.RequestServices
+            .GetRequiredService<IOptionsMonitor<AccountsOptions>>().CurrentValue.RateLimits;
+        var permitLimit = permits(limits);
+        return RateLimitPartition.GetFixedWindowLimiter(
+            ClientAddress(context),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
     }
 
     internal static string ClientAddress(HttpContext context)

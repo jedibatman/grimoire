@@ -15,7 +15,8 @@ import { problemTypes } from './problem'
  *   token once and resends that identical clone, with the same expected user, once, and a second
  *   rejection is returned as is;
  * - a `principal-changed` problem is never retried, and signals a principal change;
- * - a `401` from any `/app-api/**` endpoint other than session status signals session expiry.
+ * - a `401` from any `/app-api/**` endpoint other than session status signals session expiry,
+ *   except `invalid-credentials`, a failed password sign-in that says nothing about the session.
  *
  * Failures stay values: the adapters fold them into outcomes, so session expiry and principal
  * changes travel through signals rather than through a query-cache error handler.
@@ -180,7 +181,11 @@ export async function sessionFetch(request: Request): Promise<Response> {
     response = await globalThis.fetch(request)
   }
 
-  if (response.status === 401 && url.pathname !== sessionStatusPath) {
+  if (
+    response.status === 401 &&
+    url.pathname !== sessionStatusPath &&
+    !(await isProblemOfType(response, problemTypes.invalidCredentials))
+  ) {
     signal(sessionExpiredListeners)
   }
   return response

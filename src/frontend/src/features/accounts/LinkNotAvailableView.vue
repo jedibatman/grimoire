@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink } from 'vue-router'
 
 import { takeLinkToken } from '@/shared/linkTokenHolder'
 
-// Email-change and external-approval confirmation arrive in later slices. Drop any held token
-// unused, so it cannot linger in memory; the link itself stays valid until it expires.
-const route = useRoute()
-takeLinkToken(route.name === 'email-change-confirm' ? 'email-change' : 'external-approval')
+// External-approval confirmation arrives in a later slice. Drop any held token unused, so it
+// cannot linger in memory; the link itself stays valid until it expires.
+takeLinkToken('external-approval')
 </script>
 
 <template>

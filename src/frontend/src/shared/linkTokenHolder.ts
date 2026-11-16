@@ -18,3 +18,18 @@ export function takeLinkToken(kind: LinkTokenKind): string | null {
   held = null
   return current?.kind === kind ? current.token : null
 }
+
+/**
+ * Empties the slot only when it holds a token for `kind`, so leaving one confirm page never
+ * discards a token just held for another kind of link.
+ */
+export function dropLinkToken(kind: LinkTokenKind): void {
+  if (held?.kind === kind) {
+    held = null
+  }
+}
+
+/** True when the slot holds a token for `kind`. The slot is left as it is. */
+export function holdsLinkToken(kind: LinkTokenKind): boolean {
+  return held?.kind === kind
+}

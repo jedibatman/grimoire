@@ -21,6 +21,7 @@ public sealed class TargetRuntimeModeParserTests
     [InlineData("migrate", TargetRuntimeMode.Migrate)]
     [InlineData("inspect-legacy", TargetRuntimeMode.InspectLegacy)]
     [InlineData("inspect-legacy-identity", TargetRuntimeMode.InspectLegacyIdentity)]
+    [InlineData("promote-admin", TargetRuntimeMode.PromoteAdmin)]
     public void ExplicitModeConsumesOnlyTheFirstPositionalArgument(
         string token,
         TargetRuntimeMode expectedMode)
@@ -40,6 +41,6 @@ public sealed class TargetRuntimeModeParserTests
         var exception = Assert.Throws<InvalidOperationException>(() =>
             TargetRuntimeModeParser.Parse(["unknown-mode"]));
 
-        Assert.Contains("web, migrate, inspect-legacy, or inspect-legacy-identity", exception.Message);
+        Assert.Contains("web, migrate, inspect-legacy, inspect-legacy-identity, or promote-admin", exception.Message);
     }
 }

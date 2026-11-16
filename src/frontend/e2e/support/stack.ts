@@ -299,6 +299,30 @@ async function stopServer(child: ChildProcess): Promise<void> {
   }
 }
 
+/**
+ * Moves the authentication time of every session `email` holds on the named server back by
+ * `minutes`, so the ten-minute settings recency check sees an old sign-in. Only for this suite's
+ * own disposable container, named in the state file; external mode runs no account journeys.
+ */
+export function ageAuthentication(server: ServerName, email: string, minutes: number): void {
+  const plan = serverPlans.find((candidate) => candidate.name === server)
+  if (plan === undefined || !existsSync(stateFile)) {
+    throw new Error(`No disposable e2e database for the ${server} server; ageAuthentication needs the suite's own stack.`)
+  }
+  const { container } = JSON.parse(readFileSync(stateFile, 'utf8')) as StackState
+  if (!Number.isInteger(minutes) || minutes <= 0) {
+    throw new Error(`ageAuthentication takes a positive whole number of minutes (got ${String(minutes)}).`)
+  }
+  psql(
+    container,
+    plan.targetDatabase,
+    `UPDATE grimoire_identity.browser_sessions
+        SET authenticated_at = authenticated_at - make_interval(mins => ${String(minutes)})
+      WHERE user_id = (SELECT id FROM public.users WHERE email = :'email');\n`,
+    { email },
+  )
+}
+
 /** Builds the full stack and returns the teardown. On any failure it cleans up and rethrows. */
 export async function startStack(): Promise<Teardown> {
   const assembly = join(releaseRoot, serverAssembly)

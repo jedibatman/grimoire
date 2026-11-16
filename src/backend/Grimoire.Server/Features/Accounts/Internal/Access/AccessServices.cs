@@ -141,9 +141,11 @@ internal sealed class MagicLinkService(
                          candidate.ConsumedAt == null &&
                          candidate.ExpiresAt > now,
             cancellationToken);
+        // The user row lock before the sign-in takes any lineage lock: the Accounts lock
+        // order, which password replacement relies on to avoid a deadlock.
         var user = row is null
             ? null
-            : await db.Users.SingleOrDefaultAsync(candidate => candidate.Id == row.UserId, cancellationToken);
+            : await PasswordSessionService.LockUserAsync(db, row.UserId, cancellationToken);
         if (row is null || user is null ||
             !string.Equals(row.BoundEmail, user.Email, StringComparison.OrdinalIgnoreCase))
         {

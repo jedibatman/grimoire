@@ -107,6 +107,7 @@ public sealed class TargetDatabaseGuardContractTests
     [InlineData(TargetRuntimeMode.Migrate, TargetGuardPolicy.Migrate)]
     [InlineData(TargetRuntimeMode.InspectLegacy, TargetGuardPolicy.MarkedWriter)]
     [InlineData(TargetRuntimeMode.InspectLegacyIdentity, null)]
+    [InlineData(TargetRuntimeMode.PromoteAdmin, TargetGuardPolicy.MarkedWriter)]
     public void EveryModeHasAnExplicitGuardPolicy(TargetRuntimeMode mode, TargetGuardPolicy? expected)
     {
         Assert.Equal(expected, TargetDatabaseGuardModes.PolicyFor(mode));

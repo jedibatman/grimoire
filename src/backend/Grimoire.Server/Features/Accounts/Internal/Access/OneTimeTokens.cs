@@ -18,7 +18,12 @@ internal static class OneTimeTokens
 
     public const string MagicLinkPurpose = "magic_link";
 
+    /// <summary>An email-change link: bound to the account's prior email, mailed to the proposed one.</summary>
+    public const string EmailChangePurpose = "email_change";
+
     public static readonly TimeSpan MagicLinkLifetime = TimeSpan.FromMinutes(15);
+
+    public static readonly TimeSpan EmailChangeLifetime = TimeSpan.FromDays(7);
 
     public static (string Encoded, byte[] Digest) Create()
     {
@@ -61,6 +66,29 @@ internal sealed record MagicLinkPayload([property: JsonPropertyName("returnUrl")
         try
         {
             return JsonSerializer.Deserialize<MagicLinkPayload>(json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>The bounded <c>jsonb</c> payload of an email-change link: only the proposed, normalized email.</summary>
+internal sealed record EmailChangePayload([property: JsonPropertyName("email")] string Email)
+{
+    public string ToJson() => JsonSerializer.Serialize(this);
+
+    public static EmailChangePayload? FromJson(string? json)
+    {
+        if (string.IsNullOrEmpty(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<EmailChangePayload>(json);
         }
         catch (JsonException)
         {

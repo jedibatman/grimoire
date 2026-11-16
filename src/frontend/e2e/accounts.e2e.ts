@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import {
   catalogListPath,
@@ -9,12 +9,12 @@ import {
   expectNoHorizontalOverflow,
   expectNoTokenInUrl,
   expectSessionCookies,
-  expectVisibleFocus,
   readSignInLink,
   realProblem,
   requestSignInLink,
   server,
   signIn,
+  tabTo,
   test,
   uniqueEmail,
 } from './support/fixtures'
@@ -137,21 +137,6 @@ test.describe('unified access', () => {
     await expectNoClientSecrets(page, 'signed-in')
   })
 })
-
-/**
- * Tabs forward until `target` has focus, checking that every stop on the way draws a visible
- * focus indicator. Fails if `target` is not reached within `limit` presses.
- */
-async function tabTo(page: Page, target: Locator, limit = 20): Promise<void> {
-  for (let press = 0; press < limit; press += 1) {
-    await page.keyboard.press('Tab')
-    await expectVisibleFocus(page.locator(':focus'))
-    if (await target.evaluate((element) => element === document.activeElement)) {
-      return
-    }
-  }
-  throw new Error(`Focus did not reach the target within ${String(limit)} Tab presses.`)
-}
 
 /** The signed-in user id this page's context holds, from session status. */
 async function signedInUserId(page: Page): Promise<string> {

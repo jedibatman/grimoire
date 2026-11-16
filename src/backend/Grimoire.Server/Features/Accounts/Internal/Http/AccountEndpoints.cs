@@ -23,11 +23,12 @@ internal static class AccountEndpoints
 {
     public const string RoutePrefix = "/app-api/account";
     public const string AccessRequestRateLimit = "identity-access-requests";
+    public const string PasswordSessionRateLimit = "identity-password-sessions";
 
     /// <summary>The largest accepted account request body: 16 KiB.</summary>
     public const int MaxBodyBytes = 16 * 1024;
 
-    private const string ProblemContentType = "application/problem+json";
+    internal const string ProblemContentType = "application/problem+json";
     private const string EmailField = "email";
 
     public static void Map(IEndpointRouteBuilder endpoints)
@@ -103,6 +104,9 @@ internal static class AccountEndpoints
             .WithProblemTypes(StatusCodes.Status400BadRequest, ProblemTypes.InvalidLink, ProblemTypes.Antiforgery)
             .WithProblemTypes(StatusCodes.Status413PayloadTooLarge, ProblemTypes.PayloadTooLarge)
             .WithProblemTypes(StatusCodes.Status503ServiceUnavailable, ProblemTypes.IdentityUnavailable);
+
+        AccountPasswordEndpoints.Map(group);
+        AccountSettingsEndpoints.Map(group);
     }
 
     private static AccountSessionStatus GetSessionStatus(HttpContext context)
@@ -194,7 +198,7 @@ internal static class AccountEndpoints
             ProblemDetailsInstances.TargetApi);
     }
 
-    private static IResult PayloadTooLarge()
+    internal static IResult PayloadTooLarge()
     {
         return TargetProblemResults.Problem(
             StatusCodes.Status413PayloadTooLarge,
@@ -203,10 +207,15 @@ internal static class AccountEndpoints
             ProblemDetailsInstances.TargetApi);
     }
 
-    private static IResult Invalid(string field, string message)
+    internal static IResult Invalid(string field, string message)
+    {
+        return Invalid(new Dictionary<string, string[]>(StringComparer.Ordinal) { [field] = [message] });
+    }
+
+    internal static IResult Invalid(IReadOnlyDictionary<string, string[]> errors)
     {
         return TargetProblemResults.ValidationProblem(
-            new Dictionary<string, string[]>(StringComparer.Ordinal) { [field] = [message] },
+            new Dictionary<string, string[]>(errors, StringComparer.Ordinal),
             "The account request is invalid.",
             ProblemTypes.Validation,
             ProblemDetailsInstances.TargetApi);
@@ -218,7 +227,7 @@ internal static class AccountEndpoints
     /// or non-JSON body is <c>null</c>; a body above <see cref="MaxBodyBytes"/>, by its
     /// declared length or by what is actually read, is too large and is never parsed.
     /// </summary>
-    private static async Task<(T? Body, bool TooLarge)> ReadBodyAsync<T>(
+    internal static async Task<(T? Body, bool TooLarge)> ReadBodyAsync<T>(
         HttpContext context,
         JsonOptions json,
         CancellationToken cancellationToken)

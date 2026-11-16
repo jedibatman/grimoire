@@ -6,7 +6,7 @@ import type { ApiProblem } from '@/api'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
 import { announce, announcement } from '@/shared/announcer'
 import { useFocusRecovery } from '@/shared/focusRecovery'
-import { returnUrlQuery } from '@/shared/returnNavigation'
+import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
 import {
   currentSession,
   ensureSession,
@@ -54,6 +54,10 @@ const unavailableProblem = computed(
 watch(unavailableProblem, (problem) => {
   if (problem === null) {
     heldProblem.value = null
+  } else {
+    // The unavailable state replaces a link confirm page before its view takes the token: drop
+    // it unconsumed, so a retry shows the reopen message rather than a token kept in memory.
+    dropHeldLinkToken(route)
   }
 })
 // The held state resolved to signed out, from Try Again or a focus or pageshow recheck: go to
@@ -62,10 +66,7 @@ watch(
   () => sessionProblem.value === null && heldProblem.value !== null && anonymousOnProtectedRoute.value,
   async (signedOutWhileHeld) => {
     if (signedOutWhileHeld) {
-      await router.replace({
-        name: 'log-in',
-        query: { ...returnUrlQuery(router, route.fullPath), reason: 'sign-in-required' },
-      })
+      await router.replace(signInRedirect(router, route, 'sign-in-required'))
     }
   },
 )
@@ -158,6 +159,13 @@ async function recheck(): Promise<void> {
       </nav>
 
       <div class="site-account">
+        <RouterLink
+          v-if="signedIn"
+          class="site-account-link"
+          :to="{ name: 'settings' }"
+        >
+          Settings
+        </RouterLink>
         <button
           v-if="signedIn"
           type="button"

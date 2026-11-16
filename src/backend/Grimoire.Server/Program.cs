@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Grimoire.Server.Configuration;
+using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Http;
@@ -30,9 +31,16 @@ try
 
     var hostArguments = TargetRuntimeModeParser.HostArguments(args);
     var migration = TargetMigrationArguments.None;
+    TargetPromoteAdminArguments? promotion = null;
     if (runtimeMode == TargetRuntimeMode.Migrate)
     {
         migration = TargetMigrationArguments.Parse(hostArguments, out hostArguments);
+    }
+    else if (runtimeMode == TargetRuntimeMode.PromoteAdmin)
+    {
+        // Removed before the host sees its arguments, so the address never becomes a
+        // configuration value.
+        promotion = TargetPromoteAdminArguments.Parse(hostArguments, out hostArguments);
     }
 
     var builder = WebApplication.CreateBuilder(hostArguments);
@@ -104,6 +112,27 @@ try
             .RunAsync(CancellationToken.None);
 
         if (!inspection.VerificationRecorded)
+        {
+            Environment.ExitCode = 2;
+        }
+
+        return;
+    }
+
+    if (promotion is not null)
+    {
+        // Promotion writes public.users as the web role, so the target-database guard
+        // runs first and refuses a missing or mismatched marker; only then does the
+        // write gate open. A user that is missing or unconfirmed changes nothing.
+        await app.Services
+            .GetRequiredService<TargetOneShotGuard>()
+            .RunAsync(CancellationToken.None);
+
+        var promoted = await app.Services
+            .GetRequiredService<IAdministratorPromotionCommand>()
+            .RunAsync(promotion.Email, CancellationToken.None);
+
+        if (!promoted.Succeeded)
         {
             Environment.ExitCode = 2;
         }

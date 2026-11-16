@@ -15,7 +15,8 @@ import {
 } from '@/api'
 
 import { announce } from './announcer'
-import { followNext, returnUrlQuery } from './returnNavigation'
+import { followNext, signInRedirect } from './returnNavigation'
+import { hasUnsavedWork } from './unsavedWork'
 
 export type SessionOutcome = ApiOutcome<AccountSession>
 
@@ -82,8 +83,15 @@ async function fetchSession(controller: SessionController, staleTime: number): P
   }
 }
 
-function changeMessage(cause: ChangeCause, previous: string | null, session: AccountSession): string {
-  const unsaved = cause === 'principal-changed'
+/**
+ * Whether a user change drops unsaved work: a refused submit (`principal-changed`), or a view
+ * that holds edits it never saved. Read before the view is left or remounted.
+ */
+function dropsUnsavedWork(cause: ChangeCause): boolean {
+  return cause === 'principal-changed' || hasUnsavedWork()
+}
+
+function changeMessage(unsaved: boolean, previous: string | null, session: AccountSession): string {
   if (!session.authenticated) {
     // The client cannot tell a sign-out elsewhere from an expired session, so it says neither.
     return unsaved ? "You're no longer signed in, so nothing was saved." : "You're no longer signed in."
@@ -96,10 +104,29 @@ function changeMessage(cause: ChangeCause, previous: string | null, session: Acc
     : 'The signed-in account changed in another tab. This page now shows the current account.'
 }
 
+const userStateListeners = new Set<() => void>()
+
+/**
+ * Registers in-memory state that belongs to the signed-in user outside the query cache (such as
+ * a message waiting for the settings page), to be cleared with that cache whenever the user
+ * changes, signs in, or signs out. Returns the unsubscribe function.
+ */
+export function onUserStateDropped(listener: () => void): () => void {
+  userStateListeners.add(listener)
+  return () => userStateListeners.delete(listener)
+}
+
+function dropUserMemory(): void {
+  for (const listener of [...userStateListeners]) {
+    listener()
+  }
+}
+
 /** Nothing cached survives a user change, and the antiforgery token was bound to the old user. */
 function dropUserState(controller: SessionController, session: SessionOutcome | undefined): void {
   controller.queryClient.clear()
   forgetAntiforgeryToken()
+  dropUserMemory()
   if (session !== undefined) {
     controller.queryClient.setQueryData(sessionQueryKey, session)
   }
@@ -107,18 +134,20 @@ function dropUserState(controller: SessionController, session: SessionOutcome | 
 
 /**
  * Anonymous on a route that needs a session: go to sign-in. The sign-in page's own status says
- * why, so nothing is announced here as well. Resolves false when no redirect was needed.
+ * why, including that nothing was saved when `unsaved`, so nothing is announced here as well.
+ * Resolves false when no redirect was needed.
  */
-async function leaveProtectedRoute(controller: SessionController, session: AccountSession): Promise<boolean> {
+async function leaveProtectedRoute(
+  controller: SessionController,
+  session: AccountSession,
+  unsaved: boolean,
+): Promise<boolean> {
   const { router } = controller
   const route = router.currentRoute.value
   if (session.authenticated || route.meta['requiresSession'] !== true) {
     return false
   }
-  await router.replace({
-    name: 'log-in',
-    query: { ...returnUrlQuery(router, route.fullPath), reason: 'session-expired' },
-  })
+  await router.replace(signInRedirect(router, route, unsaved ? 'session-expired-unsaved' : 'session-expired'))
   return true
 }
 
@@ -129,6 +158,7 @@ async function handleUserChange(
   cause: ChangeCause,
 ): Promise<void> {
   const { router } = controller
+  const unsaved = dropsUnsavedWork(cause)
   dropUserState(controller, { ok: true, data: session })
 
   const route = router.currentRoute.value
@@ -138,10 +168,10 @@ async function handleUserChange(
     await followNext(router, route.query['returnUrl'])
     return
   }
-  if (await leaveProtectedRoute(controller, session)) {
+  if (await leaveProtectedRoute(controller, session, unsaved)) {
     return
   }
-  void announce(changeMessage(cause, previous, session))
+  void announce(changeMessage(unsaved, previous, session))
   generation.value += 1
 }
 
@@ -215,6 +245,20 @@ function controller(): SessionController {
   return active
 }
 
+/**
+ * Whether a signed-in session passes the ten-minute recency check, by the deadline its status
+ * reported. The deadline is measured from the server's clock (see `AccountSession`), so a browser
+ * clock that runs ahead or behind cannot lock the user out. An unknown deadline counts as recent:
+ * the server's own check on every settings call still decides, and its
+ * `reauthentication-required` problem leads to sign-in.
+ */
+export function isRecentlyAuthenticated(session: AccountSession, now: number = Date.now()): boolean {
+  if (!session.authenticated) {
+    return false
+  }
+  return session.recentAuthenticationDeadline === null || session.recentAuthenticationDeadline > now
+}
+
 /** The session status the guard decides on: cached when known, fetched again after a problem. */
 export async function ensureSession(): Promise<SessionOutcome> {
   const current = controller()
@@ -239,6 +283,7 @@ export async function resetSession(): Promise<SessionOutcome> {
   checkProblem.value = null
   current.queryClient.clear()
   forgetAntiforgeryToken()
+  dropUserMemory()
   return fetchSession(current, 0)
 }
 

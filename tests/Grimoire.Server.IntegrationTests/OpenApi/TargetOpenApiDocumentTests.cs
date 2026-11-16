@@ -13,8 +13,14 @@ public sealed class TargetOpenApiDocumentTests
     [
         "/app-api/account/access-requests",
         "/app-api/account/antiforgery",
+        "/app-api/account/email-changes",
+        "/app-api/account/email-changes/consume",
+        "/app-api/account/locale",
         "/app-api/account/magic-links/consume",
+        "/app-api/account/password",
+        "/app-api/account/password-sessions",
         "/app-api/account/session",
+        "/app-api/account/settings",
         "/app-api/bootstrap/catalog/cards",
         "/app-api/bootstrap/catalog/cards/{id}",
         "/health/live",
@@ -116,6 +122,22 @@ public sealed class TargetOpenApiDocumentTests
         Assert.Equal(
             ["ConsumeAccountMagicLink", "200", "400", "413", "503"],
             Operation("/app-api/account/magic-links/consume", "post"));
+        Assert.Equal(
+            ["CreateAccountPasswordSession", "200", "400", "401", "413", "429", "503"],
+            Operation("/app-api/account/password-sessions", "post"));
+        Assert.Equal(
+            ["ReplaceAccountPassword", "204", "400", "401", "403", "409", "413", "503"],
+            Operation("/app-api/account/password", "post"));
+        Assert.Equal(["GetAccountSettings", "200", "401", "403", "503"], Operation("/app-api/account/settings", "get"));
+        Assert.Equal(
+            ["UpdateAccountLocale", "204", "400", "401", "403", "409", "413", "503"],
+            Operation("/app-api/account/locale", "put"));
+        Assert.Equal(
+            ["CreateAccountEmailChange", "202", "400", "401", "403", "409", "413", "429", "503"],
+            Operation("/app-api/account/email-changes", "post"));
+        Assert.Equal(
+            ["ConsumeAccountEmailChange", "204", "400", "401", "403", "413", "503"],
+            Operation("/app-api/account/email-changes/consume", "post"));
 
         string[] Required(string schema) =>
             [.. schemas.GetProperty(schema).GetProperty("required").EnumerateArray().Select(static name => name.GetString()!)];
@@ -130,6 +152,16 @@ public sealed class TargetOpenApiDocumentTests
         Assert.Equal(["email"], Required("AccountAccessRequest"));
         Assert.Equal(["token"], Required("AccountMagicLinkConsumption"));
         Assert.Equal(["userId", "next"], Required("AccountSignIn"));
+        Assert.Equal(["email", "password"], Required("AccountPasswordSessionRequest"));
+        Assert.Equal(["password"], Required("AccountPasswordReplacement"));
+        Assert.Equal(["email", "locale", "identities", "linkableProviders"], Required("AccountSettings"));
+        Assert.Equal(["id", "provider", "label", "email"], Required("AccountLinkedIdentity"));
+        Assert.Equal(["locale"], Required("AccountLocalePreference"));
+        Assert.Equal(["email"], Required("AccountEmailChangeRequest"));
+        Assert.Equal(["token"], Required("AccountEmailChangeConsumption"));
+        Assert.Equal(
+            ["en-US", "en-GB"],
+            schemas.GetProperty("AccountLocale").GetProperty("enum").EnumerateArray().Select(static value => value.GetString()!));
     }
 
     /// <summary>
@@ -157,6 +189,39 @@ public sealed class TargetOpenApiDocumentTests
                 ["urn:grimoire:problem:invalid-link", "urn:grimoire:problem:antiforgery"],
             ["post /app-api/account/magic-links/consume 413"] = ["urn:grimoire:problem:payload-too-large"],
             ["post /app-api/account/magic-links/consume 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/account/password-sessions 400"] = ["urn:grimoire:problem:antiforgery"],
+            ["post /app-api/account/password-sessions 401"] = ["urn:grimoire:problem:invalid-credentials"],
+            ["post /app-api/account/password-sessions 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["post /app-api/account/password-sessions 429"] = ["urn:grimoire:problem:rate-limited"],
+            ["post /app-api/account/password-sessions 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/account/settings 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/account/settings 403"] = ["urn:grimoire:problem:reauthentication-required"],
+            ["get /app-api/account/settings 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/account/email-changes/consume 400"] =
+                ["urn:grimoire:problem:invalid-link", "urn:grimoire:problem:antiforgery"],
+            ["post /app-api/account/email-changes/consume 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/account/email-changes/consume 403"] = ["urn:grimoire:problem:reauthentication-required"],
+            ["post /app-api/account/email-changes/consume 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["post /app-api/account/email-changes/consume 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/account/password 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
+            ["post /app-api/account/password 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/account/password 403"] = ["urn:grimoire:problem:reauthentication-required"],
+            ["post /app-api/account/password 409"] = ["urn:grimoire:problem:principal-changed"],
+            ["post /app-api/account/password 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["post /app-api/account/password 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["put /app-api/account/locale 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
+            ["put /app-api/account/locale 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["put /app-api/account/locale 403"] = ["urn:grimoire:problem:reauthentication-required"],
+            ["put /app-api/account/locale 409"] = ["urn:grimoire:problem:principal-changed"],
+            ["put /app-api/account/locale 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["put /app-api/account/locale 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/account/email-changes 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
+            ["post /app-api/account/email-changes 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/account/email-changes 403"] = ["urn:grimoire:problem:reauthentication-required"],
+            ["post /app-api/account/email-changes 409"] = ["urn:grimoire:problem:principal-changed"],
+            ["post /app-api/account/email-changes 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["post /app-api/account/email-changes 429"] = ["urn:grimoire:problem:rate-limited"],
+            ["post /app-api/account/email-changes 503"] = ["urn:grimoire:problem:identity-unavailable"],
             ["get /app-api/bootstrap/catalog/cards 400"] = ["urn:grimoire:problem:validation"],
             ["get /app-api/bootstrap/catalog/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
             ["get /app-api/bootstrap/catalog/cards 503"] =

@@ -66,16 +66,21 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1400` | `AccountAccessRequested`: an access request was accepted, with outcome `sent` or `suppressed` (the per-email mail cap) |
 | `1401` | `AccountMagicLinkConsumed`: outcome `signed_in`, `confirmed`, `invalid`, or `refused_mixed_state` (an unconfirmed user with a stored password) |
 | `1402` | `AccountSessionIssued`: a browser session was created, with its authentication method |
-| `1403` | `AccountSessionReissued`: a session at least 7 days old was replaced |
+| `1403` | `AccountSessionReissued`: a session at least 7 days old was reissued under a new key |
 | `1404` | `AccountSessionEnded`: a logout request (`DELETE /app-api/account/session`) |
-| `1405` | `IdentityRateLimited` (warning): an identity rate limit refused a request |
+| `1405` | `IdentityRateLimited` (warning): an identity limit refused a request; the route names it (`identity_access_requests`, `identity_password_sessions`, `identity_password_failures`, or `identity_email_change_requests`) |
 | `1406` | `AccountMailUndelivered` (warning): account mail was dropped because no mail adapter is configured outside the Development preview |
 | `1407` | `AccountSessionsPruned`: expired sessions and one-time tokens were deleted, with both counts |
+| `1408` | `AccountPasswordSignIn`: outcome `signed_in`, `signed_in_rehashed`, or `invalid` |
+| `1409` | `AccountPasswordReplaced`: a password was replaced and the user's other sessions and links revoked |
+| `1410` | `AccountEmailChange`: outcome `requested`, `confirmed`, `invalid`, or `session_gone` |
+| `1411` | `AccountLocaleChanged`: a locale preference was saved |
+| `1412` | `AccountAdministratorPromoted`: a `promote-admin` outcome, `promoted` or `already_administrator`, or `user_not_found` as a warning |
 | `1900` | Process failure, written to standard error |
 
-- Identity events (`1400`–`1407`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings. They never carry an email, token, cookie, or key material.
+- Identity events (`1400`–`1412`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings. They never carry an email, token, cookie, or key material.
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, and `catalogState`.
-- A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Target:Platform:WebRole`), `target_database_refused` (the target-database guard, the adopted identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_inspection_failed`, `target_configuration_invalid` (including a `migrate` flag such as `--adopt-existing-identity` passed to another mode), or `target_startup_failed`.
+- A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Target:Platform:WebRole`), `target_database_refused` (the target-database guard, the adopted identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_inspection_failed`, `target_promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `target_configuration_invalid` (including a `migrate` flag such as `--adopt-existing-identity` passed to another mode), or `target_startup_failed`.
 - A credential-audit refusal (`1205` with reason `target_credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect` or `encryption_key_size`, never key material.
 - EF Core, Npgsql, static-file, and exception-middleware logging is silenced. When the Data Protection key ring cannot load (for example before the first `migrate`), its warning carries only a fixed message and SQLSTATE, not the Npgsql exception. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy connection appears only as its identity hash (a SHA-256 of host, port, database, and username).
 - Every target failure response is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`. The writer falls back to `application/problem+json` even for an `Accept: text/html` request. The generated OpenAPI document, `src/backend/Grimoire.Server/openapi/grimoire-target.json`, is the wire authority for these responses.
@@ -90,6 +95,29 @@ Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-op
 - Dropping and recreating the target database while web runs with its readiness gate open needs a web restart; web checks the database again only while the gate is closed.
 - No target command touches the Phoenix volume, and the target never writes to a connected legacy database. Its only record of a legacy catalog lives in the target database.
 - To leave no local trace of the target, run `pnpm target:stop`, then `docker volume rm grimoire-target-pgdata` and `docker image rm grimoire-target:local`. No Phoenix or product data needs reversing.
+
+## Target Identity Administration
+
+`promote-admin` grants internal-administrator status to an existing confirmed user; it is how a clean target gets its first administrator. It runs as the web role behind the target-database guard, then checks the marker's manifest version and the adopted identity shape before it writes. With the stack running (`pnpm target:start`):
+
+```bash
+docker compose --project-name grimoire-target --file compose.target.yml \
+  --env-file scripts/target/compose.env run --rm --no-deps target-web promote-admin --email <address>
+```
+
+If you started the stack with `GRIMOIRE_TARGET_*_PASSWORD` or `GRIMOIRE_TARGET_IMAGE` overrides, set the same values for this command. In the native loop, with `target-db` up and `migrate` run, use the `http` launch profile instead:
+
+```bash
+dotnet run --project src/backend/Grimoire.Server --launch-profile http -- promote-admin --email <address>
+```
+
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | The user was promoted or was already an administrator (event `1412`). |
+| `2` | No confirmed user has that email; nothing changed. Sign in once with a magic link to confirm the account, then rerun. |
+| `1` | A process failure (`1900`): `target_configuration_invalid` for a missing or repeated `--email`, `target_database_refused` when the guard, marker version, or identity shape refuses the database, or `target_promotion_failed` otherwise. Nothing changed. |
+
+Logs never include the email. There is no demotion command.
 
 ## Local Security Boundary
 

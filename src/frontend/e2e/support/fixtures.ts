@@ -276,17 +276,40 @@ async function mailFor(baseUrl: string, email: string): Promise<MailboxMessage[]
   return body.messages.filter((message) => String(message.to).toLowerCase() === email.toLowerCase())
 }
 
+/** The mailed link kinds and the token route each one opens. */
+const mailedLinkPatterns = {
+  'sign-in': /https?:\/\/[^\s/]+\/users\/log-in\/[A-Za-z0-9_-]{43}/u,
+  'email-change': /https?:\/\/[^\s/]+\/users\/settings\/confirm-email\/[A-Za-z0-9_-]{43}/u,
+} as const
+
 /**
  * Waits for message number `count` to `email` and returns the sign-in link in it. The link must
  * open on `baseUrl`'s origin: mailed links use `Identity:Issuer`, so a different origin means
  * the server (or, in external mode, `GRIMOIRE_E2E_BASE_URL`) is not the issuer.
  */
 export async function readSignInLink(baseUrl: string, email: string, count = 1): Promise<string> {
+  return readMailedLink(baseUrl, email, 'sign-in', count)
+}
+
+/** As `readSignInLink`, for the email-change link mailed to the new address. */
+export async function readEmailChangeLink(baseUrl: string, newEmail: string, count = 1): Promise<string> {
+  return readMailedLink(baseUrl, newEmail, 'email-change', count)
+}
+
+async function readMailedLink(
+  baseUrl: string,
+  email: string,
+  kind: keyof typeof mailedLinkPatterns,
+  count: number,
+): Promise<string> {
   const origin = new URL(baseUrl).origin
+  const pattern = mailedLinkPatterns[kind]
   const deadline = Date.now() + 10_000
+  // Only messages of this kind count, so other mail to the same address (such as an email-change
+  // notice) cannot shift the numbering.
   let messages: MailboxMessage[] = []
   while (Date.now() < deadline) {
-    messages = await mailFor(baseUrl, email)
+    messages = (await mailFor(baseUrl, email)).filter((message) => pattern.test(message.text))
     if (messages.length >= count) {
       break
     }
@@ -294,16 +317,28 @@ export async function readSignInLink(baseUrl: string, email: string, count = 1):
   }
   const message = messages[count - 1]
   if (message === undefined) {
-    throw new Error(`No message number ${String(count)} for ${email} in ${origin}/dev/mailbox.`)
+    throw new Error(`No ${kind} message number ${String(count)} for ${email} in ${origin}/dev/mailbox.`)
   }
-  const link = /https?:\/\/[^\s/]+\/users\/log-in\/[A-Za-z0-9_-]{43}/u.exec(message.text)?.[0]
-  if (link === undefined) {
-    throw new Error(`The message "${message.subject}" for ${email} has no sign-in link.`)
-  }
+  const link = pattern.exec(message.text)?.[0] ?? ''
   if (new URL(link).origin !== origin) {
-    throw new Error(`The sign-in link opens on ${new URL(link).origin}, not ${origin}; the base URL must be the Identity:Issuer origin.`)
+    throw new Error(`The ${kind} link opens on ${new URL(link).origin}, not ${origin}; the base URL must be the Identity:Issuer origin.`)
   }
   return link
+}
+
+/**
+ * Tabs forward until `target` has focus, checking that every stop on the way draws a visible
+ * focus indicator. Fails if `target` is not reached within `limit` presses.
+ */
+export async function tabTo(page: Page, target: Locator, limit = 20): Promise<void> {
+  for (let press = 0; press < limit; press += 1) {
+    await page.keyboard.press('Tab')
+    await expectVisibleFocus(page.locator(':focus'))
+    if (await target.evaluate((element) => element === document.activeElement)) {
+      return
+    }
+  }
+  throw new Error(`Focus did not reach the target within ${String(limit)} Tab presses.`)
 }
 
 /** Requests a sign-in link through the access page and waits on check-email. */

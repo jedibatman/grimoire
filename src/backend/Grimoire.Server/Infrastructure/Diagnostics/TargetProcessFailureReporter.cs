@@ -25,6 +25,7 @@ internal static class TargetProcessFailureReporter
             TargetRuntimeMode.Migrate => "target_migration_failed",
             TargetRuntimeMode.InspectLegacy => "target_inspection_failed",
             TargetRuntimeMode.InspectLegacyIdentity => "target_inspection_failed",
+            TargetRuntimeMode.PromoteAdmin => "target_promotion_failed",
             _ when exception is OptionsValidationException or InvalidOperationException =>
                 "target_configuration_invalid",
             _ => "target_startup_failed"

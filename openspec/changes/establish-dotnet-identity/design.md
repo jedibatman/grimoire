@@ -252,11 +252,12 @@ Consuming a token and applying its effect happen in one transaction. Mailed link
 
 `POST /app-api/account/password-sessions` accepts email, password, and remember flag. The verifier works as follows:
 
-- A `$2a$`, `$2b$`, or `$2y$` hash goes to a verify-only bcrypt library. Any other non-null value goes to `PasswordHasher<T>` V3 (PBKDF2-HMAC-SHA512 at the framework's iteration count, at least 100,000).
+- A `$2a$`, `$2b$`, or `$2y$` hash with a cost of at most 14 goes to a verify-only bcrypt library. A `PasswordHasher<T>` V3 value goes to the framework hasher (PBKDF2-HMAC-SHA512 at the framework's iteration count, at least 100,000). A bcrypt cost above 14, the framework's older V2 format, and any other value are treated as malformed, which bounds the work a planted hash can cause.
 - On a successful bcrypt verification, or a V3 result of `SuccessRehashNeeded`, the target writes a fresh V3 hash to `users.hashed_password` in the sign-in transaction.
 - An unknown email, a null hash, or a malformed hash runs one dummy `PasswordHasher<T>` V3 verification at the framework iteration count, the format every hash converges to after rehash. Each of these and a wrong password return the same generic `401` Problem Details.
 - The response is identical. Timing equivalence with a wrong password on a not-yet-rehashed bcrypt hash is not claimed, because a bcrypt verification takes a different time. That gap shrinks as users sign in and is an accepted local-only limitation.
 - Tests prove exactly one dummy V3 verification through a verifier spy.
+- Password writes and reauthentication lock the user row with `FOR NO KEY UPDATE` before any lineage lock, so they never deadlock with a session reissue's foreign-key check. After the lock, replacement and email-change consume confirm the presented session still exists, and change nothing with `401` if a concurrent revocation removed it. A concurrent correct sign-in that finds the hash already rehashed verifies again against the current value.
 
 `POST /app-api/account/password` replaces a password only after authentication in the preceding 20 minutes:
 
@@ -540,12 +541,13 @@ Per-email controls must never let a stranger lock the owner out, so only the (cl
 
 - **Password sessions:** the per-IP limit runs first, before any per-email work. Only failed verifications count. A (client IP, normalized email) pair gets a hard `429` after 5 failures in 15 minutes. Across all addresses, failures for one email add a progressive delay before verification: 250 ms after 10 failures in 15 minutes, doubling per further failure, capped at 4 seconds. That is a delay, never a refusal, so a correct password still signs in.
 - **Access requests:** at most 3 mails per normalized email per 15 minutes. A further request gets the same uniform response and sends no mail and creates no token. A suppressed send leaves every earlier unexpired link valid.
+- **Email-change requests:** at most 3 per signed-in user per 15 minutes, counting every request whether it is accepted or refused, so the "has already been taken" response cannot be probed past the limit. A further request gets `429` `rate-limited` with `Retry-After`. The owner can always retry after the window.
 - Emails are keyed by a keyed digest, and known and unknown emails are treated alike.
 - The guarantee is that the owner can always sign in with an already-sent link, and by password from a distinct address. Under Compose port publishing every host client shares one address, so the (IP, email) refusal acts per email there. An integration test with distinct addresses proves the password path, and a Compose test proves link sign-in still works while the password limit is exhausted.
 
 The client IP is the connection's remote address. `X-Forwarded-For` and other forwarded headers are never trusted. Under Compose port publishing every host client may share one address; a test proves the partitions behave as stated there.
 
-The limits are configurable, and exceeding one returns `429` Problem Details (or an OAuth error at the token endpoint). Real mail delivery ([OD-7](#open-decisions)) turns access requests into a mail-bombing vector, so the child that adds it must revisit these limits.
+The limits are configurable, and exceeding one returns `429` Problem Details (or an OAuth error at the token endpoint). Real mail delivery ([OD-7](#open-decisions)) turns access requests and email-change requests into mail-bombing vectors, so the child that adds it must revisit these limits.
 
 **Diagnostics:** identity events use fixed event IDs and record only:
 
@@ -556,7 +558,7 @@ The limits are configurable, and exceeding one returns `429` Problem Details (or
 
 They never record email, subject, token, code, cookie, password, hash, claim, or key material. `TargetDiagnosticsExtensions` pins the `OpenIddict` and `Microsoft.IdentityModel` categories alongside the existing pins, and `IdentityModelEventSource.ShowPII` stays off. The bootstrap redaction tests are extended to identity requests and run with every category at the level the shipped configuration produces, not a test override.
 
-**Administrator provisioning:** `promote-admin --email <address>` is a one-shot mode that grants internal-administrator status to an existing confirmed user. It runs the target-database guard and refuses a missing or mismatched marker before writing. It is the clean-target way to obtain an administrator, replacing `mix users.promote_admin`. There is no demotion command; access updates through the Accounts service keep the final-administrator guard.
+**Administrator provisioning:** `promote-admin --email <address>` is a one-shot mode that grants internal-administrator status to an existing confirmed user. It runs the target-database guard and refuses a missing or mismatched marker before writing, then refuses a marker on another manifest version or a drifted adopted shape, as web readiness does. It exits `0` when the user is promoted or already an administrator, `2` for an unknown or unconfirmed email with nothing changed, and `1` for a failure reported through event `1900`: `target_configuration_invalid` for a missing or repeated `--email`, `target_database_refused` for a guard, marker-version, or shape refusal, and `target_promotion_failed` for any other failure, such as an unreachable database. It is the clean-target way to obtain an administrator, replacing `mix users.promote_admin`. There is no demotion command; access updates through the Accounts service keep the final-administrator guard.
 
 ### 18. Validation and acceptance gates
 
@@ -647,7 +649,7 @@ Authorized shared-surface edits outside the Accounts feature, made by the orches
 - **Docs**, under the Task 3.8 coordination rules (Tasks 1.4, 2.4, 3.8, and 7.5):
   - in Slice 2 (Task 2.4), the `docs/architecture.md` `### Target Persistence And Database Roles` grant-step text and the `docs/operations/target-operations.md` `## Diagnostics` event table and reason list;
   - `README.md`, `docs/architecture.md` (including the `## Status And Scope` target bullet), and `AGENTS.md`;
-  - in `docs/operations/target-operations.md`, the `## Local Security Boundary` bullet about the fixed local principal, and a new `## Target Identity Credentials` section;
+  - in `docs/operations/target-operations.md`, the `## Local Security Boundary` bullet about the fixed local principal, a new `## Target Identity Administration` section for `promote-admin` (Slice 4), and a new `## Target Identity Credentials` section;
   - in `docs/development/target-development.md`, only the Development-environment wording in `## Native Loop` if sign-in changes it, plus a new `## Target Identity …` section for development steps.
 - **Umbrella** (`openspec/changes/modernize-grimoire-platform/`): checking task 4.5 and appending the handoff text to tasks 5.1 and 5.2 (Task 1.4, authorized by the orchestrator on 2026-11-13); checking task 4.6 and recording G10's identity-side evidence pointer in its design (Task 8.1).
 
@@ -963,3 +965,68 @@ Tasks 3.1–3.8 were built in two concurrent lanes on `6f2488c`. The backend lan
 **Obligations carried forward.**
 - Task 4.2 reuses the lineage-locked per-user revocation.
 - Task 4.3 forms must handle `principal-changed` and decide the "nothing was saved" wording on the redirect path.
+
+### Slice 4 Implementation Review Evidence
+
+Tasks 4.1–4.7 were built in three concurrent lanes on `db3b07e`:
+- **Backend lane A:** Tasks 4.1–4.3 and the 4.6 password, settings, and recency tests. It owns `AccountsModule`, the OpenAPI document, and the generated schema.
+- **Backend lane B:** Task 4.4 and the 4.6 policy, final-administrator, and promotion tests.
+- **Frontend lane:** Task 4.5 and the browser part of Task 4.7.
+
+Lane A published the contract first, and the orchestrator copied it into the frontend lane, which built against it. The orchestrator then merged both backend lanes into the frontend lane's tree. Every file matches its source except two, which were merged by hand:
+- `TargetDiagnosticEvents.cs` keeps both sides: lane A's events `1408`–`1411` and lane B's `1412`–`1413`.
+- `AccountsModule.cs` is lane A's copy plus lane B's registration line.
+
+A documentation lane updated the current-state docs in the merged tree.
+
+**Orchestrator decisions made during implementation.**
+- **Email-change limit:** email-change requests are limited per user (3 per 15 minutes by default), counting every request that reaches the service. This bounds the "has already been taken" response, token rows, and mail. Decision 17 records it, and OD-7's mail revisit now names email change.
+- **Password rules (Decision 7):**
+  - a bcrypt cost above 14 and the framework's V2 format are treated as malformed;
+  - password writes and reauthentication lock the user row with `FOR NO KEY UPDATE` before any lineage lock;
+  - replacement and email-change consume recheck their own session after the lock.
+- **`promote-admin` (Decision 17):** after the guard, it also refuses a manifest-version or shape drift. It exits `0`, `2`, or `1`, and `1` carries one of three named reasons.
+- **Empty holder:** an empty holder on the email-change confirm page shows the reopen message in place, as Decision 21 says. Task 4.5's wording was corrected to match.
+- **Unsaved work:** the Slice 3 "nothing was saved" obligation is closed by two sign-in reasons, `session-expired-unsaved` and `reauthentication-required-unsaved`, driven by an unsaved-work registry.
+- **Promotion procedure:** its home is the operations guide's `## Target Identity Administration` section. Task 7.5 and Decision 19 name it.
+- **Accepted nit:** the per-(IP, email) password limit counts attempts still in flight. A burst of concurrent attempts from one address can get a conservative `429`, whose `Retry-After` reports the full window.
+- **Event `1413`:** `AccountAccessUpdated` has no production caller yet, so the current docs omit it until one lands.
+
+**Validation (final merged tree).**
+
+| Check | Result |
+| --- | --- |
+| `pnpm target:validate` | Exit 0: format clean, Release build with 0 warnings, 734 backend tests (unit and integration), no EF model drift for either context, frontend check with 409/409 unit tests and bundle budgets within limits (initial 52,099 of 256,000 and accounts 12,114 of 61,440 bytes gzip), release e2e 86/86 at 390 and 1440 px, target scripts 45/45, image build, Compose verify 16/16 |
+| External-mode e2e against the Compose stack (`GRIMOIRE_E2E_BASE_URL=http://localhost:4100`) | 18/18 (the external-mode set; the settings journeys run in release mode) |
+| `pnpm run check:docs`, `pnpm run check:openspec`, `openspec validate --strict`, `git diff --check` | Clean |
+| Live `promote-admin` against the target Compose stack | An unknown email exited `2` and logged event `1412` `user_not_found` at warning level. A missing `--email` exited `1` with `target_configuration_invalid`. |
+
+**Implementation review, security lane (independent reviewer, 2026-11-16).**
+- **Round 1:** no P1, three P2s.
+  - **Deadlock:** password replacement or reauthentication could deadlock with a session reissue. The user row's `FOR UPDATE` conflicted with the reissue insert's `FOR KEY SHARE`; the reviewer reproduced this on PostgreSQL 16.
+  - **Stale session:** replacement and email-change consume did not recheck their session after the lock, so a queued attacker request could outlive a revocation and get a fresh session.
+  - **No throttle:** email-change requests had no limit.
+
+  All three were fixed with tests that fail without the fix. Lane A found and fixed the same lock-order risk in magic-link consume. All four nits were fixed:
+  - a concurrent rehash is re-verified;
+  - `SlidingWindows` prunes safely, and `AccessMailCap` uses it;
+  - the pair limit reserves a slot atomically;
+  - planted high-cost and V2 hashes take the dummy path.
+- **Round 2:** no material findings. A sweep of every lock found no cycle, and the backend suite passed 734/734 in a clean scratch build. One nit was accepted (above).
+
+**Implementation review, Vue/browser lane (independent reviewer, 2026-11-16).**
+- **Round 1:** no P1, three P2s.
+  - **Clock skew:** a browser clock ahead of the server's locked the user out of settings. Fixed: the deadline is computed from the `Date` header offset, and the server decides when the header is missing.
+  - **Token lifetime:** a held email-change token could outlive its page after an unavailable cold load. Fixed: tokens are dropped in `afterEach` and when the unavailable state replaces a confirm route.
+  - **Coverage:** the email-change confirm route lacked e2e coverage of its identity-unavailable states and a real reauthentication-required submit. Fixed with three journeys, each with axe and overflow checks at 390 and 1440 px. The `429` journey now uses the real limit.
+
+  All six nits were fixed, including a keyboard journey that had been saving an unchanged value on desktop Chromium.
+- **Round 2:** no material findings. Its one latent nit, a cross-kind token drop during in-app navigation, was fixed with a kind-matched `dropLinkToken`. Both new tests fail without it.
+
+**Documentation review (independent reviewer, 2026-11-16).**
+- **Round 1:** two P2s.
+  - The `target_promotion_failed` description was too narrow.
+  - The promotion procedure's home conflicted with Task 7.5.
+
+  Both were fixed, along with the nits: rendering, counting wording, the override note and native-loop form, the cookie-jar tip, a single limits table, and the README description.
+- **Round 2:** no findings in the docs. One P2 in this design's Decision 17 exit-code wording was fixed.

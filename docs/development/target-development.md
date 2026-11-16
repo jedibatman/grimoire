@@ -63,17 +63,42 @@ pnpm frontend:dev
 
 ## Target Identity In Development
 
-The catalog pages need a signed-in session. The target delivers no real mail; in Development, account mail goes to an in-memory preview at `/dev/mailbox`. To sign in:
+The catalog and settings pages need a signed-in session. The target delivers no real mail; in Development, account mail goes to an in-memory preview at `/dev/mailbox`. To sign in:
 
 1. Open `/users/log-in`: `http://localhost:4100/users/log-in` in the Compose loop, or `http://127.0.0.1:5173/users/log-in` in the native loop. Enter any email; a new one creates an account.
 2. Open `/dev/mailbox` on the same origin (Vite proxies it). Messages are plain text, newest first, so copy the newest link into the address bar. For scripts, the endpoint answers `Accept: application/json` with the list oldest first.
 3. On the confirm page, choose whether this browser stays signed in.
 
-- Mailed links use the `Identity:Issuer` origin, `http://localhost:4100` in `appsettings.json` and Compose. In the native loop that origin is the backend, which has no built shell, so open the link's `/users/log-in/<token>` path on the Vite origin instead.
+- Mailed links use the `Identity:Issuer` origin, `http://localhost:4100` in `appsettings.json` and Compose. In the native loop that origin is the backend, which has no built shell, so open the link's path on the Vite origin instead.
 - The mailbox lives in process memory: a restart empties it, and it keeps the newest 500 messages.
-- By default each email gets at most 3 mails per 15 minutes (`Identity:RateLimits:AccessRequestMailsPerEmail` and `AccessRequestMailWindow`). A further request still shows the check-your-email page but sends nothing, so reuse a link already in the mailbox, wait, or restart the backend, since the cap is held in memory. Access requests are also limited to `Identity:RateLimits:AccessRequestsPerMinute` (default 10) per client IP, and under Compose every host client shares one address.
+- If no new mail arrives, the per-email mail cap ([Target Identity Limits](#target-identity-limits)) may have suppressed it: the page still says to check your email. Reuse a link already in the mailbox, wait, or restart the backend.
 - `Identity:MailPreview:Enabled` is on in `appsettings.Development.json`, and Compose sets `Identity__MailPreview__Enabled` and `Identity__Issuer` on `target-web`. [Local Security Boundary](../operations/target-operations.md#local-security-boundary) covers who can reach the preview and where it is refused.
 - A leftover `Target:BootstrapPrincipal` setting, such as a `Target__BootstrapPrincipal__Enabled` shell variable, fails startup with `target_configuration_invalid`. Remove it; there is no replacement switch.
+
+To test settings and email change:
+
+1. Sign in, then choose **Settings** in the header to open `/users/settings`. Settings need a sign-in from the last 10 minutes; after that the app sends you to `/users/log-in` to confirm it is you, which mails a fresh link.
+2. Enter a new address under the email section. The confirmation goes to the new address, so open `/dev/mailbox`, copy the newest link (`/users/settings/confirm-email/<token>`), and open it in the same browser, still signed in as the same user and within the 10 minutes.
+3. Confirm on the page it opens. Your sessions stay signed in, and the next magic link must go to the new address.
+
+- If the confirm page sends you to sign in first, it drops the token without using it; after signing in, open the same link again. The link stays valid for 7 days.
+- The SPA has no password form. To exercise password sign-in or replacement, call `POST /app-api/account/password-sessions` or `POST /app-api/account/password` directly, keeping a cookie jar. `GET /app-api/account/antiforgery` sets the `grimoire_antiforgery` cookie and returns the token to send as `X-XSRF-TOKEN`; the token is bound to the current user, so fetch a new one after signing in. Replacement also needs the `grimoire_session` cookie, `X-Grimoire-Expected-User` set to the `userId` from `GET /app-api/account/session`, and a sign-in from the last 20 minutes. The generated OpenAPI document has the request shapes.
+- To make an administrator, see [Target Identity Administration](../operations/target-operations.md#target-identity-administration).
+
+### Target Identity Limits
+
+Every limit lives under `Identity:RateLimits`, is held in process memory (a restart resets it), and refuses with `429` `rate-limited` unless noted. Under Compose every host client shares one client IP.
+
+| Limit | Default | Settings |
+| --- | --- | --- |
+| Access requests per client IP | 10 per minute | `AccessRequestsPerMinute` |
+| Sign-in mails per email | 3 per 15 minutes; a further request still gets `202` and sends nothing | `AccessRequestMailsPerEmail`, `AccessRequestMailWindow` |
+| Password sign-in attempts per client IP | 10 per minute | `PasswordSessionsPerMinute` |
+| Failed password verifications per (client IP, email) | 5 per 15 minutes | `PasswordFailuresPerClientAndEmail`, `PasswordFailureWindow` |
+| Password delay per email, from any address | After 10 failures in the failure window, 250 ms, doubling per further failure up to 4 seconds; a delay, never a refusal | `PasswordDelayAfterFailures`, `PasswordDelayBase`, `PasswordDelayCap` |
+| Email-change requests per user | 3 per 15 minutes | `EmailChangeRequestsPerUser`, `EmailChangeRequestWindow` |
+
+The email-change limit counts every request that reaches the service, including ones refused for an invalid, unchanged, or taken address. Requests rejected earlier, with `401`, `403`, `409`, `413`, or an antiforgery `400`, do not count.
 
 ## Connecting A Legacy Catalog
 

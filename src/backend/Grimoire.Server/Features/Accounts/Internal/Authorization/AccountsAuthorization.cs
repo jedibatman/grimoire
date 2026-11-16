@@ -15,7 +15,12 @@ namespace Grimoire.Server.Features.Accounts.Internal.Authorization;
 /// <item>the fallback policy requires an authenticated user, so an endpoint that
 /// declares neither an Accounts policy nor anonymous access is denied;</item>
 /// <item><see cref="AccountsPolicies.AuthenticatedUser"/> accepts only the session
-/// scheme and requires the persisted user the session resolved.</item>
+/// scheme and requires the persisted user the session resolved;</item>
+/// <item><see cref="AccountsPolicies.InternalAdministrator"/> and
+/// <see cref="AccountsPolicies.AnalyticsCapability"/> require that persisted user plus
+/// its administrator status or product tier. They name no scheme, so the path policy
+/// scheme picks one: the session on <c>/app-api/**</c>, and bearer validation on
+/// <c>/api/v1/**</c> once the provider lands. Neither ever reads a claim.</item>
 /// </list>
 /// </summary>
 internal static class AccountsAuthorization
@@ -37,12 +42,20 @@ internal static class AccountsAuthorization
                 configureOptions: null);
 
         services.AddSingleton<IAuthorizationHandler, PersistedUserHandler>();
+        services.AddSingleton<IAuthorizationHandler, InternalAdministratorHandler>();
+        services.AddSingleton<IAuthorizationHandler, ProductCapabilityHandler>();
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(AccountsPolicies.AuthenticatedUser, static policy => policy
                 .AddAuthenticationSchemes(AccountSessionDefaults.Scheme)
                 .RequireAuthenticatedUser()
-                .AddRequirements(PersistedUserRequirement.Instance));
+                .AddRequirements(PersistedUserRequirement.Instance))
+            .AddPolicy(AccountsPolicies.InternalAdministrator, static policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(PersistedUserRequirement.Instance, InternalAdministratorRequirement.Instance))
+            .AddPolicy(AccountsPolicies.AnalyticsCapability, static policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(PersistedUserRequirement.Instance, ProductCapabilityRequirement.Analytics));
 
         services.AddScoped<ICurrentUserAccessor, CurrentUserAccessor>();
 
@@ -74,6 +87,72 @@ internal sealed class PersistedUserHandler : AuthorizationHandler<PersistedUserR
         PersistedUserRequirement requirement)
     {
         if (context.Resource is HttpContext http && AccountSessionContext.Current(http) is not null)
+        {
+            context.Succeed(requirement);
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>The persisted user is an internal administrator.</summary>
+internal sealed class InternalAdministratorRequirement : IAuthorizationRequirement
+{
+    public static InternalAdministratorRequirement Instance { get; } = new();
+
+    private InternalAdministratorRequirement()
+    {
+    }
+}
+
+/// <summary>
+/// The persisted user's product tier grants <see cref="Capability"/>. Only the premium
+/// tier grants a capability today: <c>analytics</c>.
+/// </summary>
+internal sealed class ProductCapabilityRequirement : IAuthorizationRequirement
+{
+    public static ProductCapabilityRequirement Analytics { get; } = new("analytics", ProductTiers.Premium);
+
+    private ProductCapabilityRequirement(string capability, string requiredTier)
+    {
+        Capability = capability;
+        RequiredTier = requiredTier;
+    }
+
+    public string Capability { get; }
+
+    public string RequiredTier { get; }
+}
+
+/// <summary>
+/// Reads administrator status from the persisted user the request resolved once, so a
+/// role claim, a cookie, or a header asserting administrator status changes nothing.
+/// </summary>
+internal sealed class InternalAdministratorHandler : AuthorizationHandler<InternalAdministratorRequirement>
+{
+    protected override Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        InternalAdministratorRequirement requirement)
+    {
+        if (context.Resource is HttpContext http && AccountSessionContext.Current(http) is { IsAdministrator: true })
+        {
+            context.Succeed(requirement);
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Reads the product tier from the persisted user the request resolved once.</summary>
+internal sealed class ProductCapabilityHandler : AuthorizationHandler<ProductCapabilityRequirement>
+{
+    protected override Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        ProductCapabilityRequirement requirement)
+    {
+        if (context.Resource is HttpContext http &&
+            AccountSessionContext.Current(http) is { } user &&
+            string.Equals(user.ProductTier, requirement.RequiredTier, StringComparison.Ordinal))
         {
             context.Succeed(requirement);
         }

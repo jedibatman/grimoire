@@ -24,6 +24,8 @@ export type ApiProblem =
   | (ProblemBase & { kind: 'principal-changed' })
   /** A one-time link that is unknown, used, or expired (`400`). */
   | (ProblemBase & { kind: 'invalid-link' })
+  /** A password sign-in that failed, for any reason (`401`); not a session expiry. */
+  | (ProblemBase & { kind: 'invalid-credentials' })
   | (ProblemBase & { kind: 'unexpected' })
   | (ProblemBase & { kind: 'network'; status: null })
 
@@ -40,6 +42,7 @@ export const problemTypes = {
   antiforgery: 'urn:grimoire:problem:antiforgery',
   principalChanged: 'urn:grimoire:problem:principal-changed',
   invalidLink: 'urn:grimoire:problem:invalid-link',
+  invalidCredentials: 'urn:grimoire:problem:invalid-credentials',
 } as const
 
 /** Whole seconds from a `Retry-After` header; an HTTP-date or garbage reads as unknown. */
@@ -96,8 +99,9 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
   const type = stringMember(body, 'type')
   const catalogState = stringMember(body, 'catalogState')
 
-  // Account problem types come first: the identity gate's 503 is not a catalog state, and the
-  // antiforgery and invalid-link 400s must not read as validation failures.
+  // Account problem types come first: the identity gate's 503 is not a catalog state, the
+  // antiforgery and invalid-link 400s must not read as validation failures, and the
+  // invalid-credentials 401 is a failed password sign-in, not an unauthenticated session.
   switch (type) {
     case problemTypes.identityUnavailable:
       return { ...base, kind: 'identity-unavailable' }
@@ -107,6 +111,8 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
       return { ...base, kind: 'principal-changed' }
     case problemTypes.invalidLink:
       return { ...base, kind: 'invalid-link' }
+    case problemTypes.invalidCredentials:
+      return { ...base, kind: 'invalid-credentials' }
     case problemTypes.reauthenticationRequired:
       return { ...base, kind: 'reauthentication-required' }
     case problemTypes.rateLimited:

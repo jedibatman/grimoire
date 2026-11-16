@@ -5,8 +5,8 @@ import { createRouter, type RouteLocation, type RouterHistory } from 'vue-router
 import NotFoundView from '@/app/NotFoundView.vue'
 import { accountRoutes } from '@/features/accounts'
 import { catalogRoutes } from '@/features/catalog'
-import { returnUrlQuery } from '@/shared/returnNavigation'
-import { ensureSession, installSession } from '@/shared/session'
+import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
+import { ensureSession, installSession, isRecentlyAuthenticated } from '@/shared/session'
 
 function isLinkTokenLocation(location: RouteLocation | undefined): boolean {
   return location?.matched.some((record) => record.meta['linkToken'] === true) ?? false
@@ -58,16 +58,24 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
   // Routes that need a signed-in user wait for session status. Anonymous: go to sign-in with a
   // safe return path. A problem (identity unavailable, network): stay, and let the shell show the
   // unavailable state with a retry instead of redirecting on a guess.
+  //
+  // Routes that also need a recent sign-in (settings) go to reauthentication when the status says
+  // the ten-minute window has passed; the server enforces the same window on every settings call.
+  // `signInRedirect` sends a link confirm page back to settings with the reopen-link message and
+  // drops its token unconsumed.
   router.beforeResolve(async (to) => {
     if (!to.matched.some((record) => record.meta['requiresSession'] === true)) {
       return true
     }
     const session = await ensureSession()
-    if (session.ok && !session.data.authenticated) {
-      return {
-        name: 'log-in',
-        query: { ...returnUrlQuery(router, to.fullPath), reason: 'sign-in-required' },
-      }
+    if (!session.ok) {
+      return true
+    }
+    if (!session.data.authenticated) {
+      return signInRedirect(router, to, 'sign-in-required')
+    }
+    if (to.meta['requiresRecentAuthentication'] === true && !isRecentlyAuthenticated(session.data)) {
+      return signInRedirect(router, to, 'reauthentication-required')
     }
     return true
   })
@@ -75,6 +83,12 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
   router.afterEach((to, from, failure) => {
     if (failure) {
       return
+    }
+
+    // Leaving a link confirm page: a token its view never took (the page was replaced by the
+    // unavailable state, or never rendered) must not wait in memory for a later visit.
+    if (to.path !== from.path) {
+      dropHeldLinkToken(from)
     }
 
     const title = typeof to.meta['title'] === 'string' ? to.meta['title'] : null

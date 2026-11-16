@@ -42,3 +42,54 @@ internal sealed record AccountMagicLinkConsumption(string Token, bool Remember =
 
 /// <summary>A successful sign-in: the new session user and the validated local path to go to next.</summary>
 internal sealed record AccountSignIn(Guid UserId, string Next);
+
+/// <summary>
+/// <c>POST /app-api/account/password-sessions</c>: the password compatibility sign-in. Any
+/// failure is the one generic <c>invalid-credentials</c> answer. <c>remember</c> defaults
+/// to a browser-session cookie; <c>returnUrl</c> is validated and returned as <c>next</c>.
+/// </summary>
+internal sealed record AccountPasswordSessionRequest(
+    string Email,
+    string Password,
+    bool Remember = false,
+    string? ReturnUrl = null);
+
+/// <summary>
+/// <c>POST /app-api/account/password</c>: replaces the password after an authentication
+/// in the preceding 20 minutes. The confirmation is checked only when supplied.
+/// </summary>
+internal sealed record AccountPasswordReplacement(string Password, string? PasswordConfirmation = null);
+
+/// <summary>A supported account locale.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AccountLocale>))]
+internal enum AccountLocale
+{
+    [JsonStringEnumMemberName("en-US")]
+    EnUs,
+
+    [JsonStringEnumMemberName("en-GB")]
+    EnGb
+}
+
+/// <summary>
+/// <c>GET /app-api/account/settings</c>: the signed-in account's email, its resolved
+/// locale, its linked external identities, and the configured providers it can still
+/// link (each by slug and label only).
+/// </summary>
+internal sealed record AccountSettings(
+    string Email,
+    AccountLocale Locale,
+    IReadOnlyList<AccountLinkedIdentity> Identities,
+    IReadOnlyList<AccountExternalProvider> LinkableProviders);
+
+/// <summary>One linked external identity: its ID, provider slug, display label, and the email it reported, if any.</summary>
+internal sealed record AccountLinkedIdentity(Guid Id, string Provider, string Label, string? Email);
+
+/// <summary><c>PUT /app-api/account/locale</c>: <c>en-US</c> or <c>en-GB</c>, exactly.</summary>
+internal sealed record AccountLocalePreference(string Locale);
+
+/// <summary><c>POST /app-api/account/email-changes</c>: the proposed new email.</summary>
+internal sealed record AccountEmailChangeRequest(string Email);
+
+/// <summary><c>POST /app-api/account/email-changes/consume</c>: the token from the mailed link.</summary>
+internal sealed record AccountEmailChangeConsumption(string Token);

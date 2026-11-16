@@ -100,6 +100,7 @@ internal static partial class TargetDiagnosticEvents
             TargetRuntimeMode.Migrate => "migrate",
             TargetRuntimeMode.InspectLegacy => "inspect_legacy",
             TargetRuntimeMode.InspectLegacyIdentity => "inspect_legacy_identity",
+            TargetRuntimeMode.PromoteAdmin => "promote_admin",
             _ => "web"
         };
     }
@@ -558,6 +559,38 @@ internal static partial class TargetDiagnosticEvents
         LogSessionsPruned(logger, LifecycleTraceId, "account_pruning", "completed", sessions, oneTimeTokens);
     }
 
+    public static void PasswordSignIn(ILogger logger, string outcome, Guid? userId)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var safeOutcome = SafeToken(outcome, "unknown");
+        LogPasswordSignIn(logger, LifecycleTraceId, "account_password_session", safeOutcome, userId);
+    }
+
+    public static void PasswordReplaced(ILogger logger, Guid userId)
+    {
+        LogPasswordReplaced(logger, LifecycleTraceId, "account_password", "replaced", userId);
+    }
+
+    public static void EmailChange(ILogger logger, string outcome, Guid userId)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var safeOutcome = SafeToken(outcome, "unknown");
+        LogEmailChange(logger, LifecycleTraceId, "account_email_change", safeOutcome, userId);
+    }
+
+    public static void LocaleChanged(ILogger logger, Guid userId)
+    {
+        LogLocaleChanged(logger, LifecycleTraceId, "account_locale", "changed", userId);
+    }
+
     [LoggerMessage(
         EventId = 1400,
         EventName = "AccountAccessRequested",
@@ -613,6 +646,79 @@ internal static partial class TargetDiagnosticEvents
         Level = LogLevel.Information,
         Message = "Account pruning traceId={traceId} route={route} outcome={outcome} sessions={sessions} oneTimeTokens={oneTimeTokens}")]
     private static partial void LogSessionsPruned(ILogger logger, string traceId, string route, string outcome, int sessions, int oneTimeTokens);
+
+    [LoggerMessage(
+        EventId = 1408,
+        EventName = "AccountPasswordSignIn",
+        Level = LogLevel.Information,
+        Message = "Account password sign-in traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogPasswordSignIn(ILogger logger, string traceId, string route, string outcome, Guid? userId);
+
+    [LoggerMessage(
+        EventId = 1409,
+        EventName = "AccountPasswordReplaced",
+        Level = LogLevel.Information,
+        Message = "Account password traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogPasswordReplaced(ILogger logger, string traceId, string route, string outcome, Guid userId);
+
+    [LoggerMessage(
+        EventId = 1410,
+        EventName = "AccountEmailChange",
+        Level = LogLevel.Information,
+        Message = "Account email change traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogEmailChange(ILogger logger, string traceId, string route, string outcome, Guid userId);
+
+    [LoggerMessage(
+        EventId = 1411,
+        EventName = "AccountLocaleChanged",
+        Level = LogLevel.Information,
+        Message = "Account locale traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogLocaleChanged(ILogger logger, string traceId, string route, string outcome, Guid userId);
+
+    /// <summary>
+    /// The <c>promote-admin</c> outcome (<c>promoted</c>, <c>already_administrator</c>,
+    /// or <c>user_not_found</c>) and the internal user ID; never the email.
+    /// </summary>
+    public static void AdministratorPromoted(ILogger logger, string outcome, Guid? userId)
+    {
+        var safeOutcome = SafeToken(outcome, "unknown");
+        var level = userId is null ? LogLevel.Warning : LogLevel.Information;
+        LogAdministratorPromoted(logger, level, LifecycleTraceId, "promote_admin", safeOutcome, userId);
+    }
+
+    /// <summary>
+    /// An access update's outcome (<c>updated</c>, <c>unchanged</c>, <c>user_not_found</c>,
+    /// <c>final_administrator</c>, or <c>unknown_product_tier</c>) and the internal user ID.
+    /// </summary>
+    public static void AccountAccessUpdated(ILogger logger, string outcome, Guid userId)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var safeOutcome = SafeToken(outcome, "unknown");
+        LogAccountAccessUpdated(logger, LifecycleTraceId, "account_access", safeOutcome, userId);
+    }
+
+    [LoggerMessage(
+        EventId = 1412,
+        EventName = "AccountAdministratorPromoted",
+        Message = "Account administrator promotion traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogAdministratorPromoted(
+        ILogger logger,
+        LogLevel level,
+        string traceId,
+        string route,
+        string outcome,
+        Guid? userId);
+
+    [LoggerMessage(
+        EventId = 1413,
+        EventName = "AccountAccessUpdated",
+        Level = LogLevel.Information,
+        Message = "Account access traceId={traceId} route={route} outcome={outcome} userId={userId}")]
+    private static partial void LogAccountAccessUpdated(ILogger logger, string traceId, string route, string outcome, Guid userId);
 
     /// <summary><c>magic_link</c>, <c>password</c>, or <c>external:</c> plus a slug token.</summary>
     private static string SafeMethod(string method)

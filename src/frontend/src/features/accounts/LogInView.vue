@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { requestAccess, type ApiProblem } from '@/api'
 import { announce } from '@/shared/announcer'
-import { returnUrlQuery } from '@/shared/returnNavigation'
+import { returnUrlQuery, type SignInReason } from '@/shared/returnNavigation'
 import { currentSession } from '@/shared/session'
 
 const route = useRoute()
@@ -31,10 +31,13 @@ const heading = computed(() => {
   return reauthenticating.value ? 'Confirm It Is You' : 'Sign In Or Create Your Account'
 })
 
-const reasonMessages: Readonly<Record<string, string>> = {
+const reasonMessages: Readonly<Record<SignInReason, string>> = {
   'sign-in-required': 'Sign in to open that page.',
   'session-expired': 'Your session ended. Sign in again to continue.',
+  'session-expired-unsaved': 'Your session ended, so nothing was saved. Sign in again to continue.',
   'reauthentication-required': 'For your security, sign in again to continue.',
+  'reauthentication-required-unsaved':
+    'For your security, sign in again to continue. Nothing was saved, so make your change again afterward.',
   'reopen-link': 'Sign in again, then reopen the link from your email.',
 }
 
@@ -46,7 +49,7 @@ onMounted(async () => {
   await nextTick()
   reasonMessage.value =
     typeof reason === 'string' && Object.hasOwn(reasonMessages, reason)
-      ? (reasonMessages[reason] ?? '')
+      ? (reasonMessages[reason as SignInReason] ?? '')
       : ''
 })
 

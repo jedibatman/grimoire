@@ -292,6 +292,20 @@ describe('session-expired signal', () => {
     expect(signals).toBe(1)
   })
 
+  it('does not treat a failed password sign-in as session expiry', async () => {
+    serve(() => problem(401, 'urn:grimoire:problem:invalid-credentials'))
+    let signals = 0
+    const stop = onSessionExpired(() => {
+      signals += 1
+    })
+
+    const response = await sessionFetch(post('/app-api/account/password-sessions', { email: 'a@example.test', password: 'x' }))
+    stop()
+
+    expect(response.status).toBe(401)
+    expect(signals).toBe(0)
+  })
+
   it('leaves requests outside the app API untouched', async () => {
     server.use(
       http.post('/health/live', ({ request }) => {

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -85,40 +84,18 @@ internal static class AccountLocales
 /// </summary>
 internal sealed class AccessMailCap(IOptionsMonitor<AccountsOptions> options, TimeProvider time) : IDisposable
 {
-    private readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> _sends = new(StringComparer.Ordinal);
+    private readonly SlidingWindows<string> _sends = new(StringComparer.Ordinal);
     private readonly HMACSHA256 _keyed = new(RandomNumberGenerator.GetBytes(32));
     private readonly Lock _keyedLock = new();
-    private long _calls;
 
     public bool TryAcquire(string normalizedEmail)
     {
         var limits = options.CurrentValue.RateLimits;
-        var now = time.GetUtcNow();
-        var cutoff = now - limits.AccessRequestMailWindow;
-        var key = Key(normalizedEmail);
-        var sends = _sends.GetOrAdd(key, static _ => new Queue<DateTimeOffset>());
-
-        bool acquired;
-        lock (sends)
-        {
-            while (sends.Count > 0 && sends.Peek() <= cutoff)
-            {
-                sends.Dequeue();
-            }
-
-            acquired = sends.Count < limits.AccessRequestMailsPerEmail;
-            if (acquired)
-            {
-                sends.Enqueue(now);
-            }
-        }
-
-        if (Interlocked.Increment(ref _calls) % 256 == 0)
-        {
-            Prune(cutoff);
-        }
-
-        return acquired;
+        return _sends.TryAdd(
+            Key(normalizedEmail),
+            limits.AccessRequestMailsPerEmail,
+            limits.AccessRequestMailWindow,
+            time.GetUtcNow()) is null;
     }
 
     public void Dispose() => _keyed.Dispose();
@@ -132,17 +109,6 @@ internal sealed class AccessMailCap(IOptionsMonitor<AccountsOptions> options, Ti
         }
     }
 
-    private void Prune(DateTimeOffset cutoff)
-    {
-        foreach (var (key, sends) in _sends)
-        {
-            lock (sends)
-            {
-                if (sends.Count == 0 || sends.Last() <= cutoff)
-                {
-                    _sends.TryRemove(key, out _);
-                }
-            }
-        }
-    }
+    /// <summary>Drops every email whose sends have all left the window, as the periodic prune does.</summary>
+    internal void Prune(DateTimeOffset cutoff) => _sends.Prune(cutoff);
 }

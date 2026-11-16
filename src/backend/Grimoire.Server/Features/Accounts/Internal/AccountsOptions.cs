@@ -43,6 +43,38 @@ internal sealed class AccountRateLimitOptions
     public int AccessRequestMailsPerEmail { get; set; } = 3;
 
     public TimeSpan AccessRequestMailWindow { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>Password sign-in attempts per client IP per minute, checked before any per-email work.</summary>
+    public int PasswordSessionsPerMinute { get; set; } = 10;
+
+    /// <summary>
+    /// Failed verifications after which one (client IP, normalized email) pair is refused
+    /// with <c>429</c> until the oldest failure leaves <see cref="PasswordFailureWindow"/>.
+    /// </summary>
+    public int PasswordFailuresPerClientAndEmail { get; set; } = 5;
+
+    /// <summary>How long a failed password verification counts toward either control.</summary>
+    public TimeSpan PasswordFailureWindow { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// Failed verifications for one email, from any address, after which each further
+    /// attempt for it waits before verification. A delay, never a refusal.
+    /// </summary>
+    public int PasswordDelayAfterFailures { get; set; } = 10;
+
+    /// <summary>The first delay; it doubles with each further failure.</summary>
+    public TimeSpan PasswordDelayBase { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>The longest delay.</summary>
+    public TimeSpan PasswordDelayCap { get; set; } = TimeSpan.FromSeconds(4);
+
+    /// <summary>
+    /// Email-change requests per user per <see cref="EmailChangeRequestWindow"/>, counting
+    /// accepted and refused requests alike; beyond it, <c>429</c>.
+    /// </summary>
+    public int EmailChangeRequestsPerUser { get; set; } = 3;
+
+    public TimeSpan EmailChangeRequestWindow { get; set; } = TimeSpan.FromMinutes(15);
 }
 
 /// <summary>
@@ -72,9 +104,17 @@ internal sealed class AccountsOptionsValidator(IHostEnvironment environment) : I
         var limits = options.RateLimits;
         if (limits.AccessRequestsPerMinute <= 0 ||
             limits.AccessRequestMailsPerEmail <= 0 ||
-            limits.AccessRequestMailWindow <= TimeSpan.Zero)
+            limits.AccessRequestMailWindow <= TimeSpan.Zero ||
+            limits.PasswordSessionsPerMinute <= 0 ||
+            limits.PasswordFailuresPerClientAndEmail <= 0 ||
+            limits.PasswordFailureWindow <= TimeSpan.Zero ||
+            limits.PasswordDelayAfterFailures <= 0 ||
+            limits.PasswordDelayBase <= TimeSpan.Zero ||
+            limits.PasswordDelayCap < limits.PasswordDelayBase ||
+            limits.EmailChangeRequestsPerUser <= 0 ||
+            limits.EmailChangeRequestWindow <= TimeSpan.Zero)
         {
-            failures.Add("Identity:RateLimits values must be positive.");
+            failures.Add("Identity:RateLimits values must be positive, and PasswordDelayCap must be at least PasswordDelayBase.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

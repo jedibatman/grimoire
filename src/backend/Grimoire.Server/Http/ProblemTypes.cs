@@ -34,6 +34,12 @@ internal static class ProblemTypes
     /// </summary>
     public const string InvalidLink = "urn:grimoire:problem:invalid-link";
 
+    /// <summary>
+    /// <c>401</c> from password sign-in: an unknown email, a wrong password, or an
+    /// account with no usable stored password. One response for every case.
+    /// </summary>
+    public const string InvalidCredentials = "urn:grimoire:problem:invalid-credentials";
+
     /// <summary><c>413</c>: an account request body is larger than 16 KiB.</summary>
     public const string PayloadTooLarge = "urn:grimoire:problem:payload-too-large";
 }

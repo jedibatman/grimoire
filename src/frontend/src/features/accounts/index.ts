@@ -20,12 +20,14 @@ function holdTokenThenConfirm(
 }
 
 const confirmMagicLink = () => import('./MagicLinkConfirmView.vue')
+const confirmEmailChange = () => import('./EmailChangeConfirmView.vue')
 const linkNotAvailable = () => import('./LinkNotAvailableView.vue')
 
 /**
  * Lazy account routes. The app router composes these; the views and their code load only when an
  * account route is visited. Token routes carry `meta.linkToken` so return-path checks can refuse
- * them by the route name the router resolves; they never render.
+ * them by the route name the router resolves; they never render. Confirm routes name the token
+ * kind they consume in `meta.heldLinkToken`, so leaving one drops a token its view never took.
  */
 export const accountRoutes: RouteRecordRaw[] = [
   {
@@ -44,7 +46,7 @@ export const accountRoutes: RouteRecordRaw[] = [
     path: '/users/log-in/confirm',
     name: 'magic-link-confirm',
     component: confirmMagicLink,
-    meta: { title: 'Confirm Sign-In' },
+    meta: { title: 'Confirm Sign-In', heldLinkToken: 'magic-link' },
   },
   {
     path: '/users/log-in/:token',
@@ -63,26 +65,41 @@ export const accountRoutes: RouteRecordRaw[] = [
       return { name: 'log-in', query: isSafeReturnPath(returnUrl) ? { returnUrl } : {} }
     },
   },
-  // Email-change and external-approval confirmation land with settings (Slice 4) and upstream
-  // sign-in (Slice 5). Their token routes exist now so no token stays in the address bar.
+  // Settings and email-change confirmation need a sign-in from the last ten minutes. The
+  // confirm page never returns to itself after sign-in, because its token cannot come back: it
+  // returns to settings and asks the user to reopen the link, dropping the token unconsumed.
+  {
+    path: '/users/settings',
+    name: 'settings',
+    component: () => import('./SettingsView.vue'),
+    meta: { title: 'Account Settings', requiresSession: true, requiresRecentAuthentication: true },
+  },
   {
     path: '/users/settings/confirm-email',
     name: 'email-change-confirm',
-    component: linkNotAvailable,
-    meta: { title: 'Link Not Available Yet' },
+    component: confirmEmailChange,
+    meta: {
+      title: 'Confirm Email Change',
+      requiresSession: true,
+      requiresRecentAuthentication: true,
+      heldLinkToken: 'email-change',
+      reopenLinkReturnPath: '/users/settings',
+    },
   },
   {
     path: '/users/settings/confirm-email/:token',
     name: 'email-change',
-    component: linkNotAvailable,
+    component: confirmEmailChange,
     beforeEnter: holdTokenThenConfirm('email-change', 'email-change-confirm'),
     meta: { linkToken: true },
   },
+  // External-approval confirmation lands with upstream sign-in (Slice 5). Its token route exists
+  // now so no token stays in the address bar.
   {
     path: '/users/external-identities/confirm',
     name: 'external-approval-confirm',
     component: linkNotAvailable,
-    meta: { title: 'Link Not Available Yet' },
+    meta: { title: 'Link Not Available Yet', heldLinkToken: 'external-approval' },
   },
   {
     path: '/users/external-identities/confirm/:token',

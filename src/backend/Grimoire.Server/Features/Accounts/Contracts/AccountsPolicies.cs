@@ -13,9 +13,23 @@ public static class AccountsPolicies
     /// </summary>
     public const string AuthenticatedUser = "AuthenticatedUser";
 
+    /// <summary>
+    /// An internal administrator. Administrator status comes from the persisted user the
+    /// request resolved, never from a claim or browser state.
+    /// </summary>
+    public const string InternalAdministrator = "InternalAdministrator";
+
+    /// <summary>
+    /// The premium analytics capability. The product tier comes from the persisted user
+    /// the request resolved, never from a claim or browser state.
+    /// </summary>
+    public const string AnalyticsCapability = "ProductCapability:analytics";
+
     /// <summary>Every policy name Accounts registers.</summary>
     public static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        AuthenticatedUser
+        AuthenticatedUser,
+        InternalAdministrator,
+        AnalyticsCapability
     };
 }

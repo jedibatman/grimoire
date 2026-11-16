@@ -62,7 +62,8 @@ public sealed class AccountHttpBoundaryTests
         "GET /app-api/account/antiforgery",
         "GET /app-api/account/session",
         "POST /app-api/account/access-requests",
-        "POST /app-api/account/magic-links/consume"
+        "POST /app-api/account/magic-links/consume",
+        "POST /app-api/account/password-sessions"
     ];
 
     [Fact]
@@ -118,6 +119,44 @@ public sealed class AccountHttpBoundaryTests
             endpoint.Name == "GET /app-api/bootstrap/catalog/cards" &&
             endpoint.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
                 .Any(static data => data.Policy == AccountsPolicies.AuthenticatedUser));
+    }
+
+    /// <summary>
+    /// Every settings endpoint needs the session policy and a ten-minute recency check,
+    /// and password replacement a 20-minute one (design Decisions 7 and 8).
+    /// </summary>
+    [Fact]
+    public void SettingsAndPasswordEndpointsDeclareTheirRecencyWindows()
+    {
+        using var factory = CreateFactory(open: false);
+        var endpoints = AppApiEndpoints(factory);
+        var expected = new Dictionary<string, TimeSpan>(StringComparer.Ordinal)
+        {
+            ["GET /app-api/account/settings"] = TimeSpan.FromMinutes(10),
+            ["PUT /app-api/account/locale"] = TimeSpan.FromMinutes(10),
+            ["POST /app-api/account/email-changes"] = TimeSpan.FromMinutes(10),
+            ["POST /app-api/account/email-changes/consume"] = TimeSpan.FromMinutes(10),
+            ["POST /app-api/account/password"] = TimeSpan.FromMinutes(20)
+        };
+
+        var actual = endpoints
+            .Where(static endpoint => endpoint.Endpoint.Metadata
+                .GetMetadata<Grimoire.Server.Features.Accounts.Internal.Http.RecentAuthenticationMetadata>() is not null)
+            .ToDictionary(
+                static endpoint => endpoint.Name,
+                static endpoint => endpoint.Endpoint.Metadata
+                    .GetMetadata<Grimoire.Server.Features.Accounts.Internal.Http.RecentAuthenticationMetadata>()!.Window,
+                StringComparer.Ordinal);
+
+        Assert.Equal(expected.OrderBy(static entry => entry.Key, StringComparer.Ordinal), actual.OrderBy(static entry => entry.Key, StringComparer.Ordinal));
+        foreach (var name in expected.Keys)
+        {
+            var endpoint = endpoints.Single(candidate => candidate.Name == name).Endpoint;
+            Assert.Null(endpoint.Metadata.GetMetadata<IAllowAnonymous>());
+            Assert.Contains(
+                endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(),
+                static data => data.Policy == AccountsPolicies.AuthenticatedUser);
+        }
     }
 
     [Theory]

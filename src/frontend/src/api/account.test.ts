@@ -81,17 +81,45 @@ describe('session status', () => {
     })
   })
 
-  it('reads a signed-in browser with its user id, own email, and recency expiry', async () => {
+  it('reads a signed-in browser with its user id, own email, and recency deadline in browser time', async () => {
+    // The server's clock says 10:10:00 and the window closes at 10:15:00: five minutes left,
+    // whatever this browser's clock says.
     server.use(
       http.get('/app-api/account/session', () =>
-        HttpResponse.json({ authenticated: true, userId, email: 'reader@example.test', recentAuthenticationExpiresAt: '2026-11-16T10:15:00Z', providers: [] }),
+        HttpResponse.json(
+          { authenticated: true, userId, email: 'reader@example.test', recentAuthenticationExpiresAt: '2026-11-16T10:15:00Z', providers: [] },
+          { headers: { Date: 'Mon, 16 Nov 2026 10:10:00 GMT' } },
+        ),
       ),
     )
 
-    expect(await getAccountSession()).toEqual({
+    const before = Date.now()
+    const outcome = await getAccountSession()
+    const after = Date.now()
+
+    expect(outcome).toMatchObject({
       ok: true,
-      data: { authenticated: true, userId, email: 'reader@example.test', recentAuthenticationExpiresAt: '2026-11-16T10:15:00Z', providers: [] },
+      data: { authenticated: true, userId, email: 'reader@example.test', providers: [] },
     })
+    const deadline = outcome.ok && outcome.data.authenticated ? outcome.data.recentAuthenticationDeadline : null
+    expect(deadline).not.toBeNull()
+    expect(deadline).toBeGreaterThanOrEqual(before + 5 * 60_000)
+    expect(deadline).toBeLessThanOrEqual(after + 5 * 60_000)
+  })
+
+  it.each([
+    ['no Date header', { authenticated: true, recentAuthenticationExpiresAt: '2026-11-16T10:15:00Z' }, {}],
+    ['no expiry', { authenticated: true, recentAuthenticationExpiresAt: null }, { Date: 'Mon, 16 Nov 2026 10:10:00 GMT' }],
+    ['an unreadable Date', { authenticated: true, recentAuthenticationExpiresAt: '2026-11-16T10:15:00Z' }, { Date: 'soon' }],
+  ])('leaves the recency deadline unknown with %s', async (_label, body, headers) => {
+    server.use(
+      http.get('/app-api/account/session', () =>
+        HttpResponse.json({ ...body, userId, email: null, providers: [] }, { headers }),
+      ),
+    )
+
+    const outcome = await getAccountSession()
+    expect(outcome.ok && outcome.data.authenticated ? outcome.data.recentAuthenticationDeadline : 'missing').toBeNull()
   })
 
   it('treats a signed-in status without a user id as unreadable', async () => {

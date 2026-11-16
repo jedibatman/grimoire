@@ -38,6 +38,7 @@ public static class TargetDatabaseGuardModes
             TargetRuntimeMode.Web => TargetGuardPolicy.Web,
             TargetRuntimeMode.Migrate => TargetGuardPolicy.Migrate,
             TargetRuntimeMode.InspectLegacy => TargetGuardPolicy.MarkedWriter,
+            TargetRuntimeMode.PromoteAdmin => TargetGuardPolicy.MarkedWriter,
 
             // Opens only its own read-only inspection connection, never the platform one.
             TargetRuntimeMode.InspectLegacyIdentity => null,

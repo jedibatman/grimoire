@@ -76,6 +76,16 @@ internal static class AccountMessages
                 "If you didn't create an account with us, please ignore this."), sentAt);
     }
 
+    /// <summary>The email-change link, sent to the proposed address.</summary>
+    public static AccountMessage EmailChange(string to, string url, DateTimeOffset sentAt)
+    {
+        return new AccountMessage(to, "Update email instructions", Body(
+            to,
+            "You can change your email by visiting the URL below:",
+            url,
+            "If you didn't request this change, please ignore this."), sentAt);
+    }
+
     private static string Body(string to, string lead, string url, string closing)
     {
         return $"""

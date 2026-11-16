@@ -4,6 +4,7 @@ export {
   externalStartAction,
   getAccountSession,
   requestAccess,
+  signInWithPassword,
   signOutSession,
   type AccessRequest,
   type AccountProvider,
@@ -23,6 +24,15 @@ export {
 } from './catalog'
 export { forgetAntiforgeryToken, onPrincipalChanged, onSessionExpired, setExpectedUser } from './client'
 export { classifyProblem, type ApiOutcome, type ApiProblem, type CatalogState } from './problem'
+export {
+  accountLocales,
+  confirmEmailChange,
+  getAccountSettings,
+  requestEmailChange,
+  updateLocale,
+  type AccountLocale,
+  type AccountSettings,
+} from './settings'
 export {
   authorizationContinuePath,
   isSafeReturnPath,

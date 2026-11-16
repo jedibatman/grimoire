@@ -7,6 +7,7 @@ import { holdLinkToken, takeLinkToken } from '@/shared/linkTokenHolder'
 import { installSession, sessionQueryKey } from '@/shared/session'
 
 import { accountRoutes } from './index'
+import { leaveSettingsNotice, takeSettingsNotice } from './settingsState'
 
 afterEach(() => {
   cleanup()
@@ -94,4 +95,29 @@ describe('account routes', () => {
       expect(screen.getByRole('heading', { level: 1 }).getAttribute('tabindex')).toBe('-1')
     },
   )
+})
+
+describe('settings notice', () => {
+  const signedIn = (userId: string) => ({
+    ok: true,
+    data: { authenticated: true, userId, email: null, recentAuthenticationDeadline: null, providers: [] },
+  })
+
+  it('is shown once, and never reaches another user', () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: accountRoutes })
+    const queryClient = new QueryClient()
+    installSession(router, queryClient)
+    queryClient.setQueryData(sessionQueryKey, signedIn('user-a'))
+
+    leaveSettingsNotice('Email changed successfully.')
+    // The same user, checked again: the message still waits for the settings page.
+    queryClient.setQueryData(sessionQueryKey, signedIn('user-a'))
+    expect(takeSettingsNotice()).toBe('Email changed successfully.')
+    expect(takeSettingsNotice()).toBeNull()
+
+    leaveSettingsNotice('Email changed successfully.')
+    // Another tab signed this browser in as someone else.
+    queryClient.setQueryData(sessionQueryKey, signedIn('user-b'))
+    expect(takeSettingsNotice()).toBeNull()
+  })
 })
