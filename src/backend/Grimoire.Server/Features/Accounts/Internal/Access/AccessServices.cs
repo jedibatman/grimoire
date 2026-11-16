@@ -201,8 +201,8 @@ internal sealed class MagicLinkService(
 }
 
 /// <summary>
-/// The Accounts revocation contract. Task 4.2 reuses it for password replacement and
-/// Task 6.3 extends it to provider authorizations and OAuth tokens.
+/// Session and one-time-token revocation. <see cref="IAccountRevocation"/> builds on it
+/// for password replacement and adds the provider's authorizations and OAuth tokens.
 /// </summary>
 internal static class AccountRevocation
 {

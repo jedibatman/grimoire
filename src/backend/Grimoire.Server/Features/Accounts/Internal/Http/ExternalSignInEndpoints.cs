@@ -39,6 +39,16 @@ internal static class ExternalSignInEndpoints
     public const string StartRateLimit = "identity-external-starts";
     public const string ReturnUrlField = "returnUrl";
 
+    /// <summary>
+    /// The action query a sign-in start carries while the sign-in page continues an
+    /// authorization (<c>?continue=authorize</c>). It only keeps that mode on a refused start's
+    /// page; it never changes where a successful sign-in returns.
+    /// </summary>
+    public const string ContinueQuery = "continue";
+
+    /// <summary>The one value of <see cref="ContinueQuery"/> that keeps the mode.</summary>
+    public const string ContinueAuthorizeValue = "authorize";
+
     /// <summary>The largest accepted start form: 16 KiB, as for account JSON bodies.</summary>
     public const int MaxFormBytes = AccountEndpoints.MaxBodyBytes;
 
@@ -47,7 +57,10 @@ internal static class ExternalSignInEndpoints
         RateLimited: ExternalRedirects.SignInRateLimited,
         Unavailable: ExternalRedirects.ProviderUnavailable,
         SignInRequired: ExternalRedirects.SignInFailed,
-        ReauthenticationRequired: ExternalRedirects.SignInFailed);
+        ReauthenticationRequired: ExternalRedirects.SignInFailed)
+    {
+        KeepsContinueAuthorization = true
+    };
 
     private static readonly ExternalStartRefusals LinkRefusals = new(
         Failed: ExternalRedirects.LinkFailed,
@@ -74,17 +87,24 @@ internal static class ExternalSignInEndpoints
                 "A top-level form post, never a fetch. Fetch the token from GET /app-api/account/antiforgery " +
                 "and send it in the form field it names (__RequestVerificationToken). On success the browser " +
                 "is redirected to the provider, and the ceremony ends at GET /auth/{slug}/complete. A refused " +
-                "start redirects with 303 to a fixed page and never reaches the provider.")
+                "start redirects with 303 to a fixed page and never reaches the provider. The sign-in page " +
+                "posts to /auth/{slug}?continue=authorize while it continues an authorization; that query " +
+                "only keeps the mode on a refused start's page.")
             .WithStart(SignInRefusals)
             .Accepts<ExternalSignInStartForm>("application/x-www-form-urlencoded")
             .WithRedirectLocations(
                 StatusCodes.Status303SeeOther,
                 "A refused start: an antiforgery failure, an unknown provider, or an oversized form " +
                 "(external-failed); the rate limit (external-rate-limited); a closed identity gate or an " +
-                "unreachable provider (external-unavailable).",
+                "unreachable provider (external-unavailable). Each adds continue=authorize when the action " +
+                "query is exactly continue=authorize; an antiforgery failure, an unknown provider, or an " +
+                "unreachable provider also adds it when the form's returnUrl is /openid/authorize/continue.",
                 ExternalRedirects.SignInFailed,
                 ExternalRedirects.SignInRateLimited,
-                ExternalRedirects.ProviderUnavailable);
+                ExternalRedirects.ProviderUnavailable,
+                ExternalRedirects.SignInFailed + ExternalRedirects.ContinueAuthorization,
+                ExternalRedirects.SignInRateLimited + ExternalRedirects.ContinueAuthorization,
+                ExternalRedirects.ProviderUnavailable + ExternalRedirects.ContinueAuthorization);
 
         group
             .MapPost("/{slug}/link", StartLinkAsync)
@@ -121,12 +141,17 @@ internal static class ExternalSignInEndpoints
             .Produces(StatusCodes.Status303SeeOther)
             .WithRedirectLocations(
                 StatusCodes.Status302Found,
-                "The validated return path after a sign-in, or a fixed page.",
+                "The validated return path after a sign-in, or a fixed page. A refused sign-in whose start " +
+                "returned to /openid/authorize/continue adds continue=authorize.",
                 "{returnUrl}",
                 ExternalRedirects.SignInFailed,
                 ExternalRedirects.ApprovalSent,
                 ExternalRedirects.EmailMissing,
                 ExternalRedirects.EmailUnverified,
+                ExternalRedirects.SignInFailed + ExternalRedirects.ContinueAuthorization,
+                ExternalRedirects.ApprovalSent + ExternalRedirects.ContinueAuthorization,
+                ExternalRedirects.EmailMissing + ExternalRedirects.ContinueAuthorization,
+                ExternalRedirects.EmailUnverified + ExternalRedirects.ContinueAuthorization,
                 ExternalRedirects.Linked,
                 ExternalRedirects.AlreadyLinked,
                 ExternalRedirects.IdentityTaken,
@@ -144,7 +169,10 @@ internal static class ExternalSignInEndpoints
             .RequireRateLimiting(StartRateLimit)
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxFormBytes))
             .WithMetadata(refusals)
-            .WithMetadata(new TargetIdentityGateRedirectMetadata(refusals.Unavailable))
+            .WithMetadata(new TargetIdentityGateRedirectMetadata(refusals.Unavailable)
+            {
+                Select = request => refusals.For(request, refusals.Unavailable)
+            })
             .Produces(StatusCodes.Status302Found)
             .Produces(StatusCodes.Status303SeeOther)
             .WithRedirectLocations(StatusCodes.Status302Found, "The provider's authorization endpoint.");
@@ -183,7 +211,7 @@ internal static class ExternalSignInEndpoints
         if (!providers.IsConfigured(slug))
         {
             TargetDiagnosticEvents.ExternalStart(events, "unknown", intent, "unknown_provider", null);
-            return new SeeOtherResult(refusals.Failed);
+            return new SeeOtherResult(await RefusalLocationAsync(context, refusals, refusals.Failed));
         }
 
         if (context.Request.ContentLength > MaxFormBytes)
@@ -196,7 +224,7 @@ internal static class ExternalSignInEndpoints
         if (!await ExternalRequestSession.ValidateAntiforgeryAsync(context, session))
         {
             TargetDiagnosticEvents.ExternalStart(events, slug, intent, "antiforgery", session?.UserId);
-            return new SeeOtherResult(refusals.Failed);
+            return new SeeOtherResult(await RefusalLocationAsync(context, refusals, refusals.Failed));
         }
 
         var properties = new AuthenticationProperties { RedirectUri = ExternalAuthentication.CompletePath(slug) };
@@ -236,11 +264,52 @@ internal static class ExternalSignInEndpoints
         {
             // The provider's discovery document could not be read: no redirect, no state.
             TargetDiagnosticEvents.ExternalStart(events, slug, intent, "provider_unreachable", session?.UserId);
-            return new SeeOtherResult(refusals.Unavailable);
+            return new SeeOtherResult(await RefusalLocationAsync(context, refusals, refusals.Unavailable));
         }
 
         TargetDiagnosticEvents.ExternalStart(events, slug, intent, "redirected", session?.UserId);
         return Results.Empty;
+    }
+
+    /// <summary>
+    /// Where a refused start goes: the fixed page, which for a sign-in start keeps Continue
+    /// Authorization mode when its action query asks for it (<see cref="ExternalStartRefusals.For"/>)
+    /// or its form <c>returnUrl</c> is the authorization resume path
+    /// (<see cref="ExternalRedirects.ForSignIn"/>). A link start, an oversized body, or a form that
+    /// cannot be read gets the fixed page unchanged. The form is capped at
+    /// <see cref="MaxFormBytes"/> by the endpoint's size limit, and the antiforgery check may
+    /// already have buffered it.
+    /// </summary>
+    internal static async Task<string> RefusalLocationAsync(
+        HttpContext context,
+        ExternalStartRefusals refusals,
+        string location)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(refusals);
+
+        var fromQuery = refusals.For(context.Request, location);
+        if (!string.Equals(fromQuery, location, StringComparison.Ordinal))
+        {
+            return fromQuery;
+        }
+
+        if (!refusals.KeepsContinueAuthorization ||
+            context.Request.ContentLength > MaxFormBytes ||
+            !context.Request.HasFormContentType)
+        {
+            return location;
+        }
+
+        try
+        {
+            var form = await context.Request.ReadFormAsync(context.RequestAborted);
+            return ExternalRedirects.ForSignIn(location, TargetReturnPaths.Sanitize(form[ReturnUrlField].ToString()));
+        }
+        catch (Exception exception) when (exception is InvalidDataException or BadHttpRequestException or IOException or OperationCanceledException)
+        {
+            return location;
+        }
     }
 
     private static async Task<IResult> CompleteAsync(
@@ -335,7 +404,28 @@ internal sealed record ExternalStartRefusals(
     string RateLimited,
     string Unavailable,
     string SignInRequired,
-    string ReauthenticationRequired);
+    string ReauthenticationRequired)
+{
+    /// <summary>True for sign-in starts, whose refusals may keep Continue Authorization mode.</summary>
+    public bool KeepsContinueAuthorization { get; init; }
+
+    /// <summary>
+    /// <paramref name="location"/>, with <c>continue=authorize</c> added for a sign-in start whose
+    /// action query has exactly one <c>continue</c> value, <c>authorize</c>. Reads only the query,
+    /// so the rate limiter and the closed gate can use it before the endpoint runs.
+    /// </summary>
+    public string For(HttpRequest request, string location)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return KeepsContinueAuthorization &&
+               request.Query.TryGetValue(ExternalSignInEndpoints.ContinueQuery, out var values) &&
+               values.Count == 1 &&
+               string.Equals(values[0], ExternalSignInEndpoints.ContinueAuthorizeValue, StringComparison.Ordinal)
+            ? ExternalRedirects.ContinuingAuthorization(location)
+            : location;
+    }
+}
 
 /// <summary>A <c>303 See Other</c> to a fixed local page, with no body.</summary>
 internal sealed class SeeOtherResult(string location) : IResult, IStatusCodeHttpResult

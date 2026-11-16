@@ -92,6 +92,16 @@ export function linkTokenRouteCheck(router: Router): (path: string) => boolean {
   }
 }
 
+/**
+ * The full-page navigation `followNext` makes, through `window.location.assign`. An object, so a
+ * test can observe the call: jsdom's `Location` methods cannot be replaced.
+ */
+export const fullPageNavigation = {
+  assign(url: string): void {
+    window.location.assign(url)
+  },
+}
+
 /** The `returnUrl` query for `path`, or none when the path is not a safe return path. */
 export function returnUrlQuery(router: Router, path: string): { returnUrl?: string } {
   return isSafeReturnPath(path, linkTokenRouteCheck(router)) ? { returnUrl: path } : {}
@@ -104,7 +114,7 @@ export function returnUrlQuery(router: Router, path: string): { returnUrl?: stri
 export async function followNext(router: Router, next: unknown): Promise<void> {
   const target = nextNavigation(next, window.location.origin, linkTokenRouteCheck(router))
   if (target.kind === 'assign') {
-    window.location.assign(target.url)
+    fullPageNavigation.assign(target.url)
     return
   }
   await router.replace(target.path)

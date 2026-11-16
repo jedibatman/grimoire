@@ -380,6 +380,50 @@ export function ageAuthentication(server: ServerName, email: string, minutes: nu
   )
 }
 
+/**
+ * Registers a public, implicit-consent, PKCE-only OpenIddict client on the named server, as the
+ * client manifest will once `migrate` reconciles it: the authorization-code grant, the code
+ * response type, and the given scopes, with exactly one redirect URI. Use a client ID no other
+ * test uses: OpenIddict caches the clients it has looked up. Only for this suite's own disposable
+ * container.
+ */
+export function seedAuthorizationClient(
+  server: ServerName,
+  client: { clientId: string; redirectUri: string; scopes: readonly string[] },
+): void {
+  const { container, database } = suiteDatabase(server, 'seedAuthorizationClient')
+  const permissions = [
+    'ept:authorization',
+    'ept:token',
+    'gt:authorization_code',
+    'rst:code',
+    ...client.scopes.filter((scope) => scope !== 'openid').map((scope) => `scp:${scope}`),
+  ]
+  psql(
+    container,
+    database,
+    `INSERT INTO grimoire_identity.openiddict_applications
+       ("Id", "ClientId", "ClientType", "ConsentType", "ConcurrencyToken", "DisplayName",
+        "Permissions", "RedirectUris", "Requirements")
+     VALUES (
+       gen_random_uuid()::text,
+       :'client_id',
+       'public',
+       'implicit',
+       gen_random_uuid()::text,
+       'Browser test client',
+       :'permissions',
+       :'redirect_uris',
+       '["ft:pkce"]'
+     );\n`,
+    {
+      client_id: client.clientId,
+      permissions: JSON.stringify(permissions),
+      redirect_uris: JSON.stringify([client.redirectUri]),
+    },
+  )
+}
+
 /** Builds the full stack and returns the teardown. On any failure it cleans up and rethrows. */
 export async function startStack(): Promise<Teardown> {
   const assembly = join(releaseRoot, serverAssembly)

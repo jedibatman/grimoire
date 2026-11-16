@@ -1,3 +1,6 @@
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Text.RegularExpressions;
 using ArchUnitNET.Domain;
 using ArchUnitNET.Fluent.Syntax.Elements.Types;
@@ -219,6 +222,31 @@ public sealed class ArchitectureBoundaryTests
                 .ToArray());
     }
 
+    /// <summary>
+    /// The test-only policy probe endpoints (design Decision 13) live in the integration
+    /// test host and never in the application assembly: no probe type, no reference to a
+    /// test assembly, and no <c>/__probe</c> or <c>/__policy</c> route literal.
+    /// </summary>
+    [Fact]
+    public void PolicyProbeEndpointsStayOutOfTheApplicationAssembly()
+    {
+        Assert.DoesNotContain(
+            ServerAssembly.GetTypes(),
+            static type => type.Name.Contains("PolicyProbe", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            ServerAssembly.GetReferencedAssemblies(),
+            static name => name.Name is { } assembly &&
+                           (assembly.EndsWith("Tests", StringComparison.Ordinal) ||
+                            assembly.StartsWith("xunit", StringComparison.OrdinalIgnoreCase) ||
+                            assembly is "Microsoft.AspNetCore.TestHost" or "Microsoft.AspNetCore.Mvc.Testing"));
+
+        var literals = UserStrings(ServerAssembly);
+        Assert.NotEmpty(literals);
+        Assert.DoesNotContain(literals, static literal =>
+            literal.Contains("/__probe", StringComparison.OrdinalIgnoreCase) ||
+            literal.Contains("/__policy", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void ArchitectureConventionProbesAreRejected()
     {
@@ -243,6 +271,26 @@ public sealed class ArchitectureBoundaryTests
             static violation => violation.Contains(
                 nameof(ValidProbeProductRule),
                 StringComparison.Ordinal));
+    }
+
+    /// <summary>Every string literal compiled into <paramref name="assembly"/> (the metadata user-string heap).</summary>
+    private static string[] UserStrings(ReflectionAssembly assembly)
+    {
+        using var stream = File.OpenRead(assembly.Location);
+        using var portable = new PEReader(stream);
+        var metadata = portable.GetMetadataReader();
+        var literals = new List<string>();
+        if (metadata.GetHeapSize(HeapIndex.UserString) <= 1)
+        {
+            return [];
+        }
+
+        for (var handle = MetadataTokens.UserStringHandle(1); !handle.IsNil; handle = metadata.GetNextHandle(handle))
+        {
+            literals.Add(metadata.GetUserString(handle));
+        }
+
+        return [.. literals];
     }
 
     private static bool AllTypes(string fullName) => true;

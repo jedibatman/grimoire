@@ -45,7 +45,9 @@ internal sealed class IdentityMigrationsStep(IDbContextFactory<AccountsDbContext
     /// Schema <c>USAGE</c>; DML on the session, one-time-token, authorization, and token
     /// tables; <c>SELECT</c> only on credentials, the OpenIddict application and scope
     /// tables, and the migration history. These tables use client-generated keys, so no
-    /// sequence needs <c>USAGE</c>; a fact fails <c>migrate</c> if one ever does.
+    /// sequence needs <c>USAGE</c>; a fact fails <c>migrate</c> if one ever does. No
+    /// identity table grants <c>TRUNCATE</c>, <c>REFERENCES</c>, or <c>TRIGGER</c>, and a
+    /// fact fails <c>migrate</c> if the web role holds one through any path.
     /// </summary>
     public IReadOnlyList<string> GrantStatements(string quotedWebRole)
     {
@@ -108,6 +110,14 @@ internal sealed class IdentityMigrationsStep(IDbContextFactory<AccountsDbContext
             facts.Add(new(
                 "it lacks SELECT, INSERT, UPDATE, or DELETE on an identity session, token, or authorization table",
                 $"NOT (has_table_privilege(@role, '{table}', 'SELECT') AND has_table_privilege(@role, '{table}', 'INSERT') AND has_table_privilege(@role, '{table}', 'UPDATE') AND has_table_privilege(@role, '{table}', 'DELETE'))"));
+
+            // migrate writes the token and authorization tables (a confidential secret's
+            // rotation revokes the client's rows), so web must never attach a trigger to
+            // them, reference them from its own constraint, or truncate them; the session
+            // and one-time-token tables get the same rule.
+            facts.Add(new(
+                "it can truncate, reference, or add a trigger to an identity session, token, or authorization table",
+                TargetPrivilegeFact.CanWrite(table, "TRUNCATE,REFERENCES,TRIGGER", "REFERENCES")));
         }
 
         foreach (var table in WebReadOnlyTables)

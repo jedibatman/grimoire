@@ -1,4 +1,5 @@
 using Grimoire.Server.Features.Accounts.Contracts;
+using Grimoire.Server.Features.Accounts.Internal.Provider;
 using Grimoire.Server.Features.Accounts.Internal.Sessions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -9,9 +10,10 @@ namespace Grimoire.Server.Features.Accounts.Internal.Authorization;
 /// Scheme separation and the server-side policies (design Decision 13):
 /// <list type="bullet">
 /// <item>the default scheme is a policy scheme that forwards <c>/app-api/**</c> to the
-/// Accounts session scheme and every other path to a scheme that never authenticates.
-/// <c>/api/v1/**</c> forwards there too until the provider's bearer validation lands
-/// (Task 6.1), so a cookie never authorizes it;</item>
+/// Accounts session scheme, <c>/api/v1/**</c> to OpenIddict bearer validation (except an
+/// explicitly anonymous endpoint, which validates no token), and every
+/// other path to a scheme that never authenticates, so a cookie never authorizes
+/// <c>/api/v1</c> and a bearer token never authorizes <c>/app-api</c>;</item>
 /// <item>the fallback policy requires an authenticated user, so an endpoint that
 /// declares neither an Accounts policy nor anonymous access is denied;</item>
 /// <item><see cref="AccountsPolicies.AuthenticatedUser"/> accepts only the session
@@ -20,8 +22,12 @@ namespace Grimoire.Server.Features.Accounts.Internal.Authorization;
 /// <see cref="AccountsPolicies.AnalyticsCapability"/> require that persisted user plus
 /// its administrator status or product tier. They name no scheme, so the path policy
 /// scheme picks one: the session on <c>/app-api/**</c>, and bearer validation on
-/// <c>/api/v1/**</c> once the provider lands. Neither ever reads a claim.</item>
+/// <c>/api/v1/**</c>. Neither ever reads a claim;</item>
+/// <item>the seven <c>ApiScope:&lt;scope&gt;</c> policies are added by
+/// <see cref="BearerPolicies"/>.</item>
 /// </list>
+/// Every policy resolves the persisted user once per request through
+/// <see cref="RequestUserContext"/>; a missing user is unauthenticated.
 /// </summary>
 internal static class AccountsAuthorization
 {
@@ -64,13 +70,27 @@ internal static class AccountsAuthorization
 
     internal static string SelectScheme(HttpContext context)
     {
-        return context.Request.Path.StartsWithSegments(AccountSessionDefaults.AppApiPath, StringComparison.OrdinalIgnoreCase)
-            ? AccountSessionDefaults.Scheme
+        if (context.Request.Path.StartsWithSegments(AccountSessionDefaults.AppApiPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return AccountSessionDefaults.Scheme;
+        }
+
+        // An explicitly anonymous /api/v1 endpoint (the boundary 404 fallback) has nothing
+        // that could read a bearer principal, so its token is never validated: it answers
+        // the same with or without one, and a garbage token costs no token-store lookup.
+        // Routing has already selected the endpoint, so its metadata is known here.
+        return BearerUserResolution.IsPublicApi(context) && !IsExplicitlyAnonymous(context)
+            ? ProviderDefaults.ValidationScheme
             : AccountSessionDefaults.NoResultScheme;
+    }
+
+    private static bool IsExplicitlyAnonymous(HttpContext context)
+    {
+        return context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
     }
 }
 
-/// <summary>The request resolved a persisted user through its session.</summary>
+/// <summary>The request resolved a persisted user through its session or its bearer token.</summary>
 internal sealed class PersistedUserRequirement : IAuthorizationRequirement
 {
     public static PersistedUserRequirement Instance { get; } = new();
@@ -82,16 +102,14 @@ internal sealed class PersistedUserRequirement : IAuthorizationRequirement
 
 internal sealed class PersistedUserHandler : AuthorizationHandler<PersistedUserRequirement>
 {
-    protected override Task HandleRequirementAsync(
+    protected override async Task HandleRequirementAsync(
         AuthorizationHandlerContext context,
         PersistedUserRequirement requirement)
     {
-        if (context.Resource is HttpContext http && AccountSessionContext.Current(http) is not null)
+        if (context.Resource is HttpContext http && await RequestUserContext.ResolveAsync(http) is not null)
         {
             context.Succeed(requirement);
         }
-
-        return Task.CompletedTask;
     }
 }
 
@@ -130,41 +148,39 @@ internal sealed class ProductCapabilityRequirement : IAuthorizationRequirement
 /// </summary>
 internal sealed class InternalAdministratorHandler : AuthorizationHandler<InternalAdministratorRequirement>
 {
-    protected override Task HandleRequirementAsync(
+    protected override async Task HandleRequirementAsync(
         AuthorizationHandlerContext context,
         InternalAdministratorRequirement requirement)
     {
-        if (context.Resource is HttpContext http && AccountSessionContext.Current(http) is { IsAdministrator: true })
+        if (context.Resource is HttpContext http && await RequestUserContext.ResolveAsync(http) is { IsAdministrator: true })
         {
             context.Succeed(requirement);
         }
-
-        return Task.CompletedTask;
     }
 }
 
 /// <summary>Reads the product tier from the persisted user the request resolved once.</summary>
 internal sealed class ProductCapabilityHandler : AuthorizationHandler<ProductCapabilityRequirement>
 {
-    protected override Task HandleRequirementAsync(
+    protected override async Task HandleRequirementAsync(
         AuthorizationHandlerContext context,
         ProductCapabilityRequirement requirement)
     {
         if (context.Resource is HttpContext http &&
-            AccountSessionContext.Current(http) is { } user &&
+            await RequestUserContext.ResolveAsync(http) is { } user &&
             string.Equals(user.ProductTier, requirement.RequiredTier, StringComparison.Ordinal))
         {
             context.Succeed(requirement);
         }
-
-        return Task.CompletedTask;
     }
 }
 
 /// <summary>
-/// The current-user contract. It refuses on an endpoint without an Accounts policy, so
-/// no endpoint can read a user its own authorization did not require. Accounts-internal
-/// anonymous endpoints, such as session status, read the session directly instead.
+/// The current-user contract, for session and bearer callers alike. It refuses on an
+/// endpoint without an Accounts policy, so no endpoint can read a user its own
+/// authorization did not require, and it returns only the user that authorization
+/// already resolved. Accounts-internal anonymous endpoints, such as session status,
+/// read the session directly instead.
 /// </summary>
 internal sealed class CurrentUserAccessor(IHttpContextAccessor accessor) : ICurrentUserAccessor
 {
@@ -182,13 +198,13 @@ internal sealed class CurrentUserAccessor(IHttpContextAccessor accessor) : ICurr
                 "The current user is available only on an endpoint that declares an Accounts policy.");
         }
 
-        var session = AccountSessionContext.Current(context)
+        var user = RequestUserContext.Current(context)
             ?? throw new InvalidOperationException("No persisted user was resolved for this request.");
 
         return new CurrentUser(
-            session.UserId,
-            session.IsAdministrator,
-            session.ProductTier,
-            session.Locale);
+            user.UserId,
+            user.IsAdministrator,
+            user.ProductTier,
+            user.Locale);
     }
 }

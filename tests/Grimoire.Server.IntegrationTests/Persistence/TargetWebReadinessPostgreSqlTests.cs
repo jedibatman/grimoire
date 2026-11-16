@@ -2,15 +2,19 @@ using System.Diagnostics;
 using System.Net;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Grimoire.Server.Features.Accounts.Internal.External;
 using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.IntegrationTests.Accounts.Provider;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -36,15 +40,32 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
         var logs = new TestLogCollectorProvider();
         var authentication = new AuthenticationCounter();
-        await using var factory = CreateFactory(logs, builder => builder.ConfigureTestServices(services =>
+        var handlers = new HandlerResolutionCounter();
+        var session = new StubAuthorizationSession();
+        await using var factory = CreateFactory(logs, builder =>
         {
-            services.AddSingleton(authentication);
-            services
-                .AddAuthentication()
-                .AddScheme<AuthenticationSchemeOptions, CountingAuthenticationHandler>(CountingScheme, null);
-            services.PostConfigure<AuthenticationOptions>(static options =>
-                options.DefaultAuthenticateScheme = CountingScheme);
-        }));
+            // One upstream provider, so its OpenID Connect scheme exists to be counted.
+            builder.UseSetting("Identity:ExternalProviders:probe:Authority", "https://upstream.example.test");
+            builder.UseSetting("Identity:ExternalProviders:probe:ClientId", "probe-client");
+            builder.UseSetting("Identity:ExternalProviders:probe:ClientSecret", "probe-secret");
+            builder.UseSetting("Identity:ExternalProviders:probe:Label", "Probe");
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton(authentication);
+                services
+                    .AddAuthentication()
+                    .AddScheme<AuthenticationSchemeOptions, CountingAuthenticationHandler>(CountingScheme, null);
+                services.PostConfigure<AuthenticationOptions>(static options =>
+                    options.DefaultAuthenticateScheme = CountingScheme);
+
+                // Every authenticate, challenge, forbid, and request-handler call resolves
+                // its handler here first, so a count of zero proves none reached one.
+                services.AddScoped<AuthenticationHandlerProvider>();
+                services.Replace(ServiceDescriptor.Scoped<IAuthenticationHandlerProvider>(provider =>
+                    new CountingHandlerProvider(provider.GetRequiredService<AuthenticationHandlerProvider>(), handlers)));
+                ProviderFlowTestSupport.UseStubAuthorization(services, session);
+            });
+        });
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var monitor = factory.Services.GetRequiredService<TargetReadinessMonitor>();
 
@@ -65,8 +86,14 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
 
         Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
 
-        // The authentication middleware never ran while the gate was closed.
+        // Every provider and upstream path is closed too, before any handler is resolved.
+        await AssertProtocolSurfaceClosedAsync(client, cancellationToken);
+
+        // The authentication middleware never ran while the gate was closed, and no
+        // authenticate, challenge, or forbid call reached an OpenIddict or upstream
+        // OpenID Connect handler (the Slice 2 obligation for Task 6.1).
         Assert.Equal(0, authentication.Count);
+        Assert.Equal(0, handlers.ProtocolResolutions);
 
         await fixture.MigrateAsync(cancellationToken);
         await WaitUntilAsync(() => factory.Services.GetRequiredService<ITargetReadinessGate>().IsOpen, cancellationToken);
@@ -76,13 +103,36 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
             Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
         }
 
-        // With the gate open the middleware steps aside; no identity endpoint is mapped yet.
-        using (var token = await client.PostAsync("/oauth/token", new FormUrlEncodedContent([]), cancellationToken))
+        // With the gate open the provider answers: discovery, JWKS, and a token flow.
+        using (var discovery = await client.GetAsync("/.well-known/openid-configuration", cancellationToken))
         {
-            Assert.NotEqual(HttpStatusCode.ServiceUnavailable, token.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, discovery.StatusCode);
+            using var body = await ReadJsonAsync(discovery, cancellationToken);
+            Assert.Equal("http://localhost:4100/", body.RootElement.GetProperty("issuer").GetString());
+        }
+
+        using (var jwks = await client.GetAsync("/openid/jwks", cancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, jwks.StatusCode);
+            using var body = await ReadJsonAsync(jwks, cancellationToken);
+            Assert.Single(body.RootElement.GetProperty("keys").EnumerateArray());
+        }
+
+        session.UserId = await ProviderFlowTestSupport.CreateUserAsync(fixture, "gate@example.test", cancellationToken);
+        var tokens = await ProviderFlowTestSupport.RunAuthorizationCodeFlowAsync(
+            client,
+            ProviderAuthorizationRequest.ForDocumentationClient(),
+            cancellationToken);
+        Assert.NotNull(tokens.RefreshToken);
+        using (var userInfo = new HttpRequestMessage(HttpMethod.Get, "/openid/userinfo"))
+        {
+            userInfo.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            using var response = await client.SendAsync(userInfo, cancellationToken);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
         Assert.True(authentication.Count > 0);
+        Assert.True(handlers.ProtocolResolutions > 0);
 
         Assert.Contains(logs.Entries, static entry => entry.EventId.Id == 1206);
         Assert.Contains(logs.Entries, static entry =>
@@ -345,6 +395,37 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
         }
     }
 
+    /// <summary>
+    /// The provider's endpoints, a bearer-token API call, and the upstream callback that
+    /// the OpenID Connect handler would answer all get the gate's 503 while it is closed.
+    /// </summary>
+    private static async Task AssertProtocolSurfaceClosedAsync(HttpClient client, CancellationToken cancellationToken)
+    {
+        var requests = new List<HttpRequestMessage>
+        {
+            new(HttpMethod.Get, "/.well-known/openid-configuration"),
+            new(HttpMethod.Get, "/openid/jwks"),
+            new(HttpMethod.Get, "/openid/userinfo"),
+            new(HttpMethod.Post, "/openid/userinfo"),
+            new(HttpMethod.Post, "/oauth/introspect") { Content = new FormUrlEncodedContent([new("token", "probe")]) },
+            new(HttpMethod.Post, "/oauth/revoke") { Content = new FormUrlEncodedContent([new("token", "probe")]) },
+            new(HttpMethod.Get, "/api/v1/me"),
+            new(HttpMethod.Get, "/auth/probe/callback?code=probe&state=probe")
+        };
+        foreach (var request in requests)
+        {
+            using (request)
+            {
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "probe-token");
+                using var response = await client.SendAsync(request, cancellationToken);
+                Assert.True(
+                    response.StatusCode == HttpStatusCode.ServiceUnavailable,
+                    $"{request.Method} {request.RequestUri}: {(int)response.StatusCode}");
+                Assert.Null(response.Headers.Location);
+            }
+        }
+    }
+
     private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
@@ -398,6 +479,34 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
         public int Count => Volatile.Read(ref _count);
 
         public void Increment() => Interlocked.Increment(ref _count);
+    }
+
+    /// <summary>Counts handler resolutions for OpenIddict and upstream OpenID Connect schemes.</summary>
+    private sealed class HandlerResolutionCounter
+    {
+        private int _protocolResolutions;
+
+        public int ProtocolResolutions => Volatile.Read(ref _protocolResolutions);
+
+        public void Record(string scheme)
+        {
+            if (scheme.StartsWith("OpenIddict.", StringComparison.Ordinal) ||
+                scheme.StartsWith(ExternalAuthentication.SchemePrefix, StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _protocolResolutions);
+            }
+        }
+    }
+
+    private sealed class CountingHandlerProvider(
+        IAuthenticationHandlerProvider inner,
+        HandlerResolutionCounter counter) : IAuthenticationHandlerProvider
+    {
+        public Task<IAuthenticationHandler?> GetHandlerAsync(HttpContext context, string authenticationScheme)
+        {
+            counter.Record(authenticationScheme);
+            return inner.GetHandlerAsync(context, authenticationScheme);
+        }
     }
 
     /// <summary>Counts every authentication the middleware runs, and authenticates no one.</summary>

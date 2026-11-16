@@ -495,10 +495,19 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
         }
     }
 
+    /// <summary>
+    /// The limit refuses before the endpoint runs. A sign-in start posted from Continue
+    /// Authorization (<c>?continue=authorize</c>) keeps that mode on the refusal page; a link
+    /// start with the same query, or any other value, does not.
+    /// </summary>
     [Theory]
-    [InlineData(false, "/users/log-in?reason=external-rate-limited")]
-    [InlineData(true, "/users/settings?reason=external-rate-limited")]
-    public async Task ExternalStartsHaveTheirOwnPerClientRateLimit(bool link, string refusal)
+    [InlineData(false, "", "/users/log-in?reason=external-rate-limited")]
+    [InlineData(true, "", "/users/settings?reason=external-rate-limited")]
+    [InlineData(false, "?continue=authorize", "/users/log-in?reason=external-rate-limited&continue=authorize")]
+    [InlineData(false, "?continue=Authorize", "/users/log-in?reason=external-rate-limited")]
+    [InlineData(false, "?continue=authorize&continue=authorize", "/users/log-in?reason=external-rate-limited")]
+    [InlineData(true, "?continue=authorize", "/users/settings?reason=external-rate-limited")]
+    public async Task ExternalStartsHaveTheirOwnPerClientRateLimit(bool link, string query, string refusal)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var issuer = await TestOidcIssuer.StartAsync(cancellationToken);
@@ -524,7 +533,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
         }
 
         var before = issuer.AuthorizationRequests.Count;
-        using (var refused = await PostStartAsync(browser, Slug, link, null, cancellationToken))
+        using (var refused = await PostStartAsync(browser, Slug, link, null, cancellationToken, query))
         {
             await AssertRefusedAsync(refused, refusal);
             Assert.True(refused.Headers.Contains("Retry-After"));
@@ -1541,7 +1550,8 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
         string slug,
         bool link,
         string? returnUrl,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string query = "")
     {
         var fields = new Dictionary<string, string>(StringComparer.Ordinal);
         if (browser.AntiforgeryToken is { } token)
@@ -1554,7 +1564,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
             fields["returnUrl"] = returnUrl;
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, link ? $"/auth/{slug}/link" : $"/auth/{slug}")
+        using var request = new HttpRequestMessage(HttpMethod.Post, (link ? $"/auth/{slug}/link" : $"/auth/{slug}") + query)
         {
             Content = new FormUrlEncodedContent(fields)
         };

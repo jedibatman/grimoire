@@ -99,9 +99,18 @@ internal sealed class ExternalIdentityService(
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(completion);
 
-        var result = completion.Intent == ExternalIntents.Link
-            ? await LinkAsync(completion, presented, cancellationToken)
-            : await SignInAsync(context, completion, presented, cancellationToken);
+        ExternalCompletionResult result;
+        if (completion.Intent == ExternalIntents.Link)
+        {
+            result = await LinkAsync(completion, presented, cancellationToken);
+        }
+        else
+        {
+            // A refused sign-in started from Continue Authorization returns to that mode.
+            result = await SignInAsync(context, completion, presented, cancellationToken);
+            result = result with { Location = ExternalRedirects.ForSignIn(result.Location, completion.ReturnPath) };
+        }
+
         TargetDiagnosticEvents.ExternalCompleted(_events, completion.Slug, result.Outcome, result.UserId);
         return result;
     }

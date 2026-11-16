@@ -68,6 +68,9 @@ public sealed class AccountHttpBoundaryTests
         "POST /app-api/account/password-sessions"
     ];
 
+    /// <summary>The Decision 13 anonymous <c>/api/v1</c> endpoint: only the boundary fallback.</summary>
+    private static readonly string[] AnonymousPublicApiEndpoints = ["* /api/v1/{**path}"];
+
     [Fact]
     public void RouteTableDeclaresAPolicyOrAnonymousAndProtectsEveryUnsafeFeatureEndpoint()
     {
@@ -76,14 +79,24 @@ public sealed class AccountHttpBoundaryTests
 
         Assert.NotEmpty(endpoints);
         var anonymous = new List<string>();
+        var publicApiAnonymous = new List<string>();
         var exempt = new List<string>();
         foreach (var (name, endpoint) in endpoints)
         {
+            if (IsPublicApi(endpoint))
+            {
+                AssertPublicApiEndpoint(name, endpoint, publicApiAnonymous);
+                continue;
+            }
+
             var allowsAnonymous = endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
             var declaresAccountsPolicy = endpoint.Metadata
                 .GetOrderedMetadata<IAuthorizeData>()
                 .Any(static data => data.Policy is { } policy && AccountsPolicies.All.Contains(policy));
             Assert.True(allowsAnonymous || declaresAccountsPolicy, $"{name} declares neither an Accounts policy nor anonymous access.");
+            Assert.DoesNotContain(
+                endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(),
+                static data => data.Policy?.StartsWith(AccountsPolicies.ApiScopePrefix, StringComparison.Ordinal) == true);
             if (allowsAnonymous)
             {
                 anonymous.Add(name);
@@ -111,6 +124,9 @@ public sealed class AccountHttpBoundaryTests
 
         Assert.Equal(AnonymousAppApiEndpoints, anonymous.Order(StringComparer.Ordinal));
 
+        // The only anonymous /api/v1 endpoint is the boundary fallback.
+        Assert.Equal(AnonymousPublicApiEndpoints, publicApiAnonymous.Order(StringComparer.Ordinal));
+
         // Exactly the Decision 5 exemptions that exist so far; the rest arrive with their tasks.
         Assert.Subset(DecisionFiveExemptions.ToHashSet(StringComparer.Ordinal), exempt.ToHashSet(StringComparer.Ordinal));
         Assert.Equal(
@@ -121,6 +137,45 @@ public sealed class AccountHttpBoundaryTests
             endpoint.Name == "GET /app-api/bootstrap/catalog/cards" &&
             endpoint.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
                 .Any(static data => data.Policy == AccountsPolicies.AuthenticatedUser));
+    }
+
+    /// <summary>
+    /// The <c>/api/v1/**</c> rules (design Decision 13): every endpoint declares an Accounts
+    /// policy or anonymous access; an operation declares at least one <c>ApiScope</c>
+    /// policy and never the session-only <c>AuthenticatedUser</c> policy; and no endpoint
+    /// carries the browser request protections, which bearer callers never satisfy.
+    /// </summary>
+    private static void AssertPublicApiEndpoint(string name, Endpoint endpoint, List<string> anonymous)
+    {
+        var policies = endpoint.Metadata
+            .GetOrderedMetadata<IAuthorizeData>()
+            .Select(static data => data.Policy)
+            .OfType<string>()
+            .ToArray();
+        var allowsAnonymous = endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+        Assert.True(
+            allowsAnonymous || policies.Any(AccountsPolicies.All.Contains),
+            $"{name} declares neither an Accounts policy nor anonymous access.");
+        Assert.DoesNotContain(AccountsPolicies.AuthenticatedUser, policies);
+        Assert.Null(endpoint.Metadata.GetMetadata<ExpectedUserProtectionMetadata>());
+        Assert.Null(endpoint.Metadata.GetMetadata<AntiforgeryProtectionMetadata>());
+        if (allowsAnonymous)
+        {
+            anonymous.Add(name);
+        }
+        else
+        {
+            Assert.True(
+                policies.Any(static policy => policy.StartsWith(AccountsPolicies.ApiScopePrefix, StringComparison.Ordinal)),
+                $"{name} declares no ApiScope policy.");
+        }
+    }
+
+    private static bool IsPublicApi(Endpoint endpoint)
+    {
+        return ((RouteEndpoint)endpoint).RoutePattern.RawText is { } raw &&
+               (raw.Equals("/api/v1", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("/api/v1/", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -706,14 +761,18 @@ public sealed class AccountHttpBoundaryTests
             .Select(static scheme => scheme.Name)
             .Order(StringComparer.Ordinal);
 
-        // With no upstream provider configured, the only scheme beside the session
-        // schemes is the external sign-in scheme, which never authenticates a request.
+        // With no upstream provider configured, the only schemes beside the session
+        // schemes are the external sign-in scheme, which never authenticates a request,
+        // and the two OpenIddict schemes: the provider's own server scheme and the bearer
+        // validation scheme, which the path policy scheme selects only for /api/v1.
         string[] expected =
         [
             AccountSessionDefaults.NoResultScheme,
             AccountSessionDefaults.PathPolicyScheme,
             AccountSessionDefaults.Scheme,
-            Grimoire.Server.Features.Accounts.Internal.External.ExternalTicketHandler.SchemeName
+            Grimoire.Server.Features.Accounts.Internal.External.ExternalTicketHandler.SchemeName,
+            "OpenIddict.Server.AspNetCore",
+            "OpenIddict.Validation.AspNetCore"
         ];
         Assert.Equal(expected.Order(StringComparer.Ordinal), schemes);
     }

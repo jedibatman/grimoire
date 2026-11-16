@@ -15,6 +15,7 @@ internal static class TargetProcessFailureReporter
         var reason = runtimeMode switch
         {
             _ when exception is TargetUsageException => "target_configuration_invalid",
+            _ when exception is TargetConfigurationRefusedException refusal => refusal.Reason,
             TargetRuntimeMode.Migrate when exception is MissingConnectionStringException
             {
                 ConnectionName: PersistenceConfiguration.PlatformMigrationsConnectionName

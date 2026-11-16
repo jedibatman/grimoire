@@ -68,9 +68,9 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1402` | `AccountSessionIssued`: a browser session was created, with its authentication method |
 | `1403` | `AccountSessionReissued`: a session at least 7 days old was reissued under a new key |
 | `1404` | `AccountSessionEnded`: a logout request (`DELETE /app-api/account/session`) |
-| `1405` | `IdentityRateLimited` (warning): an identity limit refused a request; the route names it (`identity_access_requests`, `identity_password_sessions`, `identity_password_failures`, `identity_email_change_requests`, `identity_external_starts`, or `identity_external_approval_previews`) |
+| `1405` | `IdentityRateLimited` (warning): an identity limit refused a request; the route names it (`identity_access_requests`, `identity_password_sessions`, `identity_password_failures`, `identity_email_change_requests`, `identity_external_starts`, `identity_external_approval_previews`, or `accounts_oauth_token`) |
 | `1406` | `AccountMailUndelivered` (warning): account mail was dropped because no mail adapter is configured outside the Development preview |
-| `1407` | `AccountSessionsPruned`: expired sessions and one-time tokens were deleted, with both counts |
+| `1407` | `AccountSessionsPruned`: expired sessions and one-time tokens were deleted, with both counts; a failed run logs a warning with outcome `failed` and zero counts |
 | `1408` | `AccountPasswordSignIn`: outcome `signed_in`, `signed_in_rehashed`, or `invalid` |
 | `1409` | `AccountPasswordReplaced`: a password was replaced and the user's other sessions and links revoked |
 | `1410` | `AccountEmailChange`: outcome `requested`, `confirmed`, `invalid`, or `session_gone` |
@@ -82,12 +82,19 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1416` | `AccountExternalCompleted`: a completed external ceremony, with an outcome such as `signed_in`, `provisioned`, `approval_sent`, `approval_suppressed` (the approval mail cap), `linked`, or a refusal such as `email_unverified`, `owned_elsewhere`, or `provider_mismatch` (an identity stored under another provider) |
 | `1417` | `AccountExternalApproval`: an approval preview or consumption, such as `previewed`, `approved`, `invalid`, or `provider_mismatch` |
 | `1418` | `AccountExternalIdentityUnlinked`: outcome `unlinked`, `not_found`, `last_sign_in_method`, or `session_gone` |
+| `1419` | `ProviderClientsReconciled`: `migrate` reconciled the client manifest, with outcome `reconciled` or `unchanged` and the counts created, updated, rotated, and unchanged; never a client ID or secret |
+| `1420` | `ProviderEntriesPruned`: the hourly pruning removed provider tokens and authorizations, with both counts; a failed run logs a warning with outcome `failed` and zero counts |
+| `1430` | `AuthorizationGranted`: a signed-in browser got an authorization code, with the client ID and user ID |
+| `1431` | `AuthorizationContinuationStored`: an authorization request was kept and the browser sent to sign-in, with outcome `sign_in_required`, `prompt_login`, or `max_age_expired` (the last two also signed the session out) |
+| `1432` | `AuthorizationLoginRequired`: a `prompt=none` request got `login_required` |
+| `1433` | `AuthorizationResumed`: `/openid/authorize/continue` sent the browser back to its stored request |
+| `1434` | `AuthorizationRefused` (warning): an authorization request was refused. The local error page logs a fixed refusal (`request_too_large`, `repeated_parameter`, `continuation_missing`, `continuation_invalid`, or `continuation_expired`) or the OAuth error code, such as `invalid_request` for an unknown client or redirect URI; `invalid_max_age` is a malformed `max_age` returned to the client as `invalid_request` |
 | `1900` | Process failure, written to standard error |
 
-- Identity events (`1400`–`1418`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings. They never carry an email, token, cookie, or key material. The OpenID Connect handler's own log category is silenced, because its errors carry upstream exception text.
+- Identity events (`1400`–`1420` and `1430`–`1434`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings; `1419` is written by `migrate` under its client step's own category. They never carry an email, token, code, cookie, key material, or request parameter apart from the validated client ID. The OpenID Connect handler's own log category is silenced, because its errors carry upstream exception text, and the `OpenIddict` and `Microsoft.IdentityModel` categories log only warnings and errors.
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, and `catalogState`.
-- A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Target:Platform:WebRole`), `target_database_refused` (the target-database guard, the adopted identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_inspection_failed`, `target_promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `target_configuration_invalid` (including a `migrate` flag such as `--adopt-existing-identity` passed to another mode), or `target_startup_failed`.
-- A credential-audit refusal (`1205` with reason `target_credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect` or `encryption_key_size`, never key material.
+- A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Target:Platform:WebRole`), `target_database_refused` (the target-database guard, the adopted identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_inspection_failed`, `target_promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `target_configuration_invalid` (including a `migrate` flag such as `--adopt-existing-identity` passed to another mode), `target_client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `target_startup_failed`.
+- A credential-audit refusal (`1205` with reason `target_credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect`, `encryption_key_size`, or `jwks_key_id`, never key material.
 - EF Core, Npgsql, static-file, and exception-middleware logging is silenced. When the Data Protection key ring cannot load (for example before the first `migrate`), its warning carries only a fixed message and SQLSTATE, not the Npgsql exception. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy connection appears only as its identity hash (a SHA-256 of host, port, database, and username).
 - Every target failure response is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`. The writer falls back to `application/problem+json` even for an `Accept: text/html` request. The generated OpenAPI document, `src/backend/Grimoire.Server/openapi/grimoire-target.json`, is the wire authority for these responses.
 
@@ -101,6 +108,30 @@ Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-op
 - Dropping and recreating the target database while web runs with its readiness gate open needs a web restart; web checks the database again only while the gate is closed.
 - No target command touches the Phoenix volume, and the target never writes to a connected legacy database. Its only record of a legacy catalog lives in the target database.
 - To leave no local trace of the target, run `pnpm target:stop`, then `docker volume rm grimoire-target-pgdata` and `docker image rm grimoire-target:local`. No Phoenix or product data needs reversing.
+
+## Target Identity Credentials
+
+The provider ([Target Identity Provider](../architecture.md#target-identity-provider)) signs with one RSA-3072 key using RS512 and encrypts codes and refresh tokens with one AES-256 key. Both live in `grimoire_identity.credentials`, with their private material protected by the Data Protection key ring in `grimoire_platform.data_protection_keys`, so a dump of the target database alone can forge cookies and tokens. `migrate` creates each key only when none exists, and web never creates one. Web audits both before its readiness gate opens and refuses the database if the audit fails ([Health Endpoints](#health-endpoints)). Because the keys live in the database, key identifiers and refresh tokens survive web restarts; sessions do too. Web reads the keys once, when its gate opens, so changing the rows needs a web restart.
+
+No rotation command ships. To replace both keys, which rejects every access and refresh token issued before, run these from the repository root:
+
+1. Stop web: `pnpm target:stop`, or stop the `http` profile in the native loop. Deleting the rows under a running web is not enough, because it keeps the keys it read.
+2. With only `target-db` up, delete the rows as the database administrator:
+
+   ```bash
+   docker compose --project-name grimoire-target --file compose.target.yml \
+     --env-file scripts/target/compose.env up --detach --wait target-db
+   docker compose --project-name grimoire-target --file compose.target.yml \
+     --env-file scripts/target/compose.env exec target-db \
+     psql -U postgres -d grimoire_target -c 'DELETE FROM grimoire_identity.credentials;'
+   ```
+
+3. Run `migrate`, then start web: `pnpm target:start` does both (add `--no-build` to reuse the existing image), or run the `migrate` and then the `http` launch profile.
+
+Browser sessions survive the reset. `pnpm target:reset` also produces new keys, along with everything else in the volume.
+
+- **Client secrets.** A confidential client names the environment variable that holds its secret ([Configuring Local Clients](../development/target-development.md#configuring-local-clients)), and the client store keeps only a hash. To rotate it, stop web, change the variable, rerun `migrate`, and start web again. A web left running can issue a token under the old secret while `migrate`'s transaction is open, and that token survives. In one transaction, `migrate` revokes that client's authorizations and tokens first and replaces the hash last, so the old secret and everything issued under it stop working at once; a failed rotation leaves that client unchanged, and the next run repeats it. `migrate` fails with `target_client_manifest_invalid` while the variable is unset, and Compose passes no such variable to `target-migrate`.
+- **Issuer.** Registered redirect URIs resolve against the `Identity:Issuer` that `migrate` reads, so after changing the issuer, rerun `migrate` with the value web uses. Compose sets `Identity__Issuer` to `http://localhost:4100` on both `target-migrate` and `target-web`.
 
 ## Target Identity Administration
 

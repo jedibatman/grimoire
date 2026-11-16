@@ -1264,7 +1264,7 @@
           "ExternalSignIn"
         ],
         "summary": "Start signing in with an external provider (a browser form post)",
-        "description": "A top-level form post, never a fetch. Fetch the token from GET /app-api/account/antiforgery and send it in the form field it names (__RequestVerificationToken). On success the browser is redirected to the provider, and the ceremony ends at GET /auth/{slug}/complete. A refused start redirects with 303 to a fixed page and never reaches the provider.",
+        "description": "A top-level form post, never a fetch. Fetch the token from GET /app-api/account/antiforgery and send it in the form field it names (__RequestVerificationToken). On success the browser is redirected to the provider, and the ceremony ends at GET /auth/{slug}/complete. A refused start redirects with 303 to a fixed page and never reaches the provider. The sign-in page posts to /auth/{slug}?continue=authorize while it continues an authorization; that query only keeps the mode on a refused start's page.",
         "operationId": "StartExternalSignIn",
         "parameters": [
           {
@@ -1300,10 +1300,10 @@
             }
           },
           "303": {
-            "description": "A refused start: an antiforgery failure, an unknown provider, or an oversized form (external-failed); the rate limit (external-rate-limited); a closed identity gate or an unreachable provider (external-unavailable). Locations: /users/log-in?reason=external-failed, /users/log-in?reason=external-rate-limited, /users/log-in?reason=external-unavailable.",
+            "description": "A refused start: an antiforgery failure, an unknown provider, or an oversized form (external-failed); the rate limit (external-rate-limited); a closed identity gate or an unreachable provider (external-unavailable). Each adds continue=authorize when the action query is exactly continue=authorize; an antiforgery failure, an unknown provider, or an unreachable provider also adds it when the form's returnUrl is /openid/authorize/continue. Locations: /users/log-in?reason=external-failed, /users/log-in?reason=external-rate-limited, /users/log-in?reason=external-unavailable, /users/log-in?reason=external-failed&continue=authorize, /users/log-in?reason=external-rate-limited&continue=authorize, /users/log-in?reason=external-unavailable&continue=authorize.",
             "headers": {
               "Location": {
-                "description": "A refused start: an antiforgery failure, an unknown provider, or an oversized form (external-failed); the rate limit (external-rate-limited); a closed identity gate or an unreachable provider (external-unavailable).",
+                "description": "A refused start: an antiforgery failure, an unknown provider, or an oversized form (external-failed); the rate limit (external-rate-limited); a closed identity gate or an unreachable provider (external-unavailable). Each adds continue=authorize when the action query is exactly continue=authorize; an antiforgery failure, an unknown provider, or an unreachable provider also adds it when the form's returnUrl is /openid/authorize/continue.",
                 "required": true,
                 "schema": {
                   "type": "string"
@@ -1313,7 +1313,10 @@
             "x-grimoire-redirect-locations": [
               "/users/log-in?reason=external-failed",
               "/users/log-in?reason=external-rate-limited",
-              "/users/log-in?reason=external-unavailable"
+              "/users/log-in?reason=external-unavailable",
+              "/users/log-in?reason=external-failed&continue=authorize",
+              "/users/log-in?reason=external-rate-limited&continue=authorize",
+              "/users/log-in?reason=external-unavailable&continue=authorize"
             ]
           }
         }
@@ -1339,10 +1342,10 @@
         ],
         "responses": {
           "302": {
-            "description": "The validated return path after a sign-in, or a fixed page. Locations: {returnUrl}, /users/log-in?reason=external-failed, /users/log-in?reason=external-approval-sent, /users/log-in?reason=external-email-missing, /users/log-in?reason=external-email-unverified, /users/settings?reason=external-linked, /users/settings?reason=external-already-linked, /users/settings?reason=external-identity-taken, /users/settings?reason=external-link-failed.",
+            "description": "The validated return path after a sign-in, or a fixed page. A refused sign-in whose start returned to /openid/authorize/continue adds continue=authorize. Locations: {returnUrl}, /users/log-in?reason=external-failed, /users/log-in?reason=external-approval-sent, /users/log-in?reason=external-email-missing, /users/log-in?reason=external-email-unverified, /users/log-in?reason=external-failed&continue=authorize, /users/log-in?reason=external-approval-sent&continue=authorize, /users/log-in?reason=external-email-missing&continue=authorize, /users/log-in?reason=external-email-unverified&continue=authorize, /users/settings?reason=external-linked, /users/settings?reason=external-already-linked, /users/settings?reason=external-identity-taken, /users/settings?reason=external-link-failed.",
             "headers": {
               "Location": {
-                "description": "The validated return path after a sign-in, or a fixed page.",
+                "description": "The validated return path after a sign-in, or a fixed page. A refused sign-in whose start returned to /openid/authorize/continue adds continue=authorize.",
                 "required": true,
                 "schema": {
                   "type": "string"
@@ -1355,6 +1358,10 @@
               "/users/log-in?reason=external-approval-sent",
               "/users/log-in?reason=external-email-missing",
               "/users/log-in?reason=external-email-unverified",
+              "/users/log-in?reason=external-failed&continue=authorize",
+              "/users/log-in?reason=external-approval-sent&continue=authorize",
+              "/users/log-in?reason=external-email-missing&continue=authorize",
+              "/users/log-in?reason=external-email-unverified&continue=authorize",
               "/users/settings?reason=external-linked",
               "/users/settings?reason=external-already-linked",
               "/users/settings?reason=external-identity-taken",

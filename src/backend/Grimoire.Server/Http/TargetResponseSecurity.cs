@@ -11,6 +11,10 @@ namespace Grimoire.Server.Http;
 /// <c>X-Content-Type-Options: nosniff</c> (as <c>/dev/mailbox</c> does);</item>
 /// <item>every <c>/auth/**</c> response, the upstream sign-in redirects included, sends
 /// the same three headers and <c>Referrer-Policy: no-referrer</c>;</item>
+/// <item>every <c>/openid/authorize/**</c> and <c>/oauth/authorize/**</c> response (the
+/// sign-in and client redirects, the resume path, and the local error page) sends the
+/// same four headers, so a request, code, or state never reaches a cache or a referrer
+/// and the error page is never framed;</item>
 /// <item>the HTML shell sends <c>frame-ancestors 'none'</c> and
 /// <c>Referrer-Policy: no-referrer</c>, and <c>no-store</c> for a link-token path while
 /// every other shell response keeps <c>no-cache</c> (see <see cref="TargetSpaHosting"/>).</item>
@@ -25,6 +29,8 @@ internal static class TargetResponseSecurity
 
     private static readonly PathString AccountApi = new("/app-api/account");
     private static readonly PathString ExternalSignIn = new("/auth");
+    private static readonly PathString Authorization = new("/openid/authorize");
+    private static readonly PathString AuthorizationAlias = new("/oauth/authorize");
 
     /// <summary>Add before every middleware that can answer an account request.</summary>
     public static IApplicationBuilder UseTargetResponseSecurity(this IApplicationBuilder app)
@@ -45,10 +51,12 @@ internal static class TargetResponseSecurity
                     return Task.CompletedTask;
                 }, context);
             }
-            else if (path.StartsWithSegments(ExternalSignIn, StringComparison.OrdinalIgnoreCase))
+            else if (path.StartsWithSegments(ExternalSignIn, StringComparison.OrdinalIgnoreCase) ||
+                     path.StartsWithSegments(Authorization, StringComparison.OrdinalIgnoreCase) ||
+                     path.StartsWithSegments(AuthorizationAlias, StringComparison.OrdinalIgnoreCase))
             {
-                // The /auth redirects carry state, codes, and return paths: never cache
-                // them and never send them on as a referrer.
+                // The /auth and authorization redirects carry state, codes, and return
+                // paths: never cache them and never send them on as a referrer.
                 context.Response.OnStarting(static state =>
                 {
                     var headers = ((HttpContext)state).Response.Headers;

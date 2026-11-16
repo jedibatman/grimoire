@@ -873,6 +873,9 @@ The Repository Owner accepted every default on 2026-11-13, so the artifacts stat
 | Integrated OpenSpec rereview, round 5 (same reviewer, 2026-11-13) | No material findings. The reviewer checked each P2-R4 fix against the cited tests and sources: the reason-code precedence and the new `target_migration_web_role_missing` reason under event `1900` (which requires the planned `TargetProcessFailureReporter` edit and the `PlatformMigrationRunner` reorder), every reference to retired event `1203`, each named test replacement, both docs spots, and every other `migrate` caller (Compose, launch profile, e2e stack, Compose config fixture), which already sets the web role. Nits needing no change: the operator retry note for real autovacuum refusals stays, and the new reason's exception mapping is implementation detail inside Task 2.4. | Integrated OpenSpec rereview closed |
 | .NET/data plan review (post-redesign), round 1 (independent reviewer, 2026-11-13) | The shape was sound, but the plan could not be built as written. Six P2 findings were fixed:<br>• contexts, the Data Protection repository, and the OpenIddict stores bind to `PlatformMigrations` in `migrate` and to `Platform` in `web` and `promote-admin`, in Decision 4 and the platform spec;<br>• a closed gate skips `UseAuthentication()` and gates `/api/v1/**`, so no OpenIddict options failure is cached, and Task 2.6 requests readiness and session status before `migrate`;<br>• an Accounts session handler and issuer replace `CookieAuthenticationHandler` with `ITicketStore`, which reuses the session key on sign-in;<br>• pruning keeps redeemed refresh tokens for `max(refresh lifetime, 14 days)`, with a replay-after-prune test;<br>• the session check counts sessions whose `backend_type` is hidden, tested with an unrelated non-member role;<br>• verify-if-present uses exact set equality over a named element list, not the catalog probe's superset matching.<br>P3 fixes: package pins (OpenIddict 7.8.0, EF Core at least 10.0.14, one `Microsoft.IdentityModel` pin, an own `IXmlRepository` instead of the Data Protection EF package); a dedicated non-pooled lock connection; a shared transaction lock probe with `42501`/`42P01` as pending and a non-zero exit on refusal; grant additions, the marker revoke, `SELECT, INSERT` on Data Protection keys, required-privilege assertions, and cutover `CREATE`; the credential-reset order; session and credential indexes with single-winner reissue; manifest fidelity and the Ecto fingerprint check in Task 7.6; Data Protection key bootstrapping, rotation, and the expected pre-gate log; the Infrastructure step and readiness contracts; Slice 2 parts completed in Slice 6; and versioned shape upgrades, starting with `migrate-analytics`. | Rereview verified all fixed; see round 2 |
 | .NET/data plan review (post-redesign), round 2 (same reviewer, 2026-11-13) | No material findings. Five nits were folded in:<br>• the proposal's dependency list names OpenIddict 7.8.0, the EF Core floor, and the Infrastructure `IXmlRepository`;<br>• one-shot modes open their own interceptor gate after the guard and preflight and never serve HTTP, and catalog `inspect-legacy` binds to the web role;<br>• raw SQL, including step 3's create-and-stamp, runs on the lock connection while EF contexts open their own;<br>• `migrate` fails on an unset `Target:Platform:WebRole` instead of skipping grants, with a test and a Decision 18 row;<br>• a transient refusal caused by an autovacuum worker fails closed and is retried. | No material findings; nits folded. .NET/data plan review closed. |
+| Slice 6 plan review, round 1 (independent reviewer, 2026-11-16) | Six P2 findings against Decision 12's Slice 6 details were fixed:<br>• the rate limiter's position was unstated; it now runs after the gate and before authentication, and `/oauth/token` is a mapped pass-through endpoint carrying the token policy and a marker for the OAuth `429` body;<br>• `email_verified` became `false` for unconfirmed accounts without a spec record; the provider requirement, a scenario, and Decision 1 now record it;<br>• OpenIddict's default discovery members were misleading; prompt values are `login` and `none`, introspection and revocation methods are explicit, and the issuer's trailing slash is stated;<br>• POST at the authorization endpoint was left to OpenIddict's default; the endpoint is GET-only;<br>• Decision 19's authorized edits were incomplete for Tasks 6.1–6.7;<br>• `tasks.md` did not carry the new tests. | Rereview verified all fixed; see round 2 |
+| Slice 6 plan review, round 2 (same reviewer, 2026-11-16) | One new P2 was fixed: Decision 1 claimed the spec recorded the issuer slash, which it did not, and omitted the narrower prompt values. The spec now records both, and Task 6.6 tests `prompt=consent`. Five nits were folded in: the docs redirect resolves as a URI against the issuer origin, GET-only refusal uses an OpenIddict extraction handler, repeated parameters get the local error page, Task 8.1 carries the `/api/v1` fallback bullet, and the Decision 18 Provider row lists the new tests. | Rereview verified all fixed; see round 3 |
+| Slice 6 plan review, round 3 (same reviewer, 2026-11-16) | No material findings. Two nits were folded in: Decision 19 and Task 8.1 authorize the umbrella fallback bullet, and the spec's redirect template names the issuer origin. | Closed |
 
 Task 1.2 needs the identity/security lane (closed), the Vue/browser lane (closed), and the post-redesign .NET/data lane (closed). The integrated OpenSpec rereview closed at round 5 with no further material findings, so Task 1.3 is complete. Task 1.4 applies the `AGENTS.md` amendment and the umbrella handoffs and commits the apply-ready change.
 
@@ -1143,3 +1146,92 @@ The backend lane published the contract first, and the frontend lane built again
   All three were fixed, with six nits.
 - **Round 2:** no material findings. The reviewer checked the `localhost:5173` guidance against Vite with a stand-in backend. Two nits were fixed.
 - **Round 3:** after the security fixes, the updated event, limit, and issuer lines were rechecked against the code. No material findings; two nits were fixed.
+
+### Slice 6 Implementation Review Evidence
+
+Tasks 6.1–6.7 were built on `ec4add4` in three concurrent lanes after a published contract snapshot:
+- **Lane A (provider core):** Tasks 6.1, 6.3, 6.4, and the provider rows of Task 6.6.
+- **Lane B (authorization and resume):** Task 6.2, the "Continue Authorization" sign-in mode, and the authorization rows of Task 6.6.
+- **Lane C (bearer policies):** Task 6.5.
+
+Lane A's worktree was the integration tree. The orchestrator copied or patched each other lane's files into it and confirmed that each copied or patched file matched its lane's copy byte for byte. A documentation lane updated the current-state docs in that tree. Lane A ran a spike first. It covered:
+- package restore;
+- hiding `offline_access` while still issuing refresh tokens;
+- the UserInfo `401`;
+- app-clock lifetimes;
+- the issuer value.
+
+Every Decision 12 stop condition passed, so no owner decision was needed.
+
+**Orchestrator and lane decisions made during implementation.**
+- **Discovery endpoint URLs:** OpenIddict builds discovery endpoint URLs from the request host, so the `IssuerDerivedEndpoints` handler rebuilds them from the issuer. The extra members OpenIddict emits are accurate and pinned by the snapshot: no PAR, no mTLS, no request objects, and `authorization_response_iss_parameter_supported: true`.
+- **Bearer lookup:** the `/api/v1` user comes from `AuthenticateAsync` on the validation scheme by name, so one validation serves both the policy and the request-user context. Anonymous `/api/v1` endpoints, including the `{**path}` fallback, skip bearer validation. An invalid bearer token sent to the fallback therefore gets the `404` envelope instead of a database lookup.
+- **Product capability:** a failed product-capability check on `/api/v1` returns the generic `403` `Forbidden` envelope (accepted).
+- **Continue mode across refusals:** in continue mode, external starts post to `/auth/{slug}?continue=authorize`. These refusals keep the mode, and only for a single exact `authorize` value on a sign-in start:
+  - start refusals;
+  - callback refusals;
+  - `/complete` outcomes;
+  - the rate limiter's `OnRejected`;
+  - the closed gate, through an optional per-request `Select` on `TargetIdentityGateRedirectMetadata`.
+
+  Every location still comes from the endpoint's fixed set.
+- **Full-page resume:** `followNext` resumes through a `fullPageNavigation` wrapper around `location.assign`, so tests can observe the navigation.
+- **Bearer token location:** bearer tokens are read only from the `Authorization` header, on `/api/v1` and UserInfo. This matches Phoenix.
+- **`max_age`:** a `max_age` that is not ASCII digits gets `invalid_request` and event `1434` `invalid_max_age`. Large values are clamped.
+- **Secret rotation:** in one transaction, it revokes the client's authorizations and tokens first and replaces the hash last. Reconciliation also resets the application type to `web` and clears client settings.
+- **Pruning failures:** a failed pruning run logs events `1407` and `1420` as warnings with outcome `failed`, with no exception text.
+- **Obligations carried from Slice 2:** both are met.
+  - The web role is refused `TRUNCATE`, `REFERENCES`, and `TRIGGER` on identity session, token, and authorization tables (`IdentityMigrationsStep`).
+  - The gate counting test proves that no OpenIddict or upstream handler runs before the gate opens.
+
+**Accepted residuals.**
+- **Rotation under a running web:** a token that web issues under the old secret while `migrate`'s transaction is open survives. The operations guide says to stop web before rotating.
+- **"Request A New Link":** from an invalid or expired link, it lands on plain sign-in. The user restarts the authorization from the client.
+- **Introspection:** it never returns `scope` to the presenting client.
+- **Stub authorization in provider tests:** several provider tests use stub authorization. The redaction test and the prune-then-reuse test drive the real authorization endpoint.
+- **Native loop:** the `localhost:5173` authorization path was not exercised live. The docs reviewer checked the proxy rules.
+
+**Validation (final merged tree).**
+
+| Check | Result |
+| --- | --- |
+| `pnpm target:validate` | Exit 0: format clean, Release build with 0 warnings, 969 backend tests (unit and integration), no EF model drift for either context, frontend check with 515/515 unit tests and bundle budgets within limits (initial 52,697 of 256,000 and accounts 16,308 of 61,440 bytes gzip), release e2e 156/156 at 390 and 1440 px, target scripts 45/45, image build, Compose verify 16/16 |
+| External-mode e2e against the Compose stack (`GRIMOIRE_E2E_BASE_URL=http://localhost:4100`) | 18/18 on an image built from the final tree |
+| `pnpm run check:docs`, `pnpm run check:openspec`, `openspec validate --strict`, `git diff --check` | Clean |
+
+**Implementation review, OAuth/OIDC security lane (independent reviewer, 2026-11-16).**
+- **Round 1:** two P2s and six nits.
+  - **P2, token location:** validation accepted access tokens from the query string and form body, which widened Phoenix's header-only contract. Fixed by turning off both extractions and adding a UserInfo handler that drops `access_token`. One test covers query and form on `/api/v1` and UserInfo.
+  - **P2, rotation order:** rotation committed the new hash before revoking, so a failure in between was never retried. Fixed by revoking first and replacing the hash last in one transaction. A test injects failures at each step.
+  - **Nits, all fixed:**
+    - an overflowing or non-integer `max_age`;
+    - a direct test of the introspection filter;
+    - log redaction across every provider path;
+    - the reconciliation reset;
+    - pruning failure warnings;
+    - real-endpoint coverage for the redaction and prune-then-reuse tests.
+- **Round 2:** no material findings. A clean scratch build passed 788/788 integration tests. The reviewer confirmed that the continue-mode redirects choose only from fixed locations and add no open redirect. One doc nit was fixed: rotation says to stop web first.
+
+**Implementation review, Vue/browser lane (independent reviewer, 2026-11-16).**
+- **Round 1:** four P2s.
+  - Rate-limited and closed-gate external starts dropped continue mode.
+  - The `location.assign` resume had no unit tests.
+  - Decision 18 states had no continue-mode browser cases.
+  - The signed-in reauthentication case did not reauthenticate.
+
+  All four were fixed, along with three nits: "Use A Different Email" keeps the mode, an exact resume `returnUrl` turns it on, and a redundant assertion was removed.
+- **Round 2:** no material findings. The reviewer ran the frontend check (515 tests) and release e2e (156/156). Ten mutation checks each failed the tests written for them. One nit is accepted as a residual: "Request A New Link".
+
+**Documentation review (independent reviewers, 2026-11-16).**
+- **Round 1:** no P1 or P2 findings. Seven nits were fixed:
+  - the `/api/v1` claim;
+  - the client ID in event fields;
+  - the repeated limiter order;
+  - methods in the route table;
+  - both UserInfo challenge values;
+  - the native-loop alternative;
+  - the session-survival wording and `--no-build`.
+- **Round 2:** a new independent reviewer rechecked the lines updated after the security and Vue fixes against the code. One P2 was fixed: the client-secrets bullet claimed a failed `migrate` run changes nothing, but only each rotation is transactional; it now says a failed rotation leaves that client unchanged. Three nits were also fixed: `max_age` with `prompt=none`, the bearer-scheme wording next to UserInfo, and the client-settings wording.
+- **Round 3:** the reviewer re-read the four fixed lines against the code. No material findings.
+
+Lane worktree cleanup: Lanes B and C were merged into the integration tree. Their worktrees are removed after this commit, once containment is proven.

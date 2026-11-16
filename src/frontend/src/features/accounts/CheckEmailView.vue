@@ -2,14 +2,19 @@
 import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import { authorizationContinuePath } from '@/api'
 import { returnUrlQuery } from '@/shared/returnNavigation'
 
 const route = useRoute()
 const router = useRouter()
 
-// Keep the return path when the user goes back to change the address.
+// Keep the return path when the user goes back to change the address. A sign-in started from
+// Continue Authorization returns to the resume path, so going back reopens that mode.
 const logInQuery = computed(() => {
   const returnUrl = route.query['returnUrl']
+  if (returnUrl === authorizationContinuePath) {
+    return { continue: 'authorize' }
+  }
   return typeof returnUrl === 'string' ? returnUrlQuery(router, returnUrl) : {}
 })
 </script>

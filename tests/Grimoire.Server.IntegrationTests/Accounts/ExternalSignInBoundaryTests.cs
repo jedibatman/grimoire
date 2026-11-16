@@ -71,12 +71,18 @@ public sealed class ExternalSignInBoundaryTests
     /// <summary>
     /// While the gate is closed the two starts and the completion redirect to their fixed
     /// pages (a browser form post cannot show a Problem Details body); everything else
-    /// under <c>/auth</c>, the callback included, keeps the <c>503</c>.
+    /// under <c>/auth</c>, the callback included, keeps the <c>503</c>. Only a sign-in start
+    /// whose query is exactly <c>continue=authorize</c> keeps Continue Authorization mode.
     /// </summary>
     [Theory]
     [InlineData("POST", "/auth/google", "/users/log-in?reason=external-unavailable")]
+    [InlineData("POST", "/auth/google?continue=authorize", "/users/log-in?reason=external-unavailable&continue=authorize")]
+    [InlineData("POST", "/auth/google?continue=AUTHORIZE", "/users/log-in?reason=external-unavailable")]
+    [InlineData("POST", "/auth/google?continue=authorize&continue=x", "/users/log-in?reason=external-unavailable")]
     [InlineData("POST", "/auth/google/link", "/users/settings?reason=external-link-failed")]
+    [InlineData("POST", "/auth/google/link?continue=authorize", "/users/settings?reason=external-link-failed")]
     [InlineData("GET", "/auth/google/complete", "/users/log-in?reason=external-unavailable")]
+    [InlineData("GET", "/auth/google/complete?continue=authorize", "/users/log-in?reason=external-unavailable")]
     [InlineData("GET", "/auth/google/callback?code=x&state=y", null)]
     [InlineData("GET", "/auth/google", null)]
     public async Task ClosedGateRedirectsTheBrowserNavigationsAndRefusesTheRest(string method, string path, string? location)

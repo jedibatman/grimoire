@@ -61,6 +61,12 @@ public sealed class TargetOpenApiDocumentTests
         Assert.Equal(ExpectedPaths, paths);
         Assert.DoesNotContain(paths, static path => path.StartsWith("/api/", StringComparison.Ordinal));
         Assert.DoesNotContain(paths, static path => path.Contains("**", StringComparison.Ordinal));
+
+        // The provider's protocol endpoints are not application operations.
+        Assert.DoesNotContain(paths, static path =>
+            path.StartsWith("/oauth", StringComparison.Ordinal) ||
+            path.StartsWith("/openid", StringComparison.Ordinal) ||
+            path.StartsWith("/.well-known", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -350,7 +356,10 @@ public sealed class TargetOpenApiDocumentTests
             [
                 "/users/log-in?reason=external-failed",
                 "/users/log-in?reason=external-rate-limited",
-                "/users/log-in?reason=external-unavailable"
+                "/users/log-in?reason=external-unavailable",
+                "/users/log-in?reason=external-failed&continue=authorize",
+                "/users/log-in?reason=external-rate-limited&continue=authorize",
+                "/users/log-in?reason=external-unavailable&continue=authorize"
             ],
             Locations("/auth/{slug}", "post", "303"));
         Assert.Empty(Locations("/auth/{slug}/link", "post", "302"));
@@ -369,6 +378,10 @@ public sealed class TargetOpenApiDocumentTests
                 "/users/log-in?reason=external-approval-sent",
                 "/users/log-in?reason=external-email-missing",
                 "/users/log-in?reason=external-email-unverified",
+                "/users/log-in?reason=external-failed&continue=authorize",
+                "/users/log-in?reason=external-approval-sent&continue=authorize",
+                "/users/log-in?reason=external-email-missing&continue=authorize",
+                "/users/log-in?reason=external-email-unverified&continue=authorize",
                 "/users/settings?reason=external-linked",
                 "/users/settings?reason=external-already-linked",
                 "/users/settings?reason=external-identity-taken",

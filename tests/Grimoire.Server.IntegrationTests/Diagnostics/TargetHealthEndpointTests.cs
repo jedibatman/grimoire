@@ -7,6 +7,7 @@ using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -307,6 +308,11 @@ public sealed class TargetHealthEndpointTests
             builder.Configuration.AddInMemoryCollection(persistenceSettings);
             builder.Services.AddTargetPersistence(builder.Configuration, TargetRuntimeMode.Web);
             builder.Services.AddFeatureModules();
+
+            // This host skips the gate pipeline, so WebApplication adds an ungated
+            // UseAuthentication and OpenIddict builds its options on the first request.
+            // Production gates authentication; here test keys stand in for the audit.
+            Accounts.Provider.ProviderTestCredentials.Publish(builder.Services, new EphemeralDataProtectionProvider());
         }
 
         builder.Services.AddSingleton(platform);

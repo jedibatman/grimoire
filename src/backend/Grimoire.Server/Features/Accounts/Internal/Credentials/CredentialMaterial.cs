@@ -84,8 +84,8 @@ internal static class CredentialMaterial
     /// decrypts, the signing key is RSA of at least 2,048 bits whose public and private
     /// parts correspond, an RS512 sign/verify self-test passes, the encryption key is
     /// 256 bits, and key identifiers are unique. The JWKS checks (one JWKS entry per
-    /// key identifier, and no private or symmetric member in JWKS) belong to the
-    /// OpenIddict provider, which builds JWKS, and are added with it.
+    /// key identifier, and no private or symmetric member in JWKS) run next, in
+    /// <c>ProviderJsonWebKeyAudit</c>, over the document OpenIddict builds.
     /// </summary>
     public static string? Audit(IDataProtector protector, IReadOnlyList<TargetCredential> credentials)
     {

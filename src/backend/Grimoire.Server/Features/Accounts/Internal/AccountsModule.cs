@@ -6,6 +6,7 @@ using Grimoire.Server.Features.Accounts.Internal.External;
 using Grimoire.Server.Features.Accounts.Internal.Http;
 using Grimoire.Server.Features.Accounts.Internal.Mail;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
+using Grimoire.Server.Features.Accounts.Internal.Provider;
 using Grimoire.Server.Features.Accounts.Internal.Sessions;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Http;
@@ -46,6 +47,7 @@ internal sealed class AccountsModule : IFeatureModule
         services.AddSingleton<ITargetMigrationStep, IdentityShapeStep>();
         services.AddSingleton<ITargetMigrationStep, IdentityMigrationsStep>();
         services.AddSingleton<ITargetMigrationStep, CredentialProvisioningStep>();
+        services.AddSingleton<ITargetMigrationStep, ProviderClientsStep>();
         services.AddSingleton<ITargetReadinessCheck, AccountsReadinessCheck>();
         services.AddAccountsAccess();
 
@@ -58,6 +60,7 @@ internal sealed class AccountsModule : IFeatureModule
 
         AccountEndpoints.Map(endpoints);
         ExternalSignInEndpoints.Map(endpoints);
+        ProviderEndpoints.Map(endpoints);
 
         var options = endpoints.ServiceProvider.GetRequiredService<IOptions<AccountsOptions>>().Value;
         if (options.MailPreview.Enabled)
@@ -88,6 +91,11 @@ internal sealed class AccountsModule : IFeatureModule
 
         // Upstream OpenID Connect (design Decision 9): one scheme per configured provider.
         services.AddExternalAuthentication();
+
+        // The OpenIddict provider and bearer validation (design Decision 12), then the
+        // bearer policies that name the validation scheme (design Decision 13).
+        services.AddProvider();
+        services.AddBearerPolicies();
         services.AddSingleton<ExternalRequestSession>();
         services.AddScoped<ExternalIdentityService>();
         services.AddSingleton<ExternalApprovalMailCap>();
@@ -133,10 +141,22 @@ internal sealed class AccountsModule : IFeatureModule
                         .ToString(System.Globalization.CultureInfo.InvariantCulture);
                 }
 
+                // The token endpoint answers in OAuth's own error format (design Decision 17).
+                if (http.GetEndpoint()?.Metadata.GetMetadata<OAuthTokenEndpointMarker>() is not null)
+                {
+                    http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                    http.Response.Headers.CacheControl = "no-store";
+                    http.Response.Headers.Pragma = "no-cache";
+                    await http.Response.WriteAsJsonAsync(
+                        new Dictionary<string, string>(StringComparer.Ordinal) { ["error"] = "temporarily_unavailable" },
+                        cancellationToken);
+                    return;
+                }
+
                 // An external start is a top-level form post: a fixed page, not a problem body.
                 if (http.GetEndpoint()?.Metadata.GetMetadata<ExternalStartRefusals>() is { } refusals)
                 {
-                    await new SeeOtherResult(refusals.RateLimited).ExecuteAsync(http);
+                    await new SeeOtherResult(refusals.For(http.Request, refusals.RateLimited)).ExecuteAsync(http);
                     return;
                 }
 
@@ -165,6 +185,10 @@ internal sealed class AccountsModule : IFeatureModule
 
             options.AddPolicy(AccountExternalIdentityEndpoints.ApprovalPreviewRateLimit, static context =>
                 PerClientPerMinute(context, static limits => limits.ExternalApprovalPreviewsPerMinute));
+
+            // Runs before authentication, where OpenIddict validates the token request.
+            options.AddPolicy(ProviderDefaults.TokenRateLimit, static context =>
+                PerClientPerMinute(context, static limits => limits.TokenRequestsPerMinute));
         });
     }
 

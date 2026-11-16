@@ -556,7 +556,16 @@ internal static partial class TargetDiagnosticEvents
 
     public static void SessionsPruned(ILogger logger, int sessions, int oneTimeTokens)
     {
-        LogSessionsPruned(logger, LifecycleTraceId, "account_pruning", "completed", sessions, oneTimeTokens);
+        LogSessionsPruned(logger, LogLevel.Information, LifecycleTraceId, "account_pruning", "completed", sessions, oneTimeTokens);
+    }
+
+    /// <summary>
+    /// A session pruning run that failed: a warning with the fixed outcome <c>failed</c>
+    /// and zero counts, never the exception or its message. The next run retries.
+    /// </summary>
+    public static void SessionsPruneFailed(ILogger logger)
+    {
+        LogSessionsPruned(logger, LogLevel.Warning, LifecycleTraceId, "account_pruning", "failed", 0, 0);
     }
 
     public static void PasswordSignIn(ILogger logger, string outcome, Guid? userId)
@@ -643,9 +652,8 @@ internal static partial class TargetDiagnosticEvents
     [LoggerMessage(
         EventId = 1407,
         EventName = "AccountSessionsPruned",
-        Level = LogLevel.Information,
         Message = "Account pruning traceId={traceId} route={route} outcome={outcome} sessions={sessions} oneTimeTokens={oneTimeTokens}")]
-    private static partial void LogSessionsPruned(ILogger logger, string traceId, string route, string outcome, int sessions, int oneTimeTokens);
+    private static partial void LogSessionsPruned(ILogger logger, LogLevel level, string traceId, string route, string outcome, int sessions, int oneTimeTokens);
 
     [LoggerMessage(
         EventId = 1408,
@@ -822,6 +830,60 @@ internal static partial class TargetDiagnosticEvents
         Level = LogLevel.Information,
         Message = "Account external identity traceId={traceId} route={route} outcome={outcome} userId={userId}")]
     private static partial void LogExternalUnlinked(ILogger logger, string traceId, string route, string outcome, Guid userId);
+
+    /// <summary>
+    /// The <c>migrate</c> client-manifest reconciliation: how many declared clients were
+    /// created, updated, had a confidential secret rotated (which revokes that client's
+    /// authorizations and tokens), or were already current. Never a client ID or secret.
+    /// </summary>
+    public static void ProviderClientsReconciled(ILogger logger, int created, int updated, int rotated, int unchanged)
+    {
+        var outcome = created + updated + rotated == 0 ? "unchanged" : "reconciled";
+        LogProviderClientsReconciled(logger, LifecycleTraceId, "migrate_clients", outcome, created, updated, rotated, unchanged);
+    }
+
+    /// <summary>The hourly OpenIddict pruning: tokens and authorizations removed.</summary>
+    public static void ProviderEntriesPruned(ILogger logger, long tokens, long authorizations)
+    {
+        LogProviderEntriesPruned(logger, LogLevel.Information, LifecycleTraceId, "provider_pruning", "completed", tokens, authorizations);
+    }
+
+    /// <summary>
+    /// An OpenIddict pruning run that failed: a warning with the fixed outcome
+    /// <c>failed</c> and zero counts, never the exception or its message.
+    /// </summary>
+    public static void ProviderEntriesPruneFailed(ILogger logger)
+    {
+        LogProviderEntriesPruned(logger, LogLevel.Warning, LifecycleTraceId, "provider_pruning", "failed", 0, 0);
+    }
+
+    [LoggerMessage(
+        EventId = 1419,
+        EventName = "ProviderClientsReconciled",
+        Level = LogLevel.Information,
+        Message = "Provider clients traceId={traceId} route={route} outcome={outcome} created={created} updated={updated} rotated={rotated} unchanged={unchanged}")]
+    private static partial void LogProviderClientsReconciled(
+        ILogger logger,
+        string traceId,
+        string route,
+        string outcome,
+        int created,
+        int updated,
+        int rotated,
+        int unchanged);
+
+    [LoggerMessage(
+        EventId = 1420,
+        EventName = "ProviderEntriesPruned",
+        Message = "Provider pruning traceId={traceId} route={route} outcome={outcome} tokens={tokens} authorizations={authorizations}")]
+    private static partial void LogProviderEntriesPruned(
+        ILogger logger,
+        LogLevel level,
+        string traceId,
+        string route,
+        string outcome,
+        long tokens,
+        long authorizations);
 
     /// <summary>A configured provider slug: lower-case letters, digits, and hyphens, at most 32 characters.</summary>
     private static string SafeSlug(string slug)

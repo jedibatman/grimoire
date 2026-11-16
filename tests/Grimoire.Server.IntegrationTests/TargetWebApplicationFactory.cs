@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.Server.IntegrationTests;
 
@@ -51,5 +52,23 @@ public sealed class TargetWebApplicationFactory : WebApplicationFactory<Program>
 
         _configure?.Invoke(builder);
         builder.UseSetting("ConnectionStrings:Platform", _platformConnectionString);
+        if (StartupFilters.Count > 0)
+        {
+            var filters = StartupFilters.ToArray();
+            builder.ConfigureServices(services =>
+            {
+                foreach (var filter in filters)
+                {
+                    services.AddSingleton(filter);
+                }
+            });
+        }
     }
+
+    /// <summary>
+    /// Startup filters a test registers before the host is first created, for example to
+    /// add request middleware or test-only probe endpoints around the real pipeline. They
+    /// are added in list order.
+    /// </summary>
+    public IList<IStartupFilter> StartupFilters { get; } = [];
 }

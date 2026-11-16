@@ -100,6 +100,7 @@ Every limit lives under `Identity:RateLimits`, is held in process memory (a rest
 | Email-change requests per user | 3 per 15 minutes | `EmailChangeRequestsPerUser`, `EmailChangeRequestWindow` |
 | External sign-in and link starts per client IP | 20 per minute; a refused start redirects to the sign-in or settings page with `reason=external-rate-limited` | `ExternalStartsPerMinute` |
 | External-approval previews per client IP | 10 per minute | `ExternalApprovalPreviewsPerMinute` |
+| `/oauth/token` requests per client IP | 30 per minute; a refusal is `429` with `Retry-After` and the OAuth body `{"error":"temporarily_unavailable"}` | `TokenRequestsPerMinute` |
 
 The email-change limit counts every request that reaches the service, including ones refused for an invalid, unchanged, or taken address. Requests rejected earlier, with `401`, `403`, `409`, `413`, or an antiforgery `400`, do not count.
 
@@ -121,6 +122,24 @@ No external provider is configured by default, and none ships with the repositor
 - Open the app at `http://localhost:5173`, not `http://127.0.0.1:5173`. Cookies are scoped by host, not port, so a start from `127.0.0.1` reaches the callback without its correlation cookie and fails with event `1415`.
 - The provider returns the browser to `http://localhost:4100`, which shows only the placeholder. Reopen the same path and query on `http://localhost:5173` to see the outcome. A session started at `127.0.0.1` does not carry over to `localhost`, so sign in again there before linking.
 - A new account needs a verified email from the provider. A verified email that an existing user owns sends that user an approval link instead, which appears in `/dev/mailbox`.
+
+### Configuring Local Clients
+
+`migrate` registers the provider's clients from `Identity:Clients:<clientId>` ([Target Identity Provider](../architecture.md#target-identity-provider)); the checked-in `appsettings.json` declares only the public API documentation client. Each client is a section keyed by its client ID, never an array entry, and the ID is 1 to 100 letters, digits, `.`, `_`, `~`, or `-`. `migrate` needs `Identity:Issuer`, and refuses a missing issuer, an unknown setting, or a broken rule with `target_client_manifest_invalid` before it changes anything.
+
+| Setting | Rule |
+| --- | --- |
+| `DisplayName` | Required, at most 200 characters. |
+| `Type` | `public` or `confidential`. A client stored as confidential cannot be declared public; `migrate` refuses that before writing any client. |
+| `SecretVariable` | Confidential clients only, and required for them: the name of the environment variable that holds the secret, which must be set and not blank. The secret itself is never configuration. |
+| `RedirectUris` | 1 to 16 absolute paths, each at most 512 characters, resolved against the issuer origin: no query, fragment, dot segment, percent escape, backslash, or whitespace. |
+| `Scopes` | One or more of the seven advertised scopes. |
+| `AllowRefreshTokens` | Permits the refresh-token grant. Unset means `false`. |
+| `AllowIntrospection` | Permits introspection, for confidential clients only. Unset means `false`. |
+
+- Every client gets the authorization-code grant with PKCE, response type `code`, implicit consent, and the authorization, token, and revocation endpoints. Each `migrate` also resets the client's application type and clears any per-client settings, such as token-lifetime overrides, so a stored client's tokens cannot outlast the provider's lifetimes.
+- [Target Identity Credentials](../operations/target-operations.md#target-identity-credentials) covers secret rotation and changing the issuer.
+- A client that reads discovery sends the browser to the issuer origin, so in the native loop an anonymous browser lands on `/users/log-in?continue=authorize` at `http://localhost:4100`, which has no built shell. Use the Compose loop, or open the authorization URL on `http://localhost:5173` instead: Vite proxies `/openid/`, the provider's redirects are relative, and its cookies belong to `localhost`, so the flow completes there.
 
 ## Connecting A Legacy Catalog
 

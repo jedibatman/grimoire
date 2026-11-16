@@ -187,6 +187,12 @@ describe('form-post helpers', () => {
     expect(externalStartAction('github')).toBe('/auth/github')
     expect(externalStartAction('github', 'link')).toBe('/auth/github/link')
     expect(externalStartAction('a/b')).toBe('/auth/a%2Fb')
+    expect(externalStartAction('github', 'sign-in', { continueAuthorization: true })).toBe(
+      '/auth/github?continue=authorize',
+    )
+    expect(externalStartAction('github', 'sign-in', { continueAuthorization: false })).toBe('/auth/github')
+    // A link start never carries the authorization mode.
+    expect(externalStartAction('github', 'link', { continueAuthorization: true })).toBe('/auth/github/link')
   })
 
   it('returns the antiforgery form field', async () => {

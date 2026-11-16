@@ -138,10 +138,21 @@ export async function signOutSession(options: RequestOptions = {}): Promise<ApiO
  * Form-post helpers for the external sign-in and link starts, which are top-level form posts,
  * not fetches. They add no `Origin` check: with `Referrer-Policy: no-referrer` those posts send
  * `Origin: null`.
+ *
+ * A sign-in start made while the sign-in page continues an authorization posts to
+ * `/auth/{slug}?continue=authorize`, so a start the server refuses before reading the form (the
+ * rate limit, a closed identity gate) still returns to that mode. A link start never carries it.
  */
-export function externalStartAction(slug: string, intent: 'sign-in' | 'link' = 'sign-in'): string {
+export function externalStartAction(
+  slug: string,
+  intent: 'sign-in' | 'link' = 'sign-in',
+  options: { continueAuthorization?: boolean } = {},
+): string {
   const start = `/auth/${encodeURIComponent(slug)}`
-  return intent === 'link' ? `${start}/link` : start
+  if (intent === 'link') {
+    return `${start}/link`
+  }
+  return options.continueAuthorization === true ? `${start}?continue=authorize` : start
 }
 
 /** The antiforgery form field for an external start, or `null` when no token could be fetched. */

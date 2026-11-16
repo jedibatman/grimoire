@@ -1,0 +1,94 @@
+namespace Grimoire.Server.Features.Accounts.Contracts;
+
+/// <summary>
+/// The <c>/api/v1</c> failure writer (design Decisions 2 and 13): the baseline
+/// <c>{"errors":{...}}</c> envelopes with Phoenix's detail strings. Accounts writes these
+/// for every bearer policy failure, so an <c>/api/v1</c> operation never writes its own
+/// authentication or authorization answer.
+/// </summary>
+public static class PublicApiFailures
+{
+    /// <summary>The <c>401</c> detail, for a missing, invalid, or unresolvable token.</summary>
+    public const string InvalidTokenDetail = "A valid bearer access token is required.";
+
+    /// <summary>The scope <c>403</c> detail.</summary>
+    public const string InsufficientScopeDetail = "The access token does not grant the required scopes.";
+
+    /// <summary>The administrator <c>403</c> detail.</summary>
+    public const string AdministratorRequiredDetail = "This endpoint requires an internal admin user.";
+
+    /// <summary>
+    /// The detail of any other <c>403</c>, such as a missing product capability. Phoenix had
+    /// no such bearer check; this is its generic status-message envelope.
+    /// </summary>
+    public const string ForbiddenDetail = "Forbidden";
+
+    /// <summary>The <c>WWW-Authenticate</c> value of the <c>401</c>.</summary>
+    public const string InvalidTokenChallenge = "Bearer error=\"invalid_token\"";
+
+    /// <summary>The <c>WWW-Authenticate</c> value of the scope <c>403</c>.</summary>
+    public const string InsufficientScopeChallenge = "Bearer error=\"insufficient_scope\"";
+
+    /// <summary>
+    /// <c>401</c>, <c>WWW-Authenticate: Bearer error="invalid_token"</c>, and
+    /// <c>errors.detail</c>.
+    /// </summary>
+    public static Task WriteInvalidTokenAsync(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        context.Response.Headers.WWWAuthenticate = InvalidTokenChallenge;
+        return WriteAsync(context, StatusCodes.Status401Unauthorized, Errors(InvalidTokenDetail));
+    }
+
+    /// <summary>
+    /// <c>403</c>, <c>WWW-Authenticate: Bearer error="insufficient_scope"</c>,
+    /// <c>errors.detail</c>, and <c>errors.required_scopes</c> listing
+    /// <paramref name="requiredScopes"/>.
+    /// </summary>
+    public static Task WriteInsufficientScopeAsync(HttpContext context, IReadOnlyList<string> requiredScopes)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(requiredScopes);
+
+        context.Response.Headers.WWWAuthenticate = InsufficientScopeChallenge;
+        return WriteAsync(context, StatusCodes.Status403Forbidden, Errors(InsufficientScopeDetail, requiredScopes));
+    }
+
+    /// <summary><c>403</c> with <c>errors.detail</c> and no challenge.</summary>
+    public static Task WriteAdministratorRequiredAsync(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        return WriteAsync(context, StatusCodes.Status403Forbidden, Errors(AdministratorRequiredDetail));
+    }
+
+    /// <summary><c>403</c> with the generic <c>errors.detail</c> and no challenge.</summary>
+    public static Task WriteForbiddenAsync(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        return WriteAsync(context, StatusCodes.Status403Forbidden, Errors(ForbiddenDetail));
+    }
+
+    // Dictionaries rather than nested records: every type in a Contracts namespace must be
+    // public, and the member names are the baseline's snake_case JSON names.
+    private static Dictionary<string, object> Errors(string detail, IReadOnlyList<string>? requiredScopes = null)
+    {
+        var errors = new Dictionary<string, object>(StringComparer.Ordinal) { ["detail"] = detail };
+        if (requiredScopes is not null)
+        {
+            errors["required_scopes"] = requiredScopes;
+        }
+
+        return errors;
+    }
+
+    private static Task WriteAsync(HttpContext context, int statusCode, Dictionary<string, object> errors)
+    {
+        context.Response.StatusCode = statusCode;
+        return context.Response.WriteAsJsonAsync(
+            new Dictionary<string, object>(StringComparer.Ordinal) { ["errors"] = errors },
+            context.RequestAborted);
+    }
+}

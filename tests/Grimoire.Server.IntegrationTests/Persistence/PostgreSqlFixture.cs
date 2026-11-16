@@ -8,6 +8,7 @@ using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.LegacyIdentity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 using NpgsqlTypes;
 using Testcontainers.PostgreSql;
@@ -256,17 +257,40 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await ExecuteTargetAdminAsync(sql, cancellationToken);
     }
 
-    /// <summary>The settings every target mode reads, pointed at this fixture.</summary>
+    /// <summary>
+    /// The settings every target mode reads, pointed at this fixture, plus the checked-in
+    /// issuer and client manifest from the server's <c>appsettings.json</c>, so every
+    /// <c>migrate</c> run reconciles the real manifest.
+    /// </summary>
     public Dictionary<string, string?> TargetSettings(string? legacyCatalogConnectionString = null)
     {
-        return new Dictionary<string, string?>
+        var settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:Platform"] = TargetWebConnectionString,
             ["ConnectionStrings:PlatformMigrations"] = TargetMigratorConnectionString,
             ["ConnectionStrings:LegacyCatalog"] = legacyCatalogConnectionString,
             ["Target:Platform:WebRole"] = TargetWeb
         };
+        foreach (var (key, value) in CheckedInIdentitySettings.Value)
+        {
+            settings[key] = value;
+        }
+
+        return settings;
     }
+
+    private static readonly Lazy<IReadOnlyList<KeyValuePair<string, string?>>> CheckedInIdentitySettings = new(static () =>
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(Path.GetDirectoryName(typeof(Program).Assembly.Location)!, "appsettings.json"))
+            .Build();
+        return
+        [
+            new("Identity:Issuer", configuration["Identity:Issuer"]),
+            .. configuration.GetSection("Identity:Clients").AsEnumerable()
+                .Where(static entry => entry.Value is not null)
+        ];
+    });
 
     /// <summary>Runs the full <c>migrate</c>, including the marker, against the target.</summary>
     internal Task MigrateAsync(

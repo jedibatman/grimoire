@@ -201,6 +201,7 @@ internal static class AccountTestHosts
         services.AddSingleton<IDataProtectionProvider>(protection);
         services.AddSingleton<IBrowserSessionStore>(store);
         services.AddSingleton<ITargetReadinessGate>(OpenTestReadinessGate.Instance);
+        Provider.ProviderTestCredentials.Publish(services, protection);
         return protection;
     }
 

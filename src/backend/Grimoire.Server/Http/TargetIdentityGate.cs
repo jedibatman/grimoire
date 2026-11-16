@@ -92,7 +92,7 @@ public static class TargetIdentityGate
                     context.GetEndpoint()?.Metadata.GetMetadata<TargetIdentityGateRedirectMetadata>() is { } redirect)
                 {
                     context.Response.StatusCode = StatusCodes.Status303SeeOther;
-                    context.Response.Headers.Location = redirect.Location;
+                    context.Response.Headers.Location = redirect.LocationFor(context.Request);
                     return;
                 }
 
@@ -233,4 +233,17 @@ public static class TargetIdentityGate
 /// The fixed local page a gated browser form-post endpoint redirects to with <c>303</c>
 /// while the readiness gate is closed, in place of the <c>503</c> Problem Details body.
 /// </summary>
-public sealed record TargetIdentityGateRedirectMetadata(string Location);
+public sealed record TargetIdentityGateRedirectMetadata(string Location)
+{
+    /// <summary>
+    /// Optionally picks the page for one request from the endpoint's own fixed set, without
+    /// reading the body; <see cref="Location"/> when unset.
+    /// </summary>
+    public Func<HttpRequest, string>? Select { get; init; }
+
+    /// <summary>The page for <paramref name="request"/>.</summary>
+    public string LocationFor(HttpRequest request)
+    {
+        return Select?.Invoke(request) ?? Location;
+    }
+}

@@ -145,9 +145,13 @@ try
     app.UseExceptionHandler();
     app.UseTargetSpaStaticFiles();
     app.UseTargetIdentityGate();
+
+    // Before authentication: OpenIddict validates a token request inside authentication,
+    // so the /oauth/token limit must refuse first. Every policy keys only on the client
+    // address, so no other limit changes (design Decision 12).
+    app.UseRateLimiter();
     app.UseTargetAuthenticationWhenGateOpen();
     app.UseAuthorization();
-    app.UseRateLimiter();
 
     // Target API and health routes map before the SPA fallback.
     app.MapTargetHealthEndpoints();

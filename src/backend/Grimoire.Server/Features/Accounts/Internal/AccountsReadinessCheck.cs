@@ -1,5 +1,6 @@
 using Grimoire.Server.Features.Accounts.Internal.Credentials;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
+using Grimoire.Server.Features.Accounts.Internal.Provider;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
@@ -16,12 +17,16 @@ namespace Grimoire.Server.Features.Accounts.Internal;
 /// <item>the marker records the current manifest version, or web refuses;</item>
 /// <item>the adopted shape matches the manifest exactly, or web refuses;</item>
 /// <item>both active credentials exist, or the gate stays pending;</item>
-/// <item>the credential audit passes, or web refuses.</item>
+/// <item>the credential audit passes, or web refuses;</item>
+/// <item>the JWKS OpenIddict would serve for those keys passes its audit, or web refuses.</item>
 /// </list>
+/// Once every check passes, the audited keys are published to the provider, before the
+/// gate opens and so before the provider's options are first built.
 /// </summary>
 internal sealed class AccountsReadinessCheck(
     IDbContextFactory<AccountsDbContext> contexts,
-    IDataProtectionProvider dataProtection) : ITargetReadinessCheck
+    IDataProtectionProvider dataProtection,
+    ProviderCredentialStore providerCredentials) : ITargetReadinessCheck
 {
     public const string IdentityMigrationsPendingReason = "target_identity_migrations_pending";
     public const string CredentialsMissingReason = "target_credentials_missing";
@@ -87,10 +92,28 @@ internal sealed class AccountsReadinessCheck(
 
         // The audit's fixed failure token (for example signing_unprotect) is the object
         // class, so the refusal says which check failed without naming any key material.
-        var failure = CredentialMaterial.Audit(CredentialMaterial.CreateProtector(dataProtection), credentials);
-        return failure is null
-            ? TargetReadinessCheckResult.Open
-            : TargetReadinessCheckResult.Refused(TargetDatabaseRefusalReasons.CredentialAuditFailed, failure);
+        var protector = CredentialMaterial.CreateProtector(dataProtection);
+        var failure = CredentialMaterial.Audit(protector, credentials);
+        if (failure is not null)
+        {
+            return TargetReadinessCheckResult.Refused(TargetDatabaseRefusalReasons.CredentialAuditFailed, failure);
+        }
+
+        // The JWKS checks run OpenIddict's own JWKS handler over the keys about to be
+        // published: one RSA entry for the signing key identifier, nothing private or
+        // symmetric.
+        var keys = ProviderCredentialStore.Load(protector, credentials);
+        var jwksFailure = await ProviderJsonWebKeyAudit.AuditAsync(
+            keys,
+            active.Single(static credential => credential.Purpose == TargetCredential.SigningPurpose).KeyId,
+            active.Single(static credential => credential.Purpose == TargetCredential.EncryptionPurpose).KeyId);
+        if (jwksFailure is not null)
+        {
+            return TargetReadinessCheckResult.Refused(TargetDatabaseRefusalReasons.CredentialAuditFailed, jwksFailure);
+        }
+
+        providerCredentials.Publish(keys);
+        return TargetReadinessCheckResult.Open;
     }
 
     private async Task<bool> IdentityMigrationsAppliedAsync(

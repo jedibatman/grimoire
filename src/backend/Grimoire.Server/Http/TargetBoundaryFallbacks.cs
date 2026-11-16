@@ -41,6 +41,40 @@ internal static class TargetBoundaryFallbacks
             .AllowAnonymous()
             .ExcludeFromDescription();
 
+        // The provider's protocol roots (design Decision 12). OpenIddict answers its own
+        // endpoints inside authentication, and the pass-through endpoints are literal
+        // routes, so only an unknown path or method lands here: a redacted 404, never
+        // the SPA shell.
+        foreach (var root in ProtocolRoots)
+        {
+            endpoints
+                .Map(root + "/{**path}", static () =>
+                    TargetProblemResults.Problem(
+                        statusCode: StatusCodes.Status404NotFound,
+                        title: "Protocol endpoint not found",
+                        type: NotFoundType,
+                        instance: ProblemDetailsInstances.TargetApi))
+                .AllowAnonymous()
+                .ExcludeFromDescription();
+        }
+
+        // Unknown public API paths answer as Phoenix did, in the public API's errors
+        // envelope, for any method and with or without a token. A catch-all ranks below
+        // literal routes, so a feature's /api/v1 operations always win.
+        endpoints
+            .Map("/api/v1/{**path}", static () => Results.Json(
+                PublicApiNotFound,
+                statusCode: StatusCodes.Status404NotFound))
+            .AllowAnonymous()
+            .ExcludeFromDescription();
+
         return endpoints;
     }
+
+    private static readonly string[] ProtocolRoots = ["/oauth", "/openid", "/.well-known"];
+
+    private static readonly Dictionary<string, Dictionary<string, string>> PublicApiNotFound = new(StringComparer.Ordinal)
+    {
+        ["errors"] = new(StringComparer.Ordinal) { ["detail"] = "Not Found" }
+    };
 }

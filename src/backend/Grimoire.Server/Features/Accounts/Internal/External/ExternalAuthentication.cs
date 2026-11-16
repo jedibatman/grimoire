@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -570,7 +571,9 @@ internal sealed class ExternalOidcEvents(
         TargetDiagnosticEvents.ExternalCallbackFailed(_events, SlugOf(context.Scheme.Name) ?? "unknown", reason);
         var link = properties?.Items.TryGetValue(ExternalItems.Intent, out var intent) == true &&
                    intent == ExternalIntents.Link;
-        context.Response.Redirect(link ? ExternalRedirects.LinkFailed : ExternalRedirects.SignInFailed);
+        context.Response.Redirect(link
+            ? ExternalRedirects.LinkFailed
+            : ExternalRedirects.ForSignIn(ExternalRedirects.SignInFailed, ReturnPathOf(properties)));
         context.HandleResponse();
     }
 
@@ -584,8 +587,18 @@ internal sealed class ExternalOidcEvents(
         TargetDiagnosticEvents.ExternalCallbackFailed(_events, SlugOf(context.Scheme.Name) ?? "unknown", reason);
         var link = properties?.Items.TryGetValue(ExternalItems.Intent, out var intent) == true &&
                    intent == ExternalIntents.Link;
-        context.Response.Redirect(link ? ExternalRedirects.LinkFailed : ExternalRedirects.ProviderUnavailable);
+        context.Response.Redirect(link
+            ? ExternalRedirects.LinkFailed
+            : ExternalRedirects.ForSignIn(ExternalRedirects.ProviderUnavailable, ReturnPathOf(properties)));
         context.HandleResponse();
+    }
+
+    /// <summary>The start's return path, already sanitized there, or null when the state was unreadable.</summary>
+    private static string? ReturnPathOf(AuthenticationProperties? properties)
+    {
+        return properties?.Items.TryGetValue(ExternalItems.ReturnPath, out var returnPath) == true
+            ? TargetReturnPaths.Sanitize(returnPath)
+            : null;
     }
 
     private static string? SlugOf(string scheme)
@@ -626,4 +639,39 @@ internal static class ExternalRedirects
     /// <summary>A link start whose session is older than the settings window: reauthenticate, then return.</summary>
     public const string LinkReauthenticationRequired =
         SignInPath + "?reason=reauthentication-required&returnUrl=" + SettingsPath;
+
+    /// <summary>
+    /// What a sign-in refusal adds when its start returns to the authorization resume path,
+    /// so the sign-in page stays in its Continue Authorization mode.
+    /// </summary>
+    public const string ContinueAuthorization = "&continue=authorize";
+
+    private const string SignInOutcomePrefix = SignInPath + "?reason=external-";
+
+    /// <summary>
+    /// The fixed sign-in page for a sign-in ceremony's refusal: <paramref name="location"/>,
+    /// with <see cref="ContinueAuthorization"/> added when the start's sanitized return path is
+    /// exactly the authorization resume path. Only a <c>/users/log-in?reason=external-*</c>
+    /// location changes, so a link ceremony's pages and the success return path never do.
+    /// </summary>
+    public static string ForSignIn(string location, string? returnPath)
+    {
+        return string.Equals(returnPath, TargetReturnPaths.AuthorizationContinuePath, StringComparison.Ordinal)
+            ? ContinuingAuthorization(location)
+            : location;
+    }
+
+    /// <summary>
+    /// <paramref name="location"/> with <see cref="ContinueAuthorization"/> added when it is a
+    /// <c>/users/log-in?reason=external-*</c> page; any other location is returned unchanged.
+    /// </summary>
+    public static string ContinuingAuthorization(string location)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+
+        return location.StartsWith(SignInOutcomePrefix, StringComparison.Ordinal) &&
+               !location.EndsWith(ContinueAuthorization, StringComparison.Ordinal)
+            ? location + ContinueAuthorization
+            : location;
+    }
 }

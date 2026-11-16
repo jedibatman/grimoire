@@ -89,6 +89,9 @@ internal sealed class AccountRateLimitOptions
 
     /// <summary>External-approval previews per client IP per minute.</summary>
     public int ExternalApprovalPreviewsPerMinute { get; set; } = 10;
+
+    /// <summary><c>/oauth/token</c> requests per client IP per minute.</summary>
+    public int TokenRequestsPerMinute { get; set; } = 30;
 }
 
 /// <summary>
@@ -128,7 +131,8 @@ internal sealed class AccountsOptionsValidator(IHostEnvironment environment) : I
             limits.EmailChangeRequestsPerUser <= 0 ||
             limits.EmailChangeRequestWindow <= TimeSpan.Zero ||
             limits.ExternalStartsPerMinute <= 0 ||
-            limits.ExternalApprovalPreviewsPerMinute <= 0)
+            limits.ExternalApprovalPreviewsPerMinute <= 0 ||
+            limits.TokenRequestsPerMinute <= 0)
         {
             failures.Add("Identity:RateLimits values must be positive, and PasswordDelayCap must be at least PasswordDelayBase.");
         }

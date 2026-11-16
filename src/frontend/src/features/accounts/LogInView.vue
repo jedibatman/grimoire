@@ -2,7 +2,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { externalStartAction, requestAccess, type AccountProvider, type ApiProblem } from '@/api'
+import {
+  authorizationContinuePath,
+  externalStartAction,
+  requestAccess,
+  type AccountProvider,
+  type ApiProblem,
+} from '@/api'
 import { announce } from '@/shared/announcer'
 import { onRestoredFromCache, submitExternalStart } from '@/shared/externalStart'
 import { returnUrlQuery, type SignInReason } from '@/shared/returnNavigation'
@@ -16,6 +22,17 @@ const router = useRouter()
 // Nothing is offered until session status resolves, so a signed-in browser never sees the
 // anonymous form first. A session problem counts as resolved: the anonymous form is the fallback.
 const sessionResolved = computed(() => currentSession.value !== undefined)
+
+/**
+ * Opened by the authorization endpoint (`continue=authorize`), which kept the client's request in
+ * its own cookie. Every sign-in from here returns to the resume path, which reads that cookie and
+ * re-sends the request; this copy wins over the reauthentication copy, as in Phoenix. A return
+ * path of exactly the resume path means the same, so any page that keeps `returnUrl` keeps the
+ * mode.
+ */
+const continuingAuthorization = computed(
+  () => route.query['continue'] === 'authorize' || route.query['returnUrl'] === authorizationContinuePath,
+)
 
 // Signed in already: this page re-proves control of the account's own email.
 const reauthenticating = computed(
@@ -40,6 +57,9 @@ const providers = computed<readonly AccountProvider[]>(() => {
 const heading = computed(() => {
   if (!sessionResolved.value) {
     return 'Checking Your Session'
+  }
+  if (continuingAuthorization.value) {
+    return 'Continue Authorization'
   }
   return reauthenticating.value ? 'Confirm It Is You' : 'Sign In Or Create Your Account'
 })
@@ -126,7 +146,14 @@ async function startProvider(event: Event, provider: AccountProvider): Promise<v
   formError.value = `Sign-in with ${provider.label} is unavailable right now. Try again in a moment.`
 }
 
+/**
+ * Where sign-in returns: the authorization resume path while continuing an authorization (any
+ * `returnUrl` is ignored then), otherwise a safe `returnUrl` from the address.
+ */
 function returnUrl(): { returnUrl?: string } {
+  if (continuingAuthorization.value) {
+    return { returnUrl: authorizationContinuePath }
+  }
   const value = route.query['returnUrl']
   return typeof value === 'string' ? returnUrlQuery(router, value) : {}
 }
@@ -235,7 +262,15 @@ async function submit(): Promise<void> {
 
     <template v-else>
       <p class="lede">
-        <template v-if="reauthenticating">
+        <template v-if="continuingAuthorization && reauthenticating">
+          An application asked you to sign in again. Grimoire will send a sign-in link to your
+          account email. Open it in this browser to continue the authorization.
+        </template>
+        <template v-else-if="continuingAuthorization">
+          Sign in to continue the authorization an application asked for. Enter your email and
+          Grimoire will send you a sign-in link. Open it in this browser to continue.
+        </template>
+        <template v-else-if="reauthenticating">
           Grimoire will send a sign-in link to your account email. Open it in this browser to
           continue.
         </template>
@@ -304,7 +339,7 @@ async function submit(): Promise<void> {
           >
             <form
               method="post"
-              :action="externalStartAction(provider.slug)"
+              :action="externalStartAction(provider.slug, 'sign-in', { continueAuthorization: continuingAuthorization })"
               @submit.prevent="startProvider($event, provider)"
             >
               <button
