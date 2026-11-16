@@ -458,6 +458,23 @@ They map before the SPA fallback; an unknown path under them returns `404`, not 
 
 **Package entry check:** Task 2.1 pins OpenIddict 7.8.0. Its `net10.0` group needs EF Core Relational 10.0.14 or later, so the EF Core pins in `src/backend/Directory.Packages.props` (10.0.10 today, with transitive pinning on) rise to at least 10.0.14 and stay on the 10.x line per G12. `Microsoft.IdentityModel.*` is pinned once, at one version for the whole family. Data Protection needs no package (Decision 10). If the `net11.0` build fails the zero-warning NuGet-audited gate, work stops and this design is revised before any provider code is written.
 
+**Slice 6 details, decided by orchestrator on 2026-11-16** (from the Slice 6 lane plan):
+
+- **Re-dispatch:** `/openid/authorize/continue` clears the continuation cookie and redirects with `303` to the stored `/openid/authorize` or `/oauth/authorize` query. The stored query is rebuilt from the parsed request parameters, without `prompt` or `max_age`, and is at most 2 KiB. A larger request is not stored and gets the local error page. The cookie is `grimoire_authorize_continuation`, path `/openid/authorize/continue`, with its own Data Protection purpose.
+- **Local error page:** server-rendered HTML with status `400` and fixed copy chosen by error code. It reflects no request value, sends `Cache-Control: no-store`, `frame-ancestors 'none'`, and `Referrer-Policy: no-referrer`, passes axe, and is not an SPA route, because it must not redirect.
+- **Consent record:** implicit consent creates an ad hoc authorization per flow, never one permanent authorization per user and client, so a reuse revocation on one device does not end every other session of that client.
+- **Rate-limiter order:** OpenIddict handles the token request inside authentication, so `UseRateLimiter()` runs before authentication. Every existing policy keys only on the client IP, so the move changes no other limit. A limited token request gets `429` with `Retry-After`, `no-store`, `Pragma: no-cache`, and `{"error":"temporarily_unavailable"}`.
+- **Discovery exactness:** each member Decision 12 lists is exact, and the whole document is pinned by a snapshot test. OpenIddict's informational members, such as `authorization_response_iss_parameter_supported`, stay. The issuer is advertised exactly as configured; if OpenIddict normalizes a trailing slash, the snapshot records it and the tests prove clients still validate.
+- **`email_verified`:** `true` only when the account's email is confirmed. Phoenix always returned `true`. This target keeps the claim for every confirmed account and stops asserting it for an unconfirmed one, which a relying party would otherwise trust.
+- **Client manifest:** a dictionary keyed by client ID under `Identity:Clients:<clientId>`, never an array, which configuration sources merge by index. Redirect URIs are paths relative to the issuer. `migrate` therefore requires `Identity:Issuer`, and a missing issuer, malformed client, or unset secret variable fails preflight before any DDL with the new reason `target_client_manifest_invalid`.
+- **Scopes:** the seven scopes are registered in server options only. The OpenIddict scope table stays empty, and a test asserts it.
+- **`offline_access` requested explicitly:** accepted silently, with the same suppression.
+- **Unknown `/api/v1` paths:** an explicitly anonymous `/api/v1/{**path}` boundary fallback returns `404` with the `errors` envelope instead of the shell. It owns no operation, and `migrate-catalog-read-api` adds its operations ahead of it.
+- **`required_scopes`:** lists every scope the failed requirement needs, as Phoenix did.
+- **Pruning event:** OpenIddict pruning logs its own new event; event `1407` stays as it is.
+- **Signed-in visitor on `/users/log-in?continue=authorize`:** the "Continue authorization" copy wins over the reauthentication copy, and signing in rotates the session.
+- **Diagnostics:** event IDs from `1419` onward, in reserved ranges per lane.
+
 ### 13. Server-side authorization policies and scheme separation
 
 Named policies live in `Accounts/Contracts`:
@@ -663,6 +680,12 @@ Authorized shared-surface edits outside the Accounts feature, made by the orches
   - `README.md`, `docs/architecture.md` (including the `## Status And Scope` target bullet), and `AGENTS.md`;
   - in `docs/operations/target-operations.md`, the `## Local Security Boundary` bullet about the fixed local principal, a new `## Target Identity Administration` section for `promote-admin` (Slice 4), and a new `## Target Identity Credentials` section;
   - in `docs/development/target-development.md`, only the Development-environment wording in `## Native Loop` if sign-in changes it, plus a new `## Target Identity …` section for development steps.
+- **Slice 6 (Tasks 6.1–6.5):**
+  - `Program.cs` middleware order (the rate limiter before authentication) and protocol endpoint mapping;
+  - `Http/TargetBoundaryFallbacks.cs` (`/oauth/**`, `/openid/**`, `/.well-known/**`, and the `/api/v1` fallback), `Http/TargetResponseSecurity.cs`, and `Http/TargetOpenApi.cs`;
+  - `TargetDiagnosticEvents.cs` and `TargetProcessFailureReporter.cs` for the Slice 6 events and the `target_client_manifest_invalid` reason;
+  - `appsettings.json` for `Identity:Clients`, and `compose.target.yml` for the `target-migrate` issuer;
+  - `tests/Grimoire.Server.IntegrationTests/Persistence/TargetWebReadinessPostgreSqlTests.cs` (the counting-handler obligation) and `tests/Grimoire.Server.Tests/ArchitectureBoundaryTests.cs` (the probe-placement test).
 - **Umbrella** (`openspec/changes/modernize-grimoire-platform/`): checking task 4.5 and appending the handoff text to tasks 5.1 and 5.2 (Task 1.4, authorized by the orchestrator on 2026-11-13); checking task 4.6 and recording G10's identity-side evidence pointer in its design (Task 8.1).
 
 Running Slices 4–6 in parallel was rejected after plan review found overlapping files in each pair.
