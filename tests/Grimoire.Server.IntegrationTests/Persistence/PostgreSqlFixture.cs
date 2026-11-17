@@ -41,7 +41,12 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         .WithPassword(AdminPassword)
         // autovacuum=off: an autovacuum worker on the target database can appear as a
         // hidden session and trip the adoption opt-in's no-other-sessions check.
-        .WithCommand("-c", "allow_system_table_mods=on", "-c", "autovacuum=off")
+        // pg_stat_statements: the cross-runtime SQL capture (Task 7.1) sees raw Npgsql
+        // statements as well as EF ones. The extension itself lives in the postgres database.
+        .WithCommand(
+            "-c", "allow_system_table_mods=on",
+            "-c", "autovacuum=off",
+            "-c", "shared_preload_libraries=pg_stat_statements")
         .WithCleanUp(true)
         .Build();
 

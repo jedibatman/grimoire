@@ -148,7 +148,11 @@ internal sealed class AccountsModule : IFeatureModule
                     http.Response.Headers.CacheControl = "no-store";
                     http.Response.Headers.Pragma = "no-cache";
                     await http.Response.WriteAsJsonAsync(
-                        new Dictionary<string, string>(StringComparer.Ordinal) { ["error"] = "temporarily_unavailable" },
+                        new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["error"] = "temporarily_unavailable",
+                            ["error_description"] = "Too many token requests. Try again later."
+                        },
                         cancellationToken);
                     return;
                 }

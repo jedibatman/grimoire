@@ -254,6 +254,22 @@ describe('unified access request', () => {
     expect(input.value).toBe('a@example.test')
     expect(input.readOnly).toBe(true)
   })
+
+  it.each([
+    ['sign-in', null, '/users/log-in', 'Sign In Or Create Your Account'],
+    ['continue-authorization', null, '/users/log-in?continue=authorize', 'Continue Authorization'],
+    ['reauthentication', { user: userA, email: 'a@example.test' }, '/users/log-in?reason=reauthentication-required', 'Confirm It Is You'],
+  ] as const)('offers no password field in %s mode', async (_mode, signedIn, path, heading) => {
+    session = signedIn
+    await renderApp(path)
+
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
+    expect(screen.getByLabelText<HTMLInputElement>('Email').type).toBe('email')
+    // Magic link only (the baseline has no password sign-in): no password input or copy anywhere.
+    expect(document.querySelector('input[type="password"]')).toBeNull()
+    expect(document.querySelector('input[autocomplete~="current-password"], input[autocomplete~="new-password"]')).toBeNull()
+    expect(screen.queryByText(/password/i)).toBeNull()
+  })
 })
 
 describe('magic-link confirmation', () => {

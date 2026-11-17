@@ -144,6 +144,7 @@ test.describe('continue authorization', () => {
     await expect(page.getByLabel('Email')).toHaveAttribute('aria-invalid', 'true')
     await expect(page.getByLabel('Email')).toBeFocused()
     await expectAxeClean(page)
+    await expectNoHorizontalOverflow(page)
 
     const email = uniqueEmail('authorize')
     await page.getByLabel('Email').fill(email)

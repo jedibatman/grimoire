@@ -104,28 +104,34 @@ public sealed class PlatformDataProtectionXmlRepository(
 }
 
 /// <summary>
-/// The <c>migrate</c> part of the key ring: make sure an active key exists before any
-/// credential is protected, so the migration role, not a web request, creates the
-/// first key.
+/// The <c>migrate</c> part of the key ring: before any credential is protected, let
+/// Data Protection make every key decision web would otherwise make, while the
+/// migration role can still write. Before the gate opens web cannot write a key, so a
+/// web that needs one (an empty ring, no usable default key, or a default key within
+/// Data Protection's regeneration window of about 72 hours) cannot protect or
+/// unprotect, and the credential audit refuses it.
 /// </summary>
 public sealed class PlatformDataProtectionKeyRing(
-    IKeyManager keyManager,
-    IOptions<KeyManagementOptions> options,
-    TimeProvider timeProvider)
+    IDataProtectionProvider dataProtection,
+    IKeyManager keyManager)
 {
+    /// <summary>
+    /// The purpose of the throwaway protect call that forces the key-ring load. Nothing
+    /// is ever unprotected under it.
+    /// </summary>
+    public const string KeyRingLoadPurpose = "Grimoire.Target.KeyRing";
+
+    /// <summary>
+    /// Forces a key-ring load and Data Protection's own key decision with write access:
+    /// it creates a first key for an empty ring or one with no usable default key, and
+    /// a successor that activates when the current key expires once that key is inside
+    /// its regeneration window. Returns true when the ring gained a key.
+    /// </summary>
     public bool EnsureActiveKey()
     {
-        var now = timeProvider.GetUtcNow();
-        var hasActiveKey = keyManager
-            .GetAllKeys()
-            .Any(key => !key.IsRevoked && key.ActivationDate <= now && key.ExpirationDate > now);
-        if (hasActiveKey)
-        {
-            return false;
-        }
-
-        keyManager.CreateNewKey(now, now + options.Value.NewKeyLifetime);
-        return true;
+        var keysBefore = keyManager.GetAllKeys().Count;
+        dataProtection.CreateProtector(KeyRingLoadPurpose).Protect([]);
+        return keyManager.GetAllKeys().Count > keysBefore;
     }
 }
 

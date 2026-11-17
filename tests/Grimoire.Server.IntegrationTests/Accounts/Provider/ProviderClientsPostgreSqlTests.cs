@@ -258,6 +258,89 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
+    /// A confidential client also authenticates with <c>client_secret_post</c>: the secret
+    /// in the form body redeems a code and refreshes, and a wrong form-body secret is
+    /// <c>invalid_client</c> in OAuth's own error format.
+    /// </summary>
+    [Fact]
+    public async Task ConfidentialClientAuthenticatesWithClientSecretPost()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var variable = "GRIMOIRE_TEST_CLIENT_SECRET_" + Guid.NewGuid().ToString("N");
+        var secret = "post-" + Guid.NewGuid().ToString("N");
+        Environment.SetEnvironmentVariable(variable, secret);
+        try
+        {
+            await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+            await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken);
+            await using var host = await ProviderTestHost.StartAsync(fixture, cancellationToken, reset: false);
+            host.Session.UserId = await ProviderFlowTestSupport.CreateUserAsync(fixture, "secret.post@example.test", cancellationToken);
+            var request = ProviderAuthorizationRequest.ForDocumentationClient() with
+            {
+                ClientId = ConfidentialClientId,
+                RedirectUri = ConfidentialRedirect
+            };
+            var code = await ProviderFlowTestSupport.AuthorizeAsync(host.Client, request, cancellationToken);
+            Task<HttpResponseMessage> RedeemWithPostAsync(string clientSecret) =>
+                ProviderFlowTestSupport.PostFormAsync(
+                    host.Client,
+                    ProviderDefaults.TokenPath,
+                    new Dictionary<string, string?>
+                    {
+                        [Parameters.GrantType] = GrantTypes.AuthorizationCode,
+                        [Parameters.ClientId] = ConfidentialClientId,
+                        [Parameters.ClientSecret] = clientSecret,
+                        [Parameters.Code] = code,
+                        [Parameters.RedirectUri] = request.RedirectUri,
+                        [Parameters.CodeVerifier] = request.Pkce.Verifier
+                    },
+                    cancellationToken);
+            Task<HttpResponseMessage> RefreshWithPostAsync(string refreshToken, string clientSecret) =>
+                ProviderFlowTestSupport.PostFormAsync(
+                    host.Client,
+                    ProviderDefaults.TokenPath,
+                    new Dictionary<string, string?>
+                    {
+                        [Parameters.GrantType] = GrantTypes.RefreshToken,
+                        [Parameters.ClientId] = ConfidentialClientId,
+                        [Parameters.ClientSecret] = clientSecret,
+                        [Parameters.RefreshToken] = refreshToken
+                    },
+                    cancellationToken);
+
+            // A wrong form-body secret is refused before the code is spent.
+            using (var wrong = await RedeemWithPostAsync("wrong-" + secret))
+            {
+                await ProviderSpikeTests.AssertProtocolErrorAsync(wrong, HttpStatusCode.Unauthorized, Errors.InvalidClient, cancellationToken);
+            }
+
+            ProviderTokens tokens;
+            using (var redeemed = await RedeemWithPostAsync(secret))
+            {
+                tokens = await ProviderFlowTestSupport.ReadTokensAsync(redeemed, cancellationToken);
+            }
+
+            Assert.NotNull(tokens.RefreshToken);
+            Assert.Equal(HttpStatusCode.OK, await host.UserInfoStatusAsync(tokens.AccessToken, cancellationToken));
+
+            using (var wrongRefresh = await RefreshWithPostAsync(tokens.RefreshToken!, "wrong-" + secret))
+            {
+                await ProviderSpikeTests.AssertProtocolErrorAsync(wrongRefresh, HttpStatusCode.Unauthorized, Errors.InvalidClient, cancellationToken);
+            }
+
+            using (var refreshed = await RefreshWithPostAsync(tokens.RefreshToken!, secret))
+            {
+                var rotated = await ProviderFlowTestSupport.ReadTokensAsync(refreshed, cancellationToken);
+                Assert.NotEqual(tokens.RefreshToken, rotated.RefreshToken);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, null);
+        }
+    }
+
+    /// <summary>
     /// The manifest owns the application type and the per-client settings: a planted
     /// <c>native</c> type and <c>tkn_lft:*</c> lifetime overrides, which would let tokens
     /// outlive the 14-day ceiling, are replaced on the next run.

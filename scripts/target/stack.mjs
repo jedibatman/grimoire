@@ -8,8 +8,12 @@
 //                        (needs target-db up; re-run start afterwards if the variable changed)
 //   reset [--no-build]   delete only the disposable target volume, then start clean
 //   verify               runtime image and same-origin assertions against a started stack
+//   restart-gates        restart, rate-limit, and reset gates against a started stack
+//                        (restart-gates.mjs); it ends with a reset, so it DELETES the
+//                        grimoire-target-pgdata volume and runs the reset guards first
 //   validate             the full target gate: backend, frontend, browser, image, and a
-//                        clean-volume Compose start/verify/stop; refuses if the stack is up
+//                        clean-volume Compose start/verify/restart-gates/stop; refuses if
+//                        the stack is up
 //
 // Every Compose call names the project, file, and an empty env file explicitly, so
 // neither COMPOSE_* variables nor the repository .env can redirect it. Reset and
@@ -21,6 +25,8 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+import { runRestartGates } from './restart-gates.mjs'
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url))
 export const repositoryRoot = resolve(scriptDirectory, '..', '..')
@@ -366,6 +372,23 @@ async function readiness() {
   return { status: response.status, body: await response.json() }
 }
 
+/**
+ * Readiness right after `up --wait`. The container healthcheck runs inside the container,
+ * so the published port can still drop a connection for a moment; retry network errors.
+ */
+async function readinessAfterStart() {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await readiness()
+    } catch (error) {
+      if (attempt >= 20) {
+        throw error
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Commands
 // ---------------------------------------------------------------------------
@@ -386,7 +409,7 @@ export async function start({ noBuild }) {
   }
   // Waiting on target-web also waits for target-db health and a successful migrate.
   compose(['up', '--detach', '--no-build', '--wait', '--wait-timeout', '180', 'target-web'])
-  const ready = await readiness()
+  const ready = await readinessAfterStart()
   console.log(`Target ready at http://localhost:4100 (${ready.status}): ${JSON.stringify(ready.body)}`)
 }
 
@@ -749,6 +772,34 @@ export async function verify() {
   }
 }
 
+/**
+ * Task 7.3 restart gates against a started stack. They end with a reset, so the reset
+ * guards run first, before anything changes, and the stack is left running on a fresh
+ * volume.
+ */
+export async function restartGates() {
+  guardDestructive()
+  if (!containerId('target-web')) {
+    throw new Error('The target stack is not running; run `pnpm target:start` first.')
+  }
+  console.log('restart-gates restarts target-web, stops and starts the stack, and finishes with a reset that deletes grimoire-target-pgdata.')
+  await runRestartGates(
+    {
+      sql: (query) =>
+        compose(
+          ['exec', '-T', 'target-db', 'psql', '-U', 'postgres', '-d', 'grimoire_target', '-tAX', '-v', 'ON_ERROR_STOP=1', '-c', query],
+          { capture: true },
+        ).stdout,
+      rerunMigrate: () => compose(['run', '--rm', '--no-deps', 'target-migrate'], { capture: true, allowFailure: true }).status,
+      restartWeb: () => compose(['restart', 'target-web']),
+      stopStack: () => stop(),
+      startStack: () => start({ noBuild: true }),
+      resetStack: () => reset({ noBuild: true }),
+    },
+    { baseUrl: BASE_URL },
+  )
+}
+
 /** Variables that would make the gate test something other than the clean default. */
 export const VALIDATE_STRIPPED_VARIABLES = ['GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION', 'GRIMOIRE_E2E_BASE_URL']
 
@@ -802,23 +853,26 @@ export async function validate() {
     run(command, args)
   }
 
-  console.log('\n==> target stack: clean volume, start, verify, stop')
+  console.log('\n==> target stack: clean volume, start, verify, restart gates, stop')
   try {
     wipeTargetVolume()
     await start({ noBuild: true })
     await verify()
+    if (process.exitCode) {
+      throw new Error('target verify failed')
+    }
+    await restartGates()
   } finally {
     stop()
-  }
-  if (process.exitCode) {
-    throw new Error('target verify failed')
   }
 }
 
 // ---------------------------------------------------------------------------
 
-const usage =
-  'Usage: stack.mjs start [--no-build] | stop | status | inspect-legacy | reset [--no-build] | verify | validate'
+export const usage = [
+  'Usage: stack.mjs start [--no-build] | stop | status | inspect-legacy | reset [--no-build] | verify | restart-gates | validate',
+  '  restart-gates resets the target volume: it ends with `reset --no-build`, deleting grimoire-target-pgdata.',
+].join('\n')
 
 export async function main(argv) {
   const { command, noBuild, unknown, extra } = parseArguments(argv)
@@ -840,6 +894,8 @@ export async function main(argv) {
       return reset({ noBuild })
     case 'verify':
       return verify()
+    case 'restart-gates':
+      return restartGates()
     case 'validate':
       return validate()
     default:

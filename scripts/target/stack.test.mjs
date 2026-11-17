@@ -23,6 +23,8 @@ import {
   parseArguments,
   parseJsonLines,
   parseLabels,
+  repositoryRoot,
+  usage,
   volumeIdentity,
 } from './stack.mjs'
 
@@ -344,5 +346,59 @@ describe('parsing helpers', () => {
     })
     assert.deepEqual(parseArguments(['reset', '--volumes']).unknown, ['--volumes'])
     assert.deepEqual(parseArguments(['stop', 'now']).extra, ['now'])
+    assert.deepEqual(parseArguments(['restart-gates']), {
+      command: 'restart-gates',
+      noBuild: false,
+      unknown: [],
+      extra: [],
+    })
+  })
+})
+
+describe('restart gates wiring', () => {
+  const source = readFileSync(join(repositoryRoot, 'scripts', 'target', 'stack.mjs'), 'utf8')
+  const body = (name) => {
+    const start = source.indexOf(`export async function ${name}(`)
+    assert.notEqual(start, -1, `${name} is not defined`)
+    return source.slice(start, source.indexOf('\n}\n', start))
+  }
+
+  test('usage says restart-gates resets the target volume', () => {
+    assert.match(usage, /restart-gates/)
+    assert.match(usage, /restart-gates resets the target volume/)
+    assert.match(usage, new RegExp(TARGET_VOLUME))
+  })
+
+  test('a manual restart-gates runs the reset guards before anything else', () => {
+    const gates = body('restartGates')
+    const guard = gates.indexOf('guardDestructive()')
+    assert.notEqual(guard, -1)
+    assert.ok(guard < gates.indexOf('containerId('))
+    assert.ok(guard < gates.indexOf('runRestartGates('))
+  })
+
+  test('validate runs restart-gates after a passing verify and stops the stack afterwards', () => {
+    const validate = body('validate')
+    const verify = validate.indexOf('await verify()')
+    const gates = validate.indexOf('await restartGates()')
+    assert.ok(verify > -1 && gates > verify)
+    const exit = validate.indexOf('process.exitCode', verify)
+    assert.ok(exit > verify && exit < gates)
+    assert.ok(validate.indexOf('stop()', gates) > gates)
+  })
+
+  test('only validate and CI invoke restart-gates: no root script, and the test is registered', () => {
+    const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'))
+    assert.equal(Object.hasOwn(manifest.scripts, 'target:restart-gates'), false)
+    assert.ok(Object.values(manifest.scripts).every((script) => !/restart-gates(?!\.test)/.test(script)))
+    assert.match(manifest.scripts['test:target-scripts'], /scripts\/target\/restart-gates\.test\.mjs/)
+  })
+
+  test('CI runs restart-gates right after verifying the runtime image', () => {
+    const workflow = readFileSync(join(repositoryRoot, '.github', 'workflows', 'ci.yml'), 'utf8')
+    const verify = workflow.indexOf('run: node scripts/target/stack.mjs verify')
+    const gates = workflow.indexOf('run: node scripts/target/stack.mjs restart-gates')
+    assert.ok(verify > -1 && gates > verify)
+    assert.equal(workflow.slice(verify, gates).match(/- name:/g)?.length, 1)
   })
 })

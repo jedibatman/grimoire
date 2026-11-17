@@ -182,6 +182,65 @@ public sealed class AuthorizationEndpointTests(PostgreSqlFixture fixture) : IDis
         Assert.Contains(_logs.Entries, static entry => entry.EventId.Id == 1434 && Equals(entry.Properties["outcome"], "continuation_missing"));
     }
 
+    /// <summary>
+    /// The same resume after a password sign-in: the SPA posts the resume path as the
+    /// return path, and the kept request then issues a code for the password user.
+    /// </summary>
+    [Fact]
+    public async Task AnAnonymousRequestIsResumedAfterPasswordSignIn()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var host = await StartAsync(cancellationToken);
+        const string Email = "password.reader@example.test";
+        var userId = Guid.NewGuid();
+        await fixture.ExecuteTargetAdminAsync(
+            "INSERT INTO public.users (id, email, hashed_password, confirmed_at, is_admin, product_tier, preferred_locale, inserted_at, updated_at) " +
+            $"VALUES ('{userId}', '{Email}', '{PhoenixBcryptVectors.PhoenixCost4}', '2026-01-01 00:00:00', false, 'free', 'en-US', " +
+            "'2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+            cancellationToken);
+        var browser = host.Browser();
+        var request = ProviderAuthorizationRequest.ForDocumentationClient();
+
+        using (var anonymous = await GetAsync(browser, request.ToUri(), cancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, anonymous.StatusCode);
+            Assert.Equal(AuthorizationEndpoints.SignInLocation, anonymous.Headers.Location!.OriginalString);
+            AssertContinuationCookie(SetCookies.Find(anonymous, ContinuationCookie));
+        }
+
+        await browser.FetchAntiforgeryAsync(cancellationToken);
+        using (var signIn = await browser.PostJsonAsync(
+            "/app-api/account/password-sessions",
+            new Dictionary<string, object?>
+            {
+                ["email"] = Email,
+                ["password"] = PhoenixBcryptVectors.Password,
+                ["remember"] = false,
+                ["returnUrl"] = ContinuePath
+            },
+            cancellationToken))
+        {
+            var body = await signIn.Content.ReadAsStringAsync(cancellationToken);
+            Assert.True(signIn.StatusCode == HttpStatusCode.OK, $"password sign-in returned {(int)signIn.StatusCode}: {body}");
+            using var signedIn = JsonDocument.Parse(body);
+            Assert.Equal(userId, signedIn.RootElement.GetProperty("userId").GetGuid());
+            Assert.Equal(ContinuePath, signedIn.RootElement.GetProperty("next").GetString());
+        }
+
+        browser.ExpectedUser = userId;
+        var code = await ResumeAsync(browser, request, cancellationToken);
+        Assert.False(browser.Cookies.ContainsKey(ContinuationCookie));
+
+        using var redeemed = await ProviderFlowTestSupport.RedeemCodeAsync(host.Client, request, code, cancellationToken);
+        var tokens = await ProviderFlowTestSupport.ReadTokensAsync(redeemed, cancellationToken);
+        var identity = ProviderFlowTestSupport.DecodePayload(tokens.IdToken!);
+        Assert.Equal(userId.ToString("D"), identity.GetProperty("sub").GetString());
+        Assert.Equal(request.Nonce, identity.GetProperty("nonce").GetString());
+        Assert.Equal(1L, await ScalarAsync<long>(
+            $"SELECT count(*) FROM {Sessions} WHERE user_id = '{userId}' AND authentication_method = 'password'",
+            cancellationToken));
+    }
+
     [Fact]
     public async Task TheMostRecentAnonymousRequestWins()
     {

@@ -32,7 +32,7 @@ The guards exist so a target command can only ever touch the target:
 
 - Every Compose call pins the project (`grimoire-target`), the file, and an empty env file (`scripts/target/compose.env`). `COMPOSE_*` variables are stripped, and the repository `.env` is never read. Configure the target with `GRIMOIRE_TARGET_*` shell variables instead.
 - Every start checks the resolved Compose config: one volume named `grimoire-target-pgdata`, nothing mounting another volume, platform and migration connections that point at `target-db` with the expected users, and no migration credential on `target-web`. Password variables may not contain `;`, `=`, quotes, braces, or whitespace, so they cannot rewrite a connection string.
-- `reset` and `validate` also refuse when any `COMPOSE_*` variable is set, when `DOCKER_HOST` is set, or when the Docker context (or `DOCKER_CONTEXT`) is not `default` or `desktop-linux`. Before deleting, they confirm that the volume carries the target project labels and `grimoire.target=disposable`, that no other container uses it, and that it did not change while the stack stopped.
+- `reset`, `validate`, and `restart-gates` also refuse when any `COMPOSE_*` variable is set, when `DOCKER_HOST` is set, or when the Docker context (or `DOCKER_CONTEXT`) is not `default` or `desktop-linux`. Before deleting, they confirm that the volume carries the target project labels and `grimoire.target=disposable`, that no other container uses it, and that it did not change while the stack stopped.
 - Nothing deletes or mounts the Phoenix volume `grimoire_postgres-data` (the name Compose gives it in a checkout directory named `grimoire`). `start` records its metadata, and `verify` confirms it did not change.
 
 ### Overrides
@@ -100,7 +100,7 @@ Every limit lives under `Identity:RateLimits`, is held in process memory (a rest
 | Email-change requests per user | 3 per 15 minutes | `EmailChangeRequestsPerUser`, `EmailChangeRequestWindow` |
 | External sign-in and link starts per client IP | 20 per minute; a refused start redirects to the sign-in or settings page with `reason=external-rate-limited` | `ExternalStartsPerMinute` |
 | External-approval previews per client IP | 10 per minute | `ExternalApprovalPreviewsPerMinute` |
-| `/oauth/token` requests per client IP | 30 per minute; a refusal is `429` with `Retry-After` and the OAuth body `{"error":"temporarily_unavailable"}` | `TokenRequestsPerMinute` |
+| `/oauth/token` requests per client IP | 30 per minute; a refusal is `429` with `Retry-After` and the OAuth body `{"error":"temporarily_unavailable","error_description":"Too many token requests. Try again later."}` | `TokenRequestsPerMinute` |
 
 The email-change limit counts every request that reaches the service, including ones refused for an invalid, unchanged, or taken address. Requests rejected earlier, with `401`, `403`, `409`, `413`, or an antiforgery `400`, do not count.
 
@@ -188,7 +188,18 @@ This is the single target gate ([Compact Target Validation Gate](../../openspec/
 - `pnpm frontend:check`: contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets
 - `pnpm frontend:e2e`: release-mode Playwright and axe at 390 px and 1440 px, on its own disposable database container
 - the stack-script tests and the image build
-- a clean-volume start, `verify`, and stop
+- a clean-volume start, `verify`, the Compose restart gates (`stack.mjs restart-gates`), and stop
+
+The restart gates drive the running stack with the documentation client, plain HTTP calls, and the `/dev/mailbox` JSON. They check that:
+
+- rerunning `migrate` changes nothing: the signing key identifier, the credential rows, and the documentation client stay the same;
+- a session, the newest refresh token, and the key identifier survive a `target-web` restart and a full stop and start;
+- a `target-web` restart empties the mail preview, but a sign-in link sent before the restart still works after it;
+- the per-IP access-request limit refuses, the per-email sign-in mail cap suppresses further mail, and the per-(IP, email) password failure limit refuses, as stated in [Target Identity Limits](#target-identity-limits);
+- with every host client sharing one address under Compose, a magic link still signs the owner in after the password limit for that email is used up;
+- after a reset, the target has new credentials, and the old session, refresh token, and access token no longer work.
+
+The last phase resets the target volume. No root script runs the restart gates on their own; `pnpm target:validate` and the CI `target-image` job run them, and a direct `node scripts/target/stack.mjs restart-gates` run also deletes the volume.
 
 `validate` refuses to run while any target container exists, because it wipes the target volume. It also ignores `GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION`, so it always tests the clean state.
 

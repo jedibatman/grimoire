@@ -85,6 +85,7 @@ test.describe('unified access', () => {
     await expect(page.getByRole('alert')).toHaveText('This link is no longer available here. Reopen it from your email.')
     await expect(page.getByRole('button', { name: 'Keep me signed in on this device' })).toHaveCount(0)
     await expectAxeClean(page)
+    await expectNoHorizontalOverflow(page)
 
     await page.goBack()
     expectNoTokenInUrl(page.url())
@@ -104,6 +105,8 @@ test.describe('unified access', () => {
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign In Or Create Your Account')
     await expect(page.getByTestId('app-announcer')).toHaveText('You are signed out.')
+    await expectAxeClean(page)
+    await expectNoHorizontalOverflow(page)
     await expectSessionCookies(page.context(), accounts(), 'signed-out')
     expect((await page.request.get(new URL(catalogListPath, accounts()).href)).status()).toBe(401)
 
@@ -115,6 +118,7 @@ test.describe('unified access', () => {
     await expect(page.getByRole('link', { name: 'Request A New Link' })).toBeVisible()
     await expectSessionCookies(page.context(), accounts(), 'signed-out')
     await expectAxeClean(page)
+    await expectNoHorizontalOverflow(page)
   })
 
   test('shows the server field error for an invalid address', async ({ page }) => {
@@ -128,6 +132,7 @@ test.describe('unified access', () => {
     await expect(field).toHaveAttribute('aria-describedby', 'access-email-error')
     await expect(field).toBeFocused()
     await expectAxeClean(page)
+    await expectNoHorizontalOverflow(page)
   })
 
   test('a one-time sign-in reaches the workspace by default', async ({ page }) => {

@@ -389,6 +389,9 @@ jobs:
       - name: Verify runtime image and same-origin serving
         run: node scripts/target/stack.mjs verify
 
+      - name: Run restart, rate-limit, and reset gates
+        run: node scripts/target/stack.mjs restart-gates
+
       - name: Dump target logs
         if: failure()
         run: >-

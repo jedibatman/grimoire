@@ -66,7 +66,7 @@ GitHub Actions runs `.github/workflows/ci.yml` on pushes to `main` and on pull r
 | `target-backend` | Target | .NET format, Release build with the OpenAPI drift gate, unit, architecture, and PostgreSQL integration tests, and the EF Core pending-model check |
 | `target-frontend` | Target | `pnpm frontend:check` (contract drift, lint, import boundaries, strict types, unit and component tests, build, and gzip budgets of 250 KiB for the initial load and 150 KiB for the lazy catalog route) and the stack-script tests |
 | `target-browser` | Target | Release-mode Playwright at 390 px and 1440 px with keyboard and axe checks, against absent, available, and not-ready catalogs |
-| `target-image` | Target | Builds `Dockerfile.target`, starts the Compose stack, and runs `verify` |
+| `target-image` | Target | Builds `Dockerfile.target`, starts the Compose stack, and runs `verify` and the restart gates |
 | `openspec-governance` | Shared | OpenSpec governance tests and checks, and the documentation checker's tests and checks |
 
 The local gates are `mix precommit` for Phoenix and `pnpm target:validate` for the target; the development guides describe both.
@@ -222,24 +222,25 @@ The target writes single-line JSON logs with fixed event IDs and redacts secrets
 
 The Accounts feature owns target identity. A user is a row in the adopted `public.users` table, and browser sessions and one-time tokens live in `grimoire_identity`. Users sign in by emailed magic link, by a configured external OpenID Connect provider, or, through a JSON compatibility endpoint only, by an existing password; [README Target Identity](../README.md#target-identity) lists what is not built. The [`establish-dotnet-identity`](../openspec/changes/establish-dotnet-identity/) change and its [`identity-and-access` delta](../openspec/changes/establish-dotnet-identity/specs/identity-and-access/spec.md) have the rules and details, and the generated OpenAPI document has the wire contract.
 
-| Route | Purpose |
-| --- | --- |
-| `GET /app-api/account/session` | Session status |
-| `GET /app-api/account/antiforgery` | An antiforgery token bound to the current user |
-| `POST /app-api/account/access-requests` | Mails a magic link; `202` for a known and an unknown email alike |
-| `POST /app-api/account/magic-links/consume` | Signs in with a link token |
-| `POST /app-api/account/password-sessions` | Signs in with an email and password; every credential failure is `401` `invalid-credentials` |
-| `DELETE /app-api/account/session` | Signs this browser out |
-| `GET /app-api/account/settings` | Email, resolved locale, and linked identities |
-| `PUT /app-api/account/locale` | Saves `en-US` or `en-GB` |
-| `POST /app-api/account/email-changes` | Mails a confirmation link to the proposed address |
-| `POST /app-api/account/email-changes/consume` | Confirms an email change |
-| `POST /app-api/account/password` | Replaces the password |
-| `POST /app-api/account/external-approvals/preview` | Names the provider of a valid approval link; consumes nothing |
-| `POST /app-api/account/external-approvals/consume` | Links the approved identity and signs in as the account the link was mailed to |
-| `DELETE /app-api/account/external-identities/{id}` | Unlinks an external identity; the last sign-in method of an unconfirmed account is refused |
+| Route | Purpose | Pipeline And Authentication Boundary |
+| --- | --- | --- |
+| `GET /app-api/account/session` | Session status | Anonymous; reports the session when the cookie names one. |
+| `GET /app-api/account/antiforgery` | An antiforgery token bound to the current user | Anonymous. |
+| `POST /app-api/account/access-requests` | Mails a magic link; `202` for a known and an unknown email alike | Anonymous, behind the `identity-access-requests` limit; antiforgery. |
+| `POST /app-api/account/magic-links/consume` | Signs in with a link token | Anonymous; antiforgery. |
+| `POST /app-api/account/password-sessions` | Signs in with an email and password; every credential failure is `401` `invalid-credentials` | Anonymous, behind the `identity-password-sessions` limit; antiforgery. The per-(client IP, email) failure limit and the per-email delay run inside the endpoint. |
+| `DELETE /app-api/account/session` | Signs this browser out | Anonymous; antiforgery. |
+| `GET /app-api/account/settings` | Email, resolved locale, and linked identities | `AuthenticatedUser`, plus a sign-in from the last 10 minutes. |
+| `PUT /app-api/account/locale` | Saves `en-US` or `en-GB` | `AuthenticatedUser`, a sign-in from the last 10 minutes, the expected user, and antiforgery. |
+| `POST /app-api/account/email-changes` | Mails a confirmation link to the proposed address | `AuthenticatedUser`, a sign-in from the last 10 minutes, the expected user, and antiforgery. The per-user request limit runs inside the endpoint. |
+| `POST /app-api/account/email-changes/consume` | Confirms an email change | `AuthenticatedUser`, a sign-in from the last 10 minutes, and antiforgery. |
+| `POST /app-api/account/password` | Replaces the password | `AuthenticatedUser`, a sign-in from the last 20 minutes, the expected user, and antiforgery. |
+| `POST /app-api/account/external-approvals/preview` | Names the provider of a valid approval link; consumes nothing | Anonymous, behind the `identity-external-approval-previews` limit; antiforgery. |
+| `POST /app-api/account/external-approvals/consume` | Links the approved identity and signs in as the account the link was mailed to | Anonymous; antiforgery. |
+| `DELETE /app-api/account/external-identities/{id}` | Unlinks an external identity; the last sign-in method of an unconfirmed account is refused | `AuthenticatedUser`, a sign-in from the last 10 minutes, the expected user, and antiforgery. |
+| `GET /dev/mailbox` | The Development mail preview: HTML, or JSON for `Accept: application/json` | Mapped only while `Identity:MailPreview:Enabled` is on, which startup allows only in Development. Anonymous, outside `/app-api`, so no session, gate, rate limit, or request protection applies; host filtering does. Excluded from the OpenAPI document; sends `no-store`, `frame-ancestors 'none'`, and `nosniff`. |
 
-Every `/app-api/account` route is in one route group behind the identity gate and the request-protection filters. Settings, locale, both email-change routes, password replacement, and unlinking require the `AuthenticatedUser` policy; the rest are anonymous to the authorization policies.
+Every `/app-api/account` route is in one route group behind the identity gate and the request-protection filters, and the rate limiter and authentication run before it. "Anonymous" means anonymous to the authorization policies: the session cookie still authenticates the request, and an endpoint reads the session where it needs one. "The expected user" is the `X-Grimoire-Expected-User` check under **Request protection** below. A missing session gets `401` `unauthenticated`, and a stale one `403` `reauthentication-required`.
 
 Upstream sign-in uses browser routes under `/auth`, outside `/app-api`. Each is anonymous to the authorization policies, and the session cookie authenticates none of them: a start or completion reads the browser session itself where it needs one. A refused start or completion never shows a Problem Details body; it redirects to `/users/log-in` or `/users/settings` with a `reason`. That is an `external-*` code, except for a link start without a recent sign-in, which redirects to sign-in with `sign-in-required` or `reauthentication-required` and returns to `/users/settings` afterward.
 
@@ -261,6 +262,7 @@ The OpenID Connect handler answers its callback path for any method. Its sign-ou
 - **Abuse controls.** Access requests, password sign-in, email-change requests, external starts, and approval previews have configurable in-memory limits that refuse with `429` `rate-limited`, with three exceptions: a capped access request still gets `202` and sends nothing, repeated password failures for one email add a delay rather than a refusal, and a refused external start redirects with `303` and `reason=external-rate-limited`. Approval mails have their own silent per-email cap, counted apart from sign-in mails: a capped one is not sent, and the browser still lands on the approval-sent page. The token endpoint's limit answers `429` with an OAuth `temporarily_unavailable` body. [Target Identity Limits](development/target-development.md#target-identity-limits) has the defaults and settings.
 - **Policies.** `AuthenticatedUser` guards the catalog ([Target Bootstrap-Only Routes](#target-bootstrap-only-routes)) and the account endpoints that need a session. `InternalAdministrator` and `ProductCapability:analytics` are registered for later features; they read administrator status and product tier from the stored user, never from a claim, and resolve the session user on `/app-api/**` and the bearer token's user on `/api/v1/**`. The seven bearer `ApiScope:<scope>` policies are in [Target Identity Provider](#target-identity-provider). Administrator status is granted by `promote-admin` ([Target Identity Administration](operations/target-operations.md#target-identity-administration)), and no command removes it.
 - **Browser app.** The SPA serves `/users/log-in` (sign-in and account creation), `/users/check-email`, `/users/settings` (email, locale, and linked identities; it has no password form), and `/users/external-identities/confirm`. Sign-in offers each configured provider, except while reauthenticating, and settings link and unlink providers. Sign-in and linking start through a form post to `/auth`; unlinking is a JSON call. A link at `/users/log-in/<token>`, `/users/settings/confirm-email/<token>`, or `/users/external-identities/confirm/<token>` moves the token out of the address bar into memory and opens a confirm page, which consumes it only on an explicit submit. Routes that need a session send an anonymous visitor to sign-in with a safe return path, and settings routes send a stale session to reauthenticate; a stale email-change confirmation drops its token unconsumed and asks the user to reopen the link after signing in. A signed-in visitor to `/users/log-in` reauthenticates with the account email prefilled read-only; the server does not check that field. While identity is unavailable, the shell shows a "Sign-In Is Unavailable" state with a retry.
+- **Forced reauthentication at cutover.** The target authenticates only what it issued from its own records. Its cookie names and Data Protection key ring are its own, it maps no `users_tokens` or `oauth_*` table and its web role holds no privilege on them, it checks links only against `grimoire_identity.one_time_tokens`, and it accepts a bearer token only when its own key signed it and its own token store holds it. The final cutover adopts the canonical database in place, so users and their password hashes carry over, but every Phoenix session or remember-me cookie, Phoenix magic link, and Boruta access or refresh token stops working, and every user signs in again; local clients use their target registrations. A carried-over bcrypt hash still verifies and is rehashed to V3 on the first successful password sign-in. An account whose email is unconfirmed but that has a password signs in only by password, because a magic link is refused for it as in Phoenix, and its ID token and UserInfo carry `email_verified: false`, where Phoenix sent `true`. Spec: [Cross-Runtime Identity Artifact Rejection And Forced Reauthentication](../openspec/changes/establish-dotnet-identity/specs/identity-and-access/spec.md#requirement-cross-runtime-identity-artifact-rejection-and-forced-reauthentication).
 - **Retired setting.** Any `Target:BootstrapPrincipal` key, from any configuration source, in any environment or runtime mode, stops the process with the `target_configuration_invalid` reason.
 
 ### Target Identity Provider

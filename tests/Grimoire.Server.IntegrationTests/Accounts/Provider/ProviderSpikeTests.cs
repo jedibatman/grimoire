@@ -114,12 +114,30 @@ public sealed class ProviderSpikeTests(PostgreSqlFixture fixture)
         AssertNoOfflineAccess(rotated);
 
         // The redeemed refresh token fails at once: zero reuse leeway.
-        using var replay = await ProviderFlowTestSupport.RefreshAsync(
+        Assert.Equal(HttpStatusCode.OK, await UserInfoStatusAsync(host.Client, rotated.AccessToken, cancellationToken));
+        Assert.Equal(HttpStatusCode.OK, await UserInfoStatusAsync(host.Client, tokens.AccessToken, cancellationToken));
+        using (var replay = await ProviderFlowTestSupport.RefreshAsync(
             host.Client,
             ProviderFlowTestSupport.DocumentationClientId,
             tokens.RefreshToken!,
-            cancellationToken);
-        Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
+            cancellationToken))
+        {
+            await AssertProtocolErrorAsync(replay, HttpStatusCode.BadRequest, Errors.InvalidGrant, cancellationToken);
+        }
+
+        // The replay revoked every remaining token of the authorization: the rotated
+        // refresh token and the access tokens issued with it and before it.
+        using (var rotatedRefresh = await ProviderFlowTestSupport.RefreshAsync(
+            host.Client,
+            ProviderFlowTestSupport.DocumentationClientId,
+            rotated.RefreshToken!,
+            cancellationToken))
+        {
+            await AssertProtocolErrorAsync(rotatedRefresh, HttpStatusCode.BadRequest, Errors.InvalidGrant, cancellationToken);
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await UserInfoStatusAsync(host.Client, rotated.AccessToken, cancellationToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, await UserInfoStatusAsync(host.Client, tokens.AccessToken, cancellationToken));
 
         // Explicitly requested offline_access is accepted and suppressed the same way.
         var explicitRequest = ProviderAuthorizationRequest.ForDocumentationClient("openid offline_access cards:read");
@@ -156,28 +174,45 @@ public sealed class ProviderSpikeTests(PostgreSqlFixture fixture)
         }
     }
 
-    [Fact]
-    public async Task UserInfoAssertsEmailVerifiedFromConfirmation()
+    /// <summary>
+    /// <c>email_verified</c> follows confirmation in the ID token and in UserInfo, and
+    /// UserInfo answers GET and POST alike for a valid header token.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UserInfoAssertsEmailVerifiedFromConfirmation(bool confirmed)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var host = await StartAsync(cancellationToken);
+        var email = confirmed ? "confirmed@example.test" : "unconfirmed@example.test";
         _session.UserId = await ProviderFlowTestSupport.CreateUserAsync(
-            fixture, "unconfirmed@example.test", cancellationToken, confirmed: false);
+            fixture, email, cancellationToken, confirmed: confirmed);
 
         var tokens = await ProviderFlowTestSupport.RunAuthorizationCodeFlowAsync(
             host.Client,
             ProviderAuthorizationRequest.ForDocumentationClient(),
             cancellationToken);
-        Assert.False(ProviderFlowTestSupport.DecodePayload(tokens.IdToken!).GetProperty("email_verified").GetBoolean());
+        Assert.Equal(confirmed, ProviderFlowTestSupport.DecodePayload(tokens.IdToken!).GetProperty("email_verified").GetBoolean());
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, ProviderDefaults.UserInfoPath);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
-        using var response = await host.Client.SendAsync(request, cancellationToken);
-        var userInfo = JsonElement.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(_session.UserId.ToString(), userInfo.GetProperty("sub").GetString());
-        Assert.False(userInfo.GetProperty("email_verified").GetBoolean());
-        Assert.Equal("unconfirmed@example.test", userInfo.GetProperty("preferred_username").GetString());
+        foreach (var method in new[] { HttpMethod.Get, HttpMethod.Post })
+        {
+            using var request = new HttpRequestMessage(method, ProviderDefaults.UserInfoPath);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            if (method == HttpMethod.Post)
+            {
+                request.Content = new FormUrlEncodedContent([]);
+            }
+
+            using var response = await host.Client.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            Assert.True(response.StatusCode == HttpStatusCode.OK, $"{method} UserInfo returned {(int)response.StatusCode}: {body}");
+            var userInfo = JsonElement.Parse(body);
+            Assert.Equal(_session.UserId.ToString(), userInfo.GetProperty("sub").GetString());
+            Assert.Equal(email, userInfo.GetProperty("email").GetString());
+            Assert.Equal(confirmed, userInfo.GetProperty("email_verified").GetBoolean());
+            Assert.Equal(email, userInfo.GetProperty("preferred_username").GetString());
+        }
     }
 
     [Fact]
@@ -267,12 +302,16 @@ public sealed class ProviderSpikeTests(PostgreSqlFixture fixture)
             statuses.Add(response.StatusCode);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
-                Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
-                Assert.Contains("no-cache", response.Headers.Pragma.ToString(), StringComparison.Ordinal);
                 Assert.NotNull(response.Headers.RetryAfter);
                 Assert.Equal(
-                    """{"error":"temporarily_unavailable"}""",
+                    """{"error":"temporarily_unavailable","error_description":"Too many token requests. Try again later."}""",
                     await response.Content.ReadAsStringAsync(cancellationToken));
+                await AssertProtocolErrorAsync(response, HttpStatusCode.TooManyRequests, "temporarily_unavailable", cancellationToken);
+            }
+            else
+            {
+                // Under the limit, OpenIddict itself refuses the unknown client in the same format.
+                await AssertProtocolErrorAsync(response, HttpStatusCode.Unauthorized, Errors.InvalidClient, cancellationToken);
             }
         }
 
@@ -285,6 +324,28 @@ public sealed class ProviderSpikeTests(PostgreSqlFixture fixture)
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var response = await client.SendAsync(request, cancellationToken);
         return response.StatusCode;
+    }
+
+    /// <summary>
+    /// A token-endpoint protocol error: the OAuth <c>error</c> and a non-empty
+    /// <c>error_description</c> as JSON, never Problem Details, with no-store caching.
+    /// </summary>
+    internal static async Task AssertProtocolErrorAsync(
+        HttpResponseMessage response,
+        HttpStatusCode status,
+        string error,
+        CancellationToken cancellationToken)
+    {
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        Assert.True(response.StatusCode == status, $"expected {(int)status}, got {(int)response.StatusCode}: {body}");
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        Assert.Contains("no-cache", response.Headers.Pragma.ToString(), StringComparison.Ordinal);
+        var document = JsonElement.Parse(body);
+        Assert.Equal(error, document.GetProperty(Parameters.Error).GetString());
+        Assert.False(string.IsNullOrWhiteSpace(document.GetProperty(Parameters.ErrorDescription).GetString()));
+        Assert.False(document.TryGetProperty("type", out _));
+        Assert.False(document.TryGetProperty("traceId", out _));
     }
 
     private static void AssertNoOfflineAccess(ProviderTokens tokens)

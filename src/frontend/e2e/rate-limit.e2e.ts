@@ -1,4 +1,4 @@
-import { expect, expectAxeClean, server, test, uniqueEmail } from './support/fixtures'
+import { expect, expectAxeClean, expectNoHorizontalOverflow, server, test, uniqueEmail } from './support/fixtures'
 import { lowAccessRequestLimit } from './support/stack'
 
 // Its own server with a low per-address access-request limit, so no other test spends it.
@@ -24,5 +24,6 @@ test.describe('access-request rate limit', () => {
     await expect(page.getByRole('alert')).toHaveText(/^Too many sign-in requests\. (Try again in \d+ seconds|Wait a minute, then try again)\.$/u)
     expect(new URL(page.url()).pathname).toBe('/users/log-in')
     await expectAxeClean(page)
+    await expectNoHorizontalOverflow(page)
   })
 })

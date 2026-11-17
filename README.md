@@ -37,7 +37,7 @@ pnpm install
 pnpm target:start
 ```
 
-This builds the target image and serves the target on `http://localhost:4100`, ready with catalog state `absent`. It needs Docker with Compose, Node 24.11 or later, and pnpm 10.17.1. [Target Development](docs/development/target-development.md) covers the native loop, connecting a legacy catalog, and validation. [Target Operations](docs/operations/target-operations.md) covers health states, diagnostics, reset, and administrator promotion.
+This builds the target image and serves the target on `http://localhost:4100`, ready with catalog state `absent`. It needs Docker with Compose, Node 24.11 or later, and pnpm 10.17.1. [Target Development](docs/development/target-development.md) covers the native loop, connecting a legacy catalog, and validation. [Target Operations](docs/operations/target-operations.md) covers health states, diagnostics, reset, identity credentials and their recovery, and administrator promotion.
 
 ## Identity
 
@@ -48,6 +48,8 @@ Phoenix signs users in with passwordless magic links or a configured external OI
 ### Target Identity
 
 The target signs users in with emailed magic links from `/users/log-in`, accepts existing passwords through a JSON compatibility endpoint with no browser form, and keeps server-side browser sessions in its own database. Users can also sign in with a configured external OpenID Connect provider (none is configured by default). Signed-in users manage their email, locale, and linked identities at `/users/settings`, and the one-shot `promote-admin` mode grants administrator status. It ships no mail adapter: in Development, account mail goes to an in-memory preview at `/dev/mailbox`. The catalog needs a signed-in session. The target is also Grimoire's own OAuth2/OIDC provider, at the same paths as Phoenix's, and `migrate` registers its clients, today only the API documentation client, from a checked-in manifest; no `/api/v1` operation accepts its tokens yet. Mail delivery outside the Development preview is not built; the [`establish-dotnet-identity`](openspec/changes/establish-dotnet-identity/) change leaves it to cutover ([OD-7](openspec/changes/establish-dotnet-identity/design.md#open-decisions)). [Target Identity](docs/architecture.md#target-identity) and [Target Identity Provider](docs/architecture.md#target-identity-provider) have the model.
+
+Every user signs in again at the final cutover: the target honors only what it issued itself, so Phoenix cookies, magic links, and Boruta tokens stop working, while passwords carry over ([Target Identity](docs/architecture.md#target-identity)).
 
 ## Documentation
 
@@ -71,7 +73,7 @@ When a current document conflicts with a synced main spec or a generated OpenAPI
 
 Each item names the stack it applies to. Phoenix is frozen, so its gaps stay unbuilt there.
 
-- Target: the target implements no product feature beyond the read-only bootstrap catalog slice, and its identity is incomplete; [Target Identity](#target-identity) lists what is not built.
+- Target: the target implements no product feature beyond the read-only bootstrap catalog slice. Its identity is complete apart from these gaps: it has no mail delivery outside the Development preview, no `/api/v1` operation accepts its tokens, it does not host the `/api/docs` page its documentation client redirects to, and the cutover that adopts Phoenix's users, after which each signs in again, has not happened ([Target Identity](#target-identity)).
 - Phoenix: there is no billing-backed plan catalog, self-serve plan change, checkout, or subscription synchronization. Admins set the free or premium tier by hand.
 - Phoenix: pricing covers the daily refresh and freshness reporting only; there is no wider market intelligence, and pricing refresh has no public API or Mix task.
 - Both stacks: Scryfall is the only catalog source for metadata, prices, and images; there are no provider-specific boundaries ([decision record 0001](docs/decisions/0001-scryfall-current-catalog-source.md)).

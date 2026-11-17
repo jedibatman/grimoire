@@ -336,7 +336,7 @@ The ASP.NET handler was chosen over a hand-rolled client because it already give
 - The fixed application name is `Grimoire.Target`. Keys persist into `grimoire_platform.data_protection_keys` through a small Infrastructure-owned `IXmlRepository` on `PlatformDbContext` that only reads and inserts, matching the web role's `SELECT, INSERT`. It was chosen over `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` (`PersistKeysToDbContext`) so that no second package is tied to the EF Core 10.x pin, and so that its statements go through the gate-aware interceptor.
 - XML is not encrypted at rest. This is an accepted local-only limitation: the key ring shares the database trust boundary, and no machine secret store exists.
 - Both `migrate` and `web` use the same key ring.
-- `migrate` makes sure a Data Protection key exists before it protects any credential, so the migration role creates the first key.
+- `migrate` makes sure a Data Protection key exists before it protects any credential, so the migration role creates the first key. Every run also loads the key ring once with write access under a fixed purpose. Data Protection then adds whatever key it would want: a first key for an empty ring, or a successor that activates when the default key expires, which it wants once that key has about 72 hours left. Web cannot write before its gate opens, so it cannot add that key itself (Slice 7).
 - Web auto-generates a new key about every 90 days, the Data Protection default, which is why it keeps `INSERT`.
 - Before the gate opens, the Data Protection key-ring hosted service may log a key-ring read error, because the table or its grants may not exist yet. That event is expected, and the log and redaction tests cover it.
 
@@ -466,7 +466,7 @@ They map before the SPA fallback; an unknown path under them returns `404`, not 
 - **Re-dispatch:** `/openid/authorize/continue` clears the continuation cookie and redirects with `303` to the stored request on its original path. The stored request is the OpenIddict-validated pass-through request, not raw input: the path is stored as an enum (`openid` or `oauth`), the query is rebuilt from the validated parameters without `prompt` or `max_age`, and a request with any repeated parameter is not stored and gets the local error page, as the oversize case does. Its encoded query is at most 2 KiB; a validated client whose request is larger gets the local error page instead of an `invalid_request` redirect, which is acceptable for the only manifest client. The target drops every `prompt` value from the stored request; Phoenix dropped only `login` and `none`, and those are the only values the target accepts. The cookie is `grimoire_authorize_continuation`, path `/openid/authorize/continue`, with its own Data Protection purpose.
 - **Local error page:** server-rendered HTML with status `400` and fixed copy chosen by error code. It reflects no request value, sends `Cache-Control: no-store`, `frame-ancestors 'none'`, and `Referrer-Policy: no-referrer`, passes axe, and is not an SPA route, because it must not redirect.
 - **Consent record:** implicit consent creates an ad hoc authorization per flow, never one permanent authorization per user and client, so a reuse revocation on one device does not end every other session of that client.
-- **Rate-limiter order:** OpenIddict handles the token request inside authentication, so `UseRateLimiter()` runs after `UseTargetIdentityGate()` and before `UseTargetAuthenticationWhenGateOpen()`. A closed gate therefore still answers `503`, never `429`. Every existing policy keys only on the client IP and guards an anonymous endpoint, so the move changes no other limit; a limited request just skips the session handler. `/oauth/token` is mapped as an explicitly anonymous pass-through endpoint that carries the token policy and a marker, so the limit applies to it and to no other `/oauth/**` path, and `OnRejected` uses the marker to write the OAuth body: `429` with `Retry-After`, `no-store`, `Pragma: no-cache`, and `{"error":"temporarily_unavailable"}`. Tests prove that over-limit requests with a bad client or code still get `429`, so counting precedes OpenIddict validation, and that a closed gate still answers `503`.
+- **Rate-limiter order:** OpenIddict handles the token request inside authentication, so `UseRateLimiter()` runs after `UseTargetIdentityGate()` and before `UseTargetAuthenticationWhenGateOpen()`. A closed gate therefore still answers `503`, never `429`. Every existing policy keys only on the client IP and guards an anonymous endpoint, so the move changes no other limit; a limited request just skips the session handler. `/oauth/token` is mapped as an explicitly anonymous pass-through endpoint that carries the token policy and a marker, so the limit applies to it and to no other `/oauth/**` path, and `OnRejected` uses the marker to write the OAuth body: `429` with `Retry-After`, `no-store`, `Pragma: no-cache`, and `{"error":"temporarily_unavailable","error_description":"Too many token requests. Try again later."}` (the description added in Slice 7). Tests prove that over-limit requests with a bad client or code still get `429`, so counting precedes OpenIddict validation, and that a closed gate still answers `503`.
 - **Discovery exactness:** each member Decision 12 lists is exact, and the whole document is pinned by a snapshot test. Any further member OpenIddict emits stays only if it describes real behavior, and the Slice 6 evidence lists every such member. In particular:
   - `PromptValues` is set to `login` and `none`, so `prompt_values_supported` advertises nothing else;
   - introspection advertises `client_secret_basic` and `client_secret_post` only, never `none`, because introspection requires client authentication;
@@ -701,7 +701,9 @@ Authorized shared-surface edits outside the Accounts feature, made by the orches
   - Task 7.1: one server option in `tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs`, `shared_preload_libraries=pg_stat_statements`, so the SQL capture sees raw Npgsql statements as well as EF ones;
   - Task 7.3: `scripts/target/stack.mjs` and `stack.test.mjs`, new `restart-gates` scripts beside them, the root `package.json`, and one step in `.github/workflows/ci.yml`;
   - Task 7.4: `src/frontend/e2e/support/stack.ts` and the existing e2e specs;
-  - Task 7.5: `README.md`, `docs/architecture.md`, `docs/operations/target-operations.md`, and `docs/development/target-development.md`.
+  - Task 7.5: `README.md`, `docs/architecture.md`, `docs/operations/target-operations.md`, and `docs/development/target-development.md`;
+  - a defect fix found during Task 7.5, authorized on 2026-11-17: `src/backend/Grimoire.Server/Infrastructure/Persistence/PlatformDataProtectionXmlRepository.cs`. Before this fix, `migrate` created a Data Protection key only when no key was active. A key with about 72 hours or less left, or a ring whose newest key is revoked, therefore left web refusing every start until the key fully expired. The fix comes with its unit and PostgreSQL tests.
+  - a contract fix found during Task 7.7, authorized on 2026-11-17: the `error_description` in the token-endpoint `429` body in `src/backend/Grimoire.Server/Features/Accounts/Internal/AccountsModule.cs`. The `Return a protocol error` scenario requires `error` and `error_description`, and the body had only `error`. The fixed text names no client or limit. the provider tests pin it, and the scenarios that had no target test (confirmed `email_verified`, `client_secret_post`, rotated tokens after refresh reuse, POST UserInfo, resume after password sign-in, the `Secure` cookie over HTTPS) gained tests in the existing provider, authorization and session test files.
 
   **Slice 7 details, decided by the orchestrator on 2026-11-17:**
   - **Approval journey:** it stays seeded, as Decision 21 decides. The browser server configures a loopback upstream provider with nothing listening, and no fake issuer runs in e2e. Task 5.5's in-process issuer proves the upstream redirect. This supersedes the Slice 5 evidence note that real provider round trips belong to Task 7.4.
@@ -898,7 +900,7 @@ The Repository Owner accepted every default on 2026-11-13, so the artifacts stat
 | Slice 6 plan review, round 2 (same reviewer, 2026-11-16) | One new P2 was fixed: Decision 1 claimed the spec recorded the issuer slash, which it did not, and omitted the narrower prompt values. The spec now records both, and Task 6.6 tests `prompt=consent`. Five nits were folded in: the docs redirect resolves as a URI against the issuer origin, GET-only refusal uses an OpenIddict extraction handler, repeated parameters get the local error page, Task 8.1 carries the `/api/v1` fallback bullet, and the Decision 18 Provider row lists the new tests. | Rereview verified all fixed; see round 3 |
 | Slice 6 plan review, round 3 (same reviewer, 2026-11-16) | No material findings. Two nits were folded in: Decision 19 and Task 8.1 authorize the umbrella fallback bullet, and the spec's redirect template names the issuer origin. | Closed |
 | Slice 7 plan review, round 1 (independent reviewer, 2026-11-17) | One P1 and one P2 were fixed:<br>• the SQL capture could not see a statement refused for lack of privilege, and its window covered only the rejection probes. The test now grants the web role every privilege on the Phoenix tables after the gate opens and drives every identity flow inside the window;<br>• nothing proved the mail preview loses messages on restart. The restart gates now check the mailbox before and after a `target-web` restart.<br>Nits folded in: rate-limit ordering, exact provisioning counts, test registration, `id_token_hint` signed in, the approval seed binding, a loopback-provider unavailable case, the `postgres:16.14-alpine` image, and the Task 7.4 wording. | Rereview verified; see round 2 |
-| Slice 7 plan review, round 2 (same reviewer, 2026-11-17) | One new P2 was fixed: the capture's own grant, seeding, and revoke would have tripped it. It now counts only the web role's statements in the target database, resets and reads over the `postgres` connection, and runs in a fixed order. The standalone restart-gates command was dropped. | Rereview verified; see round 3 |
+| Slice 7 plan review, round 2 (same reviewer, 2026-11-17) | One new P2 was fixed: the capture's own grant, seeding, and revoke would have tripped it. It now counts only the web role's statements in the target database, resets and reads over the `postgres` connection, and runs in a fixed order. The standalone pnpm script was dropped. | Rereview verified; see round 3 |
 | Slice 7 plan review, round 3 (same reviewer, 2026-11-17) | No material findings. One nit carried to Task 7.3: a manual `stack.mjs restart-gates` run keeps the destructive guard and says that it resets the target volume. | Closed |
 
 Task 1.2 needs the identity/security lane (closed), the Vue/browser lane (closed), and the post-redesign .NET/data lane (closed). The integrated OpenSpec rereview closed at round 5 with no further material findings, so Task 1.3 is complete. Task 1.4 applies the `AGENTS.md` amendment and the umbrella handoffs and commits the apply-ready change.
@@ -1282,3 +1284,161 @@ The `\restrict` lines that PostgreSQL 16.10+ dump tools randomize are filtered o
 The inspection reports no cross count of confirmation and password state, so a separate read-only aggregate query supplied it for Decision 12's `email_verified` difference: 1 unconfirmed user has a password, and 0 confirmed users have one. That one canonical user can sign in with a password on the target and will get `email_verified: false`, where Phoenix asserted `true`. The owner was told this.
 
 The after-snapshot was identical to the baseline, all 33 lines. The container was returned to stopped, and the volume's CreatedAt (2026-04-03T11:42:10Z) was unchanged. No manifest revision is needed.
+
+**Tasks 7.1 and 7.3–7.7 (2026-11-17).** Four lanes built on `0d4661c`, each in its own worktree:
+- **Lane A:** Task 7.1.
+- **Lane B:** Task 7.3. It was the only lane that used the Compose stack.
+- **Lane C:** Task 7.4.
+- **Lane D:** Task 7.5.
+
+A fifth lane, Lane E, fixed a defect that Lane D found. After the broad review, Lanes F and G worked directly in the integration worktree, each owning separate files. Lane F added the missing backend tests and the token `429` `error_description`. Lane G added the sign-in page test and the restart-gate link check.
+
+The orchestrator merged every lane into one integration worktree and confirmed each copied file matches its source byte for byte. Each later review fix was merged the same way.
+
+**Orchestrator decisions made during implementation.**
+- **Foreign-signed `id_token_hint`:** OpenIddict ignores a hint it cannot verify. A signed-in `prompt=none` request carrying a forged hint therefore gets a code from the target session, and the hint has no effect on it. Decision 14 says Phoenix artifacts are "ignored or rejected", so this is accepted, and no production handler was added.
+  - The signature proof is the comparison: the genuine token, issued to another client, is refused for its audience, while the forged copy is dropped.
+  - A forged token used as a bearer gets `401`. That shows only that ID tokens are never accepted as bearers.
+- **Data Protection key ring (a defect found by Lane D, fixed by Lane E):**
+  - **The defect:** `migrate` created a key only when none was active. Web cannot write before its gate opens, so a ring whose default key had about 72 hours or less left, or whose newest key was revoked, made web refuse every start until the key fully expired. Rerunning `migrate` did not help.
+  - **The fix:** `migrate` now loads the key ring once with write access under the fixed purpose `Grimoire.Target.KeyRing`, so Data Protection itself adds the key it would want. That key is a successor that activates when the current key expires, so the change adds no churn.
+  - **Why no hand-written threshold:** the first version used one. Review measured Data Protection's real cutoff on ASP.NET Core 11.0.0 at 72 hours (the 48-hour propagation window plus the 24-hour refresh period), so the threshold was dropped in favour of letting the framework decide.
+  - **Recorded:** Decision 10 and the Decision 19 Slice 7 bullet record the fix.
+- **Approval journey:** it uses a dedicated `providers` release server. Its loopback provider points at the fixed, always-closed `http://127.0.0.1:1/`. The `accounts` server keeps no provider, so the default "no provider" tests still hold.
+- **Restart gates:** they run only from `pnpm target:validate` and the CI `target-image` job. A direct `stack.mjs restart-gates` run keeps the destructive guard, and its usage text says it resets the volume.
+
+**Accepted residuals and local-only limitations (carried forward and new).**
+- **Data Protection near-expiry:** if a key has just over 72 hours left when `migrate` runs and web starts long enough afterwards, web still needs to write and is refused. Rerunning `migrate` and starting web soon after recovers it.
+- **Pruning inside the capture window:** the capture runs one pruning pass. It deletes no users, because a cascading user delete legitimately touches `users_tokens`.
+- **Phoenix cookies on the catalog:** no catalog route is probed with Phoenix cookies, because that needs a legacy catalog connection. The session-policy probe and the settings route stand in.
+- **Upstream round trip:** the browser never sees a real upstream round trip. Task 5.5's in-process issuer proves the upstream redirect, as Decision 21 decides.
+- **Slice 5 and 6 residuals stand:**
+  - the 10,000-entry global bound;
+  - "Request A New Link" lands on plain sign-in;
+  - introspection never returns `scope`;
+  - rotation under a running web;
+  - stub authorization in some provider tests;
+  - the generic product-capability `403`;
+  - the native-loop authorization path, which was not exercised live.
+- **Slice 4 residual stands:** the per-(IP, email) password limit counts attempts still in flight, so a concurrent burst from one address can get a conservative `429`.
+- **Slice 5 residuals stand:**
+  - a link outcome is lost if the 10-minute recency window closes during the provider round trip;
+  - a link start discards an unsaved settings draft.
+- **Cross-site continuation cookie:** the `SameSite=Lax` continuation cookie's behaviour on a real cross-site return from an upstream provider is not exercised, because the loopback harness is same-site (Task 6.2).
+- **Canonical `email_verified` difference (Task 7.2):** the one unconfirmed canonical user with a password can sign in by password on the target and gets `email_verified: false`, where Phoenix asserted `true`. The owner was told.
+- **Other limitations:**
+  - The Slice 2 deferrals stand, except the expired-key-ring recovery before the gate opens: Lane E's `migrate` fix supersedes it, and the operations guide documents the recovery.
+  - Data Protection XML is not encrypted at rest.
+  - The mail-preview trust model is unchanged.
+  - Local `mix precommit` ran on Elixir 1.19.5 with OTP 28.4.2, one patch ahead of CI's pinned OTP 28.4.1, as in bootstrap.
+
+**Validation (final merged tree).**
+
+| Check | Result |
+| --- | --- |
+| `pnpm target:validate` | Exit 0. It covered: format clean; a Release build with 0 warnings; 990 backend tests (unit and integration); no EF model drift for either context; the frontend check with 518/518 unit tests and bundle budgets within limits (initial 52,697 of 256,000 and accounts 16,308 of 61,440 bytes gzip); release e2e 168/168 at 390 and 1440 px; target scripts 69/69; the image build; Compose verify 16/16; and restart gates 31/31 in 32.3 s. After the round-2 test nit, format, the Release build, and the changed refresh test passed again. |
+| External-mode e2e against the Compose stack (`GRIMOIRE_E2E_BASE_URL=http://localhost:4100`) | 18/18 |
+| Restart gates on a clean volume, run by Lane B | 28/28 twice, then 29/29 after the security fixes, about 33–35 s each; Lane G's run with the link check passed 31/31 in 32.7 s. The per-IP phase used 0.5–0.7 s of its one-minute window. |
+| `mix precommit` on the CI-pinned Elixir with OTP one patch ahead (`mise exec elixir@1.19.5-otp-28 erlang@28.4.2`), against a disposable `postgres:16.14-alpine` on `127.0.0.1:5432` with `grimoire-db-1` stopped | Exit 0. Format, warnings-as-errors compile, Credo with no issues, and 881 tests with 0 failures. No tracked file changed. It ran before the later review fixes, none of which touch a Phoenix file. |
+| Identity fingerprint of the Ecto-migrated `grimoire_test` database (`inspect-legacy-identity`) | Exit 0, event `1310` `matched`, manifest `v1` |
+| `openspec validate --strict` (all items), `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm run test:docs`, `git diff --check`, and the secret and local-path scans | Clean |
+
+**Implementation review, identity/security lane (independent reviewer, 2026-11-17).**
+- **Round 1:** three P2s.
+  - **Key-ring check:** it did not follow Data Protection's default-key rule, so an older valid key beside a newer revoked key still left web refusing. The fix was superseded by the .NET/data P1 below.
+  - **Authorization:** the production fix was neither authorized nor recorded. Decision 10 and Decision 19 now record it.
+  - **Reset proof:** the reset checks could pass for the wrong reason. The gates now prove that the old session and access token are still valid just before the reset, and the idempotency check covers the Data Protection keys and the total credential rows.
+
+  Nits were fixed: independent cleanup guards, and a test comment naming the hint comparison as the signature proof. The optional rotation diagnostic event was declined.
+- **Round 2:** no material findings. The reviewer confirmed that the key-ring load cannot loop and that a failed load before the gate opens is not cached. One wording nit was fixed.
+
+**Implementation review, .NET/data lane (independent reviewer, 2026-11-17).**
+- **Round 1:** one P1 and two P2s.
+  - **P1, wrong threshold:** the key-ring fix copied a 2-day threshold, but Data Protection on ASP.NET Core 11.0.0 wants a successor at 72 hours. Keys with 48–72 hours left still broke web. Fixed by letting Data Protection decide; the tests run against a write-refusing ring at 24, 60, 71 and 73 hours.
+  - **P2, extra key:** the old check created an extra immediately-active key near expiry. The P1 fix removed it.
+  - **P2, authorization:** the same as the security lane's.
+
+  Capture nits fixed:
+  - an assertion that no `pg_stat_statements` entries were evicted;
+  - a clear failure on a NULL query text;
+  - live and dead tuple counters, so `TRUNCATE` is visible;
+  - cleanup that cannot mask an earlier failure;
+  - the pooling dependency documented;
+  - stored procedures and the contexts' own configure helpers covered in the mapping test.
+
+  The reviewer found the capture deterministic. The fixture option passed 790/790 integration tests.
+- **Round 2:** no material findings. 195/195 unit and 791/791 integration tests passed. Without the load call, 8 of 9 key-ring tests fail; only the 73-hour keep case passes, as expected.
+
+**Implementation review, Vue/accessibility lane (independent reviewer, 2026-11-17).**
+- **Round 1:** two P2s.
+  - Several states had an axe check but no overflow check, and the sign-out landing had neither. Fixed.
+  - The real `409` approval refusal had no browser coverage. Added, with a check that nothing was consumed.
+
+  The fixed, always-closed loopback authority nit was also fixed. The reviewer verified the traceability matrix and corrected two rows. Three mutation checks each failed the journey.
+- **Round 2:** no material findings. Release e2e passed 168/168. Two mutations of the `409` test each failed it at both widths: removing the conflict, and burning the token on refusal.
+
+**Documentation review (independent reviewer, 2026-11-17).**
+- **Round 1:** two P2s.
+  - `restart-gates` was missing from the commands that delete the volume.
+  - The restart-gate bullets overstated which limits refuse and why the old session ends.
+
+  Both were fixed, along with seven nits:
+  - the README cutover paragraph and its gap wording;
+  - the guard's scope and alias wording;
+  - the key-ring timing;
+  - the email-change limit;
+  - tense;
+  - "last phase".
+- **Round 2:** no material findings. The key-ring bullet was later rewritten for the Lane E rework and rechecked by both code reviewers.
+
+**Broad implementation/evidence review (independent reviewers, 2026-11-17).**
+- **Round 1:** no code defects, and three P2s.
+  - **P2-1:** the umbrella 4.6 evidence map had no closure. The closure table below was added.
+  - **P2-2:** the accepted-limitations list was missing the Slice 4, Slice 5, Task 6.2 and Task 7.2 items, and still listed the expired-key-ring deferral. All were added, and the deferral is marked superseded.
+  - **P2-3:** some scenarios had no target test. Lanes F and G added tests for:
+    - a confirmed user's `email_verified`;
+    - `client_secret_post`;
+    - the rotated tokens after refresh reuse;
+    - the protocol-error body, which needed the `error_description`;
+    - POST UserInfo;
+    - resume after password sign-in;
+    - the `Secure` cookie over HTTPS;
+    - no password field on the sign-in page;
+    - a link sent before a `target-web` restart.
+
+  Three wording nits were fixed.
+- **Round 2:** no material findings. Six nits were fixed:
+  - the evidence-map row wording;
+  - the lane naming;
+  - a `200` check on the original access token before the refresh replay.
+
+**Decision 18 browser-gate traceability (Task 7.4).** Every row runs at 390 and 1440 px with `expectAxeClean` and an overflow check:
+
+| Gate item | Covered by |
+| --- | --- |
+| Sign-in, check-email, confirm, reauthentication, sign-out | `accounts.e2e.ts` |
+| Settings, email change, the stale email-change path | `settings.e2e.ts` |
+| Seeded approval, used-link and replay refusals, the `409` refusal | `external-approval.e2e.ts` |
+| Mocked approval states | `external-identities.e2e.ts` |
+| External sign-in starts | the refused start in `external-identities.e2e.ts`, the loopback provider's fixed unavailable page in `external-approval.e2e.ts`, and continue-mode refusals in `authorize-continue.e2e.ts`. The upstream redirect is proved by Task 5.5's in-process issuer. |
+| Documentation-client PKCE flow with one refresh | `documentation-client.e2e.ts` |
+| Validation, invalid-link, rate-limited, identity-unavailable and reauthentication-required states | across those specs and `rate-limit.e2e.ts` |
+| Token hygiene | `expectNoClientSecrets` and `expectNoTokenInUrl`, plus Back/Forward and `history.state` checks |
+| Exact cookie set | `expectSessionCookies`, plus named continuation and antiforgery cookies |
+
+**Umbrella task 4.6 evidence map closure.** Each row of Decision 18's map, with where it was proved. Task 8.1 checks umbrella task 4.6 against it:
+
+| 4.6 item | Evidence |
+| --- | --- |
+| Login | Slices 3–4 (unified access, magic links, password compatibility) and Slice 5 (external sign-in); Task 7.4 browser journeys. The upstream redirect is Task 5.5's in-process issuer. |
+| Linking | Slice 5 link, approval, unlink and no-email-auto-merge tests; Task 7.4 seeded approval journey |
+| Ownership | Task 2.6 stable identifiers with product-table FK cascade; Task 4.6 manifest-fixture sign-in with the same identifier and intact product-table references |
+| Cookie | the Sessions row of the security table (Slice 3); the `Secure` cookie over HTTPS (Task 7.7); Task 7.4 exact cookie set; Task 7.1 Phoenix cookies anonymous |
+| Provider, client, JWKS, token | Slice 6 provider conformance, client reconciliation, discovery, JWKS and token-flow tests; confidential-client authentication by Basic and form body (Task 7.7); Task 7.4 documentation-client PKCE flow |
+| Security | the design's security table across Slices 2–6, plus the rate-limit and redaction tests; Task 7.1 cross-runtime rejection; the Slice 7 security review |
+| Restart | Task 7.3 restart gates: idempotent `migrate`, persistence across `target-web` and full restarts, rate limits, reset |
+| No Phoenix artifact or bootstrap principal imported or honored | Task 7.1 rejection tests, SQL capture and mapping test; Task 7.2 read-only inspection; Task 3.6 removal of the bootstrap principal (Decision 16) |
+| Isolated target state | every check above ran against the target database and Compose volume, never `grimoire-db-1`, which only Task 7.2 read |
+| Synced specs and archive | Task 8.1 |
+
+Lane worktree cleanup: the five Slice 7 lane worktrees and the integration worktree are removed after this commit, once containment is proven.

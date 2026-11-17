@@ -1,10 +1,11 @@
 // Builds and tears down the real release-mode stack for browser tests: a disposable,
 // labelled PostgreSQL container seeded from e2e/fixtures/*.sql, the published target
 // (`pnpm run release:prepare`) migrated (including its web-role grant step) and inspected, then
-// five web servers: one per catalog state (absent, available, not_ready) for read-only catalog
-// checks, one for account journeys with raised rate limits, and one with a low limit for `429`.
+// six web servers: one per catalog state (absent, available, not_ready) for read-only catalog
+// checks, one for account journeys with raised rate limits, one with a low limit for `429`, and
+// one that configures a loopback upstream provider for the seeded approval journey.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
@@ -29,9 +30,11 @@ export type CatalogState = 'absent' | 'available' | 'not_ready'
  * The e2e servers. Three serve read-only catalog checks, one per catalog state. `accounts`
  * serves account journeys with raised rate limits, because every sign-in and sign-out replaces
  * the session a shared `storageState` would hold. `rate-limited` has its own low limit for the
- * `429` test. Each is a separate origin with its own issuer and its own browser contexts.
+ * `429` test. `providers` is the only server with an upstream provider (see `loopbackProvider`),
+ * so every other server keeps the default of none. Each is a separate origin with its own issuer
+ * and its own browser contexts.
  */
-export type ServerName = CatalogState | 'accounts' | 'rate-limited'
+export type ServerName = CatalogState | 'accounts' | 'rate-limited' | 'providers'
 
 export const serverEnvironment = {
   absent: 'GRIMOIRE_E2E_ABSENT_URL',
@@ -39,11 +42,28 @@ export const serverEnvironment = {
   not_ready: 'GRIMOIRE_E2E_NOT_READY_URL',
   accounts: 'GRIMOIRE_E2E_ACCOUNTS_URL',
   'rate-limited': 'GRIMOIRE_E2E_RATE_LIMITED_URL',
+  providers: 'GRIMOIRE_E2E_PROVIDERS_URL',
 } as const satisfies Record<ServerName, string>
 
 /** Access requests per minute per client address on the `rate-limited` server. */
 export const lowAccessRequestLimit = 2
 const raisedAccessRequestLimit = 1000
+const raisedApprovalPreviewLimit = 1000
+
+/**
+ * The upstream provider the `providers` server configures under
+ * `Identity:ExternalProviders:loopback`: a public client whose loopback authority has nothing
+ * listening, so a start fails at discovery and no upstream issuer runs in e2e. The provider is
+ * still configured, which is all an approval's preview and consumption need.
+ */
+export const loopbackProvider = {
+  slug: 'loopback',
+  label: 'Loopback Provider',
+  clientId: 'grimoire-e2e',
+  // Port 1 on loopback: privileged and unused, so discovery is refused at once and the port can
+  // never be this server's own. Plain http is allowed because the host is loopback.
+  authority: 'http://127.0.0.1:1/',
+} as const
 
 interface ServerPlan {
   name: ServerName
@@ -51,6 +71,8 @@ interface ServerPlan {
   targetDatabase: string
   legacyDatabase: string | null
   accessRequestsPerMinute: number | null
+  approvalPreviewsPerMinute: number | null
+  externalProvider: boolean
 }
 
 const serverPlans: readonly ServerPlan[] = [
@@ -60,6 +82,8 @@ const serverPlans: readonly ServerPlan[] = [
     targetDatabase: 'grimoire_target_absent',
     legacyDatabase: null,
     accessRequestsPerMinute: null,
+    approvalPreviewsPerMinute: null,
+    externalProvider: false,
   },
   {
     name: 'available',
@@ -67,6 +91,8 @@ const serverPlans: readonly ServerPlan[] = [
     targetDatabase: 'grimoire_target_available',
     legacyDatabase: 'grimoire_legacy_ready',
     accessRequestsPerMinute: null,
+    approvalPreviewsPerMinute: null,
+    externalProvider: false,
   },
   {
     name: 'not_ready',
@@ -74,6 +100,8 @@ const serverPlans: readonly ServerPlan[] = [
     targetDatabase: 'grimoire_target_not_ready',
     legacyDatabase: 'grimoire_legacy_not_ready',
     accessRequestsPerMinute: null,
+    approvalPreviewsPerMinute: null,
+    externalProvider: false,
   },
   {
     name: 'accounts',
@@ -81,6 +109,8 @@ const serverPlans: readonly ServerPlan[] = [
     targetDatabase: 'grimoire_target_accounts',
     legacyDatabase: 'grimoire_legacy_ready',
     accessRequestsPerMinute: raisedAccessRequestLimit,
+    approvalPreviewsPerMinute: null,
+    externalProvider: false,
   },
   {
     name: 'rate-limited',
@@ -88,6 +118,17 @@ const serverPlans: readonly ServerPlan[] = [
     targetDatabase: 'grimoire_target_rate_limited',
     legacyDatabase: null,
     accessRequestsPerMinute: lowAccessRequestLimit,
+    approvalPreviewsPerMinute: null,
+    externalProvider: false,
+  },
+  {
+    name: 'providers',
+    catalog: 'absent',
+    targetDatabase: 'grimoire_target_providers',
+    legacyDatabase: null,
+    accessRequestsPerMinute: raisedAccessRequestLimit,
+    approvalPreviewsPerMinute: raisedApprovalPreviewLimit,
+    externalProvider: true,
   },
 ]
 
@@ -424,6 +465,92 @@ export function seedAuthorizationClient(
   )
 }
 
+/**
+ * Inserts a confirmed account for `email` on the named server, as a completed magic-link sign-in
+ * would have left it, and returns its ID. Only for this suite's own disposable container.
+ */
+export function seedConfirmedUser(server: ServerName, email: string): string {
+  const { container, database } = suiteDatabase(server, 'seedConfirmedUser')
+  const id = randomUUID()
+  psql(
+    container,
+    database,
+    `INSERT INTO public.users (id, email, confirmed_at, inserted_at, updated_at)
+     VALUES (:'id'::uuid, :'email', timezone('utc', now()), timezone('utc', now()), timezone('utc', now()));\n`,
+    { id, email },
+  )
+  return id
+}
+
+/**
+ * The application's own one-time-token constants (`OneTimeTokens` in the Accounts feature): 32
+ * random bytes, mailed as unpadded base64url, stored only as the SHA-256 digest of those bytes,
+ * under the external-approval purpose, for 15 minutes.
+ */
+export const approvalToken = {
+  bytes: 32,
+  purpose: 'external_approval',
+  lifetimeMinutes: 15,
+  digest: (token: Buffer): Buffer => createHash('sha256').update(token).digest(),
+} as const
+
+/**
+ * Seeds the approval link an external sign-in whose verified email belongs to an existing account
+ * would have mailed (design Decision 21's approval journey), and returns the token the mail would
+ * carry. The row is bound to that account's ID and its current email, and its payload names the
+ * provider slug (`loopback` unless given), issuer, subject, email, verification flag, and return
+ * path, in the application's JSON names. Fails, inserting nothing, when no account uses `email`.
+ * Only for this suite's own disposable container.
+ */
+export function seedExternalApproval(
+  server: ServerName,
+  email: string,
+  approval: {
+    issuer: string
+    subject: string
+    email: string | null
+    emailVerified: boolean
+    returnUrl: string
+    provider?: string
+  },
+): string {
+  const { container, database } = suiteDatabase(server, 'seedExternalApproval')
+  const token = randomBytes(approvalToken.bytes)
+  const payload = JSON.stringify({
+    provider: approval.provider ?? loopbackProvider.slug,
+    issuer: approval.issuer,
+    subject: approval.subject,
+    email: approval.email,
+    emailVerified: approval.emailVerified,
+    returnUrl: approval.returnUrl,
+  })
+  psql(
+    container,
+    database,
+    // The scalar lookups are NULL for an unknown account, which the NOT NULL columns refuse.
+    `INSERT INTO grimoire_identity.one_time_tokens
+       (id, token_digest, purpose, user_id, bound_email, created_at, expires_at, consumed_at, payload)
+     VALUES (
+       gen_random_uuid(),
+       decode(:'digest', 'hex'),
+       :'purpose',
+       (SELECT id FROM public.users WHERE email = :'email'),
+       (SELECT email FROM public.users WHERE email = :'email'),
+       now(),
+       now() + make_interval(mins => ${String(approvalToken.lifetimeMinutes)}),
+       NULL,
+       :'payload'::jsonb
+     );\n`,
+    {
+      digest: approvalToken.digest(token).toString('hex'),
+      purpose: approvalToken.purpose,
+      email,
+      payload,
+    },
+  )
+  return token.toString('base64url')
+}
+
 /** Builds the full stack and returns the teardown. On any failure it cleans up and rethrows. */
 export async function startStack(): Promise<Teardown> {
   const assembly = join(releaseRoot, serverAssembly)
@@ -492,6 +619,14 @@ export async function startStack(): Promise<Teardown> {
       web_password: credentials.web,
       reader_password: credentials.reader,
     })
+    // The `providers` server's database, with the same grants the cluster fixture gives the others.
+    psql(
+      container,
+      'postgres',
+      `CREATE DATABASE grimoire_target_providers OWNER target_migrator;
+       REVOKE ALL ON DATABASE grimoire_target_providers FROM PUBLIC;
+       GRANT CONNECT ON DATABASE grimoire_target_providers TO target_web;\n`,
+    )
     psql(container, 'grimoire_legacy_ready', fixture('legacy-catalog.sql'), {
       latest_set_count: '42',
     })
@@ -561,6 +696,15 @@ export async function startStack(): Promise<Teardown> {
       }
       if (plan.accessRequestsPerMinute !== null) {
         webSettings['Identity__RateLimits__AccessRequestsPerMinute'] = String(plan.accessRequestsPerMinute)
+      }
+      if (plan.approvalPreviewsPerMinute !== null) {
+        webSettings['Identity__RateLimits__ExternalApprovalPreviewsPerMinute'] = String(plan.approvalPreviewsPerMinute)
+      }
+      if (plan.externalProvider) {
+        const provider = `Identity__ExternalProviders__${loopbackProvider.slug}__`
+        webSettings[`${provider}Authority`] = loopbackProvider.authority
+        webSettings[`${provider}ClientId`] = loopbackProvider.clientId
+        webSettings[`${provider}Label`] = loopbackProvider.label
       }
       const log = join(logsRoot, `web-${plan.name}.log`)
       const output = openSync(log, 'w')

@@ -8,6 +8,7 @@ using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.OpenApi;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,46 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
 
     private readonly CapturingAccountMailer _mailer = new();
     private readonly TestLogCollectorProvider _logs = new();
+
+    /// <summary>
+    /// Over HTTPS the session cookie gains <c>Secure</c> and keeps the rest of the
+    /// baseline; plain-HTTP localhost keeps it off, as the baseline test shows.
+    /// </summary>
+    [Fact]
+    public async Task TheSessionCookieIsSecureWhenServedOverHttps()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var host = await StartAsync(cancellationToken);
+        using var https = host.Factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false,
+            HandleCookies = false
+        });
+        var browser = new AccountBrowser(https);
+        await browser.FetchAntiforgeryAsync(cancellationToken);
+        using (var access = await browser.RequestAccessAsync("secure.reader@example.test", cancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, access.StatusCode);
+        }
+
+        using var consumed = await browser.ConsumeAsync(_mailer.LatestToken("secure.reader@example.test"), cancellationToken);
+        var body = await consumed.Content.ReadAsStringAsync(cancellationToken);
+        Assert.True(consumed.StatusCode == HttpStatusCode.OK, $"consume returned {(int)consumed.StatusCode}: {body}");
+
+        var cookie = SetCookies.Find(consumed, AccountTestHosts.SessionCookie);
+        Assert.NotNull(cookie);
+        Assert.True(cookie.Secure);
+        Assert.True(cookie.HttpOnly);
+        Assert.Equal(Microsoft.Net.Http.Headers.SameSiteMode.Lax, cookie.SameSite);
+        Assert.Equal("/", cookie.Path.ToString());
+        Assert.True(cookie.Domain.Length == 0);
+        SetCookies.AssertNotRawKey(cookie.Value.ToString());
+
+        // The cookie authenticates the browser over the same origin.
+        using var signIn = JsonDocument.Parse(body);
+        Assert.Equal(signIn.RootElement.GetProperty("userId").GetGuid(), await browser.SessionUserAsync(cancellationToken));
+    }
 
     [Fact]
     public async Task NewAccountConfirmationIssuesADigestOnlySessionWithTheBaselineCookie()

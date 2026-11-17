@@ -102,7 +102,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 
 Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-operability/spec.md#requirement-local-reset-and-recovery-boundaries).
 
-- The target volume `grimoire-target-pgdata` is disposable. `pnpm target:reset` and `pnpm target:validate` delete it; no other target command does.
+- The target volume `grimoire-target-pgdata` is disposable. `pnpm target:reset` and `pnpm target:validate` delete it, and so does a direct `node scripts/target/stack.mjs restart-gates` run, whose last phase resets it; no other target command does.
 - `pnpm target:stop` never deletes a volume, with or without a legacy connection.
 - If a re-stamp (`--restamp-target-marker`) fails its post-grant fact check, the marker stays re-stamped and web stays pending until you fix the offending grant and rerun `migrate`.
 - Dropping and recreating the target database while web runs with its readiness gate open needs a web restart; web checks the database again only while the gate is closed.
@@ -132,6 +132,46 @@ Browser sessions survive the reset. `pnpm target:reset` also produces new keys, 
 
 - **Client secrets.** A confidential client names the environment variable that holds its secret ([Configuring Local Clients](../development/target-development.md#configuring-local-clients)), and the client store keeps only a hash. To rotate it, stop web, change the variable, rerun `migrate`, and start web again. A web left running can issue a token under the old secret while `migrate`'s transaction is open, and that token survives. In one transaction, `migrate` revokes that client's authorizations and tokens first and replaces the hash last, so the old secret and everything issued under it stop working at once; a failed rotation leaves that client unchanged, and the next run repeats it. `migrate` fails with `target_client_manifest_invalid` while the variable is unset, and Compose passes no such variable to `target-migrate`.
 - **Issuer.** Registered redirect URIs resolve against the `Identity:Issuer` that `migrate` reads, so after changing the issuer, rerun `migrate` with the value web uses. Compose sets `Identity__Issuer` to `http://localhost:4100` on both `target-migrate` and `target-web`.
+- **Expired key ring.** Web reads the credentials before its readiness gate opens, while nothing may write. If Data Protection wants a new key at that moment (there is no usable default key, or the default key has about 72 hours or less left with no successor), the write is refused, and web refuses the database with `1205` `target_credential_audit_failed` (object class `signing_unprotect` or `encryption_unprotect`) and exits. A web that uses Data Protection in that period adds the successor itself, so this follows a long stop or an idle web, about 87 days after the newest key was created. To recover, stop web, run `migrate`, which loads the key ring with write access so Data Protection adds the key it wants, then start web soon after. `pnpm target:start` runs `migrate` before web; in the native loop, run the `migrate` and then the `http` launch profile. Nothing is deleted, and the credentials and their key identifiers stay the same.
+
+### Target Database Identity
+
+Every runtime mode that writes to the target database runs the target-database guard first; the read-only preflight below does not. The guard identifies a database by the server's `system_identifier` and the database name so another host alias for the same database does not hide it, and compares it with the identity stamped on the `grimoire_platform.target_database_marker` row ([Target Persistence And Database Roles](../architecture.md#target-persistence-and-database-roles)). Each refusal logs `1205` with a fixed reason, then `1900` `target_database_refused`, and changes nothing. Two `migrate` flags change the marker, and both need the exact value that the read-only preflight prints for that database, so a clone with the same database name does not match.
+
+- **Preflight.** `migrate --print-target-identity` opens a read-only session on the migration connection, runs no migration or guard rule, writes nothing, and prints `<server-identity>:<database>`. It works on any database, marked or not.
+- **Session check.** A run with either flag takes the `migrate` lock, then refuses with `target_database_busy` while any other client session is connected to the database. Stop web first. An autovacuum worker can cause the same refusal; retry.
+
+#### Re-Stamping A Restored Database
+
+A target database restored from a dump onto another server, or under another database name, no longer matches its marker: web and `migrate` refuse it with `target_marker_mismatch`. The dump also carries the key ring and credentials, so handle it as a secret. To accept the restored database under Compose, from the repository root:
+
+1. Stop web and start only the database:
+
+   ```bash
+   pnpm target:stop
+   docker compose --project-name grimoire-target --file compose.target.yml \
+     --env-file scripts/target/compose.env up --detach --wait target-db
+   ```
+
+2. Print its identity, then re-stamp with exactly that value:
+
+   ```bash
+   docker compose --project-name grimoire-target --file compose.target.yml \
+     --env-file scripts/target/compose.env run --rm --no-deps target-migrate migrate --print-target-identity
+   docker compose --project-name grimoire-target --file compose.target.yml \
+     --env-file scripts/target/compose.env run --rm --no-deps target-migrate \
+     migrate --restamp-target-marker <server-identity>:<database>
+   ```
+
+3. Start web: `pnpm target:start --no-build`.
+
+The re-stamp keeps the marker's origin, records the previous identity, verifies the adopted identity shape, and logs `1208` `restamped`. It then runs the remaining `migrate` steps, including the grants and the post-grant fact check, which a restore onto another server needs. It refuses with `target_restamp_marker_missing` when there is no marker, `target_opt_in_mismatch` when the value differs from the printed identity, `target_phoenix_markers_present` when a `created` marker sits on a database with Phoenix tables, and `target_identity_shape_mismatch` when the adopted tables differ from the manifest. [Reset And Rollback](#reset-and-rollback) covers a re-stamp whose fact check fails. If you started the stack with `GRIMOIRE_TARGET_*_PASSWORD` or `GRIMOIRE_TARGET_IMAGE` overrides, set the same values for these commands.
+
+#### Adopting Existing Identity Tables
+
+`migrate --adopt-existing-identity <server-identity>:<database>` takes over a database that already holds `public.users` and `public.external_identities` but has no marker, such as the canonical Phoenix database. It verifies both tables against the manifest by exact equality, changes nothing in them, stamps the marker `adopted`, and runs the remaining `migrate` steps. After that, the guard accepts the database's Phoenix tables. Run it with the migration connection pointing at that database: stop every other client of the database, run the preflight, then pass its output to the flag. It refuses with `target_opt_in_marker_present` when a marker exists, `target_opt_in_nothing_to_adopt` when neither table exists, `target_opt_in_mismatch` when the value differs from the printed identity, and `target_identity_shape_mismatch` when the tables differ from the manifest.
+
+Adoption is the cutover path: the `cut-over-and-retire-phoenix` change will run it against the canonical database, and the integration tests run it on disposable fixtures. Until then the target writes only to its own database, so never point it at the Phoenix database. Without the flag, the guard refuses that database (`target_phoenix_markers_present` or `target_adopted_tables_unmarked`).
 
 ## Target Identity Administration
 

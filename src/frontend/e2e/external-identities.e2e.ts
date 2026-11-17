@@ -19,10 +19,11 @@ import {
 import { ageAuthentication, seedExternalIdentity } from './support/stack'
 
 // External sign-in, linking, and approval states the release stack can reach without a reachable
-// upstream issuer. No provider is configured on the e2e servers (the default), so states that
-// need one replace session status or the settings read with the real response plus providers or
-// identities. The full approval journey, with a loopback-authority provider and a seeded
-// approval token, belongs to Task 7.4.
+// upstream issuer. No provider is configured on the `accounts` server (the default), so states
+// that need one replace session status or the settings read with the real response plus
+// providers or identities. The full approval journey, with a seeded approval token, and a real
+// start against a loopback-authority provider live in `external-approval.e2e.ts`, on the
+// `providers` server.
 const accounts = () => server('accounts')
 const settingsPath = '/users/settings'
 const approvalPath = '/users/external-identities/confirm'
