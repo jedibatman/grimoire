@@ -1,0 +1,104 @@
+## RENAMED Requirements
+
+- FROM: `### Requirement: Honest Catalog Bootstrap Experience`
+- TO: `### Requirement: Catalog Browse, Search, And Detail Experience`
+
+- FROM: `### Requirement: Bounded Bootstrap Frontend Payload`
+- TO: `### Requirement: Bounded Frontend Payload And Browser Storage`
+
+## MODIFIED Requirements
+
+### Requirement: Vue 3 Strict-TypeScript Application
+The target browser application SHALL use Vue 3 single-file components, Composition API, Vite, and strict TypeScript. Vue Router SHALL own navigation and shareable URL state, TanStack Query SHALL own server state, and transient presentation state SHALL remain component-local unless a later change establishes a cross-route need. The application SHALL NOT introduce a general global store.
+
+#### Scenario: Reject an unsafe frontend build
+- **WHEN** the frontend contains a TypeScript error, lint violation, or unsupported cross-feature import
+- **THEN** the frontend validation command fails before producing a release bundle
+
+#### Scenario: Preserve catalog URL state
+- **WHEN** a user changes catalog search text, set, rarity, color, or type filters, or the page, and then refreshes or shares the URL
+- **THEN** the router reconstructs the same query and filter state and TanStack Query loads the corresponding server result
+
+#### Scenario: Preserve filtered print context on detail
+- **WHEN** a user opens a result while set or rarity filters are active and then refreshes the detail URL
+- **THEN** the detail route still presents the print that satisfied those filters when it remains available
+
+#### Scenario: Return to the same search results
+- **WHEN** a user opens a result from a filtered, paged search, refreshes the detail URL, follows a print-family link, and then uses the back-to-search control
+- **THEN** the list route shows the same search text, filters, and page
+
+### Requirement: Same-Origin Release and Fast Development Loop
+The release Vue build SHALL emit fingerprinted assets beneath `/app-assets/` and be served by ASP.NET Core on the target origin. API, documentation, and health routes MUST take precedence over the SPA fallback. The development server SHALL proxy `/app-api`, `/api`, health, protocol, and preview routes to ASP.NET Core and preserve direct route refresh. Fingerprinted assets MUST use immutable caching, while the HTML shell MUST permit revalidation.
+
+#### Scenario: Refresh a client route in release mode
+- **WHEN** a browser directly requests or refreshes a catalog list, Oracle detail, or print detail route on the ASP.NET Core origin
+- **THEN** the server returns the Vue shell and the route renders without a 404
+
+#### Scenario: Request an unknown API route
+- **WHEN** a browser requests an unknown path beneath `/app-api/` or `/api/`
+- **THEN** ASP.NET Core returns an API 404 and does not return the Vue shell
+
+#### Scenario: Load a fingerprinted release asset
+- **WHEN** the release shell references a generated JavaScript or CSS asset
+- **THEN** its URL is beneath `/app-assets/` and ASP.NET Core serves it with immutable caching
+
+#### Scenario: Open the documentation page through the development server
+- **WHEN** a developer opens `/api/docs` on the Vite development server
+- **THEN** the request is proxied to ASP.NET Core and the documentation page loads instead of the Vue shell, while authorizing from it requires the target origin
+
+### Requirement: Catalog Browse, Search, And Detail Experience
+The Vue application SHALL provide signed-in catalog routes at `/catalog/mtg/cards`, `/catalog/mtg/cards/:id`, and `/catalog/mtg/prints/:id`, and `/catalog` SHALL redirect to the list.
+
+- **List route:** browse and search, set, rarity, color, and type filters drawn from the offered options and removable individually or together, and pages of twenty results with previous and next controls.
+- **Results:** each shows the card image or an unavailable-image state, release status, color identity, and total and standard-family print counts.
+- **Oracle detail route:** the featured print with an enlargeable image, face selection, mana symbols, the printed-as name, type line, symbolized Oracle text, keywords, colors, localized prices, and release status. It shows the thirteen-format legality list when a released gameplay print exists, and otherwise a release-pending explanation. Print families nest variations beneath their base print, and special prints sit in a separate collapsed group.
+- **Print detail route:** the same view with the requested print selected.
+- **Back to search:** detail and print routes carry the list's search text, page, and filters, pass them along print-family links, and offer a back-to-search control that restores the list exactly.
+- **States:** every route renders loading, results, empty, not-found, and unexpected-error states, plus distinct `absent`, `incompatible`, and `not_ready` catalog states. Each catalog state explains the local action required, and an `incompatible` state caused by an outdated verification names the inspection rerun. A malformed identifier renders as not found. The search field limits input to 200 characters, and longer search text from a URL shows a validation message instead of results.
+- **Navigation and wording:** results navigate by stable identifiers, direct refresh works on every route, and no route presents the catalog as a bootstrap probe.
+
+#### Scenario: Render available catalog results
+- **WHEN** the generated client returns a page of catalog summaries
+- **THEN** the route renders identifiable card results, the current query and filter state, and pagination controls
+
+#### Scenario: Filter by an offered type
+- **WHEN** a user selects a type option and a color option
+- **THEN** the URL, the visible filter chips, and the results all reflect both filters, and clearing filters restores browse results
+
+#### Scenario: Refresh an available catalog detail
+- **WHEN** a user opens a result by its stable identifier and directly refreshes the detail URL
+- **THEN** the same detail loads through the generated client without returning the application shell for an API failure
+
+#### Scenario: Navigate print families
+- **WHEN** a user selects a variation or special print from the Oracle detail
+- **THEN** the print detail route opens with that print as the featured presentation
+
+#### Scenario: Render a clean-database state
+- **WHEN** the generated client returns the catalog-unavailable Problem Details for an absent legacy schema
+- **THEN** the route renders an actionable local connection message rather than an empty successful catalog
+
+#### Scenario: Recover from a request failure
+- **WHEN** a catalog request fails transiently
+- **THEN** the route exposes a keyboard-operable retry action and replaces the error state after a successful retry
+
+### Requirement: Accessible Responsive Baseline
+Every application route, meaning every Vue Router route including the shell, home, catalog, and account routes, MUST be usable at 390-pixel and 1440-pixel viewports in both light and dark color schemes. Each route MUST have semantic landmarks, a logical heading hierarchy, keyboard operation, visible focus, labelled controls, and announced loading or error status. Automated browser checks MUST report no serious or critical axe findings on any tested state of any application route. The theme control MUST be keyboard operable, expose its current choice, and apply a stored light or dark choice before the first application render.
+
+#### Scenario: Navigate with a keyboard
+- **WHEN** a user traverses the shell, theme control, search control, filters, result links, pagination, print families, image dialog, and retry action using only the keyboard
+- **THEN** focus remains visible and follows a logical order with no keyboard trap, and a closed dialog returns focus to its opener
+
+#### Scenario: Validate responsive states
+- **WHEN** Playwright renders each application route's available and unavailable states at 390 pixels and 1440 pixels in light and dark schemes
+- **THEN** primary content and actions remain visible without unintended horizontal scrolling and axe reports no serious or critical finding
+
+### Requirement: Bounded Frontend Payload And Browser Storage
+The production frontend build SHALL keep initial JavaScript at or below 250 KiB gzip, the lazy catalog route group at or below 150 KiB gzip, and the lazy accounts route group at or below 60 KiB gzip, excluding images. The browser application MUST NOT place tokens, passwords, client secrets, or session material in Local Storage, Session Storage, IndexedDB, or URLs. The only permitted persistent browser-storage entry is the Local Storage theme preference `grimoire:theme`, holding `light` or `dark`; system mode removes it.
+
+#### Scenario: Check release bundle budgets
+- **WHEN** the production bundle report is evaluated in validation
+- **THEN** initial, catalog, and accounts JavaScript remain within their gzip budgets
+
+#### Scenario: Inspect browser storage
+- **WHEN** any release browser test completes
+- **THEN** browser storage holds at most the `grimoire:theme` entry with a permitted value, and storage and the current URL contain no identity secret or token material
