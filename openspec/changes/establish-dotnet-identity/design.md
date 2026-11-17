@@ -1235,3 +1235,26 @@ Every Decision 12 stop condition passed, so no owner decision was needed.
 - **Round 3:** the reviewer re-read the four fixed lines against the code. No material findings.
 
 Lane worktree cleanup: Lanes B and C were merged into the integration tree. Their worktrees are removed after this commit, once containment is proven.
+
+### Slice 7 Implementation Review Evidence
+
+**Read-only canonical identity inspection (Task 7.2, 2026-11-17).** The Repository Owner gave explicit approval at execution time. Only the stopped `grimoire-db-1` container (PostgreSQL 16.13, volume `grimoire_postgres-data`, database `grimoire_dev`) was started, with `docker start`; Phoenix Compose was never used.
+
+A snapshot script ran in read-only sessions (`default_transaction_read_only=on`) and printed only digests and counts:
+- schema-with-ACL, role, database-ACL, and `pg_db_role_setting` digests (0 rows);
+- the 42-row migration ledger;
+- per-table row counts and row hashes for all 27 user tables;
+- a digest of the tuple write counters.
+
+The `\restrict` lines that PostgreSQL 16.10+ dump tools randomize are filtered out. An idle control pair was identical, so the 33-line snapshot is deterministic.
+
+`inspect-legacy-identity` ran from the Release build on `a7ae0b1` with only `ConnectionStrings:LegacyIdentityInspection` set. It exited `0` with one event `1310`:
+- **Outcome:** `matched`, manifest `v1`, object class `none`.
+- **Users:** 2 users, 1 confirmed, 2 administrators, 1 free tier and 1 premium tier.
+- **Password hashes:** 1 null and 1 bcrypt at cost 12, with no other class.
+- **External identities:** 0, from 0 providers.
+- **Duplicates:** 0 duplicate case-folded emails and 0 duplicate issuer/subject pairs.
+
+The inspection reports no cross count of confirmation and password state, so a separate read-only aggregate query supplied it for Decision 12's `email_verified` difference: 1 unconfirmed user has a password, and 0 confirmed users have one. That one canonical user can sign in with a password on the target and will get `email_verified: false`, where Phoenix asserted `true`. The owner was told this.
+
+The after-snapshot was identical to the baseline, all 33 lines. The container was returned to stopped, and the volume's CreatedAt (2026-04-03T11:42:10Z) was unchanged. No manifest revision is needed.
