@@ -23,10 +23,13 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
     private const string ListPath = "/app-api/bootstrap/catalog/cards";
     private const string AlphaId = "20000000-0000-0000-0000-000000000001";
     private const string AlphaAlternateId = "20000000-0000-0000-0000-000000000002";
-    private const string FireIceId = "20000000-0000-0000-0000-000000000003";
-    private const string MismatchedId = "20000000-0000-0000-0000-000000000007";
+    private const string AlphaPrintId = "30000000-0000-0000-0000-000000000001";
+    private const string FireIceId = "ae92942b-919c-4ea9-b693-85fcef765d5a";
+    private const string FireIceFeaturedPrintId = "18303862-4726-4136-814f-157aa7006579";
     private const string CrossSourceId = "50000000-0000-0000-0000-000000000001";
-    private const int MtgScryfallCardCount = 29;
+
+    // mtg/scryfall concepts in tests/Fixtures/catalog/legacy-catalog.v2.sql: five pages.
+    private const int MtgScryfallCardCount = 86;
 
     private readonly CapturingAccountMailer _mailer = new();
     private readonly SessionCookieHolder _session = new();
@@ -57,36 +60,41 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
 
         using var first = JsonDocument.Parse(firstBody);
         using var second = JsonDocument.Parse(await GetOkBodyAsync(client, $"{ListPath}?page=2"));
-        using var beyond = JsonDocument.Parse(await GetOkBodyAsync(client, $"{ListPath}?page=3"));
+        using var last = JsonDocument.Parse(await GetOkBodyAsync(client, $"{ListPath}?page=5"));
+        using var beyond = JsonDocument.Parse(await GetOkBodyAsync(client, $"{ListPath}?page=6"));
         AssertMeta(first, page: 1, hasMore: true, query: null);
-        AssertMeta(second, page: 2, hasMore: false, query: null);
-        AssertMeta(beyond, page: 3, hasMore: false, query: null);
+        AssertMeta(second, page: 2, hasMore: true, query: null);
+        AssertMeta(last, page: 5, hasMore: false, query: null);
+        AssertMeta(beyond, page: 6, hasMore: false, query: null);
 
         var firstIds = Ids(first);
         var secondIds = Ids(second);
+        var lastIds = Ids(last);
         Assert.Equal(20, firstIds.Length);
-        Assert.Equal(MtgScryfallCardCount - 20, secondIds.Length);
+        Assert.Equal(20, secondIds.Length);
+        Assert.Equal(MtgScryfallCardCount - 80, lastIds.Length);
         Assert.Empty(Ids(beyond));
         Assert.Empty(firstIds.Intersect(secondIds));
-        Assert.DoesNotContain(CrossSourceId, firstIds.Concat(secondIds));
+        Assert.Empty(firstIds.Intersect(lastIds));
+        Assert.DoesNotContain(CrossSourceId, firstIds.Concat(secondIds).Concat(lastIds));
         Assert.Equal([AlphaId, AlphaAlternateId], firstIds.Where(static id => id is AlphaId or AlphaAlternateId));
 
         var alpha = Card(first, AlphaId);
         var alphaPrint = alpha.GetProperty("featuredPrint");
         Assert.Equal("Alpha Card", alpha.GetProperty("name").GetString());
-        Assert.Equal("30000000-0000-0000-0000-000000000001", alphaPrint.GetProperty("id").GetString());
-        Assert.Equal("tst", alphaPrint.GetProperty("setCode").GetString());
+        Assert.Equal(AlphaPrintId, alphaPrint.GetProperty("id").GetString());
+        Assert.Equal("TST", alphaPrint.GetProperty("setCode").GetString());
         Assert.Equal("Test Set", alphaPrint.GetProperty("setName").GetString());
         Assert.Equal("1", alphaPrint.GetProperty("collectorNumber").GetString());
         Assert.Equal("2026-01-15", alphaPrint.GetProperty("releasedAt").GetString());
-        Assert.Equal("https://example.invalid/alpha.jpg", alphaPrint.GetProperty("imageUri").GetString());
-        Assert.False(alphaPrint.TryGetProperty("scryfallUri", out _));
         Assert.Equal(
-            JsonValueKind.Null,
-            Card(first, MismatchedId).GetProperty("featuredPrint").ValueKind);
+            $"https://cards.scryfall.io/normal/front/3/0/{AlphaPrintId}.jpg?1767225600",
+            alphaPrint.GetProperty("imageUri").GetString());
+        Assert.False(alphaPrint.TryGetProperty("scryfallUri", out _));
 
-        using var ice = JsonDocument.Parse(await GetOkBodyAsync(client, $"{ListPath}?q=%20ICE%20"));
-        AssertMeta(ice, page: 1, hasMore: false, query: "ICE");
+        using var ice = JsonDocument.Parse(
+            await GetOkBodyAsync(client, $"{ListPath}?q=%20FIRE%20//%20ICE%20"));
+        AssertMeta(ice, page: 1, hasMore: false, query: "FIRE // ICE");
         Assert.Equal([FireIceId], Ids(ice));
         Assert.Equal(
             ["Fire", "Ice"],
@@ -128,12 +136,14 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
         using var alphaDetail = JsonDocument.Parse(await GetOkBodyAsync(client, $"{ListPath}/{AlphaId}"));
         Assert.Equal(AlphaId, alphaDetail.RootElement.GetProperty("id").GetString());
         Assert.Equal(
-            "https://example.invalid/cards/alpha",
+            "https://scryfall.com/card/tst/1/alpha-card",
             alphaDetail.RootElement.GetProperty("featuredPrint").GetProperty("scryfallUri").GetString());
 
         using var fireIceDetail = JsonDocument.Parse(await GetOkBodyAsync(client, $"{ListPath}/{FireIceId}"));
         Assert.Equal("Fire // Ice", fireIceDetail.RootElement.GetProperty("name").GetString());
-        Assert.Equal(JsonValueKind.Null, fireIceDetail.RootElement.GetProperty("featuredPrint").ValueKind);
+        var fireIcePrint = fireIceDetail.RootElement.GetProperty("featuredPrint");
+        Assert.Equal(FireIceFeaturedPrintId, fireIcePrint.GetProperty("id").GetString());
+        Assert.Equal("Dominaria Remastered", fireIcePrint.GetProperty("setName").GetString());
 
         foreach (var missing in new[] { CrossSourceId, Guid.NewGuid().ToString() })
         {
@@ -155,6 +165,7 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData(LegacySchemaVariant.Ready, true, false, "incompatible")]
     [InlineData(LegacySchemaVariant.TypeDrift, true, true, "incompatible")]
     [InlineData(LegacySchemaVariant.NotReady, true, true, "not_ready")]
+    [InlineData(LegacySchemaVariant.MissingPrivilege, true, true, "incompatible")]
     public async Task UnavailableCatalogReturns503WithoutPayloadOrLegacyChanges(
         LegacySchemaVariant variant,
         bool connectLegacy,
@@ -190,6 +201,42 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(
             legacyBefore,
             await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// A verification recorded under an older manifest version no longer vouches for the
+    /// connection: the bootstrap reader and the browser catalog transport both answer the
+    /// catalog-unavailable <c>503</c>.
+    /// </summary>
+    [Fact]
+    public async Task OutdatedVerificationManifestVersionReturns503OnBothReadPaths()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
+        await PrepareTargetAsync(fixture.LegacyReaderBaseConnectionString, inspect: true, cancellationToken);
+        await fixture.SetVerificationManifestVersionAsMigratorAsync("v1", cancellationToken);
+        using var factory = CreateFactory(fixture.LegacyReaderBaseConnectionString);
+        using var client = factory.CreateClient();
+        await SignInAsync(factory, cancellationToken);
+
+        foreach (var path in new[] { ListPath, $"{ListPath}/{AlphaId}", "/app-api/catalog/mtg/cards" })
+        {
+            using var response = await client.GetAsync(path, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.DoesNotContain("Alpha Card", body, StringComparison.Ordinal);
+            using var problem = JsonDocument.Parse(body);
+            var root = problem.RootElement;
+            Assert.Equal("urn:grimoire:problem:catalog-unavailable", root.GetProperty("type").GetString());
+            Assert.Equal("incompatible", root.GetProperty("catalogState").GetString());
+            if (path.StartsWith("/app-api/catalog/", StringComparison.Ordinal))
+            {
+                Assert.Equal(
+                    "legacy_catalog_verification_required",
+                    root.GetProperty("catalogReason").GetString());
+            }
+        }
     }
 
     [Fact]

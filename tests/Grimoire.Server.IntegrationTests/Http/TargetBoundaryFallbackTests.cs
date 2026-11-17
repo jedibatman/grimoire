@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Grimoire.Server.IntegrationTests.Http;
 
 /// <summary>
-/// The <c>/app-api</c>, <c>/health</c>, protocol, and <c>/api/v1</c> boundary fallbacks:
+/// The <c>/app-api</c>, <c>/health</c>, protocol, <c>/api/v1</c>, and <c>/api</c> boundary fallbacks:
 /// an unknown path is a redacted <c>404</c> for every method, never a <c>401</c>, an
 /// antiforgery <c>400</c>, or the SPA shell.
 /// </summary>
@@ -27,6 +27,14 @@ public sealed class TargetBoundaryFallbackTests
         "/health",
         "/health/{**path}",
         "urn:grimoire:problem:health")]
+    [InlineData(
+        "/api",
+        "/api/{**path}",
+        "urn:grimoire:problem:target-api")]
+    [InlineData(
+        "/api/v2",
+        "/api/{**path}",
+        "urn:grimoire:problem:target-api")]
     public async Task UnknownBoundaryRouteRedactsRawPathAndQuery(
         string routePrefix,
         string expectedRouteTemplate,

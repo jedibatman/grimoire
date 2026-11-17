@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
@@ -34,6 +35,17 @@ public static class TargetHealthEndpoints
             .WithTags(TargetOpenApi.HealthTag)
             .Produces<ReadinessResponse>(StatusCodes.Status200OK)
             .Produces<ReadinessResponse>(StatusCodes.Status503ServiceUnavailable);
+
+        // The public API's lightweight health check (public-api spec). It reads nothing
+        // and answers the same fixed body Phoenix did, with no authentication.
+        endpoints
+            .MapGet("/api/health", static () => TypedResults.Ok(PublicHealthResponse.Ok))
+            .WithName("GetApiHealth")
+            .WithSummary("Report that the API is serving requests.")
+            .AllowAnonymous()
+            .WithTags(TargetOpenApi.HealthTag)
+            .WithGroupName(TargetOpenApi.PublicDocumentName)
+            .Produces<PublicHealthResponse>(StatusCodes.Status200OK);
 
         return endpoints;
     }
@@ -140,6 +152,14 @@ public static class TargetHealthEndpoints
 }
 
 public sealed record LivenessResponse(string Status);
+
+/// <summary>The <c>GET /api/health</c> body: exactly <c>{"status":"ok","service":"grimoire"}</c>.</summary>
+public sealed record PublicHealthResponse(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("service")] string Service)
+{
+    public static PublicHealthResponse Ok { get; } = new("ok", "grimoire");
+}
 
 public sealed record ReadinessResponse(
     string Status,

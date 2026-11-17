@@ -25,6 +25,9 @@ public sealed class TargetIdentityGateClassificationTests
     [InlineData("/", "None")]
     [InlineData("/health/ready", "None")]
     [InlineData("/api/v2/me", "None")]
+    [InlineData("/api/health", "None")]
+    [InlineData("/api/openapi", "None")]
+    [InlineData("/api/unknown", "None")]
     [InlineData("/authors", "None")]
     [InlineData("/assets/app.js", "None")]
     public void PathsClassifyIntoTheirFamily(string path, string expected)

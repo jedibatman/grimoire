@@ -39,9 +39,21 @@ A refusal names an object class and a reason:
 | --- | --- | --- |
 | `connection` | `legacy_catalog_not_configured`, `legacy_catalog_probe_failed` | The connection is missing, unreachable, rejects the login, or is not a read-only session. |
 | `table` | `required_table_absent`, `required_table_incompatible` | None of the catalog tables exist, or only some do. |
-| `column`, `primary_key`, `index`, `foreign_key` | `required_column_incompatible`, `required_primary_key_incompatible`, `required_index_incompatible`, `required_foreign_key_incompatible` | The shape differs from what the bootstrap reads. |
+| `column`, `primary_key`, `index`, `foreign_key` | `required_column_incompatible`, `required_primary_key_incompatible`, `required_index_incompatible`, `required_foreign_key_incompatible` | The shape differs from the checked-in manifest (`LegacyCatalogShape.v2.json`). |
+| `extension` | `required_extension_incompatible`, `required_extension_function_absent` | `pg_trgm` or `fuzzystrmatch` is missing, is installed outside `public`, or lacks a function the search calls. |
+| `privilege` | `required_privilege_missing` | The legacy reader lacks `USAGE` on `public`, `SELECT` on a catalog table, or `EXECUTE` on a search function. |
 
-When the shape and import are fine but no matching inspection is recorded, the catalog reports `incompatible` with reason `legacy_catalog_verification_required` and object class `verification`. Running the inspection again fixes it.
+When the shape and import are fine but no matching inspection is recorded, the catalog reports `incompatible` with reason `legacy_catalog_verification_required` and object class `verification`. Running the inspection again fixes it. A verification recorded against an earlier manifest version, such as `v1`, counts as missing, so rerun `inspect-legacy` after upgrading the target.
+
+The legacy reader needs these grants on the preserved database (replace `legacy_reader` with your role):
+
+```sql
+GRANT USAGE ON SCHEMA public TO legacy_reader;
+GRANT SELECT ON public.catalog_imports, public.catalog_sets, public.catalog_oracle_cards, public.catalog_prints TO legacy_reader;
+GRANT EXECUTE ON FUNCTION public.similarity(text, text), public.word_similarity(text, text), public.levenshtein_less_equal(text, text, integer) TO legacy_reader;
+```
+
+If the reader loses a privilege after inspection, catalog reads return the catalog-unavailable outcome with reason `legacy_catalog_privilege_denied` until the grant is restored.
 
 ## Diagnostics
 
@@ -201,4 +213,4 @@ Logs never include the email. There is no demotion command.
 - Every target port binds to loopback: Compose publishes `target-db` on `127.0.0.1:55433` and `target-web` on `127.0.0.1:4100`. The native `http` profile listens on `localhost:4100`, and Vite on `127.0.0.1:5173`.
 - The default database passwords in `compose.target.yml` are local-only and protect nothing beyond this machine. Override them with the `GRIMOIRE_TARGET_*_PASSWORD` variables; the stack script never reads the repository `.env`.
 - Compose runs the target in the Development environment, which turns on the `/dev/mailbox` mail preview. The preview shows every sign-in link, so anyone who can reach port 4100 can sign in as any account; that is why the ports stay on loopback. Host filtering accepts only `localhost`, `127.0.0.1`, and the `Identity:Issuer` host, so a DNS-rebinding page in your browser gets `400` instead of reaching `/dev/mailbox` or `/app-api/**`. Startup refuses the preview in any other environment.
-- The legacy connection opens read-only sessions, and its context refuses writes. A read-only session is a default, not a permission: for a database-enforced guarantee, connect with a role that has only `SELECT` on the three catalog tables.
+- The legacy connection opens read-only sessions, and its context refuses writes. A read-only session is a default, not a permission: for a database-enforced guarantee, connect with a role that has only the grants listed under [Inspection Outcomes](#inspection-outcomes).

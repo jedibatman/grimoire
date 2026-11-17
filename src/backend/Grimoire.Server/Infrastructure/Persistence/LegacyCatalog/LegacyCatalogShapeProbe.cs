@@ -119,6 +119,77 @@ public sealed class LegacyCatalogShapeProbe(
         ORDER BY child_table.relname, constraint_definition.conname
         """;
 
+    private const string ExtensionsSql = """
+        SELECT extension.extname,
+               namespace.nspname
+        FROM pg_catalog.pg_extension AS extension
+        JOIN pg_catalog.pg_namespace AS namespace
+          ON namespace.oid = extension.extnamespace
+        WHERE extension.extname = ANY (@extensions)
+        ORDER BY extension.extname
+        """;
+
+    // Every object resolves by name through pg_catalog joins (pg_class, pg_proc and
+    // pg_namespace), never through to_regclass or to_regprocedure. Those cast functions
+    // raise 42501 "permission denied for schema" when the reader lacks USAGE on the
+    // schema, which the catch-all would misreport as a connection failure. Catalog joins
+    // need no schema privilege, so a missing USAGE grant, like any other missing grant,
+    // reads as false and classifies as `privilege`. Names are matched exactly by schema,
+    // so the session's search_path cannot change what resolves.
+    private const string FunctionMatchSql = """
+        FROM pg_catalog.pg_proc AS routine
+        JOIN pg_catalog.pg_namespace AS routine_namespace
+          ON routine_namespace.oid = routine.pronamespace
+        WHERE routine_namespace.nspname = required.schema_name
+          AND routine.proname = required.function_name
+          AND pg_catalog.oidvectortypes(routine.proargtypes)
+              = pg_catalog.array_to_string(
+                    pg_catalog.string_to_array(required.arguments, ','), ', ')
+        """;
+
+    private const string RequiredFunctionsSql = """
+        unnest(@functionSchemas, @functionNames, @functionArguments)
+            AS required(schema_name, function_name, arguments)
+        """;
+
+    private const string PrivilegesSql = $"""
+        SELECT 'table',
+               required.schema_name || '.' || required.table_name,
+               COALESCE(
+                   (SELECT pg_catalog.has_table_privilege(relation.oid, 'SELECT')
+                    FROM pg_catalog.pg_class AS relation
+                    JOIN pg_catalog.pg_namespace AS relation_namespace
+                      ON relation_namespace.oid = relation.relnamespace
+                    WHERE relation_namespace.nspname = required.schema_name
+                      AND relation.relname = required.table_name),
+                   false)
+        FROM unnest(@tableSchemas, @tableNames) AS required(schema_name, table_name)
+        UNION ALL
+        SELECT 'schema',
+               required.schema_name,
+               COALESCE(
+                   (SELECT pg_catalog.has_schema_privilege(namespace.oid, 'USAGE')
+                    FROM pg_catalog.pg_namespace AS namespace
+                    WHERE namespace.nspname = required.schema_name),
+                   false)
+        FROM unnest(@schemas) AS required(schema_name)
+        UNION ALL
+        SELECT 'function',
+               required.schema_name || '.' || required.function_name
+                   || '(' || required.arguments || ')',
+               COALESCE(
+                   (SELECT pg_catalog.has_function_privilege(routine.oid, 'EXECUTE')
+                    {FunctionMatchSql}),
+                   false)
+        FROM {RequiredFunctionsSql}
+        """;
+
+    private const string FunctionsResolveSql = $"""
+        SELECT count(*)
+        FROM {RequiredFunctionsSql}
+        WHERE NOT EXISTS (SELECT 1 {FunctionMatchSql})
+        """;
+
     public async Task<LegacyCatalogShapeResult> InspectAsync(
         CancellationToken cancellationToken)
     {
@@ -163,11 +234,13 @@ public sealed class LegacyCatalogShapeProbe(
             var columns = await ReadColumnsAsync(connection, tableNames, cancellationToken);
             var indexes = await ReadIndexesAsync(connection, tableNames, cancellationToken);
             var foreignKeys = await ReadForeignKeysAsync(connection, tableNames, cancellationToken);
+            var extensions = await ReadExtensionsAsync(connection, manifest, cancellationToken);
             var observedFingerprint = ComputeObservedFingerprint(
                 manifest,
                 columns,
                 indexes,
-                foreignKeys);
+                foreignKeys,
+                extensions);
 
             if (!ColumnsMatch(manifest.Columns, columns))
             {
@@ -202,6 +275,35 @@ public sealed class LegacyCatalogShapeProbe(
                     LegacyCatalogShapeState.Incompatible,
                     "required_foreign_key_incompatible",
                     "foreign_key",
+                    observedFingerprint);
+            }
+
+            // Extensions come before privileges: a function signature resolves only once
+            // its extension is installed in the expected schema.
+            if (!ExtensionsMatch(manifest.Extensions, extensions))
+            {
+                return Result(
+                    LegacyCatalogShapeState.Incompatible,
+                    "required_extension_incompatible",
+                    "extension",
+                    observedFingerprint);
+            }
+
+            if (!await FunctionsResolveAsync(connection, manifest, cancellationToken))
+            {
+                return Result(
+                    LegacyCatalogShapeState.Incompatible,
+                    "required_extension_function_absent",
+                    "extension",
+                    observedFingerprint);
+            }
+
+            if (!await PrivilegesGrantedAsync(connection, manifest, cancellationToken))
+            {
+                return Result(
+                    LegacyCatalogShapeState.Incompatible,
+                    "required_privilege_missing",
+                    "privilege",
                     observedFingerprint);
             }
 
@@ -346,6 +448,107 @@ public sealed class LegacyCatalogShapeProbe(
         return foreignKeys;
     }
 
+    private static async Task<List<ActualExtension>> ReadExtensionsAsync(
+        NpgsqlConnection connection,
+        LegacyCatalogShapeManifest manifest,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(ExtensionsSql, connection);
+        AddTextArray(
+            command,
+            "extensions",
+            manifest.Extensions.Select(static extension => extension.Name));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var extensions = new List<ActualExtension>();
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            extensions.Add(new ActualExtension(reader.GetString(0), reader.GetString(1)));
+        }
+
+        return extensions;
+    }
+
+    private static async Task<bool> FunctionsResolveAsync(
+        NpgsqlConnection connection,
+        LegacyCatalogShapeManifest manifest,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(FunctionsResolveSql, connection);
+        AddFunctionArrays(command, manifest);
+        var unresolved = (long)(await command.ExecuteScalarAsync(cancellationToken) ?? 1L);
+
+        return unresolved == 0;
+    }
+
+    private static void AddFunctionArrays(
+        NpgsqlCommand command,
+        LegacyCatalogShapeManifest manifest)
+    {
+        AddTextArray(
+            command,
+            "functionSchemas",
+            manifest.Functions.Select(static function => function.Schema));
+        AddTextArray(
+            command,
+            "functionNames",
+            manifest.Functions.Select(static function => function.Name));
+        AddTextArray(
+            command,
+            "functionArguments",
+            manifest.Functions.Select(static function => function.Arguments));
+    }
+
+    private static async Task<bool> PrivilegesGrantedAsync(
+        NpgsqlConnection connection,
+        LegacyCatalogShapeManifest manifest,
+        CancellationToken cancellationToken)
+    {
+        var tables = manifest.Columns
+            .Select(static column => (column.Schema, column.Table))
+            .Distinct()
+            .Order()
+            .ToArray();
+
+        await using var command = new NpgsqlCommand(PrivilegesSql, connection);
+        AddTextArray(command, "tableSchemas", tables.Select(static table => table.Schema));
+        AddTextArray(command, "tableNames", tables.Select(static table => table.Table));
+        AddTextArray(command, "schemas", manifest.SchemaNames.Order(StringComparer.Ordinal));
+        AddFunctionArrays(command, manifest);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var checkedCount = 0;
+        var granted = true;
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            checkedCount++;
+            granted &= reader.GetBoolean(2);
+        }
+
+        var expectedCount = tables.Length + manifest.SchemaNames.Count + manifest.Functions.Count;
+        return granted && checkedCount == expectedCount;
+    }
+
+    private static void AddTextArray(
+        NpgsqlCommand command,
+        string name,
+        IEnumerable<string> values)
+    {
+        command.Parameters.AddWithValue(
+            name,
+            NpgsqlDbType.Array | NpgsqlDbType.Text,
+            values.ToArray());
+    }
+
+    private static bool ExtensionsMatch(
+        IEnumerable<ExtensionExpectation> expected,
+        IReadOnlyCollection<ActualExtension> actual)
+    {
+        return expected.All(expectation => actual.Any(extension =>
+            extension.Name.Equals(expectation.Name, StringComparison.Ordinal) &&
+            extension.Schema.Equals(expectation.Schema, StringComparison.Ordinal)));
+    }
+
     private static NpgsqlCommand CreateTableCommand(
         string commandText,
         NpgsqlConnection connection,
@@ -433,7 +636,8 @@ public sealed class LegacyCatalogShapeProbe(
         LegacyCatalogShapeManifest manifest,
         IEnumerable<ActualColumn> columns,
         IEnumerable<ActualIndex> indexes,
-        IEnumerable<ActualForeignKey> foreignKeys)
+        IEnumerable<ActualForeignKey> foreignKeys,
+        IEnumerable<ActualExtension> extensions)
     {
         var lines = new List<string>();
         var expectedColumns = manifest.Columns
@@ -517,6 +721,9 @@ public sealed class LegacyCatalogShapeProbe(
                     foreignKey.OnDelete)));
         }
 
+        lines.AddRange(extensions.Select(static extension =>
+            LegacyCatalogShapeManifest.ExtensionLine(extension.Name, extension.Schema)));
+
         return LegacyCatalogShapeManifest.ComputeFingerprint(lines);
     }
 
@@ -551,6 +758,10 @@ public sealed class LegacyCatalogShapeProbe(
         bool Valid,
         bool Ready,
         bool Live);
+
+    private sealed record ActualExtension(
+        string Name,
+        string Schema);
 
     private sealed record ActualForeignKey(
         string Schema,

@@ -11,7 +11,7 @@ Grimoire is a personal trading-card collection manager, with Magic: The Gatherin
 
 Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything.
 
-The apps never call each other. The target does not proxy Phoenix, accept Phoenix sessions or tokens, or serve any `/api/v1` operation. It reads Phoenix data only through optional, explicitly configured read-only connections: the catalog connection, and `ConnectionStrings:LegacyIdentityInspection` for the one-shot `inspect-legacy-identity` mode. Phoenix owns every product route until one deliberate local cutover at the end of the rewrite. Target work in progress is scoped by the [`modernize-grimoire-platform`](openspec/changes/modernize-grimoire-platform/) umbrella change and its [child changes](openspec/changes/modernize-grimoire-platform/design.md#2-child-contract-dependencies-and-write-ownership).
+The apps never call each other. The target does not proxy Phoenix or accept Phoenix sessions or tokens. Its `/api/v1` catalog operations are in progress under `migrate-catalog-read-api` and are not a supported surface before cutover. It reads Phoenix data only through optional, explicitly configured read-only connections: the catalog connection, and `ConnectionStrings:LegacyIdentityInspection` for the one-shot `inspect-legacy-identity` mode. Phoenix owns every product route until one deliberate local cutover at the end of the rewrite. Target work in progress is scoped by the [`modernize-grimoire-platform`](openspec/changes/modernize-grimoire-platform/) umbrella change and its [child changes](openspec/changes/modernize-grimoire-platform/design.md#2-child-contract-dependencies-and-write-ownership).
 
 ## Stacks
 

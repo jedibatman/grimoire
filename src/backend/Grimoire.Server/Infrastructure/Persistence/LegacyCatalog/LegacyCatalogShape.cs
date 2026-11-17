@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +9,7 @@ public static class LegacyCatalogShape
     private static readonly Lazy<LegacyCatalogShapeManifest> CurrentManifest =
         new(LegacyCatalogShapeManifest.Load);
 
+    /// <summary>Gets the version the embedded manifest declares, such as <c>v2</c>.</summary>
     public static string ManifestVersion => CurrentManifest.Value.Version;
 
     /// <summary>
@@ -23,7 +23,8 @@ public static class LegacyCatalogShape
 
 internal sealed class LegacyCatalogShapeManifest
 {
-    private const string ResourceSuffix = ".LegacyCatalogShape.v1.json";
+    private const string ResourcePrefix = ".LegacyCatalogShape.";
+    private const string ResourceExtension = ".json";
     private static readonly JsonSerializerOptions ManifestJsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
@@ -34,13 +35,17 @@ internal sealed class LegacyCatalogShapeManifest
         IReadOnlyList<ColumnExpectation> columns,
         IReadOnlyList<KeyExpectation> primaryKeys,
         IReadOnlyList<IndexExpectation> indexes,
-        IReadOnlyList<ForeignKeyExpectation> foreignKeys)
+        IReadOnlyList<ForeignKeyExpectation> foreignKeys,
+        IReadOnlyList<ExtensionExpectation> extensions,
+        IReadOnlyList<FunctionExpectation> functions)
     {
         Version = version;
         Columns = columns;
         PrimaryKeys = primaryKeys;
         Indexes = indexes;
         ForeignKeys = foreignKeys;
+        Extensions = extensions;
+        Functions = functions;
         Fingerprint = ComputeFingerprint(CanonicalLines());
     }
 
@@ -56,6 +61,15 @@ internal sealed class LegacyCatalogShapeManifest
 
     public IReadOnlyList<ForeignKeyExpectation> ForeignKeys { get; }
 
+    /// <summary>The extensions catalog reads call, each pinned to its schema.</summary>
+    public IReadOnlyList<ExtensionExpectation> Extensions { get; }
+
+    /// <summary>
+    /// The extension functions catalog reads call. They are privilege requirements, not
+    /// fingerprinted shape: the extension lines already pin where they live.
+    /// </summary>
+    public IReadOnlyList<FunctionExpectation> Functions { get; }
+
     public IReadOnlySet<string> TableNames => Columns
         .Select(static column => column.Table)
         .ToHashSet(StringComparer.Ordinal);
@@ -64,11 +78,19 @@ internal sealed class LegacyCatalogShapeManifest
         .Select(static column => $"{column.Schema}.{column.Table}")
         .ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>Every schema that holds a manifest table or extension.</summary>
+    public IReadOnlySet<string> SchemaNames => Columns
+        .Select(static column => column.Schema)
+        .Concat(Extensions.Select(static extension => extension.Schema))
+        .ToHashSet(StringComparer.Ordinal);
+
     public static LegacyCatalogShapeManifest Load()
     {
         var assembly = typeof(LegacyCatalogShapeManifest).Assembly;
         var resourceName = assembly.GetManifestResourceNames()
-            .Single(name => name.EndsWith(ResourceSuffix, StringComparison.Ordinal));
+            .Single(static name =>
+                name.Contains(ResourcePrefix, StringComparison.Ordinal) &&
+                name.EndsWith(ResourceExtension, StringComparison.Ordinal));
 
         using var stream = assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException("The legacy catalog shape manifest is missing.");
@@ -77,9 +99,19 @@ internal sealed class LegacyCatalogShapeManifest
             ManifestJsonOptions)
             ?? throw new InvalidOperationException("The legacy catalog shape manifest is empty.");
 
-        if (!document.Version.Equals("v1", StringComparison.Ordinal) ||
+        // The version comes from the manifest itself, and the resource name must agree
+        // with it, so a renamed file cannot carry another version's content.
+        if (!IsVersionToken(document.Version) ||
+            !resourceName.EndsWith(
+                $"{ResourcePrefix}{document.Version}{ResourceExtension}",
+                StringComparison.Ordinal) ||
             document.Columns.Count == 0 ||
-            document.PrimaryKeys.Count == 0)
+            document.PrimaryKeys.Count == 0 ||
+            document.Extensions.Count == 0 ||
+            document.Functions.Count == 0 ||
+            !document.Functions.All(function =>
+                document.Extensions.Any(extension =>
+                    extension.Schema.Equals(function.Schema, StringComparison.Ordinal))))
         {
             throw new InvalidOperationException("The legacy catalog shape manifest is invalid.");
         }
@@ -89,7 +121,9 @@ internal sealed class LegacyCatalogShapeManifest
             document.Columns,
             document.PrimaryKeys,
             document.Indexes,
-            document.ForeignKeys);
+            document.ForeignKeys,
+            document.Extensions,
+            document.Functions);
     }
 
     public static string ComputeFingerprint(IEnumerable<string> canonicalLines)
@@ -102,6 +136,19 @@ internal sealed class LegacyCatalogShapeManifest
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))
             .ToLowerInvariant();
+    }
+
+    /// <summary>The canonical line for one extension: its name and schema, never its version.</summary>
+    public static string ExtensionLine(string name, string schema)
+    {
+        return string.Join('|', "extension", name, schema);
+    }
+
+    private static bool IsVersionToken(string? version)
+    {
+        return version is { Length: > 1 } &&
+               version[0] == 'v' &&
+               version.Skip(1).All(char.IsAsciiDigit);
     }
 
     private IEnumerable<string> CanonicalLines()
@@ -161,6 +208,11 @@ internal sealed class LegacyCatalogShapeManifest
                 string.Join(',', foreignKey.PrincipalColumns),
                 foreignKey.OnDelete);
         }
+
+        foreach (var extension in Extensions)
+        {
+            yield return ExtensionLine(extension.Name, extension.Schema);
+        }
     }
 
     private sealed class ManifestDocument
@@ -174,6 +226,10 @@ internal sealed class LegacyCatalogShapeManifest
         public required List<IndexExpectation> Indexes { get; init; }
 
         public required List<ForeignKeyExpectation> ForeignKeys { get; init; }
+
+        public required List<ExtensionExpectation> Extensions { get; init; }
+
+        public required List<FunctionExpectation> Functions { get; init; }
     }
 }
 
@@ -208,3 +264,21 @@ internal sealed record ForeignKeyExpectation(
     string PrincipalTable,
     IReadOnlyList<string> PrincipalColumns,
     string OnDelete);
+
+internal sealed record ExtensionExpectation(
+    string Name,
+    string Schema);
+
+/// <summary>
+/// One extension function catalog reads call. The probe resolves it through
+/// <c>pg_proc</c> by schema, name, and <c>Arguments</c> (comma-separated
+/// <c>format_type</c> names), which needs no schema USAGE. <see cref="Signature"/> is the
+/// matching schema-qualified <c>regprocedure</c> text that grants and reports use.
+/// </summary>
+internal sealed record FunctionExpectation(
+    string Schema,
+    string Name,
+    string Arguments)
+{
+    public string Signature => $"{Schema}.{Name}({Arguments})";
+}

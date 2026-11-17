@@ -26,6 +26,11 @@ public sealed class TargetOpenApiDocumentTests
         "/app-api/account/settings",
         "/app-api/bootstrap/catalog/cards",
         "/app-api/bootstrap/catalog/cards/{id}",
+        "/app-api/catalog/mtg/cards",
+        "/app-api/catalog/mtg/cards/{id}",
+        "/app-api/catalog/mtg/cards/{id}/prints",
+        "/app-api/catalog/mtg/filter-options",
+        "/app-api/catalog/mtg/prints/{id}",
         "/auth/{slug}",
         "/auth/{slug}/complete",
         "/auth/{slug}/link",
@@ -92,6 +97,12 @@ public sealed class TargetOpenApiDocumentTests
                     Assert.Equal(["Bootstrap"], tags);
                     Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
                     Assert.Contains("401", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
+                }
+                else if (path.Name.StartsWith("/app-api/catalog/", StringComparison.Ordinal))
+                {
+                    Assert.False(isBootstrap, $"{path.Name} must not carry the bootstrap marker.");
+                    Assert.Equal(["Catalog"], tags);
+                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
                 }
                 else if (path.Name.StartsWith("/app-api/account/", StringComparison.Ordinal))
                 {
@@ -299,6 +310,28 @@ public sealed class TargetOpenApiDocumentTests
             ["get /app-api/bootstrap/catalog/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
             ["get /app-api/bootstrap/catalog/cards/{id} 404"] = ["urn:grimoire:problem:catalog-card-not-found"],
             ["get /app-api/bootstrap/catalog/cards/{id} 503"] =
+                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/catalog/mtg/cards 400"] = ["urn:grimoire:problem:validation"],
+            ["get /app-api/catalog/mtg/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/catalog/mtg/cards 503"] =
+                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/catalog/mtg/cards/{id} 400"] = ["urn:grimoire:problem:validation"],
+            ["get /app-api/catalog/mtg/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/catalog/mtg/cards/{id} 404"] = ["urn:grimoire:problem:catalog-card-not-found"],
+            ["get /app-api/catalog/mtg/cards/{id} 503"] =
+                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/catalog/mtg/cards/{id}/prints 400"] = ["urn:grimoire:problem:validation"],
+            ["get /app-api/catalog/mtg/cards/{id}/prints 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/catalog/mtg/cards/{id}/prints 404"] = ["urn:grimoire:problem:catalog-card-not-found"],
+            ["get /app-api/catalog/mtg/cards/{id}/prints 503"] =
+                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/catalog/mtg/filter-options 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/catalog/mtg/filter-options 503"] =
+                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/catalog/mtg/prints/{id} 400"] = ["urn:grimoire:problem:validation"],
+            ["get /app-api/catalog/mtg/prints/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/catalog/mtg/prints/{id} 404"] = ["urn:grimoire:problem:catalog-print-not-found"],
+            ["get /app-api/catalog/mtg/prints/{id} 503"] =
                 ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"]
         };
 
@@ -425,85 +458,5 @@ public sealed class TargetOpenApiDocumentTests
                 .GetString());
         Assert.Contains("catalogState", TargetOpenApiDocument.CatalogUnavailableProblemProperties());
         Assert.Contains("traceId", TargetOpenApiDocument.CatalogUnavailableProblemProperties());
-    }
-}
-
-internal static class TargetOpenApiDocument
-{
-    private static readonly string DocumentPath = Path.Combine(
-        AppContext.BaseDirectory,
-        "OpenApi",
-        "grimoire-target.json");
-
-    public static string ReadText()
-    {
-        return File.ReadAllText(DocumentPath);
-    }
-
-    public static JsonDocument Load()
-    {
-        return JsonDocument.Parse(ReadText());
-    }
-
-    public static IReadOnlySet<string> CatalogUnavailableProblemProperties()
-    {
-        return SchemaProperties("CatalogUnavailableProblemDetails").Properties;
-    }
-
-    /// <summary>
-    /// Asserts that a runtime response body conforms to the schema the document
-    /// declares for that operation and status: every required member is present and
-    /// no undeclared member appears.
-    /// </summary>
-    public static void AssertConformsToResponse(
-        string documentedPath,
-        int status,
-        string contentType,
-        JsonElement body,
-        string method = "get")
-    {
-        using var document = Load();
-        var reference = document.RootElement
-            .GetProperty("paths")
-            .GetProperty(documentedPath)
-            .GetProperty(method)
-            .GetProperty("responses")
-            .GetProperty(status.ToString(System.Globalization.CultureInfo.InvariantCulture))
-            .GetProperty("content")
-            .GetProperty(contentType)
-            .GetProperty("schema")
-            .GetProperty("$ref")
-            .GetString()!;
-        var schema = SchemaProperties(reference["#/components/schemas/".Length..]);
-        var actual = body
-            .EnumerateObject()
-            .Select(static property => property.Name)
-            .ToHashSet(StringComparer.Ordinal);
-
-        Assert.Subset(schema.Properties.ToHashSet(StringComparer.Ordinal), actual);
-        Assert.Superset(schema.Required.ToHashSet(StringComparer.Ordinal), actual);
-    }
-
-    private static (IReadOnlySet<string> Properties, IReadOnlySet<string> Required) SchemaProperties(
-        string schemaName)
-    {
-        using var document = Load();
-        var schema = document.RootElement
-            .GetProperty("components")
-            .GetProperty("schemas")
-            .GetProperty(schemaName);
-        var properties = schema
-            .GetProperty("properties")
-            .EnumerateObject()
-            .Select(static property => property.Name)
-            .ToHashSet(StringComparer.Ordinal);
-        var required = schema.TryGetProperty("required", out var requiredElement)
-            ? requiredElement
-                .EnumerateArray()
-                .Select(static name => name.GetString()!)
-                .ToHashSet(StringComparer.Ordinal)
-            : new HashSet<string>(StringComparer.Ordinal);
-
-        return (properties, required);
     }
 }

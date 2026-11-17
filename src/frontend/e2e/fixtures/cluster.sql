@@ -2,6 +2,8 @@
 -- Mirrors the role attributes and database grants in
 -- tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs.
 -- psql variables: migrator_password, web_password, reader_password.
+-- The reader's schema, table (including catalog_sets), and function grants are per database,
+-- in legacy-grants.sql, applied after tests/Fixtures/catalog/legacy-catalog.v2.sql.
 
 CREATE ROLE target_migrator LOGIN PASSWORD :'migrator_password'
     NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;

@@ -1,0 +1,95 @@
+{
+  "version": "v2",
+  "columns": [
+    { "schema": "public", "table": "catalog_imports", "name": "id", "storeType": "uuid", "nullable": false },
+    { "schema": "public", "table": "catalog_imports", "name": "game", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_imports", "name": "provider", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_imports", "name": "dataset_type", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_imports", "name": "source_kind", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_imports", "name": "selection", "storeType": "character varying(255)", "nullable": true },
+    { "schema": "public", "table": "catalog_imports", "name": "status", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_imports", "name": "set_count", "storeType": "integer", "nullable": true },
+    { "schema": "public", "table": "catalog_imports", "name": "finished_at", "storeType": "timestamp(0) without time zone", "nullable": true },
+    { "schema": "public", "table": "catalog_imports", "name": "inserted_at", "storeType": "timestamp(0) without time zone", "nullable": false },
+
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "id", "storeType": "uuid", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "game", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "provider", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "name", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "face_names", "storeType": "character varying(255)[]", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "search_text", "storeType": "text", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "featured_print_id", "storeType": "uuid", "nullable": true },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "print_count", "storeType": "integer", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "standard_family_print_count", "storeType": "integer", "nullable": false },
+    { "schema": "public", "table": "catalog_oracle_cards", "name": "payload", "storeType": "jsonb", "nullable": false },
+
+    { "schema": "public", "table": "catalog_prints", "name": "id", "storeType": "uuid", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "oracle_card_id", "storeType": "uuid", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "game", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "provider", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "name", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "face_names", "storeType": "character varying(255)[]", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "set_code", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "set_name", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "collector_number", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "released_at", "storeType": "date", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "set_type", "storeType": "character varying(255)", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "layout", "storeType": "character varying(255)", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "rarity", "storeType": "character varying(255)", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "scryfall_uri", "storeType": "character varying(255)", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "image_uri", "storeType": "character varying(255)", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "parent_set_code", "storeType": "character varying(255)", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "icon_svg_uri", "storeType": "character varying(255)", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "standard_release_root_code", "storeType": "character varying(255)", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "is_standard_family_print", "storeType": "boolean", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "is_variation", "storeType": "boolean", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "variation_of_print_id", "storeType": "uuid", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "variation_root_print_id", "storeType": "uuid", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "price_usd", "storeType": "numeric", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "price_usd_foil", "storeType": "numeric", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "price_usd_etched", "storeType": "numeric", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "price_eur", "storeType": "numeric", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "price_eur_foil", "storeType": "numeric", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "price_tix", "storeType": "numeric", "nullable": true },
+    { "schema": "public", "table": "catalog_prints", "name": "is_nonfoil_available", "storeType": "boolean", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "is_foil_available", "storeType": "boolean", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "is_etched_available", "storeType": "boolean", "nullable": false },
+    { "schema": "public", "table": "catalog_prints", "name": "payload", "storeType": "jsonb", "nullable": false },
+
+    { "schema": "public", "table": "catalog_sets", "name": "code", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_sets", "name": "name", "storeType": "character varying(255)", "nullable": false },
+    { "schema": "public", "table": "catalog_sets", "name": "released_at", "storeType": "date", "nullable": true },
+    { "schema": "public", "table": "catalog_sets", "name": "icon_svg_uri", "storeType": "character varying(255)", "nullable": true }
+  ],
+  "primaryKeys": [
+    { "schema": "public", "table": "catalog_imports", "columns": ["id"] },
+    { "schema": "public", "table": "catalog_oracle_cards", "columns": ["id"] },
+    { "schema": "public", "table": "catalog_prints", "columns": ["id"] },
+    { "schema": "public", "table": "catalog_sets", "columns": ["code"] }
+  ],
+  "indexes": [
+    { "schema": "public", "table": "catalog_imports", "method": "btree", "columns": ["game", "provider", "dataset_type", "status"], "operatorClasses": [], "unique": false, "valid": true, "ready": true, "live": true },
+    { "schema": "public", "table": "catalog_oracle_cards", "method": "btree", "columns": ["game", "provider", "name"], "operatorClasses": [], "unique": false, "valid": true, "ready": true, "live": true },
+    { "schema": "public", "table": "catalog_oracle_cards", "method": "gin", "columns": ["search_text"], "operatorClasses": ["gin_trgm_ops"], "unique": false, "valid": true, "ready": true, "live": true }
+  ],
+  "foreignKeys": [
+    {
+      "schema": "public",
+      "table": "catalog_prints",
+      "columns": ["oracle_card_id"],
+      "principalSchema": "public",
+      "principalTable": "catalog_oracle_cards",
+      "principalColumns": ["id"],
+      "onDelete": "cascade"
+    }
+  ],
+  "extensions": [
+    { "name": "fuzzystrmatch", "schema": "public" },
+    { "name": "pg_trgm", "schema": "public" }
+  ],
+  "functions": [
+    { "schema": "public", "name": "levenshtein_less_equal", "arguments": "text,text,integer" },
+    { "schema": "public", "name": "similarity", "arguments": "text,text" },
+    { "schema": "public", "name": "word_similarity", "arguments": "text,text" }
+  ]
+}

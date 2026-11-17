@@ -68,6 +68,16 @@ public sealed class BuildTimeDocumentGenerationTests
             Assert.Equal(
                 TargetOpenApiDocument.ReadText(),
                 await File.ReadAllTextAsync(generated, cancellationToken));
+
+            // The public document is the same run's second document.
+            var generatedPublic = Path.Combine(output.FullName, "grimoire-target_public.json");
+            Assert.True(File.Exists(generatedPublic), $"No public document was generated:\n{result.Output}");
+            Assert.Equal(
+                PublicOpenApiDocument.ReadText(),
+                await File.ReadAllTextAsync(generatedPublic, cancellationToken));
+            Assert.Equal(
+                ["grimoire-target.json", "grimoire-target_public.json"],
+                Directory.GetFiles(output.FullName, "*.json").Select(Path.GetFileName).Order(StringComparer.Ordinal));
         }
         finally
         {

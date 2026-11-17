@@ -145,6 +145,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             DigestTableRows(rows, "catalog_imports"),
             DigestTableRows(rows, "catalog_oracle_cards"),
             DigestTableRows(rows, "catalog_prints"),
+            DigestTableRows(rows, "catalog_sets"),
             DigestTableRows(rows, "schema_migrations"),
             DigestTableRows(rows, "fixture_sentinel"),
             HashLines(schema),
@@ -222,6 +223,62 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         command.Parameters.AddWithValue("setCount", NpgsqlDbType.Integer, ready ? 42 : 0);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// Rewrites the recorded catalog verification's manifest version as the migrator,
+    /// which owns <c>grimoire_platform</c>, and asserts exactly one row changed.
+    /// </summary>
+    public async Task SetVerificationManifestVersionAsMigratorAsync(
+        string manifestVersion,
+        CancellationToken cancellationToken = default)
+    {
+        const string sql = """
+            UPDATE grimoire_platform.legacy_catalog_verifications
+            SET manifest_version = @manifestVersion;
+            """;
+
+        await using var connection = new NpgsqlConnection(TargetMigratorConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("manifestVersion", NpgsqlDbType.Varchar, manifestVersion);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(cancellationToken));
+    }
+
+    /// <summary>Runs administrative SQL against the legacy fixture database.</summary>
+    public async Task ExecuteLegacyAdminAsync(
+        string sql,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = new NpgsqlConnection(LegacyAdminConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await ExecuteAsync(connection, sql, cancellationToken);
+    }
+
+    /// <summary>
+    /// The checked-in v2 catalog fixture, found by walking up from the test output
+    /// directory to the repository's <c>tests/Fixtures</c> folder.
+    /// </summary>
+    public static string LegacyCatalogFixturePath => LegacyCatalogFixtureLocation.Value;
+
+    private static readonly Lazy<string> LegacyCatalogFixtureLocation = new(static () =>
+    {
+        var relative = Path.Combine("tests", "Fixtures", "catalog", "legacy-catalog.v2.sql");
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
+             directory is not null;
+             directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, relative);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new FileNotFoundException($"Could not find {relative} above the test output directory.");
+    });
+
+    private static readonly Lazy<string> LegacyCatalogFixtureSql = new(static () =>
+        File.ReadAllText(LegacyCatalogFixturePath, Encoding.UTF8));
 
     /// <summary>
     /// The hand-written reference for the web-role grants <c>migrate</c> applies
@@ -607,50 +664,14 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
             if (variant is not LegacySchemaVariant.Absent)
             {
-                await ExecuteAsync(connection, CatalogImportsDdl, cancellationToken);
-            }
-
-            if (variant is not (LegacySchemaVariant.Absent or LegacySchemaVariant.Partial))
-            {
-                var oracleNameType = variant is LegacySchemaVariant.TypeDrift
-                    ? "text"
-                    : "character varying(255)";
-                var oracleDdl = OracleCardsDdl.Replace(
-                    "__NAME_TYPE__",
-                    oracleNameType,
-                    StringComparison.Ordinal);
-                await ExecuteAsync(connection, oracleDdl, cancellationToken);
-                if (variant is LegacySchemaVariant.WrongPrincipalSchemaForeignKey)
+                // The shared fixture holds plain DDL and data only; this harness owns the
+                // roles and grants. Drift variants are post-load statements.
+                await ExecuteAsync(connection, LegacyCatalogFixtureSql.Value, cancellationToken);
+                var drift = PostLoadSql(variant);
+                if (drift is not null)
                 {
-                    await ExecuteAsync(connection, WrongPrincipalSchemaDdl, cancellationToken);
+                    await ExecuteAsync(connection, drift, cancellationToken);
                 }
-
-                var principalSchema = variant is LegacySchemaVariant.WrongPrincipalSchemaForeignKey
-                    ? "legacy_shadow"
-                    : "public";
-                await ExecuteAsync(
-                    connection,
-                    CatalogPrintsDdl.Replace(
-                        "__PRINCIPAL_SCHEMA__",
-                        principalSchema,
-                        StringComparison.Ordinal),
-                    cancellationToken);
-
-                var btreeIndexDdl = variant is LegacySchemaVariant.UniqueIndexDrift
-                    ? "CREATE UNIQUE INDEX catalog_oracle_cards_game_provider_name_index ON public.catalog_oracle_cards (game, provider, name);"
-                    : RequiredBtreeIndexesDdl;
-                await ExecuteAsync(connection, btreeIndexDdl, cancellationToken);
-
-                var searchIndexDdl = variant is LegacySchemaVariant.IndexDrift
-                    ? "CREATE INDEX catalog_oracle_cards_search_text_trgm_index ON public.catalog_oracle_cards (search_text);"
-                    : "CREATE INDEX catalog_oracle_cards_search_text_trgm_index ON public.catalog_oracle_cards USING gin (search_text gin_trgm_ops);";
-                await ExecuteAsync(connection, searchIndexDdl, cancellationToken);
-                if (variant is LegacySchemaVariant.WrongPrincipalSchemaForeignKey)
-                {
-                    await ExecuteAsync(connection, SeedWrongPrincipalSchemaSql, cancellationToken);
-                }
-
-                await SeedLegacyCatalogAsync(connection, variant, cancellationToken);
             }
         }
         finally
@@ -667,128 +688,98 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             connection,
             "REVOKE CREATE ON SCHEMA public FROM PUBLIC; REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;",
             cancellationToken);
-        await ExecuteAsync(
-            connection,
-            $"GRANT USAGE ON SCHEMA public TO {LegacyReader};",
-            cancellationToken);
-        await ExecuteAsync(
-            connection,
-            $"GRANT USAGE ON SCHEMA public TO {AlternateLegacyReader};",
-            cancellationToken);
 
         string[] readableTables = variant switch
         {
             LegacySchemaVariant.Absent => [],
             LegacySchemaVariant.Partial => ["catalog_imports"],
-            _ => ["catalog_imports", "catalog_oracle_cards", "catalog_prints"]
+            LegacySchemaVariant.MissingPrivilege =>
+                ["catalog_imports", "catalog_oracle_cards", "catalog_prints"],
+            _ => ["catalog_imports", "catalog_oracle_cards", "catalog_prints", "catalog_sets"]
         };
 
-        foreach (var table in readableTables)
+        foreach (var reader in new[] { LegacyReader, AlternateLegacyReader })
         {
             await ExecuteAsync(
                 connection,
-                $"GRANT SELECT ON TABLE public.{table} TO {LegacyReader};",
+                $"GRANT USAGE ON SCHEMA public TO {reader};",
                 cancellationToken);
-            await ExecuteAsync(
-                connection,
-                $"GRANT SELECT ON TABLE public.{table} TO {AlternateLegacyReader};",
-                cancellationToken);
+
+            foreach (var table in readableTables)
+            {
+                await ExecuteAsync(
+                    connection,
+                    $"GRANT SELECT ON TABLE public.{table} TO {reader};",
+                    cancellationToken);
+            }
+
+            if (variant is not LegacySchemaVariant.Absent)
+            {
+                await ExecuteAsync(
+                    connection,
+                    $"GRANT EXECUTE ON FUNCTION {RequiredFunctionSignatures} TO {reader};",
+                    cancellationToken);
+            }
         }
     }
 
-    private static async Task SeedLegacyCatalogAsync(
-        NpgsqlConnection connection,
-        LegacySchemaVariant variant,
-        CancellationToken cancellationToken)
+    /// <summary>The extension functions the catalog requires, as one GRANT or REVOKE target list.</summary>
+    public const string RequiredFunctionSignatures =
+        "public.similarity(text, text), public.word_similarity(text, text), " +
+        "public.levenshtein_less_equal(text, text, integer)";
+
+    private static string? PostLoadSql(LegacySchemaVariant variant)
     {
-        var latestSetCount = variant is LegacySchemaVariant.NotReady ? 0 : 42;
-        await using (var imports = new NpgsqlCommand(SeedImportsSql, connection))
+        return variant switch
         {
-            imports.Parameters.AddWithValue("latestSetCount", NpgsqlDbType.Integer, latestSetCount);
-            await imports.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        var cards = new List<SeedCard>
-        {
-            new(
-                Guid.Parse("20000000-0000-0000-0000-000000000001"),
-                "Alpha Card",
-                ["Alpha Card"],
-                "alpha card",
-                Guid.Parse("30000000-0000-0000-0000-000000000001")),
-            new(
-                Guid.Parse("20000000-0000-0000-0000-000000000002"),
-                variant is LegacySchemaVariant.UniqueIndexDrift
-                    ? "Alpha Card Alternate"
-                    : "Alpha Card",
-                variant is LegacySchemaVariant.UniqueIndexDrift
-                    ? ["Alpha Card Alternate"]
-                    : ["Alpha Card"],
-                variant is LegacySchemaVariant.UniqueIndexDrift
-                    ? "alpha card alternate"
-                    : "alpha card",
-                null),
-            new(
-                Guid.Parse("20000000-0000-0000-0000-000000000003"),
-                "Fire // Ice",
-                ["Fire", "Ice"],
-                "fire ice",
-                null),
-            new(
-                Guid.Parse("20000000-0000-0000-0000-000000000004"),
-                "Percent % Mage",
-                ["Percent % Mage"],
-                "percent % mage",
-                null),
-            new(
-                Guid.Parse("20000000-0000-0000-0000-000000000005"),
-                "Under_score Adept",
-                ["Under_score Adept"],
-                "under_score adept",
-                null),
-            new(
-                Guid.Parse("20000000-0000-0000-0000-000000000006"),
-                "Back\\slash Familiar",
-                ["Back\\slash Familiar"],
-                "back\\slash familiar",
-                null),
-            new(
-                Guid.Parse("20000000-0000-0000-0000-000000000007"),
-                "Mismatched Feature",
-                ["Mismatched Feature"],
-                "mismatched feature",
-                Guid.Parse("30000000-0000-0000-0000-000000000001"))
+            LegacySchemaVariant.Partial => """
+                DROP TABLE public.catalog_prints;
+                DROP TABLE public.catalog_oracle_cards;
+                DROP TABLE public.catalog_sets;
+                """,
+            LegacySchemaVariant.NotReady => """
+                UPDATE public.catalog_imports
+                SET set_count = 0
+                WHERE id = '10000000-0000-0000-0000-000000000002';
+                """,
+            LegacySchemaVariant.TypeDrift => """
+                ALTER TABLE public.catalog_oracle_cards ALTER COLUMN name TYPE text;
+                """,
+            LegacySchemaVariant.IndexDrift => """
+                DROP INDEX public.catalog_oracle_cards_search_text_trgm_idx;
+                CREATE INDEX catalog_oracle_cards_search_text_btree_index
+                    ON public.catalog_oracle_cards (search_text);
+                """,
+            // A unique index needs unique names first: the corpus deliberately repeats
+            // some (Alpha Card, Mirror Warden), so later ids get a suffix.
+            LegacySchemaVariant.UniqueIndexDrift => """
+                UPDATE public.catalog_oracle_cards AS card
+                SET name = card.name || ' ' || card.id::text
+                WHERE EXISTS (
+                    SELECT 1
+                    FROM public.catalog_oracle_cards AS other
+                    WHERE other.game = card.game
+                      AND other.provider = card.provider
+                      AND other.name = card.name
+                      AND other.id < card.id);
+                DROP INDEX public.catalog_oracle_cards_game_provider_name_index;
+                CREATE UNIQUE INDEX catalog_oracle_cards_game_provider_name_index
+                    ON public.catalog_oracle_cards (game, provider, name);
+                """,
+            LegacySchemaVariant.WrongPrincipalSchemaForeignKey => """
+                CREATE SCHEMA legacy_shadow AUTHORIZATION legacy_owner;
+                CREATE TABLE legacy_shadow.catalog_oracle_cards (id uuid PRIMARY KEY);
+                INSERT INTO legacy_shadow.catalog_oracle_cards (id)
+                SELECT id FROM public.catalog_oracle_cards;
+                ALTER TABLE public.catalog_prints
+                    DROP CONSTRAINT catalog_prints_oracle_card_id_fkey,
+                    ADD CONSTRAINT catalog_prints_oracle_card_id_fkey
+                        FOREIGN KEY (oracle_card_id)
+                        REFERENCES legacy_shadow.catalog_oracle_cards (id)
+                        ON DELETE CASCADE;
+                """,
+            _ => null
         };
-
-        for (var index = 1; index <= 22; index++)
-        {
-            cards.Add(new SeedCard(
-                Guid.Parse($"40000000-0000-0000-0000-{index:D12}"),
-                $"Paged Card {index:D2}",
-                [$"Paged Card {index:D2}"],
-                $"paged card {index:D2}",
-                null));
-        }
-
-        foreach (var card in cards)
-        {
-            await using var command = new NpgsqlCommand(InsertCardSql, connection);
-            command.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, card.Id);
-            command.Parameters.AddWithValue("name", NpgsqlDbType.Varchar, card.Name);
-            command.Parameters.AddWithValue(
-                "faceNames",
-                NpgsqlDbType.Array | NpgsqlDbType.Varchar,
-                card.FaceNames);
-            command.Parameters.AddWithValue("searchText", NpgsqlDbType.Text, card.SearchText);
-            command.Parameters.AddWithValue(
-                "featuredPrintId",
-                NpgsqlDbType.Uuid,
-                card.FeaturedPrintId is null ? DBNull.Value : card.FeaturedPrintId.Value);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await ExecuteAsync(connection, SeedOtherSourceCardSql, cancellationToken);
-        await ExecuteAsync(connection, SeedPrintsSql, cancellationToken);
     }
 
     private string BuildConnectionString(
@@ -868,16 +859,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         return new TableRowDigest(tableRows.Length, HashLines(tableRows));
     }
 
-    private sealed record SeedCard(
-        Guid Id,
-        string Name,
-        string[] FaceNames,
-        string SearchText,
-        Guid? FeaturedPrintId);
-
     private const string BaseFixtureDdl = """
         ALTER SCHEMA public OWNER TO legacy_owner;
-        CREATE EXTENSION pg_trgm;
 
         CREATE TABLE public.schema_migrations (
             version bigint PRIMARY KEY,
@@ -899,113 +882,12 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             REVOKE ALL ON TABLES FROM PUBLIC;
         """;
 
-    private const string CatalogImportsDdl = """
-        CREATE TABLE public.catalog_imports (
-            id uuid PRIMARY KEY,
-            game character varying(255) NOT NULL,
-            provider character varying(255) NOT NULL,
-            dataset_type character varying(255) NOT NULL,
-            status character varying(255) NOT NULL,
-            set_count integer NULL,
-            finished_at timestamp(0) without time zone NULL,
-            inserted_at timestamp(0) without time zone NOT NULL
-        );
-
-        CREATE INDEX catalog_imports_game_provider_dataset_type_status_index
-            ON public.catalog_imports (game, provider, dataset_type, status);
-        """;
-
-    private const string OracleCardsDdl = """
-        CREATE TABLE public.catalog_oracle_cards (
-            id uuid PRIMARY KEY,
-            game character varying(255) NOT NULL,
-            provider character varying(255) NOT NULL,
-            name __NAME_TYPE__ NOT NULL,
-            face_names character varying(255)[] NOT NULL,
-            search_text text NOT NULL,
-            featured_print_id uuid NULL
-        );
-        """;
-
-    private const string CatalogPrintsDdl = """
-        CREATE TABLE public.catalog_prints (
-            id uuid PRIMARY KEY,
-            oracle_card_id uuid NOT NULL,
-            set_code character varying(255) NOT NULL,
-            set_name character varying(255) NOT NULL,
-            collector_number character varying(255) NOT NULL,
-            released_at date NULL,
-            image_uri character varying(255) NULL,
-            scryfall_uri character varying(255) NULL,
-            CONSTRAINT catalog_prints_oracle_card_id_fkey
-                FOREIGN KEY (oracle_card_id)
-                REFERENCES __PRINCIPAL_SCHEMA__.catalog_oracle_cards(id)
-                ON DELETE CASCADE
-        );
-        """;
-
-    private const string RequiredBtreeIndexesDdl = """
-        CREATE INDEX catalog_oracle_cards_game_provider_name_index
-            ON public.catalog_oracle_cards (game, provider, name);
-        """;
-
-    private const string WrongPrincipalSchemaDdl = """
-        CREATE SCHEMA legacy_shadow AUTHORIZATION legacy_owner;
-        CREATE TABLE legacy_shadow.catalog_oracle_cards (
-            id uuid PRIMARY KEY
-        );
-        """;
-
-    private const string SeedWrongPrincipalSchemaSql = """
-        INSERT INTO legacy_shadow.catalog_oracle_cards (id)
-        VALUES ('20000000-0000-0000-0000-000000000001');
-        """;
-
     private const string MarkRequiredIndexUnusableSql = """
         UPDATE pg_catalog.pg_index
         SET indisvalid = false,
             indisready = false
         WHERE indexrelid =
             'public.catalog_oracle_cards_game_provider_name_index'::regclass;
-        """;
-
-    private const string SeedImportsSql = """
-        INSERT INTO public.catalog_imports
-            (id, game, provider, dataset_type, status, set_count, finished_at, inserted_at)
-        VALUES
-            ('10000000-0000-0000-0000-000000000001', 'mtg', 'scryfall', 'default_cards', 'completed', 99,
-                TIMESTAMP '2026-01-01 00:00:00', TIMESTAMP '2026-01-01 00:00:00'),
-            ('10000000-0000-0000-0000-000000000002', 'mtg', 'scryfall', 'default_cards', 'completed', @latestSetCount,
-                TIMESTAMP '2026-02-01 00:00:00', TIMESTAMP '2026-02-01 00:00:00'),
-            ('10000000-0000-0000-0000-000000000003', 'mtg', 'other', 'default_cards', 'completed', 99,
-                TIMESTAMP '2026-03-01 00:00:00', TIMESTAMP '2026-03-01 00:00:00');
-        """;
-
-    private const string InsertCardSql = """
-        INSERT INTO public.catalog_oracle_cards
-            (id, game, provider, name, face_names, search_text, featured_print_id)
-        VALUES
-            (@id, 'mtg', 'scryfall', @name, @faceNames, @searchText, @featuredPrintId);
-        """;
-
-    private const string SeedPrintsSql = """
-        INSERT INTO public.catalog_prints
-            (id, oracle_card_id, set_code, set_name, collector_number, released_at, image_uri, scryfall_uri)
-        VALUES
-            ('30000000-0000-0000-0000-000000000001',
-             '20000000-0000-0000-0000-000000000001',
-             'tst', 'Test Set', '1', DATE '2026-01-15',
-             'https://example.invalid/alpha.jpg', 'https://example.invalid/cards/alpha');
-        """;
-
-    private const string SeedOtherSourceCardSql = """
-        INSERT INTO public.catalog_oracle_cards
-            (id, game, provider, name, face_names, search_text, featured_print_id)
-        VALUES
-            ('50000000-0000-0000-0000-000000000001',
-             'other-game', 'other-provider', 'Cross Source Sentinel',
-             ARRAY['Cross Source Sentinel']::character varying(255)[],
-             'cross source sentinel', NULL);
         """;
 
     private const string RowSnapshotSql = """
@@ -1017,6 +899,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         UNION ALL
         SELECT 'catalog_prints|' || to_jsonb(row_value)::text
         FROM public.catalog_prints AS row_value
+        UNION ALL
+        SELECT 'catalog_sets|' || to_jsonb(row_value)::text
+        FROM public.catalog_sets AS row_value
         UNION ALL
         SELECT 'schema_migrations|' || to_jsonb(row_value)::text
         FROM public.schema_migrations AS row_value
@@ -1165,6 +1050,10 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             has_table_privilege('legacy_reader', 'public.catalog_imports', 'SELECT'),
             has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'SELECT'),
             has_table_privilege('legacy_reader', 'public.catalog_prints', 'SELECT'),
+            has_table_privilege('legacy_reader', 'public.catalog_sets', 'SELECT'),
+            has_function_privilege('legacy_reader', 'public.similarity(text,text)', 'EXECUTE'),
+            has_function_privilege('legacy_reader', 'public.word_similarity(text,text)', 'EXECUTE'),
+            has_function_privilege('legacy_reader', 'public.levenshtein_less_equal(text,text,integer)', 'EXECUTE'),
             has_table_privilege('legacy_reader', 'public.fixture_sentinel', 'SELECT'),
             has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'INSERT'),
             has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'UPDATE'),
@@ -1232,6 +1121,21 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         UNION ALL
         SELECT 'table.catalog_prints.select=' ||
                has_table_privilege('legacy_reader', 'public.catalog_prints', 'SELECT')::text
+        UNION ALL
+        SELECT 'table.catalog_sets.select=' ||
+               has_table_privilege('legacy_reader', 'public.catalog_sets', 'SELECT')::text
+        UNION ALL
+        SELECT 'function.similarity.execute=' ||
+               has_function_privilege('legacy_reader', 'public.similarity(text,text)', 'EXECUTE')::text
+        UNION ALL
+        SELECT 'function.word_similarity.execute=' ||
+               has_function_privilege('legacy_reader', 'public.word_similarity(text,text)', 'EXECUTE')::text
+        UNION ALL
+        SELECT 'function.levenshtein_less_equal.execute=' ||
+               has_function_privilege(
+                   'legacy_reader',
+                   'public.levenshtein_less_equal(text,text,integer)',
+                   'EXECUTE')::text
         UNION ALL
         SELECT 'table.fixture_sentinel.select=' ||
                has_table_privilege('legacy_reader', 'public.fixture_sentinel', 'SELECT')::text
@@ -1452,13 +1356,15 @@ public enum LegacySchemaVariant
     IndexDrift,
     WrongPrincipalSchemaForeignKey,
     UnusableIndex,
-    UniqueIndexDrift
+    UniqueIndexDrift,
+    MissingPrivilege
 }
 
 public sealed record LegacyInvariantSnapshot(
     TableRowDigest CatalogImportsRows,
     TableRowDigest CatalogOracleCardsRows,
     TableRowDigest CatalogPrintsRows,
+    TableRowDigest CatalogSetsRows,
     TableRowDigest SchemaMigrationsRows,
     TableRowDigest FixtureSentinelRows,
     string SchemaSha256,

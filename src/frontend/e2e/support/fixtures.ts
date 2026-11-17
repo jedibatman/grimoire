@@ -21,7 +21,7 @@ export const catalogListPath = '/app-api/bootstrap/catalog/cards'
 export const alphaCardId = '20000000-0000-0000-0000-000000000001'
 
 /** Hosts the seeded catalog points images at; requests to them are answered locally. */
-const fixtureImageHosts = new Set(['example.invalid'])
+const fixtureImageHosts = new Set(['cards.scryfall.io', 'svgs.scryfall.io'])
 const placeholderImage =
   '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#555"/></svg>'
 

@@ -5,7 +5,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
 internal sealed class CatalogReader(
     IDbContextFactory<LegacyCatalogDbContext> contextFactory,
-    ICatalogStateProbe stateProbe) : ICatalogReader
+    CatalogReadiness readiness) : ICatalogReader
 {
     public const int PageSize = 20;
     public const int MaximumSearchLength = 200;
@@ -28,7 +28,22 @@ internal sealed class CatalogReader(
                 $"Search text must be at most {MaximumSearchLength} characters.");
         }
 
-        await EnsureAvailableAsync(cancellationToken);
+        var state = await EnsureAvailableAsync(cancellationToken);
+        try
+        {
+            return await ReadPageAsync(searchText, page, cancellationToken);
+        }
+        catch (Exception exception) when (CatalogReadFailures.IsPrivilegeDenied(exception))
+        {
+            throw PrivilegeDenied(state);
+        }
+    }
+
+    private async Task<CatalogPage> ReadPageAsync(
+        string? searchText,
+        int page,
+        CancellationToken cancellationToken)
+    {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
         var cards = context.OracleCards
@@ -93,7 +108,21 @@ internal sealed class CatalogReader(
         Guid id,
         CancellationToken cancellationToken)
     {
-        await EnsureAvailableAsync(cancellationToken);
+        var state = await EnsureAvailableAsync(cancellationToken);
+        try
+        {
+            return await ReadDetailAsync(id, cancellationToken);
+        }
+        catch (Exception exception) when (CatalogReadFailures.IsPrivilegeDenied(exception))
+        {
+            throw PrivilegeDenied(state);
+        }
+    }
+
+    private async Task<CatalogCardDetail?> ReadDetailAsync(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
         var row = await (
@@ -152,13 +181,23 @@ internal sealed class CatalogReader(
             .Replace("_", "\\_", StringComparison.Ordinal);
     }
 
-    private async Task EnsureAvailableAsync(CancellationToken cancellationToken)
+    private async Task<CatalogStateResult> EnsureAvailableAsync(CancellationToken cancellationToken)
     {
-        var state = await stateProbe.ObserveAsync(cancellationToken);
+        var state = await readiness.ObserveStateAsync(cancellationToken);
         if (state.State != CatalogState.Available)
         {
             throw new CatalogUnavailableException(state);
         }
+
+        return state;
+    }
+
+    // A privilege revoked after inspection fails the read with 42501. The catalog is
+    // then unavailable (503), and the cached Available state must not outlive it.
+    private CatalogUnavailableException PrivilegeDenied(CatalogStateResult state)
+    {
+        readiness.Invalidate();
+        return new CatalogUnavailableException(CatalogReadFailures.PrivilegeDenied(state));
     }
 
     private sealed record CatalogListRow(

@@ -18,30 +18,67 @@
 
 ## 2. Foundations: Shape, Fixtures, Contracts, And Documents
 
-- [ ] 2.1 Capture `LegacyCatalogShape.v2.json` from the Phoenix catalog migrations, following design Decision 2: the read columns of the three catalog tables, the four `catalog_sets` columns, and the `pg_trgm` and `fuzzystrmatch` extensions pinned to `public`.
+- [x] 2.1 Capture `LegacyCatalogShape.v2.json` from the Phoenix catalog migrations, following design Decision 2: the read columns of the three catalog tables, the four `catalog_sets` columns, and the `pg_trgm` and `fuzzystrmatch` extensions pinned to `public`.
   - Read the manifest version from the resource instead of the hard-coded `v1`.
   - Add the `extension` and `privilege` probe object classes to inspection and the state probe, and map a read-time `42501` to the catalog-unavailable outcome.
   - Add `catalog_sets` to every reader grant site: `cluster.sql`, the per-harness grants, and `PostgreSqlFixture` `readableTables`, `DigestTableRows`, and `EffectivePrivilegeSnapshotSql`.
   - Prove the v2 fingerprint equals that of a disposable Ecto-migrated database. Use `postgres:16.14-alpine` and the Decision 10 toolchain, change no Phoenix file, and remove the container afterwards.
-- [ ] 2.2 Add `tests/fixtures/catalog/legacy-catalog.v2.sql`, holding plain DDL and the Decision 10 corpus with Scryfall-host image links.
+
+  Evidence (2026-11-17):
+  - **Manifest:** `LegacyCatalogShape.v2.json` replaces v1, and its version is read from the resource; the loader rejects a name that disagrees with the embedded version.
+  - **Probe order:** the shape probe checks extensions in `public`, then the search functions by schema, name, and argument types through `pg_namespace`, `pg_class`, and `pg_proc`, then `USAGE`, `SELECT`, and `EXECUTE`. A missing `USAGE` now reports class `privilege`, not `connection`.
+  - **Read-time privilege loss:** a `42501` during a read clears the readiness cache and returns the catalog-unavailable outcome with `legacy_catalog_privilege_denied`.
+  - **Grant sites:** the e2e grants, `PostgreSqlFixture`, the reader digest, and the privilege snapshot cover `catalog_sets` and the three functions.
+  - **Ecto equality:**
+    - **Setup:** a disposable `postgres:16.14-alpine` labelled `grimoire.lane-d-ecto=true` was migrated with `mise exec elixir@1.19.5-otp-28 erlang@28.4.2 -- mix ecto.migrate` through `20260602170000`.
+    - **Result:** a read-only reader probed it through `LegacyCatalogShapeProbe`. Expected and observed fingerprints were both `6957672ede91380008d9a1357ea26635e5229b9a5954392ca5f0abca40b08a26`, and revoking `SELECT` on `catalog_sets` gave class `privilege`.
+    - **Cleanup:** the container was removed, and no Phoenix file changed.
+- [x] 2.2 Add `tests/Fixtures/catalog/legacy-catalog.v2.sql`, holding plain DDL and the Decision 10 corpus with Scryfall-host image links.
   - Load it from `PostgreSqlFixture` and from the release e2e harness, each applying its own roles and grants.
   - Convert the drift variants to post-load `ALTER` statements and add the missing-privilege variant.
   - Retire `src/frontend/e2e/fixtures/legacy-catalog.sql`.
   - Add a test that the fixture's fingerprint equals the v2 manifest.
-- [ ] 2.3 Add the shared contracts and supporting pieces:
+
+  Evidence (2026-11-17):
+  - **Contents:** `tests/Fixtures/catalog/legacy-catalog.v2.sql` holds 86 MTG concepts (five browse pages), 202 prints, 92 sets, seven import rows, and an other-source sentinel. It was produced by the Phoenix import and exported as plain DDL and data with Scryfall-host images. It uses the existing capitalized `tests/Fixtures` directory, so no two paths differ only by case.
+  - **Loaders:** `PostgreSqlFixture` and the e2e harness (`legacy-owner.sql` and `legacy-grants.sql`) each apply their own roles and grants.
+  - **Variants:** the drift variants are post-load `ALTER` statements, plus a missing-privilege variant.
+  - **Retired:** `src/frontend/e2e/fixtures/legacy-catalog.sql` is gone.
+  - **Tests:** `LegacyCatalogShapeManifestTests` and `LegacyCatalogV2PostgreSqlTests` prove the fixture fingerprint equals the manifest.
+- [x] 2.3 Add the shared contracts and supporting pieces:
   - publish `ICatalogReadiness` (state token plus general and Commander readiness), ordering completed imports by `finished_at DESC NULLS FIRST, inserted_at DESC`, with the five-second state cache driven by the injected `TimeProvider`;
   - add the Catalog display-locale rule and its `IDisplayLocaleResolver` contract, taking the saved locale from `CurrentUser.Locale` and changing nothing in Accounts;
   - add the embedded symbology copy with its byte-equality test against `src/priv/catalog/mtg/symbology_seed.json`;
   - inject `TimeProvider`;
   - extend the architecture tests.
-- [ ] 2.4 Freeze the interface surface the lanes build on:
+
+  Evidence (2026-11-17):
+  - **Readiness:** `CatalogReadiness` implements the contract. General readiness and Commander readiness (the full-catalog selection) mirror `catalog_ready?` and `mtg_commander_catalog_ready?`, ordered `finished_at DESC NULLS FIRST, inserted_at DESC` and pinned by a null-`finished_at` row.
+  - **Cache:** the five-second cache runs on the injected `TimeProvider`, caches refusals, and keys on the verification row. A generation counter stops an observation that started before invalidation from writing a stale entry.
+  - **Display locale:** `DisplayLocaleResolver` ports `localization.ex`, quirks included. Of 84 cases, all match the Elixir functions except a doubled `;q=`, which Phoenix crashes on and the target treats as weight 0. Accounts is unchanged.
+  - **Symbology:** `symbology.v1.json` is byte-equal to the seed.
+  - **Architecture tests:** they enforce the Catalog `Internal` layout, `*ProductRule` placement, no `Accounts.Internal` reference, and no ambient clock reads in `Features.Catalog`.
+- [x] 2.4 Freeze the interface surface the lanes build on:
   - the representation records, with explicit snake_case names, the decimal-string converter and schema transformer, and the typed symbol token;
   - the read-service interface and a stub implementation;
   - the parameter binder: bracket and plain keys, case normalization, whole-integer pages from 1 to 2,147,483,647 with a 64-bit offset, the 200-character `q` bound, and string identifiers;
   - both endpoint groups, ordering checks as scope, then readiness, then bound or identifier.
 
   Then add the HTTP pieces: the generic `400`, `404`, and `503` writers in `PublicApiFailures`, `GET /api/health`, and the `/api/{**path}` Problem Details fallback. Finally the documents: the public group and `ShouldInclude` filters, both documents in `GrimoireCheckOpenApiDocument`, `/api/openapi` served from the embedded committed document, the regenerated documents and `schema.ts`, and updated and new document tests.
-- [ ] 2.5 Obtain independent .NET and data review; fix and rereview material findings. Run the target backend gate, `pnpm frontend:check`, the release e2e suite (the fixture switch touches it), and strict OpenSpec validation. Update Tasks 2.1–2.4 with evidence and commit the slice.
+
+  Evidence (2026-11-17):
+  - **Records:** the representation records match `catalog_json.ex` field for field, with snake_case names, decimal-string prices, `JsonElement` payloads, and typed symbol tokens.
+  - **Binder:** it handles bracket and plain keys, Phoenix-whitespace trimming, case normalization with dedupe, digits-only pages up to 2,147,483,647 with a 64-bit offset, the `q` bound at 200 code points (astral characters tested at 200 and 201), and the hyphenated-UUID identifier form.
+  - **Endpoints:** both endpoint groups run their checks in order (scope, readiness, then input) against the stub read service, and contract tests cover every refusal on both transports.
+  - **HTTP pieces:** `PublicApiFailures` gains `400`, `404`, and `503` writers; `GET /api/health` and the `/api/{**path}` Problem Details `404` are added.
+  - **Documents:** `openapi/grimoire-target.json` (application) and `openapi/grimoire-public.json` (public) are both drift-checked and share no operation. `/api/openapi` serves the embedded committed bytes, and `schema.ts` is regenerated.
+- [x] 2.5 Obtain independent .NET and data review; fix and rereview material findings. Run the target backend gate, `pnpm frontend:check`, the release e2e suite (the fixture switch touches it), and strict OpenSpec validation. Update Tasks 2.1–2.4 with evidence and commit the slice.
+
+  Evidence (2026-11-17):
+  - **Lanes:** Slice 2 ran as three disjoint worktree lanes: D (data), R (rules), and S (surface). Every copied file was compared byte for byte, and the two temporary adapters were replaced at integration.
+  - **Review:** the independent .NET and data review found three P2s: schema `USAGE` was misreported as `connection`; no test covered an outdated manifest version; the Ecto evidence was unrecorded. It also raised four P3s. All were fixed, and the rereview found no material findings.
+  - **Gate on the merged tree:** `dotnet format --verify-no-changes`, the Release build with both drift checks, `dotnet test` (1,258 before the fixes; 1,270 passed after them, 0 failed), `pnpm run frontend:check` (521 Vitest tests), release e2e (168 passed both before and after the fixes), strict OpenSpec validation, `check:openspec`, `check:docs`, `test:docs`, and `test:target-scripts`.
+  - **Docs:** `docs/architecture.md`, `README.md`, and the operations guide now describe the v2 manifest, the grants, and the outdated-verification rerun.
 
 ## 3. Catalog Reads, Transports, Documentation Page, And Vue Experience
 

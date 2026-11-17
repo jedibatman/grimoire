@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Grimoire.Server.Features.Accounts.Contracts;
 
 /// <summary>
@@ -71,6 +73,36 @@ public static class PublicApiFailures
         return WriteAsync(context, StatusCodes.Status403Forbidden, Errors(ForbiddenDetail));
     }
 
+    /// <summary>The generic <c>404</c> detail, Phoenix's status-message envelope.</summary>
+    public const string NotFoundDetail = "Not Found";
+
+    /// <summary><c>400</c> with <paramref name="detail"/> as <c>errors.detail</c>.</summary>
+    public static Task WriteBadRequestAsync(HttpContext context, string detail)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(detail);
+
+        return WriteAsync(context, StatusCodes.Status400BadRequest, Errors(detail));
+    }
+
+    /// <summary><c>404</c> with <paramref name="detail"/>, by default <see cref="NotFoundDetail"/>, as <c>errors.detail</c>.</summary>
+    public static Task WriteNotFoundAsync(HttpContext context, string detail = NotFoundDetail)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(detail);
+
+        return WriteAsync(context, StatusCodes.Status404NotFound, Errors(detail));
+    }
+
+    /// <summary><c>503</c> with <paramref name="detail"/> as <c>errors.detail</c>.</summary>
+    public static Task WriteServiceUnavailableAsync(HttpContext context, string detail)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(detail);
+
+        return WriteAsync(context, StatusCodes.Status503ServiceUnavailable, Errors(detail));
+    }
+
     // Dictionaries rather than nested records: every type in a Contracts namespace must be
     // public, and the member names are the baseline's snake_case JSON names.
     private static Dictionary<string, object> Errors(string detail, IReadOnlyList<string>? requiredScopes = null)
@@ -92,3 +124,18 @@ public static class PublicApiFailures
             context.RequestAborted);
     }
 }
+
+/// <summary>
+/// Documents the <c>/api/v1</c> failure envelope in the public OpenAPI document. The
+/// runtime body is written by <see cref="PublicApiFailures"/> with the same members.
+/// </summary>
+public sealed record PublicApiErrorResponse(
+    [property: JsonPropertyName("errors")] PublicApiError Errors);
+
+/// <summary>The <c>errors</c> member of <see cref="PublicApiErrorResponse"/>.</summary>
+/// <param name="Detail">The failure's fixed detail string.</param>
+/// <param name="RequiredScopes">The missing scopes; present only on the scope <c>403</c>.</param>
+public sealed record PublicApiError(
+    [property: JsonPropertyName("detail")] string Detail,
+    [property: JsonPropertyName("required_scopes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? RequiredScopes = null);

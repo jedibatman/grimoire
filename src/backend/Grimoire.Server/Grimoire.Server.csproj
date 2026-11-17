@@ -1,9 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!--
-    Build-time OpenAPI generation (Microsoft.Extensions.ApiDescription.Server) writes the
-    target document into obj/openapi on every build. GrimoireCheckOpenApiDocument then fails
-    the build when the checked-in openapi/grimoire-target.json differs byte-for-byte.
-    Regenerate the checked-in document with:
+    Build-time OpenAPI generation (Microsoft.Extensions.ApiDescription.Server) writes both
+    target documents into obj/openapi on every build: the application document
+    (grimoire-target.json) and the public document (grimoire-target_public.json).
+    GrimoireCheckOpenApiDocument then fails the build when either checked-in copy,
+    openapi/grimoire-target.json or openapi/grimoire-public.json, differs byte-for-byte.
+    The public copy is also embedded and served at /api/openapi.
+    Regenerate the checked-in documents with:
       dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true
 
     Generation runs the built app on the build machine, so it is off for `dotnet publish`
@@ -19,6 +22,7 @@
     <OpenApiGenerateDocumentsOptions>--file-name grimoire-target --openapi-version OpenApi3_1</OpenApiGenerateDocumentsOptions>
     <OpenApiGenerationEnvironment>Production</OpenApiGenerationEnvironment>
     <GrimoireCheckedInOpenApiDocument>$(MSBuildProjectDirectory)/openapi/grimoire-target.json</GrimoireCheckedInOpenApiDocument>
+    <GrimoireCheckedInPublicOpenApiDocument>$(MSBuildProjectDirectory)/openapi/grimoire-public.json</GrimoireCheckedInPublicOpenApiDocument>
   </PropertyGroup>
 
   <ItemGroup>
@@ -41,11 +45,14 @@
   <ItemGroup>
     <!-- The checked-in contract is a build artifact for the browser, not runtime content. -->
     <Content Update="openapi/**" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <!-- /api/openapi serves the reviewed public contract from these embedded bytes. -->
+    <EmbeddedResource Include="openapi/grimoire-public.json" LogicalName="Grimoire.Server.openapi.grimoire-public.json" />
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Infrastructure/Persistence/LegacyCatalog/LegacyCatalogShape.v1.json" />
+    <EmbeddedResource Include="Infrastructure/Persistence/LegacyCatalog/LegacyCatalogShape.v2.json" />
     <EmbeddedResource Include="Infrastructure/Persistence/LegacyIdentity/LegacyIdentityShape.v1.json" />
+    <EmbeddedResource Include="Features/Catalog/Internal/Symbology/symbology.v1.json" />
   </ItemGroup>
 
   <ItemGroup>
@@ -58,17 +65,23 @@
       Condition=" '$(OpenApiGenerateDocuments)' == 'true' ">
     <PropertyGroup>
       <_GrimoireGeneratedOpenApiDocument>$([System.IO.Path]::GetFullPath('$(OpenApiDocumentsDirectory)'))/grimoire-target.json</_GrimoireGeneratedOpenApiDocument>
+      <_GrimoireGeneratedPublicOpenApiDocument>$([System.IO.Path]::GetFullPath('$(OpenApiDocumentsDirectory)'))/grimoire-target_public.json</_GrimoireGeneratedPublicOpenApiDocument>
     </PropertyGroup>
 
     <Error Condition=" !Exists('$(_GrimoireGeneratedOpenApiDocument)') "
         Text="The target OpenAPI document was not generated at $(_GrimoireGeneratedOpenApiDocument)." />
+    <Error Condition=" !Exists('$(_GrimoireGeneratedPublicOpenApiDocument)') "
+        Text="The public OpenAPI document was not generated at $(_GrimoireGeneratedPublicOpenApiDocument)." />
 
+    <!-- The public copy is embedded at compile time: build once more after an update. -->
     <Copy Condition=" '$(UpdateOpenApiDocument)' == 'true' "
-        SourceFiles="$(_GrimoireGeneratedOpenApiDocument)"
-        DestinationFiles="$(GrimoireCheckedInOpenApiDocument)" />
+        SourceFiles="$(_GrimoireGeneratedOpenApiDocument);$(_GrimoireGeneratedPublicOpenApiDocument)"
+        DestinationFiles="$(GrimoireCheckedInOpenApiDocument);$(GrimoireCheckedInPublicOpenApiDocument)" />
 
     <Error Condition=" !Exists('$(GrimoireCheckedInOpenApiDocument)') "
         Text="openapi/grimoire-target.json is missing. Run: dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true" />
+    <Error Condition=" !Exists('$(GrimoireCheckedInPublicOpenApiDocument)') "
+        Text="openapi/grimoire-public.json is missing. Run: dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true" />
 
     <GetFileHash Files="$(_GrimoireGeneratedOpenApiDocument)" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="_GrimoireGeneratedOpenApiHash" />
@@ -76,8 +89,16 @@
     <GetFileHash Files="$(GrimoireCheckedInOpenApiDocument)" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="_GrimoireCheckedInOpenApiHash" />
     </GetFileHash>
+    <GetFileHash Files="$(_GrimoireGeneratedPublicOpenApiDocument)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_GrimoireGeneratedPublicOpenApiHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(GrimoireCheckedInPublicOpenApiDocument)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_GrimoireCheckedInPublicOpenApiHash" />
+    </GetFileHash>
 
     <Error Condition=" '$(_GrimoireGeneratedOpenApiHash)' != '$(_GrimoireCheckedInOpenApiHash)' "
         Text="OpenAPI drift: openapi/grimoire-target.json differs from the generated target document. Run: dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true" />
+    <Error Condition=" '$(_GrimoireGeneratedPublicOpenApiHash)' != '$(_GrimoireCheckedInPublicOpenApiHash)' "
+        Text="OpenAPI drift: openapi/grimoire-public.json differs from the generated public document. Run: dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true" />
   </Target>
 </Project>

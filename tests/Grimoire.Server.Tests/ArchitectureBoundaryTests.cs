@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
@@ -36,6 +38,28 @@ public sealed class ArchitectureBoundaryTests
     private const string ProbeNamespace = "Grimoire.Server.Features.ProbeA";
     private const string ProbeAInternal = $"{ProbeNamespace}.Internal";
     private const string ProbeInfrastructure = "Grimoire.Server.Infrastructure.ArchitectureProbe";
+    private const string CatalogNamespace = $"{FeatureNamespace}.Catalog";
+    private const string CatalogInternal = $"{CatalogNamespace}.Internal";
+
+    /// <summary>
+    /// The Catalog internal areas of design Decision 3. <c>Bootstrap</c> stays until Slice 3
+    /// replaces the bootstrap endpoints with <c>Http</c>.
+    /// </summary>
+    private static readonly string[] CatalogInternalAreas =
+        ["Bootstrap", "Http", "Persistence", "Reading", "Rules", "Symbology"];
+
+    /// <summary>Ambient clock reads that bypass the injected <see cref="TimeProvider"/>.</summary>
+    private static readonly (ReflectionType Type, string Getter)[] AmbientClockGetters =
+    [
+        (typeof(DateTime), "get_UtcNow"),
+        (typeof(DateTime), "get_Now"),
+        (typeof(DateTime), "get_Today"),
+        (typeof(DateTimeOffset), "get_UtcNow"),
+        (typeof(DateTimeOffset), "get_Now")
+    ];
+
+    private static readonly OpCode[] OneByteOpCodes = OpCodeTable(twoByte: false);
+    private static readonly OpCode[] TwoByteOpCodes = OpCodeTable(twoByte: true);
 
     [Fact]
     public void FeatureTypesAreEitherExplicitContractsOrInternalImplementation()
@@ -271,6 +295,109 @@ public sealed class ArchitectureBoundaryTests
             static violation => violation.Contains(
                 nameof(ValidProbeProductRule),
                 StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CatalogInternalsFollowTheDesignLayout()
+    {
+        var catalogInternals = ServerAssembly
+            .GetTypes()
+            .Where(static type => !type.IsNested && IsNamespaceWithin(type.Namespace, CatalogInternal))
+            .ToArray();
+
+        Assert.NotEmpty(catalogInternals);
+        Assert.Empty(catalogInternals
+            .Where(static type => !IsCatalogLayoutPlacement(
+                type.Namespace,
+                typeof(IFeatureModule).IsAssignableFrom(type)))
+            .Select(static type => type.FullName));
+    }
+
+    [Fact]
+    public void CatalogLayoutRejectsUnlistedAreasAndLooseInternals()
+    {
+        Assert.True(IsCatalogLayoutPlacement(CatalogInternal, isFeatureModule: true));
+        Assert.True(IsCatalogLayoutPlacement($"{CatalogInternal}.Rules", isFeatureModule: false));
+        Assert.True(IsCatalogLayoutPlacement($"{CatalogInternal}.Persistence.Search", isFeatureModule: false));
+        Assert.False(IsCatalogLayoutPlacement(CatalogInternal, isFeatureModule: false));
+        Assert.False(IsCatalogLayoutPlacement($"{CatalogInternal}.Search", isFeatureModule: false));
+        Assert.False(IsCatalogLayoutPlacement($"{CatalogInternal}.RulesExtra", isFeatureModule: false));
+    }
+
+    [Fact]
+    public void CatalogProductRulesLiveInCatalogRules()
+    {
+        var catalogTypes = ServerAssembly
+            .GetTypes()
+            .Where(static type => IsNamespaceWithin(type.Namespace, CatalogNamespace))
+            .ToArray();
+        var catalogRules = catalogTypes
+            .Where(static type =>
+                type is { IsClass: true, IsAbstract: false } &&
+                typeof(IProductRule).IsAssignableFrom(type))
+            .ToArray();
+
+        Assert.NotEmpty(catalogRules);
+        Assert.All(catalogRules, static rule => Assert.True(
+            IsNamespaceWithin(rule.Namespace, $"{CatalogInternal}.Rules"),
+            $"{rule.FullName} must live beneath {CatalogInternal}.Rules."));
+        Assert.Empty(FindProductRuleConventionViolations(catalogTypes));
+    }
+
+    [Fact]
+    public void CatalogNeverDependsOnAccountsInternals()
+    {
+        var catalog = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(CatalogNamespace));
+        Assert.NotEmpty(catalog.GetObjects(ServerArchitecture));
+        Assert.NotEmpty(FeatureInternals("Accounts").GetObjects(ServerArchitecture));
+
+        var rule = Types()
+            .That()
+            .Are(catalog)
+            .Should()
+            .NotDependOnAny(FeatureInternals("Accounts"))
+            .Because("Catalog reads the caller only through the Accounts contracts");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    /// <summary>
+    /// Catalog presentation reads the date through the injected <see cref="TimeProvider"/>
+    /// (design Decision 3), so no Catalog method body, including lambdas, local functions,
+    /// and async state machines, calls an ambient clock getter.
+    /// </summary>
+    [Fact]
+    public void CatalogReadsTheClockOnlyThroughTimeProvider()
+    {
+        var catalogTypes = ServerAssembly
+            .GetTypes()
+            .Where(static type => IsNamespaceWithin(type.Namespace, CatalogNamespace))
+            .ToArray();
+
+        Assert.NotEmpty(catalogTypes);
+        Assert.Empty(FindAmbientClockReads(catalogTypes));
+    }
+
+    [Fact]
+    public void AmbientClockProbesAreRejected()
+    {
+        var probeTypes = typeof(AmbientClockProbe)
+            .GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)
+            .Prepend(typeof(AmbientClockProbe));
+
+        var violations = FindAmbientClockReads(probeTypes);
+
+        Assert.Equal(3, violations.Length);
+        Assert.Equal(
+            ["DateTime.Now", "DateTime.UtcNow", "DateTimeOffset.Now"],
+            violations
+                .Select(static violation => violation[(violation.LastIndexOf(' ') + 1)..])
+                .Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(
+            violations,
+            static violation => violation.Contains(nameof(AmbientClockProbe.Injected), StringComparison.Ordinal));
     }
 
     /// <summary>Every string literal compiled into <paramref name="assembly"/> (the metadata user-string heap).</summary>
@@ -519,6 +646,123 @@ public sealed class ArchitectureBoundaryTests
         return [.. violations];
     }
 
+    private static bool IsCatalogLayoutPlacement(string? namespaceName, bool isFeatureModule)
+    {
+        if (namespaceName is not null && namespaceName.Equals(CatalogInternal, StringComparison.Ordinal))
+        {
+            return isFeatureModule;
+        }
+
+        return CatalogInternalAreas.Any(area => IsNamespaceWithin(namespaceName, $"{CatalogInternal}.{area}"));
+    }
+
+    /// <summary>
+    /// Scans each method body's IL for a call, or any other method-token operand, that
+    /// resolves to an ambient clock getter.
+    /// </summary>
+    private static string[] FindAmbientClockReads(IEnumerable<ReflectionType> types)
+    {
+        const BindingFlags declared = BindingFlags.Public | BindingFlags.NonPublic |
+                                      BindingFlags.Instance | BindingFlags.Static |
+                                      BindingFlags.DeclaredOnly;
+        var violations = new SortedSet<string>(StringComparer.Ordinal);
+
+        foreach (var type in types)
+        {
+            var methods = type.GetMethods(declared)
+                .Cast<MethodBase>()
+                .Concat(type.GetConstructors(declared));
+
+            foreach (var method in methods)
+            {
+                var il = method.GetMethodBody()?.GetILAsByteArray();
+                if (il is null)
+                {
+                    continue;
+                }
+
+                foreach (var token in MethodTokens(il))
+                {
+                    MethodBase? callee;
+                    try
+                    {
+                        callee = method.Module.ResolveMethod(
+                            token,
+                            type.IsGenericType ? type.GetGenericArguments() : null,
+                            method.IsGenericMethod ? method.GetGenericArguments() : null);
+                    }
+                    catch (ArgumentException)
+                    {
+                        continue;
+                    }
+
+                    if (callee?.DeclaringType is { } declaringType &&
+                        AmbientClockGetters.Contains((declaringType, callee.Name)))
+                    {
+                        violations.Add($"{type.FullName}.{method.Name} reads {declaringType.Name}.{callee.Name[4..]}");
+                    }
+                }
+            }
+        }
+
+        return [.. violations];
+    }
+
+    private static IEnumerable<int> MethodTokens(byte[] il)
+    {
+        var offset = 0;
+        while (offset < il.Length)
+        {
+            var opCode = il[offset] == 0xFE
+                ? TwoByteOpCodes[il[offset + 1]]
+                : OneByteOpCodes[il[offset]];
+            offset += opCode.Size;
+
+            switch (opCode.OperandType)
+            {
+                case OperandType.InlineMethod:
+                    yield return BitConverter.ToInt32(il, offset);
+                    offset += 4;
+                    break;
+                case OperandType.InlineSwitch:
+                    offset += 4 + (4 * BitConverter.ToInt32(il, offset));
+                    break;
+                case OperandType.InlineNone:
+                    break;
+                case OperandType.ShortInlineBrTarget:
+                case OperandType.ShortInlineI:
+                case OperandType.ShortInlineVar:
+                    offset += 1;
+                    break;
+                case OperandType.InlineVar:
+                    offset += 2;
+                    break;
+                case OperandType.InlineI8:
+                case OperandType.InlineR:
+                    offset += 8;
+                    break;
+                default:
+                    offset += 4;
+                    break;
+            }
+        }
+    }
+
+    private static OpCode[] OpCodeTable(bool twoByte)
+    {
+        var table = new OpCode[256];
+        foreach (var field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
+            var opCode = (OpCode)field.GetValue(null)!;
+            if ((opCode.Size == 2) == twoByte)
+            {
+                table[(ushort)opCode.Value & 0xFF] = opCode;
+            }
+        }
+
+        return table;
+    }
+
     private static string? GetFeatureName(string? namespaceName)
     {
         if (namespaceName is null ||
@@ -554,5 +798,21 @@ public sealed class ArchitectureBoundaryTests
     private static string NamespacePattern(string rootNamespace)
     {
         return $"^{Regex.Escape(rootNamespace)}(?:\\..*)?$";
+    }
+
+    /// <summary>Deliberate ambient clock reads for the clock rule to find; never called.</summary>
+    private static class AmbientClockProbe
+    {
+        public static DateTime Direct() => DateTime.UtcNow;
+
+        public static Func<DateTimeOffset> Lambda() => static () => DateTimeOffset.Now;
+
+        public static async Task<DateTime> Deferred()
+        {
+            await Task.Yield();
+            return DateTime.Now;
+        }
+
+        public static DateTimeOffset Injected(TimeProvider time) => time.GetUtcNow();
     }
 }

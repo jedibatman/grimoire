@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Grimoire.Server.Features.Accounts.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
@@ -8,30 +10,64 @@ using Microsoft.OpenApi;
 namespace Grimoire.Server.Http;
 
 /// <summary>
-/// Configures the single deterministic target-owned OpenAPI 3.1 document. The
-/// document is generated at build time into <c>obj/openapi</c> and compared with
-/// the checked-in <c>openapi/grimoire-target.json</c>.
+/// Configures the two deterministic target-owned OpenAPI 3.1 documents (design
+/// Decision 7). Both are generated at build time into <c>obj/openapi</c> and compared
+/// with their checked-in copies:
+/// <list type="bullet">
+/// <item>the application document (<see cref="DocumentName"/>,
+/// <c>openapi/grimoire-target.json</c>): every <c>/app-api</c>, <c>/auth</c>, and
+/// <c>/health</c> operation, the source of the browser contract;</item>
+/// <item>the public document (<see cref="PublicDocumentName"/>,
+/// <c>openapi/grimoire-public.json</c>): <c>GET /api/health</c> and every implemented
+/// <c>/api/v1</c> operation, served at <c>/api/openapi</c>.</item>
+/// </list>
+/// An endpoint joins the public document only through
+/// <c>.WithGroupName(TargetOpenApi.PublicDocumentName)</c>, and each document includes
+/// only its own group, so no operation appears in both.
 /// </summary>
 internal static class TargetOpenApi
 {
     public const string DocumentName = "v1";
+    public const string PublicDocumentName = "public";
     public const string AccountTag = "Account";
     public const string BootstrapTag = "Bootstrap";
+    public const string CatalogTag = "Catalog";
     public const string ExternalSignInTag = "ExternalSignIn";
     public const string HealthTag = "Health";
     public const string BootstrapExtension = "x-grimoire-bootstrap";
     public const string ProblemTypesExtension = "x-grimoire-problem-types";
     public const string RedirectLocationsExtension = "x-grimoire-redirect-locations";
 
+    /// <summary>The public document's OAuth 2.0 security scheme.</summary>
+    public const string OAuthSchemeName = "oauth2";
+
     private const string TraceIdMember = TargetProblemResults.TraceIdMember;
     private const string DocumentTitle = "Grimoire Target API";
-    private const string DocumentVersion = "bootstrap";
+    private const string DocumentVersion = "1";
     private const string DocumentDescription =
-        "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account serve " +
+        "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account and Catalog serve " +
         "the first-party browser under /app-api. Operations tagged ExternalSignIn are browser " +
         "form posts and redirects under /auth for upstream OpenID Connect providers. Operations tagged Bootstrap are temporary " +
-        "evidence for the stack. None of them is part of, or claims ownership of, the versioned " +
-        "/api/v1 contract.";
+        "evidence for the stack. None of them is part of the versioned /api/v1 contract, which the " +
+        "public document at /api/openapi describes.";
+
+    private const string PublicDocumentTitle = "Grimoire API";
+    private const string PublicDocumentVersion = "v1";
+    private const string PublicDocumentDescription =
+        "Versioned REST API for Grimoire. API access uses OAuth 2.0 bearer access tokens that Grimoire " +
+        "issues through the authorization-code flow with PKCE.";
+
+    /// <summary>The seven public scopes and their descriptions, in <see cref="ApiScopes.All"/> order.</summary>
+    private static readonly (string Scope, string Description)[] PublicScopes =
+    [
+        (ApiScopes.OpenId, "OpenID Connect identity scope"),
+        (ApiScopes.Profile, "Basic profile claims"),
+        (ApiScopes.Email, "Email address claims"),
+        (ApiScopes.CardsRead, "Read collection cards"),
+        (ApiScopes.CardsWrite, "Create, update, and delete collection cards"),
+        (ApiScopes.CatalogRead, "Read MTG catalog data"),
+        (ApiScopes.CatalogAdmin, "Run privileged MTG catalog imports")
+    ];
 
     public static IServiceCollection AddTargetOpenApi(this IServiceCollection services)
     {
@@ -39,62 +75,8 @@ internal static class TargetOpenApi
 
         services.AddOpenApi(DocumentName, static options =>
         {
-            options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
-            options.AddSchemaTransformer(static (schema, context, _) =>
-            {
-                var type = context.JsonTypeInfo.Type;
-                if (type.IsEnum && schema.Enum is { Count: > 0 } values && schema.Type is null &&
-                    values.All(static value => value?.GetValueKind() == System.Text.Json.JsonValueKind.String))
-                {
-                    schema.Type = JsonSchemaType.String;
-                }
-
-                // A member omitted when null is optional, not required-and-nullable.
-                if (schema.Required is { Count: > 0 } required)
-                {
-                    foreach (var property in context.JsonTypeInfo.Properties)
-                    {
-                        if (property.AttributeProvider?
-                                .GetCustomAttributes(typeof(JsonIgnoreAttribute), inherit: true)
-                                .OfType<JsonIgnoreAttribute>()
-                                .Any(static ignore => ignore.Condition == JsonIgnoreCondition.WhenWritingNull) == true)
-                        {
-                            required.Remove(property.Name);
-                        }
-                    }
-                }
-
-                if ((type == typeof(ProblemDetails) || type == typeof(HttpValidationProblemDetails)) &&
-                    schema.Properties is not null)
-                {
-                    // AddTargetProblemDetails adds traceId to every target problem.
-                    schema.Properties[TraceIdMember] = new OpenApiSchema
-                    {
-                        Type = JsonSchemaType.String
-                    };
-                    schema.Required ??= new HashSet<string>(StringComparer.Ordinal);
-                    schema.Required.Add(TraceIdMember);
-                }
-
-                return Task.CompletedTask;
-            });
-            options.AddOperationTransformer(static (operation, context, _) =>
-            {
-                var isBootstrap = context.Description.ActionDescriptor.EndpointMetadata
-                    .OfType<BootstrapOperationMetadata>()
-                    .Any();
-                if (isBootstrap)
-                {
-                    operation.Extensions ??= new Dictionary<string, IOpenApiExtension>(
-                        StringComparer.Ordinal);
-                    operation.Extensions[BootstrapExtension] = new JsonNodeExtension(
-                        JsonValue.Create(true));
-                }
-
-                DescribeProblemTypes(operation, context.Description.ActionDescriptor.EndpointMetadata);
-                DescribeRedirects(operation, context.Description.ActionDescriptor.EndpointMetadata);
-                return Task.CompletedTask;
-            });
+            ConfigureShared(options);
+            options.ShouldInclude = static description => description.GroupName is null;
             options.AddDocumentTransformer(static (document, _, _) =>
             {
                 document.Info = new OpenApiInfo
@@ -118,6 +100,11 @@ internal static class TargetOpenApi
                     },
                     new()
                     {
+                        Name = CatalogTag,
+                        Description = "MTG catalog reads for the signed-in browser. Not /api/v1."
+                    },
+                    new()
+                    {
                         Name = ExternalSignInTag,
                         Description = "Browser form posts and redirects for upstream OpenID Connect sign-in and linking. Never fetched. Not /api/v1."
                     },
@@ -125,6 +112,67 @@ internal static class TargetOpenApi
                     {
                         Name = HealthTag,
                         Description = "Target process liveness and readiness."
+                    }
+                };
+
+                SortPaths(document);
+                SortSchemas(document);
+
+                return Task.CompletedTask;
+            });
+        });
+
+        services.AddOpenApi(PublicDocumentName, static options =>
+        {
+            ConfigureShared(options);
+            options.ShouldInclude = static description =>
+                string.Equals(description.GroupName, PublicDocumentName, StringComparison.Ordinal);
+            options.AddOperationTransformer(static (operation, context, _) =>
+            {
+                DescribeBearerSecurity(operation, context);
+                return Task.CompletedTask;
+            });
+            options.AddDocumentTransformer(static (document, _, _) =>
+            {
+                document.Info = new OpenApiInfo
+                {
+                    Title = PublicDocumentTitle,
+                    Version = PublicDocumentVersion,
+                    Description = PublicDocumentDescription
+                };
+                document.Servers = [];
+                document.Tags = new HashSet<OpenApiTag>
+                {
+                    new()
+                    {
+                        Name = CatalogTag,
+                        Description = "MTG catalog reads. Requires the catalog:read scope."
+                    },
+                    new()
+                    {
+                        Name = HealthTag,
+                        Description = "Lightweight service health. No authentication."
+                    }
+                };
+                document.Components ??= new OpenApiComponents();
+                document.Components.SecuritySchemes = new Dictionary<string, IOpenApiSecurityScheme>(StringComparer.Ordinal)
+                {
+                    [OAuthSchemeName] = new OpenApiSecurityScheme
+                    {
+                        Type = SecuritySchemeType.OAuth2,
+                        Description = "The authorization-code flow with PKCE, issued by Grimoire.",
+                        Flows = new OpenApiOAuthFlows
+                        {
+                            AuthorizationCode = new OpenApiOAuthFlow
+                            {
+                                AuthorizationUrl = new Uri("/openid/authorize", UriKind.Relative),
+                                TokenUrl = new Uri("/oauth/token", UriKind.Relative),
+                                Scopes = PublicScopes.ToDictionary(
+                                    static entry => entry.Scope,
+                                    static entry => entry.Description,
+                                    StringComparer.Ordinal)
+                            }
+                        }
                     }
                 };
 
@@ -182,6 +230,125 @@ internal static class TargetOpenApi
         ArgumentNullException.ThrowIfNull(locations);
 
         return builder.WithMetadata(new RedirectLocationsMetadata(statusCode, description, [.. locations]));
+    }
+
+    /// <summary>The schema and operation rules both documents share.</summary>
+    private static void ConfigureShared(OpenApiOptions options)
+    {
+        options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
+        options.AddSchemaTransformer(static (schema, context, _) =>
+        {
+            var type = context.JsonTypeInfo.Type;
+            if (type.IsEnum && schema.Enum is { Count: > 0 } values && schema.Type is null &&
+                values.All(static value => value?.GetValueKind() == System.Text.Json.JsonValueKind.String))
+            {
+                schema.Type = JsonSchemaType.String;
+            }
+
+            DescribeWireHints(schema, context);
+
+            // A member omitted when null is optional, not required-and-nullable.
+            if (schema.Required is { Count: > 0 } required)
+            {
+                foreach (var property in context.JsonTypeInfo.Properties)
+                {
+                    if (property.AttributeProvider?
+                            .GetCustomAttributes(typeof(JsonIgnoreAttribute), inherit: true)
+                            .OfType<JsonIgnoreAttribute>()
+                            .Any(static ignore => ignore.Condition == JsonIgnoreCondition.WhenWritingNull) == true)
+                    {
+                        required.Remove(property.Name);
+                    }
+                }
+            }
+
+            if ((type == typeof(ProblemDetails) || type == typeof(HttpValidationProblemDetails)) &&
+                schema.Properties is not null)
+            {
+                // AddTargetProblemDetails adds traceId to every target problem.
+                schema.Properties[TraceIdMember] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.String
+                };
+                schema.Required ??= new HashSet<string>(StringComparer.Ordinal);
+                schema.Required.Add(TraceIdMember);
+            }
+
+            return Task.CompletedTask;
+        });
+        options.AddOperationTransformer(static (operation, context, _) =>
+        {
+            var isBootstrap = context.Description.ActionDescriptor.EndpointMetadata
+                .OfType<BootstrapOperationMetadata>()
+                .Any();
+            if (isBootstrap)
+            {
+                operation.Extensions ??= new Dictionary<string, IOpenApiExtension>(
+                    StringComparer.Ordinal);
+                operation.Extensions[BootstrapExtension] = new JsonNodeExtension(
+                    JsonValue.Create(true));
+            }
+
+            DescribeProblemTypes(operation, context.Description.ActionDescriptor.EndpointMetadata);
+            DescribeRedirects(operation, context.Description.ActionDescriptor.EndpointMetadata);
+            return Task.CompletedTask;
+        });
+    }
+
+    /// <summary>
+    /// Member-level wire shapes the schema exporter cannot see: a
+    /// <see cref="DecimalStringJsonConverter"/> member is a decimal string or <c>null</c>,
+    /// and a <see cref="RawJsonObjectAttribute"/> member is an object.
+    /// </summary>
+    private static void DescribeWireHints(OpenApiSchema schema, OpenApiSchemaTransformerContext context)
+    {
+        if (context.JsonPropertyInfo is not { } property)
+        {
+            return;
+        }
+
+        if (property.CustomConverter is DecimalStringJsonConverter)
+        {
+            schema.Type = JsonSchemaType.String | JsonSchemaType.Null;
+            schema.Format = null;
+            schema.Pattern = DecimalStringJsonConverter.Pattern;
+            schema.Description = "A decimal string that keeps its stored scale, or null.";
+        }
+        else if (property.AttributeProvider?.IsDefined(typeof(RawJsonObjectAttribute), inherit: true) == true)
+        {
+            schema.Type = JsonSchemaType.Object;
+        }
+    }
+
+    /// <summary>
+    /// Every public operation protected by an <c>ApiScope:&lt;scope&gt;</c> policy requires
+    /// those scopes through the <see cref="OAuthSchemeName"/> scheme.
+    /// </summary>
+    private static void DescribeBearerSecurity(OpenApiOperation operation, OpenApiOperationTransformerContext context)
+    {
+        string[] scopes =
+        [
+            .. context.Description.ActionDescriptor.EndpointMetadata
+                .OfType<IAuthorizeData>()
+                .Select(static data => data.Policy)
+                .OfType<string>()
+                .Where(static policy => policy.StartsWith(AccountsPolicies.ApiScopePrefix, StringComparison.Ordinal))
+                .Select(static policy => policy[AccountsPolicies.ApiScopePrefix.Length..])
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+        ];
+        if (scopes.Length == 0)
+        {
+            return;
+        }
+
+        operation.Security =
+        [
+            new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference(OAuthSchemeName, context.Document)] = [.. scopes]
+            }
+        ];
     }
 
     private static void DescribeRedirects(OpenApiOperation operation, IList<object> metadata)

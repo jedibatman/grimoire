@@ -43,10 +43,17 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         "table.catalog_oracle_cards.truncate=false",
         "table.catalog_oracle_cards.update=false",
         "table.catalog_prints.select=true",
+        "table.catalog_sets.select=true",
+        "function.levenshtein_less_equal.execute=true",
+        "function.similarity.execute=true",
+        "function.word_similarity.execute=true",
         "table.fixture_sentinel.select=false"
     ];
 
     private static readonly string[] WriteDeniedSqlStates = ["25006", "42501"];
+
+    // mtg/scryfall concepts in tests/Fixtures/catalog/legacy-catalog.v2.sql.
+    private const int FixtureMtgConceptCount = 86;
 
     // Values seeded into the legacy fixture; none may reach a log event.
     private static readonly string[] SeededRowSentinels =
@@ -426,6 +433,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         "foreign_key")]
     [InlineData(LegacySchemaVariant.UnusableIndex, CatalogState.Incompatible, "index")]
     [InlineData(LegacySchemaVariant.UniqueIndexDrift, CatalogState.Incompatible, "index")]
+    [InlineData(LegacySchemaVariant.MissingPrivilege, CatalogState.Incompatible, "privilege")]
     public async Task InspectionClassifiesAbsentAndRequiredShapeDriftWithoutRecordingSuccess(
         LegacySchemaVariant variant,
         CatalogState expectedState,
@@ -470,8 +478,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
 
         await ExecuteLegacyAdminAsync(
             """
-            DROP INDEX public.catalog_oracle_cards_search_text_trgm_index;
-            CREATE INDEX catalog_oracle_cards_search_text_trgm_index
+            DROP INDEX public.catalog_oracle_cards_search_text_trgm_idx;
+            CREATE INDEX catalog_oracle_cards_search_text_trgm_idx
                 ON public.catalog_oracle_cards (search_text);
             """,
             cancellationToken);
@@ -495,7 +503,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(LogLevel.Warning, refusalLog.Level);
         Assert.Equal("index", refusalLog.Properties["objectClass"]);
         Assert.Equal(LegacyCatalogShape.ManifestVersion, refusalLog.Properties["manifestVersion"]);
-        Assert.Equal("v1", refusalLog.Properties["manifestVersion"]);
+        Assert.Equal("v2", refusalLog.Properties["manifestVersion"]);
         Assert.Equal("incompatible", refusalLog.Properties["catalogState"]);
         Assert.Equal("required_index_incompatible", refusalLog.Properties["reason"]);
         AssertInspectionLogRedacted(
@@ -513,7 +521,10 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.NotReady, cancellationToken);
-        await using var services = CreateServices(fixture.LegacyReaderBaseConnectionString);
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 17, 0, 0, 0, TimeSpan.Zero));
+        await using var services = CreateServices(
+            fixture.LegacyReaderBaseConnectionString,
+            timeProvider: clock);
         await MigrateAndOpenAsync(services, cancellationToken);
         var stateProbe = services.GetRequiredService<ICatalogStateProbe>();
         var inspectionRunner = services.GetRequiredService<ILegacyCatalogInspectionRunner>();
@@ -534,6 +545,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(notReady.ExpectedFingerprint, notReady.ObservedFingerprint);
 
         await fixture.SetLatestImportReadyAsync(ready: true, cancellationToken);
+        clock.Advance(CatalogReadiness.CacheLifetime);
 
         var available = await stateProbe.ObserveAsync(cancellationToken);
         Assert.Equal(CatalogState.Available, available.State);
@@ -557,14 +569,15 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             .RunAsync(cancellationToken);
 
         var firstPage = await reader.ListAsync(query: null, page: 1, cancellationToken);
-        var secondPage = await reader.ListAsync(query: null, page: 2, cancellationToken);
+        var lastPage = await reader.ListAsync(query: null, page: 5, cancellationToken);
 
         Assert.Equal(20, firstPage.Items.Count);
         Assert.Equal(1, firstPage.Page);
         Assert.Equal(20, firstPage.PageSize);
         Assert.True(firstPage.HasMore);
-        Assert.Equal(2, secondPage.Page);
-        Assert.False(secondPage.HasMore);
+        Assert.Equal(5, lastPage.Page);
+        Assert.Equal(FixtureMtgConceptCount - 80, lastPage.Items.Count);
+        Assert.False(lastPage.HasMore);
         Assert.Equal(
             [
                 Guid.Parse("20000000-0000-0000-0000-000000000001"),
@@ -575,9 +588,9 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
                 .Select(static item => item.Id)
                 .ToArray());
 
-        await AssertSingleSearchResultAsync(reader, "ice", "Fire // Ice", cancellationToken);
+        await AssertSingleSearchResultAsync(reader, "fire // ice", "Fire // Ice", cancellationToken);
         await AssertSingleSearchResultAsync(reader, "%", "Percent % Mage", cancellationToken);
-        await AssertSingleSearchResultAsync(reader, "_", "Under_score Adept", cancellationToken);
+        await AssertSingleSearchResultAsync(reader, "r_s", "Under_score Adept", cancellationToken);
         await AssertSingleSearchResultAsync(
             reader,
             "\\",
@@ -591,9 +604,6 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var alpha = await reader.GetDetailAsync(
             Guid.Parse("20000000-0000-0000-0000-000000000001"),
             cancellationToken);
-        var mismatched = await reader.GetDetailAsync(
-            Guid.Parse("20000000-0000-0000-0000-000000000007"),
-            cancellationToken);
         var otherSource = await reader.GetDetailAsync(
             Guid.Parse("50000000-0000-0000-0000-000000000001"),
             cancellationToken);
@@ -602,8 +612,6 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(
             Guid.Parse("30000000-0000-0000-0000-000000000001"),
             alpha.FeaturedPrint?.Id);
-        Assert.NotNull(mismatched);
-        Assert.Null(mismatched.FeaturedPrint);
         Assert.Null(otherSource);
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             reader.ListAsync(query: null, page: 0, cancellationToken));
@@ -826,7 +834,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         TestLogCollectorProvider? logProvider = null,
         string? platformConnectionString = null,
         string? migrationConnectionString = null,
-        bool includeMigrationConnection = true)
+        bool includeMigrationConnection = true,
+        TimeProvider? timeProvider = null)
     {
         var values = fixture.TargetSettings(legacyConnectionString);
         values["ConnectionStrings:Platform"] =
@@ -841,7 +850,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             values.Remove("ConnectionStrings:PlatformMigrations");
         }
 
-        return TargetServices.Create(TargetRuntimeMode.InspectLegacy, values, logProvider);
+        return TargetServices.Create(TargetRuntimeMode.InspectLegacy, values, logProvider, timeProvider);
     }
 
     /// <summary>

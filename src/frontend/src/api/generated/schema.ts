@@ -258,6 +258,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-api/catalog/mtg/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search MTG Oracle cards */
+        get: operations["SearchCatalogCards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/catalog/mtg/cards/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch a single MTG Oracle card */
+        get: operations["GetCatalogCard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/catalog/mtg/cards/{id}/prints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List printings for a single MTG Oracle card */
+        get: operations["ListCatalogCardPrints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/catalog/mtg/filter-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the MTG catalog filter options */
+        get: operations["GetCatalogFilterOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/catalog/mtg/prints/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch a single MTG print */
+        get: operations["GetCatalogPrint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/{slug}": {
         parameters: {
             query?: never;
@@ -434,6 +519,20 @@ export interface components {
             faceNames: string[];
             featuredPrint: null | components["schemas"]["CatalogPrintDetail"];
         };
+        CatalogCardFace: {
+            /** Format: int32 */
+            index: number;
+            name: string;
+            mana_cost: null | string;
+            mana_symbols: components["schemas"]["CatalogSymbolToken"][];
+            type_line: null | string;
+            oracle_text: null | string;
+            oracle_text_lines: components["schemas"]["CatalogOracleTextLine"][];
+            oracle_text_segments: components["schemas"]["CatalogOracleTextSegment"][][];
+            image_uri: null | string;
+            modal_image_uri: null | string;
+            thumbnail_uri: null | string;
+        };
         CatalogCardPage: {
             data: components["schemas"]["CatalogCardSummary"][];
             meta: components["schemas"]["CatalogCardPageMeta"];
@@ -453,8 +552,235 @@ export interface components {
             faceNames: string[];
             featuredPrint: null | components["schemas"]["CatalogPrintSummary"];
         };
+        CatalogFilterOptions: {
+            sets: components["schemas"]["CatalogSetFilterOption"][];
+            rarities: string[];
+            types: string[];
+        };
+        CatalogFilterOptionsResponse: {
+            data: components["schemas"]["CatalogFilterOptions"];
+        };
+        CatalogGroupedPrints: {
+            /** Format: uuid */
+            oracle_card_id: string;
+            /** Format: uuid */
+            featured_print_id: null | string;
+            print_families: components["schemas"]["CatalogPrintFamily"][];
+            special_prints: components["schemas"]["CatalogPrint"][];
+        };
+        CatalogGroupedPrintsResponse: {
+            data: components["schemas"]["CatalogGroupedPrints"];
+        };
         CatalogHealth: {
             state: string;
+        };
+        CatalogIndividualPrint: {
+            purchase_links: {
+                [key: string]: string;
+            };
+            payload: components["schemas"]["JsonElement"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            oracle_card_id: string;
+            name: string;
+            face_names: string[];
+            set_code: string;
+            set_name: string;
+            collector_number: string;
+            /** Format: date */
+            released_at: null | string;
+            released_at_display: null | string;
+            set_type: null | string;
+            parent_set_code: null | string;
+            standard_release_root_code: null | string;
+            type_line: null | string;
+            mana_cost: null | string;
+            mana_symbols: components["schemas"]["CatalogSymbolToken"][];
+            color_identity_symbols: components["schemas"]["CatalogSymbolToken"][];
+            thumbnail_uri: null | string;
+            layout: null | string;
+            rarity: null | string;
+            prices: components["schemas"]["CatalogPrices"];
+            prices_display: components["schemas"]["CatalogPricesDisplay"];
+            available_finishes: string[];
+            image_uri: null | string;
+            icon_svg_uri: null | string;
+            scryfall_uri: null | string;
+            is_released: boolean;
+            release_status: components["schemas"]["CatalogReleaseStatus"];
+            is_standard_family_print: boolean;
+            is_variation: boolean;
+            /** Format: uuid */
+            variation_of_print_id: null | string;
+            /** Format: uuid */
+            variation_root_print_id: null | string;
+            is_special_print: boolean;
+            treatment_labels: string[];
+            printed_text: null | string;
+            flavor_text: null | string;
+            /** Format: int32 */
+            face_count: number;
+            card_faces: components["schemas"]["CatalogCardFace"][];
+        };
+        CatalogIndividualPrintResponse: {
+            data: components["schemas"]["CatalogIndividualPrint"];
+        };
+        CatalogLegalityRow: {
+            key: string;
+            label: string;
+            status: string;
+            display_status: string;
+        };
+        CatalogOracleCardDetail: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            face_names: string[];
+            /** Format: int32 */
+            print_count: number;
+            /** Format: int32 */
+            standard_family_print_count: number;
+            /** Format: uuid */
+            featured_print_id: null | string;
+            image_uri: null | string;
+            thumbnail_uri: null | string;
+            scryfall_uri: null | string;
+            mana_cost: null | string;
+            mana_symbols: components["schemas"]["CatalogSymbolToken"][];
+            type_line: null | string;
+            oracle_text: string;
+            oracle_text_segments: components["schemas"]["CatalogOracleTextSegment"][][];
+            oracle_text_lines: components["schemas"]["CatalogOracleTextLine"][];
+            keywords: string[];
+            color_identity: string[];
+            color_identity_symbols: components["schemas"]["CatalogSymbolToken"][];
+            /** Format: date */
+            released_at: null | string;
+            released_at_display: null | string;
+            is_released: boolean;
+            release_status: components["schemas"]["CatalogReleaseStatus"];
+            legalities: components["schemas"]["CatalogLegalityRow"][];
+            /** Format: int32 */
+            face_count: number;
+            card_faces: components["schemas"]["CatalogCardFace"][];
+            payload: components["schemas"]["JsonElement"];
+        };
+        CatalogOracleCardDetailResponse: {
+            data: components["schemas"]["CatalogOracleCardDetail"];
+        };
+        CatalogOracleCardSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            face_names: string[];
+            /** Format: int32 */
+            print_count: number;
+            /** Format: int32 */
+            standard_family_print_count: number;
+            /** Format: uuid */
+            featured_print_id: null | string;
+            /** Format: uuid */
+            display_print_id: null | string;
+            display_print: null | components["schemas"]["CatalogPrint"];
+            image_uri: null | string;
+            thumbnail_uri: null | string;
+            scryfall_uri: null | string;
+            mana_cost: null | string;
+            mana_symbols: components["schemas"]["CatalogSymbolToken"][];
+            type_line: null | string;
+            oracle_text: string;
+            oracle_text_segments: components["schemas"]["CatalogOracleTextSegment"][][];
+            oracle_text_lines: components["schemas"]["CatalogOracleTextLine"][];
+            keywords: string[];
+            color_identity: string[];
+            color_identity_symbols: components["schemas"]["CatalogSymbolToken"][];
+            /** Format: date */
+            released_at: null | string;
+            released_at_display: null | string;
+            is_released: boolean;
+            release_status: components["schemas"]["CatalogReleaseStatus"];
+            /** Format: int32 */
+            face_count: number;
+            card_faces: components["schemas"]["CatalogCardFace"][];
+        };
+        CatalogOracleTextLine: {
+            "blank?": boolean;
+            text: string;
+            segments: components["schemas"]["CatalogOracleTextSegment"][];
+        };
+        CatalogOracleTextSegment: {
+            kind: components["schemas"]["CatalogOracleTextSegmentKind"];
+            text?: null | string;
+            token?: null | components["schemas"]["CatalogSymbolToken"];
+        };
+        /** @enum {string} */
+        CatalogOracleTextSegmentKind: "text" | "symbol";
+        CatalogPrices: {
+            /** @description A decimal string that keeps its stored scale, or null. */
+            usd: null | string;
+            /** @description A decimal string that keeps its stored scale, or null. */
+            usd_foil: null | string;
+            /** @description A decimal string that keeps its stored scale, or null. */
+            usd_etched: null | string;
+            /** @description A decimal string that keeps its stored scale, or null. */
+            eur: null | string;
+            /** @description A decimal string that keeps its stored scale, or null. */
+            eur_foil: null | string;
+            /** @description A decimal string that keeps its stored scale, or null. */
+            tix: null | string;
+        };
+        CatalogPricesDisplay: {
+            usd?: null | string;
+            usd_foil?: null | string;
+            usd_etched?: null | string;
+            eur?: null | string;
+            eur_foil?: null | string;
+        };
+        CatalogPrint: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            oracle_card_id: string;
+            name: string;
+            face_names: string[];
+            set_code: string;
+            set_name: string;
+            collector_number: string;
+            /** Format: date */
+            released_at: null | string;
+            released_at_display: null | string;
+            set_type: null | string;
+            parent_set_code: null | string;
+            standard_release_root_code: null | string;
+            type_line: null | string;
+            mana_cost: null | string;
+            mana_symbols: components["schemas"]["CatalogSymbolToken"][];
+            color_identity_symbols: components["schemas"]["CatalogSymbolToken"][];
+            thumbnail_uri: null | string;
+            layout: null | string;
+            rarity: null | string;
+            prices: components["schemas"]["CatalogPrices"];
+            prices_display: components["schemas"]["CatalogPricesDisplay"];
+            available_finishes: string[];
+            image_uri: null | string;
+            icon_svg_uri: null | string;
+            scryfall_uri: null | string;
+            is_released: boolean;
+            release_status: components["schemas"]["CatalogReleaseStatus"];
+            is_standard_family_print: boolean;
+            is_variation: boolean;
+            /** Format: uuid */
+            variation_of_print_id: null | string;
+            /** Format: uuid */
+            variation_root_print_id: null | string;
+            is_special_print: boolean;
+            treatment_labels: string[];
+            printed_text: null | string;
+            flavor_text: null | string;
+            /** Format: int32 */
+            face_count: number;
+            card_faces: components["schemas"]["CatalogCardFace"][];
         };
         CatalogPrintDetail: {
             /** Format: uuid */
@@ -467,6 +793,12 @@ export interface components {
             imageUri: null | string;
             scryfallUri: null | string;
         };
+        CatalogPrintFamily: {
+            /** Format: uuid */
+            root_print_id: null | string;
+            base_print: components["schemas"]["CatalogPrint"];
+            variations: components["schemas"]["CatalogPrint"][];
+        };
         CatalogPrintSummary: {
             /** Format: uuid */
             id: string;
@@ -476,6 +808,73 @@ export interface components {
             /** Format: date */
             releasedAt: null | string;
             imageUri: null | string;
+        };
+        /** @enum {string} */
+        CatalogReleaseStatus: "released" | "preview";
+        CatalogSearchMeta: {
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+            /** Format: int32 */
+            total_entries: number;
+            /** Format: int32 */
+            total_pages: number;
+            has_more: boolean;
+            /** Format: int32 */
+            next_page: null | number;
+            mode: components["schemas"]["CatalogSearchMode"];
+        };
+        /** @enum {string} */
+        CatalogSearchMode: "browse" | "search";
+        CatalogSearchResponse: {
+            data: components["schemas"]["CatalogOracleCardSummary"][];
+            meta: components["schemas"]["CatalogSearchMeta"];
+        };
+        CatalogSetFilterOption: {
+            code: string;
+            name: string;
+            icon_svg_uri: null | string;
+            /** Format: date */
+            released_at: null | string;
+        };
+        CatalogSymbolToken: components["schemas"]["CatalogSymbolTokenCatalogKnownSymbolToken"] | components["schemas"]["CatalogSymbolTokenBase"];
+        CatalogSymbolTokenBase: {
+            symbol: string;
+            svg_uri: null | string;
+            english: null | string;
+            represents_mana: boolean;
+            /** Format: double */
+            cmc: null | number;
+        };
+        CatalogSymbolTokenCatalogKnownSymbolToken: {
+            appears_in_mana_costs: null | boolean;
+            colors: null | string[];
+            funny: null | boolean;
+            gatherer_alternates: null | string[];
+            hybrid: null | boolean;
+            loose_variant: null | string;
+            /** Format: double */
+            mana_value: null | number;
+            object: null | string;
+            phyrexian: null | boolean;
+            transposable: null | boolean;
+            symbol: string;
+            svg_uri: null | string;
+            english: null | string;
+            represents_mana: boolean;
+            /** Format: double */
+            cmc: null | number;
+        };
+        CatalogUnavailableProblem: {
+            type: string;
+            title: string;
+            /** Format: int32 */
+            status: number;
+            instance: string;
+            traceId: string;
+            catalogState?: null | components["schemas"]["CatalogUnavailableStateToken"];
+            catalogReason?: null | string;
         };
         CatalogUnavailableProblemDetails: {
             type: string;
@@ -488,6 +887,8 @@ export interface components {
         };
         /** @enum {string} */
         CatalogUnavailableState: "absent" | "incompatible" | "not_ready";
+        /** @enum {unknown} */
+        CatalogUnavailableStateToken: "absent" | "incompatible" | "not_ready" | null;
         ExternalLinkStartForm: {
             __RequestVerificationToken: string;
         };
@@ -507,6 +908,7 @@ export interface components {
             };
             traceId: string;
         };
+        JsonElement: Record<string, never>;
         LivenessResponse: {
             status: string;
         };
@@ -1453,6 +1855,281 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["CatalogUnavailableProblemDetails"];
+                };
+            };
+        };
+    };
+    SearchCatalogCards: {
+        parameters: {
+            query?: {
+                /** @description Card name or face name search text, trimmed. Omit, leave blank, or set to * to browse. More than 200 characters (Unicode code points) after trimming is a 400. */
+                q?: string;
+                /** @description One-based page. Any value other than digits from 1 to 2147483647 selects page 1. */
+                page?: number;
+                /** @description Set codes, matched case-insensitively. Combined with rarities, one print must satisfy both. Values are trimmed and blanks dropped. */
+                "sets[]"?: string[];
+                /** @description Print rarities, matched case-insensitively. Combined with sets, one print must satisfy both. Values are trimmed and blanks dropped. */
+                "rarities[]"?: string[];
+                /** @description Color identity letters W, U, B, R, G, or C. Every selected color must be present; C alone means colorless. Values are trimmed and blanks dropped. */
+                "colors[]"?: string[];
+                /** @description Type-line fragments, any of which may match, case-insensitively. Values are trimmed and blanks dropped. */
+                "types[]"?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogSearchResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CatalogUnavailableProblem"];
+                };
+            };
+        };
+    };
+    GetCatalogCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scryfall Oracle card UUID, in its 36-character hyphenated form. Any other value is a 400. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogOracleCardDetailResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:catalog-card-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CatalogUnavailableProblem"];
+                };
+            };
+        };
+    };
+    ListCatalogCardPrints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scryfall Oracle card UUID, in its 36-character hyphenated form. Any other value is a 400. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogGroupedPrintsResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:catalog-card-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CatalogUnavailableProblem"];
+                };
+            };
+        };
+    };
+    GetCatalogFilterOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogFilterOptionsResponse"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CatalogUnavailableProblem"];
+                };
+            };
+        };
+    };
+    GetCatalogPrint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scryfall print UUID, in its 36-character hyphenated form. Any other value is a 400. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogIndividualPrintResponse"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:catalog-print-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CatalogUnavailableProblem"];
                 };
             };
         };

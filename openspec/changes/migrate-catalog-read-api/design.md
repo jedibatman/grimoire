@@ -306,7 +306,7 @@ Later children add their `/api/v1` operations to the public document.
 ### 10. Fixtures and evidence
 
 - **Fixture database:**
-  - One checked-in `tests/fixtures/catalog/legacy-catalog.v2.sql` holds plain DDL and data only, with no psql meta-commands, roles, or grants. `PostgreSqlFixture` (through Npgsql) and the release e2e harness (through psql) both load it, and each harness applies its own roles and grants.
+  - One checked-in `tests/Fixtures/catalog/legacy-catalog.v2.sql` holds plain DDL and data only, with no psql meta-commands, roles, or grants. `PostgreSqlFixture` (through Npgsql) and the release e2e harness (through psql) both load it, and each harness applies its own roles and grants.
   - Drift variants become post-load `ALTER` statements: type drift, index drift, unique-index drift, wrong-principal foreign key, unusable index, partial, not ready, and the new missing-privilege variant.
   - It replaces `src/frontend/e2e/fixtures/legacy-catalog.sql`, and a test proves its fingerprint equals the v2 manifest.
   - The corpus covers:
@@ -353,7 +353,12 @@ Later children add their `/api/v1` operations to the public document.
 ### 12. Slices, ownership, and concurrency
 
 - **Slice 1, plan approval:** strict validation, the three plan-review lanes, the umbrella edits in Decision 1, and one commit.
-- **Slice 2, foundations:** one lane plus the orchestrator. It is sequential because every later lane depends on it, and it ends green, with the bootstrap endpoints still in place. It covers:
+- **Slice 2, foundations:** it ends green, with the bootstrap endpoints still in place, before any Slice 3 lane starts. It runs as three concurrent worktree lanes with disjoint files, sharing two contract files whose bytes the orchestrator freezes in the lane briefs: `CatalogReadiness.cs` and `IDisplayLocaleResolver.cs`.
+  - **Lane D, data:** the manifest, probes, mapping, grant sites, fixture, Ecto-equality check, readiness, and cache.
+  - **Lane R, rules:** the display-locale rule, the symbology copy, and the architecture tests.
+  - **Lane S, surface:** the records, binder, stub service, endpoint groups, HTTP pieces, and both documents.
+
+  The orchestrator merges the lanes, owns the `CatalogModule.cs` registrations and the csproj merge, and regenerates the artifacts. Slice 2 covers:
   - the v2 manifest with its privilege and extension classes, the version read from the resource, and the Ecto-equality check;
   - the fixture SQL and both harness consumers;
   - `ICatalogReadiness`, the null ordering, the display-locale rule and contract, the symbology copy, and `TimeProvider`;

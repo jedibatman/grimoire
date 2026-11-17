@@ -155,6 +155,7 @@ try
 
     // Target API and health routes map before the SPA fallback.
     app.MapTargetHealthEndpoints();
+    app.MapPublicOpenApiDocument();
     app.MapFeatureModules();
     app.MapTargetBoundaryFallbacks();
     app.MapTargetSpaFallback();

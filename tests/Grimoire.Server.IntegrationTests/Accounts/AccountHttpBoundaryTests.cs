@@ -68,8 +68,17 @@ public sealed class AccountHttpBoundaryTests
         "POST /app-api/account/password-sessions"
     ];
 
-    /// <summary>The Decision 13 anonymous <c>/api/v1</c> endpoint: only the boundary fallback.</summary>
-    private static readonly string[] AnonymousPublicApiEndpoints = ["* /api/v1/{**path}"];
+    /// <summary>
+    /// The anonymous <c>/api</c> endpoints: the two boundary fallbacks, the public health
+    /// check, and the committed public document. Every <c>/api/v1</c> operation is scoped.
+    /// </summary>
+    private static readonly string[] AnonymousPublicApiEndpoints =
+    [
+        "* /api/v1/{**path}",
+        "* /api/{**path}",
+        "GET /api/health",
+        "GET /api/openapi"
+    ];
 
     [Fact]
     public void RouteTableDeclaresAPolicyOrAnonymousAndProtectsEveryUnsafeFeatureEndpoint()
@@ -244,8 +253,18 @@ public sealed class AccountHttpBoundaryTests
 
         Assert.Equal(AnonymousAppApiEndpoints, anonymous.Order(StringComparer.Ordinal));
 
-        // The only anonymous /api/v1 endpoint is the boundary fallback.
+        // The only anonymous /api endpoints are the fallbacks, the health check, and the document.
         Assert.Equal(AnonymousPublicApiEndpoints, publicApiAnonymous.Order(StringComparer.Ordinal));
+
+        // Both catalog transports exist and declare their own policy.
+        Assert.Contains(endpoints, static endpoint =>
+            endpoint.Name == "GET /api/v1/catalog/mtg/cards" &&
+            endpoint.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
+                .Any(static data => data.Policy == AccountsPolicies.ForApiScope(ApiScopes.CatalogRead)));
+        Assert.Contains(endpoints, static endpoint =>
+            endpoint.Name == "GET /app-api/catalog/mtg/filter-options" &&
+            endpoint.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
+                .Any(static data => data.Policy == AccountsPolicies.AuthenticatedUser));
 
         // Exactly the Decision 5 exemptions that exist so far; the rest arrive with their tasks.
         Assert.Subset(DecisionFiveExemptions.ToHashSet(StringComparer.Ordinal), exempt.ToHashSet(StringComparer.Ordinal));
@@ -291,11 +310,16 @@ public sealed class AccountHttpBoundaryTests
         }
     }
 
+    /// <summary>The whole <c>/api</c> space: <c>/api/v1</c> and the anonymous <c>/api</c> endpoints beside it.</summary>
     private static bool IsPublicApi(Endpoint endpoint)
     {
-        return ((RouteEndpoint)endpoint).RoutePattern.RawText is { } raw &&
-               (raw.Equals("/api/v1", StringComparison.OrdinalIgnoreCase) ||
-                raw.StartsWith("/api/v1/", StringComparison.OrdinalIgnoreCase));
+        return ((RouteEndpoint)endpoint).RoutePattern.RawText is { } raw && IsApiPattern(raw);
+    }
+
+    private static bool IsApiPattern(string raw)
+    {
+        return raw.Equals("/api", StringComparison.OrdinalIgnoreCase) ||
+               raw.StartsWith("/api/", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -966,8 +990,7 @@ public sealed class AccountHttpBoundaryTests
         return AllEndpoints(factory)
             .Where(static endpoint =>
                 ((RouteEndpoint)endpoint.Endpoint).RoutePattern.RawText is { } raw &&
-                (raw.StartsWith("/app-api", StringComparison.OrdinalIgnoreCase) ||
-                 raw.StartsWith("/api/v1", StringComparison.OrdinalIgnoreCase)))
+                (raw.StartsWith("/app-api", StringComparison.OrdinalIgnoreCase) || IsApiPattern(raw)))
             .ToList();
     }
 

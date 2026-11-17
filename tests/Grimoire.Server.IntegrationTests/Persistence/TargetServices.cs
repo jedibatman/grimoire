@@ -20,10 +20,17 @@ internal static class TargetServices
     public static ServiceProvider Create(
         TargetRuntimeMode mode,
         IReadOnlyDictionary<string, string?> settings,
-        TestLogCollectorProvider? logs = null)
+        TestLogCollectorProvider? logs = null,
+        TimeProvider? timeProvider = null)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
+        if (timeProvider is not null)
+        {
+            // Registered first, so the production TryAdd of TimeProvider.System yields.
+            services.AddSingleton(timeProvider);
+        }
+
         if (logs is null)
         {
             services.AddLogging();

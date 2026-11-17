@@ -2,8 +2,8 @@
   "openapi": "3.1.2",
   "info": {
     "title": "Grimoire Target API",
-    "description": "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. Operations tagged Bootstrap are temporary evidence for the stack. None of them is part of, or claims ownership of, the versioned /api/v1 contract.",
-    "version": "bootstrap"
+    "description": "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account and Catalog serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. Operations tagged Bootstrap are temporary evidence for the stack. None of them is part of the versioned /api/v1 contract, which the public document at /api/openapi describes.",
+    "version": "1"
   },
   "paths": {
     "/app-api/account/access-requests": {
@@ -1258,6 +1258,437 @@
         "x-grimoire-bootstrap": true
       }
     },
+    "/app-api/catalog/mtg/cards": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Search MTG Oracle cards",
+        "operationId": "SearchCatalogCards",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Card name or face name search text, trimmed. Omit, leave blank, or set to * to browse. More than 200 characters (Unicode code points) after trimming is a 400.",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "One-based page. Any value other than digits from 1 to 2147483647 selects page 1.",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "sets[]",
+            "in": "query",
+            "description": "Set codes, matched case-insensitively. Combined with rarities, one print must satisfy both. Values are trimmed and blanks dropped.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "rarities[]",
+            "in": "query",
+            "description": "Print rarities, matched case-insensitively. Combined with sets, one print must satisfy both. Values are trimmed and blanks dropped.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "colors[]",
+            "in": "query",
+            "description": "Color identity letters W, U, B, R, G, or C. Every selected color must be present; C alone means colorless. Values are trimmed and blanks dropped.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "types[]",
+            "in": "query",
+            "description": "Type-line fragments, any of which may match, case-insensitively. Values are trimmed and blanks dropped.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/catalog/mtg/cards/{id}": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Fetch a single MTG Oracle card",
+        "operationId": "GetCatalogCard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scryfall Oracle card UUID, in its 36-character hyphenated form. Any other value is a 400.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOracleCardDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:catalog-card-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-card-not-found"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/catalog/mtg/cards/{id}/prints": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "List printings for a single MTG Oracle card",
+        "operationId": "ListCatalogCardPrints",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scryfall Oracle card UUID, in its 36-character hyphenated form. Any other value is a 400.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogGroupedPrintsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:catalog-card-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-card-not-found"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/catalog/mtg/filter-options": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "List the MTG catalog filter options",
+        "operationId": "GetCatalogFilterOptions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogFilterOptionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/catalog/mtg/prints/{id}": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Fetch a single MTG print",
+        "operationId": "GetCatalogPrint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scryfall print UUID, in its 36-character hyphenated form. Any other value is a 400.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogIndividualPrintResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:catalog-print-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-print-not-found"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
     "/auth/{slug}": {
       "post": {
         "tags": [
@@ -1815,6 +2246,88 @@
           }
         }
       },
+      "CatalogCardFace": {
+        "required": [
+          "index",
+          "name",
+          "mana_cost",
+          "mana_symbols",
+          "type_line",
+          "oracle_text",
+          "oracle_text_lines",
+          "oracle_text_segments",
+          "image_uri",
+          "modal_image_uri",
+          "thumbnail_uri"
+        ],
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mana_cost": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mana_symbols": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSymbolToken"
+            }
+          },
+          "type_line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "oracle_text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "oracle_text_lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogOracleTextLine"
+            }
+          },
+          "oracle_text_segments": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/CatalogOracleTextSegment"
+              }
+            }
+          },
+          "image_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "modal_image_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "thumbnail_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CatalogCardPage": {
         "required": [
           "data",
@@ -1895,6 +2408,90 @@
           }
         }
       },
+      "CatalogFilterOptions": {
+        "required": [
+          "sets",
+          "rarities",
+          "types"
+        ],
+        "type": "object",
+        "properties": {
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSetFilterOption"
+            }
+          },
+          "rarities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CatalogFilterOptionsResponse": {
+        "required": [
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogFilterOptions"
+          }
+        }
+      },
+      "CatalogGroupedPrints": {
+        "required": [
+          "oracle_card_id",
+          "featured_print_id",
+          "print_families",
+          "special_prints"
+        ],
+        "type": "object",
+        "properties": {
+          "oracle_card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "featured_print_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "print_families": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPrintFamily"
+            }
+          },
+          "special_prints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPrint"
+            }
+          }
+        }
+      },
+      "CatalogGroupedPrintsResponse": {
+        "required": [
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogGroupedPrints"
+          }
+        }
+      },
       "CatalogHealth": {
         "required": [
           "state"
@@ -1903,6 +2500,1024 @@
         "properties": {
           "state": {
             "type": "string"
+          }
+        }
+      },
+      "CatalogIndividualPrint": {
+        "required": [
+          "purchase_links",
+          "payload",
+          "id",
+          "oracle_card_id",
+          "name",
+          "face_names",
+          "set_code",
+          "set_name",
+          "collector_number",
+          "released_at",
+          "released_at_display",
+          "set_type",
+          "parent_set_code",
+          "standard_release_root_code",
+          "type_line",
+          "mana_cost",
+          "mana_symbols",
+          "color_identity_symbols",
+          "thumbnail_uri",
+          "layout",
+          "rarity",
+          "prices",
+          "prices_display",
+          "available_finishes",
+          "image_uri",
+          "icon_svg_uri",
+          "scryfall_uri",
+          "is_released",
+          "release_status",
+          "is_standard_family_print",
+          "is_variation",
+          "variation_of_print_id",
+          "variation_root_print_id",
+          "is_special_print",
+          "treatment_labels",
+          "printed_text",
+          "flavor_text",
+          "face_count",
+          "card_faces"
+        ],
+        "type": "object",
+        "properties": {
+          "purchase_links": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "payload": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "oracle_card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "face_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "set_code": {
+            "type": "string"
+          },
+          "set_name": {
+            "type": "string"
+          },
+          "collector_number": {
+            "type": "string"
+          },
+          "released_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "released_at_display": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "set_type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parent_set_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "standard_release_root_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type_line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mana_cost": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mana_symbols": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSymbolToken"
+            }
+          },
+          "color_identity_symbols": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSymbolToken"
+            }
+          },
+          "thumbnail_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "layout": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rarity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prices": {
+            "$ref": "#/components/schemas/CatalogPrices"
+          },
+          "prices_display": {
+            "$ref": "#/components/schemas/CatalogPricesDisplay"
+          },
+          "available_finishes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "image_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "icon_svg_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scryfall_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_released": {
+            "type": "boolean"
+          },
+          "release_status": {
+            "$ref": "#/components/schemas/CatalogReleaseStatus"
+          },
+          "is_standard_family_print": {
+            "type": "boolean"
+          },
+          "is_variation": {
+            "type": "boolean"
+          },
+          "variation_of_print_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "variation_root_print_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "is_special_print": {
+            "type": "boolean"
+          },
+          "treatment_labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "printed_text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "flavor_text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "face_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "card_faces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCardFace"
+            }
+          }
+        }
+      },
+      "CatalogIndividualPrintResponse": {
+        "required": [
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogIndividualPrint"
+          }
+        }
+      },
+      "CatalogLegalityRow": {
+        "required": [
+          "key",
+          "label",
+          "status",
+          "display_status"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "display_status": {
+            "type": "string"
+          }
+        }
+      },
+      "CatalogOracleCardDetail": {
+        "required": [
+          "id",
+          "name",
+          "face_names",
+          "print_count",
+          "standard_family_print_count",
+          "featured_print_id",
+          "image_uri",
+          "thumbnail_uri",
+          "scryfall_uri",
+          "mana_cost",
+          "mana_symbols",
+          "type_line",
+          "oracle_text",
+          "oracle_text_segments",
+          "oracle_text_lines",
+          "keywords",
+          "color_identity",
+          "color_identity_symbols",
+          "released_at",
+          "released_at_display",
+          "is_released",
+          "release_status",
+          "legalities",
+          "face_count",
+          "card_faces",
+          "payload"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "face_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "print_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "standard_family_print_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "featured_print_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "image_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "thumbnail_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scryfall_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mana_cost": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mana_symbols": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSymbolToken"
+            }
+          },
+          "type_line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "oracle_text": {
+            "type": "string"
+          },
+          "oracle_text_segments": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/CatalogOracleTextSegment"
+              }
+            }
+          },
+          "oracle_text_lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogOracleTextLine"
+            }
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "color_identity": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "color_identity_symbols": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSymbolToken"
+            }
+          },
+          "released_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "released_at_display": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_released": {
+            "type": "boolean"
+          },
+          "release_status": {
+            "$ref": "#/components/schemas/CatalogReleaseStatus"
+          },
+          "legalities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogLegalityRow"
+            }
+          },
+          "face_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "card_faces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCardFace"
+            }
+          },
+          "payload": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
+      "CatalogOracleCardDetailResponse": {
+        "required": [
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogOracleCardDetail"
+          }
+        }
+      },
+      "CatalogOracleCardSummary": {
+        "required": [
+          "id",
+          "name",
+          "face_names",
+          "print_count",
+          "standard_family_print_count",
+          "featured_print_id",
+          "display_print_id",
+          "display_print",
+          "image_uri",
+          "thumbnail_uri",
+          "scryfall_uri",
+          "mana_cost",
+          "mana_symbols",
+          "type_line",
+          "oracle_text",
+          "oracle_text_segments",
+          "oracle_text_lines",
+          "keywords",
+          "color_identity",
+          "color_identity_symbols",
+          "released_at",
+          "released_at_display",
+          "is_released",
+          "release_status",
+          "face_count",
+          "card_faces"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "face_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "print_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "standard_family_print_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "featured_print_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "display_print_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "display_print": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogPrint"
+              }
+            ]
+          },
+          "image_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "thumbnail_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scryfall_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mana_cost": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mana_symbols": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSymbolToken"
+            }
+          },
+          "type_line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "oracle_text": {
+            "type": "string"
+          },
+          "oracle_text_segments": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/CatalogOracleTextSegment"
+              }
+            }
+          },
+          "oracle_text_lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogOracleTextLine"
+            }
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "color_identity": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "color_identity_symbols": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSymbolToken"
+            }
+          },
+          "released_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "released_at_display": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_released": {
+            "type": "boolean"
+          },
+          "release_status": {
+            "$ref": "#/components/schemas/CatalogReleaseStatus"
+          },
+          "face_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "card_faces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCardFace"
+            }
+          }
+        }
+      },
+      "CatalogOracleTextLine": {
+        "required": [
+          "blank?",
+          "text",
+          "segments"
+        ],
+        "type": "object",
+        "properties": {
+          "blank?": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogOracleTextSegment"
+            }
+          }
+        }
+      },
+      "CatalogOracleTextSegment": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CatalogOracleTextSegmentKind"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "token": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogSymbolToken"
+              }
+            ]
+          }
+        }
+      },
+      "CatalogOracleTextSegmentKind": {
+        "enum": [
+          "text",
+          "symbol"
+        ],
+        "type": "string"
+      },
+      "CatalogPrices": {
+        "required": [
+          "usd",
+          "usd_foil",
+          "usd_etched",
+          "eur",
+          "eur_foil",
+          "tix"
+        ],
+        "type": "object",
+        "properties": {
+          "usd": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "usd_foil": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "usd_etched": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "eur": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "eur_foil": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          },
+          "tix": {
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string that keeps its stored scale, or null."
+          }
+        }
+      },
+      "CatalogPricesDisplay": {
+        "type": "object",
+        "properties": {
+          "usd": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "usd_foil": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "usd_etched": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "eur": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "eur_foil": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CatalogPrint": {
+        "required": [
+          "id",
+          "oracle_card_id",
+          "name",
+          "face_names",
+          "set_code",
+          "set_name",
+          "collector_number",
+          "released_at",
+          "released_at_display",
+          "set_type",
+          "parent_set_code",
+          "standard_release_root_code",
+          "type_line",
+          "mana_cost",
+          "mana_symbols",
+          "color_identity_symbols",
+          "thumbnail_uri",
+          "layout",
+          "rarity",
+          "prices",
+          "prices_display",
+          "available_finishes",
+          "image_uri",
+          "icon_svg_uri",
+          "scryfall_uri",
+          "is_released",
+          "release_status",
+          "is_standard_family_print",
+          "is_variation",
+          "variation_of_print_id",
+          "variation_root_print_id",
+          "is_special_print",
+          "treatment_labels",
+          "printed_text",
+          "flavor_text",
+          "face_count",
+          "card_faces"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "oracle_card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "face_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "set_code": {
+            "type": "string"
+          },
+          "set_name": {
+            "type": "string"
+          },
+          "collector_number": {
+            "type": "string"
+          },
+          "released_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "released_at_display": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "set_type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parent_set_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "standard_release_root_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type_line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mana_cost": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mana_symbols": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSymbolToken"
+            }
+          },
+          "color_identity_symbols": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSymbolToken"
+            }
+          },
+          "thumbnail_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "layout": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rarity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prices": {
+            "$ref": "#/components/schemas/CatalogPrices"
+          },
+          "prices_display": {
+            "$ref": "#/components/schemas/CatalogPricesDisplay"
+          },
+          "available_finishes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "image_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "icon_svg_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scryfall_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_released": {
+            "type": "boolean"
+          },
+          "release_status": {
+            "$ref": "#/components/schemas/CatalogReleaseStatus"
+          },
+          "is_standard_family_print": {
+            "type": "boolean"
+          },
+          "is_variation": {
+            "type": "boolean"
+          },
+          "variation_of_print_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "variation_root_print_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "is_special_print": {
+            "type": "boolean"
+          },
+          "treatment_labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "printed_text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "flavor_text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "face_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "card_faces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCardFace"
+            }
           }
         }
       },
@@ -1952,6 +3567,32 @@
           }
         }
       },
+      "CatalogPrintFamily": {
+        "required": [
+          "root_print_id",
+          "base_print",
+          "variations"
+        ],
+        "type": "object",
+        "properties": {
+          "root_print_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "base_print": {
+            "$ref": "#/components/schemas/CatalogPrint"
+          },
+          "variations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPrint"
+            }
+          }
+        }
+      },
       "CatalogPrintSummary": {
         "required": [
           "id",
@@ -1984,6 +3625,317 @@
             "format": "date"
           },
           "imageUri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CatalogReleaseStatus": {
+        "enum": [
+          "released",
+          "preview"
+        ],
+        "type": "string"
+      },
+      "CatalogSearchMeta": {
+        "required": [
+          "page",
+          "page_size",
+          "total_entries",
+          "total_pages",
+          "has_more",
+          "next_page",
+          "mode"
+        ],
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total_entries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total_pages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_page": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/CatalogSearchMode"
+          }
+        }
+      },
+      "CatalogSearchMode": {
+        "enum": [
+          "browse",
+          "search"
+        ],
+        "type": "string"
+      },
+      "CatalogSearchResponse": {
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogOracleCardSummary"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/CatalogSearchMeta"
+          }
+        }
+      },
+      "CatalogSetFilterOption": {
+        "required": [
+          "code",
+          "name",
+          "icon_svg_uri",
+          "released_at"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "icon_svg_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "released_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "CatalogSymbolToken": {
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CatalogSymbolTokenCatalogKnownSymbolToken"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogSymbolTokenBase"
+          }
+        ]
+      },
+      "CatalogSymbolTokenBase": {
+        "required": [
+          "symbol",
+          "svg_uri",
+          "english",
+          "represents_mana",
+          "cmc"
+        ],
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "svg_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "english": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "represents_mana": {
+            "type": "boolean"
+          },
+          "cmc": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "CatalogSymbolTokenCatalogKnownSymbolToken": {
+        "required": [
+          "appears_in_mana_costs",
+          "colors",
+          "funny",
+          "gatherer_alternates",
+          "hybrid",
+          "loose_variant",
+          "mana_value",
+          "object",
+          "phyrexian",
+          "transposable",
+          "symbol",
+          "svg_uri",
+          "english",
+          "represents_mana",
+          "cmc"
+        ],
+        "type": "object",
+        "properties": {
+          "appears_in_mana_costs": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "colors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "funny": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "gatherer_alternates": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "hybrid": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "loose_variant": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mana_value": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "object": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phyrexian": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "transposable": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "svg_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "english": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "represents_mana": {
+            "type": "boolean"
+          },
+          "cmc": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "CatalogUnavailableProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "catalogState": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogUnavailableStateToken"
+              }
+            ]
+          },
+          "catalogReason": {
             "type": [
               "null",
               "string"
@@ -2030,6 +3982,14 @@
           "not_ready"
         ],
         "type": "string"
+      },
+      "CatalogUnavailableStateToken": {
+        "enum": [
+          "absent",
+          "incompatible",
+          "not_ready",
+          null
+        ]
       },
       "ExternalLinkStartForm": {
         "required": [
@@ -2109,6 +4069,9 @@
             "type": "string"
           }
         }
+      },
+      "JsonElement": {
+        "type": "object"
       },
       "LivenessResponse": {
         "required": [
@@ -2218,6 +4181,10 @@
     {
       "name": "Bootstrap",
       "description": "Temporary bootstrap operations for signed-in users. Not /api/v1."
+    },
+    {
+      "name": "Catalog",
+      "description": "MTG catalog reads for the signed-in browser. Not /api/v1."
     },
     {
       "name": "ExternalSignIn",

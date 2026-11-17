@@ -1,0 +1,200 @@
+using Grimoire.Server.Features.Catalog.Internal.Http;
+using Grimoire.Server.Features.Catalog.Internal.Reading;
+using Microsoft.AspNetCore.Http;
+
+namespace Grimoire.Server.IntegrationTests.Catalog;
+
+/// <summary>
+/// The catalog query-string and identifier binder (design Decision 4; public-api
+/// <c>MTG Catalog Search Contract</c>). Pure unit tests: no host.
+/// </summary>
+public sealed class CatalogParameterBinderTests
+{
+    /// <summary>U+1D538, two UTF-16 units and one code point.</summary>
+    private const string Astral = "\U0001D538";
+
+    private static CatalogSearchRequest Bind(string query)
+    {
+        var binding = CatalogParameterBinder.BindSearch(new QueryString(query));
+        Assert.False(binding.QueryTooLong);
+        return binding.Request!;
+    }
+
+    [Fact]
+    public void AnEmptyQueryStringBrowsesTheFirstPage()
+    {
+        var request = Bind("");
+
+        Assert.Null(request.Query);
+        Assert.Equal(CatalogSearchMode.Browse, request.Mode);
+        Assert.Equal(1, request.Page);
+        Assert.Equal(0, request.Offset);
+        Assert.Empty(request.Sets);
+        Assert.Empty(request.Rarities);
+        Assert.Empty(request.Colors);
+        Assert.Empty(request.Types);
+    }
+
+    [Theory]
+    [InlineData("?q=", null)]
+    [InlineData("?q=%20%20", null)]
+    [InlineData("?q=*", null)]
+    [InlineData("?q=%20*%20", null)]
+    [InlineData("?q=%20Lightning%20Bolt%20", "Lightning Bolt")]
+    [InlineData("?q=Lightning+Bolt", "Lightning Bolt")]
+    [InlineData("?q=**", "**")]
+    [InlineData("?q=first&q=second", "second")]
+    [InlineData("?q=Bolt&q=", null)]
+    public void SearchTextIsTrimmedAndStarOrBlankBrowses(string query, string? expected)
+    {
+        var request = Bind(query);
+
+        Assert.Equal(expected, request.Query);
+        Assert.Equal(expected is null ? CatalogSearchMode.Browse : CatalogSearchMode.Search, request.Mode);
+    }
+
+    /// <summary>The bound counts code points after trimming: 200 astral characters pass, 201 do not.</summary>
+    [Fact]
+    public void SearchTextBoundCountsCodePointsAfterTrimming()
+    {
+        var atBound = string.Concat(Enumerable.Repeat(Astral, 200));
+        var overBound = atBound + Astral;
+        Assert.Equal(400, atBound.Length);
+
+        var accepted = Bind("?q=" + Uri.EscapeDataString($"  {atBound}  "));
+        Assert.Equal(atBound, accepted.Query);
+        Assert.Equal(200, CatalogParameterBinder.CountCodePoints(accepted.Query!));
+
+        Assert.True(CatalogParameterBinder.BindSearch(new QueryString("?q=" + Uri.EscapeDataString(overBound))).QueryTooLong);
+        Assert.False(CatalogParameterBinder.BindSearch(new QueryString("?q=" + new string('a', 200))).QueryTooLong);
+        Assert.True(CatalogParameterBinder.BindSearch(new QueryString("?q=" + new string('a', 201))).QueryTooLong);
+
+        // Leading and trailing whitespace does not count.
+        Assert.False(CatalogParameterBinder.BindSearch(
+            new QueryString("?q=" + Uri.EscapeDataString($"   {new string('a', 200)}   "))).QueryTooLong);
+    }
+
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData("", 1)]
+    [InlineData("1", 1)]
+    [InlineData("2", 2)]
+    [InlineData("007", 7)]
+    [InlineData("2147483647", 2147483647)]
+    [InlineData("2147483648", 1)]
+    [InlineData("99999999999999999999", 1)]
+    [InlineData("0", 1)]
+    [InlineData("-1", 1)]
+    [InlineData("+2", 1)]
+    [InlineData(" 2", 1)]
+    [InlineData("2 ", 1)]
+    [InlineData("2junk", 1)]
+    [InlineData("2.0", 1)]
+    [InlineData("1e3", 1)]
+    [InlineData("٢", 1)]
+    [InlineData("abc", 1)]
+    public void PageBindsOnlyAsciiDigitsInRange(string? value, int expected)
+    {
+        Assert.Equal(expected, CatalogParameterBinder.BindPage(value));
+    }
+
+    [Fact]
+    public void TheLastPageValueWinsAndTheOffsetIsSixtyFourBit()
+    {
+        Assert.Equal(3, Bind("?page=2&page=3").Page);
+        Assert.Equal(1, Bind("?page=2&page=2junk").Page);
+
+        var last = Bind("?page=2147483647");
+        Assert.Equal((2147483647L - 1) * 20, last.Offset);
+    }
+
+    /// <summary>Bracket and plain repeated keys bind to one array in request order.</summary>
+    [Fact]
+    public void BracketAndPlainKeysBindToOneOrderedArray()
+    {
+        Assert.Equal(["NEO", "MOM"], Bind("?sets[]=neo&sets[]=mom").Sets);
+        Assert.Equal(["NEO", "MOM"], Bind("?sets=neo&sets=mom").Sets);
+        Assert.Equal(["NEO", "MOM", "DMU"], Bind("?sets[]=neo&sets=mom&sets%5B%5D=dmu").Sets);
+        Assert.Equal(["W", "U"], Bind("?colors=w&q=x&colors[]=u").Colors);
+    }
+
+    [Fact]
+    public void ArrayValuesAreTrimmedBlankDroppedCaseNormalizedAndDeduplicated()
+    {
+        var request = Bind(
+            "?sets[]=%20neo%20&sets[]=&sets[]=%20&sets[]=NEO&sets[]=Neo" +
+            "&rarities[]=Rare&rarities[]=rare&rarities[]=%20MYTHIC" +
+            "&colors[]=g&colors[]=G&colors[]=c" +
+            "&types[]=Legendary%20Creature&types[]=%20legendary%20creature%20");
+
+        Assert.Equal(["NEO"], request.Sets);
+        Assert.Equal(["rare", "mythic"], request.Rarities);
+        Assert.Equal(["G", "C"], request.Colors);
+        Assert.Equal(["legendary creature"], request.Types);
+    }
+
+    /// <summary>
+    /// Trimming uses Elixir's <c>String.trim/1</c> set, not .NET's: U+001C through U+001F,
+    /// U+200B, and U+FEFF survive, and Unicode spaces such as U+00A0 and U+3000 go.
+    /// </summary>
+    [Theory]
+    [InlineData("%1F", "\u001F")]
+    [InlineData("%1Cbolt%1D", "\u001Cbolt\u001D")]
+    [InlineData("%E2%80%8Bbolt", "\u200Bbolt")]
+    [InlineData("%EF%BB%BFbolt", "\uFEFFbolt")]
+    [InlineData("%C2%A0bolt%E3%80%80", "bolt")]
+    [InlineData("%E3%80%80%C2%A0", null)]
+    public void TrimmingUsesThePhoenixWhitespaceSet(string encoded, string? expected)
+    {
+        var request = Bind("?q=" + encoded + "&types[]=" + encoded);
+
+        Assert.Equal(expected, request.Query);
+        Assert.Equal(expected is null ? [] : [expected.ToLowerInvariant()], request.Types);
+    }
+
+    [Theory]
+    [InlineData("?unknown=1&sets[x]=neo&set=neo&sets[][]=neo&SETS=neo&Q=bolt&utf8=%E2%9C%93")]
+    [InlineData("?filter[sets]=neo&page[number]=2")]
+    public void UnknownAndMisspelledKeysAreIgnored(string query)
+    {
+        var request = Bind(query);
+
+        Assert.Null(request.Query);
+        Assert.Equal(1, request.Page);
+        Assert.Empty(request.Sets);
+        Assert.Empty(request.Rarities);
+        Assert.Empty(request.Colors);
+        Assert.Empty(request.Types);
+    }
+
+    [Theory]
+    [InlineData("20000000-0000-0000-0000-000000000001")]
+    [InlineData("2000000A-000B-000C-000D-00000000000E")]
+    [InlineData("2000000a-000b-000c-000d-00000000000e")]
+    public void HyphenatedUuidIdentifiersBind(string value)
+    {
+        var identifier = CatalogParameterBinder.BindIdentifier(value);
+
+        Assert.NotNull(identifier);
+        Assert.Equal(Guid.Parse(value), identifier.Value.Value);
+        Assert.Equal(value.ToLowerInvariant(), identifier.Value.ToString());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("not-a-uuid")]
+    [InlineData("20000000000000000000000000000001")]
+    [InlineData("{20000000-0000-0000-0000-000000000001}")]
+    [InlineData("(20000000-0000-0000-0000-000000000001)")]
+    [InlineData("20000000-0000-0000-0000-00000000000g")]
+    [InlineData("20000000-0000-0000-0000-0000000000011")]
+    [InlineData(" 20000000-0000-0000-0000-000000000001")]
+    [InlineData("20000000-0000-0000-0000-000000000001 ")]
+    [InlineData("0x20000000-0000-0000-0000-00000001")]
+    [InlineData("1")]
+    public void EveryOtherIdentifierFormIsMalformed(string? value)
+    {
+        Assert.Null(CatalogParameterBinder.BindIdentifier(value));
+    }
+}

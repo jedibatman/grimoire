@@ -1,5 +1,6 @@
 // Builds and tears down the real release-mode stack for browser tests: a disposable,
-// labelled PostgreSQL container seeded from e2e/fixtures/*.sql, the published target
+// labelled PostgreSQL container seeded from e2e/fixtures/*.sql and the shared legacy catalog
+// fixture (tests/Fixtures/catalog/legacy-catalog.v2.sql), the published target
 // (`pnpm run release:prepare`) migrated (including its web-role grant step) and inspected, then
 // six web servers: one per catalog state (absent, available, not_ready) for read-only catalog
 // checks, one for account journeys with raised rate limits, one with a low limit for `429`, and
@@ -17,6 +18,8 @@ export const outputRoot = join(repositoryRoot, '.tmp', 'target-e2e')
 const releaseRoot = join(repositoryRoot, '.tmp', 'target-release')
 const serverAssembly = 'Grimoire.Server.dll'
 const fixturesRoot = resolve(import.meta.dirname, '..', 'fixtures')
+/** Plain DDL and data shared with the .NET PostgreSQL fixture; this harness adds its own grants. */
+const legacyCatalogFixture = join(repositoryRoot, 'tests', 'Fixtures', 'catalog', 'legacy-catalog.v2.sql')
 const logsRoot = join(outputRoot, 'logs')
 const stateFile = join(outputRoot, 'stack.json')
 
@@ -229,6 +232,17 @@ function psql(
 
 function fixture(name: string): string {
   return readFileSync(join(fixturesRoot, name), 'utf8')
+}
+
+/**
+ * The shared legacy catalog, loaded as the legacy owner, then this harness's grants and
+ * readiness. `latestSetCount` 0 makes the decisive completed import not ready.
+ */
+function legacyCatalog(latestSetCount: number): { sql: string; variables: Record<string, string> } {
+  return {
+    sql: fixture('legacy-owner.sql') + readFileSync(legacyCatalogFixture, 'utf8') + fixture('legacy-grants.sql'),
+    variables: { latest_set_count: String(latestSetCount) },
+  }
 }
 
 /** Force-removes the container. True when it is gone, including when it was already gone. */
@@ -627,12 +641,13 @@ export async function startStack(): Promise<Teardown> {
        REVOKE ALL ON DATABASE grimoire_target_providers FROM PUBLIC;
        GRANT CONNECT ON DATABASE grimoire_target_providers TO target_web;\n`,
     )
-    psql(container, 'grimoire_legacy_ready', fixture('legacy-catalog.sql'), {
-      latest_set_count: '42',
-    })
-    psql(container, 'grimoire_legacy_not_ready', fixture('legacy-catalog.sql'), {
-      latest_set_count: '0',
-    })
+    for (const [database, latestSetCount] of [
+      ['grimoire_legacy_ready', 42],
+      ['grimoire_legacy_not_ready', 0],
+    ] as const) {
+      const legacy = legacyCatalog(latestSetCount)
+      psql(container, database, legacy.sql, legacy.variables)
+    }
 
     for (const plan of serverPlans) {
       // The port is chosen first so every mode runs with this server's own issuer origin, which
@@ -681,7 +696,7 @@ export async function startStack(): Promise<Teardown> {
         if (inspect.status === 2) {
           throw new Error(
             `inspect-legacy refused ${plan.legacyDatabase}: the fixture no longer matches ` +
-              `LegacyCatalogShape.v1.json (see ${inspect.log}).`,
+              `LegacyCatalogShape.v2.json (see ${inspect.log}).`,
           )
         }
         if (inspect.status !== 0) {
