@@ -68,6 +68,11 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         var reconciled = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1419);
         Assert.Equal("unchanged", reconciled.Properties["outcome"]);
         Assert.Equal(1, reconciled.Properties["unchanged"]);
+
+        // On a clean database the rerun leaves exactly the one declared client.
+        Assert.Equal(1L, await fixture.ScalarTargetAdminAsync<long>(
+            "SELECT count(*) FROM grimoire_identity.openiddict_applications;",
+            cancellationToken));
     }
 
     [Fact]

@@ -2,8 +2,11 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Grimoire.Server.Features.Accounts.Internal;
 using Grimoire.Server.Features.Accounts.Internal.Mail;
 using Grimoire.Server.Features.Accounts.Internal.Sessions;
+using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.OpenApi;
 using Grimoire.Server.IntegrationTests.Persistence;
@@ -578,6 +581,151 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
                 result.Response.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// The seven-day reissue refreshes a remembered device: the replacement cookie is
+    /// persistent with the replacement row's own 14-day expiry. Without remember the
+    /// replacement stays a browser-session cookie. The prior cookie stays valid.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SevenDayReissueRefreshesARememberedCookieAndKeepsASessionCookieOtherwise(bool remember)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var host = await StartAsync(cancellationToken);
+        var browser = host.Browser();
+        var userId = await browser.SignInAsync(_mailer, "reissue-cookie@example.test", cancellationToken, remember: remember);
+        var priorCookie = browser.SessionCookie!;
+        await AgeSessionsAsync(cancellationToken);
+
+        SetCookieHeaderValue cookie;
+        using (var request = new HttpRequestMessage(HttpMethod.Get, SessionPath))
+        using (var response = await browser.SendAsync(request, cancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Single(SessionCookiesWritten(response));
+            cookie = SetCookies.Find(response, AccountTestHosts.SessionCookie)!;
+        }
+
+        Assert.NotEqual(priorCookie, cookie.Value.ToString());
+        SetCookies.AssertProtectedSessionCookie(cookie, remembered: remember);
+        SetCookies.AssertNotRawKey(cookie.Value.ToString());
+
+        // Both rows of the lineage carry the same remember choice.
+        var flag = remember ? "true" : "false";
+        Assert.Equal(1L, await ScalarAsync<long>(
+            $"SELECT count(*) FROM {Sessions} WHERE reissued_at IS NOT NULL AND remember = {flag}",
+            cancellationToken));
+        Assert.Equal(1L, await ScalarAsync<long>(
+            $"SELECT count(*) FROM {Sessions} WHERE reissued_at IS NULL AND remember = {flag} " +
+            "AND created_at > now() - interval '1 minute' AND expires_at = created_at + interval '14 days'",
+            cancellationToken));
+
+        if (remember)
+        {
+            // The persistent cookie expires with the replacement row, not the prior one.
+            var replacementExpiry = DateTimeOffset.FromUnixTimeMilliseconds((long)await ScalarAsync<decimal>(
+                $"SELECT extract(epoch FROM expires_at) * 1000 FROM {Sessions} WHERE reissued_at IS NULL",
+                cancellationToken));
+            Assert.InRange(
+                (cookie.Expires!.Value - replacementExpiry).Duration(),
+                TimeSpan.Zero,
+                TimeSpan.FromSeconds(2));
+        }
+
+        Assert.Equal(userId, await browser.SessionUserAsync(cancellationToken));
+        Assert.Equal(userId, await host.Browser(priorCookie).SessionUserAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// A validly issued <c>grimoire_session</c> cookie presented while the platform
+    /// database is reachable but its identity migrations are pending: the request is
+    /// anonymous, nothing is written (the session is aged, so an authenticating handler
+    /// would reissue it), and no response is a <c>500</c>. Once the migration is back the
+    /// gate opens without a restart and the same cookie authenticates, so it was valid.
+    /// </summary>
+    [Fact]
+    public async Task ValidSessionCookieIsAnonymousAndWritesNothingWhileMigrationsArePending()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        Guid userId;
+        string sessionCookie;
+        await using (var issuing = await StartAsync(cancellationToken))
+        {
+            var signedIn = issuing.Browser();
+            userId = await signedIn.SignInAsync(_mailer, "pending-gate@example.test", cancellationToken, remember: true);
+            sessionCookie = signedIn.SessionCookie!;
+            Assert.Equal(userId, await signedIn.SessionUserAsync(cancellationToken));
+        }
+
+        await AgeSessionsAsync(cancellationToken);
+        const string History = "grimoire_identity.\"__ef_migrations_history\"";
+        var latest = await ScalarAsync<string>(
+            $"SELECT \"MigrationId\" FROM {History} ORDER BY \"MigrationId\" DESC LIMIT 1",
+            cancellationToken);
+        var productVersion = await ScalarAsync<string>(
+            $"SELECT \"ProductVersion\" FROM {History} WHERE \"MigrationId\" = '{latest}'",
+            cancellationToken);
+        await ExecuteAsync($"DELETE FROM {History} WHERE \"MigrationId\" = '{latest}'", cancellationToken);
+        var sessionRows = await ScalarAsync<long>($"SELECT count(*) FROM {Sessions}", cancellationToken);
+        var keyRows = await ScalarAsync<long>("SELECT count(*) FROM grimoire_platform.data_protection_keys", cancellationToken);
+        var before = await fixture.DumpTargetAsync(cancellationToken);
+
+        await using var factory = new TargetWebApplicationFactory(
+            fixture.TargetWebConnectionString,
+            new Dictionary<string, string?> { ["Target:Platform:ReadinessPollInterval"] = "00:00:00.100" },
+            builder =>
+            {
+                builder.UseEnvironment(Environments.Development);
+                builder.ConfigureLogging(logging => logging.AddProvider(_logs));
+                builder.ConfigureTestServices(services => services.AddSingleton<IAccountMailer>(_mailer));
+            });
+        using var client = factory.CreateRawClient();
+        Assert.Equal(
+            AccountsReadinessCheck.IdentityMigrationsPendingReason,
+            factory.Services.GetRequiredService<TargetReadinessMonitor>().Current.Reason);
+        Assert.False(factory.Services.GetRequiredService<ITargetReadinessGate>().IsOpen);
+
+        var browser = new AccountBrowser(client);
+        browser.Cookies[AccountTestHosts.SessionCookie] = sessionCookie;
+        // The session, API, and catalog paths are gated; the shell is served. None
+        // authenticates, sets a cookie, or fails.
+        foreach (var (path, allowed) in new (string Path, HttpStatusCode[] Allowed)[]
+                 {
+                     (SessionPath, [HttpStatusCode.ServiceUnavailable]),
+                     ("/api/v1/me", [HttpStatusCode.ServiceUnavailable]),
+                     ("/app-api/bootstrap/catalog/cards", [HttpStatusCode.ServiceUnavailable]),
+                     ("/", [])
+                 })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            using var response = await browser.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            Assert.True((int)response.StatusCode < 500 || response.StatusCode == HttpStatusCode.ServiceUnavailable,
+                $"{path} returned {(int)response.StatusCode}");
+            if (allowed.Length > 0)
+            {
+                Assert.Contains(response.StatusCode, allowed);
+            }
+
+            Assert.Null(SetCookies.Find(response, AccountTestHosts.SessionCookie));
+            Assert.DoesNotContain(userId.ToString(), body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("pending-gate@example.test", body, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Equal(sessionCookie, browser.SessionCookie);
+        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(sessionRows, await ScalarAsync<long>($"SELECT count(*) FROM {Sessions}", cancellationToken));
+        Assert.Equal(keyRows, await ScalarAsync<long>("SELECT count(*) FROM grimoire_platform.data_protection_keys", cancellationToken));
+
+        // The migration is back: the gate opens without a restart and the cookie authenticates.
+        await ExecuteAsync(
+            $"INSERT INTO {History} (\"MigrationId\", \"ProductVersion\") VALUES ('{latest}', '{productVersion}')",
+            cancellationToken);
+        await AccountTestHosts.WaitUntilReadyAsync(client, cancellationToken);
+        Assert.Equal(userId, await browser.SessionUserAsync(cancellationToken));
     }
 
     /// <summary>

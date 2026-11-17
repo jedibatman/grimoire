@@ -89,7 +89,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
         var userId = Assert.NotNull(await browser.SessionUserAsync(cancellationToken));
         Assert.Null(browser.Cookies.GetValueOrDefault(ExternalTicketCookie.CookieName));
         Assert.Equal(1L, await ScalarAsync<long>(
-            $"SELECT count(*) FROM public.users WHERE id = '{userId}' AND email = 'new.upstream@example.test' AND confirmed_at IS NOT NULL AND hashed_password IS NULL AND preferred_locale = 'en-GB'",
+            $"SELECT count(*) FROM public.users WHERE id = '{userId}' AND email = 'new.upstream@example.test' AND confirmed_at IS NOT NULL AND hashed_password IS NULL AND preferred_locale = 'en-GB' AND is_admin = false AND product_tier = 'free'",
             cancellationToken));
         Assert.Equal(1L, await ScalarAsync<long>(
             $"SELECT count(*) FROM public.external_identities WHERE user_id = '{userId}' AND provider = '{Slug}' AND issuer = '{issuer.Authority}' AND subject = '{issuer.Subject}' AND email = 'new.upstream@example.test' AND email_verified AND last_used_at IS NOT NULL AND claims ->> 'name' = 'Upstream User'",
@@ -213,6 +213,23 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.Contains($"{IssuerOrigin}{ApprovalMarker}", message.Text, StringComparison.Ordinal);
         var token = ApprovalTokenOf(message);
 
+        // The stored approval keeps the email and its verification status and drops the
+        // upstream claims map (the provider reported a name, among others).
+        using (var payload = JsonDocument.Parse(await ScalarAsync<string>(
+                   $"SELECT payload::text FROM grimoire_identity.one_time_tokens WHERE user_id = '{ownerId}' AND purpose = 'external_approval'",
+                   cancellationToken)))
+        {
+            Assert.Equal(
+                ["email", "emailVerified", "issuer", "provider", "returnUrl", "subject"],
+                payload.RootElement.EnumerateObject().Select(static property => property.Name).Order(StringComparer.Ordinal));
+            Assert.Equal("owner@example.test", payload.RootElement.GetProperty("email").GetString());
+            Assert.True(payload.RootElement.GetProperty("emailVerified").GetBoolean());
+            Assert.Equal(Slug, payload.RootElement.GetProperty("provider").GetString());
+            Assert.Equal(issuer.Authority, payload.RootElement.GetProperty("issuer").GetString());
+            Assert.Equal(issuer.Subject, payload.RootElement.GetProperty("subject").GetString());
+            Assert.DoesNotContain("Upstream User", payload.RootElement.GetRawText(), StringComparison.Ordinal);
+        }
+
         // Preview: the label only, any number of times, nothing consumed.
         var approver = host.Browser();
         await approver.FetchAntiforgeryAsync(cancellationToken);
@@ -244,7 +261,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
 
         Assert.Equal(ownerId, await approver.SessionUserAsync(cancellationToken));
         Assert.Equal(1L, await ScalarAsync<long>(
-            $"SELECT count(*) FROM public.external_identities WHERE user_id = '{ownerId}' AND issuer = '{issuer.Authority}' AND subject = '{issuer.Subject}' AND claims = '{{}}'::jsonb",
+            $"SELECT count(*) FROM public.external_identities WHERE user_id = '{ownerId}' AND issuer = '{issuer.Authority}' AND subject = '{issuer.Subject}' AND email = 'owner@example.test' AND email_verified AND claims = '{{}}'::jsonb",
             cancellationToken));
 
         // Single use, and the preview applies the same checks.
@@ -336,6 +353,234 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.Equal(
             ["other"],
             json.RootElement.GetProperty("linkableProviders").EnumerateArray().Select(static provider => provider.GetProperty("slug").GetString()));
+    }
+
+    /// <summary>
+    /// An authenticated link binds to the starter whatever the upstream email says: a
+    /// missing or unverified email still links, stores the email as reported, and creates
+    /// no user.
+    /// </summary>
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("unverified")]
+    public async Task LinkIntentLinksRegardlessOfTheUpstreamEmail(string email)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var issuer = await TestOidcIssuer.StartAsync(cancellationToken);
+        if (email == "missing")
+        {
+            issuer.Email = null;
+        }
+        else
+        {
+            issuer.Email = "Unverified.Upstream@example.test";
+            issuer.EmailVerified = false;
+        }
+
+        await using var host = await StartAsync([(Slug, issuer, null)], cancellationToken);
+        var browser = host.Browser();
+        var starter = await browser.SignInAsync(_mailer, "email-agnostic@example.test", cancellationToken);
+
+        Assert.Equal("/users/settings?reason=external-linked", await RunAsync(host, browser, Slug, cancellationToken, link: true));
+        Assert.Equal(starter, await browser.SessionUserAsync(cancellationToken));
+        Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM public.users", cancellationToken));
+        var stored = email == "missing"
+            ? "email IS NULL"
+            : "email = 'unverified.upstream@example.test' AND NOT email_verified";
+        Assert.Equal(1L, await ScalarAsync<long>(
+            $"SELECT count(*) FROM public.external_identities WHERE user_id = '{starter}' AND provider = '{Slug}' AND issuer = '{issuer.Authority}' AND subject = '{issuer.Subject}' AND {stored}",
+            cancellationToken));
+        Assert.Contains(_logs.Entries, entry =>
+            entry.EventId.Id == 1416 && Equals(entry.Properties["outcome"], "linked") && Equals(entry.Properties["userId"], starter));
+    }
+
+    /// <summary>
+    /// A repeat sign-in of a linked identity records its use at the app clock's instant.
+    /// </summary>
+    [Fact]
+    public async Task ARepeatSignInAdvancesLastUsedAt()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var issuer = await TestOidcIssuer.StartAsync(cancellationToken);
+        issuer.Email = "repeat@example.test";
+        await using var host = await StartAsync([(Slug, issuer, null)], cancellationToken);
+        var first = host.Browser();
+        Assert.Equal("/", await RunAsync(host, first, Slug, cancellationToken));
+        var userId = Assert.NotNull(await first.SessionUserAsync(cancellationToken));
+        var lastUsedSql = $"SELECT floor(extract(epoch FROM last_used_at))::bigint FROM public.external_identities WHERE user_id = '{userId}'";
+        var before = await ScalarAsync<long>(lastUsedSql, cancellationToken);
+
+        // Two minutes on, within any token clock skew, and on a whole second.
+        var instant = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 120);
+        _time.Frozen = instant;
+        var again = host.Browser();
+        Assert.Equal("/", await RunAsync(host, again, Slug, cancellationToken));
+        Assert.Equal(userId, await again.SessionUserAsync(cancellationToken));
+
+        var after = await ScalarAsync<long>(lastUsedSql, cancellationToken);
+        Assert.Equal(instant.ToUnixTimeSeconds(), after);
+        Assert.True(after > before, $"last_used_at did not advance: {before} then {after}.");
+        Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM public.external_identities", cancellationToken));
+    }
+
+    /// <summary>
+    /// Decision 17 redaction for the linking flows, with every log category at its shipped
+    /// level: link start and completion, approval mail, preview, and consumption, and
+    /// unlinking. No email, upstream subject, code, token, state, nonce, PKCE value, client
+    /// secret, approval or magic-link token, cookie, or antiforgery token reaches any log.
+    /// </summary>
+    [Fact]
+    public async Task LinkingApprovalAndUnlinkLogNoProhibitedValues()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var issuer = await TestOidcIssuer.StartAsync(cancellationToken);
+        await using var host = await StartAsync([(Slug, issuer, null)], cancellationToken);
+        var observed = new List<string>();
+        void Observe(AccountBrowser browser) =>
+            observed.AddRange(browser.Cookies.Values.Where(static value => value.Length > 0).Append(browser.AntiforgeryToken ?? string.Empty));
+
+        // Link start and completion, step by step so every ceremony cookie is seen.
+        issuer.Email = "Link.Redaction@Example.test";
+        var starterSubject = issuer.Subject;
+        var browser = host.Browser();
+        var starter = await browser.SignInAsync(_mailer, "Starter.Redaction@Example.test", cancellationToken);
+        var magicLink = CapturingAccountMailer.TokenOf(_mailer.Messages[^1]);
+        Observe(browser);
+        var authorize = await StartLocationAsync(browser, Slug, link: true, "/settings-return", cancellationToken);
+        Observe(browser);
+        var callback = await ProviderAsync(host, authorize, cancellationToken);
+        var complete = await LocationAsync(browser, callback, cancellationToken);
+        Observe(browser);
+        Assert.Equal("/users/settings?reason=external-linked", await LocationAsync(browser, complete, cancellationToken));
+        Observe(browser);
+
+        // Approval: a verified email that another user owns, previewed and consumed.
+        var ownerId = await SeedUserAsync("approval.owner@example.test", cancellationToken);
+        issuer.Subject = "approval-subject-" + Guid.NewGuid().ToString("N");
+        var approvalSubject = issuer.Subject;
+        issuer.Email = "Approval.Owner@Example.test";
+        var anonymous = host.Browser();
+        Assert.Equal("/users/log-in?reason=external-approval-sent", await RunAsync(host, anonymous, Slug, cancellationToken));
+        Observe(anonymous);
+        var approval = ApprovalTokenOf(Assert.Single(_mailer.To("approval.owner@example.test")));
+        var approver = host.Browser();
+        await approver.FetchAntiforgeryAsync(cancellationToken);
+        using (var preview = await approver.PostJsonAsync(PreviewPath, new { token = approval }, cancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        }
+
+        using (var consumed = await approver.PostJsonAsync(ApprovalConsumePath, new { token = approval }, cancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, consumed.StatusCode);
+        }
+
+        Assert.Equal(ownerId, await approver.SessionUserAsync(cancellationToken));
+        Observe(approver);
+
+        // Unlink the starter's identity: the confirmed email remains a sign-in method.
+        var linked = await ScalarAsync<Guid>($"SELECT id FROM public.external_identities WHERE user_id = '{starter}'", cancellationToken);
+        using (var unlinked = await SendAsync(browser, HttpMethod.Delete, $"/app-api/account/external-identities/{linked}", cancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, unlinked.StatusCode);
+        }
+
+        Observe(browser);
+
+        var identity = _logs.Entries.Where(static entry => entry.Category == "Grimoire.Server.Identity").ToArray();
+        Assert.Contains(identity, static entry => entry.EventId.Id == 1414 && Equals(entry.Properties["outcome"], "redirected"));
+        Assert.Contains(identity, entry => entry.EventId.Id == 1416 && Equals(entry.Properties["outcome"], "linked") && Equals(entry.Properties["userId"], starter));
+        Assert.Contains(identity, entry => entry.EventId.Id == 1416 && Equals(entry.Properties["outcome"], "approval_sent") && Equals(entry.Properties["userId"], ownerId));
+        Assert.Contains(identity, entry => entry.EventId.Id == 1417 && Equals(entry.Properties["outcome"], "previewed") && Equals(entry.Properties["userId"], ownerId));
+        Assert.Contains(identity, static entry => entry.EventId.Id == 1418);
+        Assert.DoesNotContain(_logs.Entries, static entry => entry.Category.StartsWith(ExternalAuthentication.HandlerLogCategory, StringComparison.Ordinal));
+
+        var queries = issuer.AuthorizationRequests.ToArray();
+        Assert.Equal(2, queries.Length);
+        List<string> prohibited =
+        [
+            "Link.Redaction@Example.test",
+            "Starter.Redaction@Example.test",
+            "Approval.Owner@Example.test",
+            "link.redaction",
+            "starter.redaction",
+            "approval.owner",
+            starterSubject,
+            approvalSubject,
+            issuer.ClientSecret,
+            magicLink,
+            approval,
+            .. issuer.IssuedValues,
+            .. observed.Where(static value => value.Length >= 8).Distinct(StringComparer.Ordinal)
+        ];
+        foreach (var query in queries)
+        {
+            prohibited.Add(query["state"]);
+            prohibited.Add(query["nonce"]);
+            prohibited.Add(query["code_challenge"]);
+        }
+
+        var emitted = string.Join('\n', _logs.Entries.Select(static entry => entry.SearchableText));
+        foreach (var value in prohibited)
+        {
+            Assert.DoesNotContain(value, emitted, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>
+    /// Approval previews have their own per-client limit: past it, the preview answers the
+    /// rate-limited problem with <c>Retry-After</c> before any token lookup, and another
+    /// connection address keeps its own budget.
+    /// </summary>
+    [Fact]
+    public async Task ApprovalPreviewsHaveTheirOwnPerClientRateLimit()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var issuer = await TestOidcIssuer.StartAsync(cancellationToken);
+        await using var host = await StartAsync(
+            [(Slug, issuer, null)],
+            new Dictionary<string, string?> { ["Identity:RateLimits:ExternalApprovalPreviewsPerMinute"] = "2" },
+            cancellationToken);
+        await SeedUserAsync("preview.limited@example.test", cancellationToken);
+        issuer.Email = "preview.limited@example.test";
+        Assert.Equal("/users/log-in?reason=external-approval-sent", await RunAsync(host, host.Browser(), Slug, cancellationToken));
+        var token = ApprovalTokenOf(Assert.Single(_mailer.To("preview.limited@example.test")));
+
+        var browser = host.Browser();
+        browser.RemoteAddress = "203.0.113.90";
+        await browser.FetchAntiforgeryAsync(cancellationToken);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var allowed = await browser.PostJsonAsync(PreviewPath, new { token }, cancellationToken);
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        }
+
+        var previewedBefore = _logs.Entries.Count(static entry => entry.EventId.Id == 1417 && Equals(entry.Properties["outcome"], "previewed"));
+        using (var limited = await browser.PostJsonAsync(PreviewPath, new { token }, cancellationToken))
+        {
+            await AssertProblemAsync(limited, HttpStatusCode.TooManyRequests, "urn:grimoire:problem:rate-limited", PreviewPath, "post");
+            Assert.True(limited.Headers.RetryAfter?.Delta > TimeSpan.Zero, "Retry-After is missing.");
+        }
+
+        // The refusal came before the endpoint: no preview was recorded for it.
+        Assert.Equal(previewedBefore, _logs.Entries.Count(static entry => entry.EventId.Id == 1417 && Equals(entry.Properties["outcome"], "previewed")));
+        Assert.Contains(_logs.Entries, static entry =>
+            entry.EventId.Id == 1405 &&
+            Equals(entry.Properties.GetValueOrDefault("route"), "identity_external_approval_previews") &&
+            Equals(entry.Properties.GetValueOrDefault("outcome"), "rate_limited"));
+
+        var neighbour = host.Browser();
+        neighbour.RemoteAddress = "203.0.113.91";
+        await neighbour.FetchAntiforgeryAsync(cancellationToken);
+        using (var other = await neighbour.PostJsonAsync(PreviewPath, new { token }, cancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+        }
+
+        // Previews consume nothing, limited or not.
+        Assert.Equal(1L, await ScalarAsync<long>(
+            "SELECT count(*) FROM grimoire_identity.one_time_tokens WHERE purpose = 'external_approval' AND consumed_at IS NULL",
+            cancellationToken));
     }
 
     /// <summary>A link completes only for the browser session that started it.</summary>
@@ -1793,14 +2038,16 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
         }
     }
 
-    /// <summary>The system clock plus an offset a test can move forward.</summary>
+    /// <summary>The system clock plus an offset a test can move forward, or a fixed instant.</summary>
     private sealed class ShiftedTimeProvider : TimeProvider
     {
         public TimeSpan Offset { get; set; }
 
+        public DateTimeOffset? Frozen { get; set; }
+
         public override DateTimeOffset GetUtcNow()
         {
-            return base.GetUtcNow() + Offset;
+            return Frozen ?? base.GetUtcNow() + Offset;
         }
     }
 }

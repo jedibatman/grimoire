@@ -69,14 +69,20 @@ public sealed class AuthorizationEndpointTests(PostgreSqlFixture fixture) : IDis
 
         using var redeemed = await ProviderFlowTestSupport.RedeemCodeAsync(host.Client, request, code, cancellationToken);
         var tokens = await ProviderFlowTestSupport.ReadTokensAsync(redeemed, cancellationToken);
+
+        // The code exchange's success response is never cached (RFC 6749 section 5.1).
+        Assert.Equal("no-store", redeemed.Headers.CacheControl?.ToString());
+        Assert.Equal("no-cache", Assert.Single(redeemed.Headers.Pragma).ToString());
         var identity = ProviderFlowTestSupport.DecodePayload(tokens.IdToken!);
         Assert.Equal(userId.ToString("D"), identity.GetProperty("sub").GetString());
         Assert.Equal(new DateTimeOffset(authenticatedAt, TimeSpan.Zero).ToUnixTimeSeconds(), identity.GetProperty("auth_time").GetInt64());
         Assert.Equal(request.Nonce, identity.GetProperty("nonce").GetString());
         Assert.Equal("reader@example.test", identity.GetProperty("email").GetString());
 
-        // catalog:admin is dropped for a user who is not an internal administrator.
+        // catalog:admin is dropped for a user who is not an internal administrator, from
+        // the access token and from the token response's scope alike.
         Assert.Equal(["cards:read", "email", "openid"], Scopes(tokens.AccessToken));
+        Assert.Equal(["cards:read", "email", "openid"], tokens.Scope!.Split(' ').Order(StringComparer.Ordinal));
         Assert.NotNull(tokens.RefreshToken);
 
         // OpenIddict made one ad hoc authorization for this flow; no permanent consent row.

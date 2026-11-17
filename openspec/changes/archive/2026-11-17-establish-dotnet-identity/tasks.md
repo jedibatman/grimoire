@@ -78,4 +78,4 @@
 
 ## 8. Archive
 
-- [ ] 8.1 Verify the implementation against every added and modified requirement and scenario, and every unchanged `identity-and-access` scenario against a proved-or-deferred list whose deferrals are only those Decision 1 names, check umbrella task 4.6, record G10's identity-side evidence pointer, append the `/api/v1` fallback bullet to umbrella task 5.1, archive with normal spec sync, validate the remaining active changes and all main specs strictly, run governance, and commit the archive with the generated main-spec updates.
+- [x] 8.1 Verify the implementation against every added and modified requirement and scenario, and every unchanged `identity-and-access` scenario against a proved-or-deferred list whose deferrals are only those Decision 1 names, check umbrella task 4.6, record G10's identity-side evidence pointer, append the `/api/v1` fallback bullet to umbrella task 5.1, archive with normal spec sync, validate the remaining active changes and all main specs strictly, run governance, and commit the archive with the generated main-spec updates.

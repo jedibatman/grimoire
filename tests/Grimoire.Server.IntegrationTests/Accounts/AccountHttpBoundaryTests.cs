@@ -75,8 +75,128 @@ public sealed class AccountHttpBoundaryTests
     public void RouteTableDeclaresAPolicyOrAnonymousAndProtectsEveryUnsafeFeatureEndpoint()
     {
         using var factory = CreateFactory(open: false);
-        var endpoints = AppApiEndpoints(factory);
+        AssertRouteTable(AppApiEndpoints(factory));
+    }
 
+    /// <summary>
+    /// Every endpoint the application maps, on any path (the shell fallback, health, the
+    /// mail preview, sign-in, the provider's pass-through endpoints and protocol fallbacks,
+    /// and the boundary fallbacks), declares an Accounts policy or anonymous access, so the
+    /// deny-all fallback policy reaches none of them.
+    /// </summary>
+    [Fact]
+    public void EveryMappedEndpointDeclaresAnAccountsPolicyOrAnonymousAccess()
+    {
+        using var factory = CreateFactory(open: false);
+        var endpoints = AllEndpoints(factory);
+
+        Assert.Contains(endpoints, static endpoint => endpoint.Name == "GET /dev/mailbox");
+        Assert.Contains(endpoints, static endpoint => endpoint.Name == "GET /health/live");
+        Assert.Contains(endpoints, static endpoint => endpoint.Name == "POST /oauth/token");
+        AssertEveryEndpointDeclaresAccess(endpoints);
+    }
+
+    /// <summary>
+    /// The route-table checks fail when an endpoint declares neither an Accounts policy nor
+    /// anonymous access: the real route table plus one synthetic endpoint, on
+    /// <c>/app-api</c>, on <c>/api/v1</c>, and on any other path, that declares nothing,
+    /// bare <c>.RequireAuthorization()</c>, or an inline policy. Only a named Accounts policy
+    /// counts: the deny-all default policy covers bare authorize metadata, but an inline
+    /// policy replaces the default policy, so only these checks catch it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(UndeclaredEndpoints))]
+    public void TheRouteTableChecksFailOnAPolicylessEndpoint(string pattern, string declaration)
+    {
+        using var factory = CreateFactory(open: false);
+        var synthetic = CreateSyntheticEndpoint(pattern, declaration);
+        var name = $"GET {pattern}";
+        var expected = $"{name} declares neither an Accounts policy nor anonymous access.";
+
+        var everywhere = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() =>
+            AssertEveryEndpointDeclaresAccess([.. AllEndpoints(factory), (name, synthetic)]));
+        Assert.Contains(expected, everywhere.Message, StringComparison.Ordinal);
+
+        if (!pattern.StartsWith("/app-api", StringComparison.Ordinal) && !pattern.StartsWith("/api/v1", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var routeTable = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() =>
+            AssertRouteTable([.. AppApiEndpoints(factory), (name, synthetic)]));
+        Assert.Contains(expected, routeTable.Message, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string, string> UndeclaredEndpoints()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var pattern in new[] { "/app-api/__synthetic/no-policy", "/api/v1/__synthetic/no-policy", "/__synthetic/no-policy" })
+        {
+            foreach (var declaration in new[] { "nothing", "bare", "inline-builder", "inline-policy" })
+            {
+                data.Add(pattern, declaration);
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// Builds a synthetic endpoint through the real endpoint conventions, so its metadata is
+    /// exactly what the declaration adds to a mapped endpoint.
+    /// </summary>
+    private static RouteEndpoint CreateSyntheticEndpoint(string pattern, string declaration)
+    {
+        var conventions = new SyntheticConventions();
+        _ = declaration switch
+        {
+            "nothing" => conventions,
+            "bare" => conventions.RequireAuthorization(),
+            "inline-builder" => conventions.RequireAuthorization(static policy => policy.RequireAssertion(static _ => true)),
+            "inline-policy" => conventions.RequireAuthorization(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()),
+            _ => throw new ArgumentOutOfRangeException(nameof(declaration), declaration, null)
+        };
+        var builder = new RouteEndpointBuilder(
+            static _ => Task.CompletedTask,
+            Microsoft.AspNetCore.Routing.Patterns.RoutePatternFactory.Parse(pattern),
+            order: 0)
+        {
+            DisplayName = $"synthetic endpoint ({declaration})"
+        };
+        builder.Metadata.Add(new HttpMethodMetadata([HttpMethods.Get]));
+        foreach (var convention in conventions.Items)
+        {
+            convention(builder);
+        }
+
+        var endpoint = (RouteEndpoint)builder.Build();
+        Assert.Equal(declaration != "nothing", endpoint.Metadata.GetMetadata<IAuthorizeData>() is not null);
+        Assert.Equal(declaration.StartsWith("inline", StringComparison.Ordinal), endpoint.Metadata.GetMetadata<AuthorizationPolicy>() is not null);
+        return endpoint;
+    }
+
+    private sealed class SyntheticConventions : IEndpointConventionBuilder
+    {
+        public List<Action<EndpointBuilder>> Items { get; } = [];
+
+        public void Add(Action<EndpointBuilder> convention) => Items.Add(convention);
+    }
+
+    private static void AssertEveryEndpointDeclaresAccess(IReadOnlyList<(string Name, Endpoint Endpoint)> endpoints)
+    {
+        Assert.NotEmpty(endpoints);
+        foreach (var (name, endpoint) in endpoints)
+        {
+            var allowsAnonymous = endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+            var declaresAccountsPolicy = endpoint.Metadata
+                .GetOrderedMetadata<IAuthorizeData>()
+                .Any(static data => data.Policy is { } policy && AccountsPolicies.All.Contains(policy));
+            Assert.True(allowsAnonymous || declaresAccountsPolicy, $"{name} declares neither an Accounts policy nor anonymous access.");
+        }
+    }
+
+    private static void AssertRouteTable(IReadOnlyList<(string Name, Endpoint Endpoint)> endpoints)
+    {
         Assert.NotEmpty(endpoints);
         var anonymous = new List<string>();
         var publicApiAnonymous = new List<string>();
@@ -236,21 +356,43 @@ public sealed class AccountHttpBoundaryTests
         }
     }
 
+    /// <summary>
+    /// The fallback policy (no authorize metadata at all) and the default policy (an
+    /// authorize marker naming no policy, as bare <c>.RequireAuthorization()</c> or
+    /// <c>[Authorize]</c> adds) both deny every caller, authenticated or not. Neither names
+    /// a scheme, so the path policy scheme answers: a challenge without a principal, a
+    /// forbid with one.
+    /// </summary>
     [Fact]
-    public async Task FallbackPolicyDeniesAnyoneWithoutAnAuthenticatedUser()
+    public async Task FallbackAndDefaultPoliciesDenyEveryCaller()
     {
         using var factory = CreateFactory(open: false);
         var options = factory.Services.GetRequiredService<IOptions<AuthorizationOptions>>().Value;
         var authorization = factory.Services.GetRequiredService<IAuthorizationService>();
+        var provider = factory.Services.GetRequiredService<IAuthorizationPolicyProvider>();
 
-        Assert.NotNull(options.FallbackPolicy);
-        var anonymous = await authorization.AuthorizeAsync(new ClaimsPrincipal(new ClaimsIdentity()), options.FallbackPolicy!);
-        var authenticated = await authorization.AuthorizeAsync(
+        Assert.Same(options.DefaultPolicy, await provider.GetDefaultPolicyAsync());
+        Assert.Same(options.FallbackPolicy, await provider.GetFallbackPolicyAsync());
+        foreach (var policy in new[] { Assert.IsType<AuthorizationPolicy>(options.FallbackPolicy), options.DefaultPolicy })
+        {
+            Assert.Empty(policy.AuthenticationSchemes);
+            Assert.DoesNotContain(policy.Requirements, static requirement =>
+                requirement is Microsoft.AspNetCore.Authorization.Infrastructure.DenyAnonymousAuthorizationRequirement);
+            var anonymous = await authorization.AuthorizeAsync(new ClaimsPrincipal(new ClaimsIdentity()), policy);
+            var authenticated = await authorization.AuthorizeAsync(
+                new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", Guid.NewGuid().ToString())], AccountSessionDefaults.Scheme)),
+                policy);
+
+            Assert.False(anonymous.Succeeded);
+            Assert.False(authenticated.Succeeded);
+        }
+
+        // Bare authorize metadata combines to the default policy alone.
+        var bare = await AuthorizationPolicy.CombineAsync(provider, [new AuthorizeAttribute()], []);
+        Assert.NotNull(bare);
+        Assert.False((await authorization.AuthorizeAsync(
             new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", Guid.NewGuid().ToString())], AccountSessionDefaults.Scheme)),
-            options.FallbackPolicy!);
-
-        Assert.False(anonymous.Succeeded);
-        Assert.True(authenticated.Succeeded);
+            bare)).Succeeded);
     }
 
     [Fact]
@@ -263,6 +405,20 @@ public sealed class AccountHttpBoundaryTests
 
         accessor.HttpContext = null;
         Assert.Throws<InvalidOperationException>(currentUser.GetRequired);
+
+        var noEndpoint = new DefaultHttpContext();
+        accessor.HttpContext = noEndpoint;
+        Assert.Contains("Accounts policy", Assert.Throws<InvalidOperationException>(currentUser.GetRequired).Message, StringComparison.Ordinal);
+
+        var emptyMetadata = new DefaultHttpContext();
+        emptyMetadata.SetEndpoint(new Endpoint(null, EndpointMetadataCollection.Empty, "empty"));
+        accessor.HttpContext = emptyMetadata;
+        Assert.Contains("Accounts policy", Assert.Throws<InvalidOperationException>(currentUser.GetRequired).Message, StringComparison.Ordinal);
+
+        var bareAuthorize = new DefaultHttpContext();
+        bareAuthorize.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(new AuthorizeAttribute()), "bare"));
+        accessor.HttpContext = bareAuthorize;
+        Assert.Contains("Accounts policy", Assert.Throws<InvalidOperationException>(currentUser.GetRequired).Message, StringComparison.Ordinal);
 
         var withoutPolicy = new DefaultHttpContext();
         withoutPolicy.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(new AllowAnonymousAttribute()), "anonymous"));
@@ -807,14 +963,22 @@ public sealed class AccountHttpBoundaryTests
 
     private static List<(string Name, Endpoint Endpoint)> AppApiEndpoints(TargetWebApplicationFactory factory)
     {
-        return factory.Services
-            .GetRequiredService<EndpointDataSource>()
-            .Endpoints
-            .OfType<RouteEndpoint>()
+        return AllEndpoints(factory)
             .Where(static endpoint =>
-                endpoint.RoutePattern.RawText is { } raw &&
+                ((RouteEndpoint)endpoint.Endpoint).RoutePattern.RawText is { } raw &&
                 (raw.StartsWith("/app-api", StringComparison.OrdinalIgnoreCase) ||
                  raw.StartsWith("/api/v1", StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+    }
+
+    private static List<(string Name, Endpoint Endpoint)> AllEndpoints(TargetWebApplicationFactory factory)
+    {
+        var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints;
+
+        // Every endpoint is a route endpoint, so none escapes the route-table checks.
+        Assert.All(endpoints, static endpoint => Assert.IsAssignableFrom<RouteEndpoint>(endpoint));
+        return endpoints
+            .OfType<RouteEndpoint>()
             .SelectMany(static endpoint =>
             {
                 var methods = Methods(endpoint);

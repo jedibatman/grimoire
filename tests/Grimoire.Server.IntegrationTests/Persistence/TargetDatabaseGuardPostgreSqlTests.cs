@@ -1,3 +1,4 @@
+using Grimoire.Server.Configuration;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
@@ -67,6 +68,20 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
         "trigger")]
     [InlineData("CREATE POLICY users_everyone ON public.external_identities USING (true);", "policy")]
     [InlineData("DROP TABLE public.external_identities;", "table")]
+    [InlineData("ALTER TABLE public.users ADD CONSTRAINT users_email_not_blank CHECK (email::text <> '');", "constraint")]
+    [InlineData(
+        "ALTER TABLE public.external_identities ADD CONSTRAINT external_identities_id_fkey " +
+        "FOREIGN KEY (id) REFERENCES public.users (id);",
+        "constraint")]
+    [InlineData(
+        "ALTER TABLE public.external_identities DROP CONSTRAINT external_identities_user_id_fkey; " +
+        "ALTER TABLE public.external_identities ADD CONSTRAINT external_identities_user_id_fkey " +
+        "FOREIGN KEY (user_id) REFERENCES public.users (id) ON DELETE RESTRICT;",
+        "constraint")]
+    [InlineData("ALTER TABLE public.users ALTER COLUMN product_tier SET DEFAULT 'premium';", "column")]
+    [InlineData("ALTER TABLE public.users ALTER COLUMN preferred_locale SET NOT NULL;", "column")]
+    [InlineData("ALTER TABLE public.external_identities ALTER COLUMN claims DROP NOT NULL;", "column")]
+    [InlineData("CREATE RULE users_keep AS ON DELETE TO public.users DO INSTEAD NOTHING;", "rule")]
     public async Task DriftedOrPartialAdoptedShapeIsRefusedWithoutChanges(string driftSql, string objectClass)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -419,6 +434,64 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     }
 
     /// <summary>
+    /// Every mode that opens the platform connection refuses a marked, otherwise valid
+    /// platform database that the legacy catalog or the identity inspection connection
+    /// reaches under another host alias, and none of them writes anything.
+    /// </summary>
+    [Theory]
+    [InlineData(TargetRuntimeMode.Web, PersistenceConfiguration.LegacyCatalogConnectionName)]
+    [InlineData(TargetRuntimeMode.Web, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
+    [InlineData(TargetRuntimeMode.Migrate, PersistenceConfiguration.LegacyCatalogConnectionName)]
+    [InlineData(TargetRuntimeMode.Migrate, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
+    [InlineData(TargetRuntimeMode.InspectLegacy, PersistenceConfiguration.LegacyCatalogConnectionName)]
+    [InlineData(TargetRuntimeMode.InspectLegacy, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
+    [InlineData(TargetRuntimeMode.PromoteAdmin, PersistenceConfiguration.LegacyCatalogConnectionName)]
+    [InlineData(TargetRuntimeMode.PromoteAdmin, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
+    public async Task EveryPlatformModeRefusesALegacyConnectionThatReachesThePlatformDatabase(
+        TargetRuntimeMode mode,
+        string legacyConnectionName)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.MigrateAsync(cancellationToken);
+        var alias = WithAnotherHostAlias(fixture.TargetWebConnectionString);
+        Assert.False(TargetDatabaseGuard.SameConnectionName(fixture.TargetMigratorConnectionString, alias));
+        Assert.False(TargetDatabaseGuard.SameConnectionName(fixture.TargetWebConnectionString, alias));
+        var settings = fixture.TargetSettings();
+        settings[$"ConnectionStrings:{legacyConnectionName}"] = alias;
+
+        // Without the alias the same database opens the web gate, so it is a valid platform
+        // database and the alias alone causes each refusal below.
+        Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken)).State);
+        var before = await fixture.DumpTargetAsync(cancellationToken);
+
+        TargetDatabaseRefusedException refusal;
+        switch (mode)
+        {
+            case TargetRuntimeMode.Web:
+                refusal = await AssertWebStartupRefusedAsync(settings, TargetDatabaseRefusalReasons.LegacyDatabase, cancellationToken);
+                break;
+            case TargetRuntimeMode.Migrate:
+                refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+                    TargetServices.MigrateAsync(settings, cancellationToken));
+                break;
+            default:
+                await using (var services = TargetServices.Create(mode, settings))
+                {
+                    refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+                        services.GetRequiredService<TargetOneShotGuard>().RunAsync(cancellationToken));
+                    Assert.False(services.GetRequiredService<ITargetReadinessGate>().IsOpen);
+                }
+
+                break;
+        }
+
+        Assert.Equal(TargetDatabaseRefusalReasons.LegacyDatabase, refusal.Reason);
+        Assert.Equal("connection", refusal.ObjectClass);
+        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+    }
+
+    /// <summary>
     /// When the legacy identity is unreadable the guard compares names, logs warning
     /// 1204 once, and still refuses a legacy connection that names the platform database.
     /// </summary>
@@ -501,6 +574,142 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
 
         // The original keeps its own marker and still verifies.
         await fixture.MigrateAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The re-stamp follows the opt-in session rule: while another session is connected
+    /// to the restored copy it is refused and changes nothing, and it succeeds once that
+    /// session is gone.
+    /// </summary>
+    [Fact]
+    public async Task RestampIsRefusedWhileAnotherSessionIsConnected()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.MigrateAsync(cancellationToken);
+        var original = await fixture.ReadTargetIdentityAsync(cancellationToken);
+        var settings = await fixture.RestoreTargetCopyAsync(cancellationToken);
+        var restored = new TargetDatabaseIdentity(original.SystemIdentifier, PostgreSqlFixture.RestoredTargetDatabase);
+        var before = await fixture.DumpRestoredTargetAsync(cancellationToken);
+
+        // A web process still connected to the copy, as the web role, unpooled so that
+        // closing it ends the session.
+        var webConnection = new NpgsqlConnectionStringBuilder(settings["ConnectionStrings:Platform"]) { Pooling = false };
+        await using (var web = new NpgsqlConnection(webConnection.ConnectionString))
+        {
+            await web.OpenAsync(cancellationToken);
+
+            var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+                TargetServices.MigrateAsync(settings, cancellationToken, Restamp(restored)));
+
+            Assert.Equal(TargetDatabaseRefusalReasons.DatabaseBusy, refusal.Reason);
+            Assert.Equal("session", refusal.ObjectClass);
+        }
+
+        Assert.Equal(before, await fixture.DumpRestoredTargetAsync(cancellationToken));
+
+        await TargetServices.MigrateAsync(settings, cancellationToken, Restamp(restored));
+        var marker = await ReadMarkerAsync(settings["ConnectionStrings:PlatformMigrations"]!, cancellationToken);
+        Assert.NotNull(marker);
+        Assert.Equal(restored, marker.Identity);
+    }
+
+    /// <summary>
+    /// A restored copy of an adopted database is refused until re-stamped, and the
+    /// re-stamp keeps origin <c>adopted</c> beside the Phoenix tables and records the
+    /// previous identity.
+    /// </summary>
+    [Fact]
+    public async Task RestampOfAnAdoptedRestoredCopyKeepsTheAdoptedOrigin()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.CreatePhoenixIdentityAsync(cancellationToken);
+        var original = await fixture.ReadTargetIdentityAsync(cancellationToken);
+        await fixture.MigrateAsync(cancellationToken, Adopt(original));
+        var users = await CountAsync("public.users", cancellationToken);
+        var settings = await fixture.RestoreTargetCopyAsync(cancellationToken);
+        var migratorConnection = settings["ConnectionStrings:PlatformMigrations"]!;
+        var restored = new TargetDatabaseIdentity(original.SystemIdentifier, PostgreSqlFixture.RestoredTargetDatabase);
+
+        var web = await CheckWebReadinessAsync(settings, cancellationToken);
+        Assert.Equal(TargetReadinessState.Refused, web.State);
+        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, web.Reason);
+
+        var logs = new TestLogCollectorProvider();
+        await TargetServices.MigrateAsync(settings, cancellationToken, Restamp(restored), logs);
+
+        var marker = await ReadMarkerAsync(migratorConnection, cancellationToken);
+        Assert.NotNull(marker);
+        Assert.Equal(TargetMarkerOrigin.Adopted, marker.Origin);
+        Assert.Equal(restored, marker.Identity);
+        Assert.Equal(
+            [original.SystemIdentifier, original.Database],
+            await ReadPreviousIdentityAsync(migratorConnection, cancellationToken));
+        Assert.Contains(logs.Entries, static entry =>
+            entry.EventId.Id == 1208 && entry.SearchableText.Contains("outcome=restamped", StringComparison.Ordinal));
+
+        await using (var connection = new NpgsqlConnection(migratorConnection))
+        {
+            await connection.OpenAsync(cancellationToken);
+            await using var command = new NpgsqlCommand("SELECT count(*) FROM public.users", connection);
+            Assert.Equal(users, (long)(await command.ExecuteScalarAsync(cancellationToken))!);
+        }
+
+        // The re-stamped adopted copy verifies and opens.
+        await TargetServices.MigrateAsync(settings, cancellationToken);
+        Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(settings, cancellationToken)).State);
+    }
+
+    /// <summary>
+    /// A dump restored onto another server keeps its database name but carries the
+    /// other server's identity in its marker. Web and a plain <c>migrate</c> refuse it,
+    /// a re-stamp naming the dumped identity is refused, and a re-stamp naming this
+    /// server's identity records it and keeps the origin.
+    /// </summary>
+    [Fact]
+    public async Task DatabaseRestoredFromAnotherServerIsRefusedUntilRestamped()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.MigrateAsync(cancellationToken);
+        var current = await fixture.ReadTargetIdentityAsync(cancellationToken);
+        var dumped = new TargetDatabaseIdentity("1" + current.SystemIdentifier, current.Database);
+        await fixture.ExecuteTargetAdminAsync(
+            $"UPDATE grimoire_platform.target_database_marker SET server_identity = '{dumped.SystemIdentifier}';",
+            cancellationToken);
+        var before = await fixture.DumpTargetAsync(cancellationToken);
+
+        var plain = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+            fixture.MigrateAsync(cancellationToken));
+        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, plain.Reason);
+
+        var web = await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken);
+        Assert.Equal(TargetReadinessState.Refused, web.State);
+        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, web.Reason);
+
+        var promote = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(async () =>
+        {
+            await using var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, fixture.TargetSettings());
+            await services.GetRequiredService<TargetOneShotGuard>().RunAsync(cancellationToken);
+        });
+        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, promote.Reason);
+
+        var wrongServer = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+            fixture.MigrateAsync(cancellationToken, Restamp(dumped)));
+        Assert.Equal(TargetDatabaseRefusalReasons.OptInMismatch, wrongServer.Reason);
+        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+
+        await fixture.MigrateAsync(cancellationToken, Restamp(current));
+
+        var marker = await ReadMarkerAsync(fixture.TargetMigratorConnectionString, cancellationToken);
+        Assert.NotNull(marker);
+        Assert.Equal(TargetMarkerOrigin.Created, marker.Origin);
+        Assert.Equal(current, marker.Identity);
+        Assert.Equal(
+            [dumped.SystemIdentifier, dumped.Database],
+            await ReadPreviousIdentityAsync(fixture.TargetMigratorConnectionString, cancellationToken));
+        Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken)).State);
     }
 
     [Fact]
@@ -623,6 +832,16 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     private static TargetMigrationArguments Restamp(TargetDatabaseIdentity identity)
     {
         return new TargetMigrationArguments(false, null, identity);
+    }
+
+    /// <summary>The same server and database under the other loopback name.</summary>
+    private static string WithAnotherHostAlias(string connectionString)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        builder.Host = string.Equals(builder.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+            ? "127.0.0.1"
+            : "localhost";
+        return builder.ConnectionString;
     }
 
     /// <summary>One web readiness pass, as the web process's monitor runs it.</summary>

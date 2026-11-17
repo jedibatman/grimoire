@@ -31,6 +31,8 @@ Interactive browser/session, documentation, OAuth/OIDC protocol, development, an
 ### Requirement: Bearer Actor and Scope Enforcement
 The system MUST require a valid bearer access token for every `/api/v1/**` operation. The token subject MUST resolve to an existing internal user, and authorization MUST use the scopes granted to that token. Catalog reads SHALL require `catalog:read`; card reads SHALL require `cards:read`; card creates, updates, and deletes SHALL require `cards:write`; and catalog import SHALL require `catalog:admin` plus an internal administrator user.
 
+On the target application, a valid bearer token MUST have been issued by the target's own configured issuer and signed by a target-provisioned key, and it MUST still have an active target token entry. A revoked, expired, or redeemed token, a token whose user no longer exists, and a token from any other runtime or issuer MUST be treated as invalid. The internal-administrator check MUST read the current persisted user rather than token claims. Target `/api/v1/**` operations MUST be protected only through the shared target bearer policies, which reproduce the envelopes below. Browser-session cookies MUST NOT satisfy them.
+
 #### Scenario: Reject a missing or invalid bearer actor
 - **WHEN** a caller invokes any `/api/v1/**` operation without a valid bearer token or with a token whose subject does not resolve to an internal user
 - **THEN** the system returns `401`, sets `WWW-Authenticate` to `Bearer error="invalid_token"`, and returns a string `errors.detail` JSON value without executing the operation
@@ -46,6 +48,18 @@ The system MUST require a valid bearer access token for every `/api/v1/**` opera
 #### Scenario: Authorize each resource class independently
 - **WHEN** an authenticated caller has only one of `catalog:read`, `cards:read`, `cards:write`, or `catalog:admin`
 - **THEN** the system authorizes only the operations assigned to that scope and does not infer one scope from another
+
+#### Scenario: Present a revoked, expired, or foreign token to the target
+- **WHEN** a caller presents to a target bearer policy a revoked, expired, or redeemed token, a token for a deleted user, a Phoenix-issued token, or a token signed by a key the target did not provision
+- **THEN** the target returns the same `401` `invalid_token` envelope without executing the operation
+
+#### Scenario: Present a browser session to a target bearer operation
+- **WHEN** a browser with a valid target session cookie and no bearer token calls a target bearer-protected operation
+- **THEN** the target returns the `401` `invalid_token` envelope
+
+#### Scenario: Demote an administrator after token issuance
+- **WHEN** a target token carrying `catalog:admin` is used after its user has lost internal-administrator status
+- **THEN** a target administrator-protected operation returns `403` with `errors.detail`
 
 ### Requirement: JSON Envelopes and Error Outcomes
 The system SHALL return JSON resource results under a top-level `data` member, except that catalog search MUST return both `data` and `meta` and the health response MUST use its direct lightweight object. A card create or update request that omits the required top-level `card` object MUST return `400` with string `errors.detail`. A present top-level `card` object whose values fail collection validation MUST return `422` with a top-level `errors` object whose field entries are arrays of strings. Missing or hidden resources MUST return `404` with string `errors.detail`, and unavailable catalog reads MUST return `503` with string `errors.detail`.

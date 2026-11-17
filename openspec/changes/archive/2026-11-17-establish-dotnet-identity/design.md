@@ -53,6 +53,7 @@ Task 8.1 checks every unchanged `identity-and-access` scenario against a proved-
 - `First-Party OAuth And OIDC Surface`, `Seeded Documentation Client Compatibility`, and `Strong Restart-Durable First-Party Signing Credentials` describe Boruta. They are scoped to the Phoenix reference, so the target is governed by its own provider, client, and credential requirements. `purge-legacy-auth-secrets` removes the Phoenix-scoped text after retirement.
 - `Durable Browser Session Lifecycle` mentions live connections that the target does not have, so those clauses become conditional.
 - `Recent Authentication Boundary` and `Password Compatibility Boundary` change where the target is stricter.
+- `Confirmed Email And Locale Settings` skips the session locale tier on the target, which keeps no session locale (added at Task 8.1). Its two theme scenarios stay word for word and stay deferred as above.
 
 The `Target First-Party OpenIddict Provider` requirement also records three deliberate differences from the Phoenix provider (Decision 12): `email_verified` reflects whether the email is confirmed, where Phoenix always sent `true`; the advertised issuer and token `iss` carry a trailing slash; and only the `login` and `none` prompt values are accepted, where Boruta ignored the others.
 
@@ -249,7 +250,7 @@ Consuming a token and applying its effect happen in one transaction. Mailed link
 
 **Host filtering:** `AllowedHosts` changes from `*` to the `Identity:Issuer` host plus `localhost` and `127.0.0.1`. Loopback-only ports do not stop DNS rebinding, because the attacking page runs in the developer's own browser. Host filtering does: a request whose `Host` names any other domain gets `400` before it reaches `/dev/mailbox` or `/app-api/**`. The Compose healthcheck uses `127.0.0.1` and keeps working.
 
-**Locale:** `en-US` and `en-GB` only, resolved as saved user value, then session, then `Accept-Language`, then `en-US`, and seeded at login when blank. Theme stays browser-local; Decision 21 names the child that owns the target theme control.
+**Locale:** `en-US` and `en-GB` only, resolved as saved user value, then `Accept-Language`, then `en-US`, and seeded at login when blank. The target stores no session locale, so it skips the baseline's session tier, and logout keeps only the saved user value. A sign-in therefore seeds from `Accept-Language`, where Phoenix seeded from the locale an earlier user left in the browser session. The `Confirmed Email And Locale Settings` MODIFIED block records this (decided by the orchestrator at Task 8.1, 2026-11-17). Theme stays browser-local; Decision 21 names the child that owns the target theme control.
 
 ### 7. Composite password verifier with rehash; endpoint-only password surface
 
@@ -496,7 +497,7 @@ Every policy resolves the current persisted user once per request. A missing use
 `/api/v1/**` accepts only bearer tokens, and `/app-api/**` accepts only cookies. A bearer token never creates a browser session, and a cookie never authorizes `/api/v1`. Four mechanisms enforce this, so no single mistake opens a route:
 
 - **Path-based default scheme:** the default scheme is a policy scheme whose `ForwardDefaultSelector` sends `/app-api/**` to the Accounts session scheme, `/api/v1/**` to OpenIddict validation, and everything else to a no-result scheme whose handler always returns `NoResult`. A policy scheme cannot forward to nothing. Protocol and external-sign-in endpoints authenticate their schemes explicitly.
-- **Fallback policy:** `FallbackPolicy` requires an authenticated user, so an endpoint that declares neither an Accounts policy nor `AllowAnonymous` is denied. These endpoints are explicitly anonymous:
+- **Fallback policy:** `FallbackPolicy` denies every caller, so an endpoint that declares neither an Accounts policy nor `AllowAnonymous` is denied: `401` for an anonymous caller and `403` for an authenticated one on `/app-api` and `/api/v1`, always `401` elsewhere because no other path authenticates, and `503` while the identity gate is closed. The default policy is deny-all too (both since Task 8.1; the fallback first required only an authenticated user, which let a signed-in caller through). An endpoint mapped with an inline policy (a builder or a policy object) skips both, so at runtime it would admit whoever that policy admits; the route-table check, which counts only named Accounts policies, fails the build first. These endpoints are explicitly anonymous:
   - the shell fallback, health, and the boundary `404` fallbacks `/app-api/{**path}` and `/health/{**path}`, so an unknown `/app-api` path stays a redacted `404`, not a `401`;
   - `GET /app-api/account/session` (session status) and `GET /app-api/account/antiforgery`;
   - `POST /app-api/account/access-requests`, `POST /app-api/account/password-sessions`, and `POST /app-api/account/magic-links/consume`;
@@ -720,6 +721,9 @@ Authorized shared-surface edits outside the Accounts feature, made by the orches
     5. revoke.
   - **Restart gates:** they are a permanent `restart-gates` step, run by `pnpm target:validate` and the CI Compose job after `verify`, not a one-off run.
   - **Compose stack:** while the lanes run, only the Task 7.3 lane uses it. After integration, only the orchestrator does.
+- **Task 8.1, authorized by the orchestrator on 2026-11-17:** a defect fix found by the scenario verification. In `src/backend/Grimoire.Server/Features/Accounts/Internal/Authorization/AccountsAuthorization.cs`, the fallback policy becomes deny-all, because `Target Server-Side Authorization Policies` requires a policyless endpoint to be denied and the old fallback admitted an authenticated caller. Every mapped endpoint already declared a policy or anonymous access, so no endpoint changes behaviour. The fix comes with request-level tests on `/api/v1` and `/app-api`, a route-table check over every path, and a test that the check fails on a synthetic policyless endpoint. The fix also makes the default policy deny-all, so a bare `RequireAuthorization()` cannot admit a signed-in caller. The verification's missing-proof tests are in:
+  - existing files: `tests/Grimoire.Server.IntegrationTests/Accounts/` `AccountExternalSignInPostgreSqlTests.cs`, `AccountHttpBoundaryTests.cs`, `AccountSessionPostgreSqlTests.cs`, `BearerPolicyProbes.cs`, `BearerPolicyTests.cs`, `Provider/AuthorizationEndpointTests.cs`, `Provider/ProviderClientsPostgreSqlTests.cs`, and `tests/Grimoire.Server.IntegrationTests/Persistence/TargetDatabaseGuardPostgreSqlTests.cs`;
+  - new files: `tests/Grimoire.Server.IntegrationTests/Accounts/LegacyProviderTablePrivilegePostgreSqlTests.cs` and `src/frontend/src/app/antiforgeryRotation.test.ts`.
 - **Umbrella** (`openspec/changes/modernize-grimoire-platform/`): checking task 4.5 and appending the handoff text to tasks 5.1 and 5.2 (Task 1.4, authorized by the orchestrator on 2026-11-13); checking task 4.6, recording G10's identity-side evidence pointer in its design, and appending the `/api/v1` fallback bullet to task 5.1 (Task 8.1).
 
 Running Slices 4–6 in parallel was rejected after plan review found overlapping files in each pair.
@@ -1442,3 +1446,66 @@ The orchestrator merged every lane into one integration worktree and confirmed e
 | Synced specs and archive | Task 8.1 |
 
 Lane worktree cleanup: the five Slice 7 lane worktrees and the integration worktree are removed after this commit, once containment is proven.
+
+### Task 8.1 Verification Evidence
+
+**Scenario verification (2026-11-17).** Four independent read-only reviewers checked every scenario against the target tests and code:
+
+| Scope | Scenarios | Proved | Partial | Gap | Other |
+| --- | --- | --- | --- | --- | --- |
+| `identity-and-access` ADDED, first three requirements | 38 | 33 | 5 | 0 | — |
+| `identity-and-access` ADDED, remaining eight requirements | 46 | 43 | 3 | 0 | — |
+| `identity-and-access` MODIFIED, `modern-dotnet-platform`, `public-api` | 66 | 41 | 5 | 0 | 20 scoped to the Phoenix reference |
+| Unchanged `identity-and-access` requirements | 48 | 40 | — | 5 | 3 deferred |
+
+None of the 11 MODIFIED blocks dropped or garbled baseline text on sync. Each partial and gap was either closed by a test or a fix listed under **Fixed**, or accepted as one of the nits below. The per-scenario results came from the four reviewers' reports, which were not kept.
+
+**Proved-or-deferred list.** Every unchanged `identity-and-access` scenario is proved, except three deferred, all named by Decision 1:
+- "Expect theme preference to roam with the account" and "Apply the browser-local theme choice", deferred to `migrate-catalog-read-api`;
+- "Open an administrator feature as a non-administrator", deferred to `migrate-catalog-ingestion-operations`.
+
+"Resolve and persist locale" and its requirement, `Confirmed Email And Locale Settings`, moved into a MODIFIED block (below). The table counts that requirement's scenarios as unchanged, as they were when verified. Every scenario of the block is proved except the two theme scenarios, which the block keeps word for word and which keep their Decision 1 deferral.
+
+**Fixed.**
+- **Policyless endpoints (P2, code against spec):** the fallback admitted any signed-in caller. The fallback and default policies are now deny-all (Decision 13; authorized in Decision 19).
+- **Locale (P2, spec):** the target keeps no session locale. The `Confirmed Email And Locale Settings` MODIFIED block now records this, and the logout scenario says the target preserves the saved user value. The orchestrator accepted the difference: a sign-in never inherits an earlier browser user's locale.
+- **Spec wording:**
+  - a stale identity link start redirects with `303`, as the OpenAPI requirement says;
+  - a failed callback returns to settings for a known link, otherwise to sign-in.
+- **Missing proofs:** 3 lanes added tests:
+  - policyless and bare-authorize endpoints at the request level, and the route-table check failing on a synthetic endpoint;
+  - linking-flow log redaction and the approval-preview rate limit;
+  - linking with a missing or unverified email, the new external user's tier, `last_used_at`, the stored approval fields, and `Pragma` on code exchange;
+  - remember-me reissue and a real session cookie against a pending database;
+  - the legacy-connection refusal in every mode, re-stamp rules and drift cases;
+  - antiforgery refetch after sign-in, sign-out, and a user switch.
+
+**Accepted nits.**
+- The `Refused` readiness outcome for tampered credentials is proved through the shared guard path. The signing self-test branch is unreachable once the public-key comparison passes.
+- Tier and locale through `ICurrentUserAccessor` are proved only through the policies and settings.
+- Expired and `/oauth/revoke`-revoked tokens are checked at UserInfo, not at the bearer policy. The password-replacement case proves that the policy reads the token store.
+- The non-administrator importer route belongs to `migrate-catalog-ingestion-operations`.
+- The identity preflight fails instead of printing when it cannot read the server identity.
+- Return-path vectors cover no fragment on the resume path.
+- External and password return paths share the tested validator rather than having end-to-end cases.
+- The reauthentication email is not compared on the server, which is shown by code and the route table.
+- An inline-policy endpoint is caught only by the route-table check (Decision 13).
+- "Never inherits an earlier user's locale" holds by construction; no test checks it directly.
+
+**Fix review (independent reviewer, 2026-11-17).**
+- **Round 1:** three P2s and four nits.
+  - The default policy still admitted a bare `RequireAuthorization()`.
+  - The Decision 19 file list was inexact.
+  - The locale difference was recorded only in the design.
+
+  All were fixed.
+- **Round 2:** no material findings. The reviewer confirmed the new MODIFIED locale block keeps every other baseline scenario word for word; only "Resolve and persist locale" gains its qualifier.
+
+**Validation (final tree before the archive).**
+
+| Check | Result |
+| --- | --- |
+| `pnpm target:validate` | Exit 0: format clean, a Release build with 0 warnings, 1032 backend tests (unit and integration), no EF model drift, the frontend check with 521/521 unit tests and bundle budgets within limits (initial 52,697 of 256,000 and accounts 16,308 of 61,440 bytes gzip), release e2e 168/168 at 390 and 1440 px, target scripts 69/69, the image build, Compose verify 16/16, and restart gates 31/31 in 32.4 s |
+| External-mode e2e against the Compose stack | 18/18 |
+| `mix precommit` | Not rerun: no Phoenix file changed since the Task 7.6 run |
+| After the archive: `openspec validate --all --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm run test:docs`, `git diff --check`, and the secret and local-path scans | 14/14 items valid; governance and docs checks pass; docs tests 67/67; clean |

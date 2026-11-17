@@ -14,8 +14,11 @@ namespace Grimoire.Server.Features.Accounts.Internal.Authorization;
 /// explicitly anonymous endpoint, which validates no token), and every
 /// other path to a scheme that never authenticates, so a cookie never authorizes
 /// <c>/api/v1</c> and a bearer token never authorizes <c>/app-api</c>;</item>
-/// <item>the fallback policy requires an authenticated user, so an endpoint that
-/// declares neither an Accounts policy nor anonymous access is denied;</item>
+/// <item>the fallback policy and the default policy deny every caller, authenticated or
+/// not, so an endpoint that declares neither an Accounts policy nor anonymous access is
+/// denied, including one with bare <c>.RequireAuthorization()</c> or <c>[Authorize]</c>,
+/// which applies the default policy: an anonymous caller is challenged and an
+/// authenticated one is forbidden;</item>
 /// <item><see cref="AccountsPolicies.AuthenticatedUser"/> accepts only the session
 /// scheme and requires the persisted user the session resolved;</item>
 /// <item><see cref="AccountsPolicies.InternalAdministrator"/> and
@@ -50,8 +53,14 @@ internal static class AccountsAuthorization
         services.AddSingleton<IAuthorizationHandler, PersistedUserHandler>();
         services.AddSingleton<IAuthorizationHandler, InternalAdministratorHandler>();
         services.AddSingleton<IAuthorizationHandler, ProductCapabilityHandler>();
+
+        // Deny-all, not RequireAuthenticatedUser: a policyless endpoint (the fallback) or one
+        // with bare authorize metadata (the default) is closed to an authenticated caller too.
+        // Every public endpoint declares AllowAnonymous.
+        var denyAll = new AuthorizationPolicyBuilder().RequireAssertion(static _ => false).Build();
         services.AddAuthorizationBuilder()
-            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+            .SetDefaultPolicy(denyAll)
+            .SetFallbackPolicy(denyAll)
             .AddPolicy(AccountsPolicies.AuthenticatedUser, static policy => policy
                 .AddAuthenticationSchemes(AccountSessionDefaults.Scheme)
                 .RequireAuthenticatedUser()

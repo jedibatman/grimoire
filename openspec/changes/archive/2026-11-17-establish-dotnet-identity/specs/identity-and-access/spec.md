@@ -150,7 +150,7 @@ The target application SHALL run upstream OpenID Connect sign-in and linking for
 
 #### Scenario: Reject a mismatched or replayed callback
 - **WHEN** a callback has a missing or reused correlation value, a wrong nonce, an issuer that differs from discovery, a wrong audience, or no subject
-- **THEN** the target establishes no session or link and returns to a safe local sign-in path with an error
+- **THEN** the target establishes no session or link and returns to a fixed first-party page with an error: settings when the callback is known to belong to a link, otherwise sign-in
 
 #### Scenario: Start external sign-in or linking without a protected POST
 - **WHEN** a browser starts external sign-in or linking with a GET request, without a valid antiforgery token, or, for linking, without a recent authenticated session
@@ -425,6 +425,45 @@ The target application SHALL provide a one-shot local command that grants intern
 
 ## MODIFIED Requirements
 
+### Requirement: Confirmed Email And Locale Settings
+The authenticated settings experience SHALL let a recently authenticated user request a confirmed-email change and select either `en-US` or `en-GB` as the persisted locale. An email change MUST remain pending until the user follows a single-use link delivered to the proposed address; that link MUST expire after seven days and MUST remain bound to the account's prior email context. The target application keeps no session locale, so its locale resolution and login seeding skip that tier.
+
+#### Scenario: Request an email change
+- **WHEN** a recently authenticated user submits a valid different email
+- **THEN** the system sends a confirmation link to the proposed address and leaves the current account email unchanged
+
+#### Scenario: Confirm an email change
+- **WHEN** a user authenticated within the preceding ten minutes opens a valid unexpired link whose prior-email context still matches the account
+- **THEN** the system changes the email once and invalidates the other pending links for that prior-email context without revoking the user's existing browser-session tokens
+
+#### Scenario: Reject an email-change link
+- **WHEN** the link is malformed, expired, already consumed, or its prior-email context no longer matches
+- **THEN** the system leaves the account email unchanged and reports that the link is invalid or expired
+
+#### Scenario: Resolve and persist locale
+- **WHEN** the system needs an account display locale
+- **THEN** it selects the saved user preference, then the session preference where the runtime keeps one, then the request language, and finally `en-US`, and it seeds a blank user preference at successful login
+
+#### Scenario: Save an unsupported locale
+- **WHEN** a user submits a locale other than `en-US` or `en-GB`
+- **THEN** the system rejects the preference without changing the saved locale
+
+#### Scenario: Resolve the target locale without a session preference
+- **WHEN** the target application needs an account display locale or seeds a blank user preference at successful login
+- **THEN** it uses the saved user preference, then the request language, then `en-US`, so a sign-in never inherits the locale of an earlier user of the same browser
+
+#### Scenario: Expect theme preference to roam with the account
+- **WHEN** a user changes the current light, dark, or system theme choice
+- **THEN** that browser-local choice is outside the canonical account and does not become an identity-synchronized preference
+
+#### Scenario: Apply the browser-local theme choice
+- **WHEN** a user selects light, dark, or system theme mode
+- **THEN** an explicit light or dark choice persists in that browser, while system mode follows operating-system color-scheme changes
+
+#### Scenario: Request self-service account deletion
+- **WHEN** a user looks for an account-deletion control or route
+- **THEN** the current settings capability exposes no self-service account deletion
+
 ### Requirement: Durable Browser Session Lifecycle
 The system SHALL back each authenticated browser session with an opaque persisted user token whose maximum validity is 14 days. It SHALL offer browser-session-only login and an optional 14-day remembered-device cookie, SHALL integrity-protect both the browser-session and remembered-device cookies with a `SameSite=Lax` policy, SHALL issue a replacement token for an active session whose token is at least seven days old, and SHALL preserve the authentication timestamp needed for recent-authentication checks. Where a runtime associates live browser connections with a session, logout and token revocation MUST disconnect them. The target application has no live browser connections.
 
@@ -446,14 +485,14 @@ The system SHALL back each authenticated browser session with an opaque persiste
 
 #### Scenario: Log out the current browser session
 - **WHEN** a signed-in or anonymous browser invokes logout
-- **THEN** the system deletes the current session token when present, clears the session and remembered-device cookie, disconnects any live connections of that session, preserves the selected locale, and redirects to login without revoking other-device sessions
+- **THEN** the system deletes the current session token when present, clears the session and remembered-device cookie, disconnects any live connections of that session, preserves the selected locale (on the target, the saved user preference, because it keeps no session locale), and redirects to login without revoking other-device sessions
 
 #### Scenario: Inspect or revoke other sessions
 - **WHEN** a user looks for an account surface that enumerates or revokes other-device sessions
 - **THEN** the system exposes no such browser capability in the current baseline
 
 ### Requirement: Recent Authentication Boundary
-The system SHALL record a fresh authentication time after successful sign-in. Entry to account settings MUST require an authenticated session whose authentication time is no more than ten minutes old; an older or absent authentication MUST redirect the user to reauthenticate. Because the target application has no server-side settings mount, it MUST enforce the same ten-minute check on its settings read endpoint and on every settings mutation, including email change, email-change confirmation, locale, and identity link and unlink. When the check fails it MUST return a reauthentication-required problem that the browser application follows to the reauthentication entry.
+The system SHALL record a fresh authentication time after successful sign-in. Entry to account settings MUST require an authenticated session whose authentication time is no more than ten minutes old; an older or absent authentication MUST redirect the user to reauthenticate. Because the target application has no server-side settings mount, it MUST enforce the same ten-minute check on its settings read endpoint and on every settings mutation, including email change, email-change confirmation, locale, and identity link and unlink. When the check fails it MUST return a reauthentication-required problem that the browser application follows to the reauthentication entry, except that a stale identity link start, which is a top-level navigation, MUST instead redirect with `303` to the reauthentication entry carrying that reason.
 
 #### Scenario: Enter settings after fresh authentication
 - **WHEN** an authenticated user opens account settings within ten minutes of authentication
@@ -468,8 +507,8 @@ The system SHALL record a fresh authentication time after successful sign-in. En
 - **THEN** the route enforces authenticated ownership but does not independently repeat the ten-minute settings-mount check
 
 #### Scenario: Call a target settings mutation with a stale session
-- **WHEN** a target user whose authentication is more than ten minutes old calls a settings read, email-change, locale, link, or unlink endpoint
-- **THEN** the target returns the reauthentication-required problem and changes nothing
+- **WHEN** a target user whose authentication is more than ten minutes old calls a settings read, email-change, locale, or unlink endpoint, or starts an identity link
+- **THEN** the target changes nothing and returns the reauthentication-required problem, or for the link start redirects with `303` to the reauthentication entry
 
 ### Requirement: Password Compatibility Boundary
 The system SHALL continue to authenticate an existing user who has a stored password when valid email-and-password credentials are submitted to the compatibility session endpoint. Invalid credentials MUST produce one generic outcome that does not disclose whether the email or password was wrong. A user whose stored password hash is absent MUST NOT authenticate with any password. A valid password replacement MUST contain 12 through 72 characters and no more than 72 bytes, MUST require authentication within the preceding 20 minutes, MUST revoke every existing token for the user, and MUST establish a new session after disconnecting the revoked sessions. The target application MUST verify existing bcrypt hashes with `$2a$`, `$2b$`, or `$2y$` prefixes. After a successful verification it MUST replace any bcrypt or outdated hash with the ASP.NET Core password-hasher format in the same transaction. It MUST treat an absent, malformed, or unknown-format hash, or an unknown email, as a generic failure after exactly one dummy ASP.NET Core password-hasher verification at the framework iteration count. A target password replacement MUST also revoke the user's provider authorizations and OAuth tokens.

@@ -42,6 +42,12 @@ internal sealed class BearerPolicyProbes : IStartupFilter
     /// <summary>No policy and no anonymous access: only the fallback policy applies.</summary>
     public const string NoPolicy = "/api/v1/__probe/no-policy";
 
+    /// <summary>
+    /// Bare <c>.RequireAuthorization()</c> on <c>/api/v1</c>: an authorize marker naming no
+    /// policy, so only the default policy applies.
+    /// </summary>
+    public const string DefaultPolicy = "/api/v1/__probe/default-policy";
+
     /// <summary>Explicitly anonymous on <c>/api/v1</c>, like the boundary fallback: a token is never examined.</summary>
     public const string Anonymous = "/api/v1/__probe/anonymous";
 
@@ -49,12 +55,23 @@ internal sealed class BearerPolicyProbes : IStartupFilter
     public const string AnonymousAnswer = "anonymous";
 
     public const string AppApiAuthenticated = "/app-api/__probe/authenticated";
+
+    /// <summary>No policy and no anonymous access on <c>/app-api</c>: only the fallback policy applies.</summary>
+    public const string AppApiNoPolicy = "/app-api/__probe/no-policy";
+
+    /// <summary>Bare <c>.RequireAuthorization()</c> on <c>/app-api</c>: only the default policy applies.</summary>
+    public const string AppApiDefaultPolicy = "/app-api/__probe/default-policy";
+
     public const string AppApiAdministrator = "/app-api/__probe/administrator";
 
     /// <summary><c>ApiScope:cards:read</c> on <c>/app-api</c>: a bearer token still must not authorize it.</summary>
     public const string AppApiScope = "/app-api/__probe/scope";
 
-    /// <summary>What <see cref="NoPolicy"/> answers when the current-user contract refuses.</summary>
+    /// <summary>
+    /// What <see cref="NoPolicy"/>, <see cref="AppApiNoPolicy"/>, <see cref="DefaultPolicy"/>,
+    /// and <see cref="AppApiDefaultPolicy"/> answer if the fallback or default policy ever let
+    /// a request through and the current-user contract refused.
+    /// </summary>
     public const string ContractRefused = "current-user contract refused";
 
     private static readonly Dictionary<string, string[]> Probes = CreateProbes();
@@ -88,6 +105,15 @@ internal sealed class BearerPolicyProbes : IStartupFilter
                 "bearer policy probe (anonymous)");
         }
 
+        if (path is DefaultPolicy or AppApiDefaultPolicy)
+        {
+            // Exactly the metadata bare .RequireAuthorization() adds.
+            return new Endpoint(
+                NoPolicyAsync,
+                new EndpointMetadataCollection(new AuthorizeAttribute()),
+                "bearer policy probe (default policy)");
+        }
+
         if (policies.Length == 0)
         {
             return new Endpoint(NoPolicyAsync, EndpointMetadataCollection.Empty, "bearer policy probe (no policy)");
@@ -108,8 +134,11 @@ internal sealed class BearerPolicyProbes : IStartupFilter
             [Analytics] = [AccountsPolicies.AnalyticsCapability],
             [SessionPolicyOnPublicApi] = [AccountsPolicies.AuthenticatedUser],
             [NoPolicy] = [],
+            [DefaultPolicy] = [],
             [Anonymous] = [],
             [AppApiAuthenticated] = [AccountsPolicies.AuthenticatedUser],
+            [AppApiNoPolicy] = [],
+            [AppApiDefaultPolicy] = [],
             [AppApiAdministrator] = [AccountsPolicies.InternalAdministrator],
             [AppApiScope] = [AccountsPolicies.ApiScopeCardsRead]
         };

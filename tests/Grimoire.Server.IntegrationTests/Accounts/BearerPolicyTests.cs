@@ -93,9 +93,12 @@ public sealed class BearerPolicyTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// An endpoint that declares neither a policy nor anonymous access is denied to an
-    /// anonymous caller by the fallback policy, with the <c>/api/v1</c> envelope, and even
-    /// for an authenticated caller the current-user contract refuses on it.
+    /// An <c>/api/v1</c> endpoint that declares neither a policy nor anonymous access is
+    /// denied by the deny-all fallback policy to every caller, with the <c>/api/v1</c>
+    /// envelope: <c>401</c> <c>invalid_token</c> without a valid token and the generic
+    /// <c>403</c> with one. The endpoint never runs, so it never reaches the current-user
+    /// contract, which refuses on such an endpoint on its own
+    /// (<see cref="AccountHttpBoundaryTests.CurrentUserAccessorRefusesWithoutAnAccountsPolicyOrSession"/>).
     /// </summary>
     [Fact]
     public async Task AnEndpointWithoutAPolicyIsDeniedByTheFallbackAndTheContractRefusesOnIt()
@@ -110,9 +113,108 @@ public sealed class BearerPolicyTests(PostgreSqlFixture fixture)
             await AssertInvalidTokenAsync(anonymous, cancellationToken);
         }
 
+        // A valid bearer authenticates and still is refused: the fallback denies, it does
+        // not merely require an authenticated user.
+        using (var scoped = await host.GetAsync(BearerPolicyProbes.ApiScope(ApiScopes.CardsRead), cancellationToken, tokens.AccessToken))
+        {
+            await AssertCurrentUserAsync(scoped, reader, isAdministrator: false, cancellationToken);
+        }
+
         using var authenticated = await host.GetAsync(BearerPolicyProbes.NoPolicy, cancellationToken, tokens.AccessToken);
-        Assert.Equal(HttpStatusCode.OK, authenticated.StatusCode);
-        Assert.Equal(BearerPolicyProbes.ContractRefused, await authenticated.Content.ReadAsStringAsync(cancellationToken));
+        await AssertEnvelopeAsync(
+            authenticated,
+            HttpStatusCode.Forbidden,
+            PublicApiFailures.ForbiddenDetail,
+            challenge: null,
+            requiredScopes: null,
+            cancellationToken);
+        Assert.DoesNotContain(BearerPolicyProbes.ContractRefused, await authenticated.Content.ReadAsStringAsync(cancellationToken), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The same on <c>/app-api</c>: a policyless endpoint answers the session scheme's
+    /// redacted <c>401</c> without a session and its <c>403</c> with a valid one, and the
+    /// endpoint never runs.
+    /// </summary>
+    [Fact]
+    public async Task AnAppApiEndpointWithoutAPolicyIsDeniedToASignedInSession()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var host = await StartAsync(cancellationToken);
+        var browser = new AccountBrowser(host.Client);
+        var userId = await browser.SignInAsync(_mailer, "fallback.session@example.test", cancellationToken);
+        var cookie = browser.SessionCookie!;
+
+        using (var anonymous = await host.GetAsync(BearerPolicyProbes.AppApiNoPolicy, cancellationToken))
+        {
+            await AssertSessionProblemAsync(anonymous, HttpStatusCode.Unauthorized, "urn:grimoire:problem:unauthenticated", cancellationToken);
+        }
+
+        // The same cookie is a valid session: a declared policy accepts it.
+        using (var declared = await host.GetAsync(BearerPolicyProbes.AppApiAuthenticated, cancellationToken, cookie: cookie))
+        {
+            await AssertCurrentUserAsync(declared, userId, isAdministrator: false, cancellationToken);
+        }
+
+        using var authenticated = await host.GetAsync(BearerPolicyProbes.AppApiNoPolicy, cancellationToken, cookie: cookie);
+        await AssertSessionProblemAsync(authenticated, HttpStatusCode.Forbidden, "urn:grimoire:problem:forbidden", cancellationToken);
+    }
+
+    /// <summary>
+    /// An endpoint that declares bare <c>.RequireAuthorization()</c> names no Accounts
+    /// policy, so only the default policy applies, and the default policy denies too: a
+    /// signed-in session on <c>/app-api</c> and a valid bearer on <c>/api/v1</c> are both
+    /// forbidden, and the endpoint never runs.
+    /// </summary>
+    [Fact]
+    public async Task AnEndpointWithBareRequireAuthorizationIsDeniedToAnAuthenticatedCaller()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var host = await StartAsync(cancellationToken);
+        var browser = new AccountBrowser(host.Client);
+        await browser.SignInAsync(_mailer, "default.session@example.test", cancellationToken);
+        var cookie = browser.SessionCookie!;
+        var reader = await ProviderFlowTestSupport.CreateUserAsync(fixture, "default.reader@example.test", cancellationToken);
+        var tokens = await IssueAsync(host, reader, ApiScopes.CardsRead, cancellationToken);
+
+        using (var anonymous = await host.GetAsync(BearerPolicyProbes.AppApiDefaultPolicy, cancellationToken))
+        {
+            await AssertSessionProblemAsync(anonymous, HttpStatusCode.Unauthorized, "urn:grimoire:problem:unauthenticated", cancellationToken);
+        }
+
+        using (var session = await host.GetAsync(BearerPolicyProbes.AppApiDefaultPolicy, cancellationToken, cookie: cookie))
+        {
+            await AssertSessionProblemAsync(session, HttpStatusCode.Forbidden, "urn:grimoire:problem:forbidden", cancellationToken);
+        }
+
+        using (var anonymous = await host.GetAsync(BearerPolicyProbes.DefaultPolicy, cancellationToken))
+        {
+            await AssertInvalidTokenAsync(anonymous, cancellationToken);
+        }
+
+        using var bearer = await host.GetAsync(BearerPolicyProbes.DefaultPolicy, cancellationToken, tokens.AccessToken);
+        await AssertEnvelopeAsync(
+            bearer,
+            HttpStatusCode.Forbidden,
+            PublicApiFailures.ForbiddenDetail,
+            challenge: null,
+            requiredScopes: null,
+            cancellationToken);
+        Assert.DoesNotContain(BearerPolicyProbes.ContractRefused, await bearer.Content.ReadAsStringAsync(cancellationToken), StringComparison.Ordinal);
+    }
+
+    private static async Task AssertSessionProblemAsync(
+        HttpResponseMessage response,
+        HttpStatusCode status,
+        string type,
+        CancellationToken cancellationToken)
+    {
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        Assert.True(response.StatusCode == status, $"Expected {(int)status}, got {(int)response.StatusCode}: {body}");
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(type, JsonElement.Parse(body).GetProperty("type").GetString());
+        Assert.DoesNotContain(BearerPolicyProbes.ContractRefused, body, StringComparison.Ordinal);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
     }
 
     /// <summary>
