@@ -219,7 +219,7 @@ The Catalog feature serves one read service through two transports. Both return 
 - **Browser app.** The SPA serves `/catalog/mtg/cards`, `/catalog/mtg/cards/:id`, and `/catalog/mtg/prints/:id` in the lazy catalog route group, keeping search, filters, and page in the URL; `/catalog` redirects to the list. Each route sends an anonymous visitor to sign-in.
 - **Images.** Card images are optional remote Scryfall links that never gate a read, and the shell's CSP admits only `cards.scryfall.io` and `svgs.scryfall.io` for them.
 
-Specs: [`public-api`](../openspec/specs/public-api/spec.md) and [`catalog-management`](../openspec/specs/catalog-management/spec.md), as modified by the active [`migrate-catalog-read-api`](../openspec/changes/migrate-catalog-read-api/) change.
+Specs: [`public-api`](../openspec/specs/public-api/spec.md) and [`catalog-management`](../openspec/specs/catalog-management/spec.md), synced from the archived [`migrate-catalog-read-api`](../openspec/changes/archive/2026-11-18-migrate-catalog-read-api/) change.
 
 ### Target API Documentation
 
@@ -240,7 +240,7 @@ Specs: [`public-api`](../openspec/specs/public-api/spec.md) and [`catalog-manage
 - **Development server.** Vite proxies `/api/` to the backend, so the page loads and reads on the Vite origin. Authorizing needs the issuer origin, because the callback resolves against `Identity:Issuer` ([API Documentation In Development](development/target-development.md#api-documentation-in-development)).
 - **Headers.** Every documentation response sends `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`, `Referrer-Policy: no-referrer`, `Cache-Control: no-cache`, and `nosniff`. None sends `Cross-Origin-Opener-Policy`, which would cut the popup off from its opener.
 
-Spec: [`public-api`](../openspec/specs/public-api/spec.md); the active [`migrate-catalog-read-api`](../openspec/changes/migrate-catalog-read-api/) change adds the documentation page requirement.
+Spec: [`public-api`](../openspec/specs/public-api/spec.md), "Target Interactive API Documentation", synced from the archived [`migrate-catalog-read-api`](../openspec/changes/archive/2026-11-18-migrate-catalog-read-api/) change.
 
 ### Target SPA Hosting
 
