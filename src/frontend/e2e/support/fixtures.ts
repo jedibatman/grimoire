@@ -31,6 +31,13 @@ export const fireIceCardId = 'ae92942b-919c-4ea9-b693-85fcef765d5a'
 export const heraldCardId = '60000000-0000-4000-8000-000000000002'
 export const lostEtchingCardId = '60000000-0000-4000-8000-000000000005'
 
+/**
+ * The redirect URI of the stub authorization clients the e2e suite registers. The page there is
+ * the client's own (answered locally by the test), and its URL carries the authorization code
+ * the client is meant to receive, so the end-of-test URL check skips that one path.
+ */
+export const clientCallbackPath = '/e2e/authorize-callback'
+
 /** The browser-local theme key, the one storage entry the app may write. */
 export const themeStorageKey = 'grimoire:theme'
 
@@ -84,6 +91,7 @@ export const test = base.extend<{
   catalogServer: ServerName | null
   requestGuard: undefined
   runtimeErrorGuard: undefined
+  storageGuard: undefined
 }>({
   catalogServer: [null, { option: true }],
   storageState: async ({ catalogServer, browser, storageState }, use, testInfo) => {
@@ -177,7 +185,75 @@ export const test = base.extend<{
     },
     { auto: true },
   ],
+  // Every test: wherever its pages end, browser storage holds at most the theme choice and no
+  // address bar holds a token. Every page still open in the test's context is checked (the test
+  // page, popups, and extra tabs); a page still on about:blank, or a test that already failed, is
+  // skipped. Extra contexts a test opens itself are closed by that test before this runs.
+  storageGuard: [
+    async ({ context, page }, use, testInfo) => {
+      await use(undefined)
+      if (testInfo.status !== testInfo.expectedStatus) {
+        return
+      }
+      for (const open of [page, ...context.pages().filter((other) => other !== page)]) {
+        if (open.isClosed() || !/^https?:$/u.test(new URL(open.url()).protocol)) {
+          continue
+        }
+        await settledStorageAllowlist(open)
+        const address = addressForTokenCheck(open.url())
+        if (address !== null) {
+          expectNoTokenInUrl(address)
+        }
+      }
+    },
+    { auto: true },
+  ],
 })
+
+/**
+ * The storage allowlist, once the page has settled. A test may end with a navigation still in
+ * flight (a Back, or the app replacing a link-token URL), which destroys the page's script
+ * context mid-check; the check then waits for the new document and runs again.
+ */
+async function settledStorageAllowlist(page: Page): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    await page.waitForLoadState('load')
+    try {
+      await expectStorageAllowlist(page)
+      return
+    } catch (error) {
+      const navigated = error instanceof Error && /Execution context was destroyed|navigation/u.test(error.message)
+      if (!navigated || attempt === 3) {
+        throw error
+      }
+    }
+  }
+}
+
+/**
+ * The address the end-of-test token check reads, or null to skip it. Two protocol values are
+ * token-shaped but are not identity secrets held by the application, so they are excused
+ * narrowly, on a stack server only:
+ * - the stub client's callback page carries the authorization code issued to that client; the
+ *   page is the client's, not the application's, so only its `code` parameter is dropped before
+ *   the check (its storage is checked too);
+ * - an authorization request left on the server's `/openid/authorize` error page carries its
+ *   PKCE `code_challenge`, a public S256 hash, which is dropped before the check.
+ */
+function addressForTokenCheck(href: string): string | null {
+  const url = new URL(href)
+  if (!configuredOrigins().has(url.origin)) {
+    return href
+  }
+  if (url.pathname === clientCallbackPath) {
+    // The stub client's callback legitimately carries its authorization code; check the rest.
+    url.searchParams.delete('code')
+  }
+  if (url.pathname === '/openid/authorize') {
+    url.searchParams.delete('code_challenge')
+  }
+  return url.href
+}
 
 /** Structural rules that must hold in every checked state, at any impact level. */
 const requiredRules = new Set([

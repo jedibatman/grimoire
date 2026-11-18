@@ -43,8 +43,10 @@ public sealed class SpaHostingTests : IDisposable
     [InlineData("/Index.html")]
     [InlineData("/INDEX.HTML")]
     [InlineData("/catalog")]
-    [InlineData("/catalog?q=alpha&page=2")]
-    [InlineData("/catalog/cards/20000000-0000-0000-0000-000000000001")]
+    [InlineData("/catalog/mtg/cards")]
+    [InlineData("/catalog/mtg/cards?q=alpha&page=2")]
+    [InlineData("/catalog/mtg/cards/20000000-0000-0000-0000-000000000001")]
+    [InlineData("/catalog/mtg/prints/30000000-0000-0000-0000-000000000001")]
     [InlineData("/not/a/client/route")]
     public async Task ShellIsServedWithRevalidationForDefaultFileAndFallback(string path)
     {

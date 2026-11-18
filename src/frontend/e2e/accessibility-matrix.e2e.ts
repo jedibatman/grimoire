@@ -264,7 +264,9 @@ const availableRows: Row[] = [
     name: 'search text too long',
     heading: 'MTG Catalog',
     open: async (page) => {
-      await list(page, `?q=${'x'.repeat(201)}`)
+      // 201 characters of words, not one unbroken run: a run of 43 or more letters is
+      // token-shaped, and the end-of-test URL check would rightly flag it.
+      await list(page, `?q=${encodeURIComponent(`${'bolt '.repeat(40)}x`)}`)
       await expect(page.getByRole('heading', { level: 2 })).toHaveText('Search Text Too Long')
     },
   },

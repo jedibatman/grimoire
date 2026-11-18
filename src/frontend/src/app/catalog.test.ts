@@ -969,6 +969,131 @@ describe('catalog Oracle detail route', () => {
     )
     expect(requests.every((request) => request.q === 'bolt' && request.page === '2')).toBe(true)
   })
+
+  it('returns to the same search text, filters, and page through a refresh and a print-family link', async () => {
+    const requests = serveList(() =>
+      HttpResponse.json(searchPage([bolt], { page: 2, total_entries: 21, total_pages: 2, mode: 'search' })),
+    )
+    serveDetail()
+    const list = '/catalog/mtg/cards?q=bolt&page=2&sets[]=M10'
+    const context = '?q=bolt&page=2&sets[]=M10'
+
+    // Open the result from the filtered, paged search.
+    await renderApp(list)
+    await fireEvent.click(await screen.findByRole('link', { name: 'Lightning Bolt' }))
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    const detail = `/catalog/mtg/cards/${boltId}${context}`
+    expect(currentUrl()).toBe(detail)
+
+    // Refresh the detail URL: a fresh mount at the same address.
+    cleanup()
+    await renderApp(detail)
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    expect(currentUrl()).toBe(detail)
+    const prints = screen.getByRole('region', { name: 'Prints' })
+    // The set filter still picks the Magic 2010 print after the refresh.
+    await waitFor(() =>
+      expect(within(prints).getByRole('link', { current: true }).getAttribute('href')).toBe(
+        `/catalog/mtg/prints/print-m10${context}`,
+      ),
+    )
+
+    // Follow a print-family link: the print URL keeps the search text, page, and filters.
+    await fireEvent.click(within(prints).getByRole('link', { name: 'Magic 2010 #146★, M10, Variant' }))
+    await waitFor(() => expect(currentUrl()).toBe(`/catalog/mtg/prints/print-m10-variant${context}`))
+    await waitFor(() => expect(status()).toBe('Showing Lightning Bolt, Magic 2010.'))
+
+    // Back To Search rebuilds the exact list URL and asks for the same results.
+    const back = screen.getByRole('link', { name: 'Back To Search' })
+    expect(back.getAttribute('href')).toBe(list)
+    await fireEvent.click(back)
+    await waitFor(() => expect(currentUrl()).toBe(list))
+    await screen.findByRole('link', { name: 'Lightning Bolt' })
+    expect(screen.getByRole('heading', { level: 2, name: 'Results For “bolt”' })).toBeTruthy()
+    expect((screen.getByLabelText('Search card names') as HTMLInputElement).value).toBe('bolt')
+    expect(screen.getByRole('button', { name: 'Filters, 1 active' })).toBeTruthy()
+    expect(catalogStatus()).toBe('Showing 1 card for “bolt” on page 2.')
+
+    const expected = listRequest({ q: 'bolt', page: '2', sets: ['M10'] })
+    expect(requests.length).toBeGreaterThanOrEqual(2)
+    expect(requests.every((request) => JSON.stringify(request) === JSON.stringify(expected))).toBe(true)
+  })
+})
+
+describe('catalog print families', () => {
+  // Lightning Bolt with one special print beside its families: a memorabilia printing.
+  const specialPrint = print({
+    id: 'print-30a',
+    set_code: '30a',
+    set_name: '30th Anniversary Edition',
+    collector_number: '157',
+    released_at: '2022-11-28',
+    released_at_display: 'Nov 28, 2022',
+    set_type: 'memorabilia',
+    standard_release_root_code: null,
+    is_standard_family_print: false,
+    is_special_print: true,
+  })
+  const withSpecial: Catalog = {
+    ...defaultCatalog,
+    prints: {
+      ...defaultCatalog.prints,
+      [boltId]: grouped([{ base: m10Print, variations: [m10Variant] }, { base: leaPrint }], [specialPrint], 'print-lea'),
+    },
+    printRecords: { ...defaultCatalog.printRecords, 'print-30a': individualPrint(specialPrint) },
+  }
+
+  function specialGroup(): HTMLDetailsElement {
+    const group = screen.getByText('Art and memorabilia (1)').closest('details')
+    expect(group).not.toBeNull()
+    return group as HTMLDetailsElement
+  }
+
+  function shownLink(): HTMLElement {
+    return within(screen.getByRole('region', { name: 'Prints' })).getByRole('link', { current: true, hidden: true })
+  }
+
+  it('opens a variation and a special print from the Oracle detail as the featured print', async () => {
+    serveDetail(withSpecial)
+
+    const router = await renderApp(`/catalog/mtg/cards/${boltId}?q=bolt`)
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    await waitFor(() => expect(status()).toBe('Showing Lightning Bolt.'))
+
+    // Special prints sit in their own group, collapsed until opened.
+    const group = specialGroup()
+    expect(group.open).toBe(false)
+    expect(within(group).getByRole('link', { name: '30th Anniversary Edition, 30A', hidden: true })).toBeTruthy()
+    expect(shownLink().getAttribute('href')).toBe('/catalog/mtg/prints/print-lea?q=bolt')
+
+    // A variation nested under its base print.
+    const variations = screen.getByRole('list', { name: 'Variations of Magic 2010' })
+    await fireEvent.click(within(variations).getByRole('link', { name: 'Magic 2010 #146★, M10, Variant' }))
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/prints/print-m10-variant?q=bolt'))
+    await waitFor(() => expect(status()).toBe('Showing Lightning Bolt, Magic 2010.'))
+    expect(shownLink().getAttribute('href')).toBe('/catalog/mtg/prints/print-m10-variant?q=bolt')
+    expect(shownLink().getAttribute('aria-label')).toBe('Magic 2010 #146★, M10, Variant, Shown')
+    expect(screen.getByText('Released • Jul 17, 2009')).toBeTruthy()
+    expect(screen.getByText(/This print is a variant of another local print/)).toBeTruthy()
+    expect(document.title).toBe('Lightning Bolt — Magic 2010 · Grimoire')
+
+    // Back on the Oracle detail, the special group is collapsed again; open it and pick its print.
+    router.back()
+    await waitFor(() => expect(currentUrl()).toBe(`/catalog/mtg/cards/${boltId}?q=bolt`))
+    await waitFor(() => expect(status()).toBe('Showing Lightning Bolt.'))
+    expect(specialGroup().open).toBe(false)
+    specialGroup().open = true
+    await fireEvent.click(within(specialGroup()).getByRole('link', { name: '30th Anniversary Edition, 30A' }))
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/prints/print-30a?q=bolt'))
+    await waitFor(() => expect(status()).toBe('Showing Lightning Bolt, 30th Anniversary Edition.'))
+    const shown = shownLink()
+    expect(shown.getAttribute('href')).toBe('/catalog/mtg/prints/print-30a?q=bolt')
+    expect(shown.getAttribute('aria-label')).toBe('30th Anniversary Edition, 30A, Shown')
+    expect(specialGroup().contains(shown)).toBe(true)
+    expect(screen.getByText('Released • Nov 28, 2022')).toBeTruthy()
+    expect(document.title).toBe('Lightning Bolt — 30th Anniversary Edition · Grimoire')
+    expect(screen.getByRole('link', { name: 'Back To Search' }).getAttribute('href')).toBe('/catalog/mtg/cards?q=bolt')
+  })
 })
 
 describe('catalog print detail route', () => {

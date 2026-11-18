@@ -12,11 +12,12 @@
     "budget:check": "node scripts/check-bundle-budgets.mjs",
     "lint": "eslint . --max-warnings 0",
     "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:dev-proxy": "node scripts/check-dev-proxy.mjs",
     "contract:generate": "node scripts/contract.mjs generate",
     "contract:check": "node scripts/contract.mjs check",
     "typecheck": "vue-tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.e2e.json",
     "test": "vitest run",
-    "check": "pnpm run contract:check && pnpm run lint && pnpm run check:boundaries && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run budget:check",
+    "check": "pnpm run contract:check && pnpm run lint && pnpm run check:boundaries && pnpm run typecheck && pnpm run test && pnpm run check:dev-proxy && pnpm run build && pnpm run budget:check",
     "release:prepare": "node scripts/release.mjs prepare",
     "e2e": "playwright test",
     "e2e:release": "pnpm run release:prepare && pnpm run e2e"

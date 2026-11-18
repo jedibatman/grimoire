@@ -4,6 +4,7 @@ import type { APIRequestContext, BrowserContext, Page, Response } from '@playwri
 
 import {
   catalogListPath,
+  clientCallbackPath,
   expect,
   expectAxeClean,
   expectNoHorizontalOverflow,
@@ -27,7 +28,7 @@ const accounts = () => server('accounts')
 
 const continuationCookie = 'grimoire_authorize_continuation'
 const continuePath = '/openid/authorize/continue'
-const callbackPath = '/e2e/authorize-callback'
+const callbackPath = clientCallbackPath
 
 function base64Url(bytes: Buffer): string {
   return bytes.toString('base64url')

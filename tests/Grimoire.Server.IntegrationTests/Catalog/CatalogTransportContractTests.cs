@@ -93,6 +93,7 @@ public sealed class CatalogTransportContractTests
         using var body = await ReadEnvelopeAsync(response);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(PublicApiFailures.InvalidTokenChallenge, Assert.Single(response.Headers.GetValues("WWW-Authenticate")));
         Assert.Equal(PublicApiFailures.InvalidTokenDetail, body.RootElement.GetProperty("errors").GetProperty("detail").GetString());
         Assert.Equal(0, host.Readiness.Calls);
         Assert.Equal(0, host.Reads.Calls);
@@ -113,6 +114,7 @@ public sealed class CatalogTransportContractTests
         using var body = await ReadEnvelopeAsync(response);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(PublicApiFailures.InsufficientScopeChallenge, Assert.Single(response.Headers.GetValues("WWW-Authenticate")));
         var errors = body.RootElement.GetProperty("errors");
         Assert.Equal(PublicApiFailures.InsufficientScopeDetail, errors.GetProperty("detail").GetString());
         Assert.Equal([ApiScopes.CatalogRead], errors.GetProperty("required_scopes").EnumerateArray().Select(static scope => scope.GetString()));
@@ -328,6 +330,35 @@ public sealed class CatalogTransportContractTests
         Assert.Equal(["creature"], search.Types);
         Assert.Equal<(string?, string?)?>(("en-US", "en-GB"), host.Locales.LastInput);
         Assert.Equal(DisplayLocales.EnglishGreatBritain, host.Reads.LastLocale);
+    }
+
+    /// <summary>
+    /// public-api <c>Prefer the saved actor locale</c>, catalog part: a bearer user whose
+    /// saved locale is <c>en-GB</c> asks with <c>Accept-Language: en-US</c>, and the
+    /// production rule hands the read the saved locale. Without a saved locale the same
+    /// header decides.
+    /// </summary>
+    [Theory]
+    [InlineData(TestBearerHandler.DefaultLocale, DisplayLocales.EnglishGreatBritain)]
+    [InlineData("", DisplayLocales.EnglishUnitedStates)]
+    public async Task ABearerUsersSavedLocaleWinsOverAcceptLanguage(string savedLocale, string expected)
+    {
+        using var host = CatalogTransportTestHost.Create(
+            signedIn: false,
+            reads: new RecordingCatalogReadService { ReturnSamples = true },
+            productLocaleRule: true,
+            bearerLocale: savedLocale);
+        using var client = host.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/catalog/mtg/prints/{WellFormedId}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TestBearerHandler.Token(ApiScopes.CatalogRead));
+        request.Headers.AcceptLanguage.ParseAdd("en-US");
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal<(string?, string?)?>((savedLocale, "en-US"), host.Locales.LastInput);
+        Assert.Equal(expected, host.Reads.LastLocale);
+        Assert.Equal(Guid.Parse(WellFormedId), host.Reads.LastIdentifier?.Value);
     }
 
     /// <summary>

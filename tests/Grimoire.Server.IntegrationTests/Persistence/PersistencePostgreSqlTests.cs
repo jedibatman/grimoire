@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Grimoire.Server.Features.Catalog.Contracts;
@@ -11,10 +13,12 @@ using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Diagnostics;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -457,6 +461,134 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(0L, await CountTargetVerificationsAsync(cancellationToken));
     }
 
+    /// <summary>
+    /// modern-dotnet-platform <c>Inspect a legacy catalog the reader cannot fully read</c>,
+    /// through the real inspection runner: without <c>EXECUTE</c> on one required search
+    /// function, inspection refuses with the <c>privilege</c> class and records nothing,
+    /// readiness stays unavailable, and neither sends a catalog-table read. The only
+    /// statements on the legacy connection are the shape and privilege probe's catalog
+    /// queries.
+    /// </summary>
+    [Theory]
+    [InlineData("public.similarity(text, text)")]
+    [InlineData("public.word_similarity(text, text)")]
+    [InlineData("public.levenshtein_less_equal(text, text, integer)")]
+    public async Task InspectionRefusesAMissingFunctionExecuteWithoutReadingTheCatalog(string signature)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
+        try
+        {
+            await ExecuteLegacyAdminAsync(
+                $"REVOKE EXECUTE ON FUNCTION {signature} FROM PUBLIC, legacy_reader, legacy_reader_alternate;",
+                cancellationToken);
+            await using var services = CreateServices(fixture.LegacyReaderBaseConnectionString);
+            await MigrateAndOpenAsync(services, cancellationToken);
+            var inspectionRunner = services.GetRequiredService<ILegacyCatalogInspectionRunner>();
+            var readiness = services.GetRequiredService<ICatalogReadiness>();
+
+            CatalogInspectionResult inspection;
+            CatalogReadinessSnapshot afterInspection;
+            IReadOnlyList<string> statements;
+            using (var capture = new LegacyStatementCapture(fixture.LegacyReaderBaseConnectionString))
+            {
+                inspection = await inspectionRunner.RunAsync(cancellationToken);
+                afterInspection = await readiness.GetAsync(cancellationToken);
+                statements = capture.Statements;
+            }
+
+            Assert.Equal(CatalogState.Incompatible, inspection.State);
+            Assert.Equal("privilege", inspection.ObjectClass);
+            Assert.Equal("required_privilege_missing", inspection.Reason);
+            Assert.False(inspection.VerificationRecorded);
+            Assert.Equal(0L, await CountTargetVerificationsAsync(cancellationToken));
+            Assert.NotEqual(CatalogState.Available, afterInspection.State);
+            Assert.False(afterInspection.GeneralReady);
+            Assert.False(afterInspection.CommanderReady);
+
+            // The privilege probe ran on this connection, and nothing named a catalog table.
+            Assert.Contains(statements, static statement =>
+                statement.Contains("has_function_privilege", StringComparison.Ordinal));
+            Assert.All(statements, static statement =>
+            {
+                Assert.DoesNotMatch(CatalogTableReference, statement);
+                Assert.True(ReadOnlyCommandPolicy.IsRead(statement), statement);
+            });
+        }
+        finally
+        {
+            await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// delivery-and-operability <c>Stop a legacy-connected target safely</c>: a web host
+    /// configured with the fixture as its legacy catalog connection reports readiness and
+    /// serves a read, then stops. The legacy rows, schema, roles, and grants are unchanged,
+    /// the target keeps its schema and verification, and no legacy session stays open.
+    /// </summary>
+    [Fact]
+    public async Task StoppingALegacyConnectedWebHostLeavesTheLegacyCatalogUnchanged()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
+        var legacyBefore = await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken);
+
+        // The fixture turns pooling off; a pooled connection keeps the host's legacy
+        // sessions open while it runs, so their closing on stop is observable. Pooling is
+        // not part of the connection identity, so the inspection still vouches for it.
+        var legacyConnection = new NpgsqlConnectionStringBuilder(fixture.LegacyReaderBaseConnectionString)
+        {
+            Pooling = true
+        }.ConnectionString;
+        await using (var inspection = CreateServices(legacyConnection))
+        {
+            await MigrateAndOpenAsync(inspection, cancellationToken);
+            Assert.True((await inspection
+                .GetRequiredService<ILegacyCatalogInspectionRunner>()
+                .RunAsync(cancellationToken)).VerificationRecorded);
+        }
+
+        var factory = new TargetWebApplicationFactory(
+            fixture.TargetWebConnectionString,
+            new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:LegacyCatalog"] = legacyConnection,
+                ["Target:Platform:ReadinessPollInterval"] = "00:00:00.100"
+            },
+            static builder => builder.UseEnvironment(Environments.Development));
+        try
+        {
+            var readiness = factory.Services.GetRequiredService<ICatalogReadiness>();
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
+            CatalogReadinessSnapshot snapshot;
+            while ((snapshot = await readiness.GetAsync(cancellationToken)).State != CatalogState.Available)
+            {
+                Assert.True(DateTimeOffset.UtcNow < deadline, $"Catalog readiness stayed {snapshot.State} ({snapshot.Reason}).");
+                await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken);
+            }
+
+            Assert.NotEmpty((await BrowseFirstPageAsync(factory.Services, cancellationToken)).Data);
+            Assert.True(await CountLegacyCatalogSessionsAsync(cancellationToken) > 0);
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+        }
+
+        var sessionDeadline = DateTimeOffset.UtcNow.AddSeconds(20);
+        long sessions;
+        while ((sessions = await CountLegacyCatalogSessionsAsync(cancellationToken)) > 0)
+        {
+            Assert.True(DateTimeOffset.UtcNow < sessionDeadline, $"{sessions} legacy catalog sessions stayed open after the host stopped.");
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
+        }
+
+        Assert.Equal(legacyBefore, await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken));
+        Assert.Equal(1L, await CountTargetVerificationsAsync(cancellationToken));
+        Assert.Contains("grimoire_platform.legacy_catalog_verifications", await ReadTargetUserTablesAsync(cancellationToken));
+    }
+
     [Fact]
     public async Task IncompatibleReinspectionClearsAStaleSuccessfulVerification()
     {
@@ -852,6 +984,17 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
+    /// <summary>Open sessions the target's hardened legacy catalog connection holds.</summary>
+    private async Task<long> CountLegacyCatalogSessionsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(fixture.LegacyAdminConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM pg_catalog.pg_stat_activity WHERE application_name = 'grimoire-target-legacy-catalog';",
+            connection);
+        return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
     private async Task ExecuteLegacyAdminAsync(string sql, CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(fixture.LegacyAdminConnectionString);
@@ -951,6 +1094,47 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         }
 
         Assert.Fail($"Expected the read-only command guard, got {exception.GetType().Name}.");
+    }
+
+    /// <summary>A reference to one of the four catalog tables, schema-qualified or not.</summary>
+    private const string CatalogTableReference = @"\bcatalog_(imports|oracle_cards|prints|sets)\b";
+
+    /// <summary>
+    /// Records the text of every command Npgsql sends to the fixture's legacy database
+    /// while it is alive, from Npgsql's own tracing, so commands outside EF Core (the
+    /// shape and privilege probes) are captured too. Other containers and the target
+    /// database are told apart by port and database name.
+    /// </summary>
+    private sealed class LegacyStatementCapture : IDisposable
+    {
+        private readonly ActivityListener _listener;
+        private readonly ConcurrentQueue<string> _statements = new();
+
+        public LegacyStatementCapture(string legacyConnectionString)
+        {
+            var connection = new NpgsqlConnectionStringBuilder(legacyConnectionString);
+            var database = connection.Database;
+            var port = connection.Port.ToString(CultureInfo.InvariantCulture);
+            _listener = new ActivityListener
+            {
+                ShouldListenTo = static source => source.Name == "Npgsql",
+                Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+                ActivityStopped = activity =>
+                {
+                    if (activity.GetTagItem("db.query.text") is string text &&
+                        Equals(activity.GetTagItem("db.namespace"), database) &&
+                        Convert.ToString(activity.GetTagItem("server.port"), CultureInfo.InvariantCulture) == port)
+                    {
+                        _statements.Enqueue(text);
+                    }
+                }
+            };
+            ActivitySource.AddActivityListener(_listener);
+        }
+
+        public IReadOnlyList<string> Statements => [.. _statements];
+
+        public void Dispose() => _listener.Dispose();
     }
 
     private sealed class CommandCreationCountingInterceptor : DbCommandInterceptor

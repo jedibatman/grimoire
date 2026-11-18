@@ -94,6 +94,13 @@ async function traverse(page: Page, key: 'Tab' | 'Shift+Tab', limit = 120): Prom
   return { stops, leftDocument: false }
 }
 
+/** Print-family anchors in the shared legacy catalog fixture. */
+const tamiyosJournalCardId = '20591a83-7138-4876-b088-035bd3788be3'
+/** Shadows over Innistrad #265†a, a variation of #265. */
+const tamiyosJournalVariationId = '45242fd6-6e36-468c-b9ef-140fc969d343'
+/** Lightning Bolt, 30th Anniversary Edition #157: a memorabilia (special) print. */
+const boltMemorabiliaPrintId = '54be73dd-cb3b-411b-8f48-d12ca5183dee'
+
 const listUrl = (query = '') => new URL(`/catalog/mtg/cards${query}`, server('available')).href
 
 function search(page: Page) {
@@ -348,6 +355,44 @@ test.describe('catalog journeys', () => {
     await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?q=bolt&sets\[\]=STA$/u)
     expect(search(page)).toBe(list)
     await expect(page.getByRole('heading', { level: 1, name: 'MTG Catalog' })).toBeFocused()
+  })
+
+  test('a variation and a special print open from the Oracle detail as the featured print', async ({ page }) => {
+    // Tamiyo's Journal: Shadows over Innistrad #265 with variations †a to †e nested under it.
+    await page.goto(new URL(`/catalog/mtg/cards/${tamiyosJournalCardId}?q=journal`, server('available')).href)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText("Tamiyo's Journal")
+    await expect(catalogStatus(page)).toHaveText("Showing Tamiyo's Journal.")
+    let prints = page.getByRole('region', { name: 'Prints' })
+    const variations = prints.getByRole('list', { name: 'Variations of Shadows over Innistrad', exact: true })
+    await variations.getByRole('link', { name: 'Shadows over Innistrad #265†a, SOI, Variant', exact: true }).click()
+
+    await expect(page).toHaveURL(new RegExp(`/catalog/mtg/prints/${tamiyosJournalVariationId}\\?q=journal$`, 'u'))
+    await expect(catalogStatus(page)).toHaveText("Showing Tamiyo's Journal, Shadows over Innistrad.")
+    let shown = prints.locator('a[aria-current="true"]')
+    await expect(shown).toHaveCount(1)
+    await expect(shown).toHaveAccessibleName('Shadows over Innistrad #265†a, SOI, Variant, Shown')
+    await expect(shown).toHaveAttribute('href', `/catalog/mtg/prints/${tamiyosJournalVariationId}?q=journal`)
+
+    // Lightning Bolt: its memorabilia prints sit in a separate group, collapsed by default.
+    await page.goto(new URL(`/catalog/mtg/cards/${boltCardId}?q=bolt`, server('available')).href)
+    await expect(catalogStatus(page)).toHaveText('Showing Lightning Bolt.')
+    prints = page.getByRole('region', { name: 'Prints' })
+    const special = prints.locator('details.special-prints')
+    await expect(special.locator('summary')).toHaveText(/^Art and memorabilia \(\d+\)$/u)
+    await expect(special).not.toHaveAttribute('open')
+    const memorabilia = special.getByRole('link', { name: '30th Anniversary Edition #157, 30A', exact: true })
+    await expect(memorabilia).toBeHidden()
+
+    await special.locator('summary').click()
+    await expect(special).toHaveAttribute('open')
+    await memorabilia.click()
+
+    await expect(page).toHaveURL(new RegExp(`/catalog/mtg/prints/${boltMemorabiliaPrintId}\\?q=bolt$`, 'u'))
+    await expect(catalogStatus(page)).toHaveText('Showing Lightning Bolt, 30th Anniversary Edition.')
+    shown = prints.locator('a[aria-current="true"]')
+    await expect(shown).toHaveCount(1)
+    await expect(shown).toHaveAttribute('href', `/catalog/mtg/prints/${boltMemorabiliaPrintId}?q=bolt`)
+    await expect(special.locator('a[aria-current="true"]')).toHaveCount(1)
   })
 
   test('the image dialog opens from the featured print and returns focus to it', async ({ page }) => {

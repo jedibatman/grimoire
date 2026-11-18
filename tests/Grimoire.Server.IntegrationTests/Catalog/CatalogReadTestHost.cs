@@ -11,6 +11,7 @@ using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
 
 namespace Grimoire.Server.IntegrationTests.Catalog;
 
@@ -54,6 +55,9 @@ internal sealed class CatalogReadTestHost : IAsyncDisposable
     public RecordingInvalidation Invalidations { get; }
 
     public CatalogReadService Service { get; }
+
+    /// <summary>The hardened legacy data source every read of this host goes through.</summary>
+    public NpgsqlDataSource LegacyDataSource => _connections.GetRequiredDataSource();
 
     public static CatalogReadTestHost Create(PostgreSqlFixture fixture, DateTimeOffset? now = null)
     {

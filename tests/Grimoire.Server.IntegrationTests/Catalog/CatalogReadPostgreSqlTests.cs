@@ -7,6 +7,7 @@ using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Grimoire.Server.IntegrationTests.Persistence;
+using Npgsql;
 
 namespace Grimoire.Server.IntegrationTests.Catalog;
 
@@ -45,6 +46,11 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     private static readonly Guid MirrorWardenHigh = Guid.Parse("80000000-0000-4000-8000-000000000002");
     private static readonly Guid OtherProviderConcept = Guid.Parse("50000000-0000-0000-0000-000000000001");
     private static readonly Guid OtherProviderPrint = Guid.Parse("50000000-0000-0000-0000-000000000101");
+    private static readonly Guid NivMizzetReborn = Guid.Parse("10764b35-5c6c-4161-8579-1124d5963a0e");
+    private static readonly Guid NivMizzetMul53 = Guid.Parse("cf0d7769-d98e-4cf2-900e-11dc74142c0d");
+    private static readonly Guid NivMizzetRvr459 = Guid.Parse("efc37d65-cea5-411e-9234-bdae5fdfdc30");
+    private static readonly Guid LlanowarElves = Guid.Parse("68954295-54e3-4303-a6bc-fc4547a4e3a3");
+    private static readonly Guid LlanowarElvesHaloFoil = Guid.Parse("de7e17bc-9d4e-40c8-b8eb-a28882143d67");
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
@@ -648,6 +654,18 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal("26 Sep 2025", british.ReleasedAtDisplay);
         Assert.Equal(new CatalogPricesDisplay(Usd: "$0.25", UsdFoil: "$1.10"), american.PricesDisplay);
         Assert.Equal("Sep 26, 2025", american.ReleasedAtDisplay);
+
+        // public-api "Prefer the saved actor locale": only the display fields follow the
+        // locale; the raw prices and release date are the same for both readers.
+        Assert.Equal(american.Prices, british.Prices);
+        Assert.Equal(american.ReleasedAt, british.ReleasedAt);
+        Assert.Equal(new DateOnly(2025, 9, 26), british.ReleasedAt);
+        Assert.True(JsonElement.DeepEquals(
+            CatalogReadTestHost.Wire(american).GetProperty("prices"),
+            CatalogReadTestHost.Wire(british).GetProperty("prices")));
+        Assert.Equal(
+            CatalogReadTestHost.Wire(american).GetProperty("released_at").GetString(),
+            CatalogReadTestHost.Wire(british).GetProperty("released_at").GetString());
     }
 
     [Fact]
@@ -723,9 +741,15 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
 
     // Read-only statements, NUL handling, privilege loss, and cancellation.
 
+    /// <summary>
+    /// modern-dotnet-platform <c>Prove read-only catalog access</c>: every catalog
+    /// operation sends only reads, on a data source whose sessions are read-only, and no
+    /// legacy row, schema object, role, or grant changes.
+    /// </summary>
     [Fact]
     public async Task EveryStatementTheServiceSendsIsARead()
     {
+        var before = await fixture.CaptureLegacyInvariantSnapshotAsync(Cancellation);
         await using var host = CatalogReadTestHost.Create(fixture);
 
         foreach (var query in new[]
@@ -749,6 +773,22 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
             Assert.True(ReadOnlyCommandPolicy.IsRead(statement), statement);
             Assert.StartsWith("SELECT", statement.TrimStart(), StringComparison.Ordinal);
         });
+
+        // The same data source the reads used opens read-only sessions.
+        await using (var connection = await host.LegacyDataSource.OpenConnectionAsync(Cancellation))
+        {
+            await using var command = new NpgsqlCommand("SHOW transaction_read_only", connection);
+            Assert.Equal("on", await command.ExecuteScalarAsync(Cancellation));
+
+            // The fixture's reader role also defaults to read-only, so prove the session got it
+            // from the connection's own startup options, not only from the role.
+            await using var source = new NpgsqlCommand(
+                "SELECT source FROM pg_catalog.pg_settings WHERE name = 'default_transaction_read_only'",
+                connection);
+            Assert.Equal("client", await source.ExecuteScalarAsync(Cancellation));
+        }
+
+        Assert.Equal(before, await fixture.CaptureLegacyInvariantSnapshotAsync(Cancellation));
     }
 
     [Theory]
@@ -854,6 +894,176 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.NotEmpty((await host.SearchAsync("q=lightning")).Data);
     }
 
+    // Scenario gaps named by the read-side review: treatments, a stored image link with no
+    // sizes, standard-family fields, provider provenance, flavor text, and plain repeated
+    // set keys.
+
+    /// <summary>
+    /// catalog-management <c>A print has several treatments</c>: the first promotion type,
+    /// the first frame effect, the joined finish list, and a non-normal layout, in that
+    /// order, on the print detail, its wire form, and the grouped prints.
+    /// </summary>
+    [Theory]
+    [InlineData("cf0d7769-d98e-4cf2-900e-11dc74142c0d", new[] { "Ravnicacity", "Legendary", "Nonfoil / Foil" })]
+    [InlineData("ed39ecb5-6c7c-428d-8ff3-7bd30edf00d5", new[] { "Boosterfun", "Inverted", "Nonfoil / Foil", "Adventure" })]
+    public async Task APrintsTreatmentLabelsReachItsRepresentationInOrder(string printId, string[] expected)
+    {
+        await using var host = CatalogReadTestHost.Create(fixture);
+        var id = Guid.Parse(printId);
+
+        var print = (await host.PrintAsync(id))!;
+
+        Assert.Equal(expected, print.TreatmentLabels);
+        Assert.Equal(
+            expected,
+            CatalogReadTestHost.Wire(print).GetProperty("treatment_labels").EnumerateArray().Select(static label => label.GetString()));
+
+        var grouped = (await host.PrintsAsync(print.OracleCardId))!;
+        var listed = grouped.PrintFamilies
+            .SelectMany(static family => family.Variations.Prepend(family.BasePrint))
+            .Concat(grouped.SpecialPrints)
+            .Single(candidate => candidate.Id == id);
+        Assert.Equal(expected, listed.TreatmentLabels);
+    }
+
+    /// <summary>
+    /// catalog-management <c>A print has no image at any size</c>: with a stored
+    /// <c>image_uri</c> but no provider image at any size, the print reports the stored
+    /// link while its thumbnail and every face image stay <c>null</c>.
+    /// </summary>
+    [Fact]
+    public async Task AStoredImageLinkWithNoImageSizesIsReportedWhileEveryImageStaysNull()
+    {
+        const string storedLink = "https://cards.scryfall.io/normal/front/6/0/60000000-0000-4000-8000-000000000d03.jpg?1767225600";
+        try
+        {
+            await fixture.ExecuteLegacyAdminAsync(
+                $"UPDATE public.catalog_prints SET image_uri = {Literal(storedLink)} WHERE id = '{LostEtchingPrint}'::uuid;",
+                Cancellation);
+            await using var host = CatalogReadTestHost.Create(fixture);
+
+            var lost = (await host.PrintAsync(LostEtchingPrint))!;
+
+            Assert.Equal(storedLink, lost.ImageUri);
+            Assert.Null(lost.ThumbnailUri);
+            var face = Assert.Single(lost.CardFaces);
+            Assert.Equal((null, null, null), (face.ImageUri, face.ModalImageUri, face.ThumbnailUri));
+            var wire = CatalogReadTestHost.Wire(lost);
+            Assert.Equal(storedLink, wire.GetProperty("image_uri").GetString());
+            Assert.Equal(JsonValueKind.Null, wire.GetProperty("thumbnail_uri").ValueKind);
+        }
+        finally
+        {
+            await fixture.ResetAsync(LegacySchemaVariant.Ready, Cancellation);
+        }
+    }
+
+    /// <summary>
+    /// catalog-management <c>A set belongs to a standard family</c>, read side: a print in
+    /// a standard family and one outside it report their stored flag and release root, and
+    /// the concept reports its stored family print count in search and detail.
+    /// </summary>
+    [Fact]
+    public async Task StandardFamilyFieldsAreReportedAsStored()
+    {
+        await using var host = CatalogReadTestHost.Create(fixture);
+        var stored = await ReadStoredFamilyFieldsAsync(NivMizzetMul53, NivMizzetRvr459);
+        var storedCount = await ReadLegacyScalarAsync<int>(
+            $"SELECT standard_family_print_count FROM public.catalog_oracle_cards WHERE id = '{NivMizzetReborn}'::uuid");
+
+        var family = (await host.PrintAsync(NivMizzetMul53))!;
+        var other = (await host.PrintAsync(NivMizzetRvr459))!;
+
+        Assert.Equal((true, "MOM"), stored[NivMizzetMul53]);
+        Assert.Equal((false, (string?)null), stored[NivMizzetRvr459]);
+        Assert.Equal(stored[NivMizzetMul53], (family.IsStandardFamilyPrint, family.StandardReleaseRootCode));
+        Assert.Equal(stored[NivMizzetRvr459], (other.IsStandardFamilyPrint, other.StandardReleaseRootCode));
+        var otherWire = CatalogReadTestHost.Wire(other);
+        Assert.False(otherWire.GetProperty("is_standard_family_print").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, otherWire.GetProperty("standard_release_root_code").ValueKind);
+        Assert.Equal("MOM", CatalogReadTestHost.Wire(family).GetProperty("standard_release_root_code").GetString());
+
+        var summary = Assert.Single(await host.AllAsync("q=niv-mizzet%20reborn"), static card => card.Id == NivMizzetReborn);
+        Assert.Equal(storedCount, summary.StandardFamilyPrintCount);
+        Assert.Equal(storedCount, CatalogReadTestHost.Wire(summary).GetProperty("standard_family_print_count").GetInt32());
+        Assert.Equal(storedCount, (await host.CardAsync(NivMizzetReborn))!.StandardFamilyPrintCount);
+    }
+
+    /// <summary>
+    /// catalog-management <c>Provider provenance is inspected</c>: a print reports its
+    /// stored provider link and passes its stored payload through unchanged, and its
+    /// Oracle concept does the same against the concept row.
+    /// </summary>
+    [Theory]
+    [InlineData("60000000-0000-4000-8000-000000000a02")]
+    [InlineData("cf0d7769-d98e-4cf2-900e-11dc74142c0d")]
+    [InlineData("60000000-0000-4000-8000-000000000e01")]
+    public async Task ProviderProvenanceIsTheStoredLinkAndPayload(string printId)
+    {
+        await using var host = CatalogReadTestHost.Create(fixture);
+        var id = Guid.Parse(printId);
+        var (storedLink, storedPrintPayload) = await ReadStoredPrintProvenanceAsync(id);
+
+        var print = (await host.PrintAsync(id))!;
+
+        Assert.Equal(storedLink, print.ScryfallUri);
+        Assert.True(JsonElement.DeepEquals(storedPrintPayload, print.Payload));
+        var wire = CatalogReadTestHost.Wire(print);
+        Assert.True(JsonElement.DeepEquals(storedPrintPayload, wire.GetProperty("payload")));
+        Assert.Equal(storedLink, wire.GetProperty("scryfall_uri").GetString());
+
+        var storedConceptPayload = await ReadLegacyJsonAsync(
+            $"SELECT payload::text FROM public.catalog_oracle_cards WHERE id = '{print.OracleCardId}'::uuid");
+        var detail = (await host.CardAsync(print.OracleCardId))!;
+
+        Assert.True(JsonElement.DeepEquals(storedConceptPayload, detail.Payload));
+        Assert.True(JsonElement.DeepEquals(storedConceptPayload, CatalogReadTestHost.Wire(detail).GetProperty("payload")));
+        var conceptLink = storedConceptPayload.TryGetProperty("scryfall_uri", out var link) ? link.GetString() : null;
+        Assert.Equal(conceptLink, detail.ScryfallUri);
+    }
+
+    /// <summary>
+    /// catalog-management <c>Only rules or flavor text matches</c>, flavor half: text that
+    /// appears only in a print's flavor text does not return its concept.
+    /// </summary>
+    [Theory]
+    [InlineData("q=tallying%20twig%20snaps")]
+    [InlineData("q=carefully%20tallying%20twig%20snaps")]
+    public async Task OnlyFlavorTextMatchingIsNotASearchMatch(string query)
+    {
+        await using var host = CatalogReadTestHost.Create(fixture);
+        var owners = await ReadLegacyGuidsAsync(
+            "SELECT DISTINCT oracle_card_id FROM public.catalog_prints WHERE payload->>'flavor_text' LIKE '%tallying twig snaps%'");
+        Assert.Equal([LlanowarElves], owners);
+        Assert.Contains("tallying twig snaps", (await host.PrintAsync(LlanowarElvesHaloFoil))!.FlavorText, StringComparison.Ordinal);
+
+        var results = await host.AllAsync(query);
+
+        Assert.DoesNotContain(LlanowarElves, results.Select(static card => card.Id));
+    }
+
+    /// <summary>
+    /// public-api plain repeated keys: <c>sets=SOI&amp;sets=SOC</c> filters the real
+    /// catalog to both sets, exactly as the bracket form and the union of each set alone.
+    /// </summary>
+    [Fact]
+    public async Task PlainRepeatedSetKeysFilterRealDataToBothSets()
+    {
+        await using var host = CatalogReadTestHost.Create(fixture);
+
+        var plain = (await host.AllAsync("sets=SOI&sets=SOC")).Select(static card => card.Id).ToList();
+        var bracket = (await host.AllAsync("sets[]=SOI&sets[]=SOC")).Select(static card => card.Id).ToList();
+        var soi = (await host.AllAsync("sets[]=SOI")).Select(static card => card.Id).ToHashSet();
+        var soc = (await host.AllAsync("sets[]=SOC")).Select(static card => card.Id).ToHashSet();
+
+        Assert.Equal(bracket, plain);
+        Assert.NotEmpty(soi.Except(soc));
+        Assert.NotEmpty(soc.Except(soi));
+        Assert.Equal(soi.Union(soc).Order(), plain.Order());
+        Assert.Contains(TamiyosJournal, plain);
+        Assert.Contains(PathToExile, plain);
+    }
+
     // Helpers for the tests that insert rows. Every caller resets the fixture in a finally
     // block, so inserted rows never reach another test in the collection.
 
@@ -908,6 +1118,65 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
             FROM public.catalog_prints
             WHERE id = '{source}'::uuid;
             """;
+    }
+
+    private async Task<Dictionary<Guid, (bool IsStandardFamilyPrint, string? RootCode)>> ReadStoredFamilyFieldsAsync(params Guid[] ids)
+    {
+        await using var connection = new NpgsqlConnection(fixture.LegacyAdminConnectionString);
+        await connection.OpenAsync(Cancellation);
+        await using var command = new NpgsqlCommand(
+            "SELECT id, is_standard_family_print, standard_release_root_code FROM public.catalog_prints WHERE id = ANY (@ids)",
+            connection);
+        command.Parameters.AddWithValue("ids", ids);
+        await using var reader = await command.ExecuteReaderAsync(Cancellation);
+        var fields = new Dictionary<Guid, (bool, string?)>();
+        while (await reader.ReadAsync(Cancellation))
+        {
+            fields[reader.GetGuid(0)] = (reader.GetBoolean(1), reader.IsDBNull(2) ? null : reader.GetString(2));
+        }
+
+        return fields;
+    }
+
+    private async Task<(string? Link, JsonElement Payload)> ReadStoredPrintProvenanceAsync(Guid id)
+    {
+        await using var connection = new NpgsqlConnection(fixture.LegacyAdminConnectionString);
+        await connection.OpenAsync(Cancellation);
+        await using var command = new NpgsqlCommand(
+            "SELECT scryfall_uri, payload::text FROM public.catalog_prints WHERE id = @id",
+            connection);
+        command.Parameters.AddWithValue("id", id);
+        await using var reader = await command.ExecuteReaderAsync(Cancellation);
+        Assert.True(await reader.ReadAsync(Cancellation));
+        return (reader.IsDBNull(0) ? null : reader.GetString(0), JsonElement.Parse(reader.GetString(1)));
+    }
+
+    private async Task<JsonElement> ReadLegacyJsonAsync(string sql)
+    {
+        return JsonElement.Parse(await ReadLegacyScalarAsync<string>(sql));
+    }
+
+    private async Task<T> ReadLegacyScalarAsync<T>(string sql)
+    {
+        await using var connection = new NpgsqlConnection(fixture.LegacyAdminConnectionString);
+        await connection.OpenAsync(Cancellation);
+        await using var command = new NpgsqlCommand(sql, connection);
+        return (T)(await command.ExecuteScalarAsync(Cancellation))!;
+    }
+
+    private async Task<List<Guid>> ReadLegacyGuidsAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(fixture.LegacyAdminConnectionString);
+        await connection.OpenAsync(Cancellation);
+        await using var command = new NpgsqlCommand(sql, connection);
+        await using var reader = await command.ExecuteReaderAsync(Cancellation);
+        var ids = new List<Guid>();
+        while (await reader.ReadAsync(Cancellation))
+        {
+            ids.Add(reader.GetGuid(0));
+        }
+
+        return ids;
     }
 
     private static string Literal(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";

@@ -6,7 +6,12 @@ import { defineConfig } from 'vitest/config'
 
 import { themeBootAssetName, themeBootSource } from './src/shared/themeBoot'
 
-const targetServer = { target: 'http://localhost:4100', changeOrigin: false }
+// The ASP.NET Core origin the development server proxies to. GRIMOIRE_DEV_PROXY_TARGET exists for
+// scripts/check-dev-proxy.mjs, which points it at a stub; developers keep the default.
+const targetServer = {
+  target: process.env['GRIMOIRE_DEV_PROXY_TARGET'] || 'http://localhost:4100',
+  changeOrigin: false,
+}
 
 /**
  * Emits the theme head script as a hashed asset (so the server's immutable cache rule covers

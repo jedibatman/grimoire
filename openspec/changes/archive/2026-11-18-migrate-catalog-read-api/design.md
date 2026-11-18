@@ -191,7 +191,7 @@ The shell CSP in `TargetSpaHosting.cs` gains `img-src 'self' data: https://cards
   - **Vitest suites:** `api/catalog`, `api/client`, `app/antiforgeryRotation`, `app/catalog`, `app/identities`, `app/session`, `app/settings`, and `features/catalog/urlState`. The `session.test.ts` assertions that no catalog call happens move to the new catalog route.
   - **e2e:** `fixtures.ts` `catalogListPath` and its four e2e users, `accounts.e2e`, `authorize-continue.e2e`, and `shell.e2e`.
   - **Scripts:** `check-boundaries.mjs` uses `@/features/home` as its live fixture, and `check-bundle-budgets.mjs` uses `src/features/home/` as the initial closure.
-- **Diagnostics:** catalog endpoints set the catalog state on `TargetDiagnosticContext`, so the existing `TargetRequestCompletionMiddleware` event carries the route template, outcome, elapsed time, and catalog state as the single event. Nothing logs `q`, filter values, identifiers, or payloads.
+- **Diagnostics:** catalog endpoints set the catalog state on `TargetDiagnosticContext`, so the existing `TargetRequestCompletionMiddleware` event carries the route template, outcome, elapsed time, and, once readiness has been consulted, the catalog state as the single event. A session or scope refusal happens before readiness, so its event has no catalog state. Nothing logs `q`, filter values, identifiers, or payloads.
 
 ### 7. Two OpenAPI documents
 
@@ -461,3 +461,64 @@ The orchestrator ran the canonical pass, the full gate, and the broad review.
   - For fixes 5 and 6 Phoenix has no response body, so the differential checks only that the target answers `200`; for fix 6, that unusable search or color text matches nothing.
 - **Tie-break sanction scope:** fix 2 is sanctioned when the names at each position are equal. It does not require the same identifier set, because a tie that straddles a page edge legitimately changes which identifiers land on the page.
 - **Concurrency-5 latency:** browse and search p95 at concurrency 5 were 2.7–9.7 s. Decision 10 sets no concurrency-5 budget, so these numbers are only recorded.
+
+### Task 5.1 Verification Evidence
+
+**Scenario verification (2026-11-18).** Four independent read-only reviewers checked every scenario against the target tests and code:
+
+| Scope | Scenarios | Proved | Partial | Gap | Other |
+| --- | --- | --- | --- | --- | --- |
+| `catalog-management` ADDED, read-owned main-spec scenarios, and the two `identity-and-access` theme scenarios | 49 | 32 | 5 | 0 | 12 ingestion-owned, not read scope |
+| `public-api` MODIFIED and ADDED, plus the unchanged catalog scenarios | 32 | 25 | 2 | 0 | 1 handoff to 5.3; 4 not catalog-read scope |
+| `modern-dotnet-platform` and `delivery-and-operability` | 29 | 24 | 5 | 0 | — |
+| `vue-frontend-application` | 18 | 14 | 3 | 1 | — |
+
+Every partial and gap was closed by a new test, except two:
+- **"Log a catalog read":** closed by a spec correction. A session or scope refusal happens before readiness, so its event has no catalog state. The `delivery-and-operability` delta and Decision 6 now say "once readiness has been consulted".
+- **"Enumerate the public REST operations":** proved for `/api/health` and the four catalog operations. The six `/api/v1/cards` operations and the administrator import operation belong to the umbrella's `migrate-collection` (5.3) and `migrate-catalog-ingestion-operations` (5.2) rows. That ownership already exists, so it is not a new handoff.
+
+None of the MODIFIED blocks dropped or garbled baseline text. The REMOVED and RENAMED names match the main specs exactly. The per-scenario results came from the four reviewers' reports, which were not kept.
+
+**Proved-or-handed-off list.** Every read-owned scenario is proved, with these exceptions:
+- **Handed off:** the collection half of "Prefer the saved actor locale", to `migrate-collection` (5.3), through the Decision 1 display-locale handoff.
+- **Proved on the read side only:** the ingestion-produced scenarios (seed, import, standard-family derivation, featured-print choice), from fixture rows.
+- **Not read scope:** the twelve ingestion-only `catalog-management` scenarios (seven `Full Default-Cards Dataset Selection` and five `Reproducible Local Catalog Seed`). They stay with umbrella task 5.2's base scope.
+- **Theme scenarios:** "Expect theme preference to roam with the account" and "Apply the browser-local theme choice" are proved by `theme.e2e.ts`.
+
+**New proofs.** Two worktree lanes worked on disjoint files; the orchestrator copied them and compared each byte for byte.
+- **Backend tests:**
+  - `catalog-management`: treatment labels, a stored image link with no sizes, standard-family fields, provider provenance, and flavor-text-only search, all on the fixture database;
+  - `public-api`: a bearer user's saved locale wins over `Accept-Language`, and raw prices and dates are the same in both locales;
+  - `modern-dotnet-platform`:
+    - inspection refuses a revoked function `EXECUTE` without reading a catalog table;
+    - both transports serve byte-equal representations from the real read service;
+    - reads leave the legacy snapshot unchanged, in sessions read-only by the connection's own startup options;
+  - `delivery-and-operability`: `stop` never removes volumes, and stopping a legacy-connected host leaves the legacy catalog unchanged;
+  - small hardening: the `WWW-Authenticate` value, plain repeated set keys on real data, and the SPA fallback test's current catalog routes.
+- **Frontend tests:**
+  - return to the same search text, filters, and page through a refresh and a print-family link;
+  - variations and special prints opened from the Oracle detail;
+  - an automatic end-of-test storage and URL guard on every release browser test, with narrow exceptions for the stub client's authorization `code` and the PKCE `code_challenge`;
+  - `check-dev-proxy.mjs`, which proves `/api/docs` reaches ASP.NET Core through the Vite proxy.
+
+  The proxy target can be overridden with `GRIMOIRE_DEV_PROXY_TARGET`, for the check only. The scenario's clause that authorizing needs the target origin is proved by the issuer-relative redirect in `ApiDocumentationTests` and `documentation-client.e2e.ts`.
+
+No product defect was found. **Review:** an independent review of the new tests found no P1 or P2. Its P3s were fixed:
+- the callback guard now drops only `code`;
+- the read-only source is asserted;
+- the proxy check has timeouts;
+- an empty proxy variable falls back to the default.
+
+These P3s were accepted: one treatment fixture with a single promotion type, the rule tests cover the first-promotion rule, and extra browser contexts closed before the guard runs.
+
+**Gate.** `pnpm target:validate` passed on the integrated tree:
+- `dotnet test`: 1,724 passed, 0 failed;
+- `frontend:check`: 709 Vitest tests and the proxy check;
+- release e2e: 417 passed, 1 skipped;
+- `test:target-scripts`: 96 passed;
+- the clean-volume stack: verify passed 21 of 21 checks and the restart gates 31 of 31.
+
+After the P3 fixes, `frontend:check`, the release e2e, and `CatalogReadPostgreSqlTests` were run again: 709 Vitest and the proxy check, 417 release e2e passed with 1 skipped, and 78 of 78 in the class.
+
+**Archive.** A rehearsal in a throwaway copy with the pinned CLI (1.4.1) synced all five specs: 3 added, 14 modified, 1 removed, and 2 renamed. The result passed `openspec validate --all --strict`. The renamed `vue-frontend-application` requirements land after `Accessible Responsive Baseline`, because the CLI appends renamed blocks; their content is unchanged.
+

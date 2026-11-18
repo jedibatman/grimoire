@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -423,5 +425,55 @@ describe('verify public surface checks', () => {
     assert.match(docs, /headers\.get\('x-content-type-options'\) === 'nosniff'/)
     assert.match(docs, /\/api\/docs\/oauth2-redirect\.html/)
     assert.match(docs, /unguarded\.status === 404/)
+  })
+})
+
+describe('stop keeps every volume', () => {
+  const stackScript = join(repositoryRoot, 'scripts', 'target', 'stack.mjs')
+
+  // delivery-and-operability "Stop a legacy-connected target safely": `stop` runs
+  // `compose down` once, against the target project, and never asks it to delete a
+  // volume. A stand-in `docker` first on PATH records the call, so no real Docker runs.
+  test('stop runs compose down for the target project without --volumes or -v', { skip: process.platform === 'win32' }, () => {
+    const directory = mkdtempSync(join(tmpdir(), 'grimoire-stack-stop-'))
+    try {
+      const log = join(directory, 'docker-calls.log')
+      const fakeDocker = join(directory, 'docker')
+      writeFileSync(
+        fakeDocker,
+        '#!/bin/sh\nprintf \'%s\\n\' "$@" >> "$GRIMOIRE_TEST_DOCKER_LOG"\nprintf \'%s\\n\' "--end-of-call--" >> "$GRIMOIRE_TEST_DOCKER_LOG"\n',
+      )
+      chmodSync(fakeDocker, 0o755)
+
+      const result = spawnSync(process.execPath, [stackScript, 'stop'], {
+        cwd: repositoryRoot,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: `${directory}${delimiter}${process.env.PATH ?? ''}`,
+          GRIMOIRE_TEST_DOCKER_LOG: log,
+        },
+      })
+
+      assert.equal(result.status, 0, result.stderr)
+      const calls = readFileSync(log, 'utf8')
+        .split('--end-of-call--\n')
+        .filter((call) => call.length > 0)
+      assert.equal(calls.length, 1, `expected one docker call, got ${JSON.stringify(calls)}`)
+      const args = calls[0].trimEnd().split('\n')
+      assert.equal(args[0], 'compose')
+      assert.equal(args[args.indexOf('--project-name') + 1], PROJECT)
+      assert.ok(args.includes('down'), `stop did not run compose down: ${args.join(' ')}`)
+      for (const flag of ['--volumes', '-v', '--rmi']) {
+        assert.equal(args.includes(flag), false, `stop passed ${flag}: ${args.join(' ')}`)
+      }
+      assert.equal(
+        args.some((arg) => /^-[a-z]*v[a-z]*$/.test(arg)),
+        false,
+        `stop passed a short volume flag: ${args.join(' ')}`,
+      )
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 })

@@ -7,6 +7,7 @@ using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
+using Grimoire.Server.Features.Catalog.Internal.Rules;
 using Grimoire.Server.IntegrationTests.Accounts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -53,15 +54,25 @@ internal sealed class CatalogTransportTestHost : IDisposable
 
     public RecordingDisplayLocaleResolver Locales { get; }
 
+    /// <param name="signedIn">Whether every cookie-free request carries the test session (saved locale <c>en-US</c>).</param>
+    /// <param name="readiness">The readiness answer; available by default.</param>
+    /// <param name="reads">The recording read service the endpoints call.</param>
+    /// <param name="logs">An optional log capture.</param>
+    /// <param name="productLocaleRule">Resolve the display locale with the production rule instead of always answering <c>en-GB</c>.</param>
+    /// <param name="readService">A read service registered in place of <paramref name="reads"/>, such as the real one over a database.</param>
+    /// <param name="bearerLocale">The saved locale of the test bearer user.</param>
     public static CatalogTransportTestHost Create(
         bool signedIn,
         FakeCatalogReadiness? readiness = null,
         RecordingCatalogReadService? reads = null,
-        ILoggerProvider? logs = null)
+        ILoggerProvider? logs = null,
+        bool productLocaleRule = false,
+        ICatalogReadService? readService = null,
+        string bearerLocale = TestBearerHandler.DefaultLocale)
     {
         readiness ??= new FakeCatalogReadiness(CatalogState.Available);
         reads ??= new RecordingCatalogReadService();
-        var locales = new RecordingDisplayLocaleResolver();
+        var locales = new RecordingDisplayLocaleResolver { UseProductRule = productLocaleRule };
         var invalidations = new RecordingReadinessInvalidation();
         var factory = TargetWebApplicationFactory.Unreachable(configure: builder =>
         {
@@ -75,7 +86,8 @@ internal sealed class CatalogTransportTestHost : IDisposable
             {
                 services.AddSingleton<ICatalogReadiness>(readiness);
                 services.AddSingleton<ICatalogReadinessInvalidation>(invalidations);
-                services.AddSingleton<ICatalogReadService>(reads);
+                services.AddSingleton<ICatalogReadService>(readService ?? reads);
+                services.AddSingleton(new TestBearerUserLocale(bearerLocale));
                 services.AddSingleton<IDisplayLocaleResolver>(locales);
                 services.Configure<AuthenticationOptions>(options =>
                     options.SchemeMap[ProviderDefaults.ValidationScheme].HandlerType = typeof(TestBearerHandler));
@@ -205,22 +217,33 @@ internal sealed class RecordingCatalogReadService : ICatalogReadService
     }
 }
 
-/// <summary>Records the resolver inputs and answers en-GB, so a test can see the answer reach the read.</summary>
+/// <summary>
+/// Records the resolver inputs and answers en-GB, so a test can see the answer reach the
+/// read; with <see cref="UseProductRule"/> it answers with the production rule instead.
+/// </summary>
 internal sealed class RecordingDisplayLocaleResolver : IDisplayLocaleResolver
 {
+    public bool UseProductRule { get; init; }
+
     public (string? Saved, string? AcceptLanguage)? LastInput { get; private set; }
 
     public string Resolve(string? savedLocale, string? acceptLanguage)
     {
         LastInput = (savedLocale, acceptLanguage);
-        return DisplayLocales.EnglishGreatBritain;
+        return UseProductRule
+            ? DisplayLocaleProductRule.Resolve(savedLocale, acceptLanguage)
+            : DisplayLocales.EnglishGreatBritain;
     }
 }
+
+/// <summary>The saved locale <see cref="TestBearerHandler"/> gives its bearer user.</summary>
+internal sealed record TestBearerUserLocale(string Locale);
 
 /// <summary>
 /// Stands in for the OpenIddict validation scheme: <c>Bearer test-scopes:a b</c>
 /// authenticates a user granted scopes <c>a</c> and <c>b</c>, and records the resolved
-/// bearer user so no database is read. Any other header is no result.
+/// bearer user so no database is read. Any other header is no result. The user's saved
+/// locale comes from a registered <see cref="TestBearerUserLocale"/>, <c>en-GB</c> by default.
 /// </summary>
 internal sealed class TestBearerHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -228,6 +251,7 @@ internal sealed class TestBearerHandler(
     UrlEncoder encoder) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string Prefix = "test-scopes:";
+    public const string DefaultLocale = "en-GB";
     public static readonly Guid UserId = Guid.Parse("50000000-0000-0000-0000-000000000001");
 
     public static string Token(params string[] scopes) => Prefix + string.Join(' ', scopes);
@@ -246,7 +270,8 @@ internal sealed class TestBearerHandler(
         identity.AddClaim(new Claim(OpenIddictConstants.Claims.Subject, UserId.ToString()));
         var principal = new ClaimsPrincipal(identity);
         principal.SetScopes(scopes);
-        Context.Features.Set(new BearerUserFeature(new RequestUser(UserId, false, "free", "en-GB"), principal));
+        var locale = Context.RequestServices.GetService<TestBearerUserLocale>()?.Locale ?? DefaultLocale;
+        Context.Features.Set(new BearerUserFeature(new RequestUser(UserId, false, "free", locale), principal));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
     }
 }

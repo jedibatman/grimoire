@@ -13,7 +13,7 @@ Target request and lifecycle logs SHALL be structured JSON containing UTC time, 
 
 #### Scenario: Log a catalog read
 - **WHEN** a catalog read completes or is refused on either transport
-- **THEN** one structured event records the route template, outcome, elapsed time, and catalog state without the search text, filter values, identifiers, or any catalog payload
+- **THEN** one structured event records the route template, outcome, elapsed time, and, once readiness has been consulted, the catalog state, without the search text, filter values, identifiers, or any catalog payload
 
 ### Requirement: Local Reset and Recovery Boundaries
 The repository SHALL document a one-command reset for the disposable target database and a non-destructive stop when a legacy catalog connection is configured. Reset automation MUST affect only the target Compose project and MUST refuse to delete an externally selected or preserved Phoenix volume. Rolling back a target change that only reads legacy catalog data SHALL require no product-data reversal, because target code performs no legacy product DML.
