@@ -142,9 +142,6 @@
 
   Obtain independent .NET and data, contract and security, and Vue and accessibility reviews; fix and rereview material findings. Run `pnpm target:validate` and the external-mode e2e. Update Tasks 3.1–3.3 with evidence and commit the slice.
 
-## 4. Differential, Canonical, Performance, And Documentation Evidence
-
-
   Evidence (2026-11-18):
   - **Integration:** three worktree lanes reset to `5321454` were copied into the main checkout, with every file compared byte for byte. `CatalogModule` registers `CatalogReadService`. The bootstrap endpoints, `CatalogReader`, the bootstrap records, the stub service, the `Bootstrap` tag, and `x-grimoire-bootstrap` are deleted. `BootstrapRetirementTests` pin their absence and the `/app-api` fallback `404`. Both documents and `schema.ts` are regenerated.
   - **Integration failures:** the first integrated e2e run had 50 failures. They were fixed at the cause: accessible-name spacing, visible-focus restoration, and three e2e tests that disagreed with the design.
@@ -164,15 +161,18 @@
     - `check:openspec`, `check:docs`, `test:docs`;
     - `git diff --check`.
   - **Deferred to Task 4.4:** the README and architecture text for these behaviours.
-- [ ] 4.1 Run the differential comparison:
+
+## 4. Differential, Canonical, Performance, And Documentation Evidence
+
+- [x] 4.1 Run the differential comparison:
   - seed a labelled disposable `postgres:16.14-alpine` offline with Phoenix's committed catalog seed;
   - add `scripts/target/catalog-parity/`, holding the read-only `reference.exs` run with `mix run --no-start`, the corpus, the target runner, and the normalizer;
   - run the Decision 10 differential in both locales.
 
   Every difference must be a sanctioned Decision 4 difference. Record the result and keep the database for Task 4.2.
-- [ ] 4.2 On that database, time the captured Phoenix statements with `EXPLAIN (ANALYZE, BUFFERS)`. Then run the Decision 10 workloads with the release image under the resource limits, recording percentiles, errors, and plans. Remove the container afterwards. A budget miss stops for the Repository Owner's decision and a 5.2 handoff.
-- [ ] 4.3 With explicit Repository Owner approval at execution time, run `inspect-legacy` and the read-only catalog pass against the preserved database behind before-and-after snapshots. Record the v2 match, the unchanged snapshots, totals matching direct read-only SQL, and the image hosts seen. If the owner refuses, record the deferral and stop before archive.
-- [ ] 4.4 Update `README.md`, `docs/architecture.md`, `docs/development/target-development.md`, and the operations guide:
+- [x] 4.2 On that database, time the captured Phoenix statements with `EXPLAIN (ANALYZE, BUFFERS)`. Then run the Decision 10 workloads with the release image under the resource limits, recording percentiles, errors, and plans. Remove the container afterwards. A budget miss stops for the Repository Owner's decision and a 5.2 handoff.
+- [x] 4.3 With explicit Repository Owner approval at execution time, run `inspect-legacy` and the read-only catalog pass against the preserved database behind before-and-after snapshots. Record the v2 match, the unchanged snapshots, totals matching direct read-only SQL, and the image hosts seen. If the owner refuses, record the deferral and stop before archive.
+- [x] 4.4 Update `README.md`, `docs/architecture.md`, `docs/development/target-development.md`, and the operations guide:
   - the catalog routes with their pipelines and auth boundaries;
   - `/api/health`, `/api/openapi`, and `/api/docs`, including the sign-in-first and dev-server notes;
   - the v2 inspection rerun and the reader `GRANT` statements;
@@ -180,7 +180,64 @@
   - the removed bootstrap seams.
 
   Pass `pnpm run check:docs` and `pnpm run test:docs`.
-- [ ] 4.5 Run the full gate: `pnpm target:validate`, external-mode e2e, strict validation of every change and main spec, `pnpm run check:openspec`, `git diff --check`, and the secret and local-path scans. Complete independent broad implementation and evidence review against the design's gates; fix and rereview until no material feedback remains. Record evidence and accepted limitations in the design and commit.
+- [x] 4.5 Run the full gate: `pnpm target:validate`, external-mode e2e, strict validation of every change and main spec, `pnpm run check:openspec`, `git diff --check`, and the secret and local-path scans. Complete independent broad implementation and evidence review against the design's gates; fix and rereview until no material feedback remains. Record evidence and accepted limitations in the design and commit.
+
+  Evidence (2026-11-18):
+  - **4.1 differential:** the new `scripts/target/catalog-parity/` harness ran on a labelled disposable `postgres:16.14-alpine`. It was Ecto-migrated and seeded offline with `mix catalog.bootstrap mtg` on Elixir 1.19.5 and OTP 28 (`erlang@28.4.2`). `reference.exs` ran as a non-superuser reader with the operations-guide grants, in a read-only session; the target ran the release image after `inspect-legacy`, with a token from the documentation client.
+    - **Corpus:** 152 entries per locale: 71 index requests (browse pages, 37 searches, and filter combinations) and 27 each of detail, prints, and print.
+    - **Result:** in en-US and en-GB, on the same UTC day, 304 comparisons gave 276 identical, 28 with only sanctioned differences, and 0 unsanctioned.
+    - **Differences by fix:**
+      - fix 1, wildcards: 10 differences in 2 entries;
+      - fix 2, tie-break: 2 in 2;
+      - fix 4, page parsing: 14 in 4;
+      - fix 5, tokenless search: 6 in 6, where Phoenix fails with `42P10` and answers `500`;
+      - fix 6, NUL: 6 in 6, where Phoenix answers `400` (`22021`) and the target answers `200`;
+      - the search bound: 2 in 2;
+      - malformed identifiers: 6 in 6.
+    - **Comparer:** Fix 6 now requires an empty result when the unusable text is in `q` or a color, fix 4 accepts only row, page, and next-page differences, and fix 3 applies only to detail, prints, and print entries. Both were added after review, and the recorded comparison still passes.
+  - **4.2 performance:** Phoenix's captured statements were timed with `EXPLAIN (ANALYZE, BUFFERS)`, 7 runs after warm-ups.
+    - **Limits:** the database and `target-web` were each limited to 2 CPUs, 2 GiB, and 256 PIDs. `target-web` was restarted after the limits were applied, because .NET sizes its heap at start; the first attempt, limited without a restart, was killed for running out of memory.
+    - **Gate-0 client:** 10 warm-ups, then 3 × 50 requests at concurrency 1 and 5. Every workload had zero errors at both concurrencies.
+    - **Browse and search, p95 at concurrency 1:** within budget in every repetition except one. For example, the worst search-filtered repetition was 921 ms against 1,257 ms, and filter-browse 3,284 ms against 4,137 ms.
+    - **The miss:** browse page 1's first repetition after the restart was 3,123 ms against 3,041 ms; the next two were 2,686 and 2,437 ms. The Repository Owner accepted this miss on 2026-11-18. One database backend used a full core while `target-web` stayed low, so the cost is Phoenix's sequential scans, not the target.
+    - **Detail, prints, and print:** p95 at most 31 ms at concurrency 1, against 300 ms (at most 40 ms at concurrency 5).
+    - **Concurrency 5:** p95 was 2.7–9.7 s for browse and search, recorded only.
+    - The disposable database and the target stack were removed afterwards.
+  - **4.3 canonical pass:** the Repository Owner approved reading the preserved database. Only `grimoire-db-1` was started, with `docker start`.
+    - **Snapshots:** the identity Task 7.2 snapshot script, run in read-only sessions, recorded digests and counts for the schema with ACLs, roles, database ACLs, role settings, the 42-row migration ledger, all 27 user tables, and the write counters. A control pair of snapshots was identical, and the baseline matched the identity pass's after-snapshot.
+    - **Inspection:** `inspect-legacy` from the release image recorded `available` against manifest `v2`.
+    - **Reads:** all 41 canonical reads answered `200`: browse, ten searches, and ten each of detail, prints, and print. The browse total of 34,955 equals a direct read-only `count(*)` with the same base predicate. Images come only from `cards.scryfall.io` and `svgs.scryfall.io`.
+    - **After:** the after-snapshot was identical, all 33 lines. The container was returned to stopped, and the volume's CreatedAt (2026-04-03T11:42:10Z) is unchanged.
+    - The design's Implementation Evidence records the reader login and the search totals as accepted limitations.
+  - **4.4 documentation:**
+    - **`README.md`:** the target status table, `/api/v1`, `/api/docs`, and the closed gaps.
+    - **`docs/architecture.md`:** new sections, Target Catalog Routes and Target API Documentation; the bootstrap-only section and its link are removed, along with the noncanonical-bootstrap wording; and the `/api/v1` `500` envelope, `X-Trace-Id`, the `/api/docs` allowlist, the four-table grants, and the `grimoire:theme` key.
+    - **`docs/development/target-development.md`:** API documentation in development, the theme key, and both documents' regeneration.
+    - **`docs/operations/target-operations.md`:** `/api/health`, catalog outcomes per transport, the v2 rerun, and the diagnostics without a new event.
+    - **Review fixes:** where a catalog state and reason appear, the `/api/health` document placement, the Problem Details exceptions for protocol errors, and the documentation client's consent.
+    - `check:docs` and `test:docs` (67) pass.
+  - **4.5 gate:** `pnpm target:validate` passed. It ran:
+    - format and the Release build with drift checks;
+    - `dotnet test`: 1,700 passed, 0 failed;
+    - the EF pending-model checks;
+    - `frontend:check`, with 707 Vitest tests and the budgets at 52.9, 17.1, and 15.9 KiB gzip;
+    - release e2e: 415 passed, with 1 desktop-only skip;
+    - `test:target-scripts`, including the new parity tests: 95 passed;
+    - the image build;
+    - the clean-volume stack: verify passed 21 of 21 checks and the restart gates 31 of 31.
+
+    The other checks:
+    - external-mode e2e: 82 passed;
+    - `openspec validate --all --strict` with the pinned CLI (1.4.1): 15 of 15;
+    - `check:openspec`;
+    - `git diff --check`;
+    - the local-path and secret scans: no hits beyond the README's placeholder variables.
+  - **Broad review:** independent broad implementation and evidence review found one P1, six P2s, and seven P3s.
+    - **P1:** the browse miss, which went to the owner and was accepted.
+    - **P2s, fixed or recorded:** the superuser login and the search totals as accepted limitations, two doc misstatements, the unused pooled-percentile claim, and the unexercised sanctions as accepted limitations.
+    - **P3s, fixed:** the comparer's fix 4 and fix 6 sanctions, the Problem Details exceptions, the consent wording, the misplaced Slice 3 evidence, the README cleanup and Docker Desktop notes, and the harness and test listings.
+    - **P3s, recorded:** the fix 2 id-set check, which a tie across a page edge legitimately breaks, and the unpaired-surrogate URL encoding.
+    - **Rereview:** every prior finding was resolved or recorded, and no P1 or P2 remained. Its P3s were fixed: fix 3 limited to detail and print entries, fix 4 to row and next-page differences, the superuser wording, four evidence numbers and phrasings, and the handoff wording.
 
 ## 5. Archive
 

@@ -144,7 +144,7 @@ Six Phoenix defects are fixed and listed as sanctioned differences in the differ
 3. **Special-print flag:** `is_special_print` uses the full special-print rule that grouping uses.
 4. **Page parsing:** on the target, `page` accepts only digits with a value from 1 to 2,147,483,647, and anything else selects page 1. `2junk` therefore selects page 1, which closes `public-api-pagination-prefix-parsing`. The Vue parser uses the same bound.
 5. **Tokenless search:** a non-blank query with no tokens after stop-word removal, such as `the` or `%`, makes Phoenix order by a literal constant, which PostgreSQL rejects with `42P10`, so Phoenix answers with a server error. The target leaves out the constant sort keys and answers normally.
-6. **NUL characters:** PostgreSQL text rejects U+0000, so Phoenix answers a search or filter value containing one, or an unpaired surrogate, with a server error (`22021`). On the target such search text or color matches nothing and sends no statement; an unusable set, rarity, or type value is dropped as an alternative that cannot match.
+6. **NUL characters:** PostgreSQL text rejects U+0000, so Phoenix answers a search or filter value containing one, or an unpaired surrogate, with a `400` error response, because the endpoint maps PostgreSQL's `22021` rejection to Bad Request. On the target such search text or color matches nothing and sends no statement; an unusable set, rarity, or type value is dropped as an alternative that cannot match.
 
 Other target-only differences, all specified in `public-api`:
 
@@ -403,7 +403,7 @@ There is no data migration. Developers rebuild, grant their legacy reader `SELEC
 
 ## Open Decisions
 
-None. The canonical read-only pass is planned, but it waits for the Repository Owner's explicit approval at execution time, as identity Task 7.2 did. The owner may also adjust the performance budgets in Decision 10.
+None. The Repository Owner approved the canonical read-only pass and accepted the one performance miss on 2026-11-18; [Implementation Evidence](#implementation-evidence) records both.
 
 ## Plan Review Evidence
 
@@ -426,3 +426,38 @@ Three independent lanes reviewed the first draft: contract, .NET and data, and V
 | .NET and data | None. All 13 round-1 findings resolved; four P3s | Adopted: the embedded public document's rebuild step and served-bytes test; the state cache on the injected `TimeProvider`, caching refusals too; extensions probed before privileges with exact `regprocedure` signatures; the seeding step's Oban writes noted |
 
 Round-1 P3 nits were incorporated where they sharpened the plan, including the release-date sources, the scalar Oracle text, face fallbacks, the five-second state cache, single-event diagnostics, the docs e2e mechanics, and the `^/api/` proxy key.
+
+## Implementation Evidence
+
+Task evidence lives in `tasks.md` under each slice. This section records Slice 4's integrated results and the accepted limitations.
+
+**Slice 4 (2026-11-18).** Two lanes ran:
+- **Parity and performance lane:** in the main checkout, writing only `scripts/target/catalog-parity/**` and the `test:target-scripts` line. It was the only lane that used the target stack.
+- **Documentation lane:** in a worktree reset to `35bc0ee`. Its four files were copied and compared byte for byte.
+
+The orchestrator ran the canonical pass, the full gate, and the broad review.
+- **Differential:** 304 comparisons in both locales, with 0 unsanctioned differences.
+- **Performance:** every budget was met except one browse repetition, which was accepted.
+- **Canonical pass:** read-only, with identical before-and-after snapshots, a `v2` match, and only the Scryfall image hosts.
+- **Gate:** `pnpm target:validate` and the external-mode e2e passed.
+
+**Accepted limitations:**
+
+- **Browse budget miss:**
+  - Browse page 1's first concurrency-1 repetition after the `target-web` restart had a p95 of 3,123 ms against a 3,041 ms budget; its later repetitions were 2,686 and 2,437 ms.
+  - The Repository Owner accepted the miss on 2026-11-18.
+  - The owner chose acceptance over the index handoff Decision 10 offers, so none was added. The cost is Phoenix's sequential scans of `catalog_oracle_cards`, which the read-only legacy schema cannot index. Any index work stays with umbrella Task 5.2's schema ownership.
+- **Superuser login for the canonical pass:**
+  - Creating a reader role would itself have written to the preserved database, so the pass connected as that database's existing superuser login, through the target's forced read-only legacy sessions.
+  - The guarantee was the identical before-and-after snapshots, not role privileges.
+  - The superuser password was in the `target-web` container environment for the duration of the pass, on the local machine only.
+- **Search totals partly recounted:**
+  - In the canonical pass only the browse total was recounted with direct SQL (34,955).
+  - The ten search totals were recorded, not recounted. Their predicate and ranking parity with Phoenix rests on the Task 4.1 differential and the Task 3.1 fixture tests.
+- **Sanctioned differences the seed cannot show:**
+  - The committed seed has no blank-token special print (fix 3), and no stored JSON `null` for purchase links: Phoenix already returns `{}` for a print without purchase URIs.
+  - The corpus also has no unpaired surrogate, which cannot be URL-encoded as UTF-8, and no raw 16-byte identifier.
+  - The Task 3.1 fixture and contract tests prove these.
+  - For fixes 5 and 6 Phoenix has no response body, so the differential checks only that the target answers `200`; for fix 6, that unusable search or color text matches nothing.
+- **Tie-break sanction scope:** fix 2 is sanctioned when the names at each position are equal. It does not require the same identifier set, because a tie that straddles a page edge legitimately changes which identifiers land on the page.
+- **Concurrency-5 latency:** browse and search p95 at concurrency 5 were 2.7–9.7 s. Decision 10 sets no concurrency-5 budget, so these numbers are only recorded.

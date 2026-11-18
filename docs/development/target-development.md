@@ -1,8 +1,8 @@
 # Target Development
 
-This guide covers only the .NET 11 and Vue 3 target: a noncanonical bootstrap that runs on `http://localhost:4100` with its own database. It does not cover the Phoenix reference app; see [Phoenix Development](phoenix-development.md) for that. Health states, diagnostics, and reset steps are in [Target Operations](../operations/target-operations.md).
+This guide covers only the .NET 11 and Vue 3 target: the noncanonical rewrite that runs on `http://localhost:4100` with its own database. It does not cover the Phoenix reference app; see [Phoenix Development](phoenix-development.md) for that. Health states, diagnostics, and reset steps are in [Target Operations](../operations/target-operations.md).
 
-The target is one ASP.NET Core process that serves the Vue build, its own API under `/app-api/`, and `/health/*`. On a clean start it has no catalog to read: readiness passes, catalog state is `absent`, and once you sign in ([Target Identity In Development](#target-identity-in-development)) the catalog page explains how to connect one.
+The target is one ASP.NET Core process that serves the Vue build, its browser API under `/app-api/`, `/health/*`, the public `/api/v1` catalog reads, `/api/health`, the public OpenAPI document at `/api/openapi`, and the API documentation page at `/api/docs`. On a clean start it has no catalog to read: readiness passes, catalog state is `absent`, and once you sign in ([Target Identity In Development](#target-identity-in-development)) the catalog page explains how to connect one.
 
 ## Prerequisites
 
@@ -23,7 +23,7 @@ The Compose loop needs only the first two; the SDK and Node build tools run insi
 | `pnpm target:status` | Shows the target containers and the current `/health/ready` response. |
 | `pnpm target:reset` | Deletes the disposable target volume, then starts clean. Accepts `--no-build`. |
 | `pnpm target:inspect-legacy` | Verifies the legacy catalog connection and records the result in the target database. See [Connecting A Legacy Catalog](#connecting-a-legacy-catalog). |
-| `pnpm target:verify` | Checks a running stack started without a legacy connection: non-root image, no SDK or Node in it, same-origin shell and assets, cache and framing headers, Problem Details including an anonymous catalog `401`, readiness with catalog `absent`, one image for both roles, idempotent migration, and an untouched Phoenix volume. |
+| `pnpm target:verify` | Checks a running stack started without a legacy connection: non-root image, no SDK or Node in it, same-origin shell and assets, cache, framing, and image-host headers, an anonymous `401` on every browser and public catalog route, `/api/health`, `/api/openapi`, the `/api/docs` page, callback, and guard, `404`s for unknown `/api` and `/app-api` paths, readiness with catalog `absent`, one image for both roles, idempotent migration, and an untouched Phoenix volume. |
 | `pnpm target:validate` | The full target gate. See [Validation](#validation). |
 
 ### Stack Guards
@@ -57,9 +57,9 @@ pnpm frontend:dev
 
 - The `migrate` and `http` launch profiles in `src/backend/Grimoire.Server/Properties/launchSettings.json` connect to `127.0.0.1:55433` with the same default credentials as Compose. `migrate` also grants the web role its table privileges.
 - The `http` profile serves the API and health endpoints on `http://localhost:4100` in the Development environment, which turns on the `/dev/mailbox` mail preview ([Target Identity In Development](#target-identity-in-development)). That is the same port as Compose `target-web`, so only one can run at a time.
-- `pnpm frontend:dev` runs Vite on `http://127.0.0.1:5173` and proxies `/app-api`, `/health`, `/dev/mailbox`, and the `/auth/`, `/openid/`, `/oauth/`, and `/.well-known/` prefixes to `localhost:4100`. Use the Vite URL during native development; for external sign-in, open it as `http://localhost:5173` instead ([Configuring A Local Provider](#configuring-a-local-provider)). The source `src/backend/Grimoire.Server/wwwroot` holds only a placeholder, so the native backend has no built shell to serve.
+- `pnpm frontend:dev` runs Vite on `http://127.0.0.1:5173` and proxies `/app-api`, `/health`, `/dev/mailbox`, and the `/api/`, `/auth/`, `/openid/`, `/oauth/`, and `/.well-known/` prefixes to `localhost:4100`. Use the Vite URL during native development; for external sign-in, open it as `http://localhost:5173` instead ([Configuring A Local Provider](#configuring-a-local-provider)). The source `src/backend/Grimoire.Server/wwwroot` holds only a placeholder, so the native backend has no built shell to serve.
 - Both loops share the target volume, so platform data carries over. A legacy verification does not carry over between connections: it is tied to the connection's host, port, database, and username, and only the latest one is kept.
-- Every build checks the OpenAPI document. After changing an endpoint, run the commands under [Contract Regeneration](#contract-regeneration), or `dotnet run` fails with a drift error.
+- Every build checks both OpenAPI documents. After changing an endpoint, run the commands under [Contract Regeneration](#contract-regeneration), or `dotnet run` fails with a drift error.
 
 ## Target Identity In Development
 
@@ -84,6 +84,17 @@ To test settings and email change:
 - If the confirm page sends you to sign in first, it drops the token without using it; after signing in, open the same link again. The link stays valid for 7 days.
 - The SPA has no password form. To exercise password sign-in or replacement, call `POST /app-api/account/password-sessions` or `POST /app-api/account/password` directly, keeping a cookie jar. `GET /app-api/account/antiforgery` sets the `grimoire_antiforgery` cookie and returns the token to send as `X-XSRF-TOKEN`; the token is bound to the current user, so fetch a new one after signing in. Replacement also needs the `grimoire_session` cookie, `X-Grimoire-Expected-User` set to the `userId` from `GET /app-api/account/session`, and a sign-in from the last 20 minutes. The generated OpenAPI document has the request shapes.
 - To make an administrator, see [Target Identity Administration](../operations/target-operations.md#target-identity-administration).
+- The header's theme control is the only thing the app keeps in browser storage: the Local Storage key `grimoire:theme`, holding `light` or `dark`. Choosing the system theme removes it, so clear that key to reset the theme.
+
+### API Documentation In Development
+
+`/api/docs` is the interactive page for the public `/api/v1` operations, rendered from `/api/openapi` ([Target API Documentation](../architecture.md#target-api-documentation)). To call an operation from it:
+
+1. Sign in on the target first, in the same browser: a mailed sign-in link opens in another tab and cannot finish the page's authorization popup. The page says the same and links to `/users/log-in`.
+2. Open `http://localhost:4100/api/docs`, choose **Authorize**, select `catalog:read`, and sign in if asked; the manifest client needs no consent step. The page uses the registered documentation client with PKCE and no secret, and keeps the token only in memory, so a reload asks you to authorize again.
+3. Use **Try it out** on an operation. Until a legacy catalog is connected and inspected, catalog reads answer `503`.
+
+On the Vite server the page loads and reads through the `/api/` proxy, but authorizing needs the issuer origin, because the callback, `{Identity:Issuer}/api/docs/oauth2-redirect`, resolves against `http://localhost:4100`. Use the Compose loop to authorize: it serves both the sign-in page and `/api/docs` on that origin.
 
 ### Target Identity Limits
 
@@ -187,7 +198,7 @@ This is the single target gate ([Compact Target Validation Gate](../../openspec/
 - `dotnet tool restore`, .NET format, the Release build with the OpenAPI drift check, unit, architecture, and PostgreSQL integration tests, and the EF Core pending-model check
 - `pnpm frontend:check`: contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets
 - `pnpm frontend:e2e`: release-mode Playwright and axe at 390 px and 1440 px, on its own disposable database container
-- the stack-script tests and the image build
+- the stack-script and catalog-parity harness tests and the image build
 - a clean-volume start, `verify`, the Compose restart gates (`stack.mjs restart-gates`), and stop
 
 The restart gates drive the running stack with the documentation client, plain HTTP calls, and the `/dev/mailbox` JSON. They check that:
@@ -209,9 +220,12 @@ While iterating, run one part of the gate: `pnpm frontend:check`, `pnpm frontend
 
 ## Contract Regeneration
 
-The checked-in `src/backend/Grimoire.Server/openapi/grimoire-target.json` is the target's wire contract, and `src/frontend/src/api/generated/schema.ts` is generated from it. After changing a target endpoint, regenerate both:
+The target has two checked-in wire contracts in `src/backend/Grimoire.Server/openapi/`: `grimoire-target.json` for the application routes, from which `src/frontend/src/api/generated/schema.ts` is generated, and `grimoire-public.json` for `/api/health` and `/api/v1`, which `/api/openapi` serves. After changing a target endpoint, regenerate them:
 
 ```bash
 dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true
+dotnet build src/backend/Grimoire.Server
 pnpm --filter @grimoire/frontend run contract:generate
 ```
+
+The first build updates both documents. The public document is embedded before generation runs, so the second build is what makes `/api/openapi` serve the new copy.

@@ -18,14 +18,19 @@ The readiness body also carries `status`, `platform` (database and migration sta
 
 Catalog state never makes readiness fail, so a clean target is ready with catalog `absent`. Readiness waits at most 2 seconds for the catalog check and reports `incompatible` if it has not answered, so a slow or unreachable legacy host cannot hold up the health check.
 
+`/api/health` is the public lightweight check for API clients: anonymous, always `200` `{"status":"ok","service":"grimoire"}`, and it reports nothing about the database or the catalog. Use `/health/ready` to diagnose the target.
+
 ## Catalog States
 
-Catalog state is probed on each request. An anonymous catalog request gets `401` `urn:grimoire:problem:unauthenticated` first, with no catalog state. For a signed-in user, the catalog endpoints answer `503` Problem Details with a `catalogState` member until the state is `available`.
+Catalog reads reuse one probe result for up to 5 seconds, so a fixed grant or a new inspection can take that long to show. The caller's credentials are checked before the catalog state:
+
+- **Browser routes** (`/app-api/catalog/mtg/**`): an anonymous request gets `401` `urn:grimoire:problem:unauthenticated` with no catalog state. For a signed-in user, the routes answer `503` Problem Details (`urn:grimoire:problem:catalog-unavailable`) with `catalogState` and `catalogReason` members until the state is `available`.
+- **Public routes** (`/api/v1/catalog/mtg/**`): a missing or invalid token gets `401` and a token without `catalog:read` gets `403`, both in the `errors` envelope. A valid token gets `503` `{"errors":{"detail":"The MTG catalog is unavailable. Run the target catalog inspection after the legacy catalog is ready."}}` until the state is `available`. The envelope carries no state or reason. `/health/ready` and the request log (found through the `X-Trace-Id` header) carry the state; the browser route's `503` `catalogReason` member or `pnpm target:inspect-legacy` gives the reason.
 
 | State | Meaning | Remedy |
 | --- | --- | --- |
 | `available` | The legacy connection has the expected catalog shape, a completed card import, and a recorded inspection that matches this connection. | None. Once you sign in, the catalog page shows results. |
-| `absent` | No legacy connection is configured, or the database it names has none of the three catalog tables. This is the normal clean-start state. | Nothing, unless you want catalog data. Then [connect a legacy catalog](../development/target-development.md#connecting-a-legacy-catalog). |
+| `absent` | No legacy connection is configured, or the database it names has none of the four catalog tables. This is the normal clean-start state. | Nothing, unless you want catalog data. Then [connect a legacy catalog](../development/target-development.md#connecting-a-legacy-catalog). |
 | `incompatible` | The connection is configured but cannot be trusted for reads: the connection failed, the session is not read-only, some tables are missing, the shape differs from the checked-in manifest, or no matching inspection is recorded. A matching inspection has the same manifest version, fingerprint, and connection identity (host, port, database, and username). | Run `pnpm target:inspect-legacy` with the exact connection `target-web` uses, then read the [inspection outcome](#inspection-outcomes). Do not alter the database to fit. |
 | `not_ready` | The shape matches, but there is no completed `mtg`/`scryfall`/`default_cards` import with sets recorded. | Point at a database whose Phoenix catalog import has completed. The target only reads, so it cannot fix this itself. |
 
@@ -43,9 +48,9 @@ A refusal names an object class and a reason:
 | `extension` | `required_extension_incompatible`, `required_extension_function_absent` | `pg_trgm` or `fuzzystrmatch` is missing, is installed outside `public`, or lacks a function the search calls. |
 | `privilege` | `required_privilege_missing` | The legacy reader lacks `USAGE` on `public`, `SELECT` on a catalog table, or `EXECUTE` on a search function. |
 
-When the shape and import are fine but no matching inspection is recorded, the catalog reports `incompatible` with reason `legacy_catalog_verification_required` and object class `verification`. Running the inspection again fixes it. A verification recorded against an earlier manifest version, such as `v1`, counts as missing, so rerun `inspect-legacy` after upgrading the target.
+When the shape and import are fine but no matching inspection is recorded, the catalog reports `incompatible` with reason `legacy_catalog_verification_required` and object class `verification`. Running the inspection again fixes it. The manifest is now `v2`. A verification recorded against an earlier version, such as `v1`, counts as missing, so an existing connection stays `incompatible` until you run `pnpm target:inspect-legacy` again after upgrading the target.
 
-The legacy reader needs these grants on the preserved database (replace `legacy_reader` with your role):
+The v2 manifest also checks the reader's privileges, including `SELECT` on `catalog_sets` and `EXECUTE` on the extension functions the search calls, which a v1 reader role may lack. The legacy reader needs these grants on the preserved database (replace `legacy_reader` with your role):
 
 ```sql
 GRANT USAGE ON SCHEMA public TO legacy_reader;
@@ -104,11 +109,14 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1900` | Process failure, written to standard error |
 
 - Identity events (`1400`–`1420` and `1430`–`1434`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings; `1419` is written by `migrate` under its client step's own category. They never carry an email, token, code, cookie, key material, or request parameter apart from the validated client ID. The OpenID Connect handler's own log category is silenced, because its errors carry upstream exception text, and the `OpenIddict` and `Microsoft.IdentityModel` categories log only warnings and errors.
-- Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, and `catalogState`.
+- Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, and `catalogState`. A catalog read on either transport, refused or not, logs only this one event, with the catalog state it saw; nothing logs the search text, filter values, identifiers, or catalog payloads.
+- Every `/api/v1/**` and `/api/health` response carries an `X-Trace-Id` header holding the request event's `traceId`, so a public client can quote it while the `errors` envelope stays free of diagnostics.
 - A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Target:Platform:WebRole`), `target_database_refused` (the target-database guard, the adopted identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_inspection_failed`, `target_promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `target_configuration_invalid` (including a `migrate` flag such as `--adopt-existing-identity` passed to another mode), `target_client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `target_startup_failed`.
 - A credential-audit refusal (`1205` with reason `target_credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect`, `encryption_key_size`, or `jwks_key_id`, never key material.
 - EF Core, Npgsql, static-file, and exception-middleware logging is silenced. When the Data Protection key ring cannot load (for example before the first `migrate`), its warning carries only a fixed message and SQLSTATE, not the Npgsql exception. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy connection appears only as its identity hash (a SHA-256 of host, port, database, and username).
-- Every target failure response is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`. The writer falls back to `application/problem+json` even for an `Accept: text/html` request. The generated OpenAPI document, `src/backend/Grimoire.Server/openapi/grimoire-target.json`, is the wire authority for these responses.
+- Every target failure response outside `/api/v1`, except the OAuth and OpenID Connect protocol errors and the local authorization error page, is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`. The writer falls back to `application/problem+json` even for an `Accept: text/html` request.
+- `/api/v1` failures use the `errors` envelope. An unhandled exception there returns `500` `{"errors":{"detail":"Internal Server Error"}}`, still logged as `1001` with the `traceId` from `X-Trace-Id`.
+- The generated OpenAPI documents are the wire authority for these responses: `src/backend/Grimoire.Server/openapi/grimoire-target.json` for the application routes and `src/backend/Grimoire.Server/openapi/grimoire-public.json` for `/api/health` and `/api/v1`.
 
 ## Reset And Rollback
 
