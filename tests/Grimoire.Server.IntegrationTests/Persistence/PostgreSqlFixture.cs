@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using DotNet.Testcontainers.Builders;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
+using Grimoire.Server.Features.Operations.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
@@ -314,6 +315,27 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
                 grimoire_identity.openiddict_scopes,
                 grimoire_identity.__ef_migrations_history
                 TO target_web;
+            GRANT USAGE ON SCHEMA grimoire_operations TO target_web;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+                grimoire_operations.jobs,
+                grimoire_operations.qrtz_job_details,
+                grimoire_operations.qrtz_triggers,
+                grimoire_operations.qrtz_simple_triggers,
+                grimoire_operations.qrtz_cron_triggers,
+                grimoire_operations.qrtz_simprop_triggers,
+                grimoire_operations.qrtz_blob_triggers,
+                grimoire_operations.qrtz_calendars,
+                grimoire_operations.qrtz_paused_trigger_grps,
+                grimoire_operations.qrtz_paused_job_grps,
+                grimoire_operations.qrtz_fired_triggers,
+                grimoire_operations.qrtz_scheduler_state,
+                grimoire_operations.qrtz_locks,
+                grimoire_operations.qrtz_execution_history,
+                grimoire_operations.qrtz_misfire_history,
+                grimoire_operations.qrtz_job_status
+                TO target_web;
+            GRANT USAGE, SELECT ON SEQUENCE grimoire_operations.jobs_id_seq TO target_web;
+            GRANT SELECT ON TABLE grimoire_operations.__ef_migrations_history TO target_web;
             """;
 
         await ExecuteTargetAdminAsync(sql, cancellationToken);
@@ -393,7 +415,23 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
         var options = new DbContextOptionsBuilder<AccountsDbContext>();
         AccountsDbContextOptions.Configure(options, TargetMigratorConnectionString);
-        await using var context = new AccountsDbContext(options.Options);
+        await using (var context = new AccountsDbContext(options.Options))
+        {
+            await context.Database.MigrateAsync(cancellationToken);
+        }
+
+        await ApplyOperationsMigrationsDirectlyAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Applies only the <c>grimoire_operations</c> EF migrations (the job record and the
+    /// Quartz.NET store), as the migration role, with no grant.
+    /// </summary>
+    public async Task ApplyOperationsMigrationsDirectlyAsync(CancellationToken cancellationToken)
+    {
+        var options = new DbContextOptionsBuilder<OperationsDbContext>();
+        OperationsDbContextOptions.Configure(options, TargetMigratorConnectionString);
+        await using var context = new OperationsDbContext(options.Options);
         await context.Database.MigrateAsync(cancellationToken);
     }
 
@@ -1211,7 +1249,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             pg_catalog.pg_get_userbyid(namespace.nspowner),
             COALESCE(namespace.nspacl::text, '<null>'))
         FROM pg_catalog.pg_namespace AS namespace
-        WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'public')
+        WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'grimoire_operations', 'public')
         UNION ALL
         SELECT format(
             'relation|%s|%s|%s|%s|%s',
@@ -1222,7 +1260,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             COALESCE(relation.relacl::text, '<null>'))
         FROM pg_catalog.pg_class AS relation
         JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-        WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'public')
+        WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'grimoire_operations', 'public')
           AND relation.relkind IN ('r', 'p', 'S', 'i');
         """;
 

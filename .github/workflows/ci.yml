@@ -261,12 +261,14 @@ jobs:
         run: dotnet test --solution src/backend/Grimoire.slnx -c Release --no-build
 
       - name: Check for pending EF model changes
-        run: >-
-          dotnet tool run dotnet-ef migrations has-pending-model-changes
-          --project src/backend/Grimoire.Server/Grimoire.Server.csproj
-          --context PlatformDbContext
-          --configuration Release
-          --no-build
+        run: |
+          for context in PlatformDbContext AccountsDbContext OperationsDbContext; do
+            dotnet tool run dotnet-ef migrations has-pending-model-changes \
+              --project src/backend/Grimoire.Server/Grimoire.Server.csproj \
+              --context "$context" \
+              --configuration Release \
+              --no-build
+          done
 
   target-frontend:
     name: Target frontend

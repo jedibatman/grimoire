@@ -94,6 +94,13 @@ public static class TargetMigrationStepOrder
     /// arrives with the OpenIddict provider, which contributes the step at this position.
     /// </summary>
     public const int Clients = 600;
+
+    /// <summary>
+    /// The <c>grimoire_operations</c> EF Core migrations: the job record and the
+    /// Quartz.NET store. They run before the catalog shape step, which references
+    /// <c>grimoire_operations.jobs</c>.
+    /// </summary>
+    public const int OperationsMigrations = 650;
 }
 
 /// <summary>

@@ -20,7 +20,8 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// <item>platform migrations (on the platform context's own connection), then ensures a
 /// Data Protection key exists;</item>
 /// <item>every <see cref="ITargetMigrationStep"/> in <see cref="TargetMigrationStepOrder"/>
-/// order: the identity shape, identity migrations, credentials, and clients;</item>
+/// order: the identity shape, identity migrations, credentials, clients, and the
+/// Operations migrations;</item>
 /// <item>the web-role grants, platform first and then each step's;</item>
 /// <item>the post-grant fact check, which rolls the grants back on any violation.</item>
 /// </list>

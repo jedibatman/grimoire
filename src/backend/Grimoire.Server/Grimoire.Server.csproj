@@ -41,6 +41,7 @@
     <PackageReference Include="OpenIddict.Validation.ServerIntegration" />
     <PackageReference Include="BCrypt.Net-Next" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
+    <PackageReference Include="Quartz" />
   </ItemGroup>
 
   <ItemGroup>
@@ -59,6 +60,8 @@
   <ItemGroup>
     <!-- Integration tests exercise feature-internal readers, probes, and the legacy context. -->
     <InternalsVisibleTo Include="Grimoire.Server.IntegrationTests" />
+    <!-- The scheduler entry spike's child process uses the Operations store configuration. -->
+    <InternalsVisibleTo Include="Grimoire.Server.OperationsSpikeHost" />
   </ItemGroup>
 
   <Target Name="GrimoireCheckOpenApiDocument"

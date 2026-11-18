@@ -23,12 +23,14 @@
 
 ## 2. Scheduler Entry Spike (Gate G7)
 
-- [ ] 2.1 Orchestrator: pin `Quartz`, `Quartz.Extensions.DependencyInjection`, `Quartz.Extensions.Hosting`, and `Quartz.Serialization.SystemTextJson` 4.7.3 centrally. Land the Operations persistence (design Decisions 3 and 5):
+- [x] 2.1 Orchestrator: pin `Quartz` 4.7.3 centrally (the three companion packages ship empty since 4.0 and are not referenced). Land the Operations persistence (design Decisions 3 and 5):
   - `OperationsDbContext` with the `jobs` table and an EF migration carrying the pinned 4.7.3 PostgreSQL script with prefix `qrtz_`, with Quartz configured as `SchemaProvisioning = Validate`;
   - the Operations migration step: an `ITargetMigrationStep` class in the Operations feature, ordered by a new `OperationsMigrations = 650` constant in `PlatformPersistenceContracts.cs` and run by the migration role;
   - the web-role grants and fact-check entries for `grimoire_operations` (`SELECT`, `INSERT`, `UPDATE`, `DELETE` on `jobs` and the `qrtz_` tables; no `TRUNCATE`, `REFERENCES`, or `TRIGGER`);
   - the reserved diagnostic blocks 1500–1599 (catalog operations) and 1600–1699 (jobs) in `TargetDiagnosticEvents*.cs`.
-- [ ] 2.2 Run every design Decision 2 spike check as integration tests under `tests/Grimoire.Server.IntegrationTests/Operations/` on PostgreSQL 16:
+
+  Evidence (2026-11-18): `Features/Operations` holds `OperationsDbContext` (the Decision 5 `jobs` table plus a `max_attempts >= 1` check), the `InitialOperations` and `QuartzStore` migrations, and `OperationsMigrationsStep` at 650 with its grants and facts; `TargetDiagnosticEvents.Operations.cs` reserves both blocks. `validate` and CI check pending model changes for Platform, Accounts, and Operations.
+- [x] 2.2 Run every design Decision 2 spike check as integration tests under `tests/Grimoire.Server.IntegrationTests/Operations/` on PostgreSQL 16:
   - restore and build under the warning and audit policy;
   - schema ownership and the exact web-role privileges on the `qrtz_` tables;
   - enlistment commit and rollback on the same backend process;
@@ -38,11 +40,15 @@
   - UTC cron with `DoNothing` across missed occurrences.
 
   Also confirm that the migration role installs `pg_trgm` and `fuzzystrmatch` on the Compose and Testcontainers clusters (design Decision 3).
-- [ ] 2.3 Obtain independent operations review of the spike evidence; fix and rereview material findings.
+
+  Evidence (2026-11-18): every check passed; design Decision 2's spike result records each one, and the Compose extension check ran on a rolled-back transaction as the migration role. `pnpm target:validate` passed: 1749 .NET tests, 709 Vitest tests, 417 Playwright tests, and three clean pending-model checks.
+- [x] 2.3 Obtain independent operations review of the spike evidence; fix and rereview material findings.
   - **If every check passes:** record the evidence in the design and record G7 in the umbrella (Decision 10 text and G7 row) as "chosen 2026-11-18; spike passed", still pending until task 3.7.
   - **If a check fails:** stop and return to the Repository Owner with the failure and the app-owned fallback before any Slice 3 work.
 
   Commit the slice.
+
+  Evidence (2026-11-18): the operations lane closed with no material findings after three rounds (design Implementation Review Evidence). The umbrella Decision 10 text and G7 row record "chosen 2026-11-18; spike passed", pending task 3.7. Committed with the slice.
 
 ## 3. Foundations: Catalog Persistence And Operations
 
@@ -71,8 +77,8 @@
   - the per-queue durable Quartz jobs, per-attempt triggers carrying the expected attempt, the separate cron enqueue job, eight threads, and the shutdown settings (`ShutdownJobInterruption = Always`, `RecoverFiringsCancelledByShutdown`, 25-second host shutdown timeout), with the runner telling shutdown cancellation apart from its own timeout;
   - the attempt-guarded claim that stores `fire_instance_id`, and guarded final writes with transient-error retries for standalone final writes only, the cooperative timeout, the `15 + 2^attempt` backoff with jitter, retry, discard, and cancel-on-bad-arguments recording its error;
   - the single recovery rule, the hosted-timer reconciler (lost triggers, including recovery-trigger counting, and stuck-attempt rescue keyed on the stored fire entry, with an in-memory grace period), administrator retry (creating or replacing `job-{id}-{attempt+1}`) and cancel with row locks and the catalog-kind restriction, schedule registration, and the prune in partition `global`.
-- [ ] 3.5 Lane O: write the design Decision 14 in-process failure-injection suite, cases 1–20, with the test-only fault-point seam and `FakeTimeProvider`.
-- [ ] 3.6 Orchestrator: add the `worker` runtime mode, guard policies, and readiness-gated start, with no web hosted services such as `AccountsPruningService`; the web and command modes' unstarted scheduler, resolved after the readiness gate, with a test proving web never starts it; the `target-worker` Compose service (`stop_grace_period: 30s`), the cache volume, and the import mount; `.tmp` in `.dockerignore`; the `stack.mjs` and `scripts/target/fixtures/compose-config.json` updates (`verify` expects `not_ready` and a running worker; no `inspect-legacy`); and the removal of `target:inspect-legacy` from `package.json`. Add `CatalogDbContext` and `OperationsDbContext` to the pending-model check in both `validate` and CI.
+- [ ] 3.5 Lane O: write the design Decision 14 in-process failure-injection suite, cases 1–21, with the test-only fault-point seam and `FakeTimeProvider`.
+- [ ] 3.6 Orchestrator: add the `worker` runtime mode, guard policies, and readiness-gated start, with no web hosted services such as `AccountsPruningService`; the web and command modes' unstarted scheduler, resolved after the readiness gate, with a test proving web never starts it; the `target-worker` Compose service (`stop_grace_period: 30s`), the cache volume, and the import mount; `.tmp` in `.dockerignore`; the `stack.mjs` and `scripts/target/fixtures/compose-config.json` updates (`verify` expects `not_ready` and a running worker; no `inspect-legacy`); and the removal of `target:inspect-legacy` from `package.json`. Add `CatalogDbContext` to the pending-model check in both `validate` and CI (Slice 2 already added `OperationsDbContext` and `AccountsDbContext`). Add an architecture test that pins `Quartz` at 4.7.3 and fails on any reference to the empty companion packages.
 - [ ] 3.7 Integrate lanes P and O, comparing copied files byte for byte. Obtain independent data and operations implementation review; fix and rereview material findings. Run `pnpm target:validate`. When the integrated Decision 14 in-process suite passes, close G7 in the umbrella (G7 row and Decision 10 text); otherwise stop for the Repository Owner before Slice 4. Update Tasks 3.1–3.7 with evidence and commit the slice.
 
 ## 4. Catalog Operations

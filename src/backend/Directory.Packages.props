@@ -41,6 +41,13 @@
       embedded static files, no generator. MIT, a net11.0 build, and no dependencies.
     -->
     <PackageVersion Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
+    <!--
+      The durable scheduler (migrate-catalog-ingestion-operations design Decision 2):
+      Apache-2.0, a net10.0 asset that runs on .NET 11, and no Npgsql dependency. Since 4.0 the
+      hosting, dependency-injection, and System.Text.Json serializer support live in this
+      package; the old companion packages are empty and are not referenced.
+    -->
+    <PackageVersion Include="Quartz" Version="4.7.3" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />
     <PackageVersion Include="TngTech.ArchUnitNET" Version="0.13.3" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />

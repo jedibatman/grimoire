@@ -53,7 +53,7 @@ The target serves every catalog read, but it reads them from the preserved Phoen
   - **`Features/Operations`:** new; owns the job table, the Quartz store, the scheduler, the dispatcher, and recovery.
   - **`Features/Accounts`:** gains one additive session-status field.
   - **`Infrastructure/Persistence`:** gains the shape-version record, the catalog `migrate` step, and the `worker` mode.
-- **Dependencies:** `Quartz`, `Quartz.Extensions.DependencyInjection`, `Quartz.Extensions.Hosting`, and `Quartz.Serialization.SystemTextJson` at 4.7.3, each pinned centrally; the entry spike confirms they restore cleanly under the warning-as-error and audit policy. There are no new frontend dependencies.
+- **Dependencies:** `Quartz` 4.7.3, pinned centrally. Since 4.0 it contains the hosting, dependency-injection, and System.Text.Json serializer support; the old companion packages ship empty at 4.7.3 and are not referenced. The entry spike confirmed it restores cleanly under the warning-as-error and audit policy. There are no new frontend dependencies.
 - **Frontend:** an `admin` feature with two routes, an administrator route guard, and an `admin` bundle group.
 - **Data:**
   - **New schema:** a target `grimoire_operations` schema holding the job table and the Quartz tables.

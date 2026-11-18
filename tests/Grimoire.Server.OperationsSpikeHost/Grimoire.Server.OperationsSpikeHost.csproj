@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Quartz.NET entry spike's child scheduler process (migrate-catalog-ingestion-operations
+    design Decision 2, Recovery). It runs one clustered scheduler with the production
+    Operations store configuration and the spike's test-only runner, so an integration test
+    can kill it with SIGKILL mid-execution. It also holds the spike jobs both processes run.
+  -->
+  <Import Project="../../src/backend/Directory.Build.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Quartz" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/backend/Grimoire.Server/Grimoire.Server.csproj" />
+  </ItemGroup>
+
+</Project>

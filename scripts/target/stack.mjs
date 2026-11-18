@@ -938,7 +938,7 @@ export async function validate() {
     ['dotnet', ['format', 'src/backend/Grimoire.slnx', '--verify-no-changes']],
     ['dotnet', ['build', 'src/backend/Grimoire.slnx', '-c', 'Release']],
     ['dotnet', ['test', '--solution', 'src/backend/Grimoire.slnx', '-c', 'Release', '--no-build']],
-    ...['PlatformDbContext', 'AccountsDbContext'].map((context) => [
+    ...['PlatformDbContext', 'AccountsDbContext', 'OperationsDbContext'].map((context) => [
       'dotnet',
       [
         'tool',

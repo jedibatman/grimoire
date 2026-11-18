@@ -138,11 +138,14 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.All(targetTables, static table => Assert.True(
             table.StartsWith("grimoire_platform.", StringComparison.Ordinal) ||
             table.StartsWith("grimoire_identity.", StringComparison.Ordinal) ||
+            table.StartsWith("grimoire_operations.", StringComparison.Ordinal) ||
             table is "public.users" or "public.external_identities",
             table));
         Assert.Contains("grimoire_platform.legacy_catalog_verifications", targetTables);
         Assert.Contains("grimoire_platform.target_database_marker", targetTables);
         Assert.Contains("grimoire_platform.data_protection_keys", targetTables);
+        Assert.Contains("grimoire_operations.jobs", targetTables);
+        Assert.Contains("grimoire_operations.qrtz_triggers", targetTables);
         Assert.Contains(targetTables, static table =>
             table.Contains("migrations", StringComparison.OrdinalIgnoreCase));
 

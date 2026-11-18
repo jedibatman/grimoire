@@ -344,12 +344,12 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
             FROM (
                 SELECT (aclexplode(namespace.nspacl)).grantee
                 FROM pg_catalog.pg_namespace AS namespace
-                WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'public')
+                WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'grimoire_operations', 'public')
                 UNION ALL
                 SELECT (aclexplode(relation.relacl)).grantee
                 FROM pg_catalog.pg_class AS relation
                 JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-                WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'public')
+                WHERE namespace.nspname IN ('grimoire_platform', 'grimoire_identity', 'grimoire_operations', 'public')
             ) AS entry
             WHERE entry.grantee = 'target_web'::regrole;
             """,
