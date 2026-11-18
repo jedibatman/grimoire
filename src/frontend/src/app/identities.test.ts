@@ -83,8 +83,8 @@ const server = setupServer(
       ? problem(401, 'urn:grimoire:problem:unauthenticated')
       : HttpResponse.json({ email: 'a@example.test', locale: 'en-US', identities, linkableProviders: linkable }),
   ),
-  http.get('/app-api/bootstrap/catalog/cards', () =>
-    HttpResponse.json({ data: [], meta: { page: 1, pageSize: 20, hasMore: false, query: null } }),
+  http.get('/app-api/catalog/mtg/cards', () =>
+    HttpResponse.json({ data: [], meta: { page: 1, page_size: 20, total_entries: 0, total_pages: 0, has_more: false, next_page: null, mode: 'browse' } }),
   ),
 )
 
@@ -430,7 +430,7 @@ describe('provider choices on unified access', () => {
 
   it('offers each configured provider as a form post carrying the antiforgery field and safe return path', async () => {
     providers = [github, gitlab]
-    await renderApp('/users/log-in?returnUrl=%2Fcatalog%3Fq%3Dbolt&reason=sign-in-required')
+    await renderApp('/users/log-in?returnUrl=%2Fcatalog%2Fmtg%2Fcards%3Fq%3Dbolt&reason=sign-in-required')
     const button = await screen.findByRole('button', { name: 'Continue With GitHub' })
     expect(screen.getByRole('button', { name: 'Continue With GitLab' })).toBeTruthy()
     expect(screen.getByRole('heading', { level: 2, name: 'Or Use Another Provider' })).toBeTruthy()
@@ -441,7 +441,7 @@ describe('provider choices on unified access', () => {
     expect(posts[0]).toEqual({
       action: '/auth/github',
       method: 'post',
-      fields: { __RequestVerificationToken: 'token-1', returnUrl: '/catalog?q=bolt' },
+      fields: { __RequestVerificationToken: 'token-1', returnUrl: '/catalog/mtg/cards?q=bolt' },
     })
     expect(button.closest('form')?.querySelectorAll('input')).toHaveLength(0)
     await waitFor(() => expect(announcer().textContent?.trim()).toBe('Opening GitHub…'))
@@ -622,13 +622,13 @@ describe('external approval confirmation', () => {
     servePreview(() => HttpResponse.json({ label: 'GitHub' }))
     serveConsume(() => {
       session = { recentFor: 9 }
-      return HttpResponse.json({ userId: userA, next: '/catalog' })
+      return HttpResponse.json({ userId: userA, next: '/catalog/mtg/cards' })
     })
     await openApproval()
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Approve And Sign In' }))
 
-    await waitFor(() => expect(url().pathname).toBe('/catalog'))
+    await waitFor(() => expect(url().pathname).toBe('/catalog/mtg/cards'))
     await waitFor(() =>
       expect(announcer().textContent?.trim()).toBe('The external identity was linked and you are now signed in.'),
     )
@@ -760,7 +760,7 @@ describe('external outcomes reported by the redirect back', () => {
   })
 
   it('leaves the existing sign-in reasons as they were', async () => {
-    await renderApp('/users/log-in?reason=sign-in-required&returnUrl=%2Fcatalog')
+    await renderApp('/users/log-in?reason=sign-in-required&returnUrl=%2Fcatalog%2Fmtg%2Fcards')
 
     await waitFor(() => expect(text('sign-in-reason')).toBe('Sign in to open that page.'))
     expect(url().searchParams.get('reason')).toBe('sign-in-required')
@@ -861,9 +861,9 @@ describe('external outcomes reported by the redirect back', () => {
 
   it.each([
     ['/users/settings?reason=external-linked', '/users/settings'],
-    ['/catalog?q=bolt&reason=x&page=2#top', '/catalog?q=bolt&page=2#top'],
-    ['/catalog?reasonable=1', '/catalog?reasonable=1'],
-    ['/catalog', '/catalog'],
+    ['/catalog/mtg/cards?q=bolt&reason=x&page=2#top', '/catalog/mtg/cards?q=bolt&page=2#top'],
+    ['/catalog/mtg/cards?reasonable=1', '/catalog/mtg/cards?reasonable=1'],
+    ['/catalog/mtg/cards', '/catalog/mtg/cards'],
     ['/a/../b?reason=x', '/a/../b'],
   ])('withoutReason(%s) is %s', (path, expected) => {
     expect(withoutReason(path)).toBe(expected)

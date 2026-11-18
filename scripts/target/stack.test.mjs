@@ -402,3 +402,26 @@ describe('restart gates wiring', () => {
     assert.equal(workflow.slice(verify, gates).match(/- name:/g)?.length, 1)
   })
 })
+
+describe('verify public surface checks', () => {
+  const source = readFileSync(join(repositoryRoot, 'scripts', 'target', 'stack.mjs'), 'utf8')
+  const verifyStart = source.indexOf('export async function verify(')
+  const verifyBody = source.slice(verifyStart, source.indexOf('\n}\n', verifyStart))
+  const checkBody = (name) => {
+    const start = verifyBody.indexOf(`await check('${name}`)
+    assert.notEqual(start, -1, `verify has no check named ${name}`)
+    return verifyBody.slice(start, verifyBody.indexOf('\n  })\n', start))
+  }
+
+  test('the health check requires the X-Trace-Id header', () => {
+    assert.match(checkBody('GET /api/health'), /headers\.get\('x-trace-id'\)/)
+  })
+
+  test('the documentation check requires no-cache, nosniff, and a 404 for the unguarded callback page', () => {
+    const docs = checkBody('GET /api/docs')
+    assert.match(docs, /headers\.get\('cache-control'\) === 'no-cache'/)
+    assert.match(docs, /headers\.get\('x-content-type-options'\) === 'nosniff'/)
+    assert.match(docs, /\/api\/docs\/oauth2-redirect\.html/)
+    assert.match(docs, /unguarded\.status === 404/)
+  })
+})

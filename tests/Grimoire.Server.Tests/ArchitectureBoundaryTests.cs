@@ -41,12 +41,9 @@ public sealed class ArchitectureBoundaryTests
     private const string CatalogNamespace = $"{FeatureNamespace}.Catalog";
     private const string CatalogInternal = $"{CatalogNamespace}.Internal";
 
-    /// <summary>
-    /// The Catalog internal areas of design Decision 3. <c>Bootstrap</c> stays until Slice 3
-    /// replaces the bootstrap endpoints with <c>Http</c>.
-    /// </summary>
+    /// <summary>The Catalog internal areas of design Decision 3.</summary>
     private static readonly string[] CatalogInternalAreas =
-        ["Bootstrap", "Http", "Persistence", "Reading", "Rules", "Symbology"];
+        ["Http", "Persistence", "Reading", "Rules", "Symbology"];
 
     /// <summary>Ambient clock reads that bypass the injected <see cref="TimeProvider"/>.</summary>
     private static readonly (ReflectionType Type, string Getter)[] AmbientClockGetters =

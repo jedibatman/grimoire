@@ -19,7 +19,8 @@ namespace Grimoire.Server.Http;
 /// <c>/health</c> operation, the source of the browser contract;</item>
 /// <item>the public document (<see cref="PublicDocumentName"/>,
 /// <c>openapi/grimoire-public.json</c>): <c>GET /api/health</c> and every implemented
-/// <c>/api/v1</c> operation, served at <c>/api/openapi</c>.</item>
+/// <c>/api/v1</c> operation, served at <c>/api/openapi</c>; every response declares the
+/// <c>X-Trace-Id</c> header.</item>
 /// </list>
 /// An endpoint joins the public document only through
 /// <c>.WithGroupName(TargetOpenApi.PublicDocumentName)</c>, and each document includes
@@ -30,11 +31,9 @@ internal static class TargetOpenApi
     public const string DocumentName = "v1";
     public const string PublicDocumentName = "public";
     public const string AccountTag = "Account";
-    public const string BootstrapTag = "Bootstrap";
     public const string CatalogTag = "Catalog";
     public const string ExternalSignInTag = "ExternalSignIn";
     public const string HealthTag = "Health";
-    public const string BootstrapExtension = "x-grimoire-bootstrap";
     public const string ProblemTypesExtension = "x-grimoire-problem-types";
     public const string RedirectLocationsExtension = "x-grimoire-redirect-locations";
 
@@ -47,9 +46,8 @@ internal static class TargetOpenApi
     private const string DocumentDescription =
         "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account and Catalog serve " +
         "the first-party browser under /app-api. Operations tagged ExternalSignIn are browser " +
-        "form posts and redirects under /auth for upstream OpenID Connect providers. Operations tagged Bootstrap are temporary " +
-        "evidence for the stack. None of them is part of the versioned /api/v1 contract, which the " +
-        "public document at /api/openapi describes.";
+        "form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part " +
+        "of the versioned /api/v1 contract, which the public document at /api/openapi describes.";
 
     private const string PublicDocumentTitle = "Grimoire API";
     private const string PublicDocumentVersion = "v1";
@@ -92,11 +90,6 @@ internal static class TargetOpenApi
                     {
                         Name = AccountTag,
                         Description = "First-party browser session, sign-in, and request-protection operations. Not /api/v1."
-                    },
-                    new()
-                    {
-                        Name = BootstrapTag,
-                        Description = "Temporary bootstrap operations for signed-in users. Not /api/v1."
                     },
                     new()
                     {
@@ -176,6 +169,7 @@ internal static class TargetOpenApi
                     }
                 };
 
+                DescribeTraceIdHeaders(document);
                 SortPaths(document);
                 SortSchemas(document);
 
@@ -184,20 +178,6 @@ internal static class TargetOpenApi
         });
 
         return services;
-    }
-
-    /// <summary>
-    /// Tags the endpoints as bootstrap-only and marks them with
-    /// <c>x-grimoire-bootstrap: true</c> in the generated document.
-    /// </summary>
-    public static TBuilder WithBootstrapOperation<TBuilder>(this TBuilder builder)
-        where TBuilder : IEndpointConventionBuilder
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-
-        return builder
-            .WithTags(BootstrapTag)
-            .WithMetadata(BootstrapOperationMetadata.Instance);
     }
 
     /// <summary>
@@ -278,17 +258,6 @@ internal static class TargetOpenApi
         });
         options.AddOperationTransformer(static (operation, context, _) =>
         {
-            var isBootstrap = context.Description.ActionDescriptor.EndpointMetadata
-                .OfType<BootstrapOperationMetadata>()
-                .Any();
-            if (isBootstrap)
-            {
-                operation.Extensions ??= new Dictionary<string, IOpenApiExtension>(
-                    StringComparer.Ordinal);
-                operation.Extensions[BootstrapExtension] = new JsonNodeExtension(
-                    JsonValue.Create(true));
-            }
-
             DescribeProblemTypes(operation, context.Description.ActionDescriptor.EndpointMetadata);
             DescribeRedirects(operation, context.Description.ActionDescriptor.EndpointMetadata);
             return Task.CompletedTask;
@@ -349,6 +318,28 @@ internal static class TargetOpenApi
                 [new OpenApiSecuritySchemeReference(OAuthSchemeName, context.Document)] = [.. scopes]
             }
         ];
+    }
+
+    /// <summary>
+    /// Every public response carries <see cref="TargetProblemResults.TraceIdHeader"/>,
+    /// which correlates it with the request log while the body stays Phoenix-exact.
+    /// </summary>
+    private static void DescribeTraceIdHeaders(OpenApiDocument document)
+    {
+        foreach (var operation in (document.Paths ?? new OpenApiPaths()).Values
+                     .SelectMany(static item => item.Operations?.Values.AsEnumerable() ?? []))
+        {
+            foreach (var response in (operation.Responses ?? new OpenApiResponses()).Values.OfType<OpenApiResponse>())
+            {
+                response.Headers ??= new Dictionary<string, IOpenApiHeader>(StringComparer.Ordinal);
+                response.Headers[TargetProblemResults.TraceIdHeader] = new OpenApiHeader
+                {
+                    Description = "The request's trace identifier, as the target request log records it.",
+                    Required = true,
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.String }
+                };
+            }
+        }
     }
 
     private static void DescribeRedirects(OpenApiOperation operation, IList<object> metadata)
@@ -436,11 +427,6 @@ internal static class TargetOpenApi
                 static entry => entry.Key,
                 static entry => entry.Value,
                 StringComparer.Ordinal);
-    }
-
-    private sealed class BootstrapOperationMetadata
-    {
-        public static BootstrapOperationMetadata Instance { get; } = new();
     }
 
     private sealed record ProblemTypesMetadata(int StatusCode, IReadOnlyList<string> Types);

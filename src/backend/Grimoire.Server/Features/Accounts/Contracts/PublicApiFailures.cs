@@ -103,6 +103,23 @@ public static class PublicApiFailures
         return WriteAsync(context, StatusCodes.Status503ServiceUnavailable, Errors(detail));
     }
 
+    /// <summary>
+    /// The unexpected-failure detail: Phoenix's <c>ErrorJSON</c> status message for
+    /// <c>500.json</c>.
+    /// </summary>
+    public const string InternalServerErrorDetail = "Internal Server Error";
+
+    /// <summary>
+    /// <c>500</c> with the fixed <see cref="InternalServerErrorDetail"/> as
+    /// <c>errors.detail</c>; nothing from the exception reaches the body.
+    /// </summary>
+    public static Task WriteInternalServerErrorAsync(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        return WriteAsync(context, StatusCodes.Status500InternalServerError, Errors(InternalServerErrorDetail));
+    }
+
     // Dictionaries rather than nested records: every type in a Contracts namespace must be
     // public, and the member names are the baseline's snake_case JSON names.
     private static Dictionary<string, object> Errors(string detail, IReadOnlyList<string>? requiredScopes = null)

@@ -188,8 +188,8 @@ internal static class CatalogParameterBinder
             }
 
             var cased = upperCase
-                ? trimmed.ToUpperInvariant()
-                : trimmed.ToLowerInvariant();
+                ? ElixirText.Upcase(trimmed)
+                : ElixirText.Downcase(trimmed);
             if (seen.Add(cased))
             {
                 normalized.Add(cased);

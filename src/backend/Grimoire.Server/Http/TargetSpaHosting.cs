@@ -20,6 +20,15 @@ internal static partial class TargetSpaHosting
 
     public const string RevalidateCacheControl = "no-cache";
 
+    /// <summary>
+    /// The shell's policy: no framing, and images only from the target itself, data URIs,
+    /// and the two Scryfall image hosts. Card images stay optional remote links that never
+    /// gate a read (design Decision 5).
+    /// </summary>
+    public const string ShellContentSecurityPolicy =
+        TargetResponseSecurity.FrameAncestorsNone +
+        "; img-src 'self' data: https://cards.scryfall.io https://svgs.scryfall.io";
+
     private const string NotFoundType =
         "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5";
 
@@ -90,7 +99,7 @@ internal static partial class TargetSpaHosting
             headers[HeaderNames.CacheControl] = context.Context.Items[LinkTokenRequestKey] is true
                 ? TargetResponseSecurity.NoStore
                 : RevalidateCacheControl;
-            headers[HeaderNames.ContentSecurityPolicy] = TargetResponseSecurity.FrameAncestorsNone;
+            headers[HeaderNames.ContentSecurityPolicy] = ShellContentSecurityPolicy;
             headers["Referrer-Policy"] = TargetResponseSecurity.NoReferrer;
             return;
         }

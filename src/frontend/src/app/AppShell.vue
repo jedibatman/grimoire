@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import type { ApiProblem } from '@/api'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
+import ThemeControl from '@/app/ThemeControl.vue'
 import { announce, announcement } from '@/shared/announcer'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
@@ -94,6 +95,26 @@ useFocusRecovery(
 )
 useFocusRecovery(signedIn, header, viewHeading)
 
+// The sticky header wraps onto more lines at middle widths. Its measured height drives the
+// page's scroll padding (styles.css), so a control focused by keyboard scrolls clear of it
+// instead of under it (WCAG 2.4.11).
+const headerBlockSize = '--header-block-size'
+let headerObserver: ResizeObserver | undefined
+onMounted(() => {
+  const element = header.value
+  if (element === null || typeof ResizeObserver === 'undefined') {
+    return
+  }
+  headerObserver = new ResizeObserver(() => {
+    document.documentElement.style.setProperty(headerBlockSize, `${String(Math.ceil(element.getBoundingClientRect().height))}px`)
+  })
+  headerObserver.observe(element)
+})
+onBeforeUnmount(() => {
+  headerObserver?.disconnect()
+  document.documentElement.style.removeProperty(headerBlockSize)
+})
+
 const signingOut = ref(false)
 
 async function onSignOut(): Promise<void> {
@@ -140,7 +161,7 @@ async function recheck(): Promise<void> {
     >
       <RouterLink
         class="brand"
-        :to="{ name: 'workspace' }"
+        :to="{ name: 'home' }"
       >
         <span
           class="brand-mark"
@@ -150,22 +171,27 @@ async function recheck(): Promise<void> {
       </RouterLink>
 
       <nav aria-label="Primary Navigation">
-        <RouterLink :to="{ name: 'workspace' }">
-          Workspace
+        <RouterLink :to="{ name: 'home' }">
+          Home
         </RouterLink>
-        <RouterLink :to="{ name: 'catalog' }">
-          Catalog
-        </RouterLink>
-      </nav>
-
-      <div class="site-account">
         <RouterLink
           v-if="signedIn"
-          class="site-account-link"
+          :to="{ name: 'catalog' }"
+        >
+          Catalog
+        </RouterLink>
+        <!-- The server hosts the documentation page, so this link leaves the app. -->
+        <a href="/api/docs">API Docs</a>
+        <RouterLink
+          v-if="signedIn"
           :to="{ name: 'settings' }"
         >
           Settings
         </RouterLink>
+      </nav>
+
+      <div class="site-account">
+        <ThemeControl />
         <button
           v-if="signedIn"
           type="button"
@@ -231,7 +257,7 @@ async function recheck(): Promise<void> {
     </main>
 
     <footer class="site-footer">
-      <p>Local Rewrite Workspace</p>
+      <p>Grimoire · Collection and deck lab</p>
     </footer>
   </div>
 </template>

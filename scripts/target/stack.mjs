@@ -558,6 +558,14 @@ export async function reset({ noBuild }) {
   await start({ noBuild })
 }
 
+/** A well-formed identifier for the anonymous catalog probes; no catalog is read for them. */
+const CATALOG_PROBE_ID = '00000000-0000-4000-8000-000000000001'
+
+/** The documentation page's policy (design Decision 8). */
+const DOCS_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+  "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
 export async function verify() {
   const results = []
   const check = async (name, assertion, owner) => {
@@ -669,14 +677,18 @@ export async function verify() {
     'Task 4.5',
   )
 
-  await check('shell responses forbid framing and send no referrer', async () => {
+  await check('shell responses forbid framing, admit only Scryfall images, and send no referrer', async () => {
     const seen = []
-    for (const path of ['/', '/catalog', '/users/log-in']) {
+    for (const path of ['/', '/catalog', '/catalog/mtg/cards', '/users/log-in']) {
       const response = await fetch(`${BASE_URL}${path}`, { redirect: 'manual' })
       await response.arrayBuffer()
       const csp = response.headers.get('content-security-policy') ?? ''
       const referrer = response.headers.get('referrer-policy') ?? ''
       expect(/(?:^|;)\s*frame-ancestors 'none'\s*(?:;|$)/.test(csp), `${path} Content-Security-Policy is ${JSON.stringify(csp)}`)
+      expect(
+        /(?:^|;)\s*img-src 'self' data: https:\/\/cards\.scryfall\.io https:\/\/svgs\.scryfall\.io\s*(?:;|$)/.test(csp),
+        `${path} Content-Security-Policy is ${JSON.stringify(csp)}`,
+      )
       expect(referrer === 'no-referrer', `${path} Referrer-Policy is ${JSON.stringify(referrer)}`)
       seen.push(path)
     }
@@ -693,13 +705,113 @@ export async function verify() {
     expect(/no-store/.test(cacheControl), `Cache-Control is ${JSON.stringify(cacheControl)}`)
   })
 
-  await check('anonymous GET /app-api/bootstrap/catalog/cards is a 401 unauthenticated problem', async () => {
-    const response = await fetch(`${BASE_URL}/app-api/bootstrap/catalog/cards`)
+  await check('anonymous browser catalog routes are 401 unauthenticated problems', async () => {
+    const seen = []
+    for (const path of [
+      '/app-api/catalog/mtg/cards',
+      `/app-api/catalog/mtg/cards/${CATALOG_PROBE_ID}`,
+      `/app-api/catalog/mtg/cards/${CATALOG_PROBE_ID}/prints`,
+      `/app-api/catalog/mtg/prints/${CATALOG_PROBE_ID}`,
+      '/app-api/catalog/mtg/filter-options',
+    ]) {
+      const response = await fetch(`${BASE_URL}${path}`)
+      const body = await response.json()
+      expect(response.status === 401, `${path} status ${response.status}`)
+      expect(response.headers.get('content-type')?.startsWith('application/problem+json'), `${path} is not a problem`)
+      expect(body.type === 'urn:grimoire:problem:unauthenticated', `${path} type ${JSON.stringify(body.type)}`)
+      expect(!JSON.stringify(body).includes('catalogState'), `${path} reveals catalog state to an anonymous caller`)
+      seen.push(path)
+    }
+    return seen.join(', ')
+  })
+
+  await check('tokenless public catalog routes are 401 errors envelopes', async () => {
+    const seen = []
+    for (const path of [
+      '/api/v1/catalog/mtg/cards',
+      `/api/v1/catalog/mtg/cards/${CATALOG_PROBE_ID}`,
+      `/api/v1/catalog/mtg/cards/${CATALOG_PROBE_ID}/prints`,
+      `/api/v1/catalog/mtg/prints/${CATALOG_PROBE_ID}`,
+    ]) {
+      const response = await fetch(`${BASE_URL}${path}`)
+      const body = await response.json()
+      expect(response.status === 401, `${path} status ${response.status}`)
+      expect(response.headers.get('content-type')?.startsWith('application/json'), `${path} is not JSON`)
+      expect(typeof body.errors?.detail === 'string', `${path} body ${JSON.stringify(body)}`)
+      seen.push(path)
+    }
+    return seen.join(', ')
+  })
+
+  await check('GET /api/health answers the fixed body', async () => {
+    const response = await fetch(`${BASE_URL}/api/health`)
+    const body = await response.text()
+    expect(response.status === 200, `status ${response.status}`)
+    expect(body === '{"status":"ok","service":"grimoire"}', `body ${JSON.stringify(body)}`)
+    const traceId = response.headers.get('x-trace-id') ?? ''
+    expect(traceId !== '', 'no X-Trace-Id header')
+    return `X-Trace-Id ${traceId}`
+  })
+
+  await check('GET /api/openapi serves the public document', async () => {
+    const response = await fetch(`${BASE_URL}/api/openapi`)
+    const document = await response.json()
+    const paths = Object.keys(document.paths ?? {})
+    expect(response.status === 200, `status ${response.status}`)
+    expect(/^3\.1\./.test(document.openapi ?? ''), `openapi ${JSON.stringify(document.openapi)}`)
+    expect(paths.includes('/api/v1/catalog/mtg/cards'), 'no catalog search operation')
+    expect(paths.every((path) => path === '/api/health' || path.startsWith('/api/v1/')), `paths ${paths.join(', ')}`)
+    expect(document.components?.securitySchemes?.oauth2?.type === 'oauth2', 'no oauth2 security scheme')
+    return `${paths.length} paths`
+  })
+
+  await check('GET /api/docs serves the documentation page, callback, and guard with the docs CSP', async () => {
+    const redirect = await fetch(`${BASE_URL}/api/docs`, { redirect: 'manual' })
+    await redirect.arrayBuffer()
+    const location = new URL(redirect.headers.get('location') ?? '', `${BASE_URL}/api/docs`).pathname
+    expect(redirect.status === 301 && location === '/api/docs/index.html', `/api/docs is ${redirect.status} to ${location}`)
+    const seen = []
+    for (const [path, type] of [
+      ['/api/docs/index.html', 'text/html'],
+      ['/api/docs/oauth2-redirect', 'text/html'],
+      ['/api/docs/oauth2-redirect-guard.js', 'text/javascript'],
+    ]) {
+      const response = await fetch(`${BASE_URL}${path}`, { redirect: 'manual' })
+      const body = await response.text()
+      const csp = response.headers.get('content-security-policy') ?? ''
+      expect(response.status === 200, `${path} status ${response.status}`)
+      expect(response.headers.get('content-type')?.startsWith(type), `${path} is not ${type}`)
+      expect(body !== shell, `${path} is the Vue shell`)
+      expect(csp === DOCS_CSP, `${path} Content-Security-Policy is ${JSON.stringify(csp)}`)
+      expect(response.headers.get('referrer-policy') === 'no-referrer', `${path} sends a referrer`)
+      expect(response.headers.get('cache-control') === 'no-cache', `${path} Cache-Control is ${JSON.stringify(response.headers.get('cache-control'))}`)
+      expect(response.headers.get('x-content-type-options') === 'nosniff', `${path} does not send nosniff`)
+      expect(!response.headers.has('cross-origin-opener-policy'), `${path} sends Cross-Origin-Opener-Policy`)
+      seen.push(path)
+    }
+    // The pinned, unguarded callback page is not on the allowlist.
+    const unguarded = await fetch(`${BASE_URL}/api/docs/oauth2-redirect.html`, { redirect: 'manual' })
+    const unguardedBody = await unguarded.text()
+    expect(unguarded.status === 404, `/api/docs/oauth2-redirect.html status ${unguarded.status}`)
+    expect(
+      unguarded.headers.get('content-type')?.startsWith('application/problem+json'),
+      '/api/docs/oauth2-redirect.html is not a problem',
+    )
+    expect(unguardedBody !== shell, '/api/docs/oauth2-redirect.html is the Vue shell')
+    expect(
+      unguarded.headers.get('content-security-policy') === DOCS_CSP,
+      '/api/docs/oauth2-redirect.html lacks the docs Content-Security-Policy',
+    )
+    seen.push('404 /api/docs/oauth2-redirect.html')
+    return seen.join(', ')
+  })
+
+  await check('GET /api/nope is a 404 problem, not the shell', async () => {
+    const response = await fetch(`${BASE_URL}/api/nope`)
     const body = await response.json()
-    expect(response.status === 401, `status ${response.status}`)
+    expect(response.status === 404, `status ${response.status}`)
     expect(response.headers.get('content-type')?.startsWith('application/problem+json'), 'not a problem')
-    expect(body.type === 'urn:grimoire:problem:unauthenticated', `type ${JSON.stringify(body.type)}`)
-    expect(!JSON.stringify(body).includes('catalogState'), 'an anonymous problem reveals catalog state')
+    expect(body.status === 404, `problem status ${body.status}`)
   })
 
   await check('GET /app-api/nope is a 404 problem, not the shell', async () => {

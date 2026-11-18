@@ -82,21 +82,38 @@
 
 ## 3. Catalog Reads, Transports, Documentation Page, And Vue Experience
 
-- [ ] 3.1 Lane A: implement the read service and product rules from design Decisions 4 and 5:
+- [x] 3.1 Lane A: implement the read service and product rules from design Decisions 4 and 5:
   - search predicates and schema-qualified extension calls, ranking, browse order, special-product exclusion, and filters;
   - the display-print key and filter-sensitive featured print, print families, and special prints;
   - detail, grouped prints, and print detail;
   - presentation: release status, treatments, finishes, prices and display, dates, legalities, symbols and Oracle text, faces, images, and purchase links;
   - filter options and counts.
 
-  Include the four fixes and every named parity hazard. Add unit tests per rule and PostgreSQL integration tests on the fixture database against a fixed clock, covering every read-owned `catalog-management` scenario and the ADDED presentation scenarios. Add the `IsRead` check of every query shape, read-only statement capture, and cancellation tests.
-- [ ] 3.2 Lane B: wire both transports, keeping the Slice 2 stub read service until integration. Set the catalog state on `TargetDiagnosticContext` and add redaction tests.
+  Include the six fixes and every named parity hazard. Add unit tests per rule and PostgreSQL integration tests on the fixture database against a fixed clock, covering every read-owned `catalog-management` scenario and the ADDED presentation scenarios. Add the `IsRead` check of every query shape, read-only statement capture, and cancellation tests.
+
+  Evidence (2026-11-18):
+  - **Service:** `CatalogReadService`, `CatalogPresenter`, `CatalogSearchSql`, and one product rule per concern in `Internal/Rules/` port `catalog.ex` and `catalog_json.ex`. Every value is a parameter, and all three extension calls are `public.`-qualified.
+  - **Fixes:** all six Decision 4 fixes have tests. Two came out of this slice: a tokenless search (Phoenix fails with `42P10`), and a NUL or unpaired surrogate, which answers empty and sends no statement (Phoenix fails with `22021`).
+  - **Parity hazards:** each has a named rule test and a fixture-database test. They cover Elixir-default lowercasing and uppercasing (the binder uses both, and the uppercase table was derived against Elixir 1.20.5 over every code point), text-compared browse dates, and the display-print key. Edit-distance, face-exact, and similarity buckets are each proved by a test that fails when its SQL branch is mutated.
+  - **Read safety:** every query shape passes `IsRead`, captured statements are SELECT-only, cancellation stops a read, and a mid-service `42501` invalidates readiness. 64-bit counts clamp to 32-bit.
+  - **Filter options:** set options list undated sets first, then the newest release, then code.
+  - **Tests:** the rule and fixture tests live in `tests/Grimoire.Server.IntegrationTests/Catalog/CatalogRead*.cs`, because the unit project cannot see internal types. The Catalog namespace passed 530 of 530.
+- [x] 3.2 Lane B: wire both transports, keeping the Slice 2 stub read service until integration. Set the catalog state on `TargetDiagnosticContext` and add redaction tests.
   - **Bootstrap probes:** repoint the backend and script consumers listed in design Decision 6.
   - **Documentation page:** run the Swashbuckle entry check and pin the version. Serve `/api/docs`, the target-owned callback page at `/api/docs/oauth2-redirect` and its opener guard script at `/api/docs/oauth2-redirect-guard.js` (with a docs-CSP header test), and the docs CSP and headers.
   - **Headers and routes:** add the shell `img-src` change in `TargetSpaHosting.cs`, the no-COOP header test across the popup chain, and the route-precedence tests.
   - **Verify:** update `stack.mjs verify`.
   - **Contract tests:** add the Contract gate tests that run against the stub, including the public-document tests and transport refusals.
-- [ ] 3.3 Lane C: build the Vue routes and views from design Decision 9:
+
+  Evidence (2026-11-18):
+  - **Transports:** both were already wired in Slice 2. This slice adds:
+    - contract tests for page normalization, trimming, binding of bracketed and plain keys, and one redacted event per outcome;
+    - an unexpected `/api/v1/**` failure that returns the Phoenix `500` `errors` envelope, while other paths keep Problem Details;
+    - an `X-Trace-Id` header on every `/api/v1/**` and `/api/health` response, equal to the logged trace identifier and declared in the public document.
+  - **Documentation page:** `TargetApiDocumentation.cs` serves `Swashbuckle.AspNetCore.SwaggerUI` 11.0.1 (MIT, `net11.0`, no dependencies, clean audit, no inline script). It serves an exact allowlist of eleven paths plus the target-owned callback and guard; every other `/api/docs/**` path, including the unguarded `oauth2-redirect.html` and its aliases, returns the Problem Details `404`. The docs CSP and headers are tested, and a PostgreSQL test walks the popup chain with no COOP at any step through to a `catalog:read` call.
+  - **Shell and routes:** the shell CSP adds the two Scryfall `img-src` hosts, and route-precedence tests cover API, health, docs, and the fallbacks.
+  - **Probe consumers:** the probes moved to `/app-api/catalog/mtg/cards`, which still refuses anonymous callers (Decision 6). `stack.mjs verify` checks the catalog `401`s, health with `X-Trace-Id`, `/api/openapi`, the docs headers and allowlist, the shell `img-src`, and the `/api` `404` problem.
+- [x] 3.3 Lane C: build the Vue routes and views from design Decision 9:
   - list, filters dialog, chips, pagination with focus, and back to search;
   - Oracle detail, print families, print detail, and the image dialog;
   - every state, including the `incompatible` copy and the validation message;
@@ -106,7 +123,18 @@
   - frontend probe repointing.
 
   Add Vitest and component tests, including the contrast and `incompatible`-state tests. Write `accessibility-matrix.e2e.ts`, the catalog journeys, the theme evidence, and `api-docs.e2e.ts` (keeping `documentation-client.e2e.ts`); these run after integration.
-- [ ] 3.4 Integrate the slice:
+
+  Evidence (2026-11-18):
+  - **Views:** the list, filters dialog, chips, paging with focus, back to search, Oracle detail, print families, print detail, image dialog, every state, home, the sticky header, the theme control, and the `theme-boot.js` head plugin all follow Decision 9. The probe copy and bootstrap feature are removed.
+  - **Safety:** image URLs are limited to the two Scryfall hosts, and no `v-html` is used. The too-long search is tied to its field with `aria-invalid` and `aria-describedby`.
+  - **Proof:**
+    - Vitest covers every state and the type and color filter, with a request recorder that sees every filter key.
+    - The palette contrast tests include the focus ring against every surface it sits on.
+    - The e2e accessibility matrix covers every route in light, dark, and stored-light-on-dark, including the external-approval and email-change confirm states. Its focus checks measure ring contrast of at least 3:1.
+    - The theme-before-first-render test fails when the head script is removed.
+    - A 640 px test proves focus clears the sticky header.
+    - `api-docs.e2e.ts` runs the PKCE journey through Swagger UI.
+- [x] 3.4 Integrate the slice:
   - wire `CatalogModule.cs` to Lane A's service;
   - delete the bootstrap types and route;
   - merge the three lanes, comparing every copied file byte for byte;
@@ -116,6 +144,26 @@
 
 ## 4. Differential, Canonical, Performance, And Documentation Evidence
 
+
+  Evidence (2026-11-18):
+  - **Integration:** three worktree lanes reset to `5321454` were copied into the main checkout, with every file compared byte for byte. `CatalogModule` registers `CatalogReadService`. The bootstrap endpoints, `CatalogReader`, the bootstrap records, the stub service, the `Bootstrap` tag, and `x-grimoire-bootstrap` are deleted. `BootstrapRetirementTests` pin their absence and the `/app-api` fallback `404`. Both documents and `schema.ts` are regenerated.
+  - **Integration failures:** the first integrated e2e run had 50 failures. They were fixed at the cause: accessible-name spacing, visible-focus restoration, and three e2e tests that disagreed with the design.
+  - **Reviews:** each closed with no material findings on rereview.
+    - **.NET and data:** one P2 (typo and similarity ranking unproved) and five P3s.
+    - **Contract and security:** one P1 (`/api/v1` crash returned Problem Details), one P2 (Swagger UI package files reachable through embedded-provider aliases), two P3s, and one nit.
+    - **Vue and accessibility:** one P1 (theme focus ring at 1.03:1), three P2s (type-filter proof, matrix gaps, a vacuous first-render test), and five P3s.
+  - **Design and spec changes:**
+    - Decision 4: the fifth and sixth fixes, Elixir casing, and undated-set order.
+    - Decision 6: the probe target, the `/api/v1` `500` envelope, and `X-Trace-Id`.
+    - Decision 8: the static-file allowlist.
+    - The `modern-dotnet-platform` delta scopes the unexpected-failure scenario to paths outside `/api/v1` and adds its `/api/v1` counterpart.
+  - **Gate:** `pnpm target:validate` passed. It ran format, the Release build with drift checks, `dotnet test` (1,700 passed, 0 failed), EF pending-model checks, `frontend:check` (707 Vitest), release e2e (415 passed, 1 desktop-only skip), `test:target-scripts`, the image build, and the clean-volume stack with `verify` and 31 of 31 restart gates.
+  - **More checks:**
+    - external-mode e2e (82 passed);
+    - `openspec validate --all --strict`;
+    - `check:openspec`, `check:docs`, `test:docs`;
+    - `git diff --check`.
+  - **Deferred to Task 4.4:** the README and architecture text for these behaviours.
 - [ ] 4.1 Run the differential comparison:
   - seed a labelled disposable `postgres:16.14-alpine` offline with Phoenix's committed catalog seed;
   - add `scripts/target/catalog-parity/`, holding the read-only `reference.exs` run with `mix run --no-start`, the corpus, the target runner, and the normalizer;

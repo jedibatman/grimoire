@@ -60,8 +60,8 @@ const server = setupServer(
     log.push(`fetch ${token} for ${names.get(session) ?? '?'}`)
     return HttpResponse.json({ token, headerName: 'X-XSRF-TOKEN', formFieldName: '__RequestVerificationToken' })
   }),
-  http.get('/app-api/bootstrap/catalog/cards', () =>
-    HttpResponse.json({ data: [], meta: { page: 1, pageSize: 20, hasMore: false, query: null } }),
+  http.get('/app-api/catalog/mtg/cards', () =>
+    HttpResponse.json({ data: [], meta: { page: 1, page_size: 20, total_entries: 0, total_pages: 0, has_more: false, next_page: null, mode: 'browse' } }),
   ),
 )
 
@@ -115,7 +115,7 @@ describe('antiforgery token rotation', () => {
   it('fetches a new token after a magic-link sign-in instead of reusing the anonymous one', async () => {
     serveUnsafe('post', '/app-api/account/magic-links/consume', () => {
       session = userA
-      return HttpResponse.json({ userId: userA, next: '/catalog' })
+      return HttpResponse.json({ userId: userA, next: '/catalog/mtg/cards' })
     })
     serveUnsafe('delete', '/app-api/account/session', () => {
       session = null
@@ -125,7 +125,7 @@ describe('antiforgery token rotation', () => {
     await renderApp('/users/log-in/confirm')
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Keep me signed in on this device' }))
-    await screen.findByRole('heading', { level: 1, name: 'Catalog' })
+    await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })
     expect(tokenFetches()).toBe(1)
 
     // The next unsafe request after sign-in.
@@ -148,8 +148,8 @@ describe('antiforgery token rotation', () => {
       return new HttpResponse(null, { status: 204 })
     })
     serveUnsafe('post', '/app-api/account/access-requests', () => new HttpResponse(null, { status: 202 }))
-    await renderApp('/catalog')
-    await screen.findByRole('heading', { level: 1, name: 'Catalog' })
+    await renderApp('/catalog/mtg/cards')
+    await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })
 
     await fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
     await screen.findByRole('heading', { level: 1, name: 'Sign In Or Create Your Account' })

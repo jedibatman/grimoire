@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Grimoire.Server.Http;
 using Microsoft.AspNetCore.Routing;
 
 namespace Grimoire.Server.Infrastructure.Diagnostics;
@@ -14,6 +15,20 @@ internal sealed class TargetRequestCompletionMiddleware(
         var started = Stopwatch.GetTimestamp();
         var matchedRoute = RouteTemplate(context);
         string? forcedOutcome = null;
+
+        // One value for the log event and the X-Trace-Id header, so a public client can
+        // quote the header and find the event. OnStarting survives the exception handler
+        // clearing the response, so the header reaches every answer, a 500 included.
+        var traceId = TargetProblemResults.TraceIdentifier(context);
+        if (TargetProblemResults.CarriesTraceIdHeader(context.Request.Path))
+        {
+            context.Response.OnStarting(static state =>
+            {
+                var (httpContext, value) = ((HttpContext, string))state;
+                httpContext.Response.Headers[TargetProblemResults.TraceIdHeader] = value;
+                return Task.CompletedTask;
+            }, (context, traceId));
+        }
 
         try
         {
@@ -37,7 +52,6 @@ internal sealed class TargetRequestCompletionMiddleware(
             matchedRoute = matchedRoute == UnmatchedRoute
                 ? RouteTemplate(context)
                 : matchedRoute;
-            var traceId = Activity.Current?.Id ?? context.TraceIdentifier;
             var elapsedMs = Math.Round(
                 Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 3,

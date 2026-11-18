@@ -16,6 +16,15 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -104,6 +113,15 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -114,6 +132,15 @@
           },
           "400": {
             "description": "Bad Request",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -124,6 +151,15 @@
           },
           "401": {
             "description": "Unauthorized",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -134,6 +170,15 @@
           },
           "403": {
             "description": "Forbidden",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -144,6 +189,15 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -183,6 +237,15 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -193,6 +256,15 @@
           },
           "400": {
             "description": "Bad Request",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -203,6 +275,15 @@
           },
           "401": {
             "description": "Unauthorized",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -213,6 +294,15 @@
           },
           "403": {
             "description": "Forbidden",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -223,6 +313,15 @@
           },
           "404": {
             "description": "Not Found",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -233,6 +332,15 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -272,6 +380,15 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -282,6 +399,15 @@
           },
           "400": {
             "description": "Bad Request",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -292,6 +418,15 @@
           },
           "401": {
             "description": "Unauthorized",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -302,6 +437,15 @@
           },
           "403": {
             "description": "Forbidden",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -312,6 +456,15 @@
           },
           "404": {
             "description": "Not Found",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -322,6 +475,15 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -361,6 +523,15 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -371,6 +542,15 @@
           },
           "400": {
             "description": "Bad Request",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -381,6 +561,15 @@
           },
           "401": {
             "description": "Unauthorized",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -391,6 +580,15 @@
           },
           "403": {
             "description": "Forbidden",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -401,6 +599,15 @@
           },
           "404": {
             "description": "Not Found",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -411,6 +618,15 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {

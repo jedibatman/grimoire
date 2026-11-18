@@ -1,0 +1,350 @@
+using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Catalog.Internal.Http;
+using Grimoire.Server.Features.Catalog.Internal.Persistence;
+using Grimoire.Server.Features.Catalog.Internal.Rules;
+using Microsoft.EntityFrameworkCore;
+
+namespace Grimoire.Server.Features.Catalog.Internal.Reading;
+
+/// <summary>
+/// The catalog read service both transports call (design Decisions 4 to 6). It reads the
+/// legacy catalog through the read-only legacy context, ports Phoenix's search, grouping,
+/// and presentation, and evaluates every date rule against the injected clock's UTC date.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A read refused with PostgreSQL <c>42501</c> drops the cached readiness and becomes
+/// <see cref="CatalogReadUnavailableException"/>, which both transports answer with the
+/// catalog-unavailable outcome. Cancellation propagates as
+/// <see cref="OperationCanceledException"/>.
+/// </para>
+/// <para>
+/// PostgreSQL text cannot hold U+0000 or an unpaired surrogate, so a search value
+/// containing one never reaches SQL: such search text, or a color, matches nothing; such a
+/// set, rarity, or type value is an alternative that matches nothing, so a filter made
+/// only of them matches nothing.
+/// </para>
+/// </remarks>
+internal sealed class CatalogReadService(
+    IDbContextFactory<LegacyCatalogDbContext> contextFactory,
+    ICatalogReadinessInvalidation readinessInvalidation,
+    TimeProvider timeProvider) : ICatalogReadService
+{
+    private const string Game = "mtg";
+    private const string Provider = "scryfall";
+
+    public async Task<CatalogSearchResponse> SearchAsync(
+        CatalogSearchRequest request,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var presenter = Presenter(displayLocale);
+        var criteria = Criteria(request);
+        if (criteria is null)
+        {
+            return Page(request, totalEntries: 0, []);
+        }
+
+        return await ReadAsync(
+            async context =>
+            {
+                var count = CatalogSearchSql.Count(criteria);
+                var totalEntries = (await context.Database
+                    .SqlQueryRaw<long>(count.Sql, [.. count.Parameters])
+                    .ToListAsync(cancellationToken))[0];
+
+                var page = CatalogSearchSql.Page(
+                    criteria,
+                    presenter.Today,
+                    request.Offset,
+                    CatalogSearchRequest.PageSize);
+                var ids = await context.Database
+                    .SqlQueryRaw<Guid>(page.Sql, [.. page.Parameters])
+                    .ToListAsync(cancellationToken);
+
+                var cards = (await context.OracleCards
+                        .Where(card => ids.Contains(card.Id))
+                        .ToListAsync(cancellationToken))
+                    .ToDictionary(static card => card.Id);
+
+                var candidates = await DisplayCandidatesAsync(context, ids, criteria, cancellationToken);
+                var summaries = ids
+                    .Where(cards.ContainsKey)
+                    .Select(id =>
+                    {
+                        var card = new LoadedOracleCard(cards[id]);
+                        var displayPrint = DisplayPrintProductRule.ChooseDisplayPrint(
+                            candidates[id].ToList(),
+                            LoadedPrint.FactsOf,
+                            card.Row.FeaturedPrintId,
+                            criteria.PrintFiltersActive,
+                            presenter.Today);
+                        return presenter.Summary(card, displayPrint);
+                    })
+                    .ToList();
+
+                return Page(request, totalEntries, summaries);
+            },
+            cancellationToken);
+    }
+
+    public Task<CatalogOracleCardDetail?> GetCardAsync(
+        CatalogIdentifier cardId,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var presenter = Presenter(displayLocale);
+        return ReadAsync(
+            async context =>
+            {
+                var card = await FindCardAsync(context, cardId.Value, cancellationToken);
+                return card is null ? null : presenter.Detail(new LoadedOracleCard(card));
+            },
+            cancellationToken);
+    }
+
+    public Task<CatalogGroupedPrints?> GetGroupedPrintsAsync(
+        CatalogIdentifier cardId,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var presenter = Presenter(displayLocale);
+        return ReadAsync(
+            async context =>
+            {
+                var card = await FindCardAsync(context, cardId.Value, cancellationToken);
+                if (card is null)
+                {
+                    return null;
+                }
+
+                var prints = await context.Prints
+                    .Where(print => print.Game == Game &&
+                                    print.Provider == Provider &&
+                                    print.OracleCardId == card.Id)
+                    .ToListAsync(cancellationToken);
+                return presenter.Grouped(card, prints.Select(static print => new LoadedPrint(print)));
+            },
+            cancellationToken);
+    }
+
+    public Task<CatalogIndividualPrint?> GetPrintAsync(
+        CatalogIdentifier printId,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var presenter = Presenter(displayLocale);
+        return ReadAsync(
+            async context =>
+            {
+                var id = printId.Value;
+                var print = await context.Prints
+                    .Where(candidate => candidate.Id == id &&
+                                        candidate.Game == Game &&
+                                        candidate.Provider == Provider)
+                    .FirstOrDefaultAsync(cancellationToken);
+                return print is null ? null : presenter.PrintDetail(new LoadedPrint(print));
+            },
+            cancellationToken);
+    }
+
+    public Task<CatalogFilterOptions> GetFilterOptionsAsync(
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ReadAsync(
+            async context =>
+            {
+                // Newest release first, as Phoenix's `desc: s.released_at` intended, with
+                // PostgreSQL's default for DESC stated: undated sets come first.
+                var sets = await context.Sets
+                    .Where(set => context.Prints.Any(print =>
+                        print.SetCode == set.Code &&
+                        print.Game == Game &&
+                        print.Provider == Provider))
+                    .OrderByDescending(static set => set.ReleasedAt == null)
+                    .ThenByDescending(static set => set.ReleasedAt)
+                    .ThenBy(static set => set.Code)
+                    .Select(static set => new CatalogSetFilterOption(set.Code, set.Name, set.IconSvgUri, set.ReleasedAt))
+                    .ToListAsync(cancellationToken);
+
+                var rarities = await context.Prints
+                    .Where(static print => print.Game == Game && print.Provider == Provider && print.Rarity != null)
+                    .Select(static print => print.Rarity!)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+
+                var typeLines = await context.Database
+                    .SqlQueryRaw<string?>(FilterTypeLinesSql)
+                    .ToListAsync(cancellationToken);
+
+                return new CatalogFilterOptions(
+                    sets,
+                    FilterOptionProductRule.SortRarities(rarities),
+                    FilterOptionProductRule.TopLevelTypes(typeLines));
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Non-special Oracle concepts' type lines, as Phoenix
+    /// <c>list_mtg_card_type_filter_options/0</c> selected them.
+    /// </summary>
+    internal const string FilterTypeLinesSql = """
+        SELECT c.payload ->> 'type_line' AS "Value"
+        FROM public.catalog_oracle_cards AS c
+        WHERE c.game = 'mtg'
+          AND c.provider = 'scryfall'
+          AND coalesce(c.payload ->> 'layout', '') <> 'art_series'
+          AND coalesce(c.payload ->> 'set_type', '') NOT IN ('art_series', 'memorabilia')
+        """;
+
+    /// <summary>
+    /// The normalized search, or <c>null</c> when a value no stored text can hold makes it
+    /// match nothing (see the remarks on <see cref="CatalogReadService"/>).
+    /// </summary>
+    internal static CatalogSearchCriteria? Criteria(CatalogSearchRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var query = CatalogSearchProductRule.NormalizeQuery(request.Query);
+        if (query is not null && !CatalogSearchProductRule.IsStorable(query))
+        {
+            return null;
+        }
+
+        if (request.Colors.Any(static color => !CatalogSearchProductRule.IsStorable(color)))
+        {
+            return null;
+        }
+
+        var sets = Storable(request.Sets);
+        var rarities = Storable(request.Rarities);
+        var types = Storable(request.Types);
+        if ((request.Sets.Count > 0 && sets.Count == 0) ||
+            (request.Rarities.Count > 0 && rarities.Count == 0) ||
+            (request.Types.Count > 0 && types.Count == 0))
+        {
+            return null;
+        }
+
+        return new CatalogSearchCriteria(
+            query,
+            query is null ? [] : CatalogSearchProductRule.Tokens(query),
+            sets,
+            rarities,
+            request.Colors,
+            types);
+    }
+
+    private static List<string> Storable(IReadOnlyList<string> values)
+    {
+        return [.. values.Where(CatalogSearchProductRule.IsStorable)];
+    }
+
+    private static CatalogSearchResponse Page(
+        CatalogSearchRequest request,
+        long totalEntries,
+        IReadOnlyList<CatalogOracleCardSummary> data)
+    {
+        var totalPages = Math.Max((totalEntries + CatalogSearchRequest.PageSize - 1) / CatalogSearchRequest.PageSize, 1);
+        var hasMore = request.Page < totalPages && totalEntries > 0;
+
+        return new CatalogSearchResponse(
+            data,
+            new CatalogSearchMeta(
+                request.Page,
+                CatalogSearchRequest.PageSize,
+                ClampToInt32(totalEntries),
+                ClampToInt32(totalPages),
+                hasMore,
+                hasMore ? request.Page + 1 : null,
+                request.Mode));
+    }
+
+    /// <summary>A SQL <c>count(*)</c> is 64-bit; the frozen meta fields are 32-bit.</summary>
+    internal static int ClampToInt32(long value)
+    {
+        return (int)Math.Clamp(value, 0, int.MaxValue);
+    }
+
+    private static async Task<ILookup<Guid, LoadedPrint>> DisplayCandidatesAsync(
+        LegacyCatalogDbContext context,
+        List<Guid> oracleCardIds,
+        CatalogSearchCriteria criteria,
+        CancellationToken cancellationToken)
+    {
+        if (oracleCardIds.Count == 0)
+        {
+            return Array.Empty<LoadedPrint>().ToLookup(static print => print.Row.OracleCardId);
+        }
+
+        var prints = context.Prints.Where(print =>
+            print.Game == Game &&
+            print.Provider == Provider &&
+            oracleCardIds.Contains(print.OracleCardId));
+        if (criteria.Sets.Count > 0)
+        {
+            var sets = criteria.Sets.ToList();
+            prints = prints.Where(print => sets.Contains(print.SetCode));
+        }
+
+        if (criteria.Rarities.Count > 0)
+        {
+            var rarities = criteria.Rarities.ToList();
+            prints = prints.Where(print => print.Rarity != null && rarities.Contains(print.Rarity));
+        }
+
+        return (await prints.ToListAsync(cancellationToken))
+            .Select(static print => new LoadedPrint(print))
+            .ToLookup(static print => print.Row.OracleCardId);
+    }
+
+    private static Task<LegacyCatalogOracleCard?> FindCardAsync(
+        LegacyCatalogDbContext context,
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        return context.OracleCards
+            .Where(card => card.Id == id && card.Game == Game && card.Provider == Provider)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    private CatalogPresenter Presenter(string displayLocale)
+    {
+        ArgumentNullException.ThrowIfNull(displayLocale);
+        return new CatalogPresenter(DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime), displayLocale);
+    }
+
+    private async Task<T> ReadAsync<T>(
+        Func<LegacyCatalogDbContext, Task<T>> read,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+            return await read(context);
+        }
+        catch (Exception exception) when (CatalogReadFailures.IsPrivilegeDenied(exception))
+        {
+            // A privilege revoked after inspection: the catalog is unavailable, and the
+            // cached available state must not outlive this read.
+            readinessInvalidation.Invalidate();
+            throw new CatalogReadUnavailableException(
+                CatalogState.Incompatible,
+                CatalogReadFailures.PrivilegeDeniedReason,
+                exception);
+        }
+    }
+}

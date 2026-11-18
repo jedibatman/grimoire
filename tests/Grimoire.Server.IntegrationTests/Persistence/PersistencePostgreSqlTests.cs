@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
+using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
@@ -51,9 +53,6 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
     ];
 
     private static readonly string[] WriteDeniedSqlStates = ["25006", "42501"];
-
-    // mtg/scryfall concepts in tests/Fixtures/catalog/legacy-catalog.v2.sql.
-    private const int FixtureMtgConceptCount = 86;
 
     // Values seeded into the legacy fixture; none may reach a log event.
     private static readonly string[] SeededRowSentinels =
@@ -231,38 +230,38 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await using var services = CreateServices(fixture.LegacyReaderBaseConnectionString);
         var rawProbe = services.GetRequiredService<ILegacyCatalogObservationProbe>();
         var gatedProbe = services.GetRequiredService<ICatalogStateProbe>();
-        var reader = services.GetRequiredService<ICatalogReader>();
+        var readiness = services.GetRequiredService<ICatalogReadiness>();
 
         var rawBeforeMigration = await rawProbe.ObserveAsync(cancellationToken);
         var gatedBeforeMigration = await gatedProbe.ObserveAsync(cancellationToken);
-        var readerBeforeMigration = await Assert.ThrowsAsync<CatalogUnavailableException>(() =>
-            reader.ListAsync(query: null, page: 1, cancellationToken));
+        var readinessBeforeMigration = await readiness.GetAsync(cancellationToken);
 
         Assert.Equal(CatalogState.Available, rawBeforeMigration.State);
         Assert.Equal(CatalogState.Incompatible, gatedBeforeMigration.State);
         Assert.Equal("legacy_catalog_verification_required", gatedBeforeMigration.Reason);
-        Assert.Equal(CatalogState.Incompatible, readerBeforeMigration.State.State);
+        Assert.Equal(CatalogState.Incompatible, readinessBeforeMigration.State);
 
         await MigrateAndOpenAsync(services, cancellationToken);
 
         var gatedBeforeInspection = await gatedProbe.ObserveAsync(cancellationToken);
-        var readerBeforeInspection = await Assert.ThrowsAsync<CatalogUnavailableException>(() =>
-            reader.ListAsync(query: null, page: 1, cancellationToken));
+        var readinessBeforeInspection = await readiness.GetAsync(cancellationToken);
 
         Assert.Equal(CatalogState.Incompatible, gatedBeforeInspection.State);
         Assert.Equal("legacy_catalog_verification_required", gatedBeforeInspection.Reason);
-        Assert.Equal(CatalogState.Incompatible, readerBeforeInspection.State.State);
+        Assert.Equal(CatalogState.Incompatible, readinessBeforeInspection.State);
 
         var inspection = await services
             .GetRequiredService<ILegacyCatalogInspectionRunner>()
             .RunAsync(cancellationToken);
         var gatedAfterInspection = await gatedProbe.ObserveAsync(cancellationToken);
-        var page = await reader.ListAsync(query: null, page: 1, cancellationToken);
+        var readinessAfterInspection = await readiness.GetAsync(cancellationToken);
+        var page = await BrowseFirstPageAsync(services, cancellationToken);
 
         Assert.Equal(CatalogState.Available, inspection.State);
         Assert.True(inspection.VerificationRecorded);
         Assert.Equal(CatalogState.Available, gatedAfterInspection.State);
-        Assert.NotEmpty(page.Items);
+        Assert.Equal(CatalogState.Available, readinessAfterInspection.State);
+        Assert.NotEmpty(page.Data);
         Assert.Equal(
             legacyBefore,
             await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken));
@@ -288,10 +287,9 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var alternateGatedState = await alternateServices
             .GetRequiredService<ICatalogStateProbe>()
             .ObserveAsync(cancellationToken);
-        var readerFailure = await Assert.ThrowsAsync<CatalogUnavailableException>(() =>
-            alternateServices
-                .GetRequiredService<ICatalogReader>()
-                .ListAsync(query: null, page: 1, cancellationToken));
+        var alternateReadiness = await alternateServices
+            .GetRequiredService<ICatalogReadiness>()
+            .GetAsync(cancellationToken);
 
         Assert.Equal(CatalogState.Available, primaryInspection.State);
         Assert.NotEqual(
@@ -301,7 +299,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(CatalogState.Incompatible, alternateGatedState.State);
         Assert.Equal("legacy_catalog_verification_required", alternateGatedState.Reason);
         Assert.Equal("verification", alternateGatedState.ObjectClass);
-        Assert.Equal(CatalogState.Incompatible, readerFailure.State.State);
+        Assert.Equal(CatalogState.Incompatible, alternateReadiness.State);
         Assert.Equal(1L, await CountTargetVerificationsAsync(cancellationToken));
         Assert.Equal(
             legacyBefore,
@@ -470,7 +468,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             logs);
         await MigrateAndOpenAsync(services, cancellationToken);
         var inspectionRunner = services.GetRequiredService<ILegacyCatalogInspectionRunner>();
-        var reader = services.GetRequiredService<ICatalogReader>();
+        var readiness = services.GetRequiredService<ICatalogReadiness>();
 
         var matching = await inspectionRunner.RunAsync(cancellationToken);
         Assert.Equal(CatalogState.Available, matching.State);
@@ -487,13 +485,12 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var driftedState = await services
             .GetRequiredService<ICatalogStateProbe>()
             .ObserveAsync(cancellationToken);
-        var readerFailure = await Assert.ThrowsAsync<CatalogUnavailableException>(() =>
-            reader.ListAsync(query: null, page: 1, cancellationToken));
+        var driftedReadiness = await readiness.GetAsync(cancellationToken);
         var incompatible = await inspectionRunner.RunAsync(cancellationToken);
 
         Assert.Equal(CatalogState.Incompatible, driftedState.State);
         Assert.Equal("index", driftedState.ObjectClass);
-        Assert.Equal(CatalogState.Incompatible, readerFailure.State.State);
+        Assert.Equal(CatalogState.Incompatible, driftedReadiness.State);
         Assert.Equal(CatalogState.Incompatible, incompatible.State);
         Assert.False(incompatible.VerificationRecorded);
         Assert.Equal(0L, await CountTargetVerificationsAsync(cancellationToken));
@@ -528,16 +525,15 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await MigrateAndOpenAsync(services, cancellationToken);
         var stateProbe = services.GetRequiredService<ICatalogStateProbe>();
         var inspectionRunner = services.GetRequiredService<ILegacyCatalogInspectionRunner>();
-        var reader = services.GetRequiredService<ICatalogReader>();
+        var readiness = services.GetRequiredService<ICatalogReadiness>();
 
         var notReady = await stateProbe.ObserveAsync(cancellationToken);
-        var unavailable = await Assert.ThrowsAsync<CatalogUnavailableException>(() =>
-            reader.ListAsync(query: null, page: 1, cancellationToken));
+        var unavailable = await readiness.GetAsync(cancellationToken);
         var notReadyInspection = await inspectionRunner.RunAsync(cancellationToken);
         var stillNotReady = await stateProbe.ObserveAsync(cancellationToken);
 
         Assert.Equal(CatalogState.NotReady, notReady.State);
-        Assert.Equal(CatalogState.NotReady, unavailable.State.State);
+        Assert.Equal(CatalogState.NotReady, unavailable.State);
         Assert.Equal(CatalogState.NotReady, notReadyInspection.State);
         Assert.True(notReadyInspection.VerificationRecorded);
         Assert.Equal(1L, await CountTargetVerificationsAsync(cancellationToken));
@@ -549,79 +545,12 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
 
         var available = await stateProbe.ObserveAsync(cancellationToken);
         Assert.Equal(CatalogState.Available, available.State);
-        Assert.NotEmpty((await reader.ListAsync(
-            query: null,
-            page: 1,
-            cancellationToken)).Items);
+        Assert.Equal(CatalogState.Available, (await readiness.GetAsync(cancellationToken)).State);
+        Assert.NotEmpty((await BrowseFirstPageAsync(services, cancellationToken)).Data);
     }
 
     [Fact]
-    public async Task CatalogReaderPreservesIdentifiersOrderingLiteralSearchAndDefensiveFeaturedJoin()
-    {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
-        var legacyBefore = await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken);
-        await using var services = CreateServices(fixture.LegacyReaderBaseConnectionString);
-        var reader = services.GetRequiredService<ICatalogReader>();
-        await MigrateAndOpenAsync(services, cancellationToken);
-        await services
-            .GetRequiredService<ILegacyCatalogInspectionRunner>()
-            .RunAsync(cancellationToken);
-
-        var firstPage = await reader.ListAsync(query: null, page: 1, cancellationToken);
-        var lastPage = await reader.ListAsync(query: null, page: 5, cancellationToken);
-
-        Assert.Equal(20, firstPage.Items.Count);
-        Assert.Equal(1, firstPage.Page);
-        Assert.Equal(20, firstPage.PageSize);
-        Assert.True(firstPage.HasMore);
-        Assert.Equal(5, lastPage.Page);
-        Assert.Equal(FixtureMtgConceptCount - 80, lastPage.Items.Count);
-        Assert.False(lastPage.HasMore);
-        Assert.Equal(
-            [
-                Guid.Parse("20000000-0000-0000-0000-000000000001"),
-                Guid.Parse("20000000-0000-0000-0000-000000000002")
-            ],
-            firstPage.Items
-                .Where(static item => item.Name == "Alpha Card")
-                .Select(static item => item.Id)
-                .ToArray());
-
-        await AssertSingleSearchResultAsync(reader, "fire // ice", "Fire // Ice", cancellationToken);
-        await AssertSingleSearchResultAsync(reader, "%", "Percent % Mage", cancellationToken);
-        await AssertSingleSearchResultAsync(reader, "r_s", "Under_score Adept", cancellationToken);
-        await AssertSingleSearchResultAsync(
-            reader,
-            "\\",
-            "Back\\slash Familiar",
-            cancellationToken);
-        Assert.Empty((await reader.ListAsync(
-            "Cross Source Sentinel",
-            1,
-            cancellationToken)).Items);
-
-        var alpha = await reader.GetDetailAsync(
-            Guid.Parse("20000000-0000-0000-0000-000000000001"),
-            cancellationToken);
-        var otherSource = await reader.GetDetailAsync(
-            Guid.Parse("50000000-0000-0000-0000-000000000001"),
-            cancellationToken);
-
-        Assert.NotNull(alpha);
-        Assert.Equal(
-            Guid.Parse("30000000-0000-0000-0000-000000000001"),
-            alpha.FeaturedPrint?.Id);
-        Assert.Null(otherSource);
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            reader.ListAsync(query: null, page: 0, cancellationToken));
-        Assert.Equal(
-            legacyBefore,
-            await fixture.CaptureLegacyInvariantSnapshotAsync(cancellationToken));
-    }
-
-    [Fact]
-    public async Task CatalogReaderPropagatesRealCommandCancellation()
+    public async Task CatalogReadPropagatesRealCommandCancellation()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
@@ -631,7 +560,6 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await services
             .GetRequiredService<ILegacyCatalogInspectionRunner>()
             .RunAsync(cancellationToken);
-        var reader = services.GetRequiredService<ICatalogReader>();
         await using (var lockConnection = await fixture.AcquireCatalogAccessExclusiveLockAsync(
                          cancellationToken))
         {
@@ -640,7 +568,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             var stopwatch = Stopwatch.StartNew();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                reader.ListAsync(query: null, page: 1, cancellation.Token));
+                BrowseFirstPageAsync(services, cancellation.Token));
 
             Assert.True(
                 stopwatch.Elapsed >= TimeSpan.FromMilliseconds(100),
@@ -973,15 +901,20 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         return lines;
     }
 
-    private static async Task AssertSingleSearchResultAsync(
-        ICatalogReader reader,
-        string query,
-        string expectedName,
+    /// <summary>
+    /// The first browse page from the registered read service. The transports check
+    /// readiness before they call it, so callers assert readiness separately.
+    /// </summary>
+    private static Task<CatalogSearchResponse> BrowseFirstPageAsync(
+        IServiceProvider services,
         CancellationToken cancellationToken)
     {
-        var page = await reader.ListAsync(query, 1, cancellationToken);
-        var item = Assert.Single(page.Items);
-        Assert.Equal(expectedName, item.Name);
+        return services
+            .GetRequiredService<ICatalogReadService>()
+            .SearchAsync(
+                new CatalogSearchRequest(Query: null, Page: 1, Sets: [], Rarities: [], Colors: [], Types: []),
+                DisplayLocales.EnglishUnitedStates,
+                cancellationToken);
     }
 
     private static void AssertInspectionLogRedacted(

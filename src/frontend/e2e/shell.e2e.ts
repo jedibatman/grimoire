@@ -1,4 +1,7 @@
 import {
+  alphaCardId,
+  alphaPrintId,
+  catalogListPath,
   expect,
   expectNoClientSecrets,
   expectNoHorizontalOverflow,
@@ -12,11 +15,16 @@ const shellMarker = '<div id="app">'
 
 // Everything here needs only a running target origin, so it also runs in external mode.
 test.describe('release shell', { tag: '@absent' }, () => {
-  test('workspace shell is accessible, fits the viewport, and stores nothing', async ({ page }) => {
+  test('home page is accessible, fits the viewport, and stores nothing', async ({ page }) => {
     await page.goto(server('absent'))
 
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Grimoire Rewrite Workspace')
-    await expect(page.getByRole('navigation', { name: 'Primary Navigation' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Build from the cards you own.')
+    const navigation = page.getByRole('navigation', { name: 'Primary Navigation' })
+    await expect(navigation).toBeVisible()
+    await expect(navigation.getByRole('link', { name: 'API Docs' })).toHaveAttribute('href', '/api/docs')
+    await expect(page.getByRole('main').getByRole('link', { name: 'Access Your Account' })).toBeVisible()
+    await expect(page.getByRole('main')).not.toContainText(/probe|bootstrap/iu)
+    await expect(page.getByRole('group', { name: 'Theme' })).toBeVisible()
     await expect(page.getByRole('main')).toBeVisible()
     await expectAxeClean(page)
     await expectNoHorizontalOverflow(page)
@@ -27,7 +35,15 @@ test.describe('release shell', { tag: '@absent' }, () => {
     request,
   }) => {
     const frameAncestorsNone = /(?:^|;)\s*frame-ancestors 'none'\s*(?:;|$)/u
-    for (const path of ['/', '/catalog', '/users/log-in', '/users/log-in/confirm']) {
+    for (const path of [
+      '/',
+      '/catalog',
+      '/catalog/mtg/cards',
+      `/catalog/mtg/cards/${alphaCardId}`,
+      `/catalog/mtg/prints/${alphaPrintId}`,
+      '/users/log-in',
+      '/users/log-in/confirm',
+    ]) {
       const response = await request.get(new URL(path, server('absent')).href)
       expect(response.status(), path).toBe(200)
       expect(response.headers()['content-security-policy'], path).toMatch(frameAncestorsNone)
@@ -54,12 +70,24 @@ test.describe('release shell', { tag: '@absent' }, () => {
   })
 
   test('anonymous catalog API requests are 401 problems that reveal no catalog state', async ({ request }) => {
-    const response = await request.get(new URL('/app-api/bootstrap/catalog/cards', server('absent')).href)
-    expect(response.status()).toBe(401)
-    expect(response.headers()['content-type']).toContain('application/problem+json')
-    const body = (await response.json()) as Record<string, unknown>
-    expect(body['type']).toBe('urn:grimoire:problem:unauthenticated')
-    expect(body).not.toHaveProperty('catalogState')
+    for (const path of [
+      catalogListPath,
+      `${catalogListPath}/${alphaCardId}`,
+      `${catalogListPath}/${alphaCardId}/prints`,
+      `/app-api/catalog/mtg/prints/${alphaPrintId}`,
+      '/app-api/catalog/mtg/filter-options',
+    ]) {
+      const response = await request.get(new URL(path, server('absent')).href)
+      expect(response.status(), path).toBe(401)
+      expect(response.headers()['content-type'], path).toContain('application/problem+json')
+      const body = (await response.json()) as Record<string, unknown>
+      expect(body['type'], path).toBe('urn:grimoire:problem:unauthenticated')
+      expect(body, path).not.toHaveProperty('catalogState')
+      expect(body, path).not.toHaveProperty('catalogReason')
+    }
+    // The bootstrap probe is gone; its old path is an ordinary API 404.
+    const retired = await request.get(new URL('/app-api/bootstrap/catalog/cards', server('absent')).href)
+    expect(retired.status()).toBe(404)
   })
 
   test('an unknown client route renders the not-found view on direct load and refresh', async ({
@@ -74,7 +102,7 @@ test.describe('release shell', { tag: '@absent' }, () => {
 
     await page.reload()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page Not Found')
-    await expect(page.getByRole('link', { name: 'Return To Workspace' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Return Home' })).toHaveAttribute('href', '/')
   })
 
   for (const path of ['/app-api/nope', '/health/nope']) {
@@ -109,13 +137,14 @@ test.describe('release shell', { tag: '@absent' }, () => {
     expect(root?.headers()['cache-control']).toBe('no-cache')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 
-    // Anonymous: the catalog shell still revalidates, and the app sends the browser to sign-in.
-    const catalog = await page.goto(new URL('/catalog', server('absent')).href)
+    // Anonymous: the catalog shell still revalidates; the app turns /catalog into the MTG card
+    // list and sends the browser to sign-in with that path.
+    const catalog = await page.goto(new URL('/catalog?q=bolt', server('absent')).href)
     expect(catalog?.headers()['cache-control']).toBe('no-cache')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign In Or Create Your Account')
     const signIn = new URL(page.url())
     expect(signIn.pathname).toBe('/users/log-in')
-    expect(signIn.searchParams.get('returnUrl')).toBe('/catalog')
+    expect(signIn.searchParams.get('returnUrl')).toBe('/catalog/mtg/cards?q=bolt')
     expect(signIn.searchParams.get('reason')).toBe('sign-in-required')
 
     // Every script and stylesheet the shell references lives under /app-assets/.
@@ -134,6 +163,24 @@ test.describe('release shell', { tag: '@absent' }, () => {
       expect(asset.url).toMatch(/\/app-assets\/assets\/[^/]+-[\w-]{8,}\.(js|css)$/)
       expect(asset.cacheControl, asset.url).toBe(immutable)
     }
+
+    // The theme head script is a classic script, first in <head>, ahead of the module entry.
+    const headScripts = await page.evaluate(() =>
+      [...document.head.querySelectorAll('script')].map((script) => ({
+        src: new URL(script.src, document.baseURI).pathname,
+        type: script.type,
+      })),
+    )
+    const bootIndex = headScripts.findIndex((script) => /^\/app-assets\/assets\/theme-boot-[\w-]{8}\.js$/u.test(script.src))
+    const moduleIndex = headScripts.findIndex((script) => script.type === 'module')
+    expect(bootIndex, JSON.stringify(headScripts)).toBe(0)
+    expect(headScripts[bootIndex]?.type).toBe('')
+    expect(moduleIndex).toBeGreaterThan(bootIndex)
+    const boot = await request.get(new URL(headScripts[bootIndex]?.src ?? '', server('absent')).href)
+    expect(boot.status()).toBe(200)
+    expect(boot.headers()['cache-control']).toBe(immutable)
+    expect(boot.headers()['content-type']).toMatch(/javascript/u)
+    expect(await boot.text()).toContain('grimoire:theme')
 
     for (const path of ['/app-assets/assets/index-00000000.js', '/app-assets/missing']) {
       const missing = await request.get(new URL(path, server('absent')).href)

@@ -1,7 +1,8 @@
 // Checks the release JavaScript gzip budgets from Vite's build manifest.
 //
-//   initial  the static-import closure of the index.html entry plus the lazy
-//            src/features/bootstrap/ entry the default `/` route loads     <= 256000 bytes
+//   initial  the static-import closure of the index.html entry, the lazy
+//            src/features/home/ entry the default `/` route loads, and the
+//            theme-boot.js head script                                     <= 256000 bytes
 //   catalog  the static-import closure of the lazy src/features/catalog/
 //            entries, minus anything already in the initial closure      <= 153600 bytes
 //   accounts the static-import closure of the lazy src/features/accounts/
@@ -31,7 +32,9 @@ const budgets = {
   accounts: 61_440,
 }
 const htmlEntry = 'index.html'
-const defaultRouteSourcePrefix = 'src/features/bootstrap/'
+const defaultRouteSourcePrefix = 'src/features/home/'
+/** The theme head script the Vite theme plugin emits; every page loads it before the entry. */
+const themeBootKey = 'theme-boot.js'
 /** Lazy route groups: each budget name and the source prefix of its lazy entries. */
 const lazyGroups = [
   ['catalog', 'src/features/catalog/'],
@@ -111,7 +114,10 @@ function main() {
 
   // The first paint of `/` needs the default route's lazy chunk, so it counts as initial.
   const defaultRouteEntries = dynamicEntries(manifest, defaultRouteSourcePrefix)
-  const initialKeys = staticClosure(manifest, [htmlEntry, ...defaultRouteEntries])
+  if (!manifest[themeBootKey]?.file?.endsWith('.js')) {
+    throw new Error(`The manifest has no ${themeBootKey} asset; the theme plugin did not run.`)
+  }
+  const initialKeys = staticClosure(manifest, [htmlEntry, themeBootKey, ...defaultRouteEntries])
   const initialFiles = javascriptFiles(manifest, initialKeys)
   if (initialFiles.length === 0) {
     throw new Error(`The ${htmlEntry} entry emitted no JavaScript.`)

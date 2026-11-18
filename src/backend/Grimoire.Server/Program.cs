@@ -153,9 +153,11 @@ try
     app.UseTargetAuthenticationWhenGateOpen();
     app.UseAuthorization();
 
-    // Target API and health routes map before the SPA fallback.
+    // Target API, documentation, and health routes map before the SPA fallback. The
+    // documentation routes have more literal segments than /api/{**path}, so they outrank it.
     app.MapTargetHealthEndpoints();
     app.MapPublicOpenApiDocument();
+    app.MapTargetApiDocumentation();
     app.MapFeatureModules();
     app.MapTargetBoundaryFallbacks();
     app.MapTargetSpaFallback();

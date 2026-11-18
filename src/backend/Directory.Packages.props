@@ -36,6 +36,11 @@
     <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
     <!-- Verify-only: legacy bcrypt hashes are verified, never produced (design Decision 7). -->
     <PackageVersion Include="BCrypt.Net-Next" Version="4.2.1" />
+    <!--
+      The /api/docs page only (design Decision 8): the Swagger UI middleware and its
+      embedded static files, no generator. MIT, a net11.0 build, and no dependencies.
+    -->
+    <PackageVersion Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />
     <PackageVersion Include="TngTech.ArchUnitNET" Version="0.13.3" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />

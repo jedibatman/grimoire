@@ -63,6 +63,31 @@ public sealed class PublicOpenApiDocumentTests
             "The application document is session-only.");
     }
 
+    /// <summary>
+    /// The public document describes only public REST operations: no browser-session,
+    /// sign-in, protocol, health-probe, development, or documentation route, and no
+    /// operation outside <c>/api/health</c> and <c>/api/v1</c> (public-api <c>Read the
+    /// public document anonymously</c>).
+    /// </summary>
+    [Fact]
+    public void DocumentHasNoBrowserProtocolOrDocumentationRoute()
+    {
+        using var document = PublicOpenApiDocument.Load();
+        string[] paths = [.. document.RootElement.GetProperty("paths").EnumerateObject().Select(static path => path.Name)];
+
+        Assert.All(paths, static path => Assert.True(
+            path == "/api/health" || path.StartsWith("/api/v1/", StringComparison.Ordinal),
+            $"{path} is not a public REST operation."));
+        foreach (var forbidden in new[]
+                 {
+                     "/app-api", "/auth/", "/oauth/", "/openid/", "/.well-known", "/health/", "/dev/", "/users/",
+                     "/api/docs", "/api/openapi", "/bootstrap"
+                 })
+        {
+            Assert.DoesNotContain(paths, path => path.Contains(forbidden, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     [Fact]
     public void DocumentDeclaresTheAuthorizationCodeSchemeWithEveryPublicScope()
     {
@@ -127,6 +152,36 @@ public sealed class PublicOpenApiDocumentTests
         var health = paths.GetProperty("/api/health").GetProperty("get");
         Assert.False(health.TryGetProperty("security", out _));
         Assert.Equal(["200"], health.GetProperty("responses").EnumerateObject().Select(static response => response.Name));
+    }
+
+    /// <summary>
+    /// Every response of every public operation declares the required <c>X-Trace-Id</c>
+    /// string header (design Decision 6), so a client can correlate an answer whose body is
+    /// the Phoenix-exact envelope.
+    /// </summary>
+    [Fact]
+    public void EveryResponseDeclaresTheTraceIdHeader()
+    {
+        using var document = PublicOpenApiDocument.Load();
+        var declared = 0;
+
+        foreach (var path in document.RootElement.GetProperty("paths").EnumerateObject())
+        {
+            foreach (var operation in path.Value.EnumerateObject())
+            {
+                foreach (var response in operation.Value.GetProperty("responses").EnumerateObject())
+                {
+                    var where = $"{operation.Name} {path.Name} {response.Name}";
+                    var header = response.Value.GetProperty("headers").GetProperty("X-Trace-Id");
+                    Assert.True(header.GetProperty("required").GetBoolean(), where);
+                    Assert.Equal("string", header.GetProperty("schema").GetProperty("type").GetString());
+                    declared++;
+                }
+            }
+        }
+
+        // /api/health 200, search's five responses, and six on each of the three identifier operations.
+        Assert.Equal(24, declared);
     }
 
     /// <summary>

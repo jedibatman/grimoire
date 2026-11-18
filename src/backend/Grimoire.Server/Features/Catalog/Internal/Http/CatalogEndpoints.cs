@@ -420,16 +420,24 @@ internal static class CatalogEndpoints
 /// <summary>
 /// Documents the browser catalog <c>503</c> body in the application document. The
 /// runtime body is written by the shared Problem Details service with the same members.
-/// The identity-unavailable <c>503</c> carries only the first five.
+/// The identity-unavailable <c>503</c> carries only the first five, so the catalog members
+/// are optional rather than nullable: when present, <c>catalogState</c> is one of the
+/// non-null string tokens.
 /// </summary>
 internal sealed record CatalogUnavailableProblem(
     string Type,
     string Title,
     int Status,
     string Instance,
-    string TraceId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CatalogUnavailableStateToken? CatalogState,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CatalogReason);
+    string TraceId)
+{
+    /// <summary>Present only on the catalog <c>503</c>.</summary>
+    public CatalogUnavailableStateToken CatalogState { get; init; }
+
+    /// <summary>Present only on the catalog <c>503</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CatalogReason { get; init; }
+}
 
 /// <summary>The catalog states that refuse reads.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CatalogUnavailableStateToken>))]

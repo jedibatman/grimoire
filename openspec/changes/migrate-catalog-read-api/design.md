@@ -121,13 +121,13 @@ Accounts is not changed, so identity's sign-in locale seeding stays exactly as a
 
 **Clock and readiness ordering.** Presentation that depends on the date uses an injected `TimeProvider` and UTC dates. The readiness probe orders completed imports by `finished_at DESC NULLS FIRST, inserted_at DESC`, which matches Phoenix's PostgreSQL default; a fixture pins it.
 
-### 4. Search, filters, and ordering port Phoenix exactly, with four named fixes
+### 4. Search, filters, and ordering port Phoenix exactly, with six named fixes
 
 The C# port reproduces Phoenix, including the following parity hazards, each pinned by a named rule and a fixture row:
 
-- **Query normalization:** the query is trimmed and lowercased with full Unicode lowercasing, including final sigma. Blank and `*` mean browse.
+- **Query normalization:** the query is trimmed and lowercased as Elixir's `String.downcase/1` default mode does, which maps every capital and final sigma to `σ`, so a typed `ς` does not match a stored `σ`. Blank and `*` mean browse.
 - **Tokenization:** query tokens are Unicode alphanumeric runs minus the stop words. SQL-side name tokens split on `[^a-z0-9]+` of `lower()` text. The two sides differ for accented names exactly as Phoenix does.
-- **Filter normalization:** sets and colors are upper-cased, and rarities and types lower-cased. Values are trimmed, blanks are dropped, and duplicates are removed after the case transform, keeping first occurrence.
+- **Filter normalization:** sets and colors are upper-cased, and rarities and types lower-cased, with Elixir's default-mode `String.upcase/1` and `String.downcase/1` mappings rather than .NET invariant casing. Values are trimmed, blanks are dropped, and duplicates are removed after the case transform, keeping first occurrence.
 - **Predicates and ranking:**
   - The coverage threshold: a query of two or fewer tokens needs every token to match; a longer query needs at least the larger of n−1 and 2.
   - Ranking buckets 0–7 and their tie-break keys.
@@ -137,12 +137,14 @@ The C# port reproduces Phoenix, including the following parity hazards, each pin
 - **Display-print key:** the Erlang term-order tuple. It compares the print `id` as its lowercase hyphenated string, ordinally, not as a `Guid`. Collector numbers sort naturally, with digit runs compared as arbitrary-size integers before text runs, element by element. The stored featured print is preferred unless set or rarity filters are active.
 - **Paging:** twenty results per page, with `count(*)` totals and a 64-bit offset.
 
-Four Phoenix defects are fixed and listed as sanctioned differences in the differential evidence:
+Six Phoenix defects are fixed and listed as sanctioned differences in the differential evidence:
 
 1. **Wildcard escaping:** `%`, `_`, and `\` are escaped in substring matching, so substring means contiguous substring, as the spec says.
 2. **Tie-breaking:** every ordering ends with the concept `id`, so equal keys are deterministic, as the spec says.
 3. **Special-print flag:** `is_special_print` uses the full special-print rule that grouping uses.
 4. **Page parsing:** on the target, `page` accepts only digits with a value from 1 to 2,147,483,647, and anything else selects page 1. `2junk` therefore selects page 1, which closes `public-api-pagination-prefix-parsing`. The Vue parser uses the same bound.
+5. **Tokenless search:** a non-blank query with no tokens after stop-word removal, such as `the` or `%`, makes Phoenix order by a literal constant, which PostgreSQL rejects with `42P10`, so Phoenix answers with a server error. The target leaves out the constant sort keys and answers normally.
+6. **NUL characters:** PostgreSQL text rejects U+0000, so Phoenix answers a search or filter value containing one, or an unpaired surrogate, with a server error (`22021`). On the target such search text or color matches nothing and sends no statement; an unusable set, rarity, or type value is dropped as an alternative that cannot match.
 
 Other target-only differences, all specified in `public-api`:
 
@@ -154,7 +156,7 @@ Other target-only differences, all specified in `public-api`:
 
 The filter options come from `GET /app-api/catalog/mtg/filter-options`:
 
-- **Sets:** only sets with metadata, ordered newest release first, then by code. This is the evident intent of the Phoenix code; its effective order is set code because of `DISTINCT ON`. The difference is browser-only and recorded.
+- **Sets:** only sets with metadata that have prints, ordered newest release first with undated sets first (PostgreSQL's default for a descending sort, as Phoenix's `desc: s.released_at` intends), then by code. This is the evident intent of the Phoenix code; its effective order is set code because of `DISTINCT ON`. The difference is browser-only and recorded.
 - **Rarities:** common, uncommon, rare, mythic, special, then the rest alphabetically.
 - **Types:** capitalized words before the em dash of non-special type lines, sorted.
 
@@ -180,10 +182,12 @@ The shell CSP in `TargetSpaHosting.cs` gains `img-src 'self' data: https://cards
 
 - **Order of checks:** scope, then readiness, then the search-text bound or identifier, on both transports. Identifiers are bound as strings, so a malformed value never falls through to the `/api/v1` fallback.
 - **Error envelopes:** `PublicApiFailures` (Accounts contracts) gains generic `400`, `404`, and `503` envelope writers. The catalog `503` detail text lives in Catalog and names the target action ("Run the target catalog inspection after the legacy catalog is ready"), not Phoenix commands.
+- **Unexpected failures:** an unhandled exception on an `/api/v1/**` request returns a `500` `errors` envelope, as Phoenix does, never Problem Details. Every other target path keeps the Problem Details `500`.
+- **Trace identifier:** every `/api/v1/**` and `/api/health` response carries an `X-Trace-Id` header holding the trace identifier the request log records, so a public client can correlate a failure while the envelope stays Phoenix-exact. The public document declares the header.
 - **Health:** `GET /api/health` is added, anonymous, with exactly `{"status":"ok","service":"grimoire"}`.
 - **API fallback:** an anonymous `/api/{**path}` route returns a Problem Details `404` for every other `/api` path. `/api/v1/{**path}` outranks it, and literal routes and the documentation middleware outrank both.
 - **Bootstrap removal:** `CatalogBootstrapEndpoints`, `CatalogReader`, `CatalogListRequest`, the `Bootstrap` tag, and the `x-grimoire-bootstrap` extension are removed by the orchestrator at integration (Task 3.4). Probe consumers move as follows:
-  - **Backend and scripts:** `AccountHttpBoundaryTests`, `AccountSessionPostgreSqlTests`, and `stack.mjs` use `GET /app-api/account/session` where they need only a signed-in probe.
+  - **Backend and scripts:** `AccountHttpBoundaryTests` and `AccountSessionPostgreSqlTests` use `GET /app-api/catalog/mtg/cards`, because their checks need a route that refuses anonymous callers and `GET /app-api/account/session` allows them. `stack.mjs verify` checks the anonymous `401` on every catalog route.
   - **Vitest suites:** `api/catalog`, `api/client`, `app/antiforgeryRotation`, `app/catalog`, `app/identities`, `app/session`, `app/settings`, and `features/catalog/urlState`. The `session.test.ts` assertions that no catalog call happens move to the new catalog route.
   - **e2e:** `fixtures.ts` `catalogListPath` and its four e2e users, `accounts.e2e`, `authorize-continue.e2e`, and `shell.e2e`.
   - **Scripts:** `check-boundaries.mjs` uses `@/features/home` as its live fixture, and `check-bundle-budgets.mjs` uses `src/features/home/` as the initial closure.
@@ -214,7 +218,7 @@ Later children add their `/api/v1` operations to the public document.
 
 `/api/docs` uses `Swashbuckle.AspNetCore.SwaggerUI` for the UI only, which matches Phoenix's Swagger UI page. Lane B's entry check confirms the MIT license, `net11.0` compatibility, and a clean NuGet audit, then pins the version. It also confirms which files the pinned version serves and whether they use inline script.
 
-- **Routes:** the middleware serves `/api/docs` (redirecting to `/api/docs/index.html`, which the tests expect) and its static files.
+- **Routes:** the middleware serves `/api/docs` (redirecting to `/api/docs/index.html`, which the tests expect) and an exact allowlist of its static files: `index.html`, `index.js`, `index.css`, `swagger-ui.css`, `swagger-ui-bundle.js`, `swagger-ui-standalone-preset.js`, `oauth2-redirect.js`, and the two favicons. Every other `/api/docs/**` path, including the pinned unguarded `oauth2-redirect.html` and its embedded-provider aliases such as `/api/docs/oauth2-redirect/html`, returns the Problem Details `404`.
 - **Callback:** the registered callback is extensionless, so a literal anonymous endpoint at `/api/docs/oauth2-redirect` serves a target-owned callback page with the docs CSP.
   - The page first loads a small target-owned same-origin guard script, served by its own literal anonymous endpoint at `/api/docs/oauth2-redirect-guard.js` so the `/api/{**path}` fallback cannot answer it; the route-precedence test covers both paths. Inside a `try`/`catch`, the guard checks for an opener that carries `swaggerUIRedirectOauth2`. Only then does it load the pinned `oauth2-redirect.js`.
   - With no opener, a cross-origin opener, or a non-Swagger opener, the page shows a static "return to the documentation page" message, posts nothing, and raises no script error.
@@ -386,7 +390,7 @@ Only the orchestrator runs `pnpm target:*` or Compose. Release e2e and Testconta
 ## Risks / Trade-offs
 
 - **Search speed on the read-only legacy schema.** Phoenix's predicates cannot use the existing trigram index, and no index can be added here. The relative budget in Decision 10 separates a target regression from schema limits. A miss is either accepted by the owner or turned into index work owned by 5.2.
-- **Parity of a complex ranking.** The named parity hazards, the fixture traps, and the differential corpus catch drift. The four fixes and the target-only differences are explicit and listed, not silent.
+- **Parity of a complex ranking.** The named parity hazards, the fixture traps, and the differential corpus catch drift. The six fixes and the target-only differences are explicit and listed, not silent.
 - **First REMOVED and RENAMED deltas.** The archive rehearsal in a throwaway worktree proves the sync before the real archive.
 - **The v2 manifest makes existing verifications incompatible.** This is intended. The operations guide, the `503` detail, and the Vue `incompatible` copy name the `inspect-legacy` rerun.
 - **Third-party documentation UI accessibility.** It is outside the Vue-route axe gate and recorded instead.

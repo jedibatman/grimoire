@@ -2,7 +2,7 @@ namespace Grimoire.Server.Features.Catalog.Contracts;
 
 /// <summary>
 /// The catalog feature's public availability states. Readiness, diagnostics, and
-/// the bootstrap endpoints report one of these as a stable token.
+/// the catalog endpoints report one of these as a stable token.
 /// </summary>
 public enum CatalogState
 {

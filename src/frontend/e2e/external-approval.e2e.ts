@@ -9,6 +9,7 @@ import {
   expectNoHorizontalOverflow,
   expectNoTokenInUrl,
   expectSessionCookies,
+  expectStorageAllowlist,
   server,
   tabTo,
   test,
@@ -48,12 +49,7 @@ async function expectTokenGone(page: Page, token: string): Promise<void> {
   expectNoTokenInUrl(page.url())
   expect(page.url()).not.toContain(token)
   expect(await page.evaluate(() => JSON.stringify(window.history.state))).not.toContain(token)
-  const storage = await page.evaluate(async () => ({
-    localStorage: Object.keys(window.localStorage),
-    sessionStorage: Object.keys(window.sessionStorage),
-    indexedDb: (await window.indexedDB.databases()).map((database) => database.name ?? ''),
-  }))
-  expect(storage).toEqual({ localStorage: [], sessionStorage: [], indexedDb: [] })
+  await expectStorageAllowlist(page)
   expect(await page.content()).not.toContain(token)
 }
 

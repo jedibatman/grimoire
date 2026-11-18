@@ -9,6 +9,7 @@ import {
   expectNoHorizontalOverflow,
   expectNoTokenInUrl,
   expectSessionCookies,
+  expectStorageAllowlist,
   realProblem,
   server,
   signIn,
@@ -91,12 +92,7 @@ async function expectApprovalTokenGone(page: Page, token: string): Promise<void>
   expect(new URL(page.url()).pathname).toBe(approvalPath)
   expectNoTokenInUrl(page.url())
   expect(await page.evaluate(() => JSON.stringify(window.history.state))).not.toContain(token)
-  const storage = await page.evaluate(async () => ({
-    localStorage: Object.keys(window.localStorage),
-    sessionStorage: Object.keys(window.sessionStorage),
-    indexedDb: (await window.indexedDB.databases()).map((database) => database.name ?? ''),
-  }))
-  expect(storage).toEqual({ localStorage: [], sessionStorage: [], indexedDb: [] })
+  await expectStorageAllowlist(page)
 }
 
 test.describe('provider choices on unified access', () => {

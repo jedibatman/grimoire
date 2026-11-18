@@ -23,6 +23,7 @@ public sealed class CatalogTransportContractTests
     private const string WellFormedId = "20000000-0000-0000-0000-000000000001";
     private const string QuerySecret = "query-secret-7b2d41";
     private const string IdentifierSecret = "21111111-2222-3333-4444-555555555555";
+    private const string TraceIdHeader = "X-Trace-Id";
 
     private static readonly string[] PublicPathList =
     [
@@ -374,6 +375,189 @@ public sealed class CatalogTransportContractTests
         Assert.Equal("2022-02-18", optionsBody.RootElement.GetProperty("data").GetProperty("sets")[0].GetProperty("released_at").GetString());
     }
 
+    public static TheoryData<string, int> PageValues() => new()
+    {
+        { "1", 1 },
+        { "2", 2 },
+        { "02", 2 },
+        { "2147483647", int.MaxValue },
+        { "2147483648", 1 },
+        { "99999999999999999999", 1 },
+        { "0", 1 },
+        { "-1", 1 },
+        { "+2", 1 },
+        { "2junk", 1 },
+        { "%202", 1 },
+        { "2.0", 1 },
+        { "", 1 }
+    };
+
+    /// <summary>
+    /// Only digits from 1 to 2,147,483,647 select a page, on both transports; anything
+    /// else selects page 1 and is never a refusal. The page reaches the read and its meta.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PageValues))]
+    public async Task PageNormalizationReachesTheReadOnBothTransports(string page, int expected)
+    {
+        using var host = CatalogTransportTestHost.Create(signedIn: true);
+        using var client = host.CreateClient();
+
+        using var browser = await client.GetAsync($"/app-api/catalog/mtg/cards?page={page}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, browser.StatusCode);
+        Assert.Equal(expected, host.Reads.LastSearch?.Page);
+        using var browserBody = JsonDocument.Parse(await browser.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(expected, browserBody.RootElement.GetProperty("meta").GetProperty("page").GetInt32());
+
+        using var bearer = await SendBearerAsync(client, $"/api/v1/catalog/mtg/cards?page={page}");
+        Assert.Equal(HttpStatusCode.OK, bearer.StatusCode);
+        Assert.Equal(expected, host.Reads.LastSearch?.Page);
+        Assert.Equal(((long)expected - 1) * CatalogSearchRequest.PageSize, host.Reads.LastSearch?.Offset);
+    }
+
+    public static TheoryData<string, string?, string> QueryModes() => new()
+    {
+        { "", null, "browse" },
+        { "?q=", null, "browse" },
+        { "?q=%20%20", null, "browse" },
+        { "?q=*", null, "browse" },
+        { "?q=%20*%20", null, "browse" },
+        { "?q=**", "**", "search" },
+        { "?q=%20Bolt%20", "Bolt", "search" },
+        { "?q=a&q=b", "b", "search" }
+    };
+
+    /// <summary>
+    /// Absent, blank, and <c>*</c> search text browse; anything else searches with the
+    /// trimmed text. A repeated scalar keeps its last value. <c>meta.mode</c> reports it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(QueryModes))]
+    public async Task SearchTextSelectsTheModeOnBothTransports(string query, string? expectedQuery, string mode)
+    {
+        using var host = CatalogTransportTestHost.Create(signedIn: true);
+        using var client = host.CreateClient();
+
+        foreach (var send in new Func<Task<HttpResponseMessage>>[]
+                 {
+                     () => client.GetAsync($"/app-api/catalog/mtg/cards{query}", TestContext.Current.CancellationToken),
+                     () => SendBearerAsync(client, $"/api/v1/catalog/mtg/cards{query}")
+                 })
+        {
+            using var response = await send();
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(expectedQuery, host.Reads.LastSearch?.Query);
+            Assert.Equal(mode, body.RootElement.GetProperty("meta").GetProperty("mode").GetString());
+        }
+    }
+
+    /// <summary>
+    /// Bracket keys and plain repeated keys bind into one array in request order, on both
+    /// transports: trimmed, blanks dropped, case-normalized, and deduplicated after the case
+    /// transform keeping the first occurrence. Unknown keys such as <c>limit</c> are ignored.
+    /// </summary>
+    [Fact]
+    public async Task ArrayKeysBindInRequestOrderOnBothTransports()
+    {
+        using var host = CatalogTransportTestHost.Create(signedIn: true);
+        using var client = host.CreateClient();
+        const string query =
+            "?sets=mom&sets[]=%20neo%20&sets=MOM&sets[]=&sets=Dmu" +
+            "&rarities[]=Mythic&rarities=RARE&rarities[]=mythic" +
+            "&colors=g&colors[]=W&colors=%20&colors[]=g" +
+            "&types[]=Legendary%20Creature&types=Artifact&types[]=legendary%20creature" +
+            "&limit=5&sets%5B%5D=khm&sets[0]=ignored";
+
+        foreach (var send in new Func<Task<HttpResponseMessage>>[]
+                 {
+                     () => client.GetAsync($"/app-api/catalog/mtg/cards{query}", TestContext.Current.CancellationToken),
+                     () => SendBearerAsync(client, $"/api/v1/catalog/mtg/cards{query}")
+                 })
+        {
+            using var response = await send();
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var search = Assert.IsType<CatalogSearchRequest>(host.Reads.LastSearch);
+            Assert.Equal(["MOM", "NEO", "DMU", "KHM"], search.Sets);
+            Assert.Equal(["mythic", "rare"], search.Rarities);
+            Assert.Equal(["G", "W"], search.Colors);
+            Assert.Equal(["legendary creature", "artifact"], search.Types);
+            Assert.Equal(1, search.Page);
+            Assert.Null(search.Query);
+        }
+    }
+
+    /// <summary>
+    /// One structured completion event per catalog request, refused or not, on both
+    /// transports: the route template, outcome, elapsed time, and the catalog state where
+    /// readiness was consulted, and never the search text, a filter value, an identifier,
+    /// a bearer token, the Accept-Language value, or a payload.
+    /// </summary>
+    [Fact]
+    public async Task EveryCatalogOutcomeLogsOneRedactedEvent()
+    {
+        const string filterSecret = "filter-secret-5a2c90";
+        const string languageSecret = "x-secret-language";
+        using var logs = new TestLogCollectorProvider();
+        using var host = CatalogTransportTestHost.Create(
+            signedIn: true,
+            reads: new RecordingCatalogReadService { ReturnSamples = true },
+            logs: logs);
+        using var client = host.CreateClient();
+        var requests = new (Func<Task<HttpResponseMessage>> Send, string Route, string Outcome, string? State)[]
+        {
+            (() => client.GetAsync($"/app-api/catalog/mtg/cards?q={QuerySecret}&types[]={filterSecret}", TestContext.Current.CancellationToken),
+                "/app-api/catalog/mtg/cards", "success", "available"),
+            (() => client.GetAsync($"/app-api/catalog/mtg/cards?q={new string('x', 201)}{QuerySecret}", TestContext.Current.CancellationToken),
+                "/app-api/catalog/mtg/cards", "client_error", "available"),
+            (() => client.GetAsync($"/app-api/catalog/mtg/prints/{QuerySecret}", TestContext.Current.CancellationToken),
+                "/app-api/catalog/mtg/prints/{id}", "client_error", "available"),
+            (() => SendBearerAsync(client, $"/api/v1/catalog/mtg/cards/{IdentifierSecret}/prints"),
+                "/api/v1/catalog/mtg/cards/{id}/prints", "success", "available"),
+            (() => SendWithAsync(client, $"/api/v1/catalog/mtg/cards?sets[]={filterSecret}", TestBearerHandler.Token(ApiScopes.CardsRead)),
+                "/api/v1/catalog/mtg/cards", "client_error", null),
+            (() => SendWithAsync(client, $"/api/v1/catalog/mtg/prints/{IdentifierSecret}", null),
+                "/api/v1/catalog/mtg/prints/{id}", "client_error", null)
+        };
+
+        foreach (var (send, route, outcome, state) in requests)
+        {
+            var before = logs.Entries.Count(IsCompletion);
+            using var response = await send();
+            var events = logs.Entries.Where(IsCompletion).Skip(before).ToArray();
+
+            var completion = Assert.Single(events);
+            Assert.Equal(route, completion.Properties["route"]);
+            Assert.Equal(outcome, completion.Properties["outcome"]);
+            Assert.IsType<double>(completion.Properties["elapsedMs"]);
+            Assert.Equal(state, completion.Properties["catalogState"]);
+        }
+
+        var emitted = string.Join('\n', logs.Entries.Select(static entry => entry.SearchableText));
+        foreach (var secret in new[] { QuerySecret, IdentifierSecret, filterSecret, languageSecret, TestBearerHandler.Prefix, "Sample Card", "tcgplayer" })
+        {
+            Assert.DoesNotContain(secret, emitted, StringComparison.Ordinal);
+        }
+
+        static bool IsCompletion(CapturedLogEntry entry) =>
+            TargetLogEvents.IsRequestCompleted(entry) || TargetLogEvents.IsRequestFailed(entry);
+
+        async Task<HttpResponseMessage> SendWithAsync(HttpClient http, string path, string? token)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            if (token is not null)
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+
+            request.Headers.TryAddWithoutValidation("Accept-Language", languageSecret);
+            request.Headers.TryAddWithoutValidation("Cookie", "unrelated=1");
+            return await http.SendAsync(request, TestContext.Current.CancellationToken);
+        }
+    }
+
     /// <summary>The wire details the schemas cannot express on their own.</summary>
     [Fact]
     public async Task SerializedRepresentationsKeepPhoenixWireDetails()
@@ -509,6 +693,137 @@ public sealed class CatalogTransportContractTests
         var operations = BrowserPathList.Length + PublicPathList.Length;
         Assert.Equal(operations, host.Reads.Calls);
         Assert.Equal(operations, host.Invalidations.Calls);
+    }
+
+    /// <summary>
+    /// An unexpected read failure is Phoenix's <c>500</c> <c>errors</c> envelope on
+    /// <c>/api/v1</c> and the Problem Details <c>500</c> with <c>traceId</c> on
+    /// <c>/app-api</c>. Each logs one failure event whose trace identifier the response
+    /// carries, and neither the response nor the log carries the exception text or input.
+    /// </summary>
+    [Fact]
+    public async Task UnexpectedReadFailureIsTheEnvelopeOnV1AndProblemDetailsOnAppApi()
+    {
+        const string exceptionSecret = "exception-secret-31c7d0";
+        using var logs = new TestLogCollectorProvider();
+        using var host = CatalogTransportTestHost.Create(
+            signedIn: true,
+            reads: new RecordingCatalogReadService { Failure = new InvalidOperationException(exceptionSecret) },
+            logs: logs);
+        using var client = host.CreateClient();
+        var bodies = new List<string>();
+
+        foreach (var path in PublicPathList)
+        {
+            var before = logs.Entries.Count(TargetLogEvents.IsRequestFailed);
+            using var response = await SendBearerAsync(client, path);
+            var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            bodies.Add(text);
+
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            Assert.Equal(Json, response.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("""{"errors":{"detail":"Internal Server Error"}}""", text);
+            var failure = Assert.Single(logs.Entries.Where(TargetLogEvents.IsRequestFailed).Skip(before));
+            Assert.Equal("server_error", failure.Properties["outcome"]);
+            Assert.Equal("available", failure.Properties["catalogState"]);
+            Assert.Equal(Assert.Single(response.Headers.GetValues(TraceIdHeader)), failure.Properties["traceId"]);
+        }
+
+        foreach (var path in BrowserPathList)
+        {
+            var before = logs.Entries.Count(TargetLogEvents.IsRequestFailed);
+            using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+            using var problem = await ReadProblemAsync(response);
+            bodies.Add(problem.RootElement.GetRawText());
+
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            Assert.Equal(500, problem.RootElement.GetProperty("status").GetInt32());
+            Assert.False(problem.RootElement.TryGetProperty("errors", out _));
+            Assert.False(response.Headers.Contains(TraceIdHeader));
+            var failure = Assert.Single(logs.Entries.Where(TargetLogEvents.IsRequestFailed).Skip(before));
+            Assert.Equal("server_error", failure.Properties["outcome"]);
+            Assert.Equal(problem.RootElement.GetProperty("traceId").GetString(), failure.Properties["traceId"]);
+        }
+
+        // The host has no platform database, so unrelated key-ring read failures are logged
+        // with their own exceptions; none of them is the read failure.
+        var emitted = string.Join('\n', logs.Entries.Select(static entry => entry.SearchableText));
+        foreach (var secret in new[] { exceptionSecret, WellFormedId, TestBearerHandler.Prefix })
+        {
+            Assert.DoesNotContain(secret, emitted, StringComparison.Ordinal);
+        }
+
+        foreach (var secret in new[] { exceptionSecret, WellFormedId, "InvalidOperationException", "   at " })
+        {
+            Assert.All(bodies, body => Assert.DoesNotContain(secret, body, StringComparison.Ordinal));
+        }
+
+        Assert.DoesNotContain(logs.Entries, static entry => entry.Exception?.Contains(exceptionSecret, StringComparison.Ordinal) == true);
+        Assert.Equal(PublicPathList.Length + BrowserPathList.Length, host.Reads.Calls);
+        Assert.Equal(0, host.Invalidations.Calls);
+    }
+
+    /// <summary>
+    /// Every <c>/api/v1</c> answer, and <c>/api/health</c>, carries <c>X-Trace-Id</c> with the
+    /// trace identifier of its single completion event: success, <c>400</c>, <c>401</c>,
+    /// <c>403</c>, <c>404</c> (absent and unknown path), <c>500</c>, and <c>503</c>.
+    /// </summary>
+    [Fact]
+    public async Task PublicAnswersCarryTheLoggedTraceIdentifier()
+    {
+        using var logs = new TestLogCollectorProvider();
+        using (var available = CatalogTransportTestHost.Create(signedIn: false, logs: logs))
+        {
+            using var client = available.CreateClient();
+            await AssertCorrelatedAsync(logs, HttpStatusCode.OK, () => SendBearerAsync(client, "/api/v1/catalog/mtg/cards"));
+            await AssertCorrelatedAsync(logs, HttpStatusCode.OK, () => client.GetAsync("/api/health", TestContext.Current.CancellationToken));
+            await AssertCorrelatedAsync(logs, HttpStatusCode.BadRequest, () => SendBearerAsync(client, "/api/v1/catalog/mtg/prints/not-a-uuid"));
+            await AssertCorrelatedAsync(logs, HttpStatusCode.Unauthorized, () => client.GetAsync("/api/v1/catalog/mtg/cards", TestContext.Current.CancellationToken));
+            await AssertCorrelatedAsync(logs, HttpStatusCode.Forbidden, async () =>
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/catalog/mtg/cards");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TestBearerHandler.Token(ApiScopes.CardsRead));
+                return await client.SendAsync(request, TestContext.Current.CancellationToken);
+            });
+            await AssertCorrelatedAsync(logs, HttpStatusCode.NotFound, () => SendBearerAsync(client, $"/api/v1/catalog/mtg/cards/{WellFormedId}"));
+            await AssertCorrelatedAsync(logs, HttpStatusCode.NotFound, () => SendBearerAsync(client, "/api/v1/catalog/mtg/sets"));
+        }
+
+        using (var failing = CatalogTransportTestHost.Create(
+                   signedIn: false,
+                   reads: new RecordingCatalogReadService { Failure = new InvalidOperationException() },
+                   logs: logs))
+        {
+            using var client = failing.CreateClient();
+            await AssertCorrelatedAsync(logs, HttpStatusCode.InternalServerError, () => SendBearerAsync(client, "/api/v1/catalog/mtg/cards"));
+        }
+
+        using (var unavailable = CatalogTransportTestHost.Create(
+                   signedIn: false,
+                   new FakeCatalogReadiness(CatalogState.NotReady, "legacy_catalog_not_inspected"),
+                   logs: logs))
+        {
+            using var client = unavailable.CreateClient();
+            await AssertCorrelatedAsync(logs, HttpStatusCode.ServiceUnavailable, () => SendBearerAsync(client, "/api/v1/catalog/mtg/cards"));
+        }
+
+        static async Task AssertCorrelatedAsync(
+            TestLogCollectorProvider logs,
+            HttpStatusCode expected,
+            Func<Task<HttpResponseMessage>> send)
+        {
+            var before = logs.Entries.Count(IsCompletion);
+            using var response = await send();
+
+            Assert.Equal(expected, response.StatusCode);
+            var completion = Assert.Single(logs.Entries.Where(IsCompletion).Skip(before));
+            var header = Assert.Single(response.Headers.GetValues(TraceIdHeader));
+            Assert.False(string.IsNullOrWhiteSpace(header));
+            Assert.Equal(header, completion.Properties["traceId"]);
+        }
+
+        static bool IsCompletion(CapturedLogEntry entry) =>
+            TargetLogEvents.IsRequestCompleted(entry) || TargetLogEvents.IsRequestFailed(entry);
     }
 
     /// <summary>No search text, filter value, identifier, or payload reaches the logs.</summary>

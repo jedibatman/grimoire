@@ -22,10 +22,9 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
     routes: [
       {
         path: '/',
-        name: 'workspace',
-        component: () =>
-          import('@/features/bootstrap').then(({ BootstrapLanding }) => BootstrapLanding),
-        meta: { title: 'Workspace' },
+        name: 'home',
+        component: () => import('@/features/home').then(({ HomeView }) => HomeView),
+        meta: { title: 'Home' },
       },
       ...catalogRoutes.map((record) => ({
         ...record,

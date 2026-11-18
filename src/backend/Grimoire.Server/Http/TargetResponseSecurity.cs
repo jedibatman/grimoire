@@ -15,7 +15,8 @@ namespace Grimoire.Server.Http;
 /// sign-in and client redirects, the resume path, and the local error page) sends the
 /// same four headers, so a request, code, or state never reaches a cache or a referrer
 /// and the error page is never framed;</item>
-/// <item>the HTML shell sends <c>frame-ancestors 'none'</c> and
+/// <item>the HTML shell sends <c>frame-ancestors 'none'</c> with the catalog image
+/// <c>img-src</c> list and
 /// <c>Referrer-Policy: no-referrer</c>, and <c>no-store</c> for a link-token path while
 /// every other shell response keeps <c>no-cache</c> (see <see cref="TargetSpaHosting"/>).</item>
 /// </list>

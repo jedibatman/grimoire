@@ -284,10 +284,10 @@ describe('session-expired signal', () => {
       signals += 1
     })
 
-    await sessionFetch(new Request(new URL('/app-api/bootstrap/catalog/cards', window.location.origin)))
+    await sessionFetch(new Request(new URL('/app-api/catalog/mtg/cards', window.location.origin)))
     await sessionFetch(new Request(new URL('/app-api/account/session', window.location.origin)))
     stop()
-    await sessionFetch(new Request(new URL('/app-api/bootstrap/catalog/cards', window.location.origin)))
+    await sessionFetch(new Request(new URL('/app-api/catalog/mtg/cards', window.location.origin)))
 
     expect(signals).toBe(1)
   })

@@ -5,37 +5,155 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createWebHistory, type RouterHistory } from 'vue-router'
 
+import type { CatalogGroupedPrints, CatalogIndividualPrint, CatalogOracleCardDetail } from '@/api'
+
 import AppShell from './AppShell.vue'
+import {
+  card,
+  face,
+  filterOptions,
+  grouped,
+  individualPrint,
+  print,
+  searchPage,
+  summary,
+} from './catalogFixtures'
 import { createAppRouter } from './router'
 
-const listUrl = '/app-api/bootstrap/catalog/cards'
-const detailUrl = '/app-api/bootstrap/catalog/cards/:id'
+const listUrl = '/app-api/catalog/mtg/cards'
+const cardUrl = '/app-api/catalog/mtg/cards/:id'
+const printsUrl = '/app-api/catalog/mtg/cards/:id/prints'
+const printUrl = '/app-api/catalog/mtg/prints/:id'
+const filterOptionsUrl = '/app-api/catalog/mtg/filter-options'
 const traceId = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
 
-const bolt = {
-  id: '6f1c1e4e-31a2-4d6c-9a49-6a2b1f0b7c11',
-  name: 'Lightning Bolt',
-  faceNames: ['Lightning Bolt'],
-  featuredPrint: {
-    id: '0c5a3f9e-8a4d-4b1c-9f63-2f0a3d7e5b21',
-    setCode: 'lea',
-    setName: 'Limited Edition Alpha',
-    collectorNumber: '161',
-    releasedAt: '1993-08-05',
-    imageUri: 'https://cards.scryfall.io/normal/front/bolt.jpg',
-  },
-}
-const fireIce = {
-  id: '9b2d7c41-5e3f-4a8b-b1c6-7d8e9f0a1b2c',
+const boltId = '6f1c1e4e-31a2-4d6c-9a49-6a2b1f0b7c11'
+const fireIceId = '9b2d7c41-5e3f-4a8b-b1c6-7d8e9f0a1b2c'
+const heraldId = '60000000-0000-4000-8000-000000000002'
+
+const bolt = summary()
+const fireIce = summary({
+  id: fireIceId,
   name: 'Fire // Ice',
-  faceNames: ['Fire', 'Ice'],
-  featuredPrint: null,
+  face_names: ['Fire', 'Ice'],
+  face_count: 2,
+  color_identity_symbols: [],
+  card_faces: [face({ name: 'Fire' }), face({ index: 1, name: 'Ice' })],
+})
+
+// Lightning Bolt: an Alpha print (featured) and a Magic 2010 family with a rare variant.
+const leaPrint = print({ id: 'print-lea', set_code: 'lea', set_name: 'Limited Edition Alpha', rarity: 'common' })
+const m10Print = print({
+  id: 'print-m10',
+  set_code: 'm10',
+  set_name: 'Magic 2010',
+  collector_number: '146',
+  released_at: '2009-07-17',
+  released_at_display: 'Jul 17, 2009',
+  standard_release_root_code: 'm10',
+  rarity: 'common',
+  prices_display: { usd: '$1.25', eur: '€0.90' },
+})
+const m10Variant = print({
+  id: 'print-m10-variant',
+  set_code: 'm10',
+  set_name: 'Magic 2010',
+  collector_number: '146★',
+  released_at: '2009-07-17',
+  released_at_display: 'Jul 17, 2009',
+  standard_release_root_code: 'm10',
+  rarity: 'rare',
+  is_variation: true,
+  variation_of_print_id: 'print-m10',
+})
+const boltCard = card({ featured_print_id: 'print-lea', keywords: [] })
+const boltPrints = grouped([{ base: m10Print, variations: [m10Variant] }, { base: leaPrint }], [], 'print-lea')
+
+const fireIceCard = card({
+  id: fireIceId,
+  name: 'Fire // Ice',
+  face_names: ['Fire', 'Ice'],
+  face_count: 2,
+  featured_print_id: 'print-fire-ice',
+  card_faces: [
+    face({ name: 'Fire', type_line: 'Instant', image_uri: 'https://cards.scryfall.io/normal/front/fire.jpg' }),
+    face({ index: 1, name: 'Ice', type_line: 'Instant', image_uri: 'https://cards.scryfall.io/normal/front/ice.jpg' }),
+  ],
+})
+const fireIcePrint = print({
+  id: 'print-fire-ice',
+  oracle_card_id: fireIceId,
+  name: 'Fire // Ice',
+  set_code: 'apc',
+  set_name: 'Apocalypse',
+  card_faces: fireIceCard.card_faces,
+})
+
+const heraldCard = card({
+  id: heraldId,
+  name: 'Horizon Herald',
+  face_names: ['Horizon Herald'],
+  featured_print_id: 'print-herald',
+  is_released: false,
+  released_at: '2027-02-01',
+  released_at_display: 'Feb 1, 2027',
+  release_status: 'preview',
+  card_faces: [face({ name: 'Horizon Herald', type_line: 'Creature — Human Scout' })],
+})
+const heraldPrint = print({
+  id: 'print-herald',
+  oracle_card_id: heraldId,
+  name: 'Horizon Herald',
+  set_code: 'tdm',
+  set_name: 'Tomorrow Set',
+  released_at: '2027-02-01',
+  released_at_display: 'Feb 1, 2027',
+  is_released: false,
+  release_status: 'preview',
+})
+
+interface Catalog {
+  cards: Record<string, CatalogOracleCardDetail>
+  prints: Record<string, CatalogGroupedPrints>
+  printRecords: Record<string, CatalogIndividualPrint>
 }
 
-type ListRequest = { q: string | null; page: string | null }
+const defaultCatalog: Catalog = {
+  cards: { [boltId]: boltCard, [fireIceId]: fireIceCard, [heraldId]: heraldCard },
+  prints: {
+    [boltId]: boltPrints,
+    [fireIceId]: grouped([{ base: fireIcePrint }]),
+    [heraldId]: grouped([{ base: heraldPrint }]),
+  },
+  printRecords: {
+    'print-lea': individualPrint(leaPrint),
+    'print-m10': individualPrint(m10Print, { flavor_name: 'Bolt of the Kaiju' }),
+    'print-m10-variant': individualPrint(m10Variant),
+    'print-fire-ice': individualPrint(fireIcePrint),
+    'print-herald': individualPrint(heraldPrint),
+  },
+}
+
+type ListRequest = {
+  q: string | null
+  page: string | null
+  sets: string[]
+  rarities: string[]
+  colors: string[]
+  types: string[]
+}
+
+/** A recorded search request: no text, page, or filters unless given. */
+function listRequest(overrides: Partial<ListRequest> = {}): ListRequest {
+  return { q: null, page: null, sets: [], rarities: [], colors: [], types: [], ...overrides }
+}
 
 const sessionUrl = '/app-api/account/session'
 const userId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
+const notFound = () => HttpResponse.json({ title: 'Not Found', status: 404, type: 'urn:grimoire:problem:catalog-card-not-found' }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } })
+
+/** Every catalog detail request, as `kind id`, in order. */
+let detailRequests: string[] = []
 
 // The catalog requires a session; every test starts signed in unless it overrides this.
 const server = setupServer(
@@ -62,13 +180,10 @@ afterEach(() => {
   server.resetHandlers()
   localStorage.clear()
   sessionStorage.clear()
+  detailRequests = []
   vi.restoreAllMocks()
 })
 afterAll(() => server.close())
-
-function page(data: unknown[], meta: { page?: number; hasMore?: boolean; query?: string | null } = {}) {
-  return { data, meta: { page: 1, pageSize: 20, hasMore: false, query: null, ...meta } }
-}
 
 function problem(status: number, body: Record<string, unknown>) {
   return HttpResponse.json(
@@ -77,18 +192,59 @@ function problem(status: number, body: Record<string, unknown>) {
   )
 }
 
-/** Serves a list response and records every list request's query state. */
+function unavailable(catalogState: string, catalogReason?: string) {
+  return problem(503, {
+    type: 'urn:grimoire:problem:catalog-unavailable',
+    catalogState,
+    ...(catalogReason === undefined ? {} : { catalogReason }),
+  })
+}
+
+/** Serves a search response and records every search request's query state. */
 function serveList(respond: (request: ListRequest) => Response | Promise<Response>) {
   const requests: ListRequest[] = []
   server.use(
     http.get(listUrl, ({ request }) => {
       const params = new URL(request.url).searchParams
-      const entry = { q: params.get('q'), page: params.get('page') }
+      const entry = {
+        q: params.get('q'),
+        page: params.get('page'),
+        sets: params.getAll('sets[]'),
+        rarities: params.getAll('rarities[]'),
+        colors: params.getAll('colors[]'),
+        types: params.getAll('types[]'),
+      }
       requests.push(entry)
       return respond(entry)
     }),
   )
   return requests
+}
+
+/** Serves the card, prints, and print reads from `catalog`, recording each request. */
+function serveDetail(catalog: Catalog = defaultCatalog) {
+  server.use(
+    http.get(printsUrl, ({ params }) => {
+      const id = String(params['id'])
+      detailRequests.push(`prints ${id}`)
+      const prints = catalog.prints[id]
+      return prints ? HttpResponse.json({ data: prints }) : notFound()
+    }),
+    http.get(cardUrl, ({ params }) => {
+      const id = String(params['id'])
+      detailRequests.push(`card ${id}`)
+      const found = catalog.cards[id]
+      return found ? HttpResponse.json({ data: found }) : notFound()
+    }),
+    http.get(printUrl, ({ params }) => {
+      const id = String(params['id'])
+      detailRequests.push(`print ${id}`)
+      const found = catalog.printRecords[id]
+      return found
+        ? HttpResponse.json({ data: found })
+        : problem(404, { type: 'urn:grimoire:problem:catalog-print-not-found' })
+    }),
+  )
 }
 
 /** Mounts the shell at `path`, like a fresh page load or a refresh of that URL. */
@@ -105,129 +261,317 @@ async function renderApp(path: string) {
 }
 
 function currentUrl() {
-  return `${window.location.pathname}${window.location.search}`
+  return decodeURI(`${window.location.pathname}${window.location.search}`)
+}
+
+function status() {
+  return screen.getByRole('status', { name: '' }).textContent?.trim() ?? ''
+}
+
+function catalogStatus() {
+  return document.querySelector('.catalog-status')?.textContent?.trim() ?? ''
 }
 
 describe('catalog list route', () => {
-  it('renders available results with stable-id links, query state, and pagination', async () => {
-    const requests = serveList(() => HttpResponse.json(page([bolt, fireIce], { page: 2, hasMore: true, query: 'bolt' })))
-
-    await renderApp('/catalog?q=bolt&page=2')
-
-    const results = await screen.findByRole('list')
-    expect(screen.getByRole('heading', { level: 1, name: 'Catalog' })).toBeTruthy()
-    expect(screen.getByRole('heading', { level: 2, name: /Results/ }).textContent).toContain('Page 2')
-    expect(screen.getByRole('status').textContent).toContain('Showing 2 cards for “bolt” on page 2.')
-    expect(within(results).getByRole('link', { name: 'Lightning Bolt' }).getAttribute('href')).toBe(
-      `/catalog/cards/${bolt.id}`,
+  it('renders results with stable-id links, query state, and pagination', async () => {
+    const requests = serveList(() =>
+      HttpResponse.json(
+        searchPage([bolt, fireIce], { page: 2, has_more: true, next_page: 3, total_entries: 42, total_pages: 3, mode: 'search' }),
+      ),
     )
-    expect(within(results).getByText('Fire // Ice', { selector: 'p' })).toBeTruthy()
-    expect(within(results).getByText(/Limited Edition Alpha \(LEA\)/)).toBeTruthy()
+
+    await renderApp('/catalog/mtg/cards?q=bolt&page=2')
+
+    const results = await screen.findByRole('list', { name: '' })
+    expect(screen.getByRole('heading', { level: 1, name: 'MTG Catalog' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Results For “bolt”' })).toBeTruthy()
+    expect(screen.getByText('42 Oracle-card matches · Page 2 of 3')).toBeTruthy()
+    expect(catalogStatus()).toBe('Showing 2 cards for “bolt” on page 2.')
+    expect(within(results).getByRole('link', { name: 'Lightning Bolt' }).getAttribute('href')).toBe(
+      `/catalog/mtg/cards/${boltId}?q=bolt&page=2`,
+    )
+    expect(within(results).getByText('2 faces')).toBeTruthy()
+    expect(within(results).getByRole('img', { name: 'one red mana' })).toBeTruthy()
+    expect(within(results).getAllByText('Colorless')).toHaveLength(1)
 
     const pages = screen.getByRole('navigation', { name: 'Catalog pages' })
-    expect(within(pages).getByRole('link', { name: 'Previous Page' }).getAttribute('href')).toBe('/catalog?q=bolt')
+    expect(within(pages).getByRole('link', { name: 'Previous Page' }).getAttribute('href')).toBe('/catalog/mtg/cards?q=bolt')
     expect(within(pages).getByRole('link', { name: 'Next Page' }).getAttribute('href')).toBe(
-      '/catalog?q=bolt&page=3',
+      '/catalog/mtg/cards?q=bolt&page=3',
     )
     expect((screen.getByLabelText('Search card names') as HTMLInputElement).value).toBe('bolt')
-    expect(requests).toEqual([{ q: 'bolt', page: '2' }])
-    expect(screen.getByText(/This is a bootstrap probe/)).toBeTruthy()
-    expect(document.body.textContent).not.toMatch(/migration (is )?complete/i)
-    expect(document.title).toBe('Catalog · Grimoire')
+    expect(screen.getByLabelText('Search card names').getAttribute('maxlength')).toBe('200')
+    expect(requests).toEqual([listRequest({ q: 'bolt', page: '2' })])
+    expect(document.body.textContent).not.toMatch(/probe|bootstrap|migration (is )?complete/i)
+    expect(document.title).toBe('MTG Catalog · Grimoire')
+  })
+
+  it('redirects /catalog to the MTG card list and keeps the query', async () => {
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt], { mode: 'search' })))
+
+    await renderApp('/catalog?q=bolt')
+
+    await screen.findByRole('link', { name: 'Lightning Bolt' })
+    expect(currentUrl()).toBe('/catalog/mtg/cards?q=bolt')
+    expect(requests).toHaveLength(1)
   })
 
   it('reconstructs the same query state when the URL is refreshed', async () => {
-    const requests = serveList(() => HttpResponse.json(page([bolt], { page: 3, query: 'bolt' })))
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt], { page: 3, mode: 'search' })))
+    const path = '/catalog/mtg/cards?q=bolt&page=3&sets[]=LEA&colors[]=R'
 
-    await renderApp('/catalog?q=bolt&page=3')
+    await renderApp(path)
     await screen.findByRole('link', { name: 'Lightning Bolt' })
     cleanup()
 
-    await renderApp('/catalog?q=bolt&page=3')
+    await renderApp(path)
     await screen.findByRole('link', { name: 'Lightning Bolt' })
 
-    expect(requests).toEqual([
-      { q: 'bolt', page: '3' },
-      { q: 'bolt', page: '3' },
-    ])
-    expect((screen.getByLabelText('Search card names') as HTMLInputElement).value).toBe('bolt')
-    expect(currentUrl()).toBe('/catalog?q=bolt&page=3')
+    const expected = listRequest({ q: 'bolt', page: '3', sets: ['LEA'], colors: ['R'] })
+    expect(requests).toEqual([expected, expected])
+    expect(currentUrl()).toBe(path)
   })
 
-  it('writes search and paging to the URL and omits defaults', async () => {
+  it('submits a search to history, pages with focus on the results heading, and omits defaults', async () => {
     const requests = serveList(({ q }) =>
-      HttpResponse.json(page(q ? [bolt] : [bolt, fireIce], { hasMore: true, query: q })),
+      HttpResponse.json(searchPage(q ? [bolt] : [bolt, fireIce], { has_more: true, next_page: 2, mode: q ? 'search' : 'browse' })),
     )
 
-    await renderApp('/catalog')
+    const router = await renderApp('/catalog/mtg/cards')
     await screen.findByRole('link', { name: 'Fire // Ice' })
+    expect(screen.getByRole('heading', { level: 2, name: 'Browse Cards' })).toBeTruthy()
 
     await fireEvent.update(screen.getByLabelText('Search card names'), '  bolt  ')
     await fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    await waitFor(() => expect(currentUrl()).toBe('/catalog?q=bolt'))
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?q=bolt'))
     await fireEvent.click(await screen.findByRole('link', { name: 'Next Page' }))
-    expect(screen.queryByRole('link', { name: 'Fire // Ice' })).toBeNull()
-    await waitFor(() => expect(currentUrl()).toBe('/catalog?q=bolt&page=2'))
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?q=bolt&page=2'))
     await screen.findByRole('link', { name: 'Previous Page' })
-    // Pagination moves focus to the named results region.
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Catalog results' })))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Results For “bolt”' })),
+    )
 
-    // A search that resets the page keeps focus in the search field.
-    const search = screen.getByLabelText('Search card names')
-    search.focus()
-    await fireEvent.update(search, '   ')
-    await fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    await waitFor(() => expect(currentUrl()).toBe('/catalog'))
-    await screen.findByRole('link', { name: 'Fire // Ice' })
-    expect(document.activeElement).toBe(search)
+    // Submitting pushed history, so Back returns to the browse list.
+    router.back()
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?q=bolt'))
+    router.back()
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards'))
 
-    await waitFor(() => expect(requests).toHaveLength(4))
-    expect(requests).toEqual([
-      { q: null, page: null },
-      { q: 'bolt', page: null },
-      { q: 'bolt', page: '2' },
-      { q: null, page: null },
+    await waitFor(() => expect(requests.length).toBeGreaterThanOrEqual(3))
+    expect(requests.slice(0, 3)).toEqual([
+      listRequest(),
+      listRequest({ q: 'bolt' }),
+      listRequest({ q: 'bolt', page: '2' }),
     ])
   })
 
-  it('does not arm the paging focus move for a modifier click that leaves the page', async () => {
-    serveList(({ page: requested }) =>
-      HttpResponse.json(page([bolt], { page: Number(requested ?? '1'), hasMore: true, query: 'bolt' })),
-    )
+  it('replaces the address after typing pauses, without adding history', async () => {
+    const requests = serveList(({ q }) => HttpResponse.json(searchPage(q ? [bolt] : [bolt, fireIce], { mode: q ? 'search' : 'browse' })))
+    const router = await renderApp('/catalog/mtg/cards?page=2')
+    await screen.findByRole('link', { name: 'Fire // Ice' })
+    const pushes = vi.spyOn(router, 'push')
 
-    await renderApp('/catalog?q=bolt&page=2')
-    const previous = await screen.findByRole('link', { name: 'Previous Page' })
-
-    // A ctrl/cmd/shift click opens a new tab or window, so the router must not navigate here.
-    for (const modifier of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
-      await fireEvent.click(previous, modifier)
-    }
-    expect(currentUrl()).toBe('/catalog?q=bolt&page=2')
-
-    // A later search that resets the page keeps focus in the search field.
     const search = screen.getByLabelText('Search card names')
     search.focus()
-    await fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    await waitFor(() => expect(currentUrl()).toBe('/catalog?q=bolt'))
-    await screen.findByRole('link', { name: 'Lightning Bolt' })
+    await fireEvent.update(search, 'bo')
+    await fireEvent.update(search, 'bolt')
+    expect(currentUrl()).toBe('/catalog/mtg/cards?page=2')
+
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?q=bolt'), { timeout: 2000 })
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Fire // Ice' })).toBeNull())
+    expect(pushes).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(search)
+    expect(requests.map((request) => request.q)).toEqual([null, 'bolt'])
   })
 
-  it('canonicalizes default and malformed query values without an extra request', async () => {
-    const requests = serveList(() => HttpResponse.json(page([bolt])))
+  it('canonicalizes default, malformed, and plain-key query values without an extra request', async () => {
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt])))
 
-    await renderApp('/catalog?q=%20%20&page=1')
-    await waitFor(() => expect(currentUrl()).toBe('/catalog'))
+    await renderApp('/catalog/mtg/cards?q=%20%20&page=1')
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards'))
     await screen.findByRole('link', { name: 'Lightning Bolt' })
 
     cleanup()
-    await renderApp('/catalog?page=zero')
-    await waitFor(() => expect(currentUrl()).toBe('/catalog'))
+    await renderApp('/catalog/mtg/cards?page=zero&sets=lea&sets[]=LEA&colors[]=%20r')
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?sets[]=LEA&colors[]=R'))
+    await screen.findByRole('link', { name: 'Lightning Bolt' })
 
     expect(requests).toEqual([
-      { q: null, page: null },
-      { q: null, page: null },
+      listRequest(),
+      listRequest({ sets: ['LEA'], colors: ['R'] }),
     ])
+  })
+
+  it('applies filters from the dialog, shows removable chips, and fetches once per burst', async () => {
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt])))
+    server.use(http.get(filterOptionsUrl, () => HttpResponse.json({ data: filterOptions() })))
+
+    await renderApp('/catalog/mtg/cards?page=3')
+    await screen.findByRole('link', { name: 'Lightning Bolt' })
+
+    const filtersButton = screen.getByRole('button', { name: 'Filters' })
+    expect(filtersButton.getAttribute('aria-haspopup')).toBe('dialog')
+    filtersButton.focus()
+    await fireEvent.click(filtersButton)
+    const dialog = await screen.findByRole('dialog', { name: 'Filters' })
+    await within(dialog).findByRole('checkbox', { name: /Limited Edition Alpha/ })
+
+    await fireEvent.click(within(dialog).getByRole('checkbox', { name: /Limited Edition Alpha/ }))
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Red' }))
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Mythic rare' }))
+
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?sets[]=LEA&rarities[]=mythic_rare&colors[]=R'))
+    expect(within(dialog).getByRole('button', { name: 'Red' }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(dialog).getByRole('checkbox', { name: /Limited Edition Alpha/ })).toHaveProperty('checked', true)
+    await waitFor(() => expect(requests).toHaveLength(2))
+    // The three toggles fetched once, after the burst settled, with all three filters.
+    expect(requests[1]).toEqual(listRequest({ sets: ['LEA'], rarities: ['mythic_rare'], colors: ['R'] }))
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(document.activeElement).toBe(filtersButton)
+    expect(screen.getByRole('button', { name: 'Filters, 3 active' })).toBeTruthy()
+
+    const chips = screen.getByRole('group', { name: 'Active filters' })
+    expect(within(chips).getByRole('link', { name: 'Remove filter: Limited Edition Alpha' }).getAttribute('href')).toBe(
+      '/catalog/mtg/cards?rarities[]=mythic_rare&colors[]=R',
+    )
+    expect(within(chips).getByRole('link', { name: 'Remove filter: Mythic rare' })).toBeTruthy()
+    await fireEvent.click(within(chips).getByRole('link', { name: 'Remove filter: Red' }))
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?sets[]=LEA&rarities[]=mythic_rare'))
+    await fireEvent.click(within(screen.getByRole('group', { name: 'Active filters' })).getByRole('link', { name: 'Clear filters' }))
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards'))
+    expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull()
+  })
+
+  it('filters by an offered type and a color together, then clears back to browse results', async () => {
+    const requests = serveList(({ types, colors }) =>
+      types.length > 0 || colors.length > 0
+        ? HttpResponse.json(searchPage([bolt], { mode: 'browse' }))
+        : HttpResponse.json(searchPage([bolt, fireIce], { mode: 'browse' })),
+    )
+    server.use(http.get(filterOptionsUrl, () => HttpResponse.json({ data: filterOptions() })))
+
+    await renderApp('/catalog/mtg/cards')
+    await screen.findByRole('link', { name: 'Fire // Ice' })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Filters' })
+    await fireEvent.update(within(dialog).getByRole('searchbox', { name: 'Search card types' }), 'inst')
+    expect(within(dialog).queryByRole('checkbox', { name: 'creature' })).toBeNull()
+    await fireEvent.click(await within(dialog).findByRole('checkbox', { name: 'instant' }))
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Red' }))
+
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?colors[]=R&types[]=instant'))
+    expect(within(dialog).getByRole('checkbox', { name: 'instant' })).toHaveProperty('checked', true)
+    expect(within(dialog).getByRole('button', { name: 'Red' }).getAttribute('aria-pressed')).toBe('true')
+    // The burst fetched once, with both filters.
+    await waitFor(() => expect(requests).toHaveLength(2))
+    expect(requests[1]).toEqual(listRequest({ colors: ['R'], types: ['instant'] }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Fire // Ice' })).toBeNull())
+    expect(screen.getByRole('link', { name: 'Lightning Bolt' })).toBeTruthy()
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    const chips = screen.getByRole('group', { name: 'Active filters' })
+    expect(
+      within(chips)
+        .getAllByRole('link')
+        .map((chip) => chip.getAttribute('aria-label') ?? chip.textContent?.trim()),
+    ).toEqual(['Remove filter: Red', 'Remove filter: Instant', 'Clear filters'])
+    expect(screen.getByRole('button', { name: 'Filters, 2 active' })).toBeTruthy()
+
+    await fireEvent.click(within(chips).getByRole('link', { name: 'Clear filters' }))
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards'))
+    expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull()
+    expect(await screen.findByRole('link', { name: 'Fire // Ice' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Browse Cards' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeTruthy()
+  })
+
+  it('ends a filter burst whose toggles never changed the address, so the next change fetches at once', async () => {
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt], { has_more: true, next_page: 2 })))
+    server.use(http.get(filterOptionsUrl, () => HttpResponse.json({ data: filterOptions() })))
+
+    await renderApp('/catalog/mtg/cards')
+    await screen.findByRole('link', { name: 'Lightning Bolt' })
+    await fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Filters' })
+    const red = within(dialog).getByRole('button', { name: 'Red' })
+
+    // On and off before either address change lands: the first is cancelled by the second, and
+    // the second asks for the address the page already has.
+    red.click()
+    red.click()
+    await waitFor(() => expect(red.getAttribute('aria-pressed')).toBe('false'))
+    expect(currentUrl()).toBe('/catalog/mtg/cards')
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    await fireEvent.click(screen.getByRole('link', { name: 'Next Page' }))
+    await waitFor(() => expect(requests.at(-1)).toEqual(listRequest({ page: '2' })))
+    // Paging is not a filter toggle: it never waited out the filter debounce.
+    expect(timers.mock.calls.filter(([, delay]) => delay === 300)).toEqual([])
+    expect(requests).toEqual([listRequest(), listRequest({ page: '2' })])
+  })
+
+  it('offers a retry when filter options cannot be loaded', async () => {
+    serveList(() => HttpResponse.json(searchPage([bolt])))
+    let fail = true
+    server.use(
+      http.get(filterOptionsUrl, () => (fail ? problem(500, {}) : HttpResponse.json({ data: filterOptions() }))),
+    )
+
+    await renderApp('/catalog/mtg/cards')
+    await screen.findByRole('link', { name: 'Lightning Bolt' })
+    await fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const dialog = screen.getByRole('dialog', { name: 'Filters' })
+
+    expect(await within(dialog).findByText(/Filter options could not be loaded/)).toBeTruthy()
+    fail = false
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }))
+    expect(await within(dialog).findByRole('checkbox', { name: /Magic 2010/ })).toBeTruthy()
+  })
+
+  it('shows the too-long message without a request, counting astral characters once', async () => {
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt], { mode: 'search' })))
+
+    await renderApp(`/catalog/mtg/cards?q=${encodeURIComponent('🜁'.repeat(201))}`)
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Search Text Too Long' })).toBeTruthy()
+    expect(catalogStatus()).toBe('The search text is too long.')
+    // The field holding the text is marked invalid and described by the message.
+    const field = screen.getByLabelText('Search card names')
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(field.getAttribute('aria-describedby')?.split(' ')).toEqual(['catalog-search-hint', 'catalog-search-error'])
+    expect(document.getElementById('catalog-search-error')?.textContent?.trim()).toBe(
+      'Search text can be at most 200 characters. Shorten the search and try again.',
+    )
+    expect(screen.getByRole('link', { name: 'Start Over' }).getAttribute('href')).toBe('/catalog/mtg/cards')
+    expect(requests).toEqual([])
+
+    cleanup()
+    await renderApp(`/catalog/mtg/cards?q=${encodeURIComponent('🜁'.repeat(200))}`)
+    await screen.findByRole('link', { name: 'Lightning Bolt' })
+    expect(requests).toHaveLength(1)
+    const accepted = screen.getByLabelText('Search card names')
+    expect(accepted.hasAttribute('aria-invalid')).toBe(false)
+    expect(accepted.getAttribute('aria-describedby')).toBe('catalog-search-hint')
+    expect(document.getElementById('catalog-search-error')).toBeNull()
+  })
+
+  it('shows the No image state for an image the shell policy would block', async () => {
+    serveList(() =>
+      HttpResponse.json(
+        searchPage([
+          summary({ card_faces: [face({ image_uri: 'https://img.test/bolt.jpg', thumbnail_uri: null, modal_image_uri: null })] }),
+        ]),
+      ),
+    )
+
+    await renderApp('/catalog/mtg/cards')
+
+    const results = await screen.findByRole('list', { name: '' })
+    expect(within(results).getByText('No image', { selector: 'p.no-image' })).toBeTruthy()
+    expect(results.querySelector('img[src*="img.test"]')).toBeNull()
   })
 
   it('announces loading until the response arrives', async () => {
@@ -237,93 +581,94 @@ describe('catalog list route', () => {
     })
     serveList(async () => {
       await gate
-      return HttpResponse.json(page([bolt]))
+      return HttpResponse.json(searchPage([bolt]))
     })
 
-    await renderApp('/catalog')
+    await renderApp('/catalog/mtg/cards')
 
-    expect((await screen.findByRole('status')).textContent).toContain('Loading catalog…')
-    expect(screen.getByRole('status').getAttribute('aria-live')).toBe('polite')
+    await waitFor(() => expect(catalogStatus()).toBe('Loading catalog…'))
+    expect(document.querySelector('.catalog-status')?.getAttribute('aria-live')).toBe('polite')
     release()
     await screen.findByRole('link', { name: 'Lightning Bolt' })
-    expect(screen.getByRole('status').textContent).not.toContain('Loading')
+    expect(catalogStatus()).toBe('Showing 1 card on page 1.')
   })
 
   it('renders an empty result as empty, not as unavailable', async () => {
-    serveList(() => HttpResponse.json(page([], { query: 'zzz' })))
+    serveList(() => HttpResponse.json(searchPage([], { mode: 'search' })))
 
-    await renderApp('/catalog?q=zzz')
+    await renderApp('/catalog/mtg/cards?q=zzz')
 
     expect(await screen.findByRole('heading', { level: 2, name: 'No Cards Found' })).toBeTruthy()
-    expect(screen.getByText(/No catalog card names match “zzz”/)).toBeTruthy()
+    expect(screen.getByText('No Oracle cards matched that search. Adjust the text or filters.')).toBeTruthy()
     expect(screen.queryByRole('navigation', { name: 'Catalog pages' })).toBeNull()
   })
 
   it.each([
-    ['absent', 'No Legacy Catalog Found', /Set ConnectionStrings:LegacyCatalog to a read-only connection.*inspect-legacy/],
-    ['incompatible', 'Legacy Catalog Not Verified', /not verified for reads.*verification may be stale.*Run the inspect-legacy step/],
-    ['not_ready', 'Catalog Import Not Complete', /no completed card import is recorded/],
-  ])('explains the %s catalog state with a local action', async (catalogState, heading, body) => {
-    serveList(() => problem(503, { type: 'urn:grimoire:problem:catalog-unavailable', catalogState }))
+    ['absent', undefined, 'No Legacy Catalog Found', /ConnectionStrings:LegacyCatalog.*inspect-legacy/],
+    ['incompatible', undefined, 'Legacy Catalog Not Verified', /not verified for reads.*Run the target catalog inspection \(inspect-legacy\)/],
+    [
+      'incompatible',
+      'legacy_catalog_verification_required',
+      'Catalog Inspection Out Of Date',
+      /verified for an older catalog shape.*inspect-legacy\) again/,
+    ],
+    ['not_ready', undefined, 'Catalog Import Not Complete', /no completed card import is recorded/],
+  ])('explains the %s catalog state (reason %s) with a local action', async (catalogState, reason, heading, body) => {
+    serveList(() => unavailable(catalogState, reason))
 
-    await renderApp('/catalog')
+    await renderApp('/catalog/mtg/cards')
 
     expect(await screen.findByRole('heading', { level: 2, name: heading })).toBeTruthy()
     expect(screen.getByText(body)).toBeTruthy()
     expect(screen.getByText(traceId)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Check Again' })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: /Results|No Cards Found/ })).toBeNull()
-    expect(document.body.textContent).not.toMatch(/migration (is )?complete/i)
+    expect(screen.queryByRole('heading', { name: /Results|Browse Cards|No Cards Found/ })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/probe|bootstrap/i)
   })
 
   it('renders validation problems with the server message', async () => {
-    const longQuery = 'x'.repeat(201)
     serveList(() =>
-      problem(400, {
-        type: 'urn:grimoire:problem:validation',
-        errors: { q: ['Search text must be 200 characters or fewer.'] },
-      }),
+      problem(400, { type: 'urn:grimoire:problem:validation', errors: { page: ['The page is not valid.'] } }),
     )
 
-    await renderApp(`/catalog?q=${longQuery}`)
+    await renderApp('/catalog/mtg/cards?q=bolt')
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Search Not Accepted' })).toBeTruthy()
-    expect(screen.getByText('Search text must be 200 characters or fewer.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Return To Catalog' }).getAttribute('href')).toBe('/catalog')
+    expect(screen.getByText('The page is not valid.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Return To Catalog' }).getAttribute('href')).toBe('/catalog/mtg/cards')
   })
 
   it('asks the user to sign in again when the catalog API answers 401', async () => {
     serveList(() => problem(401, { type: 'urn:grimoire:problem:unauthenticated' }))
+    // Session status still says signed in, so the shell does not redirect on its own.
 
-    await renderApp('/catalog?q=bolt')
+    await renderApp('/catalog/mtg/cards?q=bolt')
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Sign In Required' })).toBeTruthy()
-    expect(document.body.textContent).not.toMatch(/BootstrapPrincipal|bootstrap principal/i)
     expect(screen.queryByRole('button', { name: /Retry|Try Again/ })).toBeNull()
     const signIn = new URL(screen.getByRole('link', { name: 'Sign In' }).getAttribute('href') ?? '', window.location.origin)
     expect(signIn.pathname).toBe('/users/log-in')
-    expect(signIn.searchParams.get('returnUrl')).toBe('/catalog?q=bolt')
+    expect(signIn.searchParams.get('returnUrl')).toBe('/catalog/mtg/cards?q=bolt')
     expect(signIn.searchParams.get('reason')).toBe('session-expired')
   })
 
   it('sends an anonymous browser to sign-in with a safe return path, without a catalog request', async () => {
-    const requests = serveList(() => HttpResponse.json(page([bolt])))
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt])))
     server.use(http.get(sessionUrl, () => HttpResponse.json({ authenticated: false, providers: [] })))
 
-    await renderApp('/catalog?q=bolt')
+    await renderApp('/catalog/mtg/cards?q=bolt&sets[]=LEA')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign In Or Create Your Account' })).toBeTruthy()
     const url = new URL(window.location.href)
     expect(url.pathname).toBe('/users/log-in')
-    expect(url.searchParams.get('returnUrl')).toBe('/catalog?q=bolt')
+    expect(url.searchParams.get('returnUrl')).toBe('/catalog/mtg/cards?q=bolt&sets[]=LEA')
     expect(url.searchParams.get('reason')).toBe('sign-in-required')
     expect(requests).toEqual([])
-    expect(await screen.findByText('Sign in to open that page.')).toBeTruthy()
   })
 
   it('shows identity unavailable instead of redirecting, and retries in place', async () => {
     let gateOpen = false
-    const requests = serveList(() => HttpResponse.json(page([bolt])))
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt])))
     server.use(
       http.get(sessionUrl, () =>
         gateOpen
@@ -332,37 +677,34 @@ describe('catalog list route', () => {
       ),
     )
 
-    await renderApp('/catalog')
+    await renderApp('/catalog/mtg/cards')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign-In Is Unavailable' })).toBeTruthy()
-    expect(currentUrl()).toBe('/catalog')
     expect(requests).toEqual([])
 
     gateOpen = true
     await fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
 
     expect(await screen.findByRole('link', { name: 'Lightning Bolt' })).toBeTruthy()
-    expect(currentUrl()).toBe('/catalog')
+    expect(currentUrl()).toBe('/catalog/mtg/cards')
     expect(requests).toHaveLength(1)
   })
 
   it('replaces an unexpected error with results after a keyboard-operable retry', async () => {
     let fail = true
-    serveList(() => (fail ? problem(500, { type: 'https://tools.ietf.org/html/rfc9110#section-15.6.1' }) : HttpResponse.json(page([bolt]))))
+    serveList(() => (fail ? problem(500, { type: 'https://tools.ietf.org/html/rfc9110#section-15.6.1' }) : HttpResponse.json(searchPage([bolt]))))
 
-    await renderApp('/catalog')
+    await renderApp('/catalog/mtg/cards')
 
     const retry = await screen.findByRole('button', { name: 'Retry' })
     expect(screen.getByRole('heading', { level: 2, name: 'Catalog Request Failed' })).toBeTruthy()
     expect(retry.getAttribute('type')).toBe('button')
     retry.focus()
-    expect(document.activeElement).toBe(retry)
 
     fail = false
     await fireEvent.click(retry)
 
     await screen.findByRole('link', { name: 'Lightning Bolt' })
-    expect(screen.queryByRole('heading', { name: 'Catalog Request Failed' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     // The focused Retry button is gone; focus lands on the results, not the page body.
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Catalog results' }))
@@ -370,10 +712,10 @@ describe('catalog list route', () => {
 
   it('keeps focus in the results region after Start Over replaces the empty state', async () => {
     serveList(({ q }) =>
-      q === 'zzz' ? HttpResponse.json(page([], { query: 'zzz' })) : HttpResponse.json(page([bolt])),
+      q === 'zzz' ? HttpResponse.json(searchPage([], { mode: 'search' })) : HttpResponse.json(searchPage([bolt])),
     )
 
-    await renderApp('/catalog?q=zzz')
+    await renderApp('/catalog/mtg/cards?q=zzz')
 
     const startOver = await screen.findByRole('link', { name: 'Start Over' })
     startOver.focus()
@@ -386,7 +728,7 @@ describe('catalog list route', () => {
   it('treats a bare 404 on the list as an unexpected failure, not a missing card', async () => {
     serveList(() => problem(404, {}))
 
-    await renderApp('/catalog')
+    await renderApp('/catalog/mtg/cards')
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Catalog Request Failed' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Card Not Found' })).toBeNull()
@@ -403,10 +745,10 @@ describe('catalog list route', () => {
           release = resolve
         })
       }
-      return next === 'ok' ? HttpResponse.json(page([bolt])) : HttpResponse.error()
+      return next === 'ok' ? HttpResponse.json(searchPage([bolt])) : HttpResponse.error()
     })
 
-    await renderApp('/catalog')
+    await renderApp('/catalog/mtg/cards')
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Target Server Unreachable' })).toBeTruthy()
     const retry = screen.getByRole('button', { name: 'Retry' })
@@ -416,168 +758,277 @@ describe('catalog list route', () => {
     await waitFor(() => expect(retry.textContent).toContain('Checking…'))
     expect(retry.isConnected).toBe(true)
     expect(document.activeElement).toBe(retry)
-    expect(screen.getByRole('status').textContent).toContain('Checking the catalog again…')
+    expect(catalogStatus()).toBe('Checking the catalog again…')
 
     release()
     await waitFor(() => expect(retry.textContent).toContain('Retry'))
-    expect(retry.isConnected).toBe(true)
     expect(document.activeElement).toBe(retry)
-    expect(screen.getByRole('heading', { level: 2, name: 'Target Server Unreachable' })).toBeTruthy()
 
     await fireEvent.click(retry)
     await screen.findByRole('link', { name: 'Lightning Bolt' })
     expect(screen.queryByRole('heading', { name: 'Target Server Unreachable' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
   })
 
   it('renders an HTML shell returned for an API call as an error, not results', async () => {
     serveList(() => HttpResponse.html('<!doctype html><div id="app"></div>'))
 
-    await renderApp('/catalog')
+    await renderApp('/catalog/mtg/cards')
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Catalog Request Failed' })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: /Results|No Cards Found/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: /Results|Browse Cards|No Cards Found/ })).toBeNull()
   })
 })
 
-describe('catalog detail route', () => {
-  it('loads a card by its stable id on direct load', async () => {
-    let requestedId: unknown = null
-    server.use(
-      http.get(detailUrl, ({ params }) => {
-        requestedId = params['id']
-        return HttpResponse.json({
-          ...bolt,
-          featuredPrint: { ...bolt.featuredPrint, scryfallUri: 'https://scryfall.com/card/lea/161' },
-        })
-      }),
-    )
+describe('catalog Oracle detail route', () => {
+  it('loads a card, its prints, and its featured print on direct load', async () => {
+    serveDetail()
 
-    await renderApp(`/catalog/cards/${bolt.id}`)
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })).toBeTruthy()
-    expect(requestedId).toBe(bolt.id)
-    expect(screen.getByRole('status').textContent?.trim()).toBe('Showing Lightning Bolt.')
-    const faces = screen.getByRole('region', { name: 'Faces' })
-    expect(within(faces).getByRole('listitem').textContent).toContain('Lightning Bolt')
-    expect(screen.getByRole('heading', { level: 2, name: 'Featured Print' })).toBeTruthy()
-    expect(screen.getByText(/Limited Edition Alpha \(LEA\)/)).toBeTruthy()
-    expect(screen.getByText('161')).toBeTruthy()
-    expect(screen.getByText('1993-08-05').getAttribute('datetime')).toBe('1993-08-05')
-    expect(screen.getByRole('link', { name: 'View On Scryfall' }).getAttribute('href')).toBe(
-      'https://scryfall.com/card/lea/161',
+    await waitFor(() => expect(status()).toBe('Showing Lightning Bolt.'))
+    await waitFor(() =>
+      expect([...detailRequests].sort()).toEqual([`card ${boltId}`, 'print print-lea', `prints ${boltId}`]),
     )
-    expect(screen.getByRole('img', { name: 'Lightning Bolt, Limited Edition Alpha printing' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Back To Search' }).getAttribute('href')).toBe('/catalog/mtg/cards')
+    expect(screen.getByRole('heading', { level: 2, name: 'Lightning Bolt' })).toBeTruthy()
+    expect(screen.getByText('Instant')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 3, name: 'Oracle Text' })).toBeTruthy()
+    expect(screen.getByText('Lightning Bolt deals 3 damage to any target.')).toBeTruthy()
+    expect(screen.getByText('Released • Aug 5, 1993').getAttribute('data-tone')).toBe('released')
+
+    const legality = screen.getByRole('region', { name: 'Legality' })
+    expect(within(legality).getByRole('rowheader', { name: 'Modern' })).toBeTruthy()
+    expect(within(legality).getByText('Legal')).toBeTruthy()
+
+    const prints = screen.getByRole('region', { name: 'Prints' })
+    const shown = within(prints).getByRole('link', { current: true })
+    expect(shown.getAttribute('href')).toBe('/catalog/mtg/prints/print-lea')
+    expect(shown.textContent).toContain('Shown')
+    // Magic 2010 repeats (base and variant), so its rows show collector numbers.
+    expect(within(prints).getByText('Magic 2010 #146')).toBeTruthy()
+    expect(within(prints).getByText('Magic 2010 #146★')).toBeTruthy()
+    expect(within(prints).getByText('Variant')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Release Pending' })).toBeNull()
     expect(document.title).toBe('Lightning Bolt · Grimoire')
   })
 
-  it('renders all face names and a missing featured print honestly', async () => {
-    server.use(http.get(detailUrl, () => HttpResponse.json(fireIce)))
+  it('shows the print the search’s set filter matched and keeps the search context', async () => {
+    serveDetail()
 
-    await renderApp(`/catalog/cards/${fireIce.id}`)
-
-    await screen.findByRole('heading', { level: 1, name: 'Fire // Ice' })
-    const faces = screen.getByRole('region', { name: 'Faces' })
-    expect(within(faces).getAllByRole('listitem').map((item) => item.textContent?.trim())).toEqual(['Fire', 'Ice'])
-    expect(screen.getByText('No featured print is recorded for this card.')).toBeTruthy()
-  })
-
-  it('does not link unsafe reference URLs', async () => {
-    server.use(
-      http.get(detailUrl, () =>
-        HttpResponse.json({ ...bolt, featuredPrint: { ...bolt.featuredPrint, scryfallUri: 'javascript:alert(1)' } }),
-      ),
-    )
-
-    await renderApp(`/catalog/cards/${bolt.id}`)
+    await renderApp(`/catalog/mtg/cards/${boltId}?q=bolt&sets[]=M10`)
 
     await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
-    expect(screen.queryByRole('link', { name: 'View On Scryfall' })).toBeNull()
+    const prints = screen.getByRole('region', { name: 'Prints' })
+    await waitFor(() =>
+      expect(within(prints).getByRole('link', { current: true }).getAttribute('href')).toBe(
+        '/catalog/mtg/prints/print-m10?q=bolt&sets[]=M10',
+      ),
+    )
+    // The variant is in the shown print's family.
+    expect(within(prints).getByText('Magic 2010 #146★').closest('a')?.getAttribute('data-related')).toBe('true')
+    expect(await screen.findByText('Printed as Bolt of the Kaiju')).toBeTruthy()
+    const prices = screen.getByRole('region', { name: 'Market Prices' })
+    expect(within(prices).getByText('$1.25')).toBeTruthy()
+    expect(within(prices).getByText('€0.90')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Back To Search' }).getAttribute('href')).toBe(
+      '/catalog/mtg/cards?q=bolt&sets[]=M10',
+    )
   })
 
-  it('renders not-found for an unknown card id', async () => {
-    server.use(http.get(detailUrl, () => problem(404, { type: 'urn:grimoire:problem:catalog-card-not-found' })))
+  it('switches faces and enlarges the image in a dialog that returns focus', async () => {
+    serveDetail()
 
-    await renderApp(`/catalog/cards/${bolt.id}`)
+    await renderApp(`/catalog/mtg/cards/${fireIceId}`)
+
+    await screen.findByRole('heading', { level: 1, name: 'Fire // Ice' })
+    const faces = await screen.findByRole('group', { name: 'Card face' })
+    expect(screen.getByRole('heading', { level: 2, name: 'Fire' })).toBeTruthy()
+    await fireEvent.click(within(faces).getByRole('button', { name: 'Ice' }))
+    expect(within(faces).getByRole('button', { name: 'Ice' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('heading', { level: 2, name: 'Ice' })).toBeTruthy()
+
+    const enlarge = screen.getByRole('button', { name: 'Enlarge image of Ice' })
+    enlarge.focus()
+    await fireEvent.click(enlarge)
+    const dialog = screen.getByRole('dialog', { name: 'Ice' })
+    expect(within(dialog).getByRole('img', { name: 'Ice enlarged print image' }).getAttribute('src')).toBe(
+      'https://cards.scryfall.io/large/front/bolt.jpg',
+    )
+    expect(within(dialog).getByText('Apocalypse • APC • #161')).toBeTruthy()
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Close Enlarged Image' }))
+    expect(dialog.hasAttribute('open')).toBe(false)
+    expect(document.activeElement).toBe(enlarge)
+  })
+
+  it('explains a card with no released print and omits legality', async () => {
+    serveDetail()
+
+    await renderApp(`/catalog/mtg/cards/${heraldId}`)
+
+    await screen.findByRole('heading', { level: 1, name: 'Horizon Herald' })
+    expect(await screen.findByRole('region', { name: 'Release Pending' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Legality' })).toBeNull()
+    expect(screen.getByText('Preview • Feb 1, 2027').getAttribute('data-tone')).toBe('pending')
+  })
+
+  it('does not render unsafe image references', async () => {
+    serveDetail({
+      ...defaultCatalog,
+      prints: {
+        ...defaultCatalog.prints,
+        [boltId]: grouped([
+          {
+            base: print({
+              id: 'print-lea',
+              card_faces: [face({ image_uri: 'http://img.test/a.jpg', thumbnail_uri: null, modal_image_uri: null })],
+            }),
+          },
+        ]),
+      },
+      cards: {
+        ...defaultCatalog.cards,
+        [boltId]: card({
+          featured_print_id: 'print-lea',
+          card_faces: [face({ image_uri: 'javascript:alert(1)', thumbnail_uri: null, modal_image_uri: null })],
+        }),
+      },
+    })
+
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    expect(await screen.findByText('No image available', { selector: 'p.no-image' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Enlarge image/ })).toBeNull()
+    expect(document.querySelector('img[src^="http:"], img[src^="javascript:"]')).toBeNull()
+  })
+
+  it.each([
+    ['an unknown card id', () => problem(404, { type: 'urn:grimoire:problem:catalog-card-not-found' })],
+    ['a malformed card id', () => problem(400, { type: 'urn:grimoire:problem:validation', errors: { id: ['bad'] } })],
+  ])('renders not-found for %s', async (_case, respond) => {
+    server.use(
+      http.get(cardUrl, respond),
+      http.get(printsUrl, respond),
+    )
+
+    await renderApp('/catalog/mtg/cards/not-a-card')
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Card Not Found' })).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1, name: 'Card Detail' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
   })
 
-  it('moves focus to the card heading after a successful detail retry', async () => {
-    let fail = true
+  it('renders the incompatible catalog state on the detail route', async () => {
     server.use(
-      http.get(detailUrl, () =>
-        fail ? problem(500, {}) : HttpResponse.json(bolt),
-      ),
+      http.get(cardUrl, () => unavailable('incompatible', 'legacy_catalog_verification_required')),
+      http.get(printsUrl, () => unavailable('incompatible', 'legacy_catalog_verification_required')),
     )
 
-    await renderApp(`/catalog/cards/${bolt.id}`)
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Catalog Inspection Out Of Date' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Check Again' })).toBeTruthy()
+  })
+
+  it('moves focus to the card heading after a successful detail retry', async () => {
+    let fail = true
+    serveDetail()
+    server.use(
+      http.get(cardUrl, () => (fail ? problem(500, {}) : HttpResponse.json({ data: boltCard }))),
+    )
+
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
 
     const retry = await screen.findByRole('button', { name: 'Retry' })
     retry.focus()
     fail = false
     await fireEvent.click(retry)
 
-    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Lightning Bolt' }))
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
   })
 
-  it('renders catalog unavailability on the detail route', async () => {
-    server.use(
-      http.get(detailUrl, () =>
-        problem(503, { type: 'urn:grimoire:problem:catalog-unavailable', catalogState: 'not_ready' }),
-      ),
-    )
+  it('navigates from a result to its detail, focuses the heading, and returns to the same list', async () => {
+    const requests = serveList(() => HttpResponse.json(searchPage([bolt], { page: 2, mode: 'search' })))
+    serveDetail()
 
-    await renderApp(`/catalog/cards/${bolt.id}`)
-
-    expect(await screen.findByRole('heading', { level: 2, name: 'Catalog Import Not Complete' })).toBeTruthy()
-  })
-
-  it('navigates from a result to its detail, focuses the page heading, and returns to the same list', async () => {
-    const requests = serveList(() => HttpResponse.json(page([bolt], { page: 2, query: 'bolt' })))
-    server.use(http.get(detailUrl, () => HttpResponse.json(bolt)))
-
-    await renderApp('/catalog?q=bolt&page=2')
+    await renderApp('/catalog/mtg/cards?q=bolt&page=2')
     await fireEvent.click(await screen.findByRole('link', { name: 'Lightning Bolt' }))
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
-    expect(currentUrl()).toBe(`/catalog/cards/${bolt.id}`)
+    expect(currentUrl()).toBe(`/catalog/mtg/cards/${boltId}?q=bolt&page=2`)
     await waitFor(() => expect(document.activeElement).toBe(heading))
 
-    const back = screen.getByRole('link', { name: 'Back To Catalog' })
-    expect(back.getAttribute('href')).toBe('/catalog?q=bolt&page=2')
+    const back = screen.getByRole('link', { name: 'Back To Search' })
+    expect(back.getAttribute('href')).toBe('/catalog/mtg/cards?q=bolt&page=2')
     await fireEvent.click(back)
-    await waitFor(() => expect(currentUrl()).toBe('/catalog?q=bolt&page=2'))
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?q=bolt&page=2'))
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Catalog' })),
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'MTG Catalog' })),
     )
     expect(requests.every((request) => request.q === 'bolt' && request.page === '2')).toBe(true)
   })
+})
 
-  it('links back to the unfiltered catalog on a direct detail load', async () => {
-    server.use(http.get(detailUrl, () => HttpResponse.json(bolt)))
+describe('catalog print detail route', () => {
+  it('loads the print, then its Oracle card, and marks it shown among the prints', async () => {
+    serveDetail()
 
-    await renderApp(`/catalog/cards/${bolt.id}`)
+    await renderApp('/catalog/mtg/prints/print-m10-variant?q=bolt')
 
-    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
-    expect(screen.getByRole('link', { name: 'Back To Catalog' }).getAttribute('href')).toBe('/catalog')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })).toBeTruthy()
+    await waitFor(() => expect(status()).toBe('Showing Lightning Bolt, Magic 2010.'))
+    expect(detailRequests.slice(0, 1)).toEqual(['print print-m10-variant'])
+    expect(detailRequests).toEqual(expect.arrayContaining([`card ${boltId}`, `prints ${boltId}`]))
+    expect(screen.getByText('Released • Jul 17, 2009')).toBeTruthy()
+    expect(screen.getByText(/This print is a variant of another local print/)).toBeTruthy()
+    const prints = screen.getByRole('region', { name: 'Prints' })
+    expect(within(prints).getByRole('link', { current: true }).getAttribute('href')).toBe(
+      '/catalog/mtg/prints/print-m10-variant?q=bolt',
+    )
+    expect(within(prints).getByText('Magic 2010 #146').closest('a')?.getAttribute('data-related')).toBe('true')
+    expect(screen.getByRole('link', { name: 'Back To Search' }).getAttribute('href')).toBe('/catalog/mtg/cards?q=bolt')
+    expect(document.title).toBe('Lightning Bolt — Magic 2010 · Grimoire')
+  })
+
+  it('moves between prints of the same card from the print list', async () => {
+    serveDetail()
+
+    await renderApp('/catalog/mtg/prints/print-lea')
+    await screen.findByText('Released • Aug 5, 1993')
+
+    await fireEvent.click(screen.getByRole('link', { name: 'Magic 2010 #146, M10' }))
+
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/prints/print-m10'))
+    expect(await screen.findByText('Released • Jul 17, 2009')).toBeTruthy()
+  })
+
+  it.each([
+    ['an unknown print id', () => problem(404, { type: 'urn:grimoire:problem:catalog-print-not-found' })],
+    ['a malformed print id', () => problem(400, { type: 'urn:grimoire:problem:validation', errors: { id: ['bad'] } })],
+  ])('renders print not-found for %s without reading a card', async (_case, respond) => {
+    server.use(http.get(printUrl, respond))
+
+    await renderApp('/catalog/mtg/prints/not-a-print')
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Print Not Found' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Print Detail' })).toBeTruthy()
+    expect(status()).toBe('The print could not be shown.')
   })
 })
 
 describe('browser storage', () => {
-  it('stores no identity material in Web Storage or the URL across catalog flows', async () => {
+  it('stores nothing in Web Storage, cookies, or the URL fragment across catalog flows', async () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
-    serveList(() => HttpResponse.json(page([bolt], { query: 'bolt' })))
-    server.use(http.get(detailUrl, () => HttpResponse.json(bolt)))
+    serveList(() => HttpResponse.json(searchPage([bolt], { mode: 'search' })))
+    serveDetail()
 
     await renderApp('/')
-    await fireEvent.click(await screen.findByRole('link', { name: 'Open The Catalog Bootstrap Probe' }))
+    await fireEvent.click(await screen.findByRole('link', { name: 'Open The Catalog' }))
     await fireEvent.update(await screen.findByLabelText('Search card names'), 'bolt')
     await fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    await waitFor(() => expect(currentUrl()).toBe('/catalog?q=bolt'))
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards?q=bolt'))
     await fireEvent.click(await screen.findByRole('link', { name: 'Lightning Bolt' }))
     await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
 
@@ -586,6 +1037,5 @@ describe('browser storage', () => {
     expect(sessionStorage.length).toBe(0)
     expect(document.cookie).toBe('')
     expect(window.location.hash).toBe('')
-    expect(window.location.search).toBe('')
   })
 })

@@ -108,6 +108,7 @@ public sealed class RequestDiagnosticsTests
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.False(response.Headers.Contains("X-Trace-Id"));
 
         using var problem = JsonDocument.Parse(responseBody);
         var traceId = problem.RootElement.GetProperty("traceId").GetString();
@@ -136,6 +137,82 @@ public sealed class RequestDiagnosticsTests
             static entry => entry.Category.Contains(
                 "ExceptionHandlerMiddleware",
                 StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// An unhandled exception on <c>/api/v1/**</c> is Phoenix's <c>500</c> <c>errors</c>
+    /// envelope, never Problem Details, and the response's <c>X-Trace-Id</c> header is the
+    /// trace identifier of the single failure event. Nothing prohibited reaches either.
+    /// </summary>
+    [Fact]
+    public async Task PublicApiFailureIsTheEnvelopeAndCorrelatesThroughTheTraceHeader()
+    {
+        using var logs = new TestLogCollectorProvider();
+        await using var application = await StartApplicationAsync(
+            logs,
+            static endpoints => endpoints.MapPost(
+                "/api/v1/diagnostics/{id}",
+                (Delegate)ThrowSensitiveExceptionAsync));
+        using var client = application.GetTestClient();
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"/api/v1/diagnostics/{PathSecret}?secret={QuerySecret}")
+        {
+            Content = new StringContent(BodySecret, Encoding.UTF8, "text/plain")
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", AuthorizationSecret);
+        request.Headers.Add("Cookie", $"session={CookieSecret}");
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        var responseBody = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("""{"errors":{"detail":"Internal Server Error"}}""", responseBody);
+
+        var completion = Assert.Single(logs.Entries, TargetLogEvents.IsRequestFailed);
+        var traceId = Assert.Single(response.Headers.GetValues("X-Trace-Id"));
+        Assert.False(string.IsNullOrWhiteSpace(traceId));
+        Assert.Equal(traceId, completion.Properties["traceId"]);
+        Assert.Equal("/api/v1/diagnostics/{id}", completion.Properties["route"]);
+        Assert.Equal("server_error", completion.Properties["outcome"]);
+
+        var emitted = string.Join('\n', logs.Entries.Select(static entry => entry.SearchableText));
+        var responseAndLogs = $"{responseBody}\n{emitted}";
+        foreach (var secret in SensitiveSentinels())
+        {
+            Assert.DoesNotContain(secret, responseAndLogs, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(logs.Entries, static entry => entry.Exception is not null);
+    }
+
+    /// <summary>Only <c>/api/v1/**</c> and <c>/api/health</c> carry the trace header; Problem Details carry <c>traceId</c> instead.</summary>
+    [Theory]
+    [InlineData("/api/v1/x", true)]
+    [InlineData("/API/V1/x", true)]
+    [InlineData("/api/health", true)]
+    [InlineData("/api/v1x", false)]
+    [InlineData("/api/healthz", false)]
+    [InlineData("/app-api/x", false)]
+    [InlineData("/health/live", false)]
+    public async Task TheTraceHeaderIsScopedToThePublicSurface(string path, bool carries)
+    {
+        using var logs = new TestLogCollectorProvider();
+        await using var application = await StartApplicationAsync(
+            logs,
+            static endpoints => endpoints.MapGet("/{**path}", static () => Results.Ok()));
+        using var client = application.GetTestClient();
+
+        using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(carries, response.Headers.Contains("X-Trace-Id"));
+        if (carries)
+        {
+            var completion = Assert.Single(logs.Entries, TargetLogEvents.IsRequestCompleted);
+            Assert.Equal(Assert.Single(response.Headers.GetValues("X-Trace-Id")), completion.Properties["traceId"]);
+        }
     }
 
     [Fact]

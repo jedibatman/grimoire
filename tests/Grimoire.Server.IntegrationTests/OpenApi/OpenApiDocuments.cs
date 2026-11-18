@@ -25,7 +25,7 @@ internal static class TargetOpenApiDocument
     public static IReadOnlySet<string> CatalogUnavailableProblemProperties()
     {
         using var document = Load();
-        return OpenApiConformance.SchemaProperties(document.RootElement, "CatalogUnavailableProblemDetails").Properties;
+        return OpenApiConformance.SchemaProperties(document.RootElement, "CatalogUnavailableProblem").Properties;
     }
 
     /// <summary>

@@ -28,13 +28,13 @@ test.describe('unified access', () => {
     page,
     request,
   }) => {
-    await page.goto(new URL('/catalog?q=alpha', accounts()).href)
+    await page.goto(new URL('/catalog/mtg/cards?q=alpha', accounts()).href)
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign In Or Create Your Account')
     await expect(page.getByRole('status').filter({ hasText: 'Sign in to open that page.' })).toBeVisible()
     const logIn = new URL(page.url())
     expect(logIn.pathname).toBe('/users/log-in')
-    expect(logIn.searchParams.get('returnUrl')).toBe('/catalog?q=alpha')
+    expect(logIn.searchParams.get('returnUrl')).toBe('/catalog/mtg/cards?q=alpha')
     expect(logIn.searchParams.get('reason')).toBe('sign-in-required')
     await expectNoClientSecrets(page, 'anonymous')
     await expectAxeClean(page)
@@ -44,7 +44,7 @@ test.describe('unified access', () => {
     await page.getByLabel('Email').fill(email)
     await page.getByRole('button', { name: 'Email Me A Sign-In Link' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Check Your Email')
-    expect(new URL(page.url()).searchParams.get('returnUrl')).toBe('/catalog?q=alpha')
+    expect(new URL(page.url()).searchParams.get('returnUrl')).toBe('/catalog/mtg/cards?q=alpha')
     await expectAxeClean(page)
     await expectNoHorizontalOverflow(page)
 
@@ -62,7 +62,7 @@ test.describe('unified access', () => {
 
     await page.getByRole('button', { name: 'Keep me signed in on this device' }).click()
 
-    await expect(page).toHaveURL(/\/catalog\?q=alpha$/u)
+    await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?q=alpha$/u)
     await expect(catalogStatus(page)).toHaveText('Showing 2 cards for “alpha” on page 1.')
     await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
     await expectNoClientSecrets(page, 'signed-in')
@@ -135,10 +135,12 @@ test.describe('unified access', () => {
     await expectNoHorizontalOverflow(page)
   })
 
-  test('a one-time sign-in reaches the workspace by default', async ({ page }) => {
+  test('a one-time sign-in reaches the home page by default', async ({ page }) => {
     await signIn(page, accounts(), { email: uniqueEmail('default-next'), remember: false })
 
     expect(new URL(page.url()).pathname).toBe('/')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Build from the cards you own.')
+    await expect(page.getByRole('link', { name: 'Open The Catalog' })).toHaveAttribute('href', '/catalog/mtg/cards')
     await expectNoClientSecrets(page, 'signed-in')
   })
 })
@@ -210,7 +212,7 @@ test.describe('keyboard and recovery', () => {
     const before = await signedInUserId(page)
 
     await page.goto(
-      new URL('/users/log-in?reason=reauthentication-required&returnUrl=%2Fcatalog%3Fq%3Dalpha', accounts()).href,
+      new URL('/users/log-in?reason=reauthentication-required&returnUrl=%2Fcatalog%2Fmtg%2Fcards%3Fq%3Dalpha', accounts()).href,
     )
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Confirm It Is You')
     await expect(page.getByRole('status').filter({ hasText: 'For your security, sign in again to continue.' })).toBeVisible()
@@ -238,7 +240,7 @@ test.describe('keyboard and recovery', () => {
 
     await confirm.click()
 
-    await expect(page).toHaveURL(/\/catalog\?q=alpha$/u)
+    await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?q=alpha$/u)
     await expect(catalogStatus(page)).toHaveText('Showing 2 cards for “alpha” on page 1.')
     await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
     await expectSessionCookies(page.context(), accounts(), 'signed-in')
@@ -271,10 +273,10 @@ test.describe('keyboard and recovery', () => {
         : route.fallback(),
     )
 
-    await page.goto(new URL('/catalog', accounts()).href)
+    await page.goto(new URL('/catalog/mtg/cards', accounts()).href)
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign-In Is Unavailable')
-    await expect(page.getByRole('heading', { level: 1, name: 'Catalog' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: 'MTG Catalog' })).toHaveCount(0)
     await expectAxeClean(page)
     await expectNoHorizontalOverflow(page)
 
@@ -283,7 +285,7 @@ test.describe('keyboard and recovery', () => {
     await tabTo(page, retry)
     await page.keyboard.press('Enter')
 
-    const restored = page.getByRole('heading', { level: 1, name: 'Catalog' })
+    const restored = page.getByRole('heading', { level: 1, name: 'MTG Catalog' })
     await expect(restored).toBeVisible()
     await expect(restored).toBeFocused()
     await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()

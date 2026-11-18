@@ -48,9 +48,9 @@ const server = setupServer(
   http.get('/app-api/account/antiforgery', () =>
     HttpResponse.json({ token: 'token-1', headerName: 'X-XSRF-TOKEN', formFieldName: '__RequestVerificationToken' }),
   ),
-  http.get('/app-api/bootstrap/catalog/cards', () => {
-    calls.push({ method: 'GET', path: '/app-api/bootstrap/catalog/cards', body: '', token: null, expectedUser: null })
-    return HttpResponse.json({ data: [], meta: { page: 1, pageSize: 20, hasMore: false, query: null } })
+  http.get('/app-api/catalog/mtg/cards', () => {
+    calls.push({ method: 'GET', path: '/app-api/catalog/mtg/cards', body: '', token: null, expectedUser: null })
+    return HttpResponse.json({ data: [], meta: { page: 1, page_size: 20, total_entries: 0, total_pages: 0, has_more: false, next_page: null, mode: 'browse' } })
   }),
 )
 
@@ -116,7 +116,7 @@ function url() {
 describe('unified access request', () => {
   it('requests a link with the safe return path and keeps it on check-email', async () => {
     serveUnsafe('post', '/app-api/account/access-requests', () => new HttpResponse(null, { status: 202 }))
-    await renderApp('/users/log-in?returnUrl=%2Fcatalog%3Fq%3Dbolt&reason=sign-in-required')
+    await renderApp('/users/log-in?returnUrl=%2Fcatalog%2Fmtg%2Fcards%3Fq%3Dbolt&reason=sign-in-required')
 
     expect(await screen.findByText('Sign in to open that page.')).toBeTruthy()
     await fireEvent.update(screen.getByLabelText('Email'), ' reader@example.test ')
@@ -125,9 +125,9 @@ describe('unified access request', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'Check Your Email' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(url().pathname).toBe('/users/check-email')
-    expect(url().searchParams.get('returnUrl')).toBe('/catalog?q=bolt')
+    expect(url().searchParams.get('returnUrl')).toBe('/catalog/mtg/cards?q=bolt')
     const request = calls.find((call) => call.path === '/app-api/account/access-requests')
-    expect(JSON.parse(request?.body ?? '')).toEqual({ email: 'reader@example.test', returnUrl: '/catalog?q=bolt' })
+    expect(JSON.parse(request?.body ?? '')).toEqual({ email: 'reader@example.test', returnUrl: '/catalog/mtg/cards?q=bolt' })
     expect(request?.token).toBe('token-1')
     expect(request?.expectedUser).toBeNull()
   })
@@ -276,7 +276,7 @@ describe('magic-link confirmation', () => {
   it('signs in, clears and refetches session status, and follows next', async () => {
     serveUnsafe('post', '/app-api/account/magic-links/consume', () => {
       session = { user: userA, email: 'a@example.test' }
-      return HttpResponse.json({ userId: userA, next: '/catalog' })
+      return HttpResponse.json({ userId: userA, next: '/catalog/mtg/cards' })
     })
     holdLinkToken('magic-link', 'tok_abc')
     const { queryClient } = await renderApp('/users/log-in/confirm')
@@ -285,8 +285,8 @@ describe('magic-link confirmation', () => {
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Keep me signed in on this device' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Catalog' })).toBeTruthy()
-    expect(url().pathname).toBe('/catalog')
+    expect(await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })).toBeTruthy()
+    expect(url().pathname).toBe('/catalog/mtg/cards')
     expect(JSON.parse(calls.find((call) => call.method === 'POST')?.body ?? '')).toEqual({ token: 'tok_abc', remember: true })
     expect(sessionCalls()).toBeGreaterThan(before)
     expect(queryClient.getQueryData(['left', 'over'])).toBeUndefined()
@@ -296,7 +296,7 @@ describe('magic-link confirmation', () => {
   it('offers nothing more, and no "Request A New Link", between success and leaving', async () => {
     serveUnsafe('post', '/app-api/account/magic-links/consume', () => {
       session = { user: userA, email: 'a@example.test' }
-      return HttpResponse.json({ userId: userA, next: '/catalog' })
+      return HttpResponse.json({ userId: userA, next: '/catalog/mtg/cards' })
     })
     holdLinkToken('magic-link', 'tok_abc')
     await renderApp('/users/log-in/confirm')
@@ -313,7 +313,7 @@ describe('magic-link confirmation', () => {
     expect(screen.queryByRole('button', { name: /sign/i })).toBeNull()
     sessionGate = null
     release()
-    expect(await screen.findByRole('heading', { level: 1, name: 'Catalog' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })).toBeTruthy()
   })
 
   it('sends remember false for a one-time sign-in and refuses an unsafe next', async () => {
@@ -393,8 +393,8 @@ describe('sign-out', () => {
       session = null
       return new HttpResponse(null, { status: 204 })
     })
-    const { queryClient } = await renderApp('/catalog')
-    await screen.findByRole('heading', { level: 1, name: 'Catalog' })
+    const { queryClient } = await renderApp('/catalog/mtg/cards')
+    await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })
     await waitFor(() => expect(queryClient.getQueryCache().findAll({ queryKey: ['catalog'] }).length).toBeGreaterThan(0))
 
     await fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
@@ -429,28 +429,28 @@ describe('sign-out', () => {
   it('stays put and announces when sign-out fails', async () => {
     session = { user: userA, email: 'a@example.test' }
     serveUnsafe('delete', '/app-api/account/session', () => problem(503, 'urn:grimoire:problem:identity-unavailable'))
-    await renderApp('/catalog')
-    await screen.findByRole('heading', { level: 1, name: 'Catalog' })
+    await renderApp('/catalog/mtg/cards')
+    await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })
 
     await fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
 
     await waitFor(() => expect(announcer().textContent?.trim()).toBe('Sign-out did not complete. Try again.'))
-    expect(url().pathname).toBe('/catalog')
+    expect(url().pathname).toBe('/catalog/mtg/cards')
   })
 })
 
 describe('session changes from elsewhere', () => {
   it('redirects a session-only view to sign-in when another tab signed out', async () => {
     session = { user: userA, email: 'a@example.test' }
-    await renderApp('/catalog?q=bolt')
-    await screen.findByRole('heading', { level: 1, name: 'Catalog' })
+    await renderApp('/catalog/mtg/cards?q=bolt')
+    await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })
 
     session = null
     window.dispatchEvent(new Event('focus'))
 
     await waitFor(() => expect(url().pathname).toBe('/users/log-in'))
     expect(url().searchParams.get('reason')).toBe('session-expired')
-    expect(url().searchParams.get('returnUrl')).toBe('/catalog?q=bolt')
+    expect(url().searchParams.get('returnUrl')).toBe('/catalog/mtg/cards?q=bolt')
     // One announcement: the sign-in page's own status says why, so the app announcer stays quiet.
     await waitFor(() =>
       expect(screen.getByRole('status').textContent?.trim()).toBe('Your session ended. Sign in again to continue.'),
@@ -461,12 +461,12 @@ describe('session changes from elsewhere', () => {
   it('redirects after a catalog 401 once session status confirms the browser is anonymous', async () => {
     session = { user: userA, email: 'a@example.test' }
     server.use(
-      http.get('/app-api/bootstrap/catalog/cards', () => {
+      http.get('/app-api/catalog/mtg/cards', () => {
         session = null
         return problem(401, 'urn:grimoire:problem:unauthenticated')
       }),
     )
-    await renderApp('/catalog')
+    await renderApp('/catalog/mtg/cards')
 
     await waitFor(() => expect(url().pathname).toBe('/users/log-in'))
     expect(url().searchParams.get('reason')).toBe('session-expired')
@@ -548,8 +548,8 @@ describe('session changes from elsewhere', () => {
 
   it('keeps a signed-in view mounted through one failed recheck, and recovers in place', async () => {
     session = { user: userA, email: 'a@example.test' }
-    await renderApp('/catalog')
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Catalog' })
+    await renderApp('/catalog/mtg/cards')
+    const heading = await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })
 
     session = 'unavailable'
     window.dispatchEvent(new Event('focus'))
@@ -563,7 +563,7 @@ describe('session changes from elsewhere', () => {
     )
     expect(heading.isConnected).toBe(true)
     expect(screen.getByRole('button', { name: 'Sign Out' })).toBeTruthy()
-    expect(url().pathname).toBe('/catalog')
+    expect(url().pathname).toBe('/catalog/mtg/cards')
 
     session = { user: userA, email: 'a@example.test' }
     const checkAgain = screen.getByRole('button', { name: 'Check Again' })
@@ -591,7 +591,7 @@ describe('session changes from elsewhere', () => {
   })
 
   it('leaves check-email for the return path when a link signed this browser in elsewhere', async () => {
-    await renderApp('/users/check-email?returnUrl=%2Fcatalog')
+    await renderApp('/users/check-email?returnUrl=%2Fcatalog%2Fmtg%2Fcards')
     await screen.findByRole('heading', { level: 1, name: 'Check Your Email' })
     // The shell takes an anonymous baseline on mount.
     await waitFor(() => expect(sessionCalls()).toBe(1))
@@ -599,8 +599,8 @@ describe('session changes from elsewhere', () => {
     session = { user: userA, email: 'a@example.test' }
     window.dispatchEvent(new Event('focus'))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Catalog' })).toBeTruthy()
-    expect(url().pathname).toBe('/catalog')
+    expect(await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })).toBeTruthy()
+    expect(url().pathname).toBe('/catalog/mtg/cards')
   })
 
   it('treats principal-changed with no visible switch as a change: remount and announce', async () => {
@@ -663,7 +663,7 @@ describe('session changes from elsewhere', () => {
 
   it('redirects a session-only view for principal-changed with no baseline when the browser is anonymous', async () => {
     session = 'unavailable'
-    await renderApp('/catalog')
+    await renderApp('/catalog/mtg/cards')
     await screen.findByRole('button', { name: 'Try Again' })
 
     session = null
@@ -673,8 +673,8 @@ describe('session changes from elsewhere', () => {
     // No status had succeeded, so this is the shell's unavailable state resolving: the same
     // redirect the guard makes.
     expect(url().searchParams.get('reason')).toBe('sign-in-required')
-    expect(url().searchParams.get('returnUrl')).toBe('/catalog')
-    expect(calls.some((call) => call.path === '/app-api/bootstrap/catalog/cards')).toBe(false)
+    expect(url().searchParams.get('returnUrl')).toBe('/catalog/mtg/cards')
+    expect(calls.some((call) => call.path === '/app-api/catalog/mtg/cards')).toBe(false)
   })
 
   it('says the session could not be confirmed when the principal-changed check fails', async () => {
@@ -705,7 +705,7 @@ describe('identity unavailable', () => {
 
   it('replaces a protected view on the first check, and Try Again restores it with focus on its heading', async () => {
     session = 'unavailable'
-    await renderApp('/catalog')
+    await renderApp('/catalog/mtg/cards')
     const tryAgain = await screen.findByRole('button', { name: 'Try Again' })
     expect(screen.getByRole('heading', { level: 1, name: 'Sign-In Is Unavailable' })).toBeTruthy()
 
@@ -713,14 +713,14 @@ describe('identity unavailable', () => {
     tryAgain.focus()
     await fireEvent.click(tryAgain)
 
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Catalog' })
+    const heading = await screen.findByRole('heading', { level: 1, name: 'MTG Catalog' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(announcer().textContent?.trim()).not.toBe('Still unavailable. Try again in a moment.')
   })
 
   it('Try Again that finds the browser signed out goes to sign-in without mounting the protected view', async () => {
     session = 'unavailable'
-    await renderApp('/catalog?q=bolt')
+    await renderApp('/catalog/mtg/cards?q=bolt')
     const tryAgain = await screen.findByRole('button', { name: 'Try Again' })
     const focusTargets: Element[] = []
     const onFocus = (event: FocusEvent) => {
@@ -741,8 +741,8 @@ describe('identity unavailable', () => {
     document.removeEventListener('focusin', onFocus)
 
     expect(url().searchParams.get('reason')).toBe('sign-in-required')
-    expect(url().searchParams.get('returnUrl')).toBe('/catalog?q=bolt')
-    expect(calls.some((call) => call.path === '/app-api/bootstrap/catalog/cards')).toBe(false)
+    expect(url().searchParams.get('returnUrl')).toBe('/catalog/mtg/cards?q=bolt')
+    expect(calls.some((call) => call.path === '/app-api/catalog/mtg/cards')).toBe(false)
     // Focus moved once, straight to the sign-in heading.
     expect(new Set(focusTargets)).toEqual(new Set([heading]))
   })
@@ -752,7 +752,7 @@ describe('identity unavailable', () => {
     ['pageshow', () => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))],
   ])('leaves the unavailable state for sign-in when a %s recheck finds the browser signed out', async (_name, recheck) => {
     session = 'unavailable'
-    await renderApp('/catalog?q=bolt')
+    await renderApp('/catalog/mtg/cards?q=bolt')
     await screen.findByRole('heading', { level: 1, name: 'Sign-In Is Unavailable' })
 
     // Identity recovers; this browser has no session.
@@ -762,9 +762,9 @@ describe('identity unavailable', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'Sign In Or Create Your Account' })
     expect(url().pathname).toBe('/users/log-in')
     expect(url().searchParams.get('reason')).toBe('sign-in-required')
-    expect(url().searchParams.get('returnUrl')).toBe('/catalog?q=bolt')
+    expect(url().searchParams.get('returnUrl')).toBe('/catalog/mtg/cards?q=bolt')
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull()
-    expect(calls.some((call) => call.path === '/app-api/bootstrap/catalog/cards')).toBe(false)
+    expect(calls.some((call) => call.path === '/app-api/catalog/mtg/cards')).toBe(false)
   })
 })

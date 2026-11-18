@@ -5,11 +5,16 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { ApiProblem } from '@/api'
 import { returnUrlQuery } from '@/shared/returnNavigation'
 
-const props = defineProps<{
-  /** The classified problem; `null` means the request failed in transport (network, abort, parse). */
-  problem: ApiProblem | null
-  retrying: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    /** The classified problem; `null` means the request failed in transport (network, abort, parse). */
+    problem: ApiProblem | null
+    retrying: boolean
+    /** What the route reads, for the not-found copy. */
+    subject?: 'card' | 'print'
+  }>(),
+  { subject: 'card' },
+)
 
 const emit = defineEmits<{ retry: [] }>()
 
@@ -40,21 +45,33 @@ const copy = computed<ProblemCopy>(() => {
           body:
             'The target found no legacy catalog tables to read. Set ' +
             'ConnectionStrings:LegacyCatalog to a read-only connection for a database containing ' +
-            'the legacy catalog tables, run the inspect-legacy step against it, then check again.',
+            'the legacy catalog tables, run the target catalog inspection (inspect-legacy) ' +
+            'against it, then check again.',
           retryLabel: 'Check Again',
           startOver: false,
         }
       case 'incompatible':
-        return {
-          heading: 'Legacy Catalog Not Verified',
-          body:
-            'A legacy catalog connection is configured, but it is not verified for reads. ' +
-            'Inspection may not have run for this connection, its verification may be stale, the ' +
-            'schema may differ from what this probe reads, or the connection may have failed. Run ' +
-            'the inspect-legacy step, fix anything it reports, then check again.',
-          retryLabel: 'Check Again',
-          startOver: false,
-        }
+        return problem.catalogReason === 'legacy_catalog_verification_required'
+          ? {
+              heading: 'Catalog Inspection Out Of Date',
+              body:
+                'The legacy catalog was verified for an older catalog shape. Run the target ' +
+                'catalog inspection (inspect-legacy) again so it checks the current shape, fix ' +
+                'anything it reports, then check again.',
+              retryLabel: 'Check Again',
+              startOver: false,
+            }
+          : {
+              heading: 'Legacy Catalog Not Verified',
+              body:
+                'A legacy catalog connection is configured, but it is not verified for reads. ' +
+                'Inspection may not have run for this connection, its verification may be stale, ' +
+                'the schema or read privileges may differ from what the catalog needs, or the ' +
+                'connection may have failed. Run the target catalog inspection (inspect-legacy), ' +
+                'fix anything it reports, then check again.',
+              retryLabel: 'Check Again',
+              startOver: false,
+            }
       case 'not_ready':
         return {
           heading: 'Catalog Import Not Complete',
@@ -70,8 +87,8 @@ const copy = computed<ProblemCopy>(() => {
   switch (problem?.kind) {
     case 'not-found':
       return {
-        heading: 'Card Not Found',
-        body: 'No catalog card has this identifier. The link may be wrong or out of date.',
+        heading: props.subject === 'print' ? 'Print Not Found' : 'Card Not Found',
+        body: `No catalog ${props.subject} has this identifier. The link may be wrong or out of date.`,
         retryLabel: null,
         startOver: true,
       }
@@ -80,7 +97,7 @@ const copy = computed<ProblemCopy>(() => {
         heading: 'Search Not Accepted',
         body:
           Object.values(problem.errors).flat().join(' ') ||
-          'The search or page in this address is not valid.',
+          'The search in this address is not valid.',
         retryLabel: null,
         startOver: true,
       }

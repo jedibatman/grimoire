@@ -1,0 +1,63 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
+
+import { currentSession } from '@/shared/session'
+
+// Unknown until the first session check resolves; neither primary action shows before then.
+const signedIn = computed(() => {
+  const session = currentSession.value
+  return session?.ok === true ? session.data.authenticated : null
+})
+</script>
+
+<template>
+  <section
+    class="content-panel home-panel"
+    aria-labelledby="home-title"
+  >
+    <p class="eyebrow">
+      Grimoire
+    </p>
+    <h1
+      id="home-title"
+      tabindex="-1"
+    >
+      Build from the cards you own.
+    </h1>
+    <p class="lede">
+      A personal Magic collection manager with a local MTG catalog and first-party OIDC for the
+      API.
+    </p>
+    <div class="home-actions">
+      <RouterLink
+        v-if="signedIn === true"
+        class="button"
+        :to="{ name: 'catalog' }"
+      >
+        Open The Catalog
+      </RouterLink>
+      <RouterLink
+        v-else-if="signedIn === false"
+        class="button"
+        :to="{ name: 'log-in' }"
+      >
+        Access Your Account
+      </RouterLink>
+      <!-- The server hosts the documentation page, not the app, so this is a full-page link. -->
+      <a
+        class="button button-secondary"
+        href="/api/docs"
+      >Explore The API Docs</a>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+</style>

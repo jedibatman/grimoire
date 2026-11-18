@@ -80,8 +80,8 @@ const server = setupServer(
     }
     return HttpResponse.json({ ...settings, identities: [], linkableProviders: [] })
   }),
-  http.get('/app-api/bootstrap/catalog/cards', () =>
-    HttpResponse.json({ data: [], meta: { page: 1, pageSize: 20, hasMore: false, query: null } }),
+  http.get('/app-api/catalog/mtg/cards', () =>
+    HttpResponse.json({ data: [], meta: { page: 1, page_size: 20, total_entries: 0, total_pages: 0, has_more: false, next_page: null, mode: 'browse' } }),
   ),
 )
 

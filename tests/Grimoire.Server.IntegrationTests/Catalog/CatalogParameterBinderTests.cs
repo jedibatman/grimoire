@@ -134,6 +134,26 @@ public sealed class CatalogParameterBinderTests
     }
 
     /// <summary>
+    /// Sets and colors are upper-cased by Elixir's <c>String.upcase/1</c> and rarities and
+    /// types lower-cased by <c>String.downcase/1</c>, both in full Unicode default mode, and
+    /// duplicates are removed after that transform.
+    /// </summary>
+    [Fact]
+    public void ArrayValuesUseElixirFullUnicodeCasing()
+    {
+        var request = Bind(
+            "?sets[]=stra%C3%9Fe&sets[]=STRASSE&sets[]=%EF%AC%81&sets[]=%C4%B1&sets[]=%C4%B0" +
+            "&colors[]=%C3%9F&colors[]=ss" +
+            "&rarities[]=%C4%B0&rarities[]=%CE%A3%CE%91%CE%A3" +
+            "&types[]=%CE%9F%CE%94%CE%A5%CE%A3%CE%A3%CE%95%CE%A5%CE%A3&types[]=%CE%BF%CE%B4%CF%85%CF%83%CF%83%CE%B5%CF%85%CF%83");
+
+        Assert.Equal(["STRASSE", "FI", "I", "İ"], request.Sets);
+        Assert.Equal(["SS"], request.Colors);
+        Assert.Equal(["i̇", "σασ"], request.Rarities);
+        Assert.Equal(["οδυσσευσ"], request.Types);
+    }
+
+    /// <summary>
     /// Trimming uses Elixir's <c>String.trim/1</c> set, not .NET's: U+001C through U+001F,
     /// U+200B, and U+FEFF survive, and Unicode spaces such as U+00A0 and U+3000 go.
     /// </summary>

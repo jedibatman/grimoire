@@ -68,9 +68,9 @@ internal static class TargetBoundaryFallbacks
             .AllowAnonymous()
             .ExcludeFromDescription();
 
-        // Any other /api path (outside /api/v1, /api/health, and /api/openapi) is a
-        // redacted Problem Details 404, never the SPA shell. /api/v1/{**path} has more
-        // literal segments, so it ranks above this catch-all.
+        // Any other /api path (outside /api/v1, /api/health, /api/openapi, and /api/docs)
+        // is a redacted Problem Details 404, never the SPA shell. /api/v1/{**path} and the
+        // documentation routes have more literal segments, so they rank above this catch-all.
         endpoints
             .Map("/api/{**path}", static () =>
                 TargetProblemResults.Problem(

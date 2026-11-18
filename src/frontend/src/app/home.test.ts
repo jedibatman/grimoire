@@ -1,0 +1,157 @@
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createWebHistory, type RouterHistory } from 'vue-router'
+
+import { installTheme, themeStorageKey } from '@/shared/theme'
+
+import AppShell from './AppShell.vue'
+import { createAppRouter } from './router'
+
+const sessionUrl = '/app-api/account/session'
+const userId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
+
+let signedIn = true
+const requests: string[] = []
+
+const server = setupServer(
+  http.get(sessionUrl, () =>
+    signedIn
+      ? HttpResponse.json({
+          authenticated: true,
+          userId,
+          email: 'reader@example.test',
+          recentAuthenticationExpiresAt: null,
+          providers: [],
+        })
+      : HttpResponse.json({ authenticated: false, providers: [] }),
+  ),
+)
+server.events.on('request:start', ({ request }) => {
+  requests.push(`${request.method} ${new URL(request.url).pathname}${new URL(request.url).search}`)
+})
+const histories: RouterHistory[] = []
+let uninstallTheme: (() => void) | null = null
+
+beforeAll(() => {
+  server.listen({ onUnhandledRequest: 'error' })
+  window.scrollTo = () => {}
+})
+beforeEach(() => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })),
+  )
+})
+afterEach(() => {
+  cleanup()
+  histories.splice(0).forEach((history) => history.destroy())
+  server.resetHandlers()
+  uninstallTheme?.()
+  uninstallTheme = null
+  localStorage.clear()
+  requests.splice(0)
+  signedIn = true
+  vi.unstubAllGlobals()
+})
+afterAll(() => server.close())
+
+async function renderApp(path: string) {
+  window.history.replaceState(null, '', path)
+  const history = createWebHistory('/')
+  histories.push(history)
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const router = createAppRouter(history, queryClient)
+  uninstallTheme = installTheme()
+  render(AppShell, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } })
+  await router.isReady()
+  return router
+}
+
+describe('home page', () => {
+  it('offers the catalog to a signed-in user, the API docs to everyone, and no probe copy', async () => {
+    await renderApp('/')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Build from the cards you own.' })).toBeTruthy()
+    const main = screen.getByRole('main')
+    expect((await within(main).findByRole('link', { name: 'Open The Catalog' })).getAttribute('href')).toBe(
+      '/catalog/mtg/cards',
+    )
+    expect(within(main).getByRole('link', { name: 'Explore The API Docs' }).getAttribute('href')).toBe('/api/docs')
+    expect(within(main).queryByRole('link', { name: 'Access Your Account' })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/probe|bootstrap/i)
+    expect(document.title).toBe('Home · Grimoire')
+  })
+
+  it('offers sign-in to an anonymous visitor', async () => {
+    signedIn = false
+    await renderApp('/')
+
+    const main = screen.getByRole('main')
+    expect((await within(main).findByRole('link', { name: 'Access Your Account' })).getAttribute('href')).toBe(
+      '/users/log-in',
+    )
+    expect(within(main).queryByRole('link', { name: 'Open The Catalog' })).toBeNull()
+    const nav = screen.getByRole('navigation', { name: 'Primary Navigation' })
+    expect(within(nav).queryByRole('link', { name: 'Catalog' })).toBeNull()
+    expect(within(nav).getByRole('link', { name: 'API Docs' }).getAttribute('href')).toBe('/api/docs')
+  })
+
+  it('returns home from an unknown page', async () => {
+    await renderApp('/no-such-page')
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Page Not Found' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Return Home' }).getAttribute('href')).toBe('/')
+  })
+})
+
+describe('theme control', () => {
+  it('is a labelled radio group in the header that stores only the theme key, and never on the server', async () => {
+    await renderApp('/')
+    await screen.findByRole('link', { name: 'Open The Catalog' })
+
+    const header = screen.getByRole('banner')
+    const group = within(header).getByRole('group', { name: 'Theme' })
+    const system = within(group).getByRole('radio', { name: 'System' }) as HTMLInputElement
+    const dark = within(group).getByRole('radio', { name: 'Dark' }) as HTMLInputElement
+    expect(system.checked).toBe(true)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+
+    const before = requests.length
+    await fireEvent.click(dark)
+    expect(dark.checked).toBe(true)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    expect(document.documentElement.getAttribute('data-theme-preference')).toBe('dark')
+    expect(localStorage.getItem(themeStorageKey)).toBe('dark')
+    expect(Object.keys(localStorage)).toEqual([themeStorageKey])
+
+    await fireEvent.click(system)
+    expect(localStorage.length).toBe(0)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+    expect(requests.slice(before)).toEqual([])
+  })
+
+  it('keeps the choice across sign-out', async () => {
+    server.use(
+      http.delete(sessionUrl, () => {
+        signedIn = false
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.get('/app-api/account/antiforgery', () =>
+        HttpResponse.json({ token: 't', headerName: 'X-XSRF-TOKEN', formFieldName: '__RequestVerificationToken' }),
+      ),
+    )
+    localStorage.setItem(themeStorageKey, 'dark')
+    await renderApp('/')
+    await screen.findByRole('link', { name: 'Open The Catalog' })
+    expect((screen.getByRole('radio', { name: 'Dark' }) as HTMLInputElement).checked).toBe(true)
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign Out' })).toBeNull())
+    expect(localStorage.getItem(themeStorageKey)).toBe('dark')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+  })
+})

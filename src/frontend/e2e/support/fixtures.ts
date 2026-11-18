@@ -9,6 +9,7 @@ import {
   type BrowserContext,
   type Locator,
   type Page,
+  type Request,
 } from '@playwright/test'
 
 import { serverEnvironment, type ServerName } from './stack'
@@ -17,8 +18,21 @@ export { expect }
 
 type StorageState = Awaited<ReturnType<BrowserContext['storageState']>>
 
-export const catalogListPath = '/app-api/bootstrap/catalog/cards'
+/** The target catalog API; `/app-api/catalog/mtg/cards/{id}`, `/prints/{id}`, and `/filter-options` sit beside it. */
+export const catalogListPath = '/app-api/catalog/mtg/cards'
+export const catalogApiPrefix = '/app-api/catalog/mtg/'
+
+/** Oracle cards and prints in the shared legacy catalog fixture (tests/Fixtures/catalog/legacy-catalog.v2.sql). */
 export const alphaCardId = '20000000-0000-0000-0000-000000000001'
+export const alphaPrintId = '30000000-0000-0000-0000-000000000001'
+export const boltCardId = '4457ed35-7c10-48c8-9776-456485fdf070'
+export const boltFeaturedPrintId = '6881d7c8-5bb7-4f8c-9f03-50fb1309d9c8'
+export const fireIceCardId = 'ae92942b-919c-4ea9-b693-85fcef765d5a'
+export const heraldCardId = '60000000-0000-4000-8000-000000000002'
+export const lostEtchingCardId = '60000000-0000-4000-8000-000000000005'
+
+/** The browser-local theme key, the one storage entry the app may write. */
+export const themeStorageKey = 'grimoire:theme'
 
 /** Hosts the seeded catalog points images at; requests to them are answered locally. */
 const fixtureImageHosts = new Set(['cards.scryfall.io', 'svgs.scryfall.io'])
@@ -41,6 +55,21 @@ function configuredOrigins(): Set<string> {
       .filter((url): url is string => Boolean(url))
       .map((url) => new URL(url).origin),
   )
+}
+
+/**
+ * A navigation of `page`'s main frame. A popup's first navigation has no frame yet, and
+ * `request.frame()` throws for it; that request is not this page's navigation.
+ */
+function isMainFrameNavigation(request: Request, page: Page): boolean {
+  if (!request.isNavigationRequest()) {
+    return false
+  }
+  try {
+    return request.frame() === page.mainFrame()
+  } catch {
+    return false
+  }
 }
 
 /** Signed-in storage states for read-only catalog checks, one per server and project. */
@@ -110,8 +139,7 @@ export const test = base.extend<{
         // The first top-level navigation to a stack server sets the origin the page may use; a
         // later one to a different server would mix sessions in one context, so it is refused.
         if (
-          request.isNavigationRequest() &&
-          request.frame() === page.mainFrame() &&
+          isMainFrameNavigation(request, page) &&
           servers.has(url.origin) &&
           (pageOrigin === null || pageOrigin === url.origin) &&
           (allowedServer === null || allowedServer === url.origin)
@@ -191,7 +219,17 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 /** URL parameters the app may show: catalog state, and the sign-in return path and reason. */
-const allowedSearchParameters = new Set(['q', 'page', 'returnUrl', 'continue', 'reason'])
+const allowedSearchParameters = new Set([
+  'q',
+  'page',
+  'sets[]',
+  'rarities[]',
+  'colors[]',
+  'types[]',
+  'returnUrl',
+  'continue',
+  'reason',
+])
 
 /** A link token is 43 base64url characters. */
 const tokenShaped = /[A-Za-z0-9_-]{43}/u
@@ -206,16 +244,31 @@ export function expectNoTokenInUrl(href: string): void {
 }
 
 /**
- * No browser storage, only the cookies the session state allows, and no URL parameters beyond
- * the allowlist, with no token-shaped value anywhere in the URL.
+ * Browser storage holds nothing but the theme choice: Local Storage may hold only
+ * `grimoire:theme` set to `light` or `dark`; Session Storage and IndexedDB stay empty.
  */
-export async function expectNoClientSecrets(page: Page, session: 'anonymous' | 'signed-in'): Promise<void> {
+export async function expectStorageAllowlist(page: Page): Promise<void> {
   const storage = await page.evaluate(async () => ({
-    localStorage: Object.keys(window.localStorage),
+    localStorage: Object.entries(window.localStorage),
     sessionStorage: Object.keys(window.sessionStorage),
     indexedDb: (await window.indexedDB.databases()).map((database) => database.name ?? ''),
   }))
-  expect(storage).toEqual({ localStorage: [], sessionStorage: [], indexedDb: [] })
+  for (const [key, value] of storage.localStorage) {
+    expect(key, 'Local Storage key outside the allowlist').toBe(themeStorageKey)
+    expect(['light', 'dark'], `Local Storage ${themeStorageKey} value`).toContain(value)
+  }
+  expect({ sessionStorage: storage.sessionStorage, indexedDb: storage.indexedDb }).toEqual({
+    sessionStorage: [],
+    indexedDb: [],
+  })
+}
+
+/**
+ * Storage within the allowlist, only the cookies the session state allows, and no URL parameters
+ * beyond the allowlist, with no token-shaped value anywhere in the URL.
+ */
+export async function expectNoClientSecrets(page: Page, session: 'anonymous' | 'signed-in'): Promise<void> {
+  await expectStorageAllowlist(page)
   await expectSessionCookies(page.context(), page.url(), session === 'anonymous' ? 'none' : 'signed-in')
 
   const url = new URL(page.url())
@@ -386,20 +439,135 @@ export async function realProblem(
   return (await response.json()) as Record<string, unknown>
 }
 
-/** The element has keyboard focus and draws a visible focus indicator. */
+/** What the focused element's focus ring looks like, measured in the page. */
+export interface FocusRing {
+  /** The element matches `:focus-visible`. */
+  focusVisible: boolean
+  /** The element that draws the ring: the focused element, or an ancestor drawing it for it. */
+  drawnBy: string | null
+  /** The ring's color, as computed. */
+  color: string | null
+  /** The colors the ring sits on: the painted background behind it (each gradient stop counts). */
+  backgrounds: string[]
+  /** The lowest contrast between the ring and any background it sits on. */
+  contrast: number
+}
+
+/**
+ * Measures the focus ring of `locator`'s element. The ring is an outline drawn by the element or,
+ * when the element draws none (a radio inside a filled label), by the nearest ancestor that
+ * does. A ring with a non-negative offset sits outside its owner, on the nearest painted
+ * ancestor's background; an inset ring sits on the owner's own background. Translucent layers
+ * are composited down to the first opaque one (or the white canvas).
+ */
+export async function measureFocusRing(locator: Locator): Promise<FocusRing> {
+  return locator.evaluate(async (element) => {
+    // Let focus transitions (the skip link slides in) settle before measuring.
+    await Promise.all(element.getAnimations().map((animation) => animation.finished))
+
+    type Rgba = [number, number, number, number]
+    const parse = (value: string): Rgba | null => {
+      const match = /^rgba?\(([^)]*)\)$/u.exec(value.trim())
+      if (!match) {
+        return null
+      }
+      const parts = (match[1] ?? '').split(/[\s,/]+/u).filter(Boolean).map((part) => Number.parseFloat(part))
+      if (parts.length < 3 || parts.some((part) => Number.isNaN(part))) {
+        return null
+      }
+      return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1]
+    }
+    const over = (top: Rgba, bottom: Rgba): Rgba => {
+      const alpha = top[3] + bottom[3] * (1 - top[3])
+      if (alpha === 0) {
+        return [0, 0, 0, 0]
+      }
+      const mix = (index: 0 | 1 | 2) => (top[index] * top[3] + bottom[index] * bottom[3] * (1 - top[3])) / alpha
+      return [mix(0), mix(1), mix(2), alpha]
+    }
+    const luminance = ([r, g, b]: Rgba) => {
+      const linear = (channel: number) => {
+        const srgb = channel / 255
+        return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+    const ratio = (left: Rgba, right: Rgba) => {
+      const [lighter, darker] = [luminance(left), luminance(right)].sort((a, b) => b - a) as [number, number]
+      return (lighter + 0.05) / (darker + 0.05)
+    }
+    const describe = (node: Element) =>
+      `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ''}${[...node.classList].map((name) => `.${name}`).join('')}`
+    const drawsRing = (node: Element) => {
+      const style = getComputedStyle(node)
+      return style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0
+    }
+
+    const focusVisible = element.matches(':focus-visible')
+    let owner: Element | null = element
+    while (owner !== null && !drawsRing(owner)) {
+      owner = owner.parentElement
+    }
+    if (owner === null) {
+      return { focusVisible, drawnBy: null, color: null, backgrounds: [], contrast: 0 }
+    }
+    const ownerStyle = getComputedStyle(owner)
+    const ringColor = parse(ownerStyle.outlineColor)
+
+    // The backgrounds behind the ring: translucent layers collected until an opaque color or a
+    // gradient, whose stops are each a candidate.
+    let layer: Element | null = Number.parseFloat(ownerStyle.outlineOffset) < 0 ? owner : owner.parentElement
+    const translucent: Rgba[] = []
+    let bases: Rgba[] = []
+    while (layer !== null && bases.length === 0) {
+      const style = getComputedStyle(layer)
+      const stops = [...style.backgroundImage.matchAll(/rgba?\([^)]*\)/gu)]
+        .map((stop) => parse(stop[0]))
+        .filter((stop): stop is Rgba => stop !== null)
+      const color = parse(style.backgroundColor)
+      if (stops.length > 0) {
+        bases = stops.map((stop) => (color === null ? stop : over(stop, color)))
+      } else if (color !== null && color[3] >= 1) {
+        bases = [color]
+      } else if (color !== null && color[3] > 0) {
+        translucent.push(color)
+      }
+      layer = layer.parentElement
+    }
+    if (bases.length === 0) {
+      bases = [[255, 255, 255, 1]]
+    }
+    const backgrounds = bases.map((base) => translucent.reduceRight((below, top) => over(top, below), base))
+    const contrast =
+      ringColor === null
+        ? 0
+        : Math.min(...backgrounds.map((background) => ratio(over(ringColor, background), background)))
+    const css = ([r, g, b, a]: Rgba) => `rgba(${[r, g, b].map((channel) => Math.round(channel)).join(', ')}, ${a})`
+    return {
+      focusVisible,
+      drawnBy: owner === element ? 'self' : describe(owner),
+      color: ownerStyle.outlineColor,
+      backgrounds: backgrounds.map(css),
+      contrast,
+    }
+  })
+}
+
+/** Non-text contrast for a focus indicator (WCAG 1.4.11). */
+export const minimumFocusContrast = 3
+
+/**
+ * The element has keyboard focus and draws a visible focus ring: it matches `:focus-visible`,
+ * an outline is drawn for it (by itself or an ancestor that draws its ring), and the ring's
+ * color has at least 3:1 contrast against every background it sits on.
+ */
 export async function expectVisibleFocus(locator: Locator): Promise<void> {
   await expect(locator).toBeFocused()
-  const visible = await locator.evaluate(async (element) => {
-    // Let focus transitions settle before measuring.
-    await Promise.all(element.getAnimations().map((animation) => animation.finished))
-    const style = getComputedStyle(element)
-    return (
-      element.matches(':focus-visible') &&
-      ((style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0) ||
-        style.boxShadow !== 'none')
-    )
-  })
-  expect(visible, 'no visible focus indicator').toBe(true)
+  const ring = await measureFocusRing(locator)
+  const summary = JSON.stringify(ring)
+  expect(ring.focusVisible, `not :focus-visible: ${summary}`).toBe(true)
+  expect(ring.drawnBy, `no focus ring drawn: ${summary}`).not.toBeNull()
+  expect(ring.contrast, `focus ring contrast below 3:1: ${summary}`).toBeGreaterThanOrEqual(minimumFocusContrast)
 }
 
 /** The polite live region on the catalog list and detail routes. */

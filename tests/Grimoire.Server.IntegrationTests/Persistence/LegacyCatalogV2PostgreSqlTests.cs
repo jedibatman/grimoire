@@ -1,5 +1,7 @@
 using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
+using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
@@ -136,17 +138,12 @@ public sealed class LegacyCatalogV2PostgreSqlTests(PostgreSqlFixture fixture)
         var observed = await services
             .GetRequiredService<ICatalogStateProbe>()
             .ObserveAsync(cancellationToken);
-        var failure = await Assert.ThrowsAsync<CatalogUnavailableException>(() => services
-            .GetRequiredService<ICatalogReader>()
-            .ListAsync(query: null, page: 1, cancellationToken));
 
         Assert.Equal(CatalogState.Incompatible, snapshot.State);
         Assert.Equal("legacy_catalog_verification_required", snapshot.Reason);
         Assert.Equal(CatalogState.Incompatible, observed.State);
         Assert.Equal("legacy_catalog_verification_required", observed.Reason);
         Assert.Equal("verification", observed.ObjectClass);
-        Assert.Equal("legacy_catalog_verification_required", failure.State.Reason);
-        Assert.Equal("verification", failure.State.ObjectClass);
     }
 
     [Fact]
@@ -172,20 +169,21 @@ public sealed class LegacyCatalogV2PostgreSqlTests(PostgreSqlFixture fixture)
         var clock = new ManualTimeProvider(ClockStart);
         await using var services = CreateServices(clock);
         await MigrateAndInspectAsync(services, cancellationToken);
-        var reader = services.GetRequiredService<ICatalogReader>();
         var stateProbe = services.GetRequiredService<ICatalogStateProbe>();
-        Assert.NotEmpty((await reader.ListAsync(query: null, page: 1, cancellationToken)).Items);
+        Assert.Equal(
+            CatalogState.Available,
+            (await services.GetRequiredService<ICatalogReadiness>().GetAsync(cancellationToken)).State);
+        Assert.NotEmpty((await BrowseFirstPageAsync(services, cancellationToken)).Data);
 
         await fixture.ExecuteLegacyAdminAsync(
             "REVOKE SELECT ON TABLE public.catalog_prints FROM legacy_reader;",
             cancellationToken);
 
         // The cached state still says available, so the read itself meets 42501.
-        var failure = await Assert.ThrowsAsync<CatalogUnavailableException>(() =>
-            reader.ListAsync(query: null, page: 1, cancellationToken));
-        Assert.Equal(CatalogState.Incompatible, failure.State.State);
-        Assert.Equal(CatalogReadFailures.PrivilegeDeniedReason, failure.State.Reason);
-        Assert.Equal("privilege", failure.State.ObjectClass);
+        var failure = await Assert.ThrowsAsync<CatalogReadUnavailableException>(() =>
+            BrowseFirstPageAsync(services, cancellationToken));
+        Assert.Equal(CatalogState.Incompatible, failure.State);
+        Assert.Equal(CatalogReadFailures.PrivilegeDeniedReason, failure.Reason);
 
         // The failure dropped the cache: the next observation sees the shape refusal
         // without waiting for expiry.
@@ -275,14 +273,13 @@ public sealed class LegacyCatalogV2PostgreSqlTests(PostgreSqlFixture fixture)
         var snapshot = await services
             .GetRequiredService<ICatalogReadiness>()
             .GetAsync(cancellationToken);
-        var page = await services
-            .GetRequiredService<ICatalogReader>()
-            .ListAsync(query: null, page: 1, cancellationToken);
+        var page = await BrowseFirstPageAsync(services, cancellationToken);
 
         Assert.Equal(CatalogState.Available, snapshot.State);
         Assert.True(snapshot.CommanderReady);
-        Assert.Empty(page.Items);
-        Assert.False(page.HasMore);
+        Assert.Empty(page.Data);
+        Assert.Equal(0, page.Meta.TotalEntries);
+        Assert.False(page.Meta.HasMore);
     }
 
     [Fact]
@@ -382,6 +379,19 @@ public sealed class LegacyCatalogV2PostgreSqlTests(PostgreSqlFixture fixture)
             .GetRequiredService<ILegacyCatalogInspectionRunner>()
             .RunAsync(cancellationToken);
         Assert.True(inspection.VerificationRecorded);
+    }
+
+    /// <summary>The first browse page from the registered read service.</summary>
+    private static Task<CatalogSearchResponse> BrowseFirstPageAsync(
+        IServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        return services
+            .GetRequiredService<ICatalogReadService>()
+            .SearchAsync(
+                new CatalogSearchRequest(Query: null, Page: 1, Sets: [], Rarities: [], Colors: [], Types: []),
+                DisplayLocales.EnglishUnitedStates,
+                cancellationToken);
     }
 
     private async Task NextObservationAsync(

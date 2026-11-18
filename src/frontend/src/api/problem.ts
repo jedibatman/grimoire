@@ -1,6 +1,6 @@
 import type { components } from './generated/schema'
 
-export type CatalogState = components['schemas']['CatalogUnavailableState']
+export type CatalogState = components['schemas']['CatalogUnavailableStateToken']
 
 interface ProblemBase {
   /** HTTP status, or `null` when no HTTP response was received. */
@@ -11,7 +11,11 @@ interface ProblemBase {
 
 /** App-owned classification of RFC 9457 Problem Details returned by target endpoints. */
 export type ApiProblem =
-  | (ProblemBase & { kind: 'unavailable'; catalogState: CatalogState })
+  /**
+   * The catalog cannot be read. `catalogReason` is the server's machine reason, such as
+   * `legacy_catalog_verification_required` for a verification made against an older shape.
+   */
+  | (ProblemBase & { kind: 'unavailable'; catalogState: CatalogState; catalogReason: string | null })
   | (ProblemBase & { kind: 'not-found' })
   | (ProblemBase & { kind: 'validation'; errors: Readonly<Record<string, readonly string[]>> })
   | (ProblemBase & { kind: 'unauthenticated' })
@@ -43,6 +47,7 @@ export const problemTypes = {
   unauthenticated: 'urn:grimoire:problem:unauthenticated',
   unavailable: 'urn:grimoire:problem:catalog-unavailable',
   notFound: 'urn:grimoire:problem:catalog-card-not-found',
+  printNotFound: 'urn:grimoire:problem:catalog-print-not-found',
   reauthenticationRequired: 'urn:grimoire:problem:reauthentication-required',
   rateLimited: 'urn:grimoire:problem:rate-limited',
   identityUnavailable: 'urn:grimoire:problem:identity-unavailable',
@@ -142,9 +147,13 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
     (type === problemTypes.unavailable || (type === null && status === 503)) &&
     isCatalogState(catalogState)
   ) {
-    return { ...base, kind: 'unavailable', catalogState }
+    return { ...base, kind: 'unavailable', catalogState, catalogReason: stringMember(body, 'catalogReason') }
   }
-  if (type === problemTypes.notFound || (status === 404 && type !== problemTypes.unavailable)) {
+  if (
+    type === problemTypes.notFound ||
+    type === problemTypes.printNotFound ||
+    (status === 404 && type !== problemTypes.unavailable)
+  ) {
     return { ...base, kind: 'not-found' }
   }
   if (type === problemTypes.validation || status === 400) {

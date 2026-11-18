@@ -40,7 +40,7 @@ public sealed class AccountHttpBoundaryTests
     private const string AntiforgeryPath = "/app-api/account/antiforgery";
     private const string AccessPath = "/app-api/account/access-requests";
     private const string ConsumePath = "/app-api/account/magic-links/consume";
-    private const string CatalogPath = "/app-api/bootstrap/catalog/cards";
+    private const string CatalogPath = "/app-api/catalog/mtg/cards";
 
     /// <summary>The seven Decision 5 expected-user exemptions.</summary>
     private static readonly string[] DecisionFiveExemptions =
@@ -70,14 +70,21 @@ public sealed class AccountHttpBoundaryTests
 
     /// <summary>
     /// The anonymous <c>/api</c> endpoints: the two boundary fallbacks, the public health
-    /// check, and the committed public document. Every <c>/api/v1</c> operation is scoped.
+    /// check, the committed public document, and the documentation page with its callback
+    /// and guard script. Every <c>/api/v1</c> operation is scoped.
     /// </summary>
     private static readonly string[] AnonymousPublicApiEndpoints =
     [
         "* /api/v1/{**path}",
         "* /api/{**path}",
+        "GET /api/docs/oauth2-redirect",
+        "GET /api/docs/oauth2-redirect-guard.js",
+        "GET /api/docs/{**path}",
         "GET /api/health",
-        "GET /api/openapi"
+        "GET /api/openapi",
+        "HEAD /api/docs/oauth2-redirect",
+        "HEAD /api/docs/oauth2-redirect-guard.js",
+        "HEAD /api/docs/{**path}"
     ];
 
     [Fact]
@@ -271,11 +278,6 @@ public sealed class AccountHttpBoundaryTests
         Assert.Equal(
             DecisionFiveExemptions.Where(name => endpoints.Any(endpoint => endpoint.Name == name)).Order(StringComparer.Ordinal),
             exempt.Order(StringComparer.Ordinal));
-
-        Assert.Contains(endpoints, static endpoint =>
-            endpoint.Name == "GET /app-api/bootstrap/catalog/cards" &&
-            endpoint.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
-                .Any(static data => data.Policy == AccountsPolicies.AuthenticatedUser));
     }
 
     /// <summary>

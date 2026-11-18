@@ -224,40 +224,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/app-api/bootstrap/catalog/cards": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List catalog cards (bootstrap) */
-        get: operations["ListBootstrapCatalogCards"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/app-api/bootstrap/catalog/cards/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get a catalog card (bootstrap) */
-        get: operations["GetBootstrapCatalogCard"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/app-api/catalog/mtg/cards": {
         parameters: {
             query?: never;
@@ -512,13 +478,6 @@ export interface components {
             userId: string;
             next: string;
         };
-        CatalogCardDetail: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            faceNames: string[];
-            featuredPrint: null | components["schemas"]["CatalogPrintDetail"];
-        };
         CatalogCardFace: {
             /** Format: int32 */
             index: number;
@@ -532,25 +491,6 @@ export interface components {
             image_uri: null | string;
             modal_image_uri: null | string;
             thumbnail_uri: null | string;
-        };
-        CatalogCardPage: {
-            data: components["schemas"]["CatalogCardSummary"][];
-            meta: components["schemas"]["CatalogCardPageMeta"];
-        };
-        CatalogCardPageMeta: {
-            /** Format: int32 */
-            page: number;
-            /** Format: int32 */
-            pageSize: number;
-            hasMore: boolean;
-            query: null | string;
-        };
-        CatalogCardSummary: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            faceNames: string[];
-            featuredPrint: null | components["schemas"]["CatalogPrintSummary"];
         };
         CatalogFilterOptions: {
             sets: components["schemas"]["CatalogSetFilterOption"][];
@@ -782,32 +722,11 @@ export interface components {
             face_count: number;
             card_faces: components["schemas"]["CatalogCardFace"][];
         };
-        CatalogPrintDetail: {
-            /** Format: uuid */
-            id: string;
-            setCode: string;
-            setName: string;
-            collectorNumber: string;
-            /** Format: date */
-            releasedAt: null | string;
-            imageUri: null | string;
-            scryfallUri: null | string;
-        };
         CatalogPrintFamily: {
             /** Format: uuid */
             root_print_id: null | string;
             base_print: components["schemas"]["CatalogPrint"];
             variations: components["schemas"]["CatalogPrint"][];
-        };
-        CatalogPrintSummary: {
-            /** Format: uuid */
-            id: string;
-            setCode: string;
-            setName: string;
-            collectorNumber: string;
-            /** Format: date */
-            releasedAt: null | string;
-            imageUri: null | string;
         };
         /** @enum {string} */
         CatalogReleaseStatus: "released" | "preview";
@@ -873,22 +792,11 @@ export interface components {
             status: number;
             instance: string;
             traceId: string;
-            catalogState?: null | components["schemas"]["CatalogUnavailableStateToken"];
+            catalogState?: components["schemas"]["CatalogUnavailableStateToken"];
             catalogReason?: null | string;
         };
-        CatalogUnavailableProblemDetails: {
-            type: string;
-            title: string;
-            /** Format: int32 */
-            status: number;
-            instance: string;
-            traceId: string;
-            catalogState: components["schemas"]["CatalogUnavailableState"];
-        };
         /** @enum {string} */
-        CatalogUnavailableState: "absent" | "incompatible" | "not_ready";
-        /** @enum {unknown} */
-        CatalogUnavailableStateToken: "absent" | "incompatible" | "not_ready" | null;
+        CatalogUnavailableStateToken: "absent" | "incompatible" | "not_ready";
         ExternalLinkStartForm: {
             __RequestVerificationToken: string;
         };
@@ -1754,107 +1662,6 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    ListBootstrapCatalogCards: {
-        parameters: {
-            query?: {
-                /** @description Optional search text, trimmed; blank means no search. */
-                q?: string;
-                /** @description One-based page number. Defaults to 1. */
-                page?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CatalogCardPage"];
-                };
-            };
-            /** @description Bad Request. Problem types: urn:grimoire:problem:validation. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
-                };
-            };
-            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["CatalogUnavailableProblemDetails"];
-                };
-            };
-        };
-    };
-    GetBootstrapCatalogCard: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CatalogCardDetail"];
-                };
-            };
-            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found. Problem types: urn:grimoire:problem:catalog-card-not-found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["CatalogUnavailableProblemDetails"];
                 };
             };
         };

@@ -505,7 +505,7 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
         }
 
         Assert.Null(await browser.SessionUserAsync(cancellationToken));
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/app-api/bootstrap/catalog/cards");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/app-api/catalog/mtg/cards");
         using var catalog = await browser.SendAsync(request, cancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, catalog.StatusCode);
     }
@@ -696,7 +696,7 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
                  {
                      (SessionPath, [HttpStatusCode.ServiceUnavailable]),
                      ("/api/v1/me", [HttpStatusCode.ServiceUnavailable]),
-                     ("/app-api/bootstrap/catalog/cards", [HttpStatusCode.ServiceUnavailable]),
+                     ("/app-api/catalog/mtg/cards", [HttpStatusCode.ServiceUnavailable]),
                      ("/", [])
                  })
         {

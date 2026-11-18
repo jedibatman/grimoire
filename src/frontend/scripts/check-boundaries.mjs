@@ -69,17 +69,17 @@ try {
 
   await expectBoundaryViolation(
     'relative static cross-feature import',
-    "import '../bootstrap'\n",
+    "import '../home'\n",
     'src/features/boundary-validation/probe.ts',
   )
   await expectBoundaryViolation(
     'aliased dynamic cross-feature import',
-    "void import('@/features/bootstrap')\n",
+    "void import('@/features/home')\n",
     'src/features/boundary-validation/probe.ts',
   )
   await expectBoundaryViolation(
     'feature implementation entrypoint bypass',
-    "import '@/features/bootstrap/BootstrapLanding.vue'\n",
+    "import '@/features/home/HomeView.vue'\n",
     'src/app/boundary-validation.ts',
   )
   await expectBoundaryViolation(
@@ -94,22 +94,22 @@ try {
   )
   await expectDynamicImportSyntaxViolation(
     'relative template-literal cross-feature bypass',
-    'void import(`../bootstrap`)\n',
+    'void import(`../home`)\n',
     'src/features/boundary-validation/probe.ts',
   )
   await expectDynamicImportSyntaxViolation(
     'aliased template-literal feature implementation bypass',
-    'void import(`@/features/bootstrap/BootstrapLanding.vue`)\n',
+    'void import(`@/features/home/HomeView.vue`)\n',
     'src/app/boundary-validation.ts',
   )
   await expectDynamicImportSyntaxViolation(
     'computed dynamic import bypass',
-    "const source = '@/features/bootstrap'\nvoid import(source)\n",
+    "const source = '@/features/home'\nvoid import(source)\n",
     'src/app/boundary-validation.ts',
   )
   await expectAllowed(
     'public feature entrypoint',
-    "void import('@/features/bootstrap')\n",
+    "void import('@/features/home')\n",
     'src/app/boundary-validation.ts',
   )
   await expectAllowed(

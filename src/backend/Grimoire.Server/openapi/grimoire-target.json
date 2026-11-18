@@ -2,7 +2,7 @@
   "openapi": "3.1.2",
   "info": {
     "title": "Grimoire Target API",
-    "description": "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account and Catalog serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. Operations tagged Bootstrap are temporary evidence for the stack. None of them is part of the versioned /api/v1 contract, which the public document at /api/openapi describes.",
+    "description": "Target-owned operations of the .NET/Vue rewrite. Operations tagged Account and Catalog serve the first-party browser under /app-api. Operations tagged ExternalSignIn are browser form posts and redirects under /auth for upstream OpenID Connect providers. None of them is part of the versioned /api/v1 contract, which the public document at /api/openapi describes.",
     "version": "1"
   },
   "paths": {
@@ -1100,164 +1100,6 @@
         }
       }
     },
-    "/app-api/bootstrap/catalog/cards": {
-      "get": {
-        "tags": [
-          "Bootstrap"
-        ],
-        "summary": "List catalog cards (bootstrap)",
-        "operationId": "ListBootstrapCatalogCards",
-        "parameters": [
-          {
-            "name": "q",
-            "in": "query",
-            "description": "Optional search text, trimmed; blank means no search.",
-            "schema": {
-              "maxLength": 200,
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "description": "One-based page number. Defaults to 1.",
-            "schema": {
-              "maximum": 107374182,
-              "minimum": 1,
-              "type": "integer",
-              "format": "int32",
-              "default": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CatalogCardPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request. Problem types: urn:grimoire:problem:validation.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
-                }
-              }
-            },
-            "x-grimoire-problem-types": [
-              "urn:grimoire:problem:validation"
-            ]
-          },
-          "401": {
-            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "x-grimoire-problem-types": [
-              "urn:grimoire:problem:unauthenticated"
-            ]
-          },
-          "503": {
-            "description": "Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CatalogUnavailableProblemDetails"
-                }
-              }
-            },
-            "x-grimoire-problem-types": [
-              "urn:grimoire:problem:catalog-unavailable",
-              "urn:grimoire:problem:identity-unavailable"
-            ]
-          }
-        },
-        "x-grimoire-bootstrap": true
-      }
-    },
-    "/app-api/bootstrap/catalog/cards/{id}": {
-      "get": {
-        "tags": [
-          "Bootstrap"
-        ],
-        "summary": "Get a catalog card (bootstrap)",
-        "operationId": "GetBootstrapCatalogCard",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CatalogCardDetail"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "x-grimoire-problem-types": [
-              "urn:grimoire:problem:unauthenticated"
-            ]
-          },
-          "404": {
-            "description": "Not Found. Problem types: urn:grimoire:problem:catalog-card-not-found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "x-grimoire-problem-types": [
-              "urn:grimoire:problem:catalog-card-not-found"
-            ]
-          },
-          "503": {
-            "description": "Service Unavailable. Problem types: urn:grimoire:problem:catalog-unavailable, urn:grimoire:problem:identity-unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CatalogUnavailableProblemDetails"
-                }
-              }
-            },
-            "x-grimoire-problem-types": [
-              "urn:grimoire:problem:catalog-unavailable",
-              "urn:grimoire:problem:identity-unavailable"
-            ]
-          }
-        },
-        "x-grimoire-bootstrap": true
-      }
-    },
     "/app-api/catalog/mtg/cards": {
       "get": {
         "tags": [
@@ -2212,40 +2054,6 @@
           }
         }
       },
-      "CatalogCardDetail": {
-        "required": [
-          "id",
-          "name",
-          "faceNames",
-          "featuredPrint"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "faceNames": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "featuredPrint": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CatalogPrintDetail"
-              }
-            ]
-          }
-        }
-      },
       "CatalogCardFace": {
         "required": [
           "index",
@@ -2324,86 +2132,6 @@
             "type": [
               "null",
               "string"
-            ]
-          }
-        }
-      },
-      "CatalogCardPage": {
-        "required": [
-          "data",
-          "meta"
-        ],
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CatalogCardSummary"
-            }
-          },
-          "meta": {
-            "$ref": "#/components/schemas/CatalogCardPageMeta"
-          }
-        }
-      },
-      "CatalogCardPageMeta": {
-        "required": [
-          "page",
-          "pageSize",
-          "hasMore",
-          "query"
-        ],
-        "type": "object",
-        "properties": {
-          "page": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "pageSize": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "hasMore": {
-            "type": "boolean"
-          },
-          "query": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "CatalogCardSummary": {
-        "required": [
-          "id",
-          "name",
-          "faceNames",
-          "featuredPrint"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "faceNames": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "featuredPrint": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CatalogPrintSummary"
-              }
             ]
           }
         }
@@ -3521,52 +3249,6 @@
           }
         }
       },
-      "CatalogPrintDetail": {
-        "required": [
-          "id",
-          "setCode",
-          "setName",
-          "collectorNumber",
-          "releasedAt",
-          "imageUri",
-          "scryfallUri"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "setCode": {
-            "type": "string"
-          },
-          "setName": {
-            "type": "string"
-          },
-          "collectorNumber": {
-            "type": "string"
-          },
-          "releasedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date"
-          },
-          "imageUri": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "scryfallUri": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "CatalogPrintFamily": {
         "required": [
           "root_print_id",
@@ -3590,45 +3272,6 @@
             "items": {
               "$ref": "#/components/schemas/CatalogPrint"
             }
-          }
-        }
-      },
-      "CatalogPrintSummary": {
-        "required": [
-          "id",
-          "setCode",
-          "setName",
-          "collectorNumber",
-          "releasedAt",
-          "imageUri"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "setCode": {
-            "type": "string"
-          },
-          "setName": {
-            "type": "string"
-          },
-          "collectorNumber": {
-            "type": "string"
-          },
-          "releasedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date"
-          },
-          "imageUri": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -3926,14 +3569,7 @@
             "type": "string"
           },
           "catalogState": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CatalogUnavailableStateToken"
-              }
-            ]
+            "$ref": "#/components/schemas/CatalogUnavailableStateToken"
           },
           "catalogReason": {
             "type": [
@@ -3943,53 +3579,13 @@
           }
         }
       },
-      "CatalogUnavailableProblemDetails": {
-        "required": [
-          "type",
-          "title",
-          "status",
-          "instance",
-          "traceId",
-          "catalogState"
-        ],
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "status": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "traceId": {
-            "type": "string"
-          },
-          "catalogState": {
-            "$ref": "#/components/schemas/CatalogUnavailableState"
-          }
-        }
-      },
-      "CatalogUnavailableState": {
+      "CatalogUnavailableStateToken": {
         "enum": [
           "absent",
           "incompatible",
           "not_ready"
         ],
         "type": "string"
-      },
-      "CatalogUnavailableStateToken": {
-        "enum": [
-          "absent",
-          "incompatible",
-          "not_ready",
-          null
-        ]
       },
       "ExternalLinkStartForm": {
         "required": [
@@ -4177,10 +3773,6 @@
     {
       "name": "Account",
       "description": "First-party browser session, sign-in, and request-protection operations. Not /api/v1."
-    },
-    {
-      "name": "Bootstrap",
-      "description": "Temporary bootstrap operations for signed-in users. Not /api/v1."
     },
     {
       "name": "Catalog",

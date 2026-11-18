@@ -9,6 +9,7 @@ import {
   expectNoHorizontalOverflow,
   expectNoTokenInUrl,
   expectSessionCookies,
+  expectStorageAllowlist,
   readSignInLink,
   server,
   tabTo,
@@ -42,12 +43,7 @@ async function cookieNames(context: BrowserContext): Promise<string[]> {
 async function expectNoSecretsOnPage(page: Page, secrets: readonly string[]): Promise<void> {
   expectNoTokenInUrl(page.url())
   const state = await page.evaluate(() => JSON.stringify(window.history.state))
-  const storage = await page.evaluate(async () => ({
-    localStorage: Object.keys(window.localStorage),
-    sessionStorage: Object.keys(window.sessionStorage),
-    indexedDb: (await window.indexedDB.databases()).map((database) => database.name ?? ''),
-  }))
-  expect(storage).toEqual({ localStorage: [], sessionStorage: [], indexedDb: [] })
+  await expectStorageAllowlist(page)
   for (const secret of secrets) {
     expect(page.url()).not.toContain(secret)
     expect(state).not.toContain(secret)

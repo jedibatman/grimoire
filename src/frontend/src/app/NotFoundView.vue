@@ -16,12 +16,12 @@ import { RouterLink } from 'vue-router'
     >
       Page Not Found
     </h1>
-    <p>The requested workspace route does not exist.</p>
+    <p>The requested page does not exist.</p>
     <RouterLink
       class="text-link"
-      :to="{ name: 'workspace' }"
+      :to="{ name: 'home' }"
     >
-      Return To Workspace
+      Return Home
     </RouterLink>
   </section>
 </template>

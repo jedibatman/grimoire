@@ -18,18 +18,22 @@ const assetDirectory = 'app-assets'
 const shellFile = 'index.html'
 const excludedEntries = new Set(['.vite', shellFile])
 const hashedDirectory = 'assets'
+const themeBootKey = 'theme-boot.js'
+
+function readManifest(dist) {
+  const manifestPath = join(dist, '.vite', 'manifest.json')
+  if (!existsSync(manifestPath)) {
+    throw new Error(`No ${manifestPath}; build with build.manifest enabled.`)
+  }
+  return JSON.parse(readFileSync(manifestPath, 'utf8'))
+}
 
 /**
  * The server caches every `app-assets/assets/name-HASH.ext` file forever, and a file name alone
  * cannot prove it is content-hashed. Refuse any file there that Vite's manifest did not emit,
  * such as a hand-named file copied from a `public/assets/` folder.
  */
-function assertOnlyEmittedHashedFiles(dist) {
-  const manifestPath = join(dist, '.vite', 'manifest.json')
-  if (!existsSync(manifestPath)) {
-    throw new Error(`No ${manifestPath}; build with build.manifest enabled.`)
-  }
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+function assertOnlyEmittedHashedFiles(dist, manifest) {
   const emitted = new Set(
     Object.values(manifest).flatMap((chunk) => [chunk.file, ...(chunk.css ?? []), ...(chunk.assets ?? [])]),
   )
@@ -45,6 +49,25 @@ function assertOnlyEmittedHashedFiles(dist) {
   }
 }
 
+/**
+ * The theme head script must be a hashed file under `assets/` (so it shares the immutable cache
+ * rule) and the shell must load it as a classic script before the module entry, or the first
+ * paint uses the wrong palette.
+ */
+function assertThemeBootLinked(dist, manifest) {
+  const file = manifest[themeBootKey]?.file
+  if (typeof file !== 'string' || !file.startsWith(`${hashedDirectory}/`) || !file.endsWith('.js')) {
+    throw new Error(`The manifest has no hashed ${themeBootKey} under ${hashedDirectory}/.`)
+  }
+  const shell = readFileSync(join(dist, shellFile), 'utf8')
+  const head = shell.slice(0, shell.indexOf('</head>'))
+  const bootTag = head.indexOf(`<script src="/${assetDirectory}/${file}"></script>`)
+  const moduleTag = head.indexOf('<script type="module"')
+  if (bootTag === -1 || moduleTag === -1 || bootTag > moduleTag) {
+    throw new Error(`${shellFile} must load /${assetDirectory}/${file} in <head> before the module entry.`)
+  }
+}
+
 export function stage(distDir, wwwrootDir) {
   const dist = resolve(distDir)
   const wwwroot = resolve(wwwrootDir)
@@ -52,7 +75,9 @@ export function stage(distDir, wwwrootDir) {
     throw new Error(`No ${shellFile} in ${dist}; run the frontend build first.`)
   }
 
-  assertOnlyEmittedHashedFiles(dist)
+  const manifest = readManifest(dist)
+  assertOnlyEmittedHashedFiles(dist, manifest)
+  assertThemeBootLinked(dist, manifest)
 
   mkdirSync(wwwroot, { recursive: true })
   rmSync(join(wwwroot, shellFile), { force: true })

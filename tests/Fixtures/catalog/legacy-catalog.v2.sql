@@ -16,7 +16,7 @@
 -- catalog_sets), Paged Card 01-22, Percent % Mage, Under_score Adept, Back\slash Familiar,
 -- Ledger Clerk (language ties, Guid-versus-string order, natural and long collector
 -- numbers, a preview print), Horizon Herald (preview only), Mirror Warden (same-name id
--- order), a final-sigma name, Glyph Oddity (an unknown {Z} symbol), Lost Etching (no
+-- order), a final-sigma name, Glyph Oddity (the {Z} symbol, which the symbology copy knows), Lost Etching (no
 -- images), Partial Portrait (no normal image, EUR-only prices), and a blank Treasure token.
 
 SET client_encoding = 'UTF8';

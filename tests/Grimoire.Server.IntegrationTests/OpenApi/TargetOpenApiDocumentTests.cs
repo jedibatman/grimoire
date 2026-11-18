@@ -24,8 +24,6 @@ public sealed class TargetOpenApiDocumentTests
         "/app-api/account/password-sessions",
         "/app-api/account/session",
         "/app-api/account/settings",
-        "/app-api/bootstrap/catalog/cards",
-        "/app-api/bootstrap/catalog/cards/{id}",
         "/app-api/catalog/mtg/cards",
         "/app-api/catalog/mtg/cards/{id}",
         "/app-api/catalog/mtg/cards/{id}/prints",
@@ -54,7 +52,7 @@ public sealed class TargetOpenApiDocumentTests
     }
 
     [Fact]
-    public void DocumentCoversOnlyTargetOwnedAccountHealthAndBootstrapOperations()
+    public void DocumentCoversOnlyTargetOwnedAccountCatalogSignInAndHealthOperations()
     {
         using var document = TargetOpenApiDocument.Load();
         var paths = document.RootElement
@@ -75,7 +73,7 @@ public sealed class TargetOpenApiDocumentTests
     }
 
     [Fact]
-    public void BootstrapOperationsAreMarkedAndAccountAndHealthOperationsAreNot()
+    public void EveryOperationCarriesItsAreaTag()
     {
         using var document = TargetOpenApiDocument.Load();
 
@@ -88,31 +86,19 @@ public sealed class TargetOpenApiDocumentTests
                     .EnumerateArray()
                     .Select(static tag => tag.GetString()!)
                     .ToArray();
-                var isBootstrap = operation.Value.TryGetProperty("x-grimoire-bootstrap", out var marker);
 
-                if (path.Name.StartsWith("/app-api/bootstrap/", StringComparison.Ordinal))
+                if (path.Name.StartsWith("/app-api/catalog/", StringComparison.Ordinal))
                 {
-                    Assert.True(isBootstrap, $"{path.Name} lacks the bootstrap marker.");
-                    Assert.Equal(JsonValueKind.True, marker.ValueKind);
-                    Assert.Equal(["Bootstrap"], tags);
-                    Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
-                    Assert.Contains("401", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
-                }
-                else if (path.Name.StartsWith("/app-api/catalog/", StringComparison.Ordinal))
-                {
-                    Assert.False(isBootstrap, $"{path.Name} must not carry the bootstrap marker.");
                     Assert.Equal(["Catalog"], tags);
                     Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
                 }
                 else if (path.Name.StartsWith("/app-api/account/", StringComparison.Ordinal))
                 {
-                    Assert.False(isBootstrap, $"{path.Name} must not carry the bootstrap marker.");
                     Assert.Equal(["Account"], tags);
                     Assert.Contains("503", operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name));
                 }
                 else if (path.Name.StartsWith("/auth/", StringComparison.Ordinal))
                 {
-                    Assert.False(isBootstrap, $"{path.Name} must not carry the bootstrap marker.");
                     Assert.Equal(["ExternalSignIn"], tags);
                     Assert.Equal(
                         ["302", "303"],
@@ -120,7 +106,6 @@ public sealed class TargetOpenApiDocumentTests
                 }
                 else
                 {
-                    Assert.False(isBootstrap, $"{path.Name} must not carry the bootstrap marker.");
                     Assert.Equal(["Health"], tags);
                 }
             }
@@ -303,14 +288,6 @@ public sealed class TargetOpenApiDocumentTests
             ["delete /app-api/account/external-identities/{id} 409"] =
                 ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:last-sign-in-method"],
             ["delete /app-api/account/external-identities/{id} 503"] = ["urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/bootstrap/catalog/cards 400"] = ["urn:grimoire:problem:validation"],
-            ["get /app-api/bootstrap/catalog/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/bootstrap/catalog/cards 503"] =
-                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
-            ["get /app-api/bootstrap/catalog/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
-            ["get /app-api/bootstrap/catalog/cards/{id} 404"] = ["urn:grimoire:problem:catalog-card-not-found"],
-            ["get /app-api/bootstrap/catalog/cards/{id} 503"] =
-                ["urn:grimoire:problem:catalog-unavailable", "urn:grimoire:problem:identity-unavailable"],
             ["get /app-api/catalog/mtg/cards 400"] = ["urn:grimoire:problem:validation"],
             ["get /app-api/catalog/mtg/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
             ["get /app-api/catalog/mtg/cards 503"] =
@@ -438,25 +415,26 @@ public sealed class TargetOpenApiDocumentTests
     public void CatalogUnavailableProblemDocumentsTheCatalogStates()
     {
         using var document = TargetOpenApiDocument.Load();
-        var states = document.RootElement
-            .GetProperty("components")
-            .GetProperty("schemas")
-            .GetProperty("CatalogUnavailableState")
-            .GetProperty("enum")
-            .EnumerateArray()
-            .Select(static state => state.GetString()!)
-            .ToArray();
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var token = schemas.GetProperty("CatalogUnavailableStateToken");
 
-        Assert.Equal(["absent", "incompatible", "not_ready"], states);
+        // A non-nullable string enum: every value a string token, never null.
+        Assert.Equal("string", token.GetProperty("type").GetString());
         Assert.Equal(
-            "string",
-            document.RootElement
-                .GetProperty("components")
-                .GetProperty("schemas")
-                .GetProperty("CatalogUnavailableState")
-                .GetProperty("type")
-                .GetString());
-        Assert.Contains("catalogState", TargetOpenApiDocument.CatalogUnavailableProblemProperties());
-        Assert.Contains("traceId", TargetOpenApiDocument.CatalogUnavailableProblemProperties());
+            ["absent", "incompatible", "not_ready"],
+            token.GetProperty("enum").EnumerateArray().Select(static state => state.GetString()));
+
+        // Optional, because the identity-unavailable 503 omits it, but never null when present.
+        var problem = schemas.GetProperty("CatalogUnavailableProblem");
+        Assert.Equal(
+            "#/components/schemas/CatalogUnavailableStateToken",
+            problem.GetProperty("properties").GetProperty("catalogState").GetProperty("$ref").GetString());
+        Assert.DoesNotContain(
+            "catalogState",
+            problem.GetProperty("required").EnumerateArray().Select(static name => name.GetString()));
+        var properties = TargetOpenApiDocument.CatalogUnavailableProblemProperties();
+        Assert.Contains("catalogState", properties);
+        Assert.Contains("catalogReason", properties);
+        Assert.Contains("traceId", properties);
     }
 }

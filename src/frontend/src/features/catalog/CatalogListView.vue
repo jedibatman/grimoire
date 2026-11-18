@@ -1,28 +1,85 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
+import CatalogFiltersDialog from './CatalogFiltersDialog.vue'
 import CatalogProblem from './CatalogProblem.vue'
-import ProbeNote from './ProbeNote.vue'
-import { catalogListQuery } from './queries'
-import { isCanonicalCatalogQuery, parseCatalogQuery, toCatalogQuery } from './urlState'
+import ManaSymbols from './ManaSymbols.vue'
+import { colorLabel, formatLabel, resultImage, resultReleaseBadge, safeHttpsUrl, typeLabel } from './presentation'
+import { catalogFilterOptionsQuery, catalogSearchQuery } from './queries'
+import {
+  activeFilterCount,
+  catalogFilterKeys,
+  isCanonicalCatalogQuery,
+  maxSearchCodePoints,
+  parseCatalogQuery,
+  searchTextTooLong,
+  toCatalogQuery,
+  toggleFilterValue,
+  withoutFilterValue,
+  withoutFilters,
+  type CatalogFilterKey,
+  type CatalogListState,
+} from './urlState'
+
+/** Typing waits this long before it replaces the address, as Phoenix's search field does. */
+const searchDebounceMs = 650
+/** A burst of filter toggles fetches once, after the last toggle settles. */
+const filterDebounceMs = 300
 
 const route = useRoute()
 const router = useRouter()
 
 const state = computed(() => parseCatalogQuery(route.query))
-const { data, isError, isFetching, isPending, refetch } = useQuery(() =>
-  catalogListQuery(state.value),
-)
+const tooLong = computed(() => searchTextTooLong(state.value.q))
 
-const draft = ref(state.value.q)
-let focusResultsAfterPaging = false
-const resultsRegion = useTemplateRef<HTMLElement>('results-region')
+// The state the results query reads. It follows the URL at once, except that filter toggles in
+// the dialog wait until the burst settles.
+const queryState = shallowRef<CatalogListState>(state.value)
+// True from a filter toggle until its burst settles; address changes in a burst wait.
+let filterBurst = false
+// Set while a settled address change waits out the burst.
+let filterTimer: ReturnType<typeof setTimeout> | undefined
 
-// Keep the address canonical (defaults omitted, malformed page dropped) without adding history.
+function endFilterBurst(): void {
+  clearTimeout(filterTimer)
+  filterTimer = undefined
+  filterBurst = false
+  queryState.value = parseCatalogQuery(route.query)
+}
+
+watch(state, (next) => {
+  clearTimeout(filterTimer)
+  filterTimer = undefined
+  if (filterBurst) {
+    filterTimer = setTimeout(endFilterBurst, filterDebounceMs)
+    return
+  }
+  queryState.value = next
+})
+
+const { data, isError, isFetching, isPending, isPlaceholderData, refetch } = useQuery(() => ({
+  ...catalogSearchQuery(queryState.value),
+  enabled: !searchTextTooLong(queryState.value.q),
+  placeholderData: keepPreviousData,
+}))
+
+const filtersOpen = ref(false)
+const optionsNeeded = computed(() => filtersOpen.value || state.value.sets.length > 0)
+const filterOptions = useQuery(() => ({ ...catalogFilterOptionsQuery(), enabled: optionsNeeded.value }))
+const options = computed(() => (filterOptions.data.value?.ok ? filterOptions.data.value.data : null))
+const optionsStatus = computed(() => {
+  if (options.value) {
+    return 'ready' as const
+  }
+  return filterOptions.isFetching.value || filterOptions.isPending.value ? ('loading' as const) : ('failed' as const)
+})
+
+// Keep the address canonical (defaults omitted, malformed page dropped, filters normalized)
+// without adding history.
 watch(
   () => route.query,
   (current) => {
@@ -33,22 +90,156 @@ watch(
   { immediate: true },
 )
 
+const draft = ref(state.value.q)
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 watch(
   () => state.value.q,
   (q) => {
-    draft.value = q
-    focusResultsAfterPaging = false
+    // Typing a trailing space must not be undone by the debounced replace landing.
+    if (draft.value.trim() !== q) {
+      draft.value = q
+    }
   },
 )
+watch(draft, (value) => {
+  clearTimeout(searchTimer)
+  if (value.trim() === state.value.q) {
+    return
+  }
+  searchTimer = setTimeout(() => {
+    void router.replace({ name: 'catalog', query: toCatalogQuery({ ...state.value, q: value, page: 1 }) })
+  }, searchDebounceMs)
+})
 
-// Paging replaces the list under the activated link, so move focus to the results region. Only
-// pagination does this; a search keeps focus in the search form.
-// RouterLink's own click handler runs first and calls preventDefault only when it navigates in-app,
-// so modifier clicks (new tab or window) never arm the focus move.
-function pageLinkActivated(event: MouseEvent) {
-  focusResultsAfterPaging = event.defaultPrevented
+function search(): void {
+  clearTimeout(searchTimer)
+  void router.push({ name: 'catalog', query: toCatalogQuery({ ...state.value, q: draft.value, page: 1 }) })
 }
 
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+  clearTimeout(filterTimer)
+})
+
+const filtersButton = useTemplateRef<HTMLButtonElement>('filters-button')
+const filtersDialog = useTemplateRef<InstanceType<typeof CatalogFiltersDialog>>('filters-dialog')
+
+function openFilters(): void {
+  filtersOpen.value = true
+  filtersDialog.value?.open(filtersButton.value)
+}
+
+// Toggles can arrive faster than the address updates, so each builds on the last one sent.
+let pendingFilterState: CatalogListState | null = null
+function toggleFilter(key: CatalogFilterKey, value: string): void {
+  const next = toggleFilterValue(pendingFilterState ?? state.value, key, value)
+  pendingFilterState = next
+  filterBurst = true
+  const settled = (changedAddress: boolean) => {
+    if (pendingFilterState !== next) {
+      // A later toggle owns the burst now.
+      return
+    }
+    pendingFilterState = null
+    // The last toggle never reached the address (another navigation cancelled it, or the
+    // address already matched), and no earlier change is waiting: end the burst now, or the
+    // next unrelated address change would wait as if it were a toggle.
+    if (!changedAddress && filterTimer === undefined) {
+      endFilterBurst()
+    }
+  }
+  void router.replace({ name: 'catalog', query: toCatalogQuery(next) }).then(
+    (failure) => settled(failure === undefined),
+    () => settled(false),
+  )
+}
+
+const setNames = computed(() => new Map((options.value?.sets ?? []).map((set) => [set.code.toUpperCase(), set.name])))
+
+function chipLabel(key: CatalogFilterKey, value: string): string {
+  switch (key) {
+    case 'sets':
+      return setNames.value.get(value) ?? value
+    case 'rarities':
+      return formatLabel(value)
+    case 'colors':
+      return colorLabel(value)
+    case 'types':
+      return typeLabel(value)
+  }
+}
+
+const chips = computed(() =>
+  catalogFilterKeys.flatMap((key) =>
+    state.value[key].map((value) => ({
+      key: `${key}:${value}`,
+      label: chipLabel(key, value),
+      to: { name: 'catalog', query: toCatalogQuery(withoutFilterValue(state.value, key, value)) } satisfies RouteLocationRaw,
+    })),
+  ),
+)
+const filterCount = computed(() => activeFilterCount(state.value))
+const clearFiltersTo = computed<RouteLocationRaw>(() => ({ name: 'catalog', query: toCatalogQuery(withoutFilters(state.value)) }))
+
+const outcome = computed(() => data.value)
+// A search has no resource identity, so a bare 404 means the route is missing, not a card.
+const problem = computed(() => {
+  if (!outcome.value || outcome.value.ok) {
+    return null
+  }
+  const found = outcome.value.problem
+  return found.kind === 'not-found' ? { ...found, kind: 'unexpected' as const } : found
+})
+const result = computed(() => (outcome.value?.ok ? outcome.value.data : null))
+const showProblem = computed(() => !tooLong.value && (isError.value || problem.value !== null))
+const loading = computed(() => !tooLong.value && isPending.value)
+const refreshing = computed(() => isPlaceholderData.value && isFetching.value)
+
+const statusText = computed(() => {
+  if (tooLong.value) {
+    return 'The search text is too long.'
+  }
+  if (loading.value || refreshing.value) {
+    return 'Loading catalog…'
+  }
+  if (showProblem.value) {
+    return isFetching.value ? 'Checking the catalog again…' : 'The catalog could not be shown.'
+  }
+  const cards = result.value?.data.length ?? 0
+  if (cards === 0) {
+    return 'No cards found.'
+  }
+  const subject = state.value.q ? ` for “${state.value.q}”` : ''
+  return `Showing ${cards} ${cards === 1 ? 'card' : 'cards'}${subject} on page ${state.value.page}.`
+})
+
+const resultsHeading = computed(() =>
+  result.value?.meta.mode === 'search' && state.value.q ? `Results For “${state.value.q}”` : 'Browse Cards',
+)
+const matchCount = computed(() => {
+  const total = result.value?.meta.total_entries ?? 0
+  return `${total} Oracle-card ${total === 1 ? 'match' : 'matches'}`
+})
+
+const hasStartOver = computed(() => state.value.page > 1 || state.value.q !== '' || filterCount.value > 0)
+
+function pageTo(page: number): RouteLocationRaw {
+  return { name: 'catalog', query: toCatalogQuery({ ...state.value, page }) }
+}
+
+function detailTo(id: string): RouteLocationRaw {
+  return { name: 'catalog-card', params: { id }, query: toCatalogQuery(state.value) }
+}
+
+// Paging replaces the list under the activated link, so move focus to the results heading. Only
+// pagination does this; a search keeps focus in the search form. RouterLink's own click handler
+// runs first and calls preventDefault only when it navigates in-app, so modifier clicks (new tab
+// or window) never arm the focus move.
+let focusResultsAfterPaging = false
+const resultsHeadingElement = useTemplateRef<HTMLElement>('results-heading')
+function pageLinkActivated(event: MouseEvent): void {
+  focusResultsAfterPaging = event.defaultPrevented
+}
 watch(
   () => state.value.page,
   async () => {
@@ -57,50 +248,23 @@ watch(
     }
     focusResultsAfterPaging = false
     await nextTick()
-    resultsRegion.value?.focus()
+    // Script focus after a pointer click does not match :focus-visible by default; ask for the
+    // indicator so the moved focus is always visible (WCAG 2.4.7).
+    resultsHeadingElement.value?.focus({ focusVisible: true })
   },
 )
 
-const outcome = computed(() => data.value)
-// A list request has no resource identity, so a bare 404 means the route is missing, not a card.
-const problem = computed(() => {
-  if (!outcome.value || outcome.value.ok) {
-    return null
-  }
-  const found = outcome.value.problem
-  return found.kind === 'not-found' ? { ...found, kind: 'unexpected' as const } : found
-})
-const page = computed(() => (outcome.value?.ok ? outcome.value.data : null))
-const showProblem = computed(() => isError.value || problem.value !== null)
+const resultsRegion = useTemplateRef<HTMLElement>('results-region')
 
-const statusText = computed(() => {
-  if (isPending.value) {
-    return 'Loading catalog…'
-  }
-  if (showProblem.value) {
-    return isFetching.value ? 'Checking the catalog again…' : 'The catalog could not be shown.'
-  }
-  const cards = page.value?.data.length ?? 0
-  if (cards === 0) {
-    return 'No cards found.'
-  }
-  const subject = state.value.q ? ` for “${state.value.q}”` : ''
-  return `Showing ${cards} ${cards === 1 ? 'card' : 'cards'}${subject} on page ${state.value.page}.`
-})
-
-function search() {
-  void router.push({ name: 'catalog', query: toCatalogQuery({ q: draft.value, page: 1 }) })
-}
-
-// Retry, Start Over, and Return To Catalog replace the panel that holds them; keep focus in the
-// results region instead of letting it fall to the page body.
+// Retry and Start Over replace the panel that holds them; keep focus in the results region
+// instead of letting it fall to the page body.
 useFocusRecovery(
-  () => [isPending.value, showProblem.value, page.value],
+  () => [loading.value, showProblem.value, result.value, tooLong.value, hasStartOver.value],
   resultsRegion,
   resultsRegion,
 )
 
-function retry() {
+function retry(): void {
   void refetch()
 }
 </script>
@@ -111,17 +275,16 @@ function retry() {
     aria-labelledby="catalog-title"
   >
     <header class="catalog-header">
-      <p class="eyebrow">
-        Bootstrap Probe
-      </p>
       <h1
         id="catalog-title"
         class="catalog-title"
         tabindex="-1"
       >
-        Catalog
+        MTG Catalog
       </h1>
-      <ProbeNote />
+      <p class="lede">
+        Find the card, then choose the print. Browse first, and search when you need to.
+      </p>
     </header>
 
     <form
@@ -137,9 +300,12 @@ function retry() {
           v-model="draft"
           type="search"
           name="q"
-          maxlength="200"
+          :maxlength="maxSearchCodePoints"
           autocomplete="off"
           spellcheck="false"
+          placeholder="Leave blank to browse, or use * for everything"
+          :aria-invalid="tooLong ? 'true' : undefined"
+          :aria-describedby="tooLong ? 'catalog-search-hint catalog-search-error' : 'catalog-search-hint'"
         >
         <button
           type="submit"
@@ -147,8 +313,64 @@ function retry() {
         >
           Search
         </button>
+        <button
+          ref="filters-button"
+          type="button"
+          class="button button-secondary"
+          aria-haspopup="dialog"
+          :aria-label="filterCount > 0 ? `Filters, ${filterCount} active` : undefined"
+          @click="openFilters"
+        >
+          <!-- The space keeps the count a separate visible word inside the button's name. -->
+          Filters{{ ' ' }}<span
+            v-if="filterCount > 0"
+            class="filter-count"
+            aria-hidden="true"
+          >{{ filterCount }}</span>
+        </button>
       </div>
+      <p
+        id="catalog-search-hint"
+        class="field-hint"
+      >
+        Searches card and face names, up to 200 characters.
+      </p>
     </form>
+
+    <div
+      v-if="chips.length > 0"
+      class="filter-chips"
+      role="group"
+      aria-label="Active filters"
+    >
+      <RouterLink
+        v-for="chip in chips"
+        :key="chip.key"
+        class="filter-chip"
+        :to="chip.to"
+        replace
+        :aria-label="`Remove filter: ${chip.label}`"
+      >
+        <span>{{ chip.label }}</span>
+        <span aria-hidden="true">×</span>
+      </RouterLink>
+      <RouterLink
+        class="filter-chip filter-chip-clear"
+        :to="clearFiltersTo"
+        replace
+      >
+        Clear filters
+      </RouterLink>
+    </div>
+
+    <CatalogFiltersDialog
+      ref="filters-dialog"
+      :state="state"
+      :options="options"
+      :options-status="optionsStatus"
+      @toggle="toggleFilter"
+      @retry-options="filterOptions.refetch()"
+    />
 
     <div
       ref="results-region"
@@ -156,6 +378,7 @@ function retry() {
       role="region"
       aria-label="Catalog results"
       tabindex="-1"
+      :aria-busy="refreshing ? 'true' : 'false'"
     >
       <p
         id="catalog-status"
@@ -166,15 +389,35 @@ function retry() {
         {{ statusText }}
       </p>
 
+      <section
+        v-if="tooLong"
+        class="problem-panel"
+        aria-labelledby="catalog-too-long-title"
+      >
+        <h2 id="catalog-too-long-title">
+          Search Text Too Long
+        </h2>
+        <!-- Describes the search field while it shows, and the field is marked invalid. -->
+        <p id="catalog-search-error">
+          Search text can be at most 200 characters. Shorten the search and try again.
+        </p>
+        <RouterLink
+          class="text-link"
+          :to="{ name: 'catalog' }"
+        >
+          Start Over
+        </RouterLink>
+      </section>
+
       <CatalogProblem
-        v-if="!isPending && showProblem"
+        v-else-if="!loading && showProblem"
         :problem="isError ? null : problem"
         :retrying="isFetching"
         @retry="retry"
       />
 
       <section
-        v-else-if="page && page.data.length === 0"
+        v-else-if="result && result.data.length === 0"
         class="empty-panel"
         aria-labelledby="catalog-empty-title"
       >
@@ -184,14 +427,14 @@ function retry() {
         <p v-if="state.page > 1">
           This page is past the end of the results.
         </p>
-        <p v-else-if="state.q">
-          No catalog card names match “{{ state.q }}”. Try a shorter or different search.
+        <p v-else-if="state.q || filterCount > 0">
+          No Oracle cards matched that search. Adjust the text or filters.
         </p>
         <p v-else>
-          The connected catalog has no cards to show.
+          No cards are available in the local catalog yet.
         </p>
         <RouterLink
-          v-if="state.page > 1 || state.q"
+          v-if="hasStartOver"
           class="text-link"
           :to="{ name: 'catalog' }"
         >
@@ -200,44 +443,88 @@ function retry() {
       </section>
 
       <section
-        v-else-if="page"
+        v-else-if="result"
         aria-labelledby="catalog-results-title"
       >
-        <h2
-          id="catalog-results-title"
-          class="results-title"
-        >
-          Results
-          <span class="results-context">
-            Page {{ state.page }}<template v-if="state.q"> · “{{ state.q }}”</template>
-          </span>
-        </h2>
+        <div class="results-header">
+          <h2
+            id="catalog-results-title"
+            ref="results-heading"
+            class="results-title"
+            tabindex="-1"
+          >
+            {{ resultsHeading }}
+          </h2>
+          <p class="results-context">
+            {{ matchCount }} · Page {{ state.page }} of {{ Math.max(result.meta.total_pages, 1) }}
+          </p>
+        </div>
 
-        <ol class="card-results">
+        <ol
+          class="card-results"
+          :class="{ 'is-refreshing': refreshing }"
+        >
           <li
-            v-for="card in page.data"
+            v-for="card in result.data"
             :key="card.id"
             class="card-result"
           >
-            <RouterLink
-              class="card-link"
-              :to="{ name: 'catalog-card', params: { id: card.id } }"
-            >
-              {{ card.name }}
-            </RouterLink>
-            <p
-              v-if="card.faceNames.length > 1"
-              class="card-meta"
-            >
-              {{ card.faceNames.join(' // ') }}
-            </p>
-            <p
-              v-if="card.featuredPrint"
-              class="card-meta"
-            >
-              {{ card.featuredPrint.setName }} ({{ card.featuredPrint.setCode.toUpperCase() }})
-              #{{ card.featuredPrint.collectorNumber }}
-            </p>
+            <div class="result-art">
+              <img
+                v-if="safeHttpsUrl(resultImage(card))"
+                :src="safeHttpsUrl(resultImage(card)) ?? undefined"
+                alt=""
+                width="488"
+                height="680"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+              >
+              <p
+                v-else
+                class="no-image"
+              >
+                No image
+              </p>
+              <p
+                v-if="resultReleaseBadge(card) || card.face_count > 1"
+                class="result-badges"
+              >
+                <span
+                  v-if="resultReleaseBadge(card)"
+                  class="badge badge-pending"
+                >{{ resultReleaseBadge(card) }}</span>
+                <span
+                  v-if="card.face_count > 1"
+                  class="badge"
+                >{{ card.face_count }} faces</span>
+              </p>
+            </div>
+            <h3 class="result-name">
+              <RouterLink
+                class="card-link"
+                :to="detailTo(card.id)"
+              >
+                {{ card.name }}
+              </RouterLink>
+            </h3>
+            <dl class="result-stats">
+              <div>
+                <dt>Colors</dt>
+                <dd>
+                  <ManaSymbols
+                    v-if="card.color_identity_symbols.length > 0"
+                    :tokens="card.color_identity_symbols"
+                  />
+                  <template v-else>
+                    Colorless
+                  </template>
+                </dd>
+              </div>
+              <div>
+                <dt>Prints</dt>
+                <dd>{{ card.print_count }} total · {{ card.standard_family_print_count }} std</dd>
+              </div>
+            </dl>
           </li>
         </ol>
 
@@ -247,7 +534,7 @@ function retry() {
         >
           <RouterLink
             v-if="state.page > 1"
-            :to="{ name: 'catalog', query: toCatalogQuery({ q: state.q, page: state.page - 1 }) }"
+            :to="pageTo(state.page - 1)"
             rel="prev"
             @click="pageLinkActivated"
           >
@@ -255,8 +542,8 @@ function retry() {
           </RouterLink>
           <span aria-current="page">Page {{ state.page }}</span>
           <RouterLink
-            v-if="page.meta.hasMore"
-            :to="{ name: 'catalog', query: toCatalogQuery({ q: state.q, page: state.page + 1 }) }"
+            v-if="result.meta.has_more"
+            :to="pageTo(state.page + 1)"
             rel="next"
             @click="pageLinkActivated"
           >
@@ -290,6 +577,46 @@ function retry() {
   min-width: 0;
 }
 
+.filter-count {
+  display: inline-grid;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  margin-inline-start: 0.25rem;
+  padding-inline: 0.3rem;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-size: 0.8rem;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--control-border);
+  border-radius: 0.45rem;
+  color: var(--text);
+  background: var(--surface);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.filter-chip-clear {
+  color: var(--link);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 .results-region {
   margin-top: 1.5rem;
 }
@@ -298,49 +625,128 @@ function retry() {
   outline-offset: 0.5rem;
 }
 
-.results-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.5rem 1rem;
+.results-header {
   margin: 1.5rem 0 1rem;
 }
 
-.results-context {
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 1rem;
+.results-title {
   overflow-wrap: anywhere;
+}
+
+.results-context {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
 }
 
 .card-results {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
   gap: 1rem;
   margin: 0;
   padding: 0;
   list-style: none;
+  transition: opacity 150ms ease-out;
+}
+
+.card-results.is-refreshing {
+  opacity: 0.45;
 }
 
 .card-result {
+  position: relative;
+  display: grid;
   min-width: 0;
-  padding: 1rem 1.1rem;
+  align-content: start;
+  gap: 0.6rem;
+  padding: 0.75rem;
   border: 1px solid var(--border);
-  border-radius: 0.55rem;
+  border-radius: 0.65rem;
   background: var(--surface);
 }
 
-.card-link {
-  font-size: 1.1rem;
+.card-result:hover {
+  border-color: var(--control-border);
+}
+
+.result-art {
+  position: relative;
+}
+
+.result-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+}
+
+.no-image {
+  display: grid;
+  margin: 0;
+  aspect-ratio: 488 / 680;
+  place-items: center;
+  border: 1px dashed var(--control-border);
+  border-radius: 0.5rem;
+  color: var(--muted);
+}
+
+.result-badges {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.badge {
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--control-border);
+  border-radius: 0.35rem;
+  color: var(--text-strong);
+  background: var(--surface-raised);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.badge-pending {
+  border-color: var(--warning);
+}
+
+.result-name {
+  margin: 0;
+  font-family: inherit;
+  font-size: 1rem;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 
-.card-meta {
-  margin: 0.4rem 0 0;
+/* The whole card opens the detail, while the link's name stays the card name. */
+.card-link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.result-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.result-stats dt {
   color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.result-stats dd {
+  margin: 0.2rem 0 0;
   font-size: 0.9rem;
-  overflow-wrap: anywhere;
 }
 
 .empty-panel {
@@ -349,6 +755,20 @@ function retry() {
 
 .empty-panel p {
   overflow-wrap: anywhere;
+}
+
+.problem-panel {
+  margin-top: 1.5rem;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid var(--border);
+  border-left: 0.3rem solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.problem-panel p {
+  color: var(--muted);
+  line-height: 1.55;
 }
 
 .pagination {
@@ -360,7 +780,19 @@ function retry() {
   margin-top: 1.5rem;
 }
 
+.pagination a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+}
+
 .pagination [aria-current="page"] {
   color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-results {
+    transition: none;
+  }
 }
 </style>

@@ -15,6 +15,30 @@ internal static class TargetProblemResults
 {
     public const string TraceIdMember = "traceId";
 
+    /// <summary>
+    /// The response header that carries the request's trace identifier on every
+    /// <c>/api/v1/**</c> and <c>/api/health</c> response, where the body is the
+    /// Phoenix-exact envelope and has no <c>traceId</c> member (design Decision 6).
+    /// </summary>
+    public const string TraceIdHeader = "X-Trace-Id";
+
+    private static readonly PathString PublicApiPrefix = new("/api/v1");
+    private static readonly PathString PublicHealthPath = new("/api/health");
+
+    /// <summary>Whether <paramref name="path"/> is an <c>/api/v1/**</c> path, which answers with the <c>errors</c> envelope.</summary>
+    public static bool IsPublicApiPath(PathString path)
+    {
+        return path.StartsWithSegments(PublicApiPrefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Whether a response to <paramref name="path"/> carries <see cref="TraceIdHeader"/>.</summary>
+    public static bool CarriesTraceIdHeader(PathString path)
+    {
+        return IsPublicApiPath(path) ||
+               (path.StartsWithSegments(PublicHealthPath, StringComparison.OrdinalIgnoreCase, out var remaining) &&
+                (!remaining.HasValue || remaining.Value == "/"));
+    }
+
     public static IResult Problem(
         int statusCode,
         string title,

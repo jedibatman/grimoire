@@ -69,8 +69,12 @@ ASP.NET Core SHALL generate two deterministic OpenAPI documents. The application
 - **THEN** both OpenAPI documents and the generated browser schema are byte-for-byte stable
 
 #### Scenario: Return an unexpected target failure
-- **WHEN** a target endpoint encounters an unhandled exception outside the developer exception page
+- **WHEN** a target endpoint outside `/api/v1/**` encounters an unhandled exception outside the developer exception page
 - **THEN** it returns Problem Details with a trace identifier and does not expose a stack trace, secret, connection string, or request body
+
+#### Scenario: Return an unexpected public API failure
+- **WHEN** an `/api/v1/**` endpoint encounters an unhandled exception outside the developer exception page
+- **THEN** it returns `500` with the `errors` envelope and an `X-Trace-Id` header matching the request log, and does not expose a stack trace, secret, connection string, or request body
 
 #### Scenario: Return a protocol error
 - **WHEN** the target token endpoint rejects a request

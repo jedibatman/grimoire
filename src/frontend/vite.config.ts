@@ -1,12 +1,67 @@
 import { fileURLToPath, URL } from 'node:url'
 
 import vue from '@vitejs/plugin-vue'
+import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+
+import { themeBootAssetName, themeBootSource } from './src/shared/themeBoot'
 
 const targetServer = { target: 'http://localhost:4100', changeOrigin: false }
 
+/**
+ * Emits the theme head script as a hashed asset (so the server's immutable cache rule covers
+ * it) and links it first in the shell's `<head>`, so the stored palette applies before the
+ * first paint. The dev server serves the same source at a fixed path.
+ */
+function themeBoot(): Plugin {
+  const devPath = `/${themeBootAssetName}`
+  let base = '/'
+  let building = false
+  return {
+    name: 'grimoire-theme-boot',
+    configResolved(config) {
+      base = config.base
+      building = config.command === 'build'
+    },
+    buildStart() {
+      if (!building) {
+        return
+      }
+      this.emitFile({
+        type: 'asset',
+        name: themeBootAssetName,
+        originalFileName: themeBootAssetName,
+        source: themeBootSource,
+      })
+    },
+    configureServer(server) {
+      server.middlewares.use(devPath, (_request, response) => {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8')
+        response.setHeader('Cache-Control', 'no-cache')
+        response.end(themeBootSource)
+      })
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, context) {
+        let src = devPath
+        if (context.bundle) {
+          const asset = Object.values(context.bundle).find(
+            (output) => output.type === 'asset' && output.names.includes(themeBootAssetName),
+          )
+          if (!asset) {
+            throw new Error(`The ${themeBootAssetName} asset was not emitted.`)
+          }
+          src = `${base}${asset.fileName}`
+        }
+        return [{ tag: 'script', attrs: { src }, injectTo: 'head-prepend' }]
+      },
+    },
+  }
+}
+
 export default defineConfig(({ command }) => ({
-  plugins: [vue()],
+  plugins: [vue(), themeBoot()],
   base: command === 'build' ? '/app-assets/' : '/',
   // scripts/check-bundle-budgets.mjs reads dist/.vite/manifest.json; release staging leaves it behind.
   build: { manifest: true },
@@ -23,6 +78,8 @@ export default defineConfig(({ command }) => ({
     // links point at the Identity:Issuer origin (port 4100), so they open on ASP.NET Core.
     proxy: {
       '/app-api': targetServer,
+      // The server-hosted API documentation page and its OAuth callback.
+      '^/api/': targetServer,
       '/health': targetServer,
       '^/auth/': targetServer,
       '^/openid/': targetServer,
