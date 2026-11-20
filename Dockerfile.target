@@ -1,7 +1,7 @@
-# Release-shaped image for the .NET/Vue target. One image serves both roles:
+# Release-shaped image for the .NET/Vue target. One image serves every role:
 #   docker run grimoire-target:local            # web (default CMD)
 #   docker run grimoire-target:local migrate    # one-shot platform migration
-#   docker run grimoire-target:local inspect-legacy
+#   docker run grimoire-target:local worker     # durable job execution
 # Build context rules live in Dockerfile.target.dockerignore (an allowlist).
 
 # --- Vue build -------------------------------------------------------------
@@ -48,6 +48,9 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1
 COPY --from=publish /out/app ./
 COPY --from=frontend /out/wwwroot ./wwwroot
+# The worker's catalog cache mount point: a new named volume copies this directory's
+# ownership, so the non-root app user can write it.
+RUN mkdir -p /var/cache/grimoire/catalog && chown "$APP_UID" /var/cache/grimoire/catalog
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Grimoire.Server.dll"]

@@ -8,6 +8,7 @@ using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.IdentityModel.Logging;
 
 var runtimeMode = TargetRuntimeMode.Web;
@@ -84,6 +85,12 @@ try
     // authorization-driven authenticate, challenge, or forbid reaches no handler.
     builder.Services.AddTargetIdentityGateAuthentication();
 
+    if (runtimeMode == TargetRuntimeMode.Worker)
+    {
+        // The worker serves no HTTP: its host binds no address and runs only hosted work.
+        builder.Services.AddSingleton<IServer, TargetNoListenServer>();
+    }
+
     await using var app = builder.Build();
 
     // Checked against the built host's configuration too, so every source (including a
@@ -96,26 +103,6 @@ try
         await app.Services
             .GetRequiredService<IPlatformMigrationRunner>()
             .RunAsync(migration, CancellationToken.None);
-        return;
-    }
-
-    if (runtimeMode == TargetRuntimeMode.InspectLegacy)
-    {
-        // The catalog inspection writes its verification to the platform database, so
-        // the target-database guard runs and opens the write gate first.
-        await app.Services
-            .GetRequiredService<TargetOneShotGuard>()
-            .RunAsync(CancellationToken.None);
-
-        var inspection = await app.Services
-            .GetRequiredService<ILegacyCatalogInspectionRunner>()
-            .RunAsync(CancellationToken.None);
-
-        if (!inspection.VerificationRecorded)
-        {
-            Environment.ExitCode = 2;
-        }
-
         return;
     }
 
@@ -135,6 +122,21 @@ try
         if (!promoted.Succeeded)
         {
             Environment.ExitCode = 2;
+        }
+
+        return;
+    }
+
+    if (runtimeMode == TargetRuntimeMode.Worker)
+    {
+        // No middleware or endpoints: the gated Operations hosted service starts the
+        // scheduler once the readiness gate opens, and host shutdown stops it.
+        var workerReadiness = app.Services.GetRequiredService<TargetReadinessMonitor>();
+        await app.RunAsync();
+        if (workerReadiness.RefusalAfterStartup is { } workerRefusal)
+        {
+            TargetProcessFailureReporter.Write(runtimeMode, workerRefusal);
+            Environment.ExitCode = 1;
         }
 
         return;

@@ -33,48 +33,31 @@ public static class CatalogStateTokens
 }
 
 /// <summary>
-/// One catalog-state observation. Every member is a fixed token, a manifest version,
-/// a SHA-256 digest, or a connection-identity hash; none carries catalog data or a
-/// connection string.
+/// One catalog-state observation. Every member is a fixed token or a manifest version;
+/// none carries catalog data or a connection string.
 /// </summary>
+/// <param name="State">The catalog state.</param>
+/// <param name="Reason">The fixed reason token behind <paramref name="State"/>.</param>
+/// <param name="ObjectClass">The fixed object-class token of an unavailable state, if any.</param>
+/// <param name="ManifestVersion">The catalog manifest version this build expects.</param>
+/// <param name="ObservedManifestVersion">The version the <c>catalog</c> shape row names, or null when there is none.</param>
 public sealed record CatalogStateResult(
     CatalogState State,
     string Reason,
     string? ObjectClass,
     string ManifestVersion,
-    string ExpectedFingerprint,
-    string? ObservedFingerprint,
-    string? ConnectionIdentityHash)
+    string? ObservedManifestVersion)
 {
-    /// <summary>The reason reported when the legacy catalog could not be observed.</summary>
-    public const string ProbeFailedReason = "legacy_catalog_probe_failed";
+    /// <summary>The reason reported when the catalog could not be observed.</summary>
+    public const string ProbeFailedReason = "catalog_probe_failed";
 }
 
 /// <summary>
-/// Observes whether the catalog may serve reads: the required legacy shape matches,
-/// the completed-import readiness evidence exists, and an explicit inspection
-/// verified the same connection.
+/// Observes whether the catalog may serve reads: the <c>catalog</c> shape row names the
+/// current manifest version, the target-database marker was verified, and a decisive
+/// completed import exists.
 /// </summary>
 public interface ICatalogStateProbe
 {
     Task<CatalogStateResult> ObserveAsync(CancellationToken cancellationToken);
-}
-
-public sealed record CatalogInspectionResult(
-    CatalogState State,
-    bool VerificationRecorded,
-    string Reason,
-    string? ObjectClass,
-    string ManifestVersion,
-    string ExpectedFingerprint,
-    string? ObservedFingerprint,
-    string? ConnectionIdentityHash);
-
-/// <summary>
-/// The explicit <c>inspect-legacy</c> command: records a matching legacy catalog
-/// verification in the target platform database, or clears a stale one.
-/// </summary>
-public interface ILegacyCatalogInspectionRunner
-{
-    Task<CatalogInspectionResult> RunAsync(CancellationToken cancellationToken);
 }

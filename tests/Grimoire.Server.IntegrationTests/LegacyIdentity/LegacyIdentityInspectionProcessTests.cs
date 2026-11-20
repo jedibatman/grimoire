@@ -32,7 +32,6 @@ public sealed class LegacyIdentityInspectionProcessTests(LegacyIdentityFixture f
             {
                 ["ConnectionStrings__Platform"] = platform,
                 ["ConnectionStrings__PlatformMigrations"] = string.Empty,
-                ["ConnectionStrings__LegacyCatalog"] = string.Empty,
                 ["ConnectionStrings__LegacyIdentityInspection"] = fixture.ReaderConnectionString
             },
             cancellationToken);

@@ -48,6 +48,12 @@
       package; the old companion packages are empty and are not referenced.
     -->
     <PackageVersion Include="Quartz" Version="4.7.3" />
+    <!--
+      FakeTimeProvider for the Operations failure-injection suite (migrate-catalog-ingestion-
+      operations design Decision 14): the job runner, reconciler, and Quartz.NET scheduler all
+      read the injected TimeProvider, so a test moves their clock deterministically.
+    -->
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.0" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />
     <PackageVersion Include="TngTech.ArchUnitNET" Version="0.13.3" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />

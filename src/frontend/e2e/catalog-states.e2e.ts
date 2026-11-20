@@ -25,28 +25,33 @@ async function expectCheckedState(page: Page): Promise<void> {
   await expectNoClientSecrets(page, 'signed-in')
 }
 
-test.describe('unavailable catalog states', { tag: '@absent' }, () => {
+test.describe('unavailable catalog states', () => {
   test.use({ catalogServer: 'absent' })
 
-  test('absent: explains the local connection step on the list and the detail', async ({ page }) => {
+  test('absent: a missing catalog shape row names migrate on the list and the detail', async ({ page }) => {
+    const problem = await realProblem(page.request, new URL(catalogListPath, server('absent')).href, 503)
+    expect(problem['catalogState']).toBe('absent')
+    expect(problem['catalogReason']).toBe('catalog_shape_absent')
+
     await page.goto(new URL('/catalog/mtg/cards', server('absent')).href)
 
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('No Legacy Catalog Found')
-    await expect(page.getByText(/ConnectionStrings:LegacyCatalog.*inspect-legacy/u)).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Not Set Up')
+    await expect(page.getByText(/Run migrate.*pnpm target:reset/u)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
     await expect(catalogStatus(page)).toHaveText('The catalog could not be shown.')
-    await expect(page.getByRole('main')).not.toContainText(/probe|bootstrap/iu)
+    await expect(page.getByRole('main')).not.toContainText(/probe|bootstrap|legacy/iu)
     await expectCheckedState(page)
 
     await page.goto(new URL(`/catalog/mtg/cards/${alphaCardId}`, server('absent')).href)
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('No Legacy Catalog Found')
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Not Set Up')
     await expect(catalogStatus(page)).toHaveText('The card could not be shown.')
     await expectCheckedState(page)
   })
 
+  // Reasons no e2e server produces: a lost privilege, and a body without a reason.
   for (const [reason, heading] of [
-    [null, 'Legacy Catalog Not Verified'],
-    ['legacy_catalog_verification_required', 'Catalog Inspection Out Of Date'],
+    [null, 'Catalog Not Readable'],
+    ['catalog_privilege_denied', 'Catalog Not Readable'],
   ] as const) {
     test(`incompatible (${reason ?? 'no reason'}): rendered from a real 503 body`, async ({ page }) => {
       // Signed in through this context, so the API answers with the catalog state, not 401.
@@ -69,7 +74,8 @@ test.describe('unavailable catalog states', { tag: '@absent' }, () => {
       await page.goto(new URL('/catalog/mtg/cards', server('absent')).href)
 
       await expect(page.getByRole('heading', { level: 2 })).toHaveText(heading)
-      await expect(page.getByText(/inspect-legacy/u)).toBeVisible()
+      await expect(page.getByText(/Run migrate.*pnpm target:reset/u)).toBeVisible()
+      await expect(page.getByRole('main')).not.toContainText(/bootstrap/iu)
       await expect(page.getByText(`Trace ID: ${String(absent['traceId'])}`)).toBeVisible()
       await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
       await expectCheckedState(page)
@@ -77,14 +83,42 @@ test.describe('unavailable catalog states', { tag: '@absent' }, () => {
   }
 })
 
+test.describe('incompatible catalog state', () => {
+  test.use({ catalogServer: 'incompatible' })
+
+  test('incompatible: a shape-version row naming another version is unavailable on the list and the detail', async ({ page }) => {
+    const problem = await realProblem(page.request, new URL(catalogListPath, server('incompatible')).href, 503)
+    expect(problem['catalogState']).toBe('incompatible')
+    expect(problem['catalogReason']).toBe('catalog_shape_incompatible')
+
+    await page.goto(new URL('/catalog/mtg/cards', server('incompatible')).href)
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Shape Out Of Date')
+    await expect(page.getByText(/Run migrate.*pnpm target:reset/u)).toBeVisible()
+    await expect(page.getByRole('main')).not.toContainText(/bootstrap/iu)
+    await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
+    await expect(catalogStatus(page)).toHaveText('The catalog could not be shown.')
+    await expectCheckedState(page)
+
+    await page.goto(new URL(`/catalog/mtg/cards/${alphaCardId}`, server('incompatible')).href)
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Shape Out Of Date')
+    await expect(catalogStatus(page)).toHaveText('The card could not be shown.')
+    await expectCheckedState(page)
+  })
+})
+
 // One describe per server: a signed-in storage state is never used against another server.
-test.describe('not-ready catalog state', () => {
+test.describe('not-ready catalog state', { tag: '@not_ready' }, () => {
   test.use({ catalogServer: 'not_ready' })
 
-  test('not_ready: explains that the import has not completed', async ({ page }) => {
+  test('not_ready: a migrated catalog with no import names the bootstrap command', async ({ page }) => {
+    const problem = await realProblem(page.request, new URL(catalogListPath, server('not_ready')).href, 503)
+    expect(problem['catalogState']).toBe('not_ready')
+    expect(problem['catalogReason']).toBe('catalog_import_not_ready')
+
     await page.goto(new URL('/catalog/mtg/cards', server('not_ready')).href)
 
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Import Not Complete')
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Not Imported Yet')
+    await expect(page.getByText(/pnpm target:catalog-bootstrap/u)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
     await expectCheckedState(page)
   })

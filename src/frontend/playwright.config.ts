@@ -11,8 +11,8 @@ const externalMode = Boolean(process.env['GRIMOIRE_E2E_BASE_URL'])
 export default defineConfig({
   testDir: './e2e',
   testMatch: /\.e2e\.ts$/,
-  // External mode targets a running stack whose catalog is absent; only those specs apply.
-  ...(externalMode ? { grep: /@absent/ } : {}),
+  // External mode targets a running stack whose catalog is not ready; only those specs apply.
+  ...(externalMode ? { grep: /@not_ready/ } : {}),
   globalSetup: './e2e/support/global-setup.ts',
   outputDir: join(outputRoot, 'test-results'),
   reporter: [['list'], ['html', { outputFolder: join(outputRoot, 'report'), open: 'never' }]],

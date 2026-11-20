@@ -276,7 +276,7 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task MigrationRoleInstallsTheTrustedCatalogExtensionsInPublic()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync("REVOKE ALL ON SCHEMA public FROM PUBLIC;", cancellationToken);
 
         await using (var connection = new NpgsqlConnection(fixture.TargetMigratorConnectionString))

@@ -201,6 +201,24 @@ internal static class OperationsDbContextOptions
         options.EnableDetailedErrors(false);
         options.EnableSensitiveDataLogging(false);
     }
+
+    /// <summary>
+    /// Options for a context that joins a caller's open connection (the enqueuer's atomic
+    /// intent, design Decision 6). The context never opens or closes that connection.
+    /// </summary>
+    public static void Configure(DbContextOptionsBuilder options, System.Data.Common.DbConnection connection)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(connection);
+
+        options.UseNpgsql(
+            connection,
+            npgsql => npgsql.MigrationsHistoryTable(
+                OperationsDbContext.MigrationsHistoryTableName,
+                OperationsDbContext.SchemaName));
+        options.EnableDetailedErrors(false);
+        options.EnableSensitiveDataLogging(false);
+    }
 }
 
 internal sealed class OperationsDbContextDesignTimeFactory : IDesignTimeDbContextFactory<OperationsDbContext>

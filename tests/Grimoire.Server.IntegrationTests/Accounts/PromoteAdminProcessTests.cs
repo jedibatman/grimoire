@@ -22,7 +22,7 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
     public async Task PromotesAnExistingConfirmedUserAndReportsOnlyItsIdentifier()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken);
 
@@ -44,7 +44,7 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
     public async Task UnknownOrUnconfirmedUserChangesNothingAndExitsTwo(string email, bool confirmed)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken, confirmed: confirmed);
         var before = await fixture.DumpTargetAsync(cancellationToken);
@@ -64,7 +64,7 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
     public async Task RefusedGuardExitsOneWithARedactedFailureAndNoChange()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         var before = await fixture.DumpTargetAsync(cancellationToken);
 
         var result = await RunAsync(fixture.TargetWebConnectionString, cancellationToken, "--email", Email);
@@ -191,7 +191,6 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
         startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
         startInfo.Environment["ConnectionStrings__Platform"] = platformConnectionString;
         startInfo.Environment["ConnectionStrings__PlatformMigrations"] = string.Empty;
-        startInfo.Environment["ConnectionStrings__LegacyCatalog"] = string.Empty;
         startInfo.Environment["ConnectionStrings__LegacyIdentityInspection"] = string.Empty;
 
         using var process = Process.Start(startInfo)

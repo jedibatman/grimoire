@@ -14,9 +14,9 @@ const immutable = 'public, max-age=31536000, immutable'
 const shellMarker = '<div id="app">'
 
 // Everything here needs only a running target origin, so it also runs in external mode.
-test.describe('release shell', { tag: '@absent' }, () => {
+test.describe('release shell', { tag: '@not_ready' }, () => {
   test('home page is accessible, fits the viewport, and stores nothing', async ({ page }) => {
-    await page.goto(server('absent'))
+    await page.goto(server('not_ready'))
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Build from the cards you own.')
     const navigation = page.getByRole('navigation', { name: 'Primary Navigation' })
@@ -44,7 +44,7 @@ test.describe('release shell', { tag: '@absent' }, () => {
       '/users/log-in',
       '/users/log-in/confirm',
     ]) {
-      const response = await request.get(new URL(path, server('absent')).href)
+      const response = await request.get(new URL(path, server('not_ready')).href)
       expect(response.status(), path).toBe(200)
       expect(response.headers()['content-security-policy'], path).toMatch(frameAncestorsNone)
       expect(response.headers()['referrer-policy'], path).toBe('no-referrer')
@@ -55,14 +55,14 @@ test.describe('release shell', { tag: '@absent' }, () => {
       `/users/settings/confirm-email/${'a'.repeat(43)}`,
       `/users/external-identities/confirm/${'a'.repeat(43)}`,
     ]) {
-      const response = await request.get(new URL(path, server('absent')).href)
+      const response = await request.get(new URL(path, server('not_ready')).href)
       expect(response.status(), path).toBe(200)
       expect(response.headers()['content-security-policy'], path).toMatch(frameAncestorsNone)
       expect(response.headers()['referrer-policy'], path).toBe('no-referrer')
       expect(response.headers()['cache-control'], path).toContain('no-store')
     }
 
-    const session = await request.get(new URL('/app-api/account/session', server('absent')).href)
+    const session = await request.get(new URL('/app-api/account/session', server('not_ready')).href)
     expect(session.status()).toBe(200)
     expect(session.headers()['content-security-policy']).toMatch(frameAncestorsNone)
     expect(session.headers()['cache-control']).toContain('no-store')
@@ -77,7 +77,7 @@ test.describe('release shell', { tag: '@absent' }, () => {
       `/app-api/catalog/mtg/prints/${alphaPrintId}`,
       '/app-api/catalog/mtg/filter-options',
     ]) {
-      const response = await request.get(new URL(path, server('absent')).href)
+      const response = await request.get(new URL(path, server('not_ready')).href)
       expect(response.status(), path).toBe(401)
       expect(response.headers()['content-type'], path).toContain('application/problem+json')
       const body = (await response.json()) as Record<string, unknown>
@@ -86,14 +86,14 @@ test.describe('release shell', { tag: '@absent' }, () => {
       expect(body, path).not.toHaveProperty('catalogReason')
     }
     // The bootstrap probe is gone; its old path is an ordinary API 404.
-    const retired = await request.get(new URL('/app-api/bootstrap/catalog/cards', server('absent')).href)
+    const retired = await request.get(new URL('/app-api/bootstrap/catalog/cards', server('not_ready')).href)
     expect(retired.status()).toBe(404)
   })
 
   test('an unknown client route renders the not-found view on direct load and refresh', async ({
     page,
   }) => {
-    const response = await page.goto(new URL('/no/such/client/route', server('absent')).href)
+    const response = await page.goto(new URL('/no/such/client/route', server('not_ready')).href)
 
     expect(response?.status()).toBe(200)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page Not Found')
@@ -108,12 +108,12 @@ test.describe('release shell', { tag: '@absent' }, () => {
   for (const path of ['/app-api/nope', '/health/nope']) {
     test(`${path} is a 404 problem, not the shell`, async ({ page, request }) => {
       // A browser navigation (Accept: text/html) and a plain API client must agree.
-      const navigation = await page.goto(new URL(path, server('absent')).href)
+      const navigation = await page.goto(new URL(path, server('not_ready')).href)
       expect(navigation?.status()).toBe(404)
       expect(navigation?.headers()['content-type']).toContain('application/problem+json')
       expect(await navigation?.text()).not.toContain(shellMarker)
 
-      const response = await request.get(new URL(path, server('absent')).href)
+      const response = await request.get(new URL(path, server('not_ready')).href)
       expect(response.status()).toBe(404)
       expect(response.headers()['content-type']).toContain('application/problem+json')
       const body = (await response.json()) as Record<string, unknown>
@@ -133,13 +133,13 @@ test.describe('release shell', { tag: '@absent' }, () => {
       }
     })
 
-    const root = await page.goto(server('absent'))
+    const root = await page.goto(server('not_ready'))
     expect(root?.headers()['cache-control']).toBe('no-cache')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 
     // Anonymous: the catalog shell still revalidates; the app turns /catalog into the MTG card
     // list and sends the browser to sign-in with that path.
-    const catalog = await page.goto(new URL('/catalog?q=bolt', server('absent')).href)
+    const catalog = await page.goto(new URL('/catalog?q=bolt', server('not_ready')).href)
     expect(catalog?.headers()['cache-control']).toBe('no-cache')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign In Or Create Your Account')
     const signIn = new URL(page.url())
@@ -176,14 +176,14 @@ test.describe('release shell', { tag: '@absent' }, () => {
     expect(bootIndex, JSON.stringify(headScripts)).toBe(0)
     expect(headScripts[bootIndex]?.type).toBe('')
     expect(moduleIndex).toBeGreaterThan(bootIndex)
-    const boot = await request.get(new URL(headScripts[bootIndex]?.src ?? '', server('absent')).href)
+    const boot = await request.get(new URL(headScripts[bootIndex]?.src ?? '', server('not_ready')).href)
     expect(boot.status()).toBe(200)
     expect(boot.headers()['cache-control']).toBe(immutable)
     expect(boot.headers()['content-type']).toMatch(/javascript/u)
     expect(await boot.text()).toContain('grimoire:theme')
 
     for (const path of ['/app-assets/assets/index-00000000.js', '/app-assets/missing']) {
-      const missing = await request.get(new URL(path, server('absent')).href)
+      const missing = await request.get(new URL(path, server('not_ready')).href)
       expect(missing.status(), path).toBe(404)
       expect(missing.headers()['content-type']).toContain('application/problem+json')
       expect(await missing.text()).not.toContain(shellMarker)

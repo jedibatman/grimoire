@@ -18,7 +18,7 @@ public sealed class PhoenixTableMappingTests
 
     public static TheoryData<string> ContextNames => [.. FindContextTypes().Select(static type => type.FullName!)];
 
-    /// <summary>Discovery found the three known contexts; a broken scan would pass vacuously.</summary>
+    /// <summary>Discovery found the known contexts; a broken scan would pass vacuously.</summary>
     [Fact]
     public void EveryKnownContextIsDiscovered()
     {
@@ -26,10 +26,11 @@ public sealed class PhoenixTableMappingTests
 
         Assert.Contains("AccountsDbContext", names);
         Assert.Contains("PlatformDbContext", names);
-        Assert.Contains("LegacyCatalogDbContext", names);
+        Assert.Contains("CatalogDbContext", names);
+        Assert.DoesNotContain("LegacyCatalogDbContext", names);
 
-        // The two contexts with a configure helper are built through it, not the fallback.
-        foreach (var type in FindContextTypes().Where(static type => type.Name is "AccountsDbContext" or "PlatformDbContext"))
+        // The contexts with a configure helper are built through it, not the fallback.
+        foreach (var type in FindContextTypes().Where(static type => type.Name is "AccountsDbContext" or "PlatformDbContext" or "CatalogDbContext"))
         {
             Assert.NotNull(FindConfigure(type));
         }
@@ -157,8 +158,7 @@ public sealed class PhoenixTableMappingTests
     /// <summary>
     /// Builds the context the way the server does where it can: through its
     /// <c>{Context}Options.Configure(builder, connectionString)</c> helper when one exists
-    /// (Accounts and Platform), otherwise with plain Npgsql (the legacy catalog context,
-    /// which the server configures from a registered data source).
+    /// (Accounts, Platform, Catalog, and Operations), otherwise with plain Npgsql.
     /// </summary>
     private static DbContext CreateContext(Type contextType)
     {

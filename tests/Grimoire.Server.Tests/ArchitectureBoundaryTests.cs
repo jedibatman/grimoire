@@ -40,6 +40,7 @@ public sealed class ArchitectureBoundaryTests
     private const string ProbeInfrastructure = "Grimoire.Server.Infrastructure.ArchitectureProbe";
     private const string CatalogNamespace = $"{FeatureNamespace}.Catalog";
     private const string CatalogInternal = $"{CatalogNamespace}.Internal";
+    private const string OperationsNamespace = $"{FeatureNamespace}.Operations";
 
     /// <summary>The Catalog internal areas of design Decision 3.</summary>
     private static readonly string[] CatalogInternalAreas =
@@ -171,41 +172,54 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// Accounts reads and writes only through the platform connection: it never reaches a
-    /// legacy catalog or legacy identity inspection connection, or the legacy hardening.
+    /// Accounts and Catalog read and write only through the platform connection: neither
+    /// reaches the legacy identity inspection connection or the legacy hardening.
     /// </summary>
-    [Fact]
-    public void AccountsInternalsNeverUseALegacyConnection()
+    [Theory]
+    [InlineData("Accounts")]
+    [InlineData("Catalog")]
+    public void FeatureInternalsNeverUseALegacyConnection(string feature)
     {
         string[] legacyConnectionTypes =
         [
-            "Grimoire.Server.Infrastructure.Persistence.LegacyCatalog.LegacyCatalogConnectionProvider",
-            "Grimoire.Server.Infrastructure.Persistence.LegacyCatalog.ILegacyCatalogConnectionProvider",
             "Grimoire.Server.Infrastructure.Persistence.LegacyIdentity.LegacyIdentityInspectionConnectionProvider",
             "Grimoire.Server.Infrastructure.Persistence.LegacyReadOnlyConnection"
         ];
         Assert.All(legacyConnectionTypes, static name => Assert.NotNull(ServerAssembly.GetType(name)));
-        Assert.NotEmpty(FeatureInternals("Accounts").GetObjects(ServerArchitecture));
+        Assert.NotEmpty(FeatureInternals(feature).GetObjects(ServerArchitecture));
 
         var legacyConnections = Types()
             .That()
             .HaveFullName(legacyConnectionTypes[0])
             .Or()
-            .HaveFullName(legacyConnectionTypes[1])
-            .Or()
-            .HaveFullName(legacyConnectionTypes[2])
-            .Or()
-            .HaveFullName(legacyConnectionTypes[3]);
-        Assert.Equal(4, legacyConnections.GetObjects(ServerArchitecture).Count());
+            .HaveFullName(legacyConnectionTypes[1]);
+        Assert.Equal(2, legacyConnections.GetObjects(ServerArchitecture).Count());
 
         var rule = Types()
             .That()
-            .Are(FeatureInternals("Accounts"))
+            .Are(FeatureInternals(feature))
             .Should()
             .NotDependOnAny(legacyConnections)
-            .Because("Accounts persistence binds only to the platform connection");
+            .Because("feature persistence binds only to the platform connection");
 
         Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    /// <summary>
+    /// No legacy catalog path is left: no type in the server assembly is a legacy catalog
+    /// connection, context, inspection, or shape, and the catalog reads through the
+    /// target-owned <c>CatalogDbContext</c>.
+    /// </summary>
+    [Fact]
+    public void NoLegacyCatalogTypeRemains()
+    {
+        // The migration that drops the old verification table keeps its historical name.
+        Assert.DoesNotContain(
+            ServerAssembly.GetTypes()
+                .Where(static type => type.Namespace != "Grimoire.Server.Infrastructure.Persistence.Migrations")
+                .Select(static type => type.FullName ?? type.Name),
+            static name => name.Contains("LegacyCatalog", StringComparison.Ordinal));
+        Assert.NotNull(ServerAssembly.GetType("Grimoire.Server.Features.Catalog.Internal.Persistence.CatalogDbContext"));
     }
 
     [Fact]
@@ -358,6 +372,71 @@ public sealed class ArchitectureBoundaryTests
             .Because("Catalog reads the caller only through the Accounts contracts");
 
         Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    /// <summary>
+    /// Operations owns no product rules (migrate-catalog-ingestion-operations design
+    /// Decision 5): Catalog declares its kinds through the Operations contracts, never the
+    /// reverse.
+    /// </summary>
+    [Fact]
+    public void OperationsNeverDependsOnCatalog()
+    {
+        var operations = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(OperationsNamespace));
+        var catalog = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(CatalogNamespace));
+        Assert.NotEmpty(operations.GetObjects(ServerArchitecture));
+        Assert.NotEmpty(catalog.GetObjects(ServerArchitecture));
+
+        var rule = Types()
+            .That()
+            .Are(operations)
+            .Should()
+            .NotDependOnAny(catalog)
+            .Because("Catalog supplies its job kinds and recoverable-kind list to Operations");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    /// <summary>
+    /// Quartz.NET is an Operations implementation detail (design Decision 5): every other
+    /// feature and the infrastructure reach durable jobs only through the Operations contracts.
+    /// </summary>
+    [Fact]
+    public void OnlyOperationsInternalsUseQuartz()
+    {
+        var quartz = Types(true)
+            .That()
+            .ResideInNamespaceMatching(@"^Quartz(?:\..*)?$");
+        Assert.NotEmpty(quartz.GetObjects(ServerArchitecture));
+
+        var rule = Types()
+            .That()
+            .DoNotResideInNamespaceMatching(NamespacePattern($"{OperationsNamespace}.Internal"))
+            .Should()
+            .NotDependOnAny(quartz)
+            .Because("other code schedules work only through the Operations contracts");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    /// <summary>
+    /// Operations reads the clock only through the injected <see cref="TimeProvider"/>
+    /// (design Decision 14), so the failure-injection suite can drive it on a fake clock.
+    /// </summary>
+    [Fact]
+    public void OperationsReadsTheClockOnlyThroughTimeProvider()
+    {
+        var operationsTypes = ServerAssembly
+            .GetTypes()
+            .Where(static type => IsNamespaceWithin(type.Namespace, OperationsNamespace))
+            .ToArray();
+
+        Assert.NotEmpty(operationsTypes);
+        Assert.Empty(FindAmbientClockReads(operationsTypes));
     }
 
     /// <summary>

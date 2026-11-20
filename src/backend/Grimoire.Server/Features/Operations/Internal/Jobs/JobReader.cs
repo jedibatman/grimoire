@@ -1,0 +1,45 @@
+using Grimoire.Server.Features.Operations.Contracts;
+using Microsoft.EntityFrameworkCore;
+
+namespace Grimoire.Server.Features.Operations.Internal.Jobs;
+
+internal sealed class JobReader(OperationsContexts contexts) : IJobReader
+{
+    public async Task<JobSummary?> GetAsync(long jobId, CancellationToken cancellationToken)
+    {
+        await using var context = await contexts.CreateAsync(cancellationToken);
+        var row = await context.Jobs.AsNoTracking().SingleOrDefaultAsync(job => job.Id == jobId, cancellationToken);
+        return row is null ? null : JobRows.ToSummary(row);
+    }
+
+    public async Task<IReadOnlyList<JobSummary>> ListAsync(JobListQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        await using var context = await contexts.CreateAsync(cancellationToken);
+        var jobs = context.Jobs.AsNoTracking();
+        if (query.Queue is { } queue)
+        {
+            jobs = jobs.Where(job => job.Queue == queue);
+        }
+
+        if (query.State is { } state)
+        {
+            jobs = jobs.Where(job => job.State == state);
+        }
+
+        if (query.Kinds is { } kinds)
+        {
+            var list = kinds.ToList();
+            jobs = jobs.Where(job => list.Contains(job.Kind));
+        }
+
+        var limit = Math.Clamp(query.Limit, 1, JobListQuery.MaxLimit);
+        var rows = await jobs
+            .OrderByDescending(job => job.InsertedAt)
+            .ThenByDescending(job => job.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+        return [.. rows.Select(JobRows.ToSummary)];
+    }
+}

@@ -1,10 +1,12 @@
 // Builds and tears down the real release-mode stack for browser tests: a disposable,
-// labelled PostgreSQL container seeded from e2e/fixtures/*.sql and the shared legacy catalog
-// fixture (tests/Fixtures/catalog/legacy-catalog.v2.sql), the published target
-// (`pnpm run release:prepare`) migrated (including its web-role grant step) and inspected, then
-// six web servers: one per catalog state (absent, available, not_ready) for read-only catalog
-// checks, one for account journeys with raised rate limits, one with a low limit for `429`, and
-// one that configures a loopback upstream provider for the seeded approval journey.
+// labelled PostgreSQL container seeded from e2e/fixtures/cluster.sql, the published target
+// (`pnpm run release:prepare`) migrated (including its catalog shape and web-role grant steps),
+// each catalog state set up from the target database alone by fixture SQL run as the migration
+// role (the shared data-only read fixture tests/Fixtures/catalog/catalog.v3.data.sql for
+// `available`), then seven web servers: one per catalog state (absent, available, incompatible,
+// not_ready) for read-only catalog checks, one for account journeys with raised rate limits and a
+// seeded administrator, one with a low limit for `429`, and one that configures a loopback
+// upstream provider for the seeded approval journey.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -18,8 +20,8 @@ export const outputRoot = join(repositoryRoot, '.tmp', 'target-e2e')
 const releaseRoot = join(repositoryRoot, '.tmp', 'target-release')
 const serverAssembly = 'Grimoire.Server.dll'
 const fixturesRoot = resolve(import.meta.dirname, '..', 'fixtures')
-/** Plain DDL and data shared with the .NET PostgreSQL fixture; this harness adds its own grants. */
-const legacyCatalogFixture = join(repositoryRoot, 'tests', 'Fixtures', 'catalog', 'legacy-catalog.v2.sql')
+/** The data-only catalog read fixture shared with the .NET PostgreSQL fixture, loaded after `migrate`. */
+const catalogDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'catalog', 'catalog.v3.data.sql')
 const logsRoot = join(outputRoot, 'logs')
 const stateFile = join(outputRoot, 'stack.json')
 
@@ -27,26 +29,37 @@ const postgresImage = 'postgres:16.14-alpine'
 const containerLabel = 'grimoire.target-e2e=true'
 const readinessTimeoutMs = 90_000
 
-export type CatalogState = 'absent' | 'available' | 'not_ready'
+export type CatalogState = 'absent' | 'available' | 'incompatible' | 'not_ready'
 
 /**
- * The e2e servers. Three serve read-only catalog checks, one per catalog state. `accounts`
+ * The e2e servers. Four serve read-only catalog checks, one per catalog state. `accounts`
  * serves account journeys with raised rate limits, because every sign-in and sign-out replaces
- * the session a shared `storageState` would hold. `rate-limited` has its own low limit for the
- * `429` test. `providers` is the only server with an upstream provider (see `loopbackProvider`),
- * so every other server keeps the default of none. Each is a separate origin with its own issuer
- * and its own browser contexts.
+ * the session a shared `storageState` would hold, and holds the seeded administrator
+ * (`administratorEmail`). `rate-limited` has its own low limit for the `429` test. `providers`
+ * is the only server with an upstream provider (see `loopbackProvider`), so every other server
+ * keeps the default of none. The account servers do not depend on any catalog state. Each is a
+ * separate origin with its own issuer and its own browser contexts.
  */
 export type ServerName = CatalogState | 'accounts' | 'rate-limited' | 'providers'
 
 export const serverEnvironment = {
   absent: 'GRIMOIRE_E2E_ABSENT_URL',
   available: 'GRIMOIRE_E2E_AVAILABLE_URL',
+  incompatible: 'GRIMOIRE_E2E_INCOMPATIBLE_URL',
   not_ready: 'GRIMOIRE_E2E_NOT_READY_URL',
   accounts: 'GRIMOIRE_E2E_ACCOUNTS_URL',
   'rate-limited': 'GRIMOIRE_E2E_RATE_LIMITED_URL',
   providers: 'GRIMOIRE_E2E_PROVIDERS_URL',
 } as const satisfies Record<ServerName, string>
+
+/**
+ * The confirmed account harness setup makes an internal administrator on the `accounts` server,
+ * through the real `promote-admin` mode.
+ */
+export const administratorEmail = 'administrator@grimoire-e2e.test'
+
+/** The manifest version the `incompatible` server's `catalog` shape-version row names instead of the current one. */
+export const incompatibleManifestVersion = 'v2'
 
 /** Access requests per minute per client address on the `rate-limited` server. */
 export const lowAccessRequestLimit = 2
@@ -72,7 +85,7 @@ interface ServerPlan {
   name: ServerName
   catalog: CatalogState
   targetDatabase: string
-  legacyDatabase: string | null
+  administrator: boolean
   accessRequestsPerMinute: number | null
   approvalPreviewsPerMinute: number | null
   externalProvider: boolean
@@ -83,7 +96,7 @@ const serverPlans: readonly ServerPlan[] = [
     name: 'absent',
     catalog: 'absent',
     targetDatabase: 'grimoire_target_absent',
-    legacyDatabase: null,
+    administrator: false,
     accessRequestsPerMinute: null,
     approvalPreviewsPerMinute: null,
     externalProvider: false,
@@ -92,7 +105,16 @@ const serverPlans: readonly ServerPlan[] = [
     name: 'available',
     catalog: 'available',
     targetDatabase: 'grimoire_target_available',
-    legacyDatabase: 'grimoire_legacy_ready',
+    administrator: false,
+    accessRequestsPerMinute: null,
+    approvalPreviewsPerMinute: null,
+    externalProvider: false,
+  },
+  {
+    name: 'incompatible',
+    catalog: 'incompatible',
+    targetDatabase: 'grimoire_target_incompatible',
+    administrator: false,
     accessRequestsPerMinute: null,
     approvalPreviewsPerMinute: null,
     externalProvider: false,
@@ -101,7 +123,7 @@ const serverPlans: readonly ServerPlan[] = [
     name: 'not_ready',
     catalog: 'not_ready',
     targetDatabase: 'grimoire_target_not_ready',
-    legacyDatabase: 'grimoire_legacy_not_ready',
+    administrator: false,
     accessRequestsPerMinute: null,
     approvalPreviewsPerMinute: null,
     externalProvider: false,
@@ -110,25 +132,25 @@ const serverPlans: readonly ServerPlan[] = [
     name: 'accounts',
     catalog: 'available',
     targetDatabase: 'grimoire_target_accounts',
-    legacyDatabase: 'grimoire_legacy_ready',
+    administrator: true,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     approvalPreviewsPerMinute: null,
     externalProvider: false,
   },
   {
     name: 'rate-limited',
-    catalog: 'absent',
+    catalog: 'not_ready',
     targetDatabase: 'grimoire_target_rate_limited',
-    legacyDatabase: null,
+    administrator: false,
     accessRequestsPerMinute: lowAccessRequestLimit,
     approvalPreviewsPerMinute: null,
     externalProvider: false,
   },
   {
     name: 'providers',
-    catalog: 'absent',
+    catalog: 'not_ready',
     targetDatabase: 'grimoire_target_providers',
-    legacyDatabase: null,
+    administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     approvalPreviewsPerMinute: raisedApprovalPreviewLimit,
     externalProvider: true,
@@ -138,7 +160,6 @@ const serverPlans: readonly ServerPlan[] = [
 interface Credentials {
   migrator: string
   web: string
-  reader: string
 }
 
 interface StackState {
@@ -235,13 +256,25 @@ function fixture(name: string): string {
 }
 
 /**
- * The shared legacy catalog, loaded as the legacy owner, then this harness's grants and
- * readiness. `latestSetCount` 0 makes the decisive completed import not ready.
+ * The fixture SQL that gives a freshly migrated target database its catalog state, run as the
+ * migration role. `migrate` leaves the v3 shape with no imports, which is `not_ready`; the data
+ * fixture makes it `available`; deleting the `catalog` shape-version row makes it `absent`; and
+ * naming another manifest version there makes it `incompatible`.
  */
-function legacyCatalog(latestSetCount: number): { sql: string; variables: Record<string, string> } {
-  return {
-    sql: fixture('legacy-owner.sql') + readFileSync(legacyCatalogFixture, 'utf8') + fixture('legacy-grants.sql'),
-    variables: { latest_set_count: String(latestSetCount) },
+function catalogStateSql(state: CatalogState): string {
+  const asMigrator = 'SET ROLE target_migrator;\n'
+  switch (state) {
+    case 'not_ready':
+      return ''
+    case 'available':
+      return asMigrator + readFileSync(catalogDataFixture, 'utf8')
+    case 'absent':
+      return asMigrator + "DELETE FROM grimoire_platform.target_shape_versions WHERE shape = 'catalog';\n"
+    case 'incompatible':
+      return (
+        asMigrator +
+        `UPDATE grimoire_platform.target_shape_versions SET manifest_version = '${incompatibleManifestVersion}' WHERE shape = 'catalog';\n`
+      )
   }
 }
 
@@ -319,9 +352,14 @@ function targetEnvironment(settings: Record<string, string>): NodeJS.ProcessEnv 
   return { ...inherited, ASPNETCORE_ENVIRONMENT: 'Development', ...settings }
 }
 
-function runTarget(mode: 'migrate' | 'inspect-legacy', logName: string, env: NodeJS.ProcessEnv) {
+function runTarget(
+  mode: 'migrate' | 'promote-admin',
+  logName: string,
+  env: NodeJS.ProcessEnv,
+  args: readonly string[] = [],
+) {
   const log = join(logsRoot, `${logName}.log`)
-  const result = spawnSync('dotnet', [serverAssembly, mode], {
+  const result = spawnSync('dotnet', [serverAssembly, mode, ...args], {
     cwd: releaseRoot,
     env,
     encoding: 'utf8',
@@ -603,7 +641,7 @@ export async function startStack(): Promise<Teardown> {
 
   try {
     const runId = randomBytes(4).toString('hex')
-    const credentials: Credentials = { migrator: secret(), web: secret(), reader: secret() }
+    const credentials: Credentials = { migrator: secret(), web: secret() }
 
     container = docker([
       'run',
@@ -631,23 +669,7 @@ export async function startStack(): Promise<Teardown> {
     psql(container, 'postgres', fixture('cluster.sql'), {
       migrator_password: credentials.migrator,
       web_password: credentials.web,
-      reader_password: credentials.reader,
     })
-    // The `providers` server's database, with the same grants the cluster fixture gives the others.
-    psql(
-      container,
-      'postgres',
-      `CREATE DATABASE grimoire_target_providers OWNER target_migrator;
-       REVOKE ALL ON DATABASE grimoire_target_providers FROM PUBLIC;
-       GRANT CONNECT ON DATABASE grimoire_target_providers TO target_web;\n`,
-    )
-    for (const [database, latestSetCount] of [
-      ['grimoire_legacy_ready', 42],
-      ['grimoire_legacy_not_ready', 0],
-    ] as const) {
-      const legacy = legacyCatalog(latestSetCount)
-      psql(container, database, legacy.sql, legacy.variables)
-    }
 
     for (const plan of serverPlans) {
       // The port is chosen first so every mode runs with this server's own issuer origin, which
@@ -662,15 +684,6 @@ export async function startStack(): Promise<Teardown> {
         ),
         Identity__Issuer: baseUrl,
       }
-      if (plan.legacyDatabase) {
-        settings['ConnectionStrings__LegacyCatalog'] = connectionString(
-          port,
-          plan.legacyDatabase,
-          'legacy_reader',
-          credentials.reader,
-        )
-      }
-
       const migrate = runTarget(
         'migrate',
         `migrate-${plan.name}`,
@@ -690,17 +703,28 @@ export async function startStack(): Promise<Teardown> {
         throw new Error(`migrate for ${plan.name} exited with ${migrate.status}; see ${migrate.log}.`)
       }
 
-      if (plan.legacyDatabase) {
-        // inspect-legacy must use exactly the legacy connection the web server uses.
-        const inspect = runTarget('inspect-legacy', `inspect-${plan.name}`, targetEnvironment(settings))
-        if (inspect.status === 2) {
-          throw new Error(
-            `inspect-legacy refused ${plan.legacyDatabase}: the fixture no longer matches ` +
-              `LegacyCatalogShape.v2.json (see ${inspect.log}).`,
-          )
-        }
-        if (inspect.status !== 0) {
-          throw new Error(`inspect-legacy for ${plan.name} exited with ${inspect.status}; see ${inspect.log}.`)
+      const catalogSql = catalogStateSql(plan.catalog)
+      if (catalogSql) {
+        psql(container, plan.targetDatabase, catalogSql)
+      }
+
+      if (plan.administrator) {
+        // A confirmed account, as a completed magic-link sign-in would leave it, promoted by the
+        // real one-shot mode as the web role behind the target-database guard.
+        psql(
+          container,
+          plan.targetDatabase,
+          `SET ROLE target_migrator;
+           INSERT INTO public.users (id, email, confirmed_at, inserted_at, updated_at)
+           VALUES (gen_random_uuid(), :'email', timezone('utc', now()), timezone('utc', now()), timezone('utc', now()));\n`,
+          { email: administratorEmail },
+        )
+        const promote = runTarget('promote-admin', `promote-admin-${plan.name}`, targetEnvironment(settings), [
+          '--email',
+          administratorEmail,
+        ])
+        if (promote.status !== 0) {
+          throw new Error(`promote-admin for ${plan.name} exited with ${promote.status}; see ${promote.log}.`)
         }
       }
 

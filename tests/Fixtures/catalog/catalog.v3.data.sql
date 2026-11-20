@@ -1,16 +1,26 @@
--- Legacy catalog fixture, shape v2.
+-- Catalog read fixture, data only, for catalog shape manifest v3.
 --
--- Plain DDL and data for the four legacy catalog tables the target reads, limited to the
--- columns in src/backend/Grimoire.Server/Infrastructure/Persistence/LegacyCatalog/LegacyCatalogShape.v2.json.
--- It holds no psql meta-commands, roles, or grants: each harness loads it as the legacy
--- owner and then applies its own grants (tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs
--- through Npgsql, src/frontend/e2e/support/stack.ts through psql).
+-- Rows for the four catalog tables the read path uses, loaded into a database that `migrate`
+-- has already given the v3 catalog shape (src/backend/Grimoire.Server/Features/Catalog/Internal/Persistence/CatalogShape.v3.json).
+-- It creates, alters, and drops no persistent object: the rows go into session-local temporary
+-- tables first, and one INSERT ... SELECT per catalog table copies them across with
+-- deterministic filler for the NOT NULL columns the read path never reads. Each harness loads it
+-- as the target migration role after `migrate` (tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs
+-- through Npgsql, src/frontend/e2e/support/stack.ts through psql). It holds no psql
+-- meta-commands, roles, or grants.
 --
--- The concept, print, and set rows were produced by Phoenix's own import
--- (Grimoire.Catalog.bootstrap_mtg) from a small default_cards seed: real Scryfall payloads
--- taken from src/priv/catalog/mtg/default_cards_seed.json.gz plus synthetic payloads for
--- traps the real data lacks. Derived columns (featured prints, print counts, standard
--- family, variation roots, search text) are therefore Phoenix's, not hand-written.
+-- The rows are those of the retired v2 read fixture. The concept, print, and set rows were
+-- produced by Phoenix's own import (Grimoire.Catalog.bootstrap_mtg) from a small default_cards
+-- seed: real Scryfall payloads taken from src/priv/catalog/mtg/default_cards_seed.json.gz plus
+-- synthetic payloads for traps the real data lacks. Derived columns (featured prints, print
+-- counts, standard family, variation roots, search text) are therefore Phoenix's, not
+-- hand-written.
+--
+-- Filler, identical on every load:
+--   catalog_imports.started_at and updated_at are the row's inserted_at;
+--   catalog_sets.scryfall_id is md5('catalog_sets:' || code) read as a UUID;
+--   catalog_prints.search_text is lower(name);
+--   every other inserted_at and updated_at is 2026-01-15 00:00:00.
 --
 -- Synthetic anchors: Alpha Card (two concepts with one name, set TST absent from
 -- catalog_sets), Paged Card 01-22, Percent % Mage, Under_score Adept, Back\slash Familiar,
@@ -22,10 +32,7 @@
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 
-CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
-CREATE EXTENSION IF NOT EXISTS fuzzystrmatch WITH SCHEMA public;
-
-CREATE TABLE public.catalog_imports (
+CREATE TEMPORARY TABLE fixture_catalog_imports (
     id uuid NOT NULL,
     game character varying(255) NOT NULL,
     provider character varying(255) NOT NULL,
@@ -35,19 +42,17 @@ CREATE TABLE public.catalog_imports (
     status character varying(255) NOT NULL,
     set_count integer NULL,
     finished_at timestamp(0) without time zone NULL,
-    inserted_at timestamp(0) without time zone NOT NULL,
-    CONSTRAINT catalog_imports_pkey PRIMARY KEY (id)
-);
+    inserted_at timestamp(0) without time zone NOT NULL
+) ON COMMIT PRESERVE ROWS;
 
-CREATE TABLE public.catalog_sets (
+CREATE TEMPORARY TABLE fixture_catalog_sets (
     code character varying(255) NOT NULL,
     name character varying(255) NOT NULL,
     released_at date NULL,
-    icon_svg_uri character varying(255) NULL,
-    CONSTRAINT catalog_sets_pkey PRIMARY KEY (code)
-);
+    icon_svg_uri character varying(255) NULL
+) ON COMMIT PRESERVE ROWS;
 
-CREATE TABLE public.catalog_oracle_cards (
+CREATE TEMPORARY TABLE fixture_catalog_oracle_cards (
     id uuid NOT NULL,
     game character varying(255) NOT NULL,
     provider character varying(255) NOT NULL,
@@ -57,11 +62,10 @@ CREATE TABLE public.catalog_oracle_cards (
     featured_print_id uuid NULL,
     print_count integer NOT NULL,
     standard_family_print_count integer NOT NULL,
-    payload jsonb NOT NULL,
-    CONSTRAINT catalog_oracle_cards_pkey PRIMARY KEY (id)
-);
+    payload jsonb NOT NULL
+) ON COMMIT PRESERVE ROWS;
 
-CREATE TABLE public.catalog_prints (
+CREATE TEMPORARY TABLE fixture_catalog_prints (
     id uuid NOT NULL,
     oracle_card_id uuid NOT NULL,
     game character varying(255) NOT NULL,
@@ -93,25 +97,14 @@ CREATE TABLE public.catalog_prints (
     is_nonfoil_available boolean NOT NULL,
     is_foil_available boolean NOT NULL,
     is_etched_available boolean NOT NULL,
-    payload jsonb NOT NULL,
-    CONSTRAINT catalog_prints_pkey PRIMARY KEY (id),
-    CONSTRAINT catalog_prints_oracle_card_id_fkey FOREIGN KEY (oracle_card_id)
-        REFERENCES public.catalog_oracle_cards (id) ON DELETE CASCADE
-);
-
-
-CREATE INDEX catalog_imports_game_provider_dataset_type_status_index
-    ON public.catalog_imports USING btree (game, provider, dataset_type, status);
-CREATE INDEX catalog_oracle_cards_game_provider_name_index
-    ON public.catalog_oracle_cards USING btree (game, provider, name);
-CREATE INDEX catalog_oracle_cards_search_text_trgm_idx
-    ON public.catalog_oracle_cards USING gin (search_text public.gin_trgm_ops);
+    payload jsonb NOT NULL
+) ON COMMIT PRESERVE ROWS;
 
 -- Readiness rows. The decisive mtg/scryfall/default_cards row is the newest completed one
 -- by finished_at DESC NULLS FIRST, inserted_at DESC: ...0002, whose finished_at is NULL.
 -- Under NULLS LAST, ...0004 (a partial selection) would decide instead, so Commander
 -- readiness pins the null ordering.
-INSERT INTO public.catalog_imports (id, game, provider, dataset_type, source_kind, selection, status, set_count, finished_at, inserted_at) VALUES
+INSERT INTO pg_temp.fixture_catalog_imports (id, game, provider, dataset_type, source_kind, selection, status, set_count, finished_at, inserted_at) VALUES
     ('10000000-0000-0000-0000-000000000001', 'mtg', 'scryfall', 'default_cards', 'snapshot', 'full_default_cards', 'completed', 99, TIMESTAMP '2026-01-01 00:00:00', TIMESTAMP '2026-01-01 00:00:00'),
     ('10000000-0000-0000-0000-000000000002', 'mtg', 'scryfall', 'default_cards', 'seed', 'full_default_cards', 'completed', 42, NULL, TIMESTAMP '2026-01-15 00:00:00'),
     ('10000000-0000-0000-0000-000000000003', 'mtg', 'other', 'default_cards', 'snapshot', 'full_default_cards', 'completed', 99, TIMESTAMP '2026-03-01 00:00:00', TIMESTAMP '2026-03-01 00:00:00'),
@@ -120,7 +113,7 @@ INSERT INTO public.catalog_imports (id, game, provider, dataset_type, source_kin
     ('10000000-0000-0000-0000-000000000006', 'mtg', 'scryfall', 'default_cards', 'snapshot', 'full_default_cards', 'failed', NULL, TIMESTAMP '2026-03-03 00:05:00', TIMESTAMP '2026-03-03 00:00:00'),
     ('10000000-0000-0000-0000-000000000007', 'mtg', 'scryfall', 'default_cards', 'snapshot', 'full_default_cards', 'skipped', 0, TIMESTAMP '2026-03-04 00:01:00', TIMESTAMP '2026-03-04 00:00:00');
 
-INSERT INTO public.catalog_sets (code, name, released_at, icon_svg_uri) VALUES
+INSERT INTO pg_temp.fixture_catalog_sets (code, name, released_at, icon_svg_uri) VALUES
 (
     '30A',
     '30th Anniversary Edition',
@@ -582,7 +575,7 @@ INSERT INTO public.catalog_sets (code, name, released_at, icon_svg_uri) VALUES
     DATE '2022-12-13',
     'https://svgs.scryfall.io/sets/y23.svg?1780286400');
 
-INSERT INTO public.catalog_oracle_cards (id, game, provider, name, face_names, search_text, featured_print_id, print_count, standard_family_print_count, payload) VALUES
+INSERT INTO pg_temp.fixture_catalog_oracle_cards (id, game, provider, name, face_names, search_text, featured_print_id, print_count, standard_family_print_count, payload) VALUES
 (
     '20000000-0000-0000-0000-000000000001',
     'mtg',
@@ -1531,13 +1524,13 @@ INSERT INTO public.catalog_oracle_cards (id, game, provider, name, face_names, s
     '{"artist": "Fixture Artist", "booster": true, "border_color": "black", "cmc": 5.0, "collector_number": "30", "color_identity": ["U"], "colors": ["U"], "digital": false, "finishes": ["nonfoil", "foil"], "foil": true, "frame": "2015", "full_art": false, "game_changer": false, "games": ["paper"], "id": "60000000-0000-4000-8000-000000000d01", "image_uris": {"large": "https://cards.scryfall.io/large/front/6/0/60000000-0000-4000-8000-000000000d01.jpg?1767225600", "normal": "https://cards.scryfall.io/normal/front/6/0/60000000-0000-4000-8000-000000000d01.jpg?1767225600", "small": "https://cards.scryfall.io/small/front/6/0/60000000-0000-4000-8000-000000000d01.jpg?1767225600"}, "keywords": ["Islandwalk"], "lang": "en", "layout": "normal", "legalities": {"alchemy": "not_legal", "brawl": "not_legal", "commander": "legal", "duel": "not_legal", "future": "not_legal", "gladiator": "not_legal", "historic": "not_legal", "legacy": "legal", "modern": "not_legal", "oathbreaker": "not_legal", "oldschool": "not_legal", "pauper": "not_legal", "paupercommander": "not_legal", "penny": "not_legal", "pioneer": "not_legal", "predh": "not_legal", "premodern": "not_legal", "standard": "not_legal", "standardbrawl": "not_legal", "timeless": "not_legal", "tlr": "not_legal", "vintage": "legal"}, "mana_cost": "{3}{U}{U}", "name": "ΟΔΥΣΣΕΥΣ, Who Wandered", "nonfoil": true, "object": "card", "oracle_id": "60000000-0000-4000-8000-000000000003", "oracle_text": "Islandwalk", "oversized": false, "power": "4", "prices": {"eur": "0.20", "eur_foil": "0.90", "tix": "0.03", "usd": "0.25", "usd_etched": null, "usd_foil": "1.10"}, "promo": false, "rarity": "mythic", "released_at": "2025-09-26", "reprint": false, "reserved": false, "scryfall_uri": "https://scryfall.com/card/ldg/30/οδυσσευς-who-wandered", "set": "ldg", "set_name": "Ledger Proving Grounds", "set_type": "expansion", "textless": false, "toughness": "4", "type_line": "Legendary Creature — Human Rogue", "variation": false}'::jsonb);
 
 -- A concept from another game and provider. No catalog read may return it.
-INSERT INTO public.catalog_oracle_cards (id, game, provider, name, face_names, search_text, featured_print_id, print_count, standard_family_print_count, payload) VALUES (
+INSERT INTO pg_temp.fixture_catalog_oracle_cards (id, game, provider, name, face_names, search_text, featured_print_id, print_count, standard_family_print_count, payload) VALUES (
     '50000000-0000-0000-0000-000000000001', 'other-game', 'other-provider', 'Cross Source Sentinel',
     ARRAY['Cross Source Sentinel']::character varying(255)[], 'cross source sentinel',
     '50000000-0000-0000-0000-000000000101', 1, 0,
     '{"id": "50000000-0000-0000-0000-000000000101", "name": "Cross Source Sentinel", "object": "card"}'::jsonb);
 
-INSERT INTO public.catalog_prints (id, oracle_card_id, game, provider, name, face_names, set_code, set_name, collector_number, released_at, set_type, layout, rarity, scryfall_uri, image_uri, parent_set_code, icon_svg_uri, standard_release_root_code, is_standard_family_print, is_variation, variation_of_print_id, variation_root_print_id, price_usd, price_usd_foil, price_usd_etched, price_eur, price_eur_foil, price_tix, is_nonfoil_available, is_foil_available, is_etched_available, payload) VALUES
+INSERT INTO pg_temp.fixture_catalog_prints (id, oracle_card_id, game, provider, name, face_names, set_code, set_name, collector_number, released_at, set_type, layout, rarity, scryfall_uri, image_uri, parent_set_code, icon_svg_uri, standard_release_root_code, is_standard_family_print, is_variation, variation_of_print_id, variation_root_print_id, price_usd, price_usd_foil, price_usd_etched, price_eur, price_eur_foil, price_tix, is_nonfoil_available, is_foil_available, is_etched_available, payload) VALUES
 (
     'baf8f4f2-9f25-4cd2-8d78-1041e134aeac',
     '05d24b0c-904a-46b6-b42a-96a4d91a0dd4',
@@ -8205,9 +8198,54 @@ INSERT INTO public.catalog_prints (id, oracle_card_id, game, provider, name, fac
     false,
     '{"artist": "Matthew G. Lewis", "booster": false, "border_color": "borderless", "cmc": 3.0, "collector_number": "28", "color_identity": ["B"], "colors": ["B"], "digital": false, "finishes": ["nonfoil", "foil"], "flavor_text": "\"Strip away pain, struggle, impurity, fear, flesh. Surrender the pieces and be blessed as one.\"\n—*Phyrexian Scriptures*", "foil": true, "frame": "2015", "frame_effects": ["inverted", "showcase"], "full_art": false, "game_changer": false, "games": ["paper", "mtgo", "arena"], "id": "94c131d2-6b55-456c-a30d-e5ffb6d5efd7", "image_uris": {"large": "https://cards.scryfall.io/large/front/9/4/94c131d2-6b55-456c-a30d-e5ffb6d5efd7.jpg?1775936569", "normal": "https://cards.scryfall.io/normal/front/9/4/94c131d2-6b55-456c-a30d-e5ffb6d5efd7.jpg?1775936569", "small": "https://cards.scryfall.io/small/front/9/4/94c131d2-6b55-456c-a30d-e5ffb6d5efd7.jpg?1775936569"}, "keywords": [], "lang": "en", "layout": "normal", "legalities": {"alchemy": "not_legal", "brawl": "legal", "commander": "legal", "duel": "legal", "future": "not_legal", "gladiator": "legal", "historic": "legal", "legacy": "legal", "modern": "legal", "oathbreaker": "legal", "oldschool": "not_legal", "pauper": "not_legal", "paupercommander": "not_legal", "penny": "not_legal", "pioneer": "not_legal", "predh": "legal", "premodern": "not_legal", "standard": "not_legal", "standardbrawl": "not_legal", "timeless": "legal", "tlr": "legal", "vintage": "legal"}, "mana_cost": "{1}{B/P}{B/P}", "name": "Dismember", "nonfoil": true, "object": "card", "oracle_id": "fd74f8eb-0253-42dd-8277-186d4934da38", "oracle_text": "({B/P} can be paid with either {B} or 2 life.)\nTarget creature gets -5/-5 until end of turn.", "oversized": false, "prices": {"eur": "2.49", "eur_foil": "3.12", "tix": "3.07", "usd": "2.76", "usd_etched": null, "usd_foil": "3.19"}, "promo": false, "purchase_uris": {"cardhoarder": "https://www.cardhoarder.com/cards/148363?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall", "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=882699&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall", "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F688910%3Fpage%3D1"}, "rarity": "rare", "released_at": "2026-04-24", "reprint": true, "reserved": false, "scryfall_uri": "https://scryfall.com/card/soa/28/dismember?utm_source=api", "security_stamp": "oval", "set": "soa", "set_name": "Secrets of Strixhaven Mystical Archive", "set_type": "masterpiece", "textless": false, "type_line": "Instant", "variation": false}'::jsonb);
 
-INSERT INTO public.catalog_prints (id, oracle_card_id, game, provider, name, face_names, set_code, set_name, collector_number, released_at, set_type, layout, rarity, scryfall_uri, image_uri, parent_set_code, icon_svg_uri, standard_release_root_code, is_standard_family_print, is_variation, variation_of_print_id, variation_root_print_id, price_usd, price_usd_foil, price_usd_etched, price_eur, price_eur_foil, price_tix, is_nonfoil_available, is_foil_available, is_etched_available, payload) VALUES (
+INSERT INTO pg_temp.fixture_catalog_prints (id, oracle_card_id, game, provider, name, face_names, set_code, set_name, collector_number, released_at, set_type, layout, rarity, scryfall_uri, image_uri, parent_set_code, icon_svg_uri, standard_release_root_code, is_standard_family_print, is_variation, variation_of_print_id, variation_root_print_id, price_usd, price_usd_foil, price_usd_etched, price_eur, price_eur_foil, price_tix, is_nonfoil_available, is_foil_available, is_etched_available, payload) VALUES (
     '50000000-0000-0000-0000-000000000101', '50000000-0000-0000-0000-000000000001', 'other-game', 'other-provider',
     'Cross Source Sentinel', ARRAY['Cross Source Sentinel']::character varying(255)[], 'OTH', 'Other Game Set', '1',
     DATE '2026-01-15', 'expansion', 'normal', 'common', NULL, NULL, NULL, NULL, NULL, false, false, NULL,
     '50000000-0000-0000-0000-000000000101', NULL, NULL, NULL, NULL, NULL, NULL, true, false, false,
     '{"id": "50000000-0000-0000-0000-000000000101", "name": "Cross Source Sentinel", "object": "card"}'::jsonb);
+
+-- Copy the rows into the v3 tables, with the filler described above.
+
+INSERT INTO public.catalog_imports
+    (id, game, provider, dataset_type, source_kind, selection, status, set_count,
+     started_at, finished_at, inserted_at, updated_at)
+SELECT id, game, provider, dataset_type, source_kind, selection, status, set_count,
+       inserted_at, finished_at, inserted_at, inserted_at
+FROM pg_temp.fixture_catalog_imports;
+
+INSERT INTO public.catalog_sets
+    (code, scryfall_id, name, released_at, icon_svg_uri, inserted_at, updated_at)
+SELECT code, md5('catalog_sets:' || code)::uuid, name, released_at, icon_svg_uri,
+       TIMESTAMP '2026-01-15 00:00:00', TIMESTAMP '2026-01-15 00:00:00'
+FROM pg_temp.fixture_catalog_sets;
+
+INSERT INTO public.catalog_oracle_cards
+    (id, game, provider, name, face_names, search_text, featured_print_id, print_count,
+     standard_family_print_count, payload, inserted_at, updated_at)
+SELECT id, game, provider, name, face_names, search_text, featured_print_id, print_count,
+       standard_family_print_count, payload,
+       TIMESTAMP '2026-01-15 00:00:00', TIMESTAMP '2026-01-15 00:00:00'
+FROM pg_temp.fixture_catalog_oracle_cards;
+
+INSERT INTO public.catalog_prints
+    (id, oracle_card_id, game, provider, name, face_names, set_code, set_name,
+     collector_number, released_at, set_type, layout, rarity, scryfall_uri, image_uri,
+     search_text, parent_set_code, icon_svg_uri, standard_release_root_code,
+     is_standard_family_print, is_variation, variation_of_print_id, variation_root_print_id,
+     price_usd, price_usd_foil, price_usd_etched, price_eur, price_eur_foil, price_tix,
+     is_nonfoil_available, is_foil_available, is_etched_available, payload,
+     inserted_at, updated_at)
+SELECT id, oracle_card_id, game, provider, name, face_names, set_code, set_name,
+       collector_number, released_at, set_type, layout, rarity, scryfall_uri, image_uri,
+       lower(name), parent_set_code, icon_svg_uri, standard_release_root_code,
+       is_standard_family_print, is_variation, variation_of_print_id, variation_root_print_id,
+       price_usd, price_usd_foil, price_usd_etched, price_eur, price_eur_foil, price_tix,
+       is_nonfoil_available, is_foil_available, is_etched_available, payload,
+       TIMESTAMP '2026-01-15 00:00:00', TIMESTAMP '2026-01-15 00:00:00'
+FROM pg_temp.fixture_catalog_prints;
+
+DROP TABLE pg_temp.fixture_catalog_prints;
+DROP TABLE pg_temp.fixture_catalog_oracle_cards;
+DROP TABLE pg_temp.fixture_catalog_sets;
+DROP TABLE pg_temp.fixture_catalog_imports;

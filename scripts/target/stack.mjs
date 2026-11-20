@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // Local target (.NET/Vue) stack commands. Node only, no dependencies.
 //
-//   start [--no-build]   build the image (unless --no-build), migrate, serve :4100
-//   stop                 stop and remove target containers; keep the target volume
-//   status               show target containers and readiness
-//   inspect-legacy       verify GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION with the web identity
-//                        (needs target-db up; re-run start afterwards if the variable changed)
-//   reset [--no-build]   delete only the disposable target volume, then start clean
+//   start [--no-build]   build the image (unless --no-build), migrate, serve :4100, and
+//                        start target-worker; creates .tmp/catalog-imports if missing
+//   stop                 stop and remove target containers; keep the target volumes
+//   status               show target containers, the worker's health, and readiness
+//   reset [--no-build]   delete only the disposable target volumes, then start clean
 //   verify               runtime image and same-origin assertions against a started stack
 //   restart-gates        restart, rate-limit, and reset gates against a started stack
 //                        (restart-gates.mjs); it ends with a reset, so it DELETES the
-//                        grimoire-target-pgdata volume and runs the reset guards first
+//                        grimoire-target-pgdata and grimoire-target-catalog-cache volumes
+//                        and runs the reset guards first
 //   validate             the full target gate: backend, frontend, browser, image, and a
 //                        clean-volume Compose start/verify/restart-gates/stop; refuses if
 //                        the stack is up
@@ -20,10 +20,10 @@
 // validate also require the local default Docker context, and every start checks that
 // the resolved connection strings still point at target-db. The Phoenix project
 // (docker-compose.yml, volume grimoire_postgres-data) is never touched; verify only
-// reads its volume metadata.
+// reads its volume metadata. Nothing here deletes or rewrites the host import directory.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { runRestartGates } from './restart-gates.mjs'
@@ -36,7 +36,14 @@ export const COMPOSE_FILE = join(repositoryRoot, 'compose.target.yml')
 export const EMPTY_ENV_FILE = join(scriptDirectory, 'compose.env')
 export const TARGET_VOLUME_KEY = 'target-pgdata'
 export const TARGET_VOLUME = 'grimoire-target-pgdata'
+export const CACHE_VOLUME_KEY = 'target-catalog-cache'
+export const CACHE_VOLUME = 'grimoire-target-catalog-cache'
+/** Every volume the target project may declare, by Compose key; reset deletes exactly these. */
+export const TARGET_VOLUMES = { [TARGET_VOLUME_KEY]: TARGET_VOLUME, [CACHE_VOLUME_KEY]: CACHE_VOLUME }
 export const TARGET_VOLUME_LABEL = ['grimoire.target', 'disposable']
+/** Host directory, relative to the repository, that web and worker mount read-only. */
+export const IMPORT_DIRECTORY = join('.tmp', 'catalog-imports')
+export const IMPORT_MOUNT_TARGET = '/imports'
 export const PHOENIX_VOLUME = 'grimoire_postgres-data'
 export const DEFAULT_IMAGE = 'grimoire-target:local'
 export const BASE_URL = 'http://127.0.0.1:4100'
@@ -60,22 +67,74 @@ export function findComposeEnvironment(env) {
     .sort()
 }
 
-/** Checks `docker compose config --format json` before reset trusts it. */
-export function checkComposeConfig(config) {
+/**
+ * The mounts each service may have. A volume mount names a Compose volume key; a bind
+ * names a repository-relative source. Anything else, on any service, is refused.
+ */
+export const ALLOWED_MOUNTS = {
+  'target-db': {
+    volumes: [TARGET_VOLUME_KEY],
+    binds: [{ source: join('scripts', 'target', 'postgres-init'), exact: true, readOnly: true }],
+  },
+  'target-web': { volumes: [], binds: [{ source: IMPORT_DIRECTORY, exact: false, readOnly: true }] },
+  'target-worker': {
+    volumes: [CACHE_VOLUME_KEY],
+    binds: [{ source: IMPORT_DIRECTORY, exact: false, readOnly: true }],
+  },
+}
+
+/** True when `path` is `base` or lies inside it, after normalising `..` segments. */
+function isWithin(base, path) {
+  const offset = relative(base, path)
+  return offset === '' || (!offset.startsWith('..') && !isAbsolute(offset))
+}
+
+/** Checks one rendered service mount against ALLOWED_MOUNTS; returns problems. */
+export function checkServiceMount(serviceName, mount, root) {
+  const allowed = ALLOWED_MOUNTS[serviceName] ?? { volumes: [], binds: [] }
+  if (mount?.type === 'volume') {
+    return allowed.volumes.includes(mount.source)
+      ? []
+      : [`service ${serviceName} mounts volume ${JSON.stringify(mount.source)}`]
+  }
+  if (mount?.type !== 'bind') {
+    return [`service ${serviceName} has a ${JSON.stringify(mount?.type)} mount; only volumes and binds are allowed`]
+  }
+  const source = typeof mount.source === 'string' ? resolve(root, mount.source) : null
+  const rule = allowed.binds.find((bind) => {
+    const base = resolve(root, bind.source)
+    return source !== null && (bind.exact ? source === base : isWithin(base, source))
+  })
+  if (!rule) {
+    const permitted = allowed.binds.map((bind) => bind.source).join(', ') || 'nothing'
+    return [`service ${serviceName} binds ${JSON.stringify(mount.source)}; it may bind only ${permitted}`]
+  }
+  if (rule.readOnly && mount.read_only !== true) {
+    return [`service ${serviceName} binds ${rule.source} writable; it must be read-only`]
+  }
+  return []
+}
+
+/**
+ * Checks `docker compose config --format json` before start, verify, or reset trusts it.
+ * `root` is the project directory Compose resolved relative bind sources against.
+ */
+export function checkComposeConfig(config, { root = repositoryRoot } = {}) {
   const problems = []
   if (config?.name !== PROJECT) {
     problems.push(`project name is ${JSON.stringify(config?.name)}, expected ${PROJECT}`)
   }
 
+  const expectedKeys = Object.keys(TARGET_VOLUMES).sort()
   const volumes = Object.entries(config?.volumes ?? {})
-  if (volumes.length !== 1 || volumes[0][0] !== TARGET_VOLUME_KEY) {
-    problems.push(
-      `volumes are ${JSON.stringify(volumes.map(([key]) => key))}, expected only ${TARGET_VOLUME_KEY}`,
-    )
+  const keys = volumes.map(([key]) => key).sort()
+  if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) {
+    problems.push(`volumes are ${JSON.stringify(keys)}, expected only ${expectedKeys.join(' and ')}`)
   }
   for (const [key, volume] of volumes) {
-    if (volume?.name !== TARGET_VOLUME) {
-      problems.push(`volume ${key} resolves to ${JSON.stringify(volume?.name)}, expected ${TARGET_VOLUME}`)
+    const expected = TARGET_VOLUMES[key]
+    if (expected && volume?.name !== expected) {
+      problems.push(`volume ${key} resolves to ${JSON.stringify(volume?.name)}, expected ${expected}`)
     }
     if (volume?.external) {
       problems.push(`volume ${key} is external`)
@@ -83,15 +142,21 @@ export function checkComposeConfig(config) {
     if (isDeniedVolumeName(volume?.name)) {
       problems.push(`volume ${key} resolves to denied name ${JSON.stringify(volume?.name)}`)
     }
+    if (volume?.labels?.[TARGET_VOLUME_LABEL[0]] !== TARGET_VOLUME_LABEL[1]) {
+      problems.push(`volume ${key} lacks label ${TARGET_VOLUME_LABEL[0]}=${TARGET_VOLUME_LABEL[1]}`)
+    }
   }
 
   for (const [serviceName, service] of Object.entries(config?.services ?? {})) {
     for (const mount of service?.volumes ?? []) {
-      if (mount?.type === 'volume' && mount.source !== TARGET_VOLUME_KEY) {
-        problems.push(`service ${serviceName} mounts volume ${JSON.stringify(mount.source)}`)
-      }
+      problems.push(...checkServiceMount(serviceName, mount, root))
       if (typeof mount?.source === 'string' && mount.source.includes(PHOENIX_VOLUME)) {
         problems.push(`service ${serviceName} references ${PHOENIX_VOLUME}`)
+      }
+    }
+    for (const variable of FORBIDDEN_EVERYWHERE) {
+      if (Object.hasOwn(service?.environment ?? {}, variable)) {
+        problems.push(`${serviceName} ${variable}: must not be set; the catalog lives in the target database`)
       }
     }
   }
@@ -126,12 +191,19 @@ export const EXPECTED_CONNECTIONS = {
   'target-web': {
     ConnectionStrings__Platform: 'grimoire_web',
   },
+  'target-worker': {
+    ConnectionStrings__Platform: 'grimoire_web',
+  },
 }
 
 /** Connection variables a service must not carry at all, even empty. */
 export const FORBIDDEN_CONNECTIONS = {
   'target-web': ['ConnectionStrings__PlatformMigrations'],
+  'target-worker': ['ConnectionStrings__PlatformMigrations'],
 }
+
+/** Variables no service may carry, even empty: the legacy catalog connection is gone. */
+export const FORBIDDEN_EVERYWHERE = ['ConnectionStrings__LegacyCatalog']
 
 const ALLOWED_CONNECTION_KEYS = new Set(['host', 'port', 'database', 'username', 'password'])
 
@@ -216,8 +288,8 @@ export function checkDockerEndpoint(env, activeContext) {
   return problems
 }
 
-/** Checks `docker volume inspect` output for the volume reset is about to delete. */
-export function checkVolumeInspect(inspect) {
+/** Checks `docker volume inspect` output for a target volume reset is about to delete. */
+export function checkVolumeInspect(inspect, key = TARGET_VOLUME_KEY) {
   const problems = []
   if (!Array.isArray(inspect) || inspect.length !== 1) {
     return ['volume inspect did not return exactly one volume']
@@ -225,8 +297,12 @@ export function checkVolumeInspect(inspect) {
 
   const [volume] = inspect
   const labels = volume.Labels ?? {}
-  if (volume.Name !== TARGET_VOLUME) {
-    problems.push(`volume is ${JSON.stringify(volume.Name)}, expected ${TARGET_VOLUME}`)
+  const expected = TARGET_VOLUMES[key]
+  if (!expected) {
+    return [`${JSON.stringify(key)} is not a target volume key`]
+  }
+  if (volume.Name !== expected) {
+    problems.push(`volume is ${JSON.stringify(volume.Name)}, expected ${expected}`)
   }
   if (isDeniedVolumeName(volume.Name)) {
     problems.push(`volume ${JSON.stringify(volume.Name)} is on the denylist`)
@@ -236,10 +312,8 @@ export function checkVolumeInspect(inspect) {
       `volume project label is ${JSON.stringify(labels['com.docker.compose.project'])}, expected ${PROJECT}`,
     )
   }
-  if (labels['com.docker.compose.volume'] !== TARGET_VOLUME_KEY) {
-    problems.push(
-      `volume key label is ${JSON.stringify(labels['com.docker.compose.volume'])}, expected ${TARGET_VOLUME_KEY}`,
-    )
+  if (labels['com.docker.compose.volume'] !== key) {
+    problems.push(`volume key label is ${JSON.stringify(labels['com.docker.compose.volume'])}, expected ${key}`)
   }
   if (labels[TARGET_VOLUME_LABEL[0]] !== TARGET_VOLUME_LABEL[1]) {
     problems.push(`volume lacks label ${TARGET_VOLUME_LABEL[0]}=${TARGET_VOLUME_LABEL[1]}`)
@@ -401,25 +475,67 @@ function recordPhoenixBaseline() {
   writeFileSync(PHOENIX_BASELINE, `${JSON.stringify(identity, null, 2)}\n`)
 }
 
+/**
+ * Creates the host import directory before Compose binds it, so it exists and stays owned
+ * by the developer (Docker would otherwise create it as root). Refuses a symbolic link
+ * anywhere on the path, which would let the read-only bind expose another directory.
+ * Never deletes or rewrites anything inside it.
+ */
+export function ensureImportDirectory(root = repositoryRoot) {
+  const directory = join(root, IMPORT_DIRECTORY)
+  // Check each existing component before mkdir, which would otherwise follow a link and
+  // create directories wherever it points.
+  let component = root
+  for (const part of IMPORT_DIRECTORY.split(sep)) {
+    component = join(component, part)
+    const stats = lstatSync(component, { throwIfNoEntry: false })
+    if (stats && (stats.isSymbolicLink() || !stats.isDirectory())) {
+      refuse([`${IMPORT_DIRECTORY} must be a real directory inside the repository, not a symbolic link`])
+    }
+  }
+  mkdirSync(directory, { recursive: true })
+  if (!lstatSync(directory).isDirectory() || realpathSync(directory) !== join(realpathSync(root), IMPORT_DIRECTORY)) {
+    refuse([`${IMPORT_DIRECTORY} must be a real directory inside the repository, not a symbolic link`])
+  }
+  return directory
+}
+
 export async function start({ noBuild }) {
   guardConfiguration()
+  ensureImportDirectory()
   recordPhoenixBaseline()
   if (!noBuild) {
     compose(['build', 'target-web'])
   }
-  // Waiting on target-web also waits for target-db health and a successful migrate.
-  compose(['up', '--detach', '--no-build', '--wait', '--wait-timeout', '180', 'target-web'])
+  // Waiting on target-web and target-worker also waits for target-db health and a
+  // successful migrate. Both run the image target-web builds.
+  compose(['up', '--detach', '--no-build', '--wait', '--wait-timeout', '180', 'target-web', 'target-worker'])
   const ready = await readinessAfterStart()
   console.log(`Target ready at http://localhost:4100 (${ready.status}): ${JSON.stringify(ready.body)}`)
+  console.log(`target-worker: ${workerState() ?? 'not running'}`)
 }
 
 export function stop() {
-  // No --volumes: the target database survives a stop. Reset is the only deleter.
+  // Stops web, worker, and every other target container. No --volumes: the target
+  // database and catalog cache survive a stop. Reset is the only deleter.
   compose(['down', '--remove-orphans'])
+}
+
+/** `running healthy`, `exited none`, and so on, or null when the worker has no container. */
+function workerState() {
+  const worker = containerId('target-worker', { all: true })
+  if (!worker) {
+    return null
+  }
+  return docker(
+    ['inspect', worker, '--format', '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}'],
+    { capture: true },
+  ).stdout.trim()
 }
 
 export async function status() {
   compose(['ps', '--all'])
+  console.log(`target-worker: ${workerState() ?? 'no container'}`)
   try {
     const ready = await readiness()
     console.log(`readiness ${ready.status}: ${JSON.stringify(ready.body)}`)
@@ -428,61 +544,13 @@ export async function status() {
   }
 }
 
-function serviceIsRunning(service) {
-  return compose(['ps', '--status', 'running', '-q', service], { capture: true }).stdout.trim() !== ''
-}
-
-export function inspectLegacy() {
-  // Inspection writes its verification through target-web's platform connection,
-  // so the same connection-string guards as start apply.
-  guardConfiguration()
-  const legacy = process.env.GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION ?? ''
-  console.log(
-    [
-      'inspect-legacy prerequisites:',
-      '  - target-db must be up (pnpm target:start); inspection records its result there.',
-      '  - It runs with target-web\'s configuration, so the verified identity is the one target-web uses.',
-      '  - After changing GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION, re-run pnpm target:start so the',
-      '    running target-web picks up the same connection.',
-    ].join('\n'),
-  )
-  if (!serviceIsRunning('target-db')) {
-    throw new Error('target-db is not running; run `pnpm target:start` first.')
-  }
-  if (legacy === '') {
-    console.warn('GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION is not set; inspection will report the catalog as absent.')
-  }
-
-  const web = containerId('target-web')
-  if (web) {
-    // Compared in memory only; neither value is printed.
-    const environment = JSON.parse(
-      docker(['inspect', web, '--format', '{{json .Config.Env}}'], { capture: true }).stdout,
-    )
-    const running =
-      environment.find((entry) => entry.startsWith('ConnectionStrings__LegacyCatalog='))?.slice(
-        'ConnectionStrings__LegacyCatalog='.length,
-      ) ?? ''
-    if (running !== legacy) {
-      console.warn(
-        'The running target-web uses a different legacy connection than this shell; re-run `pnpm target:start` after inspection.',
-      )
-    }
-  }
-
-  const result = compose(['run', '--rm', '--no-deps', 'target-web', 'inspect-legacy'], {
-    allowFailure: true,
-  })
-  process.exitCode = result.status ?? 1
-}
-
 function refuse(problems) {
   throw new Error(`Refusing:\n  - ${problems.join('\n  - ')}`)
 }
 
-function listVolumeUsers() {
+function listVolumeUsers(name) {
   return parseJsonLines(
-    docker(['ps', '--all', '--filter', `volume=${TARGET_VOLUME}`, '--format', '{{json .}}'], {
+    docker(['ps', '--all', '--filter', `volume=${name}`, '--format', '{{json .}}'], {
       capture: true,
     }).stdout,
   )
@@ -516,45 +584,57 @@ function guardDestructive() {
   guardConfiguration()
 }
 
-/** Stops the target project and deletes only the disposable target volume. */
-function wipeTargetVolume() {
+/**
+ * Stops the target project and deletes only the disposable target volumes: the database
+ * and the catalog cache. The host import directory is a bind, not a volume, and is never
+ * touched.
+ */
+function wipeTargetVolumes() {
   guardDestructive()
 
-  const existing = inspectVolume(TARGET_VOLUME)
-  if (existing) {
-    const problems = [...checkVolumeInspect(existing), ...checkVolumeUsers(listVolumeUsers(), { allowTarget: true })]
-    if (problems.length > 0) {
-      refuse(problems)
+  const existing = {}
+  const before = []
+  for (const [key, name] of Object.entries(TARGET_VOLUMES)) {
+    existing[key] = inspectVolume(name)
+    if (existing[key]) {
+      before.push(...checkVolumeInspect(existing[key], key), ...checkVolumeUsers(listVolumeUsers(name), { allowTarget: true }))
     }
+  }
+  if (before.length > 0) {
+    refuse(before)
   }
 
   stop()
 
-  if (!existing) {
-    console.log(`${TARGET_VOLUME} does not exist; nothing to delete.`)
-    return
+  // Re-check after `down`: the same volumes, still labelled as ours, and nothing using them.
+  const after = []
+  const removable = []
+  for (const [key, name] of Object.entries(TARGET_VOLUMES)) {
+    if (!existing[key]) {
+      console.log(`${name} does not exist; nothing to delete.`)
+      continue
+    }
+    const current = inspectVolume(name)
+    if (!current) {
+      continue
+    }
+    after.push(...checkVolumeInspect(current, key), ...checkVolumeUsers(listVolumeUsers(name), { allowTarget: false }))
+    if (JSON.stringify(volumeIdentity(current)) !== JSON.stringify(volumeIdentity(existing[key]))) {
+      after.push(`${name} changed identity while stopping`)
+    }
+    removable.push(current[0].Name)
   }
-
-  // Re-check after `down`: the same volume, still labelled as ours, and nothing using it.
-  const current = inspectVolume(TARGET_VOLUME)
-  const problems = [
-    ...(current ? checkVolumeInspect(current) : []),
-    ...checkVolumeUsers(listVolumeUsers(), { allowTarget: false }),
-  ]
-  if (current && JSON.stringify(volumeIdentity(current)) !== JSON.stringify(volumeIdentity(existing))) {
-    problems.push(`${TARGET_VOLUME} changed identity while stopping`)
+  if (after.length > 0) {
+    refuse(after)
   }
-  if (problems.length > 0) {
-    refuse(problems)
-  }
-  if (current) {
-    docker(['volume', 'rm', current[0].Name])
-    console.log(`Removed ${current[0].Name}.`)
+  for (const name of removable) {
+    docker(['volume', 'rm', name])
+    console.log(`Removed ${name}.`)
   }
 }
 
 export async function reset({ noBuild }) {
-  wipeTargetVolume()
+  wipeTargetVolumes()
   await start({ noBuild })
 }
 
@@ -565,6 +645,22 @@ const CATALOG_PROBE_ID = '00000000-0000-4000-8000-000000000001'
 const DOCS_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
   "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+/**
+ * Counts scheduler instances with a current check-in: Quartz.NET's `last_checkin_time` (UTC
+ * ticks) plus the instance's `checkin_interval` (milliseconds) plus its default 7.5-second
+ * misfire slack is not yet past. Only the worker ever starts a scheduler, so web and migrate
+ * never check in, and a current row is the worker's.
+ */
+export const WORKER_CHECKIN_SQL = [
+  'SELECT count(*) FROM grimoire_operations.qrtz_scheduler_state',
+  "WHERE sched_name = 'grimoire'",
+  '  AND last_checkin_time + checkin_interval * 10000 + 75000000',
+  '      >= (extract(epoch FROM clock_timestamp()) * 10000000)::bigint + 621355968000000000',
+].join('\n')
+
+/** How long verify waits for the worker's first scheduler check-in. */
+export const WORKER_CHECKIN_WAIT_MS = 60_000
 
 export async function verify() {
   const results = []
@@ -589,6 +685,7 @@ export async function verify() {
   const phoenixBefore = volumeIdentity(inspectVolume(PHOENIX_VOLUME))
   const image = targetImage()
   const web = containerId('target-web')
+  const worker = containerId('target-worker')
   const migrate = containerId('target-migrate', { all: true })
   if (!web || !migrate) {
     throw new Error('The target stack is not running; run `pnpm target:start` first.')
@@ -822,23 +919,77 @@ export async function verify() {
     expect(body.status === 404, `problem status ${body.status}`)
   })
 
-  await check('GET /health/ready is ready with catalog absent', async () => {
+  await check('GET /health/ready is ready with catalog not_ready', async () => {
     const ready = await readiness()
     expect(ready.status === 200, `status ${ready.status}`)
     expect(ready.body.status === 'ready', `status ${JSON.stringify(ready.body.status)}`)
-    expect(ready.body.catalog?.state === 'absent', `catalog ${JSON.stringify(ready.body.catalog)}`)
+    expect(ready.body.catalog?.state === 'not_ready', `catalog ${JSON.stringify(ready.body.catalog)}`)
     return JSON.stringify(ready.body)
   })
 
-  await check('migrate and web run the same image digest', () => {
+  await check('target-worker is running and healthy', () => {
+    const state = workerState()
+    expect(worker && state === 'running healthy', `target-worker is ${state ?? 'not running'}`)
+    return state
+  })
+
+  await check('target-worker scheduler has a current check-in in qrtz_scheduler_state', async () => {
+    expect(worker, 'target-worker is not running')
+    const deadline = Date.now() + WORKER_CHECKIN_WAIT_MS
+    for (;;) {
+      const current = Number(
+        compose(
+          ['exec', '-T', 'target-db', 'psql', '-U', 'postgres', '-d', 'grimoire_target', '-tAX', '-v', 'ON_ERROR_STOP=1', '-c', WORKER_CHECKIN_SQL],
+          { capture: true },
+        ).stdout.trim(),
+      )
+      if (current >= 1) {
+        return `${current} current check-in(s)`
+      }
+      expect(Date.now() < deadline, `no current scheduler check-in after ${WORKER_CHECKIN_WAIT_MS / 1000}s`)
+      await new Promise((settle) => setTimeout(settle, 1000))
+    }
+  })
+
+  await check('web and worker mount /imports read-only; only the worker mounts the catalog cache', () => {
+    const mounts = (container) =>
+      JSON.parse(docker(['inspect', container, '--format', '{{json .Mounts}}'], { capture: true }).stdout)
+    expect(worker, 'target-worker is not running')
+    const seen = []
+    for (const [service, container, cache] of [
+      ['target-web', web, false],
+      ['target-worker', worker, true],
+    ]) {
+      const list = mounts(container)
+      const imports = list.find((mount) => mount.Destination === IMPORT_MOUNT_TARGET)
+      expect(imports?.Type === 'bind' && imports.RW === false, `${service} /imports is ${JSON.stringify(imports ?? null)}`)
+      const hasCache = list.some((mount) => mount.Type === 'volume' && mount.Name === CACHE_VOLUME)
+      expect(hasCache === cache, `${service} ${cache ? 'lacks' : 'mounts'} ${CACHE_VOLUME}`)
+      seen.push(service)
+    }
+    return seen.join(', ')
+  })
+
+  await check('no inspect-legacy command exists', () => {
+    const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'))
+    const offered = [usage, ...Object.keys(manifest.scripts ?? {}), ...Object.values(manifest.scripts ?? {})].filter((text) =>
+      /\binspect-legacy\b(?!-)/.test(text),
+    )
+    expect(offered.length === 0, `still offered by: ${offered.join(', ')}`)
+  })
+
+  await check('migrate, web, and worker run the same image digest', () => {
+    expect(worker, 'target-worker is not running')
     const imageId = docker(['image', 'inspect', image, '--format', '{{.Id}}'], { capture: true }).stdout.trim()
-    const webImage = docker(['inspect', web, '--format', '{{.Image}}'], { capture: true }).stdout.trim()
-    const migrateImage = docker(['inspect', migrate, '--format', '{{.Image}}'], { capture: true }).stdout.trim()
-    const commands = docker(['inspect', web, migrate, '--format', '{{json .Config.Cmd}}'], {
+    const images = docker(['inspect', web, migrate, worker, '--format', '{{.Image}}'], { capture: true }).stdout.trim()
+    const commands = docker(['inspect', web, migrate, worker, '--format', '{{json .Config.Cmd}}'], {
       capture: true,
     }).stdout.trim()
-    expect(webImage === imageId && migrateImage === imageId, `web ${webImage}, migrate ${migrateImage}, image ${imageId}`)
-    expect(commands === '["web"]\n["migrate"]', `commands ${commands.replace(/\n/g, ' ')}`)
+    expect(
+      images.split('\n').every((id) => id === imageId),
+      `web, migrate, worker ${images.replace(/\n/g, ', ')}, image ${imageId}`,
+    )
+    expect(commands === '["web"]\n["migrate"]\n["worker"]', `commands ${commands.replace(/\n/g, ' ')}`)
     return imageId
   })
 
@@ -894,7 +1045,9 @@ export async function restartGates() {
   if (!containerId('target-web')) {
     throw new Error('The target stack is not running; run `pnpm target:start` first.')
   }
-  console.log('restart-gates restarts target-web, stops and starts the stack, and finishes with a reset that deletes grimoire-target-pgdata.')
+  console.log(
+    `restart-gates restarts target-web, stops and starts the stack, and finishes with a reset that deletes ${Object.values(TARGET_VOLUMES).join(' and ')}.`,
+  )
   await runRestartGates(
     {
       sql: (query) =>
@@ -913,7 +1066,7 @@ export async function restartGates() {
 }
 
 /** Variables that would make the gate test something other than the clean default. */
-export const VALIDATE_STRIPPED_VARIABLES = ['GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION', 'GRIMOIRE_E2E_BASE_URL']
+export const VALIDATE_STRIPPED_VARIABLES = ['GRIMOIRE_E2E_BASE_URL']
 
 export async function validate() {
   for (const name of VALIDATE_STRIPPED_VARIABLES) {
@@ -923,12 +1076,12 @@ export async function validate() {
     }
   }
 
-  // Fail fast, before the long steps: validate wipes the disposable target volume, so it
+  // Fail fast, before the long steps: validate wipes the disposable target volumes, so it
   // refuses to tear down a stack the developer is using and checks every reset guard.
   if (compose(['ps', '--all', '-q'], { capture: true }).stdout.trim() !== '') {
     refuse([
       'the target stack has containers (it may be your dev stack); run `pnpm target:stop` first. ' +
-        'validate starts from a clean grimoire-target-pgdata volume.',
+        'validate starts from clean grimoire-target-pgdata and grimoire-target-catalog-cache volumes.',
     ])
   }
   guardDestructive()
@@ -938,7 +1091,7 @@ export async function validate() {
     ['dotnet', ['format', 'src/backend/Grimoire.slnx', '--verify-no-changes']],
     ['dotnet', ['build', 'src/backend/Grimoire.slnx', '-c', 'Release']],
     ['dotnet', ['test', '--solution', 'src/backend/Grimoire.slnx', '-c', 'Release', '--no-build']],
-    ...['PlatformDbContext', 'AccountsDbContext', 'OperationsDbContext'].map((context) => [
+    ...['PlatformDbContext', 'AccountsDbContext', 'OperationsDbContext', 'CatalogDbContext'].map((context) => [
       'dotnet',
       [
         'tool',
@@ -967,7 +1120,7 @@ export async function validate() {
 
   console.log('\n==> target stack: clean volume, start, verify, restart gates, stop')
   try {
-    wipeTargetVolume()
+    wipeTargetVolumes()
     await start({ noBuild: true })
     await verify()
     if (process.exitCode) {
@@ -982,8 +1135,9 @@ export async function validate() {
 // ---------------------------------------------------------------------------
 
 export const usage = [
-  'Usage: stack.mjs start [--no-build] | stop | status | inspect-legacy | reset [--no-build] | verify | restart-gates | validate',
-  '  restart-gates resets the target volume: it ends with `reset --no-build`, deleting grimoire-target-pgdata.',
+  'Usage: stack.mjs start [--no-build] | stop | status | reset [--no-build] | verify | restart-gates | validate',
+  '  restart-gates resets the target volumes: it ends with `reset --no-build`, deleting grimoire-target-pgdata',
+  '  and grimoire-target-catalog-cache.',
 ].join('\n')
 
 export async function main(argv) {
@@ -1000,8 +1154,6 @@ export async function main(argv) {
       return stop()
     case 'status':
       return status()
-    case 'inspect-legacy':
-      return inspectLegacy()
     case 'reset':
       return reset({ noBuild })
     case 'verify':

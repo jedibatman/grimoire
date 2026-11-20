@@ -20,8 +20,8 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// <item>platform migrations (on the platform context's own connection), then ensures a
 /// Data Protection key exists;</item>
 /// <item>every <see cref="ITargetMigrationStep"/> in <see cref="TargetMigrationStepOrder"/>
-/// order: the identity shape, identity migrations, credentials, clients, and the
-/// Operations migrations;</item>
+/// order: the identity shape, identity migrations, credentials, clients, the
+/// Operations migrations, and the catalog shape;</item>
 /// <item>the web-role grants, platform first and then each step's;</item>
 /// <item>the post-grant fact check, which rolls the grants back on any violation.</item>
 /// </list>
@@ -155,8 +155,9 @@ public sealed partial class PlatformMigrationRunner(
     /// The platform grants: inside the grant transaction, as the schema owner, revoke
     /// everything the web role holds in the platform schema, grant schema USAGE,
     /// SELECT/INSERT/UPDATE/DELETE on every platform table, and USAGE/SELECT on every
-    /// platform sequence, then take back INSERT/UPDATE/DELETE on the migration history
-    /// and the marker, and UPDATE/DELETE on the Data Protection key ring.
+    /// platform sequence, then take back INSERT/UPDATE/DELETE on the migration history,
+    /// the marker, and the shape-version record, and UPDATE/DELETE on the Data
+    /// Protection key ring.
     /// </summary>
     internal static IReadOnlyList<string> PlatformGrantStatements(string role)
     {
@@ -164,6 +165,7 @@ public sealed partial class PlatformMigrationRunner(
         const string history = $"{schema}.\"{PlatformDbContext.MigrationsHistoryTableName}\"";
         const string marker = $"{schema}.\"{TargetDatabaseMarker.TableName}\"";
         const string keys = $"{schema}.\"{PlatformDataProtectionKey.TableName}\"";
+        const string shapeVersions = $"{schema}.\"{TargetShapeVersion.TableName}\"";
 
         return
         [
@@ -175,6 +177,7 @@ public sealed partial class PlatformMigrationRunner(
             $"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {schema} TO {role}",
             $"REVOKE INSERT, UPDATE, DELETE ON TABLE {history} FROM {role}",
             $"REVOKE INSERT, UPDATE, DELETE ON TABLE {marker} FROM {role}",
+            $"REVOKE INSERT, UPDATE, DELETE ON TABLE {shapeVersions} FROM {role}",
             $"REVOKE UPDATE, DELETE ON TABLE {keys} FROM {role}"
         ];
     }
@@ -184,10 +187,10 @@ public sealed partial class PlatformMigrationRunner(
     /// security, be a member of the migration role, hold CREATE on the platform schema
     /// or <c>public</c> (for example through PUBLIC or another role), own the platform
     /// schema or any relation, type, or routine in it, write the platform migration
-    /// history or the marker, update or delete Data Protection keys, or hold any
-    /// privilege on a <c>public</c> table no feature adopts, which covers
-    /// <c>users_tokens</c> and every <c>oauth_</c> table. It must hold every platform
-    /// privilege the grants give.
+    /// history, the marker, or the shape-version record, update or delete Data Protection
+    /// keys, hold <c>TRUNCATE</c> on any table, or hold any privilege on a <c>public</c>
+    /// table no feature adopts, which covers <c>users_tokens</c>, <c>oban_jobs</c>, and
+    /// every <c>oauth_</c> table. It must hold every platform privilege the grants give.
     /// </summary>
     internal static IReadOnlyList<TargetPrivilegeFact> PlatformFacts(IReadOnlyList<string> adoptedTables)
     {
@@ -195,7 +198,7 @@ public sealed partial class PlatformMigrationRunner(
         const string history = $"{schema}.{PlatformDbContext.MigrationsHistoryTableName}";
         const string marker = $"{schema}.{TargetDatabaseMarker.TableName}";
         const string keys = $"{schema}.{PlatformDataProtectionKey.TableName}";
-        const string verifications = $"{schema}.legacy_catalog_verifications";
+        const string shapeVersions = $"{schema}.{TargetShapeVersion.TableName}";
         var adopted = adoptedTables.Count == 0
             ? "ARRAY[]::text[]"
             : "ARRAY[" + string.Join(", ", adoptedTables.Select(static name => $"'{name}'")) + "]";
@@ -240,6 +243,20 @@ public sealed partial class PlatformMigrationRunner(
                 TargetPrivilegeFact.CanWrite(marker, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
             new("it can update or delete Data Protection keys",
                 TargetPrivilegeFact.CanWrite(keys, "UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "UPDATE,REFERENCES")),
+            new("it can write the shape-version record",
+                TargetPrivilegeFact.CanWrite(shapeVersions, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
+            new("it can truncate a table",
+                """
+                EXISTS (
+                    SELECT 1
+                    FROM pg_catalog.pg_class AS relation
+                    JOIN pg_catalog.pg_namespace AS namespace
+                      ON namespace.oid = relation.relnamespace
+                    WHERE relation.relkind IN ('r', 'p')
+                      AND namespace.nspname <> 'information_schema'
+                      AND left(namespace.nspname, 3) <> 'pg_'
+                      AND has_table_privilege(@role, relation.oid, 'TRUNCATE'))
+                """),
             new("it holds a privilege on an unadopted public table",
                 $"""
                 EXISTS (
@@ -263,8 +280,8 @@ public sealed partial class PlatformMigrationRunner(
                 $"NOT (has_table_privilege(@role, '{keys}', 'SELECT') AND has_table_privilege(@role, '{keys}', 'INSERT'))"),
             new("it lacks USAGE on the Data Protection key sequence",
                 $"NOT has_sequence_privilege(@role, pg_catalog.pg_get_serial_sequence('{keys}', 'id'), 'USAGE')"),
-            new("it lacks read or write on the catalog verification",
-                $"NOT (has_table_privilege(@role, '{verifications}', 'SELECT') AND has_table_privilege(@role, '{verifications}', 'INSERT') AND has_table_privilege(@role, '{verifications}', 'UPDATE') AND has_table_privilege(@role, '{verifications}', 'DELETE'))")
+            new("it lacks SELECT on the shape-version record",
+                $"NOT has_table_privilege(@role, '{shapeVersions}', 'SELECT')")
         ];
     }
 

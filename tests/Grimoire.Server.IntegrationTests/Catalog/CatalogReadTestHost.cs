@@ -6,7 +6,6 @@ using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -27,8 +26,8 @@ public sealed class CatalogReadPostgreSqlTestGroup : ICollectionFixture<PostgreS
 }
 
 /// <summary>
-/// The real <see cref="CatalogReadService"/> over the v2 fixture database, read as the
-/// legacy reader through the hardened read-only connection, with the production
+/// The real <see cref="CatalogReadService"/> over a migrated target database holding the
+/// v3 read fixture, read as the web role, with the production
 /// <see cref="ReadOnlyCommandInterceptor"/>, a fixed clock, a recording readiness
 /// invalidation, and a statement capture.
 /// </summary>
@@ -37,15 +36,13 @@ internal sealed class CatalogReadTestHost : IAsyncDisposable
     /// <summary>The fixed clock: 2026-11-17 12:00 UTC.</summary>
     public static readonly DateTimeOffset FixedNow = new(2026, 11, 17, 12, 0, 0, TimeSpan.Zero);
 
-    private readonly LegacyCatalogConnectionProvider _connections;
-
-    private CatalogReadTestHost(LegacyCatalogConnectionProvider connections, ManualTimeProvider clock)
+    private CatalogReadTestHost(NpgsqlDataSource dataSource, ManualTimeProvider clock)
     {
-        _connections = connections;
+        DataSource = dataSource;
         Clock = clock;
         Statements = new StatementCapture();
         Invalidations = new RecordingInvalidation();
-        Service = new CatalogReadService(new CapturingContextFactory(connections, Statements), Invalidations, clock);
+        Service = new CatalogReadService(new CapturingContextFactory(dataSource, Statements), Invalidations, clock);
     }
 
     public ManualTimeProvider Clock { get; }
@@ -56,15 +53,20 @@ internal sealed class CatalogReadTestHost : IAsyncDisposable
 
     public CatalogReadService Service { get; }
 
-    /// <summary>The hardened legacy data source every read of this host goes through.</summary>
-    public NpgsqlDataSource LegacyDataSource => _connections.GetRequiredDataSource();
+    /// <summary>The web-role data source every read of this host goes through.</summary>
+    public NpgsqlDataSource DataSource { get; }
 
-    public static CatalogReadTestHost Create(PostgreSqlFixture fixture, DateTimeOffset? now = null)
+    /// <summary>
+    /// A host over the fixture's target database, which it first makes a migrated one
+    /// holding the v3 read fixture when a reset left it empty.
+    /// </summary>
+    public static async Task<CatalogReadTestHost> CreateAsync(PostgreSqlFixture fixture, DateTimeOffset? now = null)
     {
         ArgumentNullException.ThrowIfNull(fixture);
 
+        await fixture.EnsureCatalogDataAsync(TestContext.Current.CancellationToken);
         return new CatalogReadTestHost(
-            LegacyCatalogConnectionProvider.Create(fixture.LegacyReaderBaseConnectionString),
+            NpgsqlDataSource.Create(fixture.TargetWebConnectionString),
             new ManualTimeProvider(now ?? FixedNow));
     }
 
@@ -130,10 +132,10 @@ internal sealed class CatalogReadTestHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _connections.DisposeAsync();
+        await DataSource.DisposeAsync();
     }
 
-    /// <summary>Records every command text the legacy context sends, and can cancel a read mid-flight.</summary>
+    /// <summary>Records every command text the catalog context sends, and can cancel a read mid-flight.</summary>
     internal sealed class StatementCapture : DbCommandInterceptor
     {
         private readonly ConcurrentQueue<string> _statements = new();
@@ -223,21 +225,21 @@ internal sealed class CatalogReadTestHost : IAsyncDisposable
     }
 
     /// <summary>
-    /// The production legacy context options (no tracking, the read-only interceptor), with
+    /// The production catalog context options (no tracking, the read-only interceptor), with
     /// the statement capture registered first so it records every command the read-only
     /// interceptor then admits or refuses.
     /// </summary>
     private sealed class CapturingContextFactory(
-        ILegacyCatalogConnectionProvider connections,
-        StatementCapture capture) : IDbContextFactory<LegacyCatalogDbContext>
+        NpgsqlDataSource dataSource,
+        StatementCapture capture) : IDbContextFactory<CatalogDbContext>
     {
-        public LegacyCatalogDbContext CreateDbContext()
+        public CatalogDbContext CreateDbContext()
         {
-            var options = new DbContextOptionsBuilder<LegacyCatalogDbContext>();
-            options.UseNpgsql(connections.GetRequiredDataSource());
+            var options = new DbContextOptionsBuilder<CatalogDbContext>();
+            options.UseNpgsql(dataSource);
             options.UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
             options.AddInterceptors(capture, ReadOnlyCommandInterceptor.Instance);
-            return new LegacyCatalogDbContext(options.Options);
+            return new CatalogDbContext(options.Options);
         }
     }
 }

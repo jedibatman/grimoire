@@ -101,6 +101,13 @@ public static class TargetMigrationStepOrder
     /// <c>grimoire_operations.jobs</c>.
     /// </summary>
     public const int OperationsMigrations = 650;
+
+    /// <summary>
+    /// Create, upgrade, or verify the target-owned catalog shape (manifest v3) and stamp
+    /// its <c>target_shape_versions</c> row. It runs after the Operations migrations,
+    /// because the catalog's target job links reference <c>grimoire_operations.jobs</c>.
+    /// </summary>
+    public const int CatalogShape = 700;
 }
 
 /// <summary>

@@ -240,7 +240,7 @@ public sealed class TargetHealthEndpointTests
     }
 
     [Fact]
-    public async Task ReadinessAnswersWithinTheCapForAnUnroutableLegacyHost()
+    public async Task ReadinessAnswersWithinTheCapForAnUnroutableCatalogHost()
     {
         var platform = new RecordingPlatformProbe(PlatformReadinessResult.Ready);
         using var logs = new TestLogCollectorProvider();
@@ -250,12 +250,11 @@ public sealed class TargetHealthEndpointTests
             logs,
             new Dictionary<string, string?>
             {
+                // The catalog probe reads the platform connection. 10.255.255.1 is
+                // unroutable: the connection attempt hangs or fails, and its own timeout
+                // is far longer than the readiness cap.
                 ["ConnectionStrings:Platform"] =
-                    "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused",
-                // 10.255.255.1 is unroutable: the connection attempt hangs or fails, and
-                // its own timeout is far longer than the readiness cap.
-                ["ConnectionStrings:LegacyCatalog"] =
-                    "Host=10.255.255.1;Port=5432;Database=legacy;Username=reader;Password=unused;Timeout=60"
+                    "Host=10.255.255.1;Port=5432;Database=unused;Username=unused;Password=unused;Timeout=60"
             });
         using var client = application.GetTestClient();
         var stopwatch = Stopwatch.StartNew();
@@ -337,8 +336,6 @@ public sealed class TargetHealthEndpointTests
     {
         return new CatalogStateResult(
             state,
-            CatalogMetadataSentinel,
-            CatalogMetadataSentinel,
             CatalogMetadataSentinel,
             CatalogMetadataSentinel,
             CatalogMetadataSentinel,

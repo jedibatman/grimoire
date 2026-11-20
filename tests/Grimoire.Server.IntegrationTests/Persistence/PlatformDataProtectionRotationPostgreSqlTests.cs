@@ -20,7 +20,7 @@ public sealed class PlatformDataProtectionRotationPostgreSqlTests(PostgreSqlFixt
     public async Task MigrateAddsASuccessorForAKeyInsideTheRegenerationWindow(int hoursLeft)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         Assert.Equal(1, await CountKeysAsync(cancellationToken));
 

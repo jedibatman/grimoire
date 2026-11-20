@@ -8,8 +8,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public const string SchemaName = "grimoire_platform";
     public const string MigrationsHistoryTableName = "__ef_migrations_history";
 
-    public DbSet<LegacyCatalogVerification> LegacyCatalogVerifications =>
-        Set<LegacyCatalogVerification>();
+    public DbSet<TargetShapeVersion> TargetShapeVersions => Set<TargetShapeVersion>();
 
     public DbSet<PlatformDataProtectionKey> DataProtectionKeys =>
         Set<PlatformDataProtectionKey>();
@@ -22,32 +21,25 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
         modelBuilder.HasDefaultSchema(SchemaName);
 
-        modelBuilder.Entity<LegacyCatalogVerification>(entity =>
+        modelBuilder.Entity<TargetShapeVersion>(entity =>
         {
-            entity.ToTable("legacy_catalog_verifications", table =>
-                table.HasCheckConstraint(
-                    "ck_legacy_catalog_verifications_singleton",
-                    "id = 1"));
-            entity.HasKey(verification => verification.Id);
-            entity.Property(verification => verification.Id)
-                .HasColumnName("id")
+            entity.ToTable(TargetShapeVersion.TableName);
+            entity.HasKey(version => version.Shape);
+            entity.Property(version => version.Shape)
+                .HasColumnName("shape")
+                .HasColumnType("text")
                 .ValueGeneratedNever();
-            entity.Property(verification => verification.ManifestVersion)
+            entity.Property(version => version.ManifestVersion)
                 .HasColumnName("manifest_version")
-                .HasMaxLength(32)
+                .HasColumnType("text")
                 .IsRequired();
-            entity.Property(verification => verification.Fingerprint)
-                .HasColumnName("fingerprint")
-                .HasMaxLength(64)
-                .IsFixedLength()
+            entity.Property(version => version.Origin)
+                .HasColumnName("origin")
+                .HasColumnType("text")
                 .IsRequired();
-            entity.Property(verification => verification.ConnectionIdentityHash)
-                .HasColumnName("connection_identity_hash")
-                .HasMaxLength(64)
-                .IsFixedLength()
-                .IsRequired();
-            entity.Property(verification => verification.VerifiedAtUtc)
-                .HasColumnName("verified_at_utc")
+            entity.Property(version => version.StampedAt)
+                .HasColumnName("stamped_at")
+                .HasColumnType("timestamp with time zone")
                 .IsRequired();
         });
 
@@ -131,52 +123,20 @@ public sealed class PlatformDataProtectionKey
     }
 }
 
-public sealed class LegacyCatalogVerification
+/// <summary>
+/// One row per target-owned shape outside the identity marker (design Decision 3). Only
+/// the migration role writes it, from the shape's <c>migrate</c> step; the web role may
+/// only read it. The <c>catalog</c> row gates every catalog read and write.
+/// </summary>
+public sealed class TargetShapeVersion
 {
-    public const int SingletonId = 1;
+    public const string TableName = "target_shape_versions";
 
-    public int Id { get; private set; } = SingletonId;
+    public string Shape { get; private set; } = string.Empty;
 
     public string ManifestVersion { get; private set; } = string.Empty;
 
-    public string Fingerprint { get; private set; } = string.Empty;
+    public string Origin { get; private set; } = string.Empty;
 
-    public string ConnectionIdentityHash { get; private set; } = string.Empty;
-
-    public DateTimeOffset VerifiedAtUtc { get; private set; }
-
-    public static LegacyCatalogVerification Create(
-        string manifestVersion,
-        string fingerprint,
-        string connectionIdentityHash,
-        DateTimeOffset verifiedAtUtc)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(manifestVersion);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(connectionIdentityHash);
-
-        return new LegacyCatalogVerification
-        {
-            ManifestVersion = manifestVersion,
-            Fingerprint = fingerprint,
-            ConnectionIdentityHash = connectionIdentityHash,
-            VerifiedAtUtc = verifiedAtUtc
-        };
-    }
-
-    public void Record(
-        string manifestVersion,
-        string fingerprint,
-        string connectionIdentityHash,
-        DateTimeOffset verifiedAtUtc)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(manifestVersion);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(connectionIdentityHash);
-
-        ManifestVersion = manifestVersion;
-        Fingerprint = fingerprint;
-        ConnectionIdentityHash = connectionIdentityHash;
-        VerifiedAtUtc = verifiedAtUtc;
-    }
+    public DateTimeOffset StampedAt { get; private set; }
 }

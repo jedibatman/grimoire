@@ -7,9 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Server.Features.Catalog.Internal.Reading;
 
 /// <summary>
-/// The catalog read service both transports call (design Decisions 4 to 6). It reads the
-/// legacy catalog through the read-only legacy context, ports Phoenix's search, grouping,
-/// and presentation, and evaluates every date rule against the injected clock's UTC date.
+/// The catalog read service both transports call. It reads the target-owned catalog
+/// through <see cref="CatalogDbContext"/> without tracking, ports Phoenix's search,
+/// grouping, and presentation, and evaluates every date rule against the injected clock's UTC date.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,7 +26,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Reading;
 /// </para>
 /// </remarks>
 internal sealed class CatalogReadService(
-    IDbContextFactory<LegacyCatalogDbContext> contextFactory,
+    IDbContextFactory<CatalogDbContext> contextFactory,
     ICatalogReadinessInvalidation readinessInvalidation,
     TimeProvider timeProvider) : ICatalogReadService
 {
@@ -280,7 +280,7 @@ internal sealed class CatalogReadService(
     }
 
     private static async Task<ILookup<Guid, LoadedPrint>> DisplayCandidatesAsync(
-        LegacyCatalogDbContext context,
+        CatalogDbContext context,
         List<Guid> oracleCardIds,
         CatalogSearchCriteria criteria,
         CancellationToken cancellationToken)
@@ -311,8 +311,8 @@ internal sealed class CatalogReadService(
             .ToLookup(static print => print.Row.OracleCardId);
     }
 
-    private static Task<LegacyCatalogOracleCard?> FindCardAsync(
-        LegacyCatalogDbContext context,
+    private static Task<CatalogOracleCardRow?> FindCardAsync(
+        CatalogDbContext context,
         Guid id,
         CancellationToken cancellationToken)
     {
@@ -328,7 +328,7 @@ internal sealed class CatalogReadService(
     }
 
     private async Task<T> ReadAsync<T>(
-        Func<LegacyCatalogDbContext, Task<T>> read,
+        Func<CatalogDbContext, Task<T>> read,
         CancellationToken cancellationToken)
     {
         try
@@ -338,7 +338,7 @@ internal sealed class CatalogReadService(
         }
         catch (Exception exception) when (CatalogReadFailures.IsPrivilegeDenied(exception))
         {
-            // A privilege revoked after inspection: the catalog is unavailable, and the
+            // A privilege revoked after readiness passed: the catalog is unavailable, and the
             // cached available state must not outlive this read.
             readinessInvalidation.Invalidate();
             throw new CatalogReadUnavailableException(

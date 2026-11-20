@@ -24,7 +24,6 @@ internal static class TargetProcessFailureReporter
                 "target_migration_web_role_missing",
             _ when exception is TargetDatabaseRefusedException => "target_database_refused",
             TargetRuntimeMode.Migrate => "target_migration_failed",
-            TargetRuntimeMode.InspectLegacy => "target_inspection_failed",
             TargetRuntimeMode.InspectLegacyIdentity => "target_inspection_failed",
             TargetRuntimeMode.PromoteAdmin => "target_promotion_failed",
             _ when exception is OptionsValidationException or InvalidOperationException =>

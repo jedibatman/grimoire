@@ -17,7 +17,7 @@ import {
   test,
 } from './support/fixtures'
 
-// Read-only journeys over the shared legacy catalog fixture on the `available` server: search,
+// Read-only journeys over the shared catalog read fixture on the `available` server: search,
 // paging, filters, Oracle and print detail, and the return to the exact list URL.
 
 interface FocusStop {
@@ -94,7 +94,7 @@ async function traverse(page: Page, key: 'Tab' | 'Shift+Tab', limit = 120): Prom
   return { stops, leftDocument: false }
 }
 
-/** Print-family anchors in the shared legacy catalog fixture. */
+/** Print-family anchors in the shared catalog read fixture. */
 const tamiyosJournalCardId = '20591a83-7138-4876-b088-035bd3788be3'
 /** Shadows over Innistrad #265†a, a variation of #265. */
 const tamiyosJournalVariationId = '45242fd6-6e36-468c-b9ef-140fc969d343'

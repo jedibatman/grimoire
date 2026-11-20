@@ -604,16 +604,17 @@ describe('catalog list route', () => {
   })
 
   it.each([
-    ['absent', undefined, 'No Legacy Catalog Found', /ConnectionStrings:LegacyCatalog.*inspect-legacy/],
-    ['incompatible', undefined, 'Legacy Catalog Not Verified', /not verified for reads.*Run the target catalog inspection \(inspect-legacy\)/],
+    ['absent', 'catalog_shape_absent', 'Catalog Not Set Up', /no catalog shape record.*Run migrate.*pnpm target:reset/],
     [
       'incompatible',
-      'legacy_catalog_verification_required',
-      'Catalog Inspection Out Of Date',
-      /verified for an older catalog shape.*inspect-legacy\) again/,
+      'catalog_shape_incompatible',
+      'Catalog Shape Out Of Date',
+      /names a different catalog version.*Run migrate.*pnpm target:reset/,
     ],
-    ['not_ready', undefined, 'Catalog Import Not Complete', /no completed card import is recorded/],
-  ])('explains the %s catalog state (reason %s) with a local action', async (catalogState, reason, heading, body) => {
+    ['incompatible', 'catalog_privilege_denied', 'Catalog Not Readable', /could not confirm.*Run migrate.*pnpm target:reset/],
+    ['incompatible', 'catalog_marker_unverified', 'Catalog Not Readable', /could not confirm.*Run migrate/],
+    ['incompatible', undefined, 'Catalog Not Readable', /could not confirm.*Run migrate/],
+  ])('explains the %s catalog state (reason %s) with the migrate action', async (catalogState, reason, heading, body) => {
     serveList(() => unavailable(catalogState, reason))
 
     await renderApp('/catalog/mtg/cards')
@@ -623,7 +624,21 @@ describe('catalog list route', () => {
     expect(screen.getByText(traceId)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Check Again' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: /Results|Browse Cards|No Cards Found/ })).toBeNull()
-    expect(document.body.textContent).not.toMatch(/probe|bootstrap/i)
+    // Only an imported catalog is fixed by bootstrapping; these states never suggest it.
+    expect(document.body.textContent).not.toMatch(/probe|bootstrap|legacy|inspect/i)
+  })
+
+  it('explains the not_ready catalog state with the bootstrap command', async () => {
+    serveList(() => unavailable('not_ready', 'catalog_import_not_ready'))
+
+    await renderApp('/catalog/mtg/cards')
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Catalog Not Imported Yet' })).toBeTruthy()
+    expect(screen.getByText(/no completed card import is recorded yet\. Run pnpm target:catalog-bootstrap/)).toBeTruthy()
+    expect(screen.getByText(traceId)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Check Again' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: /Results|Browse Cards|No Cards Found/ })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/probe|legacy|inspect/i)
   })
 
   it('renders validation problems with the server message', async () => {
@@ -921,13 +936,13 @@ describe('catalog Oracle detail route', () => {
 
   it('renders the incompatible catalog state on the detail route', async () => {
     server.use(
-      http.get(cardUrl, () => unavailable('incompatible', 'legacy_catalog_verification_required')),
-      http.get(printsUrl, () => unavailable('incompatible', 'legacy_catalog_verification_required')),
+      http.get(cardUrl, () => unavailable('incompatible', 'catalog_shape_incompatible')),
+      http.get(printsUrl, () => unavailable('incompatible', 'catalog_shape_incompatible')),
     )
 
     await renderApp(`/catalog/mtg/cards/${boltId}`)
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Catalog Inspection Out Of Date' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Catalog Shape Out Of Date' })).toBeTruthy()
     expect(await screen.findByRole('button', { name: 'Check Again' })).toBeTruthy()
   })
 

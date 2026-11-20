@@ -23,7 +23,6 @@ public sealed class TargetProcessFailureBoundaryTests
     [InlineData("web", "web", "Development", "")]
     [InlineData("migrate", "migrate", "Development", "")]
     [InlineData("migrate", "migrate", "Production", "--print-target-identity")]
-    [InlineData("inspect-legacy", "inspect_legacy", "Production", "")]
     [InlineData("inspect-legacy-identity", "inspect_legacy_identity", "Production", "")]
     public async Task RetiredBootstrapPrincipalRefusalIsRedacted(
         string mode,
@@ -43,7 +42,6 @@ public sealed class TargetProcessFailureBoundaryTests
                 // database through appsettings.json, even if validation moved later.
                 ["ConnectionStrings__Platform"] = UnreachableConnection,
                 ["ConnectionStrings__PlatformMigrations"] = UnreachableConnection,
-                ["ConnectionStrings__LegacyCatalog"] = UnreachableConnection,
                 ["ConnectionStrings__LegacyIdentityInspection"] = UnreachableConnection,
                 ["Target__Platform__WebRole"] = "grimoire_web"
             },
@@ -84,7 +82,6 @@ public sealed class TargetProcessFailureBoundaryTests
 
     [Theory]
     [InlineData("migrate", "migrate", "target_migration_failed")]
-    [InlineData("inspect-legacy", "inspect_legacy", "target_inspection_failed")]
     public async Task CommandFailureIsRedacted(
         string mode,
         string expectedRoute,
@@ -100,7 +97,6 @@ public sealed class TargetProcessFailureBoundaryTests
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
                 ["ConnectionStrings__Platform"] = unreachableConnection,
                 ["ConnectionStrings__PlatformMigrations"] = unreachableConnection,
-                ["ConnectionStrings__LegacyCatalog"] = unreachableConnection,
                 // Set so migrate reaches its connection, as every migrate run must.
                 ["Target__Platform__WebRole"] = "grimoire_web"
             });
@@ -156,7 +152,6 @@ public sealed class TargetProcessFailureBoundaryTests
     /// </summary>
     [Theory]
     [InlineData("web", "web", "--adopt-existing-identity")]
-    [InlineData("inspect-legacy", "inspect_legacy", "--restamp-target-marker")]
     [InlineData("inspect-legacy-identity", "inspect_legacy_identity", "--adopt-existing-identity")]
     public async Task MigrateFlagOutsideMigrateIsAConfigurationError(
         string mode,
@@ -171,7 +166,6 @@ public sealed class TargetProcessFailureBoundaryTests
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
                 ["ConnectionStrings__Platform"] = UnreachableConnection,
                 ["ConnectionStrings__PlatformMigrations"] = UnreachableConnection,
-                ["ConnectionStrings__LegacyCatalog"] = UnreachableConnection,
                 ["ConnectionStrings__LegacyIdentityInspection"] = UnreachableConnection
             },
             flag,

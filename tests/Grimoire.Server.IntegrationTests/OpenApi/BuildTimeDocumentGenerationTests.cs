@@ -51,8 +51,7 @@ public sealed class BuildTimeDocumentGenerationTests
                 new Dictionary<string, string?>
                 {
                     ["ConnectionStrings__Platform"] = connection,
-                    ["ConnectionStrings__PlatformMigrations"] = connection,
-                    ["ConnectionStrings__LegacyCatalog"] = connection
+                    ["ConnectionStrings__PlatformMigrations"] = connection
                 },
                 cancellationToken);
 

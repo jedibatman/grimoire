@@ -25,7 +25,7 @@ internal static class CatalogFailureText
 {
     /// <summary>The <c>/api/v1</c> catalog <c>503</c> detail: the target action, not a Phoenix command.</summary>
     public const string UnavailableDetail =
-        "The MTG catalog is unavailable. Run the target catalog inspection after the legacy catalog is ready.";
+        "The MTG catalog is unavailable. Run the target migrate step, then the target catalog bootstrap.";
 
     public const string UnavailableTitle = "The catalog is unavailable.";
     public const string CardNotFoundTitle = "The catalog card was not found.";

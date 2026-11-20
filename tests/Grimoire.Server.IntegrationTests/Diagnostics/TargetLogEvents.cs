@@ -9,9 +9,6 @@ internal static class TargetLogEvents
     public const string RequestCompletionCategory =
         "Grimoire.Server.Infrastructure.Diagnostics.TargetRequestCompletionMiddleware";
 
-    public const string InspectionCategory =
-        "Grimoire.Server.Features.Catalog.Internal.Persistence.LegacyCatalogInspectionRunner";
-
     public static bool IsRequestCompleted(CapturedLogEntry entry)
     {
         return Matches(entry, RequestCompletionCategory, 1000, "RequestCompleted");
@@ -20,16 +17,6 @@ internal static class TargetLogEvents
     public static bool IsRequestFailed(CapturedLogEntry entry)
     {
         return Matches(entry, RequestCompletionCategory, 1001, "RequestFailed");
-    }
-
-    public static bool IsInspectionRecorded(CapturedLogEntry entry)
-    {
-        return Matches(entry, InspectionCategory, 1300, "LegacyInspectionRecorded");
-    }
-
-    public static bool IsInspectionRefused(CapturedLogEntry entry)
-    {
-        return Matches(entry, InspectionCategory, 1301, "LegacyInspectionRefused");
     }
 
     private static bool Matches(

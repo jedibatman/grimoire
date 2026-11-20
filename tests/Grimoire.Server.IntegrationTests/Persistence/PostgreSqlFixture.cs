@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using DotNet.Testcontainers.Builders;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
+using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Operations.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
@@ -20,22 +21,17 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 {
     public const string TargetDatabase = "grimoire_target_test";
     public const string RestoredTargetDatabase = "grimoire_target_restored";
-    public const string LegacyDatabase = "grimoire_legacy_fixture";
     public const string TargetMigrator = "target_migrator";
     public const string TargetWeb = "target_web";
-    public const string LegacyOwner = "legacy_owner";
-    public const string LegacyReader = "legacy_reader";
-    public const string AlternateLegacyReader = "legacy_reader_alternate";
 
     private const string AdminDatabase = "postgres";
     private const string AdminUsername = "postgres";
     private const string AdminPassword = "postgres-test-password";
     private const string TargetMigratorPassword = "target-migrator-test-password";
     private const string TargetWebPassword = "target-web-test-password";
-    private const string ReaderPassword = "legacy-reader-test-password";
-    private const string AlternateReaderPassword = "legacy-reader-alternate-test-password";
 
     private readonly SemaphoreSlim _resetGate = new(1, 1);
+    private bool _catalogDataLoaded;
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16.14-alpine")
         .WithDatabase(AdminDatabase)
         .WithUsername(AdminUsername)
@@ -54,55 +50,27 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     public string TargetAdminConnectionString => BuildConnectionString(
         TargetDatabase,
         AdminUsername,
-        AdminPassword,
-        readOnly: false);
+        AdminPassword);
 
     public string TargetMigratorConnectionString => BuildConnectionString(
         TargetDatabase,
         TargetMigrator,
-        TargetMigratorPassword,
-        readOnly: false);
+        TargetMigratorPassword);
 
     public string TargetWebConnectionString => BuildConnectionString(
         TargetDatabase,
         TargetWeb,
-        TargetWebPassword,
-        readOnly: false);
-
-    public string LegacyAdminConnectionString => BuildConnectionString(
-        LegacyDatabase,
-        AdminUsername,
-        AdminPassword,
-        readOnly: false);
-
-    public string LegacyReaderBaseConnectionString => BuildConnectionString(
-        LegacyDatabase,
-        LegacyReader,
-        ReaderPassword,
-        readOnly: false);
-
-    public string LegacyReaderConnectionString => BuildConnectionString(
-        LegacyDatabase,
-        LegacyReader,
-        ReaderPassword,
-        readOnly: true);
-
-    public string AlternateLegacyReaderBaseConnectionString => BuildConnectionString(
-        LegacyDatabase,
-        AlternateLegacyReader,
-        AlternateReaderPassword,
-        readOnly: false);
+        TargetWebPassword);
 
     private string ClusterAdminConnectionString => BuildConnectionString(
         AdminDatabase,
         AdminUsername,
-        AdminPassword,
-        readOnly: false);
+        AdminPassword);
 
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync();
-        await ResetAsync(LegacySchemaVariant.Ready);
+        await ResetAsync();
     }
 
     public async ValueTask DisposeAsync()
@@ -111,15 +79,14 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await _container.DisposeAsync();
     }
 
-    public async Task ResetAsync(
-        LegacySchemaVariant variant,
-        CancellationToken cancellationToken = default)
+    /// <summary>Recreates the two roles and an empty target database the migration role owns.</summary>
+    public async Task ResetAsync(CancellationToken cancellationToken = default)
     {
         await _resetGate.WaitAsync(cancellationToken);
         try
         {
+            _catalogDataLoaded = false;
             await RecreateDatabasesAndRolesAsync(cancellationToken);
-            await CreateLegacyFixtureAsync(variant, cancellationToken);
         }
         finally
         {
@@ -127,40 +94,42 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         }
     }
 
-    public async Task<LegacyInvariantSnapshot> CaptureLegacyInvariantSnapshotAsync(
-        CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Makes the target database a migrated one holding the v3 read fixture, unless it
+    /// already is one since the last reset: the catalog read tests' starting state.
+    /// </summary>
+    public async Task EnsureCatalogDataAsync(CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(LegacyAdminConnectionString);
-        await connection.OpenAsync(cancellationToken);
+        if (_catalogDataLoaded)
+        {
+            return;
+        }
 
-        var rows = await ReadCanonicalLinesAsync(connection, RowSnapshotSql, cancellationToken);
-        var schema = await ReadCanonicalLinesAsync(connection, SchemaSnapshotSql, cancellationToken);
-        var roles = await ReadCanonicalLinesAsync(connection, RoleSnapshotSql, cancellationToken);
-        var grants = await ReadCanonicalLinesAsync(connection, GrantSnapshotSql, cancellationToken);
-        var privileges = await ReadCanonicalLinesAsync(
-            connection,
-            EffectivePrivilegeSnapshotSql,
-            cancellationToken);
-
-        return new LegacyInvariantSnapshot(
-            DigestTableRows(rows, "catalog_imports"),
-            DigestTableRows(rows, "catalog_oracle_cards"),
-            DigestTableRows(rows, "catalog_prints"),
-            DigestTableRows(rows, "catalog_sets"),
-            DigestTableRows(rows, "schema_migrations"),
-            DigestTableRows(rows, "fixture_sentinel"),
-            HashLines(schema),
-            HashLines(roles),
-            HashLines(grants),
-            HashLines(privileges));
+        await ResetWithCatalogDataAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<string>> ReadLegacySecurityFactsAsync(
-        CancellationToken cancellationToken = default)
+    /// <summary>Resets the target database, runs <c>migrate</c>, and loads the v3 read fixture.</summary>
+    public async Task ResetWithCatalogDataAsync(CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(LegacyAdminConnectionString);
-        await connection.OpenAsync(cancellationToken);
-        return await ReadCanonicalLinesAsync(connection, SecurityFactsSql, cancellationToken);
+        await ResetAsync(cancellationToken);
+        await MigrateAsync(cancellationToken);
+        await LoadCatalogDataAsync(cancellationToken);
+        _catalogDataLoaded = true;
+    }
+
+    /// <summary>
+    /// A digest of every row of the six catalog tables, read as the cluster administrator,
+    /// so a test can prove a read changed no catalog row.
+    /// </summary>
+    public async Task<string> CaptureCatalogRowDigestAsync(CancellationToken cancellationToken = default)
+    {
+        var tables = string.Join(
+            " UNION ALL ",
+            CatalogShape.QualifiedTableNames.Select(static table =>
+                $"SELECT '{table}' AS name, pg_catalog.md5(COALESCE(pg_catalog.string_agg(t::text, '|' ORDER BY t::text), '')) AS digest FROM {table} AS t"));
+        return await ScalarTargetAdminAsync<string>(
+            $"SELECT pg_catalog.string_agg(name || '=' || digest, ';' ORDER BY name) FROM ({tables}) AS digests",
+            cancellationToken);
     }
 
     public async Task<string> CaptureTargetPrincipalSnapshotAsync(
@@ -208,6 +177,10 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             cancellationToken);
     }
 
+    /// <summary>
+    /// Sets the decisive import's set count, as the migration role. A count of zero
+    /// leaves the catalog <c>not_ready</c>; a positive one makes it <c>available</c>.
+    /// </summary>
     public async Task SetLatestImportReadyAsync(
         bool ready,
         CancellationToken cancellationToken = default)
@@ -218,68 +191,89 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             WHERE id = '10000000-0000-0000-0000-000000000002';
             """;
 
-        await using var connection = new NpgsqlConnection(LegacyAdminConnectionString);
-        await connection.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(sql, connection);
-        command.Parameters.AddWithValue("setCount", NpgsqlDbType.Integer, ready ? 42 : 0);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    /// <summary>
-    /// Rewrites the recorded catalog verification's manifest version as the migrator,
-    /// which owns <c>grimoire_platform</c>, and asserts exactly one row changed.
-    /// </summary>
-    public async Task SetVerificationManifestVersionAsMigratorAsync(
-        string manifestVersion,
-        CancellationToken cancellationToken = default)
-    {
-        const string sql = """
-            UPDATE grimoire_platform.legacy_catalog_verifications
-            SET manifest_version = @manifestVersion;
-            """;
-
         await using var connection = new NpgsqlConnection(TargetMigratorConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(sql, connection);
-        command.Parameters.AddWithValue("manifestVersion", NpgsqlDbType.Varchar, manifestVersion);
+        command.Parameters.AddWithValue("setCount", NpgsqlDbType.Integer, ready ? 42 : 0);
         Assert.Equal(1, await command.ExecuteNonQueryAsync(cancellationToken));
     }
 
-    /// <summary>Runs administrative SQL against the legacy fixture database.</summary>
-    public async Task ExecuteLegacyAdminAsync(
-        string sql,
+    /// <summary>
+    /// Rewrites the <c>catalog</c> shape-version row as the migration role, which owns
+    /// <c>grimoire_platform</c>: a null version deletes the row (catalog <c>absent</c>),
+    /// another version makes the catalog <c>incompatible</c>.
+    /// </summary>
+    public async Task SetCatalogShapeVersionAsMigratorAsync(
+        string? manifestVersion,
         CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(LegacyAdminConnectionString);
+        await using var connection = new NpgsqlConnection(TargetMigratorConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            manifestVersion is null
+                ? "DELETE FROM grimoire_platform.target_shape_versions WHERE shape = 'catalog';"
+                : "UPDATE grimoire_platform.target_shape_versions SET manifest_version = @version WHERE shape = 'catalog';",
+            connection);
+        if (manifestVersion is not null)
+        {
+            command.Parameters.AddWithValue("version", NpgsqlDbType.Text, manifestVersion);
+        }
+
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(cancellationToken));
+    }
+
+    /// <summary>Runs SQL as the migration role, which owns the target database's objects.</summary>
+    public async Task ExecuteTargetMigratorAsync(string sql, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(TargetMigratorConnectionString);
         await connection.OpenAsync(cancellationToken);
         await ExecuteAsync(connection, sql, cancellationToken);
     }
 
     /// <summary>
-    /// The checked-in v2 catalog fixture, found by walking up from the test output
-    /// directory to the repository's <c>tests/Fixtures</c> folder.
+    /// Loads the data-only v3 read fixture into a target database <c>migrate</c> has
+    /// already given the v3 catalog shape, as the migration role.
     /// </summary>
-    public static string LegacyCatalogFixturePath => LegacyCatalogFixtureLocation.Value;
-
-    private static readonly Lazy<string> LegacyCatalogFixtureLocation = new(static () =>
+    public Task LoadCatalogDataAsync(CancellationToken cancellationToken)
     {
-        var relative = Path.Combine("tests", "Fixtures", "catalog", "legacy-catalog.v2.sql");
+        return ExecuteTargetMigratorAsync(CatalogDataFixtureSql.Value, cancellationToken);
+    }
+
+    /// <summary>
+    /// Makes the empty target database the one Phoenix's own migrations build, from the
+    /// pinned schema-only dump, as the migration role, so the role owns every table as
+    /// it would own the canonical tables at cutover.
+    /// </summary>
+    public Task LoadPhoenixMigratedSchemaAsync(CancellationToken cancellationToken)
+    {
+        return ExecuteTargetMigratorAsync(PhoenixMigratedSchemaSql.Value, cancellationToken);
+    }
+
+    /// <summary>A checked-in file under the repository's <c>tests/Fixtures</c> folder.</summary>
+    public static string FixturePath(params string[] relative)
+    {
+        var path = Path.Combine(["tests", "Fixtures", .. relative]);
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
              directory is not null;
              directory = directory.Parent)
         {
-            var candidate = Path.Combine(directory.FullName, relative);
+            var candidate = Path.Combine(directory.FullName, path);
             if (File.Exists(candidate))
             {
                 return candidate;
             }
         }
 
-        throw new FileNotFoundException($"Could not find {relative} above the test output directory.");
-    });
+        throw new FileNotFoundException($"Could not find {path} above the test output directory.");
+    }
 
-    private static readonly Lazy<string> LegacyCatalogFixtureSql = new(static () =>
-        File.ReadAllText(LegacyCatalogFixturePath, Encoding.UTF8));
+    public static string CatalogDataFixturePath => FixturePath("catalog", "catalog.v3.data.sql");
+
+    private static readonly Lazy<string> CatalogDataFixtureSql = new(static () =>
+        File.ReadAllText(CatalogDataFixturePath, Encoding.UTF8));
+
+    private static readonly Lazy<string> PhoenixMigratedSchemaSql = new(static () =>
+        File.ReadAllText(FixturePath("catalog", "phoenix-migrated.schema.sql"), Encoding.UTF8));
 
     /// <summary>
     /// The hand-written reference for the web-role grants <c>migrate</c> applies
@@ -292,9 +286,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             GRANT USAGE ON SCHEMA grimoire_platform TO target_web;
             GRANT SELECT ON TABLE grimoire_platform.__ef_migrations_history TO target_web;
             GRANT SELECT ON TABLE grimoire_platform.target_database_marker TO target_web;
-            GRANT SELECT, INSERT, UPDATE, DELETE
-                ON TABLE grimoire_platform.legacy_catalog_verifications
-                TO target_web;
+            GRANT SELECT ON TABLE grimoire_platform.target_shape_versions TO target_web;
             GRANT SELECT, INSERT ON TABLE grimoire_platform.data_protection_keys TO target_web;
             GRANT USAGE, SELECT
                 ON SEQUENCE grimoire_platform.data_protection_keys_id_seq
@@ -336,6 +328,15 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
                 TO target_web;
             GRANT USAGE, SELECT ON SEQUENCE grimoire_operations.jobs_id_seq TO target_web;
             GRANT SELECT ON TABLE grimoire_operations.__ef_migrations_history TO target_web;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+                public.catalog_imports,
+                public.catalog_oracle_cards,
+                public.catalog_pricing_refreshes,
+                public.catalog_prints,
+                public.catalog_refresh_signal_evaluations,
+                public.catalog_sets
+                TO target_web;
+            GRANT TEMPORARY ON DATABASE grimoire_target_test TO target_web;
             """;
 
         await ExecuteTargetAdminAsync(sql, cancellationToken);
@@ -346,13 +347,12 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     /// issuer and client manifest from the server's <c>appsettings.json</c>, so every
     /// <c>migrate</c> run reconciles the real manifest.
     /// </summary>
-    public Dictionary<string, string?> TargetSettings(string? legacyCatalogConnectionString = null)
+    public Dictionary<string, string?> TargetSettings()
     {
         var settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:Platform"] = TargetWebConnectionString,
             ["ConnectionStrings:PlatformMigrations"] = TargetMigratorConnectionString,
-            ["ConnectionStrings:LegacyCatalog"] = legacyCatalogConnectionString,
             ["Target:Platform:WebRole"] = TargetWeb
         };
         foreach (var (key, value) in CheckedInIdentitySettings.Value)
@@ -380,11 +380,10 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     internal Task MigrateAsync(
         CancellationToken cancellationToken,
         TargetMigrationArguments? arguments = null,
-        TestLogCollectorProvider? logs = null,
-        string? legacyCatalogConnectionString = null)
+        TestLogCollectorProvider? logs = null)
     {
         return TargetServices.MigrateAsync(
-            TargetSettings(legacyCatalogConnectionString),
+            TargetSettings(),
             cancellationToken,
             arguments,
             logs);
@@ -401,8 +400,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     /// <summary>
     /// Builds every target object without <c>migrate</c>: the platform migrations, the
-    /// adopted shape's create DDL, and the identity migrations, as the migration role,
-    /// with no marker and no grant.
+    /// adopted identity shape's create DDL, the identity and Operations migrations, and
+    /// the v3 catalog shape's create DDL, as the migration role, with no marker, no
+    /// shape-version row, and no grant.
     /// </summary>
     public async Task ApplyTargetMigrationsDirectlyAsync(CancellationToken cancellationToken)
     {
@@ -421,6 +421,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         }
 
         await ApplyOperationsMigrationsDirectlyAsync(cancellationToken);
+        await ExecuteTargetMigratorAsync(
+            CatalogShapeDdl.ExtensionsSql + CatalogShapeDdl.CreatePhoenixShapeSql + CatalogShapeDdl.TargetAdditionsSql,
+            cancellationToken);
     }
 
     /// <summary>
@@ -585,9 +588,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
         var settings = TargetSettings();
         settings["ConnectionStrings:Platform"] =
-            BuildConnectionString(RestoredTargetDatabase, TargetWeb, TargetWebPassword, readOnly: false);
+            BuildConnectionString(RestoredTargetDatabase, TargetWeb, TargetWebPassword);
         settings["ConnectionStrings:PlatformMigrations"] =
-            BuildConnectionString(RestoredTargetDatabase, TargetMigrator, TargetMigratorPassword, readOnly: false);
+            BuildConnectionString(RestoredTargetDatabase, TargetMigrator, TargetMigratorPassword);
         return settings;
     }
 
@@ -600,13 +603,13 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     /// <summary>A target-database connection string for another login role.</summary>
     public string BuildTargetConnectionString(string username, string password)
     {
-        return BuildConnectionString(TargetDatabase, username, password, readOnly: false);
+        return BuildConnectionString(TargetDatabase, username, password);
     }
 
     public async Task<NpgsqlConnection> AcquireCatalogAccessExclusiveLockAsync(
         CancellationToken cancellationToken = default)
     {
-        var connection = new NpgsqlConnection(LegacyAdminConnectionString);
+        var connection = new NpgsqlConnection(TargetAdminConnectionString);
         await connection.OpenAsync(cancellationToken);
 
         try
@@ -632,14 +635,6 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await ExecuteClusterCommandAsync(
             $"DROP DATABASE IF EXISTS {TargetDatabase} WITH (FORCE);",
             cancellationToken);
-        await ExecuteClusterCommandAsync(
-            $"DROP DATABASE IF EXISTS {LegacyDatabase} WITH (FORCE);",
-            cancellationToken);
-        await ExecuteClusterCommandAsync(
-            $"DROP ROLE IF EXISTS {AlternateLegacyReader};",
-            cancellationToken);
-        await ExecuteClusterCommandAsync($"DROP ROLE IF EXISTS {LegacyReader};", cancellationToken);
-        await ExecuteClusterCommandAsync($"DROP ROLE IF EXISTS {LegacyOwner};", cancellationToken);
         await ExecuteClusterCommandAsync($"DROP ROLE IF EXISTS {TargetWeb};", cancellationToken);
         await ExecuteClusterCommandAsync($"DROP ROLE IF EXISTS {TargetMigrator};", cancellationToken);
 
@@ -651,19 +646,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             cancellationToken);
 
         await ExecuteClusterCommandAsync(
-            $"CREATE ROLE {LegacyOwner} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;",
-            cancellationToken);
-        await ExecuteClusterCommandAsync(
-            $"CREATE ROLE {LegacyReader} LOGIN PASSWORD '{ReaderPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;",
-            cancellationToken);
-        await ExecuteClusterCommandAsync(
-            $"CREATE ROLE {AlternateLegacyReader} LOGIN PASSWORD '{AlternateReaderPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;",
-            cancellationToken);
-        await ExecuteClusterCommandAsync(
             $"CREATE DATABASE {TargetDatabase} OWNER {TargetMigrator};",
-            cancellationToken);
-        await ExecuteClusterCommandAsync(
-            $"CREATE DATABASE {LegacyDatabase} OWNER {LegacyOwner};",
             cancellationToken);
         await ExecuteClusterCommandAsync(
             $"REVOKE ALL ON DATABASE {TargetDatabase} FROM PUBLIC;",
@@ -671,160 +654,12 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await ExecuteClusterCommandAsync(
             $"GRANT CONNECT ON DATABASE {TargetDatabase} TO {TargetWeb};",
             cancellationToken);
-        await ExecuteClusterCommandAsync(
-            $"REVOKE ALL ON DATABASE {LegacyDatabase} FROM PUBLIC;",
-            cancellationToken);
-        await ExecuteClusterCommandAsync(
-            $"GRANT CONNECT ON DATABASE {LegacyDatabase} TO {LegacyReader};",
-            cancellationToken);
-        await ExecuteClusterCommandAsync(
-            $"GRANT CONNECT ON DATABASE {LegacyDatabase} TO {AlternateLegacyReader};",
-            cancellationToken);
-        await ExecuteClusterCommandAsync(
-            $"ALTER ROLE {LegacyReader} IN DATABASE {LegacyDatabase} SET default_transaction_read_only = on;",
-            cancellationToken);
-        await ExecuteClusterCommandAsync(
-            $"ALTER ROLE {AlternateLegacyReader} IN DATABASE {LegacyDatabase} SET default_transaction_read_only = on;",
-            cancellationToken);
-    }
-
-    private async Task CreateLegacyFixtureAsync(
-        LegacySchemaVariant variant,
-        CancellationToken cancellationToken)
-    {
-        await using var connection = new NpgsqlConnection(LegacyAdminConnectionString);
-        await connection.OpenAsync(cancellationToken);
-
-        await ExecuteAsync(connection, $"SET ROLE {LegacyOwner};", cancellationToken);
-        try
-        {
-            await ExecuteAsync(connection, BaseFixtureDdl, cancellationToken);
-
-            if (variant is not LegacySchemaVariant.Absent)
-            {
-                // The shared fixture holds plain DDL and data only; this harness owns the
-                // roles and grants. Drift variants are post-load statements.
-                await ExecuteAsync(connection, LegacyCatalogFixtureSql.Value, cancellationToken);
-                var drift = PostLoadSql(variant);
-                if (drift is not null)
-                {
-                    await ExecuteAsync(connection, drift, cancellationToken);
-                }
-            }
-        }
-        finally
-        {
-            await ExecuteAsync(connection, "RESET ROLE;", cancellationToken);
-        }
-
-        if (variant is LegacySchemaVariant.UnusableIndex)
-        {
-            await ExecuteAsync(connection, MarkRequiredIndexUnusableSql, cancellationToken);
-        }
-
-        await ExecuteAsync(
-            connection,
-            "REVOKE CREATE ON SCHEMA public FROM PUBLIC; REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;",
-            cancellationToken);
-
-        string[] readableTables = variant switch
-        {
-            LegacySchemaVariant.Absent => [],
-            LegacySchemaVariant.Partial => ["catalog_imports"],
-            LegacySchemaVariant.MissingPrivilege =>
-                ["catalog_imports", "catalog_oracle_cards", "catalog_prints"],
-            _ => ["catalog_imports", "catalog_oracle_cards", "catalog_prints", "catalog_sets"]
-        };
-
-        foreach (var reader in new[] { LegacyReader, AlternateLegacyReader })
-        {
-            await ExecuteAsync(
-                connection,
-                $"GRANT USAGE ON SCHEMA public TO {reader};",
-                cancellationToken);
-
-            foreach (var table in readableTables)
-            {
-                await ExecuteAsync(
-                    connection,
-                    $"GRANT SELECT ON TABLE public.{table} TO {reader};",
-                    cancellationToken);
-            }
-
-            if (variant is not LegacySchemaVariant.Absent)
-            {
-                await ExecuteAsync(
-                    connection,
-                    $"GRANT EXECUTE ON FUNCTION {RequiredFunctionSignatures} TO {reader};",
-                    cancellationToken);
-            }
-        }
-    }
-
-    /// <summary>The extension functions the catalog requires, as one GRANT or REVOKE target list.</summary>
-    public const string RequiredFunctionSignatures =
-        "public.similarity(text, text), public.word_similarity(text, text), " +
-        "public.levenshtein_less_equal(text, text, integer)";
-
-    private static string? PostLoadSql(LegacySchemaVariant variant)
-    {
-        return variant switch
-        {
-            LegacySchemaVariant.Partial => """
-                DROP TABLE public.catalog_prints;
-                DROP TABLE public.catalog_oracle_cards;
-                DROP TABLE public.catalog_sets;
-                """,
-            LegacySchemaVariant.NotReady => """
-                UPDATE public.catalog_imports
-                SET set_count = 0
-                WHERE id = '10000000-0000-0000-0000-000000000002';
-                """,
-            LegacySchemaVariant.TypeDrift => """
-                ALTER TABLE public.catalog_oracle_cards ALTER COLUMN name TYPE text;
-                """,
-            LegacySchemaVariant.IndexDrift => """
-                DROP INDEX public.catalog_oracle_cards_search_text_trgm_idx;
-                CREATE INDEX catalog_oracle_cards_search_text_btree_index
-                    ON public.catalog_oracle_cards (search_text);
-                """,
-            // A unique index needs unique names first: the corpus deliberately repeats
-            // some (Alpha Card, Mirror Warden), so later ids get a suffix.
-            LegacySchemaVariant.UniqueIndexDrift => """
-                UPDATE public.catalog_oracle_cards AS card
-                SET name = card.name || ' ' || card.id::text
-                WHERE EXISTS (
-                    SELECT 1
-                    FROM public.catalog_oracle_cards AS other
-                    WHERE other.game = card.game
-                      AND other.provider = card.provider
-                      AND other.name = card.name
-                      AND other.id < card.id);
-                DROP INDEX public.catalog_oracle_cards_game_provider_name_index;
-                CREATE UNIQUE INDEX catalog_oracle_cards_game_provider_name_index
-                    ON public.catalog_oracle_cards (game, provider, name);
-                """,
-            LegacySchemaVariant.WrongPrincipalSchemaForeignKey => """
-                CREATE SCHEMA legacy_shadow AUTHORIZATION legacy_owner;
-                CREATE TABLE legacy_shadow.catalog_oracle_cards (id uuid PRIMARY KEY);
-                INSERT INTO legacy_shadow.catalog_oracle_cards (id)
-                SELECT id FROM public.catalog_oracle_cards;
-                ALTER TABLE public.catalog_prints
-                    DROP CONSTRAINT catalog_prints_oracle_card_id_fkey,
-                    ADD CONSTRAINT catalog_prints_oracle_card_id_fkey
-                        FOREIGN KEY (oracle_card_id)
-                        REFERENCES legacy_shadow.catalog_oracle_cards (id)
-                        ON DELETE CASCADE;
-                """,
-            _ => null
-        };
     }
 
     private string BuildConnectionString(
         string database,
         string username,
-        string password,
-        bool readOnly)
+        string password)
     {
         var builder = new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
         {
@@ -832,15 +667,10 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             Username = username,
             Password = password,
             Pooling = false,
-            ApplicationName = readOnly ? "grimoire-legacy-integration" : "grimoire-integration",
+            ApplicationName = "grimoire-integration",
             IncludeErrorDetail = false,
             LogParameters = false
         };
-
-        if (readOnly)
-        {
-            builder.Options = "-c default_transaction_read_only=on";
-        }
 
         return builder.ConnectionString;
     }
@@ -885,317 +715,6 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         var canonical = string.Concat(lines.Select(static line => line + "\n"));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
-
-    private static TableRowDigest DigestTableRows(
-        IReadOnlyList<string> rows,
-        string table)
-    {
-        var prefix = table + '|';
-        var tableRows = rows
-            .Where(row => row.StartsWith(prefix, StringComparison.Ordinal))
-            .ToArray();
-        return new TableRowDigest(tableRows.Length, HashLines(tableRows));
-    }
-
-    private const string BaseFixtureDdl = """
-        ALTER SCHEMA public OWNER TO legacy_owner;
-
-        CREATE TABLE public.schema_migrations (
-            version bigint PRIMARY KEY,
-            inserted_at timestamp(0) without time zone NOT NULL
-        );
-
-        CREATE TABLE public.fixture_sentinel (
-            id integer PRIMARY KEY,
-            marker text NOT NULL
-        );
-
-        INSERT INTO public.schema_migrations (version, inserted_at)
-        VALUES (20260326234500, TIMESTAMP '2026-03-26 23:45:00');
-
-        INSERT INTO public.fixture_sentinel (id, marker)
-        VALUES (1, 'must remain byte-for-byte stable');
-
-        ALTER DEFAULT PRIVILEGES FOR ROLE legacy_owner IN SCHEMA public
-            REVOKE ALL ON TABLES FROM PUBLIC;
-        """;
-
-    private const string MarkRequiredIndexUnusableSql = """
-        UPDATE pg_catalog.pg_index
-        SET indisvalid = false,
-            indisready = false
-        WHERE indexrelid =
-            'public.catalog_oracle_cards_game_provider_name_index'::regclass;
-        """;
-
-    private const string RowSnapshotSql = """
-        SELECT 'catalog_imports|' || to_jsonb(row_value)::text
-        FROM public.catalog_imports AS row_value
-        UNION ALL
-        SELECT 'catalog_oracle_cards|' || to_jsonb(row_value)::text
-        FROM public.catalog_oracle_cards AS row_value
-        UNION ALL
-        SELECT 'catalog_prints|' || to_jsonb(row_value)::text
-        FROM public.catalog_prints AS row_value
-        UNION ALL
-        SELECT 'catalog_sets|' || to_jsonb(row_value)::text
-        FROM public.catalog_sets AS row_value
-        UNION ALL
-        SELECT 'schema_migrations|' || to_jsonb(row_value)::text
-        FROM public.schema_migrations AS row_value
-        UNION ALL
-        SELECT 'fixture_sentinel|' || to_jsonb(row_value)::text
-        FROM public.fixture_sentinel AS row_value;
-        """;
-
-    private const string SchemaSnapshotSql = """
-        SELECT format(
-            'column|%s|%s|%s|%s|%s|%s',
-            namespace.nspname,
-            relation.relname,
-            attribute.attnum,
-            attribute.attname,
-            pg_catalog.format_type(attribute.atttypid, attribute.atttypmod),
-            CASE WHEN attribute.attnotnull THEN 'not-null' ELSE 'nullable' END)
-        FROM pg_catalog.pg_attribute AS attribute
-        JOIN pg_catalog.pg_class AS relation ON relation.oid = attribute.attrelid
-        JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-        WHERE namespace.nspname = 'public'
-          AND relation.relkind IN ('r', 'p')
-          AND attribute.attnum > 0
-          AND NOT attribute.attisdropped
-        UNION ALL
-        SELECT format(
-            'default|%s|%s|%s|%s',
-            namespace.nspname,
-            relation.relname,
-            attribute.attname,
-            pg_catalog.pg_get_expr(default_value.adbin, default_value.adrelid))
-        FROM pg_catalog.pg_attrdef AS default_value
-        JOIN pg_catalog.pg_attribute AS attribute
-          ON attribute.attrelid = default_value.adrelid
-         AND attribute.attnum = default_value.adnum
-        JOIN pg_catalog.pg_class AS relation ON relation.oid = attribute.attrelid
-        JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-        WHERE namespace.nspname = 'public'
-        UNION ALL
-        SELECT format(
-            'constraint|%s|%s|%s|%s',
-            namespace.nspname,
-            relation.relname,
-            constraint_value.contype,
-            pg_catalog.pg_get_constraintdef(constraint_value.oid, true))
-        FROM pg_catalog.pg_constraint AS constraint_value
-        JOIN pg_catalog.pg_class AS relation ON relation.oid = constraint_value.conrelid
-        JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-        WHERE namespace.nspname = 'public'
-        UNION ALL
-        SELECT format(
-            'index|%s|%s|%s',
-            namespace.nspname,
-            relation.relname,
-            pg_catalog.pg_get_indexdef(index_value.indexrelid))
-        FROM pg_catalog.pg_index AS index_value
-        JOIN pg_catalog.pg_class AS relation ON relation.oid = index_value.indrelid
-        JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-        WHERE namespace.nspname = 'public'
-        UNION ALL
-        SELECT format('extension|%s|%s', extension_value.extname, extension_value.extversion)
-        FROM pg_catalog.pg_extension AS extension_value
-        WHERE extension_value.extname NOT IN ('plpgsql');
-        """;
-
-    private const string RoleSnapshotSql = """
-        SELECT format(
-            'role|%s|%s|%s|%s|%s|%s|%s|%s|%s',
-            role_value.rolname,
-            role_value.rolsuper,
-            role_value.rolinherit,
-            role_value.rolcreaterole,
-            role_value.rolcreatedb,
-            role_value.rolcanlogin,
-            role_value.rolreplication,
-            role_value.rolbypassrls,
-            role_value.rolconnlimit)
-        FROM pg_catalog.pg_roles AS role_value
-        WHERE role_value.rolname IN ('legacy_owner', 'legacy_reader', 'legacy_reader_alternate')
-        UNION ALL
-        SELECT format(
-            'setting|%s|%s|%s',
-            role_value.rolname,
-            database_value.datname,
-            array_to_string(setting_value.setconfig, ','))
-        FROM pg_catalog.pg_db_role_setting AS setting_value
-        JOIN pg_catalog.pg_roles AS role_value ON role_value.oid = setting_value.setrole
-        JOIN pg_catalog.pg_database AS database_value ON database_value.oid = setting_value.setdatabase
-        WHERE role_value.rolname IN ('legacy_owner', 'legacy_reader', 'legacy_reader_alternate')
-        UNION ALL
-        SELECT format('membership|%s|%s|%s', member.rolname, granted.rolname, membership.admin_option)
-        FROM pg_catalog.pg_auth_members AS membership
-        JOIN pg_catalog.pg_roles AS member ON member.oid = membership.member
-        JOIN pg_catalog.pg_roles AS granted ON granted.oid = membership.roleid
-        WHERE member.rolname IN ('legacy_owner', 'legacy_reader', 'legacy_reader_alternate')
-           OR granted.rolname IN ('legacy_owner', 'legacy_reader', 'legacy_reader_alternate');
-        """;
-
-    private const string GrantSnapshotSql = """
-        SELECT format(
-            'database|%s|%s|%s',
-            database_value.datname,
-            pg_catalog.pg_get_userbyid(database_value.datdba),
-            COALESCE(database_value.datacl::text, '<null>'))
-        FROM pg_catalog.pg_database AS database_value
-        WHERE database_value.datname = 'grimoire_legacy_fixture'
-        UNION ALL
-        SELECT format(
-            'schema|%s|%s|%s',
-            namespace.nspname,
-            pg_catalog.pg_get_userbyid(namespace.nspowner),
-            COALESCE(namespace.nspacl::text, '<null>'))
-        FROM pg_catalog.pg_namespace AS namespace
-        WHERE namespace.nspname = 'public'
-        UNION ALL
-        SELECT format(
-            'relation|%s|%s|%s|%s',
-            namespace.nspname,
-            relation.relname,
-            pg_catalog.pg_get_userbyid(relation.relowner),
-            COALESCE(relation.relacl::text, '<null>'))
-        FROM pg_catalog.pg_class AS relation
-        JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-        WHERE namespace.nspname = 'public'
-          AND relation.relkind IN ('r', 'p', 'S')
-        UNION ALL
-        SELECT format(
-            'default|%s|%s|%s|%s',
-            owner_role.rolname,
-            COALESCE(namespace.nspname, '<all>'),
-            default_acl.defaclobjtype,
-            COALESCE(default_acl.defaclacl::text, '<null>'))
-        FROM pg_catalog.pg_default_acl AS default_acl
-        JOIN pg_catalog.pg_roles AS owner_role ON owner_role.oid = default_acl.defaclrole
-        LEFT JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = default_acl.defaclnamespace
-        WHERE owner_role.rolname IN ('legacy_owner', 'legacy_reader', 'legacy_reader_alternate');
-        """;
-
-    private const string EffectivePrivilegeSnapshotSql = """
-        SELECT concat_ws(
-            '|',
-            'effective',
-            has_database_privilege('legacy_reader', 'grimoire_legacy_fixture', 'CONNECT'),
-            has_schema_privilege('legacy_reader', 'public', 'USAGE'),
-            has_schema_privilege('legacy_reader', 'public', 'CREATE'),
-            has_table_privilege('legacy_reader', 'public.catalog_imports', 'SELECT'),
-            has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'SELECT'),
-            has_table_privilege('legacy_reader', 'public.catalog_prints', 'SELECT'),
-            has_table_privilege('legacy_reader', 'public.catalog_sets', 'SELECT'),
-            has_function_privilege('legacy_reader', 'public.similarity(text,text)', 'EXECUTE'),
-            has_function_privilege('legacy_reader', 'public.word_similarity(text,text)', 'EXECUTE'),
-            has_function_privilege('legacy_reader', 'public.levenshtein_less_equal(text,text,integer)', 'EXECUTE'),
-            has_table_privilege('legacy_reader', 'public.fixture_sentinel', 'SELECT'),
-            has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'INSERT'),
-            has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'UPDATE'),
-            has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'DELETE'),
-            has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'TRUNCATE'),
-            has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'REFERENCES'),
-            has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'TRIGGER'));
-        """;
-
-    private const string SecurityFactsSql = """
-        SELECT 'role.can_login=' || role_value.rolcanlogin::text
-        FROM pg_catalog.pg_roles AS role_value
-        WHERE role_value.rolname = 'legacy_reader'
-        UNION ALL
-        SELECT 'role.superuser=' || role_value.rolsuper::text
-        FROM pg_catalog.pg_roles AS role_value
-        WHERE role_value.rolname = 'legacy_reader'
-        UNION ALL
-        SELECT 'role.create_db=' || role_value.rolcreatedb::text
-        FROM pg_catalog.pg_roles AS role_value
-        WHERE role_value.rolname = 'legacy_reader'
-        UNION ALL
-        SELECT 'role.create_role=' || role_value.rolcreaterole::text
-        FROM pg_catalog.pg_roles AS role_value
-        WHERE role_value.rolname = 'legacy_reader'
-        UNION ALL
-        SELECT 'role.replication=' || role_value.rolreplication::text
-        FROM pg_catalog.pg_roles AS role_value
-        WHERE role_value.rolname = 'legacy_reader'
-        UNION ALL
-        SELECT 'role.bypass_rls=' || role_value.rolbypassrls::text
-        FROM pg_catalog.pg_roles AS role_value
-        WHERE role_value.rolname = 'legacy_reader'
-        UNION ALL
-        SELECT 'role.memberships=' || count(*)::text
-        FROM pg_catalog.pg_auth_members AS membership
-        JOIN pg_catalog.pg_roles AS member ON member.oid = membership.member
-        WHERE member.rolname = 'legacy_reader'
-        UNION ALL
-        SELECT 'setting.default_transaction_read_only=' ||
-               COALESCE((
-                   SELECT split_part(setting, '=', 2)
-                   FROM pg_catalog.pg_db_role_setting AS role_setting
-                   JOIN pg_catalog.pg_roles AS role_value ON role_value.oid = role_setting.setrole
-                   JOIN pg_catalog.pg_database AS database_value ON database_value.oid = role_setting.setdatabase
-                   CROSS JOIN LATERAL unnest(role_setting.setconfig) AS setting
-                   WHERE role_value.rolname = 'legacy_reader'
-                     AND database_value.datname = 'grimoire_legacy_fixture'
-                     AND setting LIKE 'default_transaction_read_only=%'
-                   LIMIT 1
-               ), '<missing>')
-        UNION ALL
-        SELECT 'database.connect=' ||
-               has_database_privilege('legacy_reader', 'grimoire_legacy_fixture', 'CONNECT')::text
-        UNION ALL
-        SELECT 'schema.usage=' || has_schema_privilege('legacy_reader', 'public', 'USAGE')::text
-        UNION ALL
-        SELECT 'schema.create=' || has_schema_privilege('legacy_reader', 'public', 'CREATE')::text
-        UNION ALL
-        SELECT 'table.catalog_imports.select=' ||
-               has_table_privilege('legacy_reader', 'public.catalog_imports', 'SELECT')::text
-        UNION ALL
-        SELECT 'table.catalog_oracle_cards.select=' ||
-               has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'SELECT')::text
-        UNION ALL
-        SELECT 'table.catalog_prints.select=' ||
-               has_table_privilege('legacy_reader', 'public.catalog_prints', 'SELECT')::text
-        UNION ALL
-        SELECT 'table.catalog_sets.select=' ||
-               has_table_privilege('legacy_reader', 'public.catalog_sets', 'SELECT')::text
-        UNION ALL
-        SELECT 'function.similarity.execute=' ||
-               has_function_privilege('legacy_reader', 'public.similarity(text,text)', 'EXECUTE')::text
-        UNION ALL
-        SELECT 'function.word_similarity.execute=' ||
-               has_function_privilege('legacy_reader', 'public.word_similarity(text,text)', 'EXECUTE')::text
-        UNION ALL
-        SELECT 'function.levenshtein_less_equal.execute=' ||
-               has_function_privilege(
-                   'legacy_reader',
-                   'public.levenshtein_less_equal(text,text,integer)',
-                   'EXECUTE')::text
-        UNION ALL
-        SELECT 'table.fixture_sentinel.select=' ||
-               has_table_privilege('legacy_reader', 'public.fixture_sentinel', 'SELECT')::text
-        UNION ALL
-        SELECT 'table.catalog_oracle_cards.insert=' ||
-               has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'INSERT')::text
-        UNION ALL
-        SELECT 'table.catalog_oracle_cards.update=' ||
-               has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'UPDATE')::text
-        UNION ALL
-        SELECT 'table.catalog_oracle_cards.delete=' ||
-               has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'DELETE')::text
-        UNION ALL
-        SELECT 'table.catalog_oracle_cards.truncate=' ||
-               has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'TRUNCATE')::text
-        UNION ALL
-        SELECT 'table.catalog_oracle_cards.references=' ||
-               has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'REFERENCES')::text
-        UNION ALL
-        SELECT 'table.catalog_oracle_cards.trigger=' ||
-               has_table_privilege('legacy_reader', 'public.catalog_oracle_cards', 'TRIGGER')::text;
-        """;
 
     private const string TargetPrincipalSnapshotSql = """
         SELECT format(
@@ -1281,32 +800,76 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
                 'INSERT'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.legacy_catalog_verifications',
+                'grimoire_platform.target_shape_versions',
                 'SELECT'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.legacy_catalog_verifications',
+                'grimoire_platform.target_shape_versions',
                 'INSERT'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.legacy_catalog_verifications',
+                'grimoire_platform.target_shape_versions',
                 'UPDATE'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.legacy_catalog_verifications',
+                'grimoire_platform.target_shape_versions',
                 'DELETE'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.legacy_catalog_verifications',
+                'grimoire_platform.target_shape_versions',
                 'TRUNCATE'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.legacy_catalog_verifications',
+                'grimoire_platform.target_shape_versions',
                 'REFERENCES'),
             has_table_privilege(
                 'target_web',
-                'grimoire_platform.legacy_catalog_verifications',
-                'TRIGGER'));
+                'grimoire_platform.target_shape_versions',
+                'TRIGGER'),
+            has_table_privilege('target_web', 'public.catalog_imports', 'SELECT'),
+            has_table_privilege('target_web', 'public.catalog_imports', 'INSERT'),
+            has_table_privilege('target_web', 'public.catalog_imports', 'UPDATE'),
+            has_table_privilege('target_web', 'public.catalog_imports', 'DELETE'),
+            has_table_privilege('target_web', 'public.catalog_imports', 'TRUNCATE'),
+            has_table_privilege('target_web', 'public.catalog_imports', 'REFERENCES'),
+            has_table_privilege('target_web', 'public.catalog_imports', 'TRIGGER'),
+            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'SELECT'),
+            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'INSERT'),
+            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'UPDATE'),
+            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'DELETE'),
+            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'TRUNCATE'),
+            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'REFERENCES'),
+            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'TRIGGER'),
+            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'SELECT'),
+            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'INSERT'),
+            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'UPDATE'),
+            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'DELETE'),
+            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'TRUNCATE'),
+            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'REFERENCES'),
+            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'TRIGGER'),
+            has_table_privilege('target_web', 'public.catalog_prints', 'SELECT'),
+            has_table_privilege('target_web', 'public.catalog_prints', 'INSERT'),
+            has_table_privilege('target_web', 'public.catalog_prints', 'UPDATE'),
+            has_table_privilege('target_web', 'public.catalog_prints', 'DELETE'),
+            has_table_privilege('target_web', 'public.catalog_prints', 'TRUNCATE'),
+            has_table_privilege('target_web', 'public.catalog_prints', 'REFERENCES'),
+            has_table_privilege('target_web', 'public.catalog_prints', 'TRIGGER'),
+            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'SELECT'),
+            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'INSERT'),
+            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'UPDATE'),
+            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'DELETE'),
+            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'TRUNCATE'),
+            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'REFERENCES'),
+            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'TRIGGER'),
+            has_table_privilege('target_web', 'public.catalog_sets', 'SELECT'),
+            has_table_privilege('target_web', 'public.catalog_sets', 'INSERT'),
+            has_table_privilege('target_web', 'public.catalog_sets', 'UPDATE'),
+            has_table_privilege('target_web', 'public.catalog_sets', 'DELETE'),
+            has_table_privilege('target_web', 'public.catalog_sets', 'TRUNCATE'),
+            has_table_privilege('target_web', 'public.catalog_sets', 'REFERENCES'),
+            has_table_privilege('target_web', 'public.catalog_sets', 'TRIGGER'),
+            has_database_privilege('target_web', 'grimoire_target_test', 'TEMPORARY'),
+            has_database_privilege('target_web', 'grimoire_target_test', 'CREATE'));
         """;
 
     private const string TargetOwnershipAndSecurityFactsSql = """
@@ -1357,60 +920,32 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             'grimoire_platform.__ef_migrations_history',
             'INSERT')::text
         UNION ALL
-        SELECT 'web.verification_select=' || has_table_privilege(
+        SELECT 'web.shape_versions_select=' || has_table_privilege(
             'target_web',
-            'grimoire_platform.legacy_catalog_verifications',
+            'grimoire_platform.target_shape_versions',
             'SELECT')::text
         UNION ALL
-        SELECT 'web.verification_insert=' || has_table_privilege(
+        SELECT 'web.shape_versions_insert=' || has_table_privilege(
             'target_web',
-            'grimoire_platform.legacy_catalog_verifications',
+            'grimoire_platform.target_shape_versions',
             'INSERT')::text
         UNION ALL
-        SELECT 'web.verification_update=' || has_table_privilege(
+        SELECT 'web.shape_versions_update=' || has_table_privilege(
             'target_web',
-            'grimoire_platform.legacy_catalog_verifications',
+            'grimoire_platform.target_shape_versions',
             'UPDATE')::text
         UNION ALL
-        SELECT 'web.verification_delete=' || has_table_privilege(
+        SELECT 'web.shape_versions_delete=' || has_table_privilege(
             'target_web',
-            'grimoire_platform.legacy_catalog_verifications',
+            'grimoire_platform.target_shape_versions',
             'DELETE')::text
         UNION ALL
-        SELECT 'web.verification_truncate=' || has_table_privilege(
+        SELECT 'web.shape_versions_truncate=' || has_table_privilege(
             'target_web',
-            'grimoire_platform.legacy_catalog_verifications',
+            'grimoire_platform.target_shape_versions',
             'TRUNCATE')::text;
         """;
 }
-
-public enum LegacySchemaVariant
-{
-    Ready,
-    NotReady,
-    Absent,
-    Partial,
-    TypeDrift,
-    IndexDrift,
-    WrongPrincipalSchemaForeignKey,
-    UnusableIndex,
-    UniqueIndexDrift,
-    MissingPrivilege
-}
-
-public sealed record LegacyInvariantSnapshot(
-    TableRowDigest CatalogImportsRows,
-    TableRowDigest CatalogOracleCardsRows,
-    TableRowDigest CatalogPrintsRows,
-    TableRowDigest CatalogSetsRows,
-    TableRowDigest SchemaMigrationsRows,
-    TableRowDigest FixtureSentinelRows,
-    string SchemaSha256,
-    string RolesSha256,
-    string GrantsSha256,
-    string EffectivePrivilegesSha256);
-
-public sealed record TableRowDigest(int Count, string Sha256);
 
 public sealed record TargetSecuritySnapshot(
     string PrincipalsSha256,

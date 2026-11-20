@@ -262,7 +262,7 @@ jobs:
 
       - name: Check for pending EF model changes
         run: |
-          for context in PlatformDbContext AccountsDbContext OperationsDbContext; do
+          for context in PlatformDbContext AccountsDbContext OperationsDbContext CatalogDbContext; do
             dotnet tool run dotnet-ef migrations has-pending-model-changes \
               --project src/backend/Grimoire.Server/Grimoire.Server.csproj \
               --context "$context" \

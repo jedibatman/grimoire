@@ -4,14 +4,14 @@ using Npgsql;
 namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
 /// <summary>
-/// Classifies legacy catalog read failures that mean the catalog is unavailable rather
-/// than broken. A privilege lost after inspection surfaces as PostgreSQL
+/// Classifies catalog read failures that mean the catalog is unavailable rather than
+/// broken. A privilege lost after readiness passed surfaces as PostgreSQL
 /// <c>42501</c> (insufficient_privilege) mid-read; readers turn it into the
 /// catalog-unavailable outcome (<c>503</c>), never an unhandled error (<c>500</c>).
 /// </summary>
 internal static class CatalogReadFailures
 {
-    public const string PrivilegeDeniedReason = "legacy_catalog_privilege_denied";
+    public const string PrivilegeDeniedReason = "catalog_privilege_denied";
     public const string PrivilegeObjectClass = "privilege";
 
     /// <summary>
@@ -37,19 +37,14 @@ internal static class CatalogReadFailures
         return false;
     }
 
-    /// <summary>
-    /// The unavailable state reported for a read refused with <c>42501</c>, keeping the
-    /// manifest and connection identity of the observation the read started from.
-    /// </summary>
-    public static CatalogStateResult PrivilegeDenied(CatalogStateResult observed)
+    /// <summary>The unavailable state reported for an observation refused with <c>42501</c>.</summary>
+    public static CatalogStateResult PrivilegeDenied(string manifestVersion, string? observedManifestVersion)
     {
-        ArgumentNullException.ThrowIfNull(observed);
-
-        return observed with
-        {
-            State = CatalogState.Incompatible,
-            Reason = PrivilegeDeniedReason,
-            ObjectClass = PrivilegeObjectClass
-        };
+        return new CatalogStateResult(
+            CatalogState.Incompatible,
+            PrivilegeDeniedReason,
+            PrivilegeObjectClass,
+            manifestVersion,
+            observedManifestVersion);
     }
 }

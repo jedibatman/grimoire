@@ -96,7 +96,7 @@ describe('catalog adapter', () => {
           problem(503, {
             type: 'urn:grimoire:problem:catalog-unavailable',
             catalogState,
-            catalogReason: 'legacy_catalog_verification_required',
+            catalogReason: 'catalog_shape_incompatible',
           }),
         ),
       )
@@ -108,7 +108,7 @@ describe('catalog adapter', () => {
         problem: {
           kind: 'unavailable',
           catalogState,
-          catalogReason: 'legacy_catalog_verification_required',
+          catalogReason: 'catalog_shape_incompatible',
           status: 503,
           title: 'Problem',
           traceId,

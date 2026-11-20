@@ -43,7 +43,7 @@ internal interface ICatalogReadService
 
 /// <summary>
 /// Thrown by a read that finds the catalog unusable after the readiness check passed,
-/// for example a <c>42501</c> permission failure on the legacy connection. Both
+/// for example a <c>42501</c> permission failure on a catalog table. Both
 /// transports answer it with the catalog-unavailable outcome, never an unexpected error.
 /// </summary>
 /// <param name="State">The state to report; never <see cref="CatalogState.Available"/>.</param>

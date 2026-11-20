@@ -124,7 +124,7 @@ internal sealed class CatalogTransportTestHost : IDisposable
 }
 
 /// <summary>A fixed readiness answer that counts how often it is asked.</summary>
-internal sealed class FakeCatalogReadiness(CatalogState state, string reason = "legacy_catalog_ready") : ICatalogReadiness
+internal sealed class FakeCatalogReadiness(CatalogState state, string reason = "catalog_available") : ICatalogReadiness
 {
     private int calls;
 

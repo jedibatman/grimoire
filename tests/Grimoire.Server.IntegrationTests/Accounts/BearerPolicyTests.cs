@@ -566,7 +566,7 @@ public sealed class BearerPolicyTests(PostgreSqlFixture fixture)
 
     private async Task<BearerHost> StartAsync(CancellationToken cancellationToken)
     {
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await ProviderFlowTestSupport.RegisterDocumentationClientAsync(fixture, cancellationToken);
 

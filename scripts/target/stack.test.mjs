@@ -1,25 +1,31 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
+  CACHE_VOLUME,
+  CACHE_VOLUME_KEY,
   EXPECTED_CONNECTIONS,
   FORBIDDEN_CONNECTIONS,
+  IMPORT_DIRECTORY,
   PASSWORD_VARIABLES,
   PHOENIX_VOLUME,
   PROJECT,
   TARGET_VOLUME,
+  TARGET_VOLUMES,
   VALIDATE_STRIPPED_VARIABLES,
-  checkComposeConfig,
+  WORKER_CHECKIN_SQL,
+  checkComposeConfig as checkComposeConfigAt,
   checkDockerEndpoint,
   checkPasswordEnvironment,
   checkTargetConnectionString,
   checkVolumeInspect,
   checkVolumeUsers,
+  ensureImportDirectory,
   findComposeEnvironment,
   isDeniedVolumeName,
   parseArguments,
@@ -35,6 +41,11 @@ const readFixture = (name) => readFileSync(join(fixtures, name), 'utf8')
 const composeConfig = () => JSON.parse(readFixture('compose-config.json'))
 const volumeInspect = () => JSON.parse(readFixture('volume-inspect.json'))
 const volumeUsers = () => parseJsonLines(readFixture('volume-users.jsonl'))
+// The fixture is `docker compose config --format json` with the repository root shown as /repo.
+const FIXTURE_ROOT = '/repo'
+const checkComposeConfig = (config) => checkComposeConfigAt(config, { root: FIXTURE_ROOT })
+const importMount = (service, config) =>
+  config.services[service].volumes.find((mount) => mount.target === '/imports')
 
 describe('volume denylist', () => {
   test('denies the Phoenix volume and every grimoire_ volume', () => {
@@ -46,6 +57,7 @@ describe('volume denylist', () => {
 
   test('allows only the target volume name shape', () => {
     assert.equal(isDeniedVolumeName(TARGET_VOLUME), false)
+    assert.equal(isDeniedVolumeName(CACHE_VOLUME), false)
   })
 })
 
@@ -91,7 +103,7 @@ describe('compose config guard', () => {
     config.volumes['postgres-data'] = { name: PHOENIX_VOLUME }
     config.services['target-web'].volumes = [{ type: 'volume', source: 'postgres-data', target: '/data' }]
     const problems = checkComposeConfig(config).join('\n')
-    assert.match(problems, /expected only target-pgdata/)
+    assert.match(problems, /expected only target-catalog-cache and target-pgdata/)
     assert.match(problems, /target-web mounts volume "postgres-data"/)
   })
 
@@ -107,6 +119,203 @@ describe('compose config guard', () => {
 
   test('refuses missing input', () => {
     assert.notDeepEqual(checkComposeConfig(undefined), [])
+  })
+})
+
+describe('compose config guard: target volumes and mounts', () => {
+  test('the committed topology declares exactly the two disposable target volumes', () => {
+    const { volumes } = composeConfig()
+    assert.deepEqual(Object.keys(volumes).sort(), Object.keys(TARGET_VOLUMES).sort())
+    for (const [key, name] of Object.entries(TARGET_VOLUMES)) {
+      assert.equal(volumes[key].name, name)
+      assert.equal(volumes[key].labels['grimoire.target'], 'disposable')
+    }
+  })
+
+  test('the committed worker mounts the cache volume and a read-only import bind', () => {
+    const worker = composeConfig().services['target-worker']
+    assert.ok(worker.volumes.some((mount) => mount.type === 'volume' && mount.source === CACHE_VOLUME_KEY))
+    const imports = importMount('target-worker', composeConfig())
+    assert.equal(imports.type, 'bind')
+    assert.equal(imports.source, `${FIXTURE_ROOT}/${IMPORT_DIRECTORY}`)
+    assert.equal(imports.read_only, true)
+    assert.equal(importMount('target-web', composeConfig()).read_only, true)
+  })
+
+  test('refuses a missing cache volume declaration', () => {
+    const config = composeConfig()
+    delete config.volumes[CACHE_VOLUME_KEY]
+    assert.match(checkComposeConfig(config).join('\n'), /volumes are \["target-pgdata"\]/)
+  })
+
+  test('refuses a cache volume with another name, a denied name, or no disposable label', () => {
+    const renamed = composeConfig()
+    renamed.volumes[CACHE_VOLUME_KEY].name = 'grimoire_catalog-cache'
+    const problems = checkComposeConfig(renamed).join('\n')
+    assert.match(problems, /target-catalog-cache resolves to "grimoire_catalog-cache", expected grimoire-target-catalog-cache/)
+    assert.match(problems, /target-catalog-cache resolves to denied name/)
+
+    const unlabelled = composeConfig()
+    delete unlabelled.volumes[CACHE_VOLUME_KEY].labels
+    assert.match(checkComposeConfig(unlabelled).join('\n'), /target-catalog-cache lacks label grimoire.target=disposable/)
+
+    const pgdata = composeConfig()
+    pgdata.volumes['target-pgdata'].labels['grimoire.target'] = 'keep'
+    assert.match(checkComposeConfig(pgdata).join('\n'), /target-pgdata lacks label grimoire.target=disposable/)
+  })
+
+  test('refuses an external cache volume', () => {
+    const config = composeConfig()
+    config.volumes[CACHE_VOLUME_KEY].external = true
+    assert.match(checkComposeConfig(config).join('\n'), /target-catalog-cache is external/)
+  })
+
+  test('refuses each target volume on a service it does not belong to', () => {
+    const worker = composeConfig()
+    worker.services['target-worker'].volumes.push({ type: 'volume', source: 'target-pgdata', target: '/data' })
+    assert.match(checkComposeConfig(worker).join('\n'), /target-worker mounts volume "target-pgdata"/)
+
+    const web = composeConfig()
+    web.services['target-web'].volumes.push({ type: 'volume', source: CACHE_VOLUME_KEY, target: '/cache' })
+    assert.match(checkComposeConfig(web).join('\n'), /target-web mounts volume "target-catalog-cache"/)
+
+    const migrate = composeConfig()
+    migrate.services['target-migrate'].volumes = [{ type: 'volume', source: CACHE_VOLUME_KEY, target: '/cache' }]
+    assert.match(checkComposeConfig(migrate).join('\n'), /target-migrate mounts volume "target-catalog-cache"/)
+  })
+
+  for (const service of ['target-web', 'target-worker']) {
+    test(`refuses a writable import bind on ${service}`, () => {
+      for (const readOnly of [false, undefined]) {
+        const config = composeConfig()
+        const mount = importMount(service, config)
+        if (readOnly === undefined) {
+          delete mount.read_only
+        } else {
+          mount.read_only = readOnly
+        }
+        assert.match(
+          checkComposeConfig(config).join('\n'),
+          new RegExp(`service ${service} binds \\.tmp/catalog-imports writable; it must be read-only`),
+        )
+      }
+    })
+  }
+
+  test('accepts an import bind of a directory inside .tmp/catalog-imports', () => {
+    const config = composeConfig()
+    importMount('target-worker', config).source = `${FIXTURE_ROOT}/.tmp/catalog-imports/scryfall`
+    assert.deepEqual(checkComposeConfig(config), [])
+  })
+
+  for (const source of [
+    `${FIXTURE_ROOT}/.tmp`,
+    `${FIXTURE_ROOT}/.tmp/target-stack`,
+    `${FIXTURE_ROOT}/.tmp/catalog-imports/../target-stack`,
+    `${FIXTURE_ROOT}/.tmp/catalog-imports-other`,
+    FIXTURE_ROOT,
+    '/',
+    `/var/lib/docker/volumes/${TARGET_VOLUME}/_data`,
+  ]) {
+    test(`refuses a bind that resolves outside .tmp/catalog-imports: ${source}`, () => {
+      const config = composeConfig()
+      importMount('target-worker', config).source = source
+      assert.match(
+        checkComposeConfig(config).join('\n'),
+        /service target-worker binds .*; it may bind only \.tmp\/catalog-imports/,
+      )
+    })
+  }
+
+  test('refuses binds on services that may not bind, and extra binds on target-db', () => {
+    const migrate = composeConfig()
+    migrate.services['target-migrate'].volumes = [
+      { type: 'bind', source: `${FIXTURE_ROOT}/.tmp/catalog-imports`, target: '/imports', read_only: true },
+    ]
+    assert.match(checkComposeConfig(migrate).join('\n'), /target-migrate binds .*; it may bind only nothing/)
+
+    const db = composeConfig()
+    db.services['target-db'].volumes.push({ type: 'bind', source: `${FIXTURE_ROOT}/.tmp/catalog-imports`, target: '/x', read_only: true })
+    assert.match(checkComposeConfig(db).join('\n'), /target-db binds .*; it may bind only scripts\/target\/postgres-init/)
+  })
+
+  test('refuses mount types other than volume and bind', () => {
+    const config = composeConfig()
+    config.services['target-worker'].volumes.push({ type: 'tmpfs', target: '/scratch' })
+    assert.match(checkComposeConfig(config).join('\n'), /target-worker has a "tmpfs" mount/)
+  })
+
+  test('refuses a legacy catalog connection on any service, even empty', () => {
+    for (const service of ['target-web', 'target-worker', 'target-migrate', 'target-db']) {
+      const config = composeConfig()
+      config.services[service].environment.ConnectionStrings__LegacyCatalog = ''
+      assert.match(
+        checkComposeConfig(config).join('\n'),
+        new RegExp(`${service} ConnectionStrings__LegacyCatalog: must not be set`),
+      )
+    }
+  })
+
+  test('the committed topology sets no legacy catalog connection', () => {
+    for (const service of Object.values(composeConfig().services)) {
+      assert.equal(Object.hasOwn(service.environment ?? {}, 'ConnectionStrings__LegacyCatalog'), false)
+    }
+  })
+})
+
+describe('import directory', () => {
+  test('creates .tmp/catalog-imports when missing and keeps existing files', () => {
+    const root = mkdtempSync(join(tmpdir(), 'grimoire-imports-'))
+    try {
+      const directory = ensureImportDirectory(root)
+      assert.equal(existsSync(directory), true)
+      writeFileSync(join(directory, 'cards.json'), '[]')
+      ensureImportDirectory(root)
+      assert.equal(readFileSync(join(directory, 'cards.json'), 'utf8'), '[]')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('refuses a symbolic link for the import directory or .tmp', { skip: process.platform === 'win32' }, () => {
+    for (const linked of [IMPORT_DIRECTORY, '.tmp']) {
+      const root = mkdtempSync(join(tmpdir(), 'grimoire-imports-'))
+      const elsewhere = mkdtempSync(join(tmpdir(), 'grimoire-elsewhere-'))
+      try {
+        mkdirSync(join(root, '.tmp'), { recursive: true })
+        if (linked === '.tmp') {
+          rmSync(join(root, '.tmp'), { recursive: true })
+        }
+        symlinkSync(elsewhere, join(root, linked))
+        assert.throws(() => ensureImportDirectory(root), /must be a real directory inside the repository/)
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+        rmSync(elsewhere, { recursive: true, force: true })
+      }
+    }
+  })
+
+  test('refuses a linked .tmp before creating anything through it', { skip: process.platform === 'win32' }, () => {
+    const root = mkdtempSync(join(tmpdir(), 'grimoire-imports-'))
+    const elsewhere = mkdtempSync(join(tmpdir(), 'grimoire-elsewhere-'))
+    try {
+      symlinkSync(elsewhere, join(root, '.tmp'))
+      assert.throws(() => ensureImportDirectory(root), /must be a real directory inside the repository/)
+      assert.equal(existsSync(join(elsewhere, 'catalog-imports')), false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+      rmSync(elsewhere, { recursive: true, force: true })
+    }
+  })
+
+  test('refuses a file where the .tmp directory belongs', () => {
+    const root = mkdtempSync(join(tmpdir(), 'grimoire-imports-'))
+    try {
+      writeFileSync(join(root, '.tmp'), '')
+      assert.throws(() => ensureImportDirectory(root), /must be a real directory inside the repository/)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 
@@ -162,11 +371,51 @@ describe('connection string guard', () => {
     )
   })
 
-  test('the committed topology gives target-web no migration connection', () => {
-    const web = composeConfig().services['target-web'].environment
-    for (const variable of FORBIDDEN_CONNECTIONS['target-web']) {
-      assert.equal(Object.hasOwn(web, variable), false, variable)
+  test('the committed topology gives target-web and target-worker no migration connection', () => {
+    assert.deepEqual(Object.keys(FORBIDDEN_CONNECTIONS).sort(), ['target-web', 'target-worker'])
+    for (const [service, variables] of Object.entries(FORBIDDEN_CONNECTIONS)) {
+      const environment = composeConfig().services[service].environment
+      for (const variable of variables) {
+        assert.equal(Object.hasOwn(environment, variable), false, `${service} ${variable}`)
+      }
     }
+  })
+
+  test('target-worker uses the web role on target-db', () => {
+    assert.deepEqual(EXPECTED_CONNECTIONS['target-worker'], { ConnectionStrings__Platform: 'grimoire_web' })
+  })
+
+  test('refuses target-worker carrying the migrator credential, even empty', () => {
+    const migrations = composeConfig().services['target-migrate'].environment.ConnectionStrings__PlatformMigrations
+    for (const value of [migrations, '']) {
+      const problems = checkComposeConfig(
+        setEnv(composeConfig(), 'target-worker', 'ConnectionStrings__PlatformMigrations', value),
+      ).join('\n')
+      assert.match(problems, /target-worker ConnectionStrings__PlatformMigrations: must not be set/)
+      assert.doesNotMatch(problems, /grimoire_migrator_local_only/)
+    }
+  })
+
+  test('refuses target-worker on the migrator role, another database, or no connection', () => {
+    const migrations = composeConfig().services['target-migrate'].environment.ConnectionStrings__PlatformMigrations
+    assert.match(
+      checkComposeConfig(setEnv(composeConfig(), 'target-worker', 'ConnectionStrings__Platform', migrations)).join('\n'),
+      /target-worker ConnectionStrings__Platform: username is not grimoire_web/,
+    )
+    assert.match(
+      checkComposeConfig(
+        setEnv(
+          composeConfig(),
+          'target-worker',
+          'ConnectionStrings__Platform',
+          'Host=host.docker.internal;Port=5432;Database=grimoire_dev;Username=grimoire_web;Password=x',
+        ),
+      ).join('\n'),
+      /target-worker ConnectionStrings__Platform: host is not target-db/,
+    )
+    const missing = composeConfig()
+    delete missing.services['target-worker']
+    assert.match(checkComposeConfig(missing).join('\n'), /target-worker ConnectionStrings__Platform: is missing/)
   })
 
   test('refuses target-web carrying the migrator credential, even empty', () => {
@@ -265,8 +514,8 @@ describe('docker endpoint guard', () => {
 })
 
 describe('validate environment', () => {
-  test('strips the legacy connection and the external e2e target', () => {
-    assert.deepEqual(VALIDATE_STRIPPED_VARIABLES, ['GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION', 'GRIMOIRE_E2E_BASE_URL'])
+  test('strips the external e2e target', () => {
+    assert.deepEqual(VALIDATE_STRIPPED_VARIABLES, ['GRIMOIRE_E2E_BASE_URL'])
   })
 })
 
@@ -297,6 +546,36 @@ describe('volume label guard', () => {
   test('refuses anything but exactly one volume', () => {
     assert.notDeepEqual(checkVolumeInspect([]), [])
     assert.notDeepEqual(checkVolumeInspect([...volumeInspect(), ...volumeInspect()]), [])
+  })
+
+  const cacheInspect = () => {
+    const inspect = volumeInspect()
+    inspect[0].Name = CACHE_VOLUME
+    inspect[0].Mountpoint = `/var/lib/docker/volumes/${CACHE_VOLUME}/_data`
+    inspect[0].Labels['com.docker.compose.volume'] = CACHE_VOLUME_KEY
+    return inspect
+  }
+
+  test('accepts the Compose-created catalog cache volume under its own key', () => {
+    assert.deepEqual(checkVolumeInspect(cacheInspect(), CACHE_VOLUME_KEY), [])
+  })
+
+  test('refuses a volume checked under the other target key', () => {
+    assert.match(checkVolumeInspect(cacheInspect(), 'target-pgdata').join('\n'), /expected grimoire-target-pgdata/)
+    assert.match(checkVolumeInspect(volumeInspect(), CACHE_VOLUME_KEY).join('\n'), /expected grimoire-target-catalog-cache/)
+  })
+
+  test('refuses a cache volume without the disposable label or from another project', () => {
+    const unlabelled = cacheInspect()
+    delete unlabelled[0].Labels['grimoire.target']
+    assert.match(checkVolumeInspect(unlabelled, CACHE_VOLUME_KEY).join('\n'), /lacks label grimoire.target=disposable/)
+    const foreign = cacheInspect()
+    foreign[0].Labels['com.docker.compose.project'] = 'grimoire'
+    assert.match(checkVolumeInspect(foreign, CACHE_VOLUME_KEY).join('\n'), /project label is "grimoire"/)
+  })
+
+  test('refuses a key that is not a target volume', () => {
+    assert.match(checkVolumeInspect(volumeInspect(), 'postgres-data').join('\n'), /not a target volume key/)
   })
 })
 
@@ -365,10 +644,11 @@ describe('restart gates wiring', () => {
     return source.slice(start, source.indexOf('\n}\n', start))
   }
 
-  test('usage says restart-gates resets the target volume', () => {
+  test('usage says restart-gates resets the target volumes', () => {
     assert.match(usage, /restart-gates/)
     assert.match(usage, /restart-gates resets the target volume/)
     assert.match(usage, new RegExp(TARGET_VOLUME))
+    assert.match(usage, new RegExp(CACHE_VOLUME))
   })
 
   test('a manual restart-gates runs the reset guards before anything else', () => {
@@ -396,6 +676,32 @@ describe('restart gates wiring', () => {
     assert.match(manifest.scripts['test:target-scripts'], /scripts\/target\/restart-gates\.test\.mjs/)
   })
 
+  test('validate and CI check pending model changes for every context, including CatalogDbContext', () => {
+    const contexts = ['PlatformDbContext', 'AccountsDbContext', 'OperationsDbContext', 'CatalogDbContext']
+    const validate = body('validate')
+    const workflow = readFileSync(join(repositoryRoot, '.github', 'workflows', 'ci.yml'), 'utf8')
+    const loop = /for context in ([A-Za-z ]+); do/.exec(workflow)?.[1]?.trim().split(/\s+/)
+    assert.deepEqual(loop, contexts)
+    assert.match(validate, new RegExp(contexts.map((context) => `'${context}'`).join(', ')))
+  })
+
+  test('start creates the import directory, then brings up web and worker together', () => {
+    const start = body('start')
+    const ensure = start.indexOf('ensureImportDirectory()')
+    const up = start.indexOf("'up',")
+    assert.ok(start.indexOf('guardConfiguration()') < ensure && ensure > -1 && ensure < up)
+    assert.match(start.slice(up), /'target-web', 'target-worker'\]/)
+  })
+
+  test('reset deletes both target volumes through the guarded wipe, never the import directory', () => {
+    assert.match(body('reset'), /wipeTargetVolumes\(\)/)
+    const wipeStart = source.indexOf('function wipeTargetVolumes(')
+    const wipe = source.slice(wipeStart, source.indexOf('\n}\n', wipeStart))
+    assert.match(wipe, /guardDestructive\(\)/)
+    assert.match(wipe, /Object\.entries\(TARGET_VOLUMES\)/)
+    assert.doesNotMatch(wipe, /IMPORT_DIRECTORY|catalog-imports|rmSync/)
+  })
+
   test('CI runs restart-gates right after verifying the runtime image', () => {
     const workflow = readFileSync(join(repositoryRoot, '.github', 'workflows', 'ci.yml'), 'utf8')
     const verify = workflow.indexOf('run: node scripts/target/stack.mjs verify')
@@ -419,6 +725,32 @@ describe('verify public surface checks', () => {
     assert.match(checkBody('GET /api/health'), /headers\.get\('x-trace-id'\)/)
   })
 
+  test('readiness expects catalog state not_ready on a clean stack', () => {
+    const ready = checkBody('GET /health/ready')
+    assert.match(ready, /catalog\?\.state === 'not_ready'/)
+    assert.doesNotMatch(ready, /'absent'/)
+  })
+
+  test('verify requires a running, healthy worker on the shared image', () => {
+    assert.match(checkBody('target-worker is running and healthy'), /'running healthy'/)
+    assert.match(checkBody('migrate, web, and worker run the same image digest'), /\["worker"\]/)
+    assert.match(checkBody('web and worker mount /imports read-only'), /RW === false/)
+  })
+
+  test('verify requires the worker scheduler to have a current check-in', () => {
+    const body = checkBody('target-worker scheduler has a current check-in in qrtz_scheduler_state')
+    assert.match(body, /WORKER_CHECKIN_SQL/)
+    assert.match(body, /current >= 1/)
+    assert.match(WORKER_CHECKIN_SQL, /FROM grimoire_operations\.qrtz_scheduler_state/)
+    assert.match(WORKER_CHECKIN_SQL, /sched_name = 'grimoire'/)
+    assert.match(WORKER_CHECKIN_SQL, /last_checkin_time \+ checkin_interval \* 10000 \+ 75000000/)
+    assert.match(WORKER_CHECKIN_SQL, />= \(extract\(epoch FROM clock_timestamp\(\)\) \* 10000000\)::bigint \+ 621355968000000000/)
+  })
+
+  test('verify asserts that no inspect-legacy command exists', () => {
+    assert.match(checkBody('no inspect-legacy command exists'), /usage/)
+  })
+
   test('the documentation check requires no-cache, nosniff, and a 404 for the unguarded callback page', () => {
     const docs = checkBody('GET /api/docs')
     assert.match(docs, /headers\.get\('cache-control'\) === 'no-cache'/)
@@ -428,10 +760,31 @@ describe('verify public surface checks', () => {
   })
 })
 
+describe('no inspect-legacy command', () => {
+  const stackScript = join(repositoryRoot, 'scripts', 'target', 'stack.mjs')
+
+  test('usage and package.json no longer offer it', () => {
+    assert.doesNotMatch(usage, /inspect-legacy/)
+    const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'))
+    assert.equal(Object.hasOwn(manifest.scripts, 'target:inspect-legacy'), false)
+    assert.ok(Object.values(manifest.scripts).every((script) => !/inspect-legacy/.test(script)))
+  })
+
+  test('stack.mjs rejects it as an unknown command without calling Docker', () => {
+    const result = spawnSync(process.execPath, [stackScript, 'inspect-legacy'], {
+      cwd: repositoryRoot,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: '' },
+    })
+    assert.equal(result.status, 2, result.stderr)
+    assert.match(result.stderr, /^Usage: /)
+  })
+})
+
 describe('stop keeps every volume', () => {
   const stackScript = join(repositoryRoot, 'scripts', 'target', 'stack.mjs')
 
-  // delivery-and-operability "Stop a legacy-connected target safely": `stop` runs
+  // delivery-and-operability "Stop the target safely": `stop` runs
   // `compose down` once, against the target project, and never asks it to delete a
   // volume. A stand-in `docker` first on PATH records the call, so no real Docker runs.
   test('stop runs compose down for the target project without --volumes or -v', { skip: process.platform === 'win32' }, () => {

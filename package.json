@@ -13,7 +13,6 @@
     "target:stop": "node scripts/target/stack.mjs stop",
     "target:status": "node scripts/target/stack.mjs status",
     "target:reset": "node scripts/target/stack.mjs reset",
-    "target:inspect-legacy": "node scripts/target/stack.mjs inspect-legacy",
     "target:verify": "node scripts/target/stack.mjs verify",
     "target:validate": "node scripts/target/stack.mjs validate",
     "test:docs": "node --test scripts/check_docs.test.mjs",

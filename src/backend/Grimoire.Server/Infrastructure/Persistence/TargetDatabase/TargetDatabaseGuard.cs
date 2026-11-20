@@ -1,6 +1,5 @@
 using Grimoire.Server.Configuration;
 using Grimoire.Server.Infrastructure.Diagnostics;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Npgsql;
 using NpgsqlTypes;
@@ -37,8 +36,10 @@ public static class TargetDatabaseGuardModes
         {
             TargetRuntimeMode.Web => TargetGuardPolicy.Web,
             TargetRuntimeMode.Migrate => TargetGuardPolicy.Migrate,
-            TargetRuntimeMode.InspectLegacy => TargetGuardPolicy.MarkedWriter,
             TargetRuntimeMode.PromoteAdmin => TargetGuardPolicy.MarkedWriter,
+
+            // The worker follows web: its own readiness monitor opens its gate.
+            TargetRuntimeMode.Worker => TargetGuardPolicy.Web,
 
             // Opens only its own read-only inspection connection, never the platform one.
             TargetRuntimeMode.InspectLegacyIdentity => null,
@@ -66,7 +67,6 @@ public sealed record TargetGuardOutcome(
 public sealed class TargetDatabaseGuard(
     IEnumerable<TargetAdoptedTable> adoptedTables,
     IConfiguration configuration,
-    ILegacyCatalogConnectionProvider legacyCatalog,
     ILogger<TargetDatabaseGuard> logger) : IAsyncDisposable
 {
     /// <summary>The marker is missing on a database with no adopted or Phoenix table.</summary>
@@ -267,42 +267,30 @@ public sealed class TargetDatabaseGuard(
         string platformConnectionString,
         CancellationToken cancellationToken)
     {
-        var legacyConnections = new List<(string Name, string ConnectionString, NpgsqlDataSource DataSource)>();
-
-        if (PersistenceConfiguration.GetLegacyCatalogConnectionString(configuration) is { } catalog &&
-            !string.IsNullOrWhiteSpace(catalog) &&
-            legacyCatalog.DataSource is { } catalogSource)
+        // The identity inspection connection is the only legacy connection left.
+        if (PersistenceConfiguration.GetLegacyIdentityInspectionConnectionString(configuration) is not { } inspection ||
+            string.IsNullOrWhiteSpace(inspection))
         {
-            legacyConnections.Add((PersistenceConfiguration.LegacyCatalogConnectionName, catalog, catalogSource));
+            return;
         }
 
-        if (PersistenceConfiguration.GetLegacyIdentityInspectionConnectionString(configuration) is { } inspection &&
-            !string.IsNullOrWhiteSpace(inspection))
+        var legacyIdentity = await TryReadLegacyIdentityAsync(
+            _inspection.Value.GetRequiredDataSource(),
+            cancellationToken);
+        if (legacyIdentity is not null)
         {
-            legacyConnections.Add((
-                PersistenceConfiguration.LegacyIdentityInspectionConnectionName,
-                inspection,
-                _inspection.Value.GetRequiredDataSource()));
-        }
-
-        foreach (var (name, connectionString, dataSource) in legacyConnections)
-        {
-            var legacyIdentity = await TryReadLegacyIdentityAsync(dataSource, cancellationToken);
-            if (legacyIdentity is not null)
-            {
-                if (legacyIdentity == platformIdentity)
-                {
-                    throw Refused(TargetDatabaseRefusalReasons.LegacyDatabase, "connection");
-                }
-
-                continue;
-            }
-
-            WarnFallbackOnce(name);
-            if (SameConnectionName(platformConnectionString, connectionString))
+            if (legacyIdentity == platformIdentity)
             {
                 throw Refused(TargetDatabaseRefusalReasons.LegacyDatabase, "connection");
             }
+
+            return;
+        }
+
+        WarnFallbackOnce(PersistenceConfiguration.LegacyIdentityInspectionConnectionName);
+        if (SameConnectionName(platformConnectionString, inspection))
+        {
+            throw Refused(TargetDatabaseRefusalReasons.LegacyDatabase, "connection");
         }
     }
 

@@ -22,7 +22,7 @@ type StorageState = Awaited<ReturnType<BrowserContext['storageState']>>
 export const catalogListPath = '/app-api/catalog/mtg/cards'
 export const catalogApiPrefix = '/app-api/catalog/mtg/'
 
-/** Oracle cards and prints in the shared legacy catalog fixture (tests/Fixtures/catalog/legacy-catalog.v2.sql). */
+/** Oracle cards and prints in the shared catalog read fixture (tests/Fixtures/catalog/catalog.v3.data.sql). */
 export const alphaCardId = '20000000-0000-0000-0000-000000000001'
 export const alphaPrintId = '30000000-0000-0000-0000-000000000001'
 export const boltCardId = '4457ed35-7c10-48c8-9776-456485fdf070'

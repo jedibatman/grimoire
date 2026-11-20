@@ -16,49 +16,26 @@ This guide covers only the .NET 11 and Vue 3 target on `http://localhost:4100`. 
 
 The readiness body also carries `status`, `platform` (database and migration state), `catalog.state`, and `traceId`. `pnpm target:status` prints it.
 
-Catalog state never makes readiness fail, so a clean target is ready with catalog `absent`. Readiness waits at most 2 seconds for the catalog check and reports `incompatible` if it has not answered, so a slow or unreachable legacy host cannot hold up the health check.
+Catalog state never makes readiness fail, so a clean target is ready with catalog `not_ready`. Readiness waits at most 2 seconds for the catalog check and reports `incompatible` if it has not answered, so a slow catalog query cannot hold up the health check. Readiness never depends on `target-worker`: a stopped or unhealthy worker leaves web ready with the same catalog state. Worker liveness is its Compose process check, which `pnpm target:status` shows.
 
 `/api/health` is the public lightweight check for API clients: anonymous, always `200` `{"status":"ok","service":"grimoire"}`, and it reports nothing about the database or the catalog. Use `/health/ready` to diagnose the target.
 
 ## Catalog States
 
-Catalog reads reuse one probe result for up to 5 seconds, so a fixed grant or a new inspection can take that long to show. The caller's credentials are checked before the catalog state:
+The catalog state comes from the target database alone. Catalog reads reuse one observation for up to 5 seconds, so a `migrate` run, a restored grant, or a completed import can take that long to show. The caller's credentials are checked before the catalog state:
 
 - **Browser routes** (`/app-api/catalog/mtg/**`): an anonymous request gets `401` `urn:grimoire:problem:unauthenticated` with no catalog state. For a signed-in user, the routes answer `503` Problem Details (`urn:grimoire:problem:catalog-unavailable`) with `catalogState` and `catalogReason` members until the state is `available`.
-- **Public routes** (`/api/v1/catalog/mtg/**`): a missing or invalid token gets `401` and a token without `catalog:read` gets `403`, both in the `errors` envelope. A valid token gets `503` `{"errors":{"detail":"The MTG catalog is unavailable. Run the target catalog inspection after the legacy catalog is ready."}}` until the state is `available`. The envelope carries no state or reason. `/health/ready` and the request log (found through the `X-Trace-Id` header) carry the state; the browser route's `503` `catalogReason` member or `pnpm target:inspect-legacy` gives the reason.
+- **Public routes** (`/api/v1/catalog/mtg/**`): a missing or invalid token gets `401` and a token without `catalog:read` gets `403`, both in the `errors` envelope. A valid token gets `503` `{"errors":{"detail":"The MTG catalog is unavailable. Run the target migrate step, then the target catalog bootstrap."}}` until the state is `available`. The envelope carries no state or reason. `/health/ready` and the request log (found through the `X-Trace-Id` header) carry the state; the browser route's `503` `catalogReason` member gives the reason.
 
-| State | Meaning | Remedy |
-| --- | --- | --- |
-| `available` | The legacy connection has the expected catalog shape, a completed card import, and a recorded inspection that matches this connection. | None. Once you sign in, the catalog page shows results. |
-| `absent` | No legacy connection is configured, or the database it names has none of the four catalog tables. This is the normal clean-start state. | Nothing, unless you want catalog data. Then [connect a legacy catalog](../development/target-development.md#connecting-a-legacy-catalog). |
-| `incompatible` | The connection is configured but cannot be trusted for reads: the connection failed, the session is not read-only, some tables are missing, the shape differs from the checked-in manifest, or no matching inspection is recorded. A matching inspection has the same manifest version, fingerprint, and connection identity (host, port, database, and username). | Run `pnpm target:inspect-legacy` with the exact connection `target-web` uses, then read the [inspection outcome](#inspection-outcomes). Do not alter the database to fit. |
-| `not_ready` | The shape matches, but there is no completed `mtg`/`scryfall`/`default_cards` import with sets recorded. | Point at a database whose Phoenix catalog import has completed. The target only reads, so it cannot fix this itself. |
+| State | Reason | Meaning | Remedy |
+| --- | --- | --- | --- |
+| `available` | `catalog_available` | The catalog shape is current and the latest completed `mtg`/`scryfall`/`default_cards` import recorded sets. | None. Once you sign in, the catalog page shows results. |
+| `not_ready` | `catalog_import_not_ready` | The shape is current, but no completed import with sets is recorded. This is the normal clean-start state. | Import the catalog. The bootstrap and sync commands arrive in a later slice of [`migrate-catalog-ingestion-operations`](../../openspec/changes/migrate-catalog-ingestion-operations/); until then the catalog stays `not_ready`. |
+| `absent` | `catalog_shape_absent` | `grimoire_platform.target_shape_versions` has no `catalog` row: `migrate` has not run its catalog shape step on this database. | Run `migrate` (`pnpm target:start` runs it), or `pnpm target:reset` to start over with a clean database. |
+| `incompatible` | `catalog_shape_incompatible` | The `catalog` row names a manifest version other than the one this build expects (`CatalogShape.v3.json`). | Run `migrate` to upgrade the shape, or `pnpm target:reset`. |
+| `incompatible` | `catalog_marker_unverified`, `catalog_privilege_denied`, `catalog_probe_failed` | The target-database marker has not been verified for this server, the web role was refused a catalog read (`42501`), or the observation failed. | Run `migrate`, which reapplies the web-role grants, then check `/health/ready`. `pnpm target:reset` starts over. |
 
-### Inspection Outcomes
-
-`inspect-legacy` is the only way to record a verification, and it never runs automatically. When the shape is compatible (`available` or `not_ready`), it writes the verification row to the target database and exits `0`. Otherwise it deletes any verification for that connection identity, logs a refusal, and exits `2`. It never writes to the legacy database.
-
-A refusal names an object class and a reason:
-
-| Object Class | Reasons | What It Means |
-| --- | --- | --- |
-| `connection` | `legacy_catalog_not_configured`, `legacy_catalog_probe_failed` | The connection is missing, unreachable, rejects the login, or is not a read-only session. |
-| `table` | `required_table_absent`, `required_table_incompatible` | None of the catalog tables exist, or only some do. |
-| `column`, `primary_key`, `index`, `foreign_key` | `required_column_incompatible`, `required_primary_key_incompatible`, `required_index_incompatible`, `required_foreign_key_incompatible` | The shape differs from the checked-in manifest (`LegacyCatalogShape.v2.json`). |
-| `extension` | `required_extension_incompatible`, `required_extension_function_absent` | `pg_trgm` or `fuzzystrmatch` is missing, is installed outside `public`, or lacks a function the search calls. |
-| `privilege` | `required_privilege_missing` | The legacy reader lacks `USAGE` on `public`, `SELECT` on a catalog table, or `EXECUTE` on a search function. |
-
-When the shape and import are fine but no matching inspection is recorded, the catalog reports `incompatible` with reason `legacy_catalog_verification_required` and object class `verification`. Running the inspection again fixes it. The manifest is now `v2`. A verification recorded against an earlier version, such as `v1`, counts as missing, so an existing connection stays `incompatible` until you run `pnpm target:inspect-legacy` again after upgrading the target.
-
-The v2 manifest also checks the reader's privileges, including `SELECT` on `catalog_sets` and `EXECUTE` on the extension functions the search calls, which a v1 reader role may lack. The legacy reader needs these grants on the preserved database (replace `legacy_reader` with your role):
-
-```sql
-GRANT USAGE ON SCHEMA public TO legacy_reader;
-GRANT SELECT ON public.catalog_imports, public.catalog_sets, public.catalog_oracle_cards, public.catalog_prints TO legacy_reader;
-GRANT EXECUTE ON FUNCTION public.similarity(text, text), public.word_similarity(text, text), public.levenshtein_less_equal(text, text, integer) TO legacy_reader;
-```
-
-If the reader loses a privilege after inspection, catalog reads return the catalog-unavailable outcome with reason `legacy_catalog_privilege_denied` until the grant is restored.
+`migrate` creates the six catalog tables in `public` on a clean database, upgrades a Phoenix-shaped set on an adopted database, or verifies the current shape, then stamps the `catalog` row. A partial or mismatched table set makes `migrate` fail rather than fit the tables; the refusal names the differing object class. A grant lost after readiness passed turns catalog reads into the catalog-unavailable outcome with reason `catalog_privilege_denied`, never a `500`, until the grant is restored.
 
 ## Diagnostics
 
@@ -72,13 +49,12 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1200` | Platform migration completed |
 | `1201` | Platform readiness probe failed |
 | `1202` | Web-role privileges granted and the post-grant fact check passed |
-| `1204` | Target database guard warning: a legacy connection's server identity was unreadable, so host, port, and database name were compared instead |
+| `1204` | Target database guard warning: the legacy identity inspection connection's server identity was unreadable, so host, port, and database name were compared instead |
 | `1205` | Target database refused, with a fixed `reason` and `objectClass` |
 | `1206` | Readiness gate opened |
 | `1207` | Readiness pending, with a fixed `reason` (logged when the reason changes) |
 | `1208` | Target-database marker stamped (`created`, `adopted`, or `restamped`) |
 | `1209` | Credentials provisioned, with the number created by this run |
-| `1300`, `1301` | Legacy inspection recorded, legacy inspection refused |
 | `1310` | Legacy identity inspected by `inspect-legacy-identity`: shape match or the mismatched object class, with aggregate counts only on a match |
 | `1400` | `AccountAccessRequested`: an access request was accepted, with outcome `sent` or `suppressed` (the per-email mail cap) |
 | `1401` | `AccountMagicLinkConsumed`: outcome `signed_in`, `confirmed`, `invalid`, or `refused_mixed_state` (an unconfirmed user with a stored password) |
@@ -106,6 +82,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1432` | `AuthorizationLoginRequired`: a `prompt=none` request got `login_required` |
 | `1433` | `AuthorizationResumed`: `/openid/authorize/continue` sent the browser back to its stored request |
 | `1434` | `AuthorizationRefused` (warning): an authorization request was refused. The local error page logs a fixed refusal (`request_too_large`, `repeated_parameter`, `continuation_missing`, `continuation_invalid`, or `continuation_expired`) or the OAuth error code, such as `invalid_request` for an unknown client or redirect URI; `invalid_max_age` is a malformed `max_age` returned to the client as `invalid_request` |
+| `1600`–`1619` | Job events from the worker and the job store: enqueued or reused (`1600`, `1601`), claimed, completed, retry scheduled, discarded, and cancelled (`1602`–`1606`), a stopped attempt recorded, a trigger reconciled, and jobs pruned (`1607`–`1609`), an administrator action (`1610`), a skipped fire, an interrupted or lost attempt, and the worker started (`1611`–`1614`), a final write that failed after its retries (with the attempt and retry count), a failed reconciler phase (with the phase), and stale jobs discarded (`1615`–`1617`), an errored Quartz trigger removed by the reconciler (`1618`), and a worker start retried after a transient database error (`1619`) |
 | `1900` | Process failure, written to standard error |
 
 - Identity events (`1400`–`1420` and `1430`–`1434`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings; `1419` is written by `migrate` under its client step's own category. They never carry an email, token, code, cookie, key material, or request parameter apart from the validated client ID. The OpenID Connect handler's own log category is silenced, because its errors carry upstream exception text, and the `OpenIddict` and `Microsoft.IdentityModel` categories log only warnings and errors.
@@ -113,7 +90,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 - Every `/api/v1/**` and `/api/health` response carries an `X-Trace-Id` header holding the request event's `traceId`, so a public client can quote it while the `errors` envelope stays free of diagnostics.
 - A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Target:Platform:WebRole`), `target_database_refused` (the target-database guard, the adopted identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_inspection_failed`, `target_promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `target_configuration_invalid` (including a `migrate` flag such as `--adopt-existing-identity` passed to another mode), `target_client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `target_startup_failed`.
 - A credential-audit refusal (`1205` with reason `target_credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect`, `encryption_key_size`, or `jwks_key_id`, never key material.
-- EF Core, Npgsql, static-file, and exception-middleware logging is silenced. When the Data Protection key ring cannot load (for example before the first `migrate`), its warning carries only a fixed message and SQLSTATE, not the Npgsql exception. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy connection appears only as its identity hash (a SHA-256 of host, port, database, and username).
+- EF Core, Npgsql, static-file, and exception-middleware logging is silenced. When the Data Protection key ring cannot load (for example before the first `migrate`), its warning carries only a fixed message and SQLSTATE, not the Npgsql exception. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy identity inspection connection appears only as its identity hash (a SHA-256 of host, port, database, and username).
 - Every target failure response outside `/api/v1`, except the OAuth and OpenID Connect protocol errors and the local authorization error page, is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`. The writer falls back to `application/problem+json` even for an `Accept: text/html` request.
 - `/api/v1` failures use the `errors` envelope. An unhandled exception there returns `500` `{"errors":{"detail":"Internal Server Error"}}`, still logged as `1001` with the `traceId` from `X-Trace-Id`.
 - The generated OpenAPI documents are the wire authority for these responses: `src/backend/Grimoire.Server/openapi/grimoire-target.json` for the application routes and `src/backend/Grimoire.Server/openapi/grimoire-public.json` for `/api/health` and `/api/v1`.
@@ -122,12 +99,13 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 
 Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-operability/spec.md#requirement-local-reset-and-recovery-boundaries).
 
-- The target volume `grimoire-target-pgdata` is disposable. `pnpm target:reset` and `pnpm target:validate` delete it, and so does a direct `node scripts/target/stack.mjs restart-gates` run, whose last phase resets it; no other target command does.
-- `pnpm target:stop` never deletes a volume, with or without a legacy connection.
+- The target volumes `grimoire-target-pgdata` (the database) and `grimoire-target-catalog-cache` (the worker's download cache) are disposable. `pnpm target:reset` and `pnpm target:validate` delete both, and so does a direct `node scripts/target/stack.mjs restart-gates` run, whose last phase resets them; no other target command does.
+- `pnpm target:stop` stops web and the worker and never deletes a volume.
+- No target command deletes or changes the host import directory `.tmp/catalog-imports`; web and worker mount it read-only.
 - If a re-stamp (`--restamp-target-marker`) fails its post-grant fact check, the marker stays re-stamped and web stays pending until you fix the offending grant and rerun `migrate`.
 - Dropping and recreating the target database while web runs with its readiness gate open needs a web restart; web checks the database again only while the gate is closed.
-- No target command touches the Phoenix volume, and the target never writes to a connected legacy database. Its only record of a legacy catalog lives in the target database.
-- To leave no local trace of the target, run `pnpm target:stop`, then `docker volume rm grimoire-target-pgdata` and `docker image rm grimoire-target:local`. No Phoenix or product data needs reversing.
+- No target command touches the Phoenix volume. The catalog lives in the target database, so a reset discards it with everything else.
+- To leave no local trace of the target, run `pnpm target:stop`, then `docker volume rm grimoire-target-pgdata grimoire-target-catalog-cache` and `docker image rm grimoire-target:local`. No Phoenix or product data needs reversing.
 
 ## Target Identity Credentials
 
@@ -221,4 +199,4 @@ Logs never include the email. There is no demotion command.
 - Every target port binds to loopback: Compose publishes `target-db` on `127.0.0.1:55433` and `target-web` on `127.0.0.1:4100`. The native `http` profile listens on `localhost:4100`, and Vite on `127.0.0.1:5173`.
 - The default database passwords in `compose.target.yml` are local-only and protect nothing beyond this machine. Override them with the `GRIMOIRE_TARGET_*_PASSWORD` variables; the stack script never reads the repository `.env`.
 - Compose runs the target in the Development environment, which turns on the `/dev/mailbox` mail preview. The preview shows every sign-in link, so anyone who can reach port 4100 can sign in as any account; that is why the ports stay on loopback. Host filtering accepts only `localhost`, `127.0.0.1`, and the `Identity:Issuer` host, so a DNS-rebinding page in your browser gets `400` instead of reaching `/dev/mailbox` or `/app-api/**`. Startup refuses the preview in any other environment.
-- The legacy connection opens read-only sessions, and its context refuses writes. A read-only session is a default, not a permission: for a database-enforced guarantee, connect with a role that has only the grants listed under [Inspection Outcomes](#inspection-outcomes).
+- The target has no legacy catalog connection. Any `ConnectionStrings:LegacyCatalog` setting, even an empty one, stops every runtime mode at startup with `target_configuration_invalid`, and the stack script refuses a Compose service that sets it. The only legacy connection left is the optional `ConnectionStrings:LegacyIdentityInspection` of the one-shot `inspect-legacy-identity` mode, which opens read-only sessions. A read-only session is a default, not a permission: for a database-enforced guarantee, connect with a role that can only read.

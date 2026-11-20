@@ -37,47 +37,49 @@ const signInQuery = computed(() => ({
 const copy = computed<ProblemCopy>(() => {
   const problem = props.problem
 
+  // Every catalog state comes from the target database. `absent` and `incompatible` are fixed
+  // by migrate; only `not_ready` is fixed by importing the catalog.
   if (problem?.kind === 'unavailable') {
     switch (problem.catalogState) {
       case 'absent':
         return {
-          heading: 'No Legacy Catalog Found',
+          heading: 'Catalog Not Set Up',
           body:
-            'The target found no legacy catalog tables to read. Set ' +
-            'ConnectionStrings:LegacyCatalog to a read-only connection for a database containing ' +
-            'the legacy catalog tables, run the target catalog inspection (inspect-legacy) ' +
-            'against it, then check again.',
+            'The target database has no catalog shape record, so migrate has not set up the ' +
+            'catalog tables here. Run migrate, or run pnpm target:reset to start over with a ' +
+            'clean target database, then check again.',
           retryLabel: 'Check Again',
           startOver: false,
         }
       case 'incompatible':
-        return problem.catalogReason === 'legacy_catalog_verification_required'
+        return problem.catalogReason === 'catalog_shape_incompatible'
           ? {
-              heading: 'Catalog Inspection Out Of Date',
+              heading: 'Catalog Shape Out Of Date',
               body:
-                'The legacy catalog was verified for an older catalog shape. Run the target ' +
-                'catalog inspection (inspect-legacy) again so it checks the current shape, fix ' +
-                'anything it reports, then check again.',
+                'The catalog shape record in the target database names a different catalog ' +
+                'version than this build expects. Run migrate to bring the catalog tables up to ' +
+                'date, or run pnpm target:reset to start over with a clean target database, then ' +
+                'check again.',
               retryLabel: 'Check Again',
               startOver: false,
             }
           : {
-              heading: 'Legacy Catalog Not Verified',
+              heading: 'Catalog Not Readable',
               body:
-                'A legacy catalog connection is configured, but it is not verified for reads. ' +
-                'Inspection may not have run for this connection, its verification may be stale, ' +
-                'the schema or read privileges may differ from what the catalog needs, or the ' +
-                'connection may have failed. Run the target catalog inspection (inspect-legacy), ' +
-                'fix anything it reports, then check again.',
+                'The target could not confirm that it may read the catalog from its database. ' +
+                'The database marker may not match this server, the web role may lack a catalog ' +
+                'privilege, or the database may not have answered. Run migrate, which restores ' +
+                'the catalog grants, or run pnpm target:reset to start over with a clean target ' +
+                'database, then check again.',
               retryLabel: 'Check Again',
               startOver: false,
             }
       case 'not_ready':
         return {
-          heading: 'Catalog Import Not Complete',
+          heading: 'Catalog Not Imported Yet',
           body:
-            'The legacy catalog schema is compatible, but no completed card import is recorded ' +
-            'yet. Let the legacy catalog import finish, then check again.',
+            'The catalog tables are set up, but no completed card import is recorded yet. Run ' +
+            'pnpm target:catalog-bootstrap to import the committed card seed, then check again.',
           retryLabel: 'Check Again',
           startOver: false,
         }

@@ -7,11 +7,11 @@ Grimoire is a personal trading-card collection manager, with Magic: The Gatherin
 | Stack | Source | Origin | Database | Role | Implemented scope |
 | --- | --- | --- | --- | --- | --- |
 | Phoenix reference | `src/lib`, `src/assets`, `src/priv`, `docker-compose.yml` | `http://localhost:4000` | Phoenix PostgreSQL (Compose volume `postgres-data`) | Canonical local runtime and data writer; frozen reference | The working product: catalog, collection, decks and playtester, analytics, operator console, REST API, and first-party OIDC provider |
-| .NET and Vue target | `src/backend`, `src/frontend`, `compose.target.yml` | `http://localhost:4100` | Its own PostgreSQL 16 (volume `grimoire-target-pgdata`) | Noncanonical rewrite | Shell, health, magic-link, password, and external OIDC sign-in, account settings, its own OAuth2/OIDC provider, read-only catalog search and detail in the browser and over `/api/v1`, and the API docs page |
+| .NET and Vue target | `src/backend`, `src/frontend`, `compose.target.yml` | `http://localhost:4100` | Its own PostgreSQL 16 (volume `grimoire-target-pgdata`), which also holds its catalog | Noncanonical rewrite | Shell, health, magic-link, password, and external OIDC sign-in, account settings, its own OAuth2/OIDC provider, read-only catalog search and detail in the browser and over `/api/v1`, and the API docs page |
 
 Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything.
 
-The apps never call each other. The target does not proxy Phoenix or accept Phoenix sessions or tokens. It serves the `/api/v1` catalog reads on its own origin with its own tokens, while Phoenix's `/api/v1` stays the canonical API until cutover. It reads Phoenix data only through optional, explicitly configured read-only connections: the catalog connection, and `ConnectionStrings:LegacyIdentityInspection` for the one-shot `inspect-legacy-identity` mode. Phoenix owns every product route until one deliberate local cutover at the end of the rewrite. Target work in progress is scoped by the [`modernize-grimoire-platform`](openspec/changes/modernize-grimoire-platform/) umbrella change and its [child changes](openspec/changes/modernize-grimoire-platform/design.md#2-child-contract-dependencies-and-write-ownership).
+The apps never call each other. The target does not proxy Phoenix or accept Phoenix sessions or tokens. It serves the `/api/v1` catalog reads on its own origin with its own tokens, while Phoenix's `/api/v1` stays the canonical API until cutover. It keeps its catalog in its own database, and reads Phoenix data only through one optional, explicitly configured read-only connection: `ConnectionStrings:LegacyIdentityInspection` for the one-shot `inspect-legacy-identity` mode. Phoenix owns every product route until one deliberate local cutover at the end of the rewrite. Target work in progress is scoped by the [`modernize-grimoire-platform`](openspec/changes/modernize-grimoire-platform/) umbrella change and its [child changes](openspec/changes/modernize-grimoire-platform/design.md#2-child-contract-dependencies-and-write-ownership).
 
 ## Stacks
 
@@ -37,7 +37,7 @@ pnpm install
 pnpm target:start
 ```
 
-This builds the target image and serves the target on `http://localhost:4100`, ready with catalog state `absent`, with interactive API docs at `/api/docs`. It needs Docker with Compose, Node 24.11 or later, and pnpm 10.17.1. [Target Development](docs/development/target-development.md) covers the native loop, connecting a legacy catalog, and validation. [Target Operations](docs/operations/target-operations.md) covers health states, diagnostics, reset, identity credentials and their recovery, and administrator promotion.
+This builds the target image, starts `target-web` and `target-worker`, and serves the target on `http://localhost:4100`, ready with catalog state `not_ready` (empty catalog tables), with interactive API docs at `/api/docs`. It needs Docker with Compose, Node 24.11 or later, and pnpm 10.17.1. [Target Development](docs/development/target-development.md) covers the native loop, the worker and import mounts, and validation. [Target Operations](docs/operations/target-operations.md) covers health states, diagnostics, reset, identity credentials and their recovery, and administrator promotion.
 
 ## Identity
 
@@ -73,7 +73,7 @@ When a current document conflicts with a synced main spec or a generated OpenAPI
 
 Each item names the stack it applies to. Phoenix is frozen, so its gaps stay unbuilt there.
 
-- Target: the only product feature is read-only catalog search and detail, in the browser and over `/api/v1`; it reads the catalog through the legacy connection and cannot import or refresh it. Collection, decks, analytics, and operator tools exist only in Phoenix. Its identity is complete apart from these gaps: it has no mail delivery outside the Development preview, and the cutover that adopts Phoenix's users, after which each signs in again, has not happened ([Target Identity](#target-identity)).
+- Target: the only product feature is read-only catalog search and detail, in the browser and over `/api/v1`; it reads the catalog from its own database but cannot import or refresh it yet, so the catalog stays `not_ready` until the import commands of [`migrate-catalog-ingestion-operations`](openspec/changes/migrate-catalog-ingestion-operations/) land. Collection, decks, analytics, and operator tools exist only in Phoenix. Its identity is complete apart from these gaps: it has no mail delivery outside the Development preview, and the cutover that adopts Phoenix's users, after which each signs in again, has not happened ([Target Identity](#target-identity)).
 - Phoenix: there is no billing-backed plan catalog, self-serve plan change, checkout, or subscription synchronization. Admins set the free or premium tier by hand.
 - Phoenix: pricing covers the daily refresh and freshness reporting only; there is no wider market intelligence, and pricing refresh has no public API or Mix task.
 - Both stacks: Scryfall is the only catalog source for metadata, prices, and images; there are no provider-specific boundaries ([decision record 0001](docs/decisions/0001-scryfall-current-catalog-source.md)).

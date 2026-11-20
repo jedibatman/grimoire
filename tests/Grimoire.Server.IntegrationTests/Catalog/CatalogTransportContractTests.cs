@@ -124,9 +124,9 @@ public sealed class CatalogTransportContractTests
 
     public static TheoryData<CatalogState, string, string> UnavailableStates() => new()
     {
-        { CatalogState.Absent, "absent", "legacy_catalog_absent" },
-        { CatalogState.Incompatible, "incompatible", "legacy_catalog_probe_failed" },
-        { CatalogState.NotReady, "not_ready", "legacy_catalog_not_inspected" }
+        { CatalogState.Absent, "absent", "catalog_shape_absent" },
+        { CatalogState.Incompatible, "incompatible", "catalog_probe_failed" },
+        { CatalogState.NotReady, "not_ready", "catalog_import_not_ready" }
     };
 
     /// <summary>
@@ -656,7 +656,7 @@ public sealed class CatalogTransportContractTests
             signedIn: true,
             reads: new RecordingCatalogReadService
             {
-                Failure = new CatalogReadUnavailableException(CatalogState.Incompatible, "legacy_catalog_privilege_missing")
+                Failure = new CatalogReadUnavailableException(CatalogState.Incompatible, "catalog_privilege_missing")
             },
             logs: logs);
         using var client = host.CreateClient();
@@ -665,7 +665,7 @@ public sealed class CatalogTransportContractTests
         using var problem = await ReadProblemAsync(browser);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, browser.StatusCode);
         Assert.Equal("incompatible", problem.RootElement.GetProperty("catalogState").GetString());
-        Assert.Equal("legacy_catalog_privilege_missing", problem.RootElement.GetProperty("catalogReason").GetString());
+        Assert.Equal("catalog_privilege_missing", problem.RootElement.GetProperty("catalogReason").GetString());
 
         using var bearer = await SendBearerAsync(client, "/api/v1/catalog/mtg/cards");
         using var envelope = await ReadEnvelopeAsync(bearer);
@@ -705,7 +705,7 @@ public sealed class CatalogTransportContractTests
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
             Assert.Equal("urn:grimoire:problem:catalog-unavailable", root.GetProperty("type").GetString());
             Assert.Equal("incompatible", root.GetProperty("catalogState").GetString());
-            Assert.Equal("legacy_catalog_privilege_denied", root.GetProperty("catalogReason").GetString());
+            Assert.Equal("catalog_privilege_denied", root.GetProperty("catalogReason").GetString());
             TargetOpenApiDocument.AssertConformsDeeply("/app-api/catalog/mtg/cards", 503, ProblemJson, root);
         }
 
@@ -831,7 +831,7 @@ public sealed class CatalogTransportContractTests
 
         using (var unavailable = CatalogTransportTestHost.Create(
                    signedIn: false,
-                   new FakeCatalogReadiness(CatalogState.NotReady, "legacy_catalog_not_inspected"),
+                   new FakeCatalogReadiness(CatalogState.NotReady, "catalog_import_not_ready"),
                    logs: logs))
         {
             using var client = unavailable.CreateClient();

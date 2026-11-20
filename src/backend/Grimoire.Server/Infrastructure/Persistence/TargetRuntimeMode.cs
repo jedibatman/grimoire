@@ -6,14 +6,21 @@ public enum TargetRuntimeMode
 {
     Web,
     Migrate,
-    InspectLegacy,
     InspectLegacyIdentity,
 
     /// <summary>
     /// <c>promote-admin --email &lt;address&gt;</c>: grants internal-administrator status
     /// to an existing confirmed user, behind the target-database guard, as the web role.
     /// </summary>
-    PromoteAdmin
+    PromoteAdmin,
+
+    /// <summary>
+    /// <c>worker</c>: the Operations job worker (migrate-catalog-ingestion-operations design
+    /// Decision 5). The same host and image as web, with web's guard policy and readiness
+    /// gate, as the web role; it maps no endpoint, listens on no port, and runs no web
+    /// hosted service.
+    /// </summary>
+    Worker
 }
 
 public static class TargetRuntimeModeParser
@@ -37,11 +44,6 @@ public static class TargetRuntimeModeParser
             return TargetRuntimeMode.Migrate;
         }
 
-        if (arguments[0].Equals("inspect-legacy", StringComparison.OrdinalIgnoreCase))
-        {
-            return TargetRuntimeMode.InspectLegacy;
-        }
-
         if (arguments[0].Equals("inspect-legacy-identity", StringComparison.OrdinalIgnoreCase))
         {
             return TargetRuntimeMode.InspectLegacyIdentity;
@@ -52,8 +54,13 @@ public static class TargetRuntimeModeParser
             return TargetRuntimeMode.PromoteAdmin;
         }
 
+        if (arguments[0].Equals("worker", StringComparison.OrdinalIgnoreCase))
+        {
+            return TargetRuntimeMode.Worker;
+        }
+
         throw new InvalidOperationException(
-            "The first positional argument must be web, migrate, inspect-legacy, inspect-legacy-identity, or promote-admin.");
+            "The first positional argument must be web, migrate, worker, inspect-legacy-identity, or promote-admin.");
     }
 
     public static string[] HostArguments(IReadOnlyList<string> arguments)

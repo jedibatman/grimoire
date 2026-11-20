@@ -23,44 +23,6 @@ namespace Grimoire.Server.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Grimoire.Server.Infrastructure.Persistence.LegacyCatalogVerification", b =>
-                {
-                    b.Property<int>("Id")
-                        .HasColumnType("integer")
-                        .HasColumnName("id");
-
-                    b.Property<string>("ConnectionIdentityHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character(64)")
-                        .HasColumnName("connection_identity_hash")
-                        .IsFixedLength();
-
-                    b.Property<string>("Fingerprint")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character(64)")
-                        .HasColumnName("fingerprint")
-                        .IsFixedLength();
-
-                    b.Property<string>("ManifestVersion")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasColumnName("manifest_version");
-
-                    b.Property<DateTimeOffset>("VerifiedAtUtc")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("verified_at_utc");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("legacy_catalog_verifications", "grimoire_platform", t =>
-                        {
-                            t.HasCheckConstraint("ck_legacy_catalog_verifications_singleton", "id = 1");
-                        });
-                });
-
             modelBuilder.Entity("Grimoire.Server.Infrastructure.Persistence.PlatformDataProtectionKey", b =>
                 {
                     b.Property<int>("Id")
@@ -137,6 +99,31 @@ namespace Grimoire.Server.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_target_database_marker_singleton", "id = 1");
                         });
+                });
+
+            modelBuilder.Entity("Grimoire.Server.Infrastructure.Persistence.TargetShapeVersion", b =>
+                {
+                    b.Property<string>("Shape")
+                        .HasColumnType("text")
+                        .HasColumnName("shape");
+
+                    b.Property<string>("ManifestVersion")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("manifest_version");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("origin");
+
+                    b.Property<DateTimeOffset>("StampedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stamped_at");
+
+                    b.HasKey("Shape");
+
+                    b.ToTable("target_shape_versions", "grimoire_platform");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,16 +1,12 @@
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
-using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
-using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Grimoire.Server.IntegrationTests.Persistence;
 
 /// <summary>
-/// Database-free checks of the readiness cache's invalidation: an observation that
-/// started before <see cref="CatalogReadiness.Invalidate"/> must not write its outcome
-/// back over the invalidation.
+/// Database-free checks of the readiness cache: its lifetime, and its invalidation,
+/// where an observation that started before <see cref="CatalogReadiness.Invalidate"/>
+/// must not write its outcome back over the invalidation.
 /// </summary>
 public sealed class CatalogReadinessCacheTests
 {
@@ -22,13 +18,13 @@ public sealed class CatalogReadinessCacheTests
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var probe = new GatedObservationProbe();
-        var readiness = CreateReadiness(probe);
+        var readiness = new CatalogReadiness(probe, new ManualTimeProvider(ClockStart));
 
         var inFlight = readiness.GetAsync(cancellationToken).AsTask();
         await probe.FirstCallStarted.Task.WaitAsync(cancellationToken);
         readiness.Invalidate();
         probe.ReleaseFirstCall();
-        Assert.Equal(CatalogState.Incompatible, (await inFlight).State);
+        Assert.Equal(CatalogState.Available, (await inFlight).State);
 
         // The in-flight outcome was not stored, so this call observes again.
         await readiness.GetAsync(cancellationToken);
@@ -45,7 +41,7 @@ public sealed class CatalogReadinessCacheTests
         var cancellationToken = TestContext.Current.CancellationToken;
         var probe = new GatedObservationProbe();
         probe.ReleaseFirstCall();
-        var readiness = CreateReadiness(probe);
+        var readiness = new CatalogReadiness(probe, new ManualTimeProvider(ClockStart));
 
         await readiness.GetAsync(cancellationToken);
         await readiness.GetAsync(cancellationToken);
@@ -56,17 +52,30 @@ public sealed class CatalogReadinessCacheTests
         Assert.Equal(2, probe.Calls);
     }
 
-    private static CatalogReadiness CreateReadiness(ILegacyCatalogObservationProbe probe)
+    [Fact]
+    public async Task AStoredOutcomeExpiresAfterTheCacheLifetime()
     {
-        return new CatalogReadiness(
-            probe,
-            new FixedConnectionProvider(),
-            new UnavailablePlatformContextFactory(),
-            new ManualTimeProvider(ClockStart));
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var probe = new GatedObservationProbe();
+        probe.ReleaseFirstCall();
+        var clock = new ManualTimeProvider(ClockStart);
+        var readiness = new CatalogReadiness(probe, clock);
+
+        await readiness.GetAsync(cancellationToken);
+        clock.Advance(CatalogReadiness.CacheLifetime - TimeSpan.FromMilliseconds(1));
+        await readiness.GetAsync(cancellationToken);
+        Assert.Equal(1, probe.Calls);
+
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        var snapshot = await readiness.GetAsync(cancellationToken);
+        Assert.Equal(2, probe.Calls);
+        Assert.True(snapshot.GeneralReady);
+        Assert.True(snapshot.CommanderReady);
+        Assert.Equal(CatalogObservationProbe.AvailableReason, snapshot.Reason);
     }
 
     /// <summary>The first observation waits for the test; later ones answer at once.</summary>
-    private sealed class GatedObservationProbe : ILegacyCatalogObservationProbe
+    private sealed class GatedObservationProbe : ICatalogObservationProbe
     {
         private readonly TaskCompletionSource _firstCallRelease =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -80,13 +89,7 @@ public sealed class CatalogReadinessCacheTests
 
         public void ReleaseFirstCall() => _firstCallRelease.TrySetResult();
 
-        public async Task<CatalogStateResult> ObserveAsync(CancellationToken cancellationToken)
-        {
-            return (await ObserveReadinessAsync(cancellationToken)).State;
-        }
-
-        public async Task<LegacyCatalogObservation> ObserveReadinessAsync(
-            CancellationToken cancellationToken)
+        public async Task<CatalogObservation> ObserveAsync(CancellationToken cancellationToken)
         {
             if (Interlocked.Increment(ref _calls) == 1)
             {
@@ -94,36 +97,15 @@ public sealed class CatalogReadinessCacheTests
                 await _firstCallRelease.Task.WaitAsync(cancellationToken);
             }
 
-            return new LegacyCatalogObservation(
+            return new CatalogObservation(
                 new CatalogStateResult(
                     CatalogState.Available,
-                    "catalog_available",
+                    CatalogObservationProbe.AvailableReason,
                     null,
-                    LegacyCatalogShape.ManifestVersion,
-                    LegacyCatalogShape.ExpectedFingerprint,
-                    LegacyCatalogShape.ExpectedFingerprint,
-                    "connection-identity"),
+                    "v3",
+                    "v3"),
                 GeneralReady: true,
                 CommanderReady: true);
         }
-    }
-
-    private sealed class FixedConnectionProvider : ILegacyCatalogConnectionProvider
-    {
-        public bool IsConfigured => true;
-
-        public string? ConnectionIdentityHash => "connection-identity";
-
-        public NpgsqlDataSource? DataSource => null;
-
-        public NpgsqlDataSource GetRequiredDataSource() =>
-            throw new InvalidOperationException("No legacy connection in this test.");
-    }
-
-    /// <summary>The verification row is unreadable, which readiness keys and gates on.</summary>
-    private sealed class UnavailablePlatformContextFactory : IDbContextFactory<PlatformDbContext>
-    {
-        public PlatformDbContext CreateDbContext() =>
-            throw new InvalidOperationException("No platform database in this test.");
     }
 }

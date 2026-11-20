@@ -11,7 +11,7 @@ namespace Grimoire.Server.IntegrationTests.Persistence;
 
 /// <summary>
 /// The target-database guard, the adopted identity shape step, the marker, and the
-/// opt-ins, run through the production <c>migrate</c>, <c>inspect-legacy</c>, and web
+/// opt-ins, run through the production <c>migrate</c>, <c>promote-admin</c>, and web
 /// readiness registrations against a real PostgreSQL 16 server.
 /// </summary>
 [Collection(PersistencePostgreSqlTestGroup.Name)]
@@ -24,7 +24,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task CleanCreateBuildsTheManifestShapeStampsCreatedAndRerunVerifiesWithoutChanges()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         var logs = new TestLogCollectorProvider();
 
         await fixture.MigrateAsync(cancellationToken, logs: logs);
@@ -85,7 +85,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task DriftedOrPartialAdoptedShapeIsRefusedWithoutChanges(string driftSql, string objectClass)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(driftSql, cancellationToken);
         var before = await fixture.DumpTargetAsync(cancellationToken);
@@ -113,7 +113,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task MarkerWithAnotherManifestVersionIsRefusedByMigrateAndWebWithoutChanges()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(
             """
@@ -146,7 +146,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task AdoptionOfAMismatchedShapeIsRefusedBeforeAnyChange()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync("ALTER TABLE public.users ADD COLUMN nickname text;", cancellationToken);
         var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
@@ -168,7 +168,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task RestampOfADriftedRestoredCopyIsRefusedBeforeAnyChange()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         var original = await fixture.ReadTargetIdentityAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(
@@ -210,7 +210,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     {
         const string group = "target_column_writers";
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(
             $"DROP ROLE IF EXISTS {group}; CREATE ROLE {group} NOLOGIN;",
@@ -243,7 +243,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task PhoenixShapedDatabaseWithoutOptInIsRefusedByEveryModeWithoutChanges()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         var before = await fixture.DumpTargetAsync(cancellationToken);
 
@@ -251,9 +251,9 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
             fixture.MigrateAsync(cancellationToken));
         Assert.Equal(TargetDatabaseRefusalReasons.PhoenixMarkers, migrate.Reason);
 
-        var inspect = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            TargetServices.CreateGuardedInspectionAsync(fixture.TargetSettings(), cancellationToken));
-        Assert.Equal(TargetDatabaseRefusalReasons.PhoenixMarkers, inspect.Reason);
+        var promote = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+            TargetServices.CreateGuardedAsync(fixture.TargetSettings(), cancellationToken));
+        Assert.Equal(TargetDatabaseRefusalReasons.PhoenixMarkers, promote.Reason);
 
         var web = await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken);
         Assert.Equal(TargetReadinessState.Refused, web.State);
@@ -266,7 +266,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task AdoptionOptInVerifiesThePhoenixTablesKeepsTheirRowsAndStampsAdopted()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
         var users = await CountAsync("public.users", cancellationToken);
@@ -301,7 +301,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task PublicGrantOnAnUnadoptedPhoenixTableTripsTheFactCheck()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         await fixture.MigrateAsync(
             cancellationToken,
@@ -322,12 +322,12 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
         bool otherDatabase)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
         var named = new TargetDatabaseIdentity(
             otherServer ? "1" + identity.SystemIdentifier : identity.SystemIdentifier,
-            otherDatabase ? PostgreSqlFixture.LegacyDatabase : identity.Database);
+            otherDatabase ? PostgreSqlFixture.RestoredTargetDatabase : identity.Database);
         var before = await fixture.DumpTargetAsync(cancellationToken);
 
         var adopt = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
@@ -344,7 +344,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task OptInIsRefusedWhileAnotherSessionIsConnected()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
 
@@ -394,7 +394,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task OptInIgnoresANonClientBackendOnTheDatabase()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
 
@@ -409,14 +409,14 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     }
 
     /// <summary>
-    /// The legacy connection reaches the platform database under another host alias:
-    /// the name comparison would miss it, but the server identity matches.
+    /// The identity inspection connection reaches the platform database under another
+    /// host alias: the name comparison would miss it, but the server identity matches.
     /// </summary>
     [Fact]
     public async Task PlatformDatabaseReachedAsLegacyUnderAnotherHostAliasIsRefused()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         var legacy = new NpgsqlConnectionStringBuilder(fixture.TargetWebConnectionString);
         legacy.Host = string.Equals(legacy.Host, "localhost", StringComparison.OrdinalIgnoreCase)
             ? "127.0.0.1"
@@ -426,7 +426,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
             legacy.ConnectionString));
 
         var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            fixture.MigrateAsync(cancellationToken, legacyCatalogConnectionString: legacy.ConnectionString));
+            MigrateWithInspectionConnectionAsync(legacy.ConnectionString, cancellationToken));
 
         Assert.Equal(TargetDatabaseRefusalReasons.LegacyDatabase, refusal.Reason);
         Assert.Equal("connection", refusal.ObjectClass);
@@ -435,24 +435,20 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
 
     /// <summary>
     /// Every mode that opens the platform connection refuses a marked, otherwise valid
-    /// platform database that the legacy catalog or the identity inspection connection
-    /// reaches under another host alias, and none of them writes anything.
+    /// platform database that the identity inspection connection reaches under another
+    /// host alias, and none of them writes anything.
     /// </summary>
     [Theory]
-    [InlineData(TargetRuntimeMode.Web, PersistenceConfiguration.LegacyCatalogConnectionName)]
     [InlineData(TargetRuntimeMode.Web, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
-    [InlineData(TargetRuntimeMode.Migrate, PersistenceConfiguration.LegacyCatalogConnectionName)]
     [InlineData(TargetRuntimeMode.Migrate, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
-    [InlineData(TargetRuntimeMode.InspectLegacy, PersistenceConfiguration.LegacyCatalogConnectionName)]
-    [InlineData(TargetRuntimeMode.InspectLegacy, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
-    [InlineData(TargetRuntimeMode.PromoteAdmin, PersistenceConfiguration.LegacyCatalogConnectionName)]
     [InlineData(TargetRuntimeMode.PromoteAdmin, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
+    [InlineData(TargetRuntimeMode.Worker, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
     public async Task EveryPlatformModeRefusesALegacyConnectionThatReachesThePlatformDatabase(
         TargetRuntimeMode mode,
         string legacyConnectionName)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         var alias = WithAnotherHostAlias(fixture.TargetWebConnectionString);
         Assert.False(TargetDatabaseGuard.SameConnectionName(fixture.TargetMigratorConnectionString, alias));
@@ -468,8 +464,9 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
         TargetDatabaseRefusedException refusal;
         switch (mode)
         {
-            case TargetRuntimeMode.Web:
-                refusal = await AssertWebStartupRefusedAsync(settings, TargetDatabaseRefusalReasons.LegacyDatabase, cancellationToken);
+            // The worker follows the web policy: its readiness monitor refuses at startup.
+            case TargetRuntimeMode.Web or TargetRuntimeMode.Worker:
+                refusal = await AssertStartupRefusedAsync(mode, settings, TargetDatabaseRefusalReasons.LegacyDatabase, cancellationToken);
                 break;
             case TargetRuntimeMode.Migrate:
                 refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
@@ -492,14 +489,15 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     }
 
     /// <summary>
-    /// When the legacy identity is unreadable the guard compares names, logs warning
-    /// 1204 once, and still refuses a legacy connection that names the platform database.
+    /// When the inspection connection's identity is unreadable the guard compares names,
+    /// logs warning 1204 once, and still refuses an inspection connection that names the
+    /// platform database.
     /// </summary>
     [Fact]
     public async Task UnreadableLegacyIdentityFallsBackToNamesAndWarns()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
 
         // The same host, port, and database, with a password the server rejects.
         var sameName = new NpgsqlConnectionStringBuilder(fixture.TargetMigratorConnectionString)
@@ -508,17 +506,14 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
         };
         var refusedLogs = new TestLogCollectorProvider();
         var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            fixture.MigrateAsync(
-                cancellationToken,
-                logs: refusedLogs,
-                legacyCatalogConnectionString: sameName.ConnectionString));
+            MigrateWithInspectionConnectionAsync(sameName.ConnectionString, cancellationToken, refusedLogs));
         Assert.Equal(TargetDatabaseRefusalReasons.LegacyDatabase, refusal.Reason);
         Assert.Single(refusedLogs.Entries, static entry => entry.EventId.Id == 1204);
 
-        // An unreachable legacy database with another name is accepted after the warning.
+        // An unreachable inspection database with another name is accepted after the warning.
         var unreachable = "Host=127.0.0.1;Port=1;Database=unreachable;Username=nobody;Password=not-used;Timeout=1";
         var logs = new TestLogCollectorProvider();
-        await fixture.MigrateAsync(cancellationToken, logs: logs, legacyCatalogConnectionString: unreachable);
+        await MigrateWithInspectionConnectionAsync(unreachable, cancellationToken, logs);
         var warning = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1204);
         Assert.Equal(LogLevel.Warning, warning.Level);
         Assert.DoesNotContain("not-used", warning.SearchableText, StringComparison.Ordinal);
@@ -533,7 +528,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task RestoredCopyIsRefusedUntilRestampedAndTheRestampKeepsTheOrigin()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         var original = await fixture.ReadTargetIdentityAsync(cancellationToken);
         var settings = await fixture.RestoreTargetCopyAsync(cancellationToken);
@@ -585,7 +580,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task RestampIsRefusedWhileAnotherSessionIsConnected()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         var original = await fixture.ReadTargetIdentityAsync(cancellationToken);
         var settings = await fixture.RestoreTargetCopyAsync(cancellationToken);
@@ -623,7 +618,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task RestampOfAnAdoptedRestoredCopyKeepsTheAdoptedOrigin()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         var original = await fixture.ReadTargetIdentityAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken, Adopt(original));
@@ -671,7 +666,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task DatabaseRestoredFromAnotherServerIsRefusedUntilRestamped()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         var current = await fixture.ReadTargetIdentityAsync(cancellationToken);
         var dumped = new TargetDatabaseIdentity("1" + current.SystemIdentifier, current.Database);
@@ -712,11 +707,50 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
         Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken)).State);
     }
 
+    /// <summary>
+    /// The worker follows the web policy (design Decision 12): it waits as pending on an
+    /// unmarked database, opens once <c>migrate</c> stamps a marker for this server and
+    /// database, and is refused by a marker naming another server. It never writes.
+    /// </summary>
+    [Fact]
+    public async Task WorkerFollowsTheWebPolicyAgainstTheTargetMarker()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        Assert.Equal(TargetGuardPolicy.Web, TargetDatabaseGuardModes.PolicyFor(TargetRuntimeMode.Worker));
+        await fixture.ResetAsync(cancellationToken);
+        var unmarked = await fixture.DumpTargetAsync(cancellationToken);
+
+        await using (var services = TargetServices.Create(TargetRuntimeMode.Worker, fixture.TargetSettings()))
+        {
+            var pending = await services.GetRequiredService<TargetReadinessMonitor>().CheckNowAsync(cancellationToken);
+            Assert.Equal(TargetReadinessState.Pending, pending.State);
+            Assert.Equal(TargetDatabaseGuard.MarkerMissingPendingReason, pending.Reason);
+            Assert.False(services.GetRequiredService<ITargetReadinessGate>().IsOpen);
+        }
+
+        Assert.Equal(unmarked, await fixture.DumpTargetAsync(cancellationToken));
+
+        await fixture.MigrateAsync(cancellationToken);
+        Assert.Equal(TargetReadinessState.Open, (await CheckReadinessAsync(TargetRuntimeMode.Worker, cancellationToken)).State);
+
+        var current = await fixture.ReadTargetIdentityAsync(cancellationToken);
+        await fixture.ExecuteTargetAdminAsync(
+            $"UPDATE grimoire_platform.target_database_marker SET server_identity = '1{current.SystemIdentifier}';",
+            cancellationToken);
+        var mismatched = await fixture.DumpTargetAsync(cancellationToken);
+
+        var refused = await CheckReadinessAsync(TargetRuntimeMode.Worker, cancellationToken);
+
+        Assert.Equal(TargetReadinessState.Refused, refused.State);
+        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, refused.Reason);
+        Assert.Equal(mismatched, await fixture.DumpTargetAsync(cancellationToken));
+    }
+
     [Fact]
     public async Task RestampWithoutAMarkerOrForACreatedMarkerBesidePhoenixTablesIsRefused()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
 
         var missing = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
@@ -741,11 +775,11 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task WritingOneShotModeIsRefusedWithoutAMarker()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         var before = await fixture.DumpTargetAsync(cancellationToken);
 
         var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            TargetServices.CreateGuardedInspectionAsync(fixture.TargetSettings(), cancellationToken));
+            TargetServices.CreateGuardedAsync(fixture.TargetSettings(), cancellationToken));
 
         Assert.Equal(TargetDatabaseRefusalReasons.MarkerMissing, refusal.Reason);
         Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
@@ -759,7 +793,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task PreflightPrintsOnlyTheIdentityAndWritesNothing()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
         var before = await fixture.DumpTargetAsync(cancellationToken);
@@ -799,7 +833,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     public async Task UnreadableServerIdentityFailsClosed()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
 
         // Function privileges live in the database's own catalog, so the per-test reset
         // restores the default.
@@ -855,16 +889,35 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
             .CheckNowAsync(cancellationToken);
     }
 
+    /// <summary>One readiness pass of <paramref name="mode"/>, as its process's monitor runs it.</summary>
+    private async Task<TargetReadinessSnapshot> CheckReadinessAsync(
+        TargetRuntimeMode mode,
+        CancellationToken cancellationToken)
+    {
+        await using var services = TargetServices.Create(mode, fixture.TargetSettings());
+        return await services
+            .GetRequiredService<TargetReadinessMonitor>()
+            .CheckNowAsync(cancellationToken);
+    }
+
     /// <summary>
     /// Web startup as the host runs it: the monitor's first pass throws a refusal, which
     /// fails host start and exits non-zero, instead of starting not-ready.
     /// </summary>
-    private static async Task<TargetDatabaseRefusedException> AssertWebStartupRefusedAsync(
+    private static Task<TargetDatabaseRefusedException> AssertWebStartupRefusedAsync(
+        IReadOnlyDictionary<string, string?> settings,
+        string reason,
+        CancellationToken cancellationToken) =>
+        AssertStartupRefusedAsync(TargetRuntimeMode.Web, settings, reason, cancellationToken);
+
+    /// <summary>The same startup refusal for <paramref name="mode"/>, a mode with the web policy.</summary>
+    private static async Task<TargetDatabaseRefusedException> AssertStartupRefusedAsync(
+        TargetRuntimeMode mode,
         IReadOnlyDictionary<string, string?> settings,
         string reason,
         CancellationToken cancellationToken)
     {
-        await using var services = TargetServices.Create(TargetRuntimeMode.Web, settings);
+        await using var services = TargetServices.Create(mode, settings);
         var monitor = services.GetRequiredService<TargetReadinessMonitor>();
 
         var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
@@ -914,5 +967,20 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
         return await LegacyIdentityShape.CompareAsync(
             new ReadOnlyStatementExecutor(connection, transaction),
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs <c>migrate</c> with the legacy identity inspection connection set, the one
+    /// other connection the guard compares with the platform database.
+    /// </summary>
+    private Task MigrateWithInspectionConnectionAsync(
+        string inspectionConnectionString,
+        CancellationToken cancellationToken,
+        TestLogCollectorProvider? logs = null)
+    {
+        var settings = fixture.TargetSettings();
+        settings[$"ConnectionStrings:{PersistenceConfiguration.LegacyIdentityInspectionConnectionName}"] =
+            inspectionConnectionString;
+        return TargetServices.MigrateAsync(settings, cancellationToken, logs: logs);
     }
 }

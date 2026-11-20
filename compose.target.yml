@@ -2,14 +2,30 @@
 # which keeps its own project, database, and volume.
 #
 #   pnpm target:start     build the image, migrate, and serve http://localhost:4100
-#   pnpm target:stop      stop containers; keep the target volume
-#   pnpm target:reset     delete only the disposable grimoire-target-pgdata volume
+#                         with target-worker running beside target-web
+#   pnpm target:stop      stop containers; keep the target volumes
+#   pnpm target:reset     delete only the disposable grimoire-target-pgdata and
+#                         grimoire-target-catalog-cache volumes
+#
+# The catalog lives in the target database; no service has a legacy catalog
+# connection. Web and worker read server-local import files from the host's
+# ./.tmp/catalog-imports, mounted read-only at /imports (stack.mjs creates it).
 #
 # Interpolation uses only GRIMOIRE_TARGET_* variables. The local-only default
 # passwords below protect nothing; every port binds to 127.0.0.1.
 name: grimoire-target
 
 x-target-image: &target-image ${GRIMOIRE_TARGET_IMAGE:-grimoire-target:local}
+
+# Read-only, and the host directory must already exist so Docker never creates it
+# as root. Both web and worker resolve Catalog:ImportDirectory to /imports.
+x-target-imports: &target-imports
+  type: bind
+  source: ./.tmp/catalog-imports
+  target: /imports
+  read_only: true
+  bind:
+    create_host_path: false
 
 x-target-connections:
   platform: &platform-connection "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=${GRIMOIRE_TARGET_WEB_PASSWORD:-grimoire_web_local_only}"
@@ -68,11 +84,9 @@ services:
       # in any other environment.
       Identity__Issuer: http://localhost:4100
       Identity__MailPreview__Enabled: "true"
-      # Optional, read-only. Empty means catalog state `absent`. When set, run
-      # `pnpm target:inspect-legacy` so the same connection is verified first.
-      ConnectionStrings__LegacyCatalog: ${GRIMOIRE_TARGET_LEGACY_CATALOG_CONNECTION:-}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      Catalog__ImportDirectory: /imports
+    volumes:
+      - *target-imports
     ports:
       - "127.0.0.1:4100:8080"
     depends_on:
@@ -87,8 +101,47 @@ services:
       retries: 20
       start_period: 5s
 
+  # Runs scheduled and queued jobs. Web never executes jobs, and its readiness does
+  # not depend on this service. No restart policy, like target-web: a crash or a
+  # startup refusal stays visible to `pnpm target:status` and verify instead of
+  # looping, and recovery after a stop is an explicit `pnpm target:start`.
+  target-worker:
+    image: *target-image
+    pull_policy: never
+    command: ["worker"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      # The web role's identity only; the migrator credential stays on target-migrate.
+      ConnectionStrings__Platform: *platform-connection
+      # Shared Identity options are validated at startup; keep it equal to target-web's.
+      Identity__Issuer: http://localhost:4100
+      Catalog__CacheDirectory: /var/cache/grimoire/catalog
+      Catalog__ImportDirectory: /imports
+    volumes:
+      - type: volume
+        source: target-catalog-cache
+        target: /var/cache/grimoire/catalog
+      - *target-imports
+    stop_grace_period: 30s
+    depends_on:
+      target-db:
+        condition: service_healthy
+      target-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # Process check only: no HTTP listener runs in worker mode.
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
 volumes:
   target-pgdata:
     name: grimoire-target-pgdata
+    labels:
+      grimoire.target: "disposable"
+  target-catalog-cache:
+    name: grimoire-target-catalog-cache
     labels:
       grimoire.target: "disposable"

@@ -1,5 +1,4 @@
 using Grimoire.Server.Configuration;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -11,9 +10,8 @@ public static class PersistenceServiceCollectionExtensions
     /// Registers the generic persistence adapters for <paramref name="mode"/>: the
     /// target-database connection the platform context, feature contexts, and Data
     /// Protection key ring bind to, the readiness gate and its gate-aware interceptor,
-    /// the target-database guard, the migration runner, readiness, and the legacy
-    /// connection provider and required-shape probe. Feature-owned mappings, steps,
-    /// and checks register in their feature modules.
+    /// the target-database guard, the migration runner, and readiness. Feature-owned
+    /// mappings, steps, and checks register in their feature modules.
     /// </summary>
     /// <remarks>
     /// <c>migrate</c> binds to <c>ConnectionStrings:PlatformMigrations</c>, the
@@ -49,9 +47,6 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton(platformConnection);
         }
 
-        var legacyConnection =
-            PersistenceConfiguration.GetLegacyCatalogConnectionString(configuration);
-
         services.AddSingleton<TargetReadinessGate>();
         services.AddSingleton<ITargetReadinessGate>(serviceProvider =>
             serviceProvider.GetRequiredService<TargetReadinessGate>());
@@ -65,23 +60,21 @@ public static class PersistenceServiceCollectionExtensions
                 serviceProvider.GetRequiredService<TargetPlatformConnection>().ConnectionString);
             options.AddInterceptors(serviceProvider.GetRequiredService<ReadOnlyCommandInterceptor>());
         });
-        services.AddSingleton(_ => LegacyCatalogConnectionProvider.Create(legacyConnection));
-        services.AddSingleton<ILegacyCatalogConnectionProvider>(serviceProvider =>
-            serviceProvider.GetRequiredService<LegacyCatalogConnectionProvider>());
         services.AddPlatformDataProtection(documentGeneration);
 
+        services.AddSingleton(new TargetRuntimeModeRegistration(mode, documentGeneration));
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<TargetDatabaseGuard>();
         services.AddSingleton<TargetOneShotGuard>();
         services.AddSingleton<IPlatformMigrationRunner, PlatformMigrationRunner>();
         services.AddSingleton<TargetReadinessMonitor>();
         services.AddSingleton<IPlatformReadinessProbe, PlatformReadinessProbe>();
-        services.AddSingleton<ILegacyCatalogShapeProbe, LegacyCatalogShapeProbe>();
 
-        if (mode == TargetRuntimeMode.Web && !documentGeneration)
+        if (mode is TargetRuntimeMode.Web or TargetRuntimeMode.Worker && !documentGeneration)
         {
             // The first readiness pass runs at host start: a refused database fails
             // startup; an unreachable or pending one starts not-ready and keeps polling.
+            // The worker runs the same monitor, because its gate opens the same way.
             services.AddHostedService(serviceProvider =>
                 serviceProvider.GetRequiredService<TargetReadinessMonitor>());
         }

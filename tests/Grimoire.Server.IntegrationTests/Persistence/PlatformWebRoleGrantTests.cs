@@ -18,11 +18,11 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
         "web.history_select=true",
         "web.schema_create=false",
         "web.schema_usage=true",
-        "web.verification_delete=true",
-        "web.verification_insert=true",
-        "web.verification_select=true",
-        "web.verification_truncate=false",
-        "web.verification_update=true"
+        "web.shape_versions_delete=false",
+        "web.shape_versions_insert=false",
+        "web.shape_versions_select=true",
+        "web.shape_versions_truncate=false",
+        "web.shape_versions_update=false"
     ];
 
     private static readonly string[] HistoryWriteDeniedSql =
@@ -45,13 +45,13 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
 
         // Reference: the EF migrations and create DDL applied directly, then the
         // fixture's hand-written grant.
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.ApplyTargetMigrationsDirectlyAsync(cancellationToken);
         await fixture.GrantTargetWebPrivilegesAsync(cancellationToken);
         var reference = await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken);
 
         // Under test: the full migrate with the configured web role, run twice.
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         var first = await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
@@ -67,7 +67,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     public async Task RerunRevokesExcessPrivilegesAndNeverAllowsHistoryDml()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         var expected = await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken);
 
@@ -92,7 +92,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     public async Task GrantWorksWhenAnInitScriptPreCreatedTheSchemaForTheMigrator()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(
             "CREATE SCHEMA grimoire_platform AUTHORIZATION target_migrator;",
             cancellationToken);
@@ -106,7 +106,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     public async Task UnsetWebRoleFailsWithAConfigurationErrorBeforeAnyStep()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         var settings = fixture.TargetSettings();
         settings["Target:Platform:WebRole"] = null;
 
@@ -126,7 +126,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     public async Task UnsafeOrSelfReferencingWebRoleIsRefused(string webRole)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             MigrateWithWebRoleAsync(webRole, cancellationToken));
@@ -148,7 +148,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     public async Task MissingWebRoleFailsWithoutPartialGrants()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             MigrateWithWebRoleAsync("target_web_missing", cancellationToken));
@@ -165,7 +165,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     public async Task UnsafeWebRoleAttributesRollBackEveryGrant(string setupSql, string violation)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(setupSql, cancellationToken);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -201,7 +201,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
         string? violation)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
 
         // Create the platform schema without granting the web role anything.
         await fixture.ApplyPlatformMigrationsDirectlyAsync(cancellationToken);
@@ -256,7 +256,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     public async Task EachForbiddenWebPrivilegeTripsTheFactCheck(string setupSql, string violation)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(setupSql, cancellationToken);
         var beforeRerun = await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken);
@@ -276,7 +276,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     public async Task EachMissingRequiredPrivilegeTripsTheFactCheck()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.ApplyTargetMigrationsDirectlyAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync("REVOKE ALL ON SCHEMA public FROM PUBLIC;", cancellationToken);
         await using var services = TargetServices.Create(TargetRuntimeMode.Migrate, fixture.TargetSettings());
@@ -306,7 +306,7 @@ public sealed class PlatformWebRoleGrantTests(PostgreSqlFixture fixture)
     public async Task GrantIsLoggedWithItsEventAndTheRetiredSkipEventNeverAppears()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         using var logs = new TestLogCollectorProvider();
 
         await fixture.MigrateAsync(cancellationToken, logs: logs);

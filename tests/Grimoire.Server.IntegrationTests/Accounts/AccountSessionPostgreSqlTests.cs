@@ -1316,7 +1316,7 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
         IReadOnlyDictionary<string, string?>? settings = null,
         bool useCaptureMailer = true)
     {
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
 
         var allSettings = new Dictionary<string, string?>

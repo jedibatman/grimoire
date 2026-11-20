@@ -5,15 +5,14 @@ using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Npgsql;
 
 namespace Grimoire.Server.IntegrationTests.Catalog;
 
 /// <summary>
-/// The real catalog read service over the v2 fixture database, read as the legacy reader
-/// through the production read-only interceptor, against a fixed clock
+/// The real catalog read service over a migrated target database holding the v3 read
+/// fixture, read as the web role through the production read-only interceptor, against a fixed clock
 /// (2026-11-17 12:00 UTC unless a test moves it). Covers the read-owned
 /// <c>catalog-management</c> scenarios, the ADDED presentation scenarios, the named
 /// parity hazards and target fixes, statement capture, privilege loss, and cancellation.
@@ -62,7 +61,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("q=%20%20")]
     public async Task ABrowseReturnsDeterministicPagesOfTwenty(string query)
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var first = await host.SearchAsync(query);
         var again = await host.SearchAsync(query);
@@ -77,7 +76,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task BrowsePagesCoverEveryOrdinaryConceptOnceInReleaseOrder()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var all = await host.AllAsync(string.Empty);
 
@@ -103,7 +102,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ThePageAfterTheLastIsEmptyAndTheLastPageHasNoNext()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var last = await host.SearchAsync("page=5");
         var beyond = await host.SearchAsync("page=6");
@@ -120,7 +119,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task TheBrowseComparesTheProviderDateWithTodayAsText()
     {
         // On the preview's release day the browse ranks it as released and newest.
-        await using var host = CatalogReadTestHost.Create(fixture, new DateTimeOffset(2027, 3, 5, 0, 0, 0, TimeSpan.Zero));
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture, new DateTimeOffset(2027, 3, 5, 0, 0, 0, TimeSpan.Zero));
 
         var first = await host.SearchAsync(string.Empty);
 
@@ -137,7 +136,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         // unreleased and goes last, and "2025-9-1" sorts after "2025-12-05" and before
         // "2026-01-15". As dates they would sit among February 2026 and between
         // 2025-09-23 and 2025-08-01.
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
         try
         {
             await SeedConceptsAsync(
@@ -153,7 +152,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         }
         finally
         {
-            await fixture.ResetAsync(LegacySchemaVariant.Ready, Cancellation);
+            await fixture.ResetAsync(Cancellation);
         }
     }
 
@@ -173,7 +172,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("q=counterspel", "Counterspell")]
     public async Task ANameOrFaceNameMatchReturnsTheConceptOnce(string query, string expected)
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var response = await host.SearchAsync(query);
 
@@ -185,7 +184,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ExactAndPrefixMatchesRankBeforeLooserOnes()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         Assert.Equal(
             ["Lightning Bolt", "Burst Lightning", "Lightning Helix", "Lightning Strike"],
@@ -208,7 +207,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("q=lightning%20bilt", "Lightning Bolt")] // 4 characters, distance 1
     public async Task ATypoWithinTheEditDistanceForItsLengthMatches(string query, string expected)
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         Assert.Equal([expected], await host.NamesAsync(query));
     }
@@ -221,7 +220,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     {
         // "lightning" alone matches four names, so the second token decides; the coverage
         // threshold needs both, and no fuzzy score admits a row.
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         Assert.Empty(await host.NamesAsync(query));
     }
@@ -233,7 +232,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task AnExactFaceNameRanksAheadOfANameTokenMatch()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
         try
         {
             // Bucket 1 against bucket 2. Both match both tokens in name and faces, and both
@@ -248,14 +247,14 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         }
         finally
         {
-            await fixture.ResetAsync(LegacySchemaVariant.Ready, Cancellation);
+            await fixture.ResetAsync(Cancellation);
         }
     }
 
     [Fact]
     public async Task SimilarityBucketsRankAheadOfTokenCountsBelowTheCoverageThreshold()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
         try
         {
             // "rnival quasar" is a substring of every name, but only "quasar" matches a token,
@@ -277,7 +276,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         }
         finally
         {
-            await fixture.ResetAsync(LegacySchemaVariant.Ready, Cancellation);
+            await fixture.ResetAsync(Cancellation);
         }
     }
 
@@ -286,7 +285,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("q=deal%203%20damage")]
     public async Task OnlyRulesTextMatchingIsNotASearchMatch(string query)
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var names = await host.NamesAsync(query);
 
@@ -296,7 +295,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task AWeakSharedTokenIsSuppressed()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         // "lightning" alone matches four names; with an unrelated second token the
         // coverage threshold (both tokens) fails and no fuzzy score rescues them.
@@ -313,7 +312,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task WildcardCharactersMatchOnlyLiterally(string query, string? expected)
     {
         // Target fix 1: Phoenix's unescaped % and _ matched every name.
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var names = await host.NamesAsync(query);
 
@@ -332,7 +331,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task ATokenlessQueryIsAnswered()
     {
         // Phoenix ordered such a query by a literal 0 and PostgreSQL refused it (42P10).
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var response = await host.SearchAsync("q=the");
 
@@ -344,7 +343,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task GreekNamesMatchTheElixirLowercasingWithoutFinalSigma()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         // Upper case lowercases to the stored σ form, so it matches; a typed final ς is a
         // different letter and, as in Phoenix, does not.
@@ -358,7 +357,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     {
         // The SQL side tokenizes names on [^a-z0-9]+, so the unaccented spelling shares no
         // token with the accented name, exactly as in Phoenix.
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         Assert.DoesNotContain("Séance", await host.NamesAsync("q=seance"));
         Assert.DoesNotContain("Jötun Grunt", await host.NamesAsync("q=jotun"));
@@ -367,7 +366,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task AnotherProvidersConceptIsNeverRead()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         Assert.Empty(await host.NamesAsync("q=cross%20source%20sentinel"));
         Assert.Null(await host.CardAsync(OtherProviderConcept));
@@ -379,7 +378,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task AnUnknownIdentifierReadsAsMissing()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         Assert.Null(await host.CardAsync(Guid.Parse("00000000-0000-4000-8000-000000000000")));
         Assert.Null(await host.PrintsAsync(Guid.Parse("00000000-0000-4000-8000-000000000000")));
@@ -392,7 +391,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ArtSeriesConceptsAreLeftOutOfSearchButKeepTheirDetail()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var rumble = await host.AllAsync("q=earth%20rumble");
         Assert.Equal([EarthRumble], rumble.Select(static card => card.Id));
@@ -413,7 +412,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task SetAndRarityMustBeSatisfiedByTheSamePrint()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         Assert.Contains(PathToExile, (await host.AllAsync("sets[]=SOC")).Select(static card => card.Id));
         Assert.Contains(PathToExile, (await host.AllAsync("rarities[]=mythic")).Select(static card => card.Id));
@@ -423,7 +422,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task AMatchingPrintRepresentsTheConceptOnce()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var unfiltered = Assert.Single(await host.AllAsync("q=path%20to%20exile"));
         Assert.Equal(PathToExileSoc159, unfiltered.DisplayPrintId);
@@ -440,7 +439,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task AFilteredSetPrefersTheBasePrintOverItsVariations()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var tamiyo = Assert.Single(await host.AllAsync("sets[]=SOI&rarities[]=rare"));
 
@@ -452,7 +451,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ColorlessAloneMeansAnEmptyIdentityAndWithAColorMeansNothing()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var colorless = await host.AllAsync("colors[]=C");
         Assert.Equal(12, colorless.Count);
@@ -470,7 +469,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task TypeFragmentsMatchAnySubstringOfTheFullTypeLine()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         // "elf" is not an offered top-level type, yet it matches subtypes as a substring.
         var elves = await host.NamesAsync("types[]=ELF");
@@ -491,7 +490,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task OracleDetailHasSeveralPrintFamiliesWithNestedVariations()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var grouped = (await host.PrintsAsync(TamiyosJournal))!;
 
@@ -512,7 +511,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ABlankTokenPrintIsGroupedAsSpecialAndReportsItselfSpecialEverywhere()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var grouped = (await host.PrintsAsync(Treasure))!;
         var special = Assert.Single(grouped.SpecialPrints);
@@ -530,7 +529,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task LedgerClerkPrintsFollowTheDisplayKey()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var grouped = (await host.PrintsAsync(LedgerClerk))!;
         var keys = grouped.PrintFamilies
@@ -558,7 +557,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task APrintIdentifierReturnsThatExactPrint()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var print = (await host.PrintAsync(LedgerClerkLdg2))!;
 
@@ -575,7 +574,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task OracleDetailTakesReleaseAndTextFromTheConcept()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var detail = (await host.CardAsync(BrazenBorrower))!;
 
@@ -593,7 +592,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task APreviewPrintBecomesReleasedOnItsReleaseDay()
     {
         var previewPrint = Guid.Parse("60000000-0000-4000-8000-000000000b02");
-        await using (var dayBefore = CatalogReadTestHost.Create(fixture, new DateTimeOffset(2027, 3, 4, 23, 59, 59, TimeSpan.Zero)))
+        await using (var dayBefore = await CatalogReadTestHost.CreateAsync(fixture, new DateTimeOffset(2027, 3, 4, 23, 59, 59, TimeSpan.Zero)))
         {
             var print = (await dayBefore.PrintAsync(previewPrint))!;
             Assert.Equal((false, CatalogReleaseStatus.Preview), (print.IsReleased, print.ReleaseStatus));
@@ -601,7 +600,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
             Assert.Equal(CatalogReleaseStatus.Preview, card.ReleaseStatus);
         }
 
-        await using (var releaseDay = CatalogReadTestHost.Create(fixture, new DateTimeOffset(2027, 3, 5, 0, 0, 0, TimeSpan.Zero)))
+        await using (var releaseDay = await CatalogReadTestHost.CreateAsync(fixture, new DateTimeOffset(2027, 3, 5, 0, 0, 0, TimeSpan.Zero)))
         {
             var print = (await releaseDay.PrintAsync(previewPrint))!;
             Assert.Equal((true, CatalogReleaseStatus.Released), (print.IsReleased, print.ReleaseStatus));
@@ -613,7 +612,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task OracleTextSymbolsCarrySeedMetadata()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var glyph = (await host.CardAsync(GlyphOddity))!;
 
@@ -631,7 +630,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task OnlyEurPricesDisplayEurosForAUsEnglishReader()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var print = (await host.PrintAsync(PartialPortraitPrint, DisplayLocales.EnglishUnitedStates))!;
 
@@ -645,7 +644,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ABritishEnglishReaderSeesEurosAndDayMonthYearDates()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var british = (await host.PrintAsync(LedgerClerkLdg2, DisplayLocales.EnglishGreatBritain))!;
         var american = (await host.PrintAsync(LedgerClerkLdg2, DisplayLocales.EnglishUnitedStates))!;
@@ -671,7 +670,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task APrintWithNoImageAtAnySizeHasNullImages()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var lost = (await host.PrintAsync(LostEtchingPrint))!;
         Assert.Null(lost.ImageUri);
@@ -692,7 +691,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task FilterOptionsListSetsNewestFirstRaritiesByRankAndTopLevelTypes()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var options = await host.FilterOptionsAsync();
 
@@ -713,14 +712,14 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     {
         // Phoenix ordered by desc: s.released_at, and PostgreSQL puts NULL first under DESC.
         // The fixture has no undated set, so two are inserted, each with one print.
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
         try
         {
-            await fixture.ExecuteLegacyAdminAsync(
+            await ExecuteAsMigratorAsync(
                 $"""
-                INSERT INTO public.catalog_sets (code, name, released_at, icon_svg_uri) VALUES
-                    ('UNB', 'Undated B', NULL, NULL),
-                    ('UNA', 'Undated A', NULL, NULL);
+                INSERT INTO public.catalog_sets (code, scryfall_id, name, released_at, icon_svg_uri, inserted_at, updated_at) VALUES
+                    ('UNB', '70000000-0000-4000-8000-000000000b01', 'Undated B', NULL, NULL, '2026-01-01', '2026-01-01'),
+                    ('UNA', '70000000-0000-4000-8000-000000000b02', 'Undated A', NULL, NULL, '2026-01-01', '2026-01-01');
                 {CopyPrintSql(LedgerClerkLdg2, Guid.Parse("70000000-0000-4000-8000-000000000a01"), "UNB", "Undated B")}
                 {CopyPrintSql(LedgerClerkLdg2, Guid.Parse("70000000-0000-4000-8000-000000000a02"), "UNA", "Undated A")}
                 """,
@@ -735,7 +734,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         }
         finally
         {
-            await fixture.ResetAsync(LegacySchemaVariant.Ready, Cancellation);
+            await fixture.ResetAsync(Cancellation);
         }
     }
 
@@ -743,14 +742,13 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
 
     /// <summary>
     /// modern-dotnet-platform <c>Prove read-only catalog access</c>: every catalog
-    /// operation sends only reads, on a data source whose sessions are read-only, and no
-    /// legacy row, schema object, role, or grant changes.
+    /// operation sends only reads, as the web role, and no catalog row changes.
     /// </summary>
     [Fact]
     public async Task EveryStatementTheServiceSendsIsARead()
     {
-        var before = await fixture.CaptureLegacyInvariantSnapshotAsync(Cancellation);
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
+        var before = await fixture.CaptureCatalogRowDigestAsync(Cancellation);
 
         foreach (var query in new[]
                  {
@@ -774,21 +772,14 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
             Assert.StartsWith("SELECT", statement.TrimStart(), StringComparison.Ordinal);
         });
 
-        // The same data source the reads used opens read-only sessions.
-        await using (var connection = await host.LegacyDataSource.OpenConnectionAsync(Cancellation))
+        // The reads ran as the web role, the role the production catalog context uses.
+        await using (var connection = await host.DataSource.OpenConnectionAsync(Cancellation))
         {
-            await using var command = new NpgsqlCommand("SHOW transaction_read_only", connection);
-            Assert.Equal("on", await command.ExecuteScalarAsync(Cancellation));
-
-            // The fixture's reader role also defaults to read-only, so prove the session got it
-            // from the connection's own startup options, not only from the role.
-            await using var source = new NpgsqlCommand(
-                "SELECT source FROM pg_catalog.pg_settings WHERE name = 'default_transaction_read_only'",
-                connection);
-            Assert.Equal("client", await source.ExecuteScalarAsync(Cancellation));
+            await using var command = new NpgsqlCommand("SELECT current_user", connection);
+            Assert.Equal(PostgreSqlFixture.TargetWeb, await command.ExecuteScalarAsync(Cancellation));
         }
 
-        Assert.Equal(before, await fixture.CaptureLegacyInvariantSnapshotAsync(Cancellation));
+        Assert.Equal(before, await fixture.CaptureCatalogRowDigestAsync(Cancellation));
     }
 
     [Theory]
@@ -799,7 +790,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("types[]=elf%00")]
     public async Task ANulValueMatchesNothingWithoutReachingTheDatabase(string query)
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var response = await host.SearchAsync(query);
 
@@ -811,7 +802,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ANulAlongsideStorableFilterValuesIsADroppedAlternative()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var tamiyo = await host.AllAsync("sets[]=S%00OI&sets[]=SOI&rarities[]=rare");
 
@@ -822,13 +813,13 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task APrivilegeLostMidServiceInvalidatesReadinessAndReportsUnavailable()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
         Assert.NotEmpty((await host.SearchAsync(string.Empty)).Data);
 
         try
         {
-            await fixture.ExecuteLegacyAdminAsync(
-                "REVOKE SELECT ON TABLE public.catalog_prints FROM legacy_reader;",
+            await ExecuteAsMigratorAsync(
+                "REVOKE SELECT ON TABLE public.catalog_prints FROM target_web;",
                 Cancellation);
 
             var search = await Assert.ThrowsAsync<CatalogReadUnavailableException>(() => host.SearchAsync(string.Empty));
@@ -843,14 +834,14 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         }
         finally
         {
-            await fixture.ResetAsync(LegacySchemaVariant.Ready, Cancellation);
+            await fixture.ResetAsync(Cancellation);
         }
     }
 
     [Fact]
     public async Task APreCancelledReadSendsNothing()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
@@ -872,7 +863,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ACancellationDuringAReadStopsIt()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         using (var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Cancellation))
         {
@@ -908,7 +899,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("ed39ecb5-6c7c-428d-8ff3-7bd30edf00d5", new[] { "Boosterfun", "Inverted", "Nonfoil / Foil", "Adventure" })]
     public async Task APrintsTreatmentLabelsReachItsRepresentationInOrder(string printId, string[] expected)
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
         var id = Guid.Parse(printId);
 
         var print = (await host.PrintAsync(id))!;
@@ -937,10 +928,10 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         const string storedLink = "https://cards.scryfall.io/normal/front/6/0/60000000-0000-4000-8000-000000000d03.jpg?1767225600";
         try
         {
-            await fixture.ExecuteLegacyAdminAsync(
+            await ExecuteAsMigratorAsync(
                 $"UPDATE public.catalog_prints SET image_uri = {Literal(storedLink)} WHERE id = '{LostEtchingPrint}'::uuid;",
                 Cancellation);
-            await using var host = CatalogReadTestHost.Create(fixture);
+            await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
             var lost = (await host.PrintAsync(LostEtchingPrint))!;
 
@@ -954,7 +945,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         }
         finally
         {
-            await fixture.ResetAsync(LegacySchemaVariant.Ready, Cancellation);
+            await fixture.ResetAsync(Cancellation);
         }
     }
 
@@ -966,9 +957,9 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task StandardFamilyFieldsAreReportedAsStored()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
         var stored = await ReadStoredFamilyFieldsAsync(NivMizzetMul53, NivMizzetRvr459);
-        var storedCount = await ReadLegacyScalarAsync<int>(
+        var storedCount = await ReadStoredScalarAsync<int>(
             $"SELECT standard_family_print_count FROM public.catalog_oracle_cards WHERE id = '{NivMizzetReborn}'::uuid");
 
         var family = (await host.PrintAsync(NivMizzetMul53))!;
@@ -1000,7 +991,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("60000000-0000-4000-8000-000000000e01")]
     public async Task ProviderProvenanceIsTheStoredLinkAndPayload(string printId)
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
         var id = Guid.Parse(printId);
         var (storedLink, storedPrintPayload) = await ReadStoredPrintProvenanceAsync(id);
 
@@ -1012,7 +1003,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.True(JsonElement.DeepEquals(storedPrintPayload, wire.GetProperty("payload")));
         Assert.Equal(storedLink, wire.GetProperty("scryfall_uri").GetString());
 
-        var storedConceptPayload = await ReadLegacyJsonAsync(
+        var storedConceptPayload = await ReadStoredJsonAsync(
             $"SELECT payload::text FROM public.catalog_oracle_cards WHERE id = '{print.OracleCardId}'::uuid");
         var detail = (await host.CardAsync(print.OracleCardId))!;
 
@@ -1031,8 +1022,8 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("q=carefully%20tallying%20twig%20snaps")]
     public async Task OnlyFlavorTextMatchingIsNotASearchMatch(string query)
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
-        var owners = await ReadLegacyGuidsAsync(
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
+        var owners = await ReadStoredGuidsAsync(
             "SELECT DISTINCT oracle_card_id FROM public.catalog_prints WHERE payload->>'flavor_text' LIKE '%tallying twig snaps%'");
         Assert.Equal([LlanowarElves], owners);
         Assert.Contains("tallying twig snaps", (await host.PrintAsync(LlanowarElvesHaloFoil))!.FlavorText, StringComparison.Ordinal);
@@ -1049,7 +1040,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task PlainRepeatedSetKeysFilterRealDataToBothSets()
     {
-        await using var host = CatalogReadTestHost.Create(fixture);
+        await using var host = await CatalogReadTestHost.CreateAsync(fixture);
 
         var plain = (await host.AllAsync("sets=SOI&sets=SOC")).Select(static card => card.Id).ToList();
         var bracket = (await host.AllAsync("sets[]=SOI&sets[]=SOC")).Select(static card => card.Id).ToList();
@@ -1065,7 +1056,8 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     // Helpers for the tests that insert rows. Every caller resets the fixture in a finally
-    // block, so inserted rows never reach another test in the collection.
+    // block, so inserted rows never reach another test in the collection: the next host
+    // migrates and loads the read fixture again.
 
     private sealed record SeededConcept(Guid Id, string Name, string[] Faces, int PrintCount = 1, string? ReleasedAt = null);
 
@@ -1093,15 +1085,17 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
                 CultureInfo.InvariantCulture,
                 $"""
                 INSERT INTO public.catalog_oracle_cards
-                    (id, game, provider, name, face_names, search_text, featured_print_id, print_count, standard_family_print_count, payload)
+                    (id, game, provider, name, face_names, search_text, featured_print_id, print_count, standard_family_print_count, payload,
+                     catalog_import_id, inserted_at, updated_at)
                 SELECT '{concept.Id}'::uuid, c.game, c.provider, {Literal(concept.Name)}, {faces}, {Literal(searchText)},
-                       NULL, {concept.PrintCount}, {concept.PrintCount}, {payload}
+                       NULL, {concept.PrintCount}, {concept.PrintCount}, {payload},
+                       c.catalog_import_id, c.inserted_at, c.updated_at
                 FROM public.catalog_oracle_cards AS c
                 WHERE c.id = '{LightningBolt}'::uuid;
                 """);
         });
 
-        return fixture.ExecuteLegacyAdminAsync(string.Join('\n', statements), Cancellation);
+        return ExecuteAsMigratorAsync(string.Join('\n', statements), Cancellation);
     }
 
     /// <summary>A copy of an existing print under a new identifier and set.</summary>
@@ -1109,20 +1103,18 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     {
         return $"""
             INSERT INTO public.catalog_prints
-            SELECT '{id}'::uuid, oracle_card_id, game, provider, name, face_names, {Literal(setCode)}, {Literal(setName)},
-                   collector_number, released_at, set_type, layout, rarity, scryfall_uri, image_uri, parent_set_code,
-                   icon_svg_uri, standard_release_root_code, is_standard_family_print, is_variation,
-                   variation_of_print_id, variation_root_print_id, price_usd, price_usd_foil, price_usd_etched,
-                   price_eur, price_eur_foil, price_tix, is_nonfoil_available, is_foil_available,
-                   is_etched_available, payload
-            FROM public.catalog_prints
-            WHERE id = '{source}'::uuid;
+            SELECT (pg_catalog.jsonb_populate_record(
+                NULL::public.catalog_prints,
+                pg_catalog.to_jsonb(p) || pg_catalog.jsonb_build_object(
+                    'id', '{id}', 'set_code', {Literal(setCode)}, 'set_name', {Literal(setName)}))).*
+            FROM public.catalog_prints AS p
+            WHERE p.id = '{source}'::uuid;
             """;
     }
 
     private async Task<Dictionary<Guid, (bool IsStandardFamilyPrint, string? RootCode)>> ReadStoredFamilyFieldsAsync(params Guid[] ids)
     {
-        await using var connection = new NpgsqlConnection(fixture.LegacyAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(
             "SELECT id, is_standard_family_print, standard_release_root_code FROM public.catalog_prints WHERE id = ANY (@ids)",
@@ -1140,7 +1132,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
 
     private async Task<(string? Link, JsonElement Payload)> ReadStoredPrintProvenanceAsync(Guid id)
     {
-        await using var connection = new NpgsqlConnection(fixture.LegacyAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(
             "SELECT scryfall_uri, payload::text FROM public.catalog_prints WHERE id = @id",
@@ -1151,22 +1143,22 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         return (reader.IsDBNull(0) ? null : reader.GetString(0), JsonElement.Parse(reader.GetString(1)));
     }
 
-    private async Task<JsonElement> ReadLegacyJsonAsync(string sql)
+    private async Task<JsonElement> ReadStoredJsonAsync(string sql)
     {
-        return JsonElement.Parse(await ReadLegacyScalarAsync<string>(sql));
+        return JsonElement.Parse(await ReadStoredScalarAsync<string>(sql));
     }
 
-    private async Task<T> ReadLegacyScalarAsync<T>(string sql)
+    private async Task<T> ReadStoredScalarAsync<T>(string sql)
     {
-        await using var connection = new NpgsqlConnection(fixture.LegacyAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(sql, connection);
         return (T)(await command.ExecuteScalarAsync(Cancellation))!;
     }
 
-    private async Task<List<Guid>> ReadLegacyGuidsAsync(string sql)
+    private async Task<List<Guid>> ReadStoredGuidsAsync(string sql)
     {
-        await using var connection = new NpgsqlConnection(fixture.LegacyAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(sql, connection);
         await using var reader = await command.ExecuteReaderAsync(Cancellation);
@@ -1177,6 +1169,16 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         }
 
         return ids;
+    }
+
+    /// <summary>
+    /// Runs SQL as the migration role against the loaded read fixture, loading it first
+    /// when an earlier test's reset left the target database empty.
+    /// </summary>
+    private async Task ExecuteAsMigratorAsync(string sql, CancellationToken cancellationToken)
+    {
+        await fixture.EnsureCatalogDataAsync(cancellationToken);
+        await fixture.ExecuteTargetMigratorAsync(sql, cancellationToken);
     }
 
     private static string Literal(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";

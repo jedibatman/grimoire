@@ -97,7 +97,7 @@ public static class TargetHealthEndpoints
         try
         {
             // WaitAsync bounds a probe that does not honor its token, such as a
-            // connection attempt to an unroutable legacy host.
+            // connection attempt to an unroutable database host.
             var observation = await catalogProbe
                 .ObserveAsync(cap.Token)
                 .WaitAsync(cap.Token);
@@ -105,7 +105,7 @@ public static class TargetHealthEndpoints
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            // Same state as any other failed observation (legacy_catalog_probe_failed).
+            // Same state as any other failed observation (catalog_probe_failed).
             return CatalogState.Incompatible;
         }
     }

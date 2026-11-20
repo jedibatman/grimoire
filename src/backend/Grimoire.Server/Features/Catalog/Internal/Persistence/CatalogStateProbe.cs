@@ -1,39 +1,88 @@
 using Grimoire.Server.Features.Catalog.Contracts;
-using Grimoire.Server.Infrastructure.Persistence.LegacyCatalog;
+using Grimoire.Server.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
-internal sealed class LegacyCatalogObservationProbe(
-    ILegacyCatalogShapeProbe shapeProbe,
-    IDbContextFactory<LegacyCatalogDbContext> contextFactory) : ILegacyCatalogObservationProbe
+/// <summary>
+/// Derives the catalog state from the target database alone (design Decision 4), with
+/// no cache: the <c>catalog</c> shape-version row, then the readiness gate (the marker
+/// matched this server and database), and only then Phoenix's decisive-import rule on
+/// the catalog tables.
+/// </summary>
+internal interface ICatalogObservationProbe
+{
+    Task<CatalogObservation> ObserveAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// One observation plus Phoenix's two readiness facts about the decisive completed
+/// import (<c>catalog_ready?</c> and <c>mtg_commander_catalog_ready?</c>). Both are false
+/// unless the state is <see cref="CatalogState.Available"/>.
+/// </summary>
+internal sealed record CatalogObservation(
+    CatalogStateResult State,
+    bool GeneralReady,
+    bool CommanderReady);
+
+internal sealed class CatalogObservationProbe(
+    IDbContextFactory<CatalogDbContext> catalogContexts,
+    IDbContextFactory<PlatformDbContext> platformContexts,
+    ITargetReadinessGate gate) : ICatalogObservationProbe
 {
     /// <summary>The import selection Phoenix treats as a full catalog.</summary>
     public const string FullCatalogSelection = "full_default_cards";
 
-    public async Task<CatalogStateResult> ObserveAsync(CancellationToken cancellationToken)
+    public const string AvailableReason = "catalog_available";
+    public const string NotReadyReason = "catalog_import_not_ready";
+    public const string ShapeAbsentReason = "catalog_shape_absent";
+    public const string ShapeIncompatibleReason = "catalog_shape_incompatible";
+    public const string MarkerUnverifiedReason = "catalog_marker_unverified";
+
+    public const string ShapeVersionObjectClass = "shape_version";
+    public const string MarkerObjectClass = "marker";
+    public const string ConnectionObjectClass = "connection";
+
+    public async Task<CatalogObservation> ObserveAsync(CancellationToken cancellationToken)
     {
-        return (await ObserveReadinessAsync(cancellationToken)).State;
-    }
-
-    public async Task<LegacyCatalogObservation> ObserveReadinessAsync(
-        CancellationToken cancellationToken)
-    {
-        var shape = await shapeProbe.InspectAsync(cancellationToken);
-
-        if (shape.State == LegacyCatalogShapeState.Absent)
-        {
-            return NotObserved(FromShape(CatalogState.Absent, shape));
-        }
-
-        if (shape.State == LegacyCatalogShapeState.Incompatible)
-        {
-            return NotObserved(FromShape(CatalogState.Incompatible, shape));
-        }
+        var expected = CatalogShape.ManifestVersion;
+        string? observed = null;
 
         try
         {
-            await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+            observed = await ReadShapeVersionAsync(cancellationToken);
+            if (observed is null)
+            {
+                return NotAvailable(new CatalogStateResult(
+                    CatalogState.Absent,
+                    ShapeAbsentReason,
+                    ShapeVersionObjectClass,
+                    expected,
+                    null));
+            }
+
+            if (!string.Equals(observed, expected, StringComparison.Ordinal))
+            {
+                return NotAvailable(new CatalogStateResult(
+                    CatalogState.Incompatible,
+                    ShapeIncompatibleReason,
+                    ShapeVersionObjectClass,
+                    expected,
+                    observed));
+            }
+
+            if (!gate.IsOpen)
+            {
+                return NotAvailable(new CatalogStateResult(
+                    CatalogState.Incompatible,
+                    MarkerUnverifiedReason,
+                    MarkerObjectClass,
+                    expected,
+                    observed));
+            }
+
+            await using var context = await catalogContexts.CreateDbContextAsync(cancellationToken);
 
             // Phoenix's latest_successful_import/1: ORDER BY finished_at DESC,
             // inserted_at DESC. PostgreSQL sorts NULLs first under DESC, so a completed
@@ -57,10 +106,17 @@ internal sealed class LegacyCatalogObservationProbe(
             var commanderReady = generalReady &&
                 string.Equals(decisiveImport!.Selection, FullCatalogSelection, StringComparison.Ordinal);
 
-            var state = generalReady
-                ? CompatibleResult(CatalogState.Available, "catalog_available", shape)
-                : CompatibleResult(CatalogState.NotReady, "catalog_import_not_ready", shape);
-            return new LegacyCatalogObservation(state, generalReady, commanderReady);
+            return generalReady
+                ? new CatalogObservation(
+                    new CatalogStateResult(CatalogState.Available, AvailableReason, null, expected, observed),
+                    GeneralReady: true,
+                    commanderReady)
+                : NotAvailable(new CatalogStateResult(
+                    CatalogState.NotReady,
+                    NotReadyReason,
+                    null,
+                    expected,
+                    observed));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -68,60 +124,47 @@ internal sealed class LegacyCatalogObservationProbe(
         }
         catch (Exception exception) when (CatalogReadFailures.IsPrivilegeDenied(exception))
         {
-            return NotObserved(CatalogReadFailures.PrivilegeDenied(FromShape(CatalogState.Incompatible, shape)));
+            return NotAvailable(CatalogReadFailures.PrivilegeDenied(expected, observed));
         }
         catch (Exception)
         {
-            return NotObserved(new CatalogStateResult(
+            return NotAvailable(new CatalogStateResult(
                 CatalogState.Incompatible,
                 CatalogStateResult.ProbeFailedReason,
-                "connection",
-                shape.ManifestVersion,
-                shape.ExpectedFingerprint,
-                shape.ObservedFingerprint,
-                shape.ConnectionIdentityHash));
+                ConnectionObjectClass,
+                expected,
+                observed));
         }
     }
 
-    private static LegacyCatalogObservation NotObserved(CatalogStateResult state)
+    /// <summary>
+    /// The version the <c>catalog</c> row names, or null when there is no row or no
+    /// shape-version table yet (platform migrations have not created it).
+    /// </summary>
+    private async Task<string?> ReadShapeVersionAsync(CancellationToken cancellationToken)
     {
-        return new LegacyCatalogObservation(state, GeneralReady: false, CommanderReady: false);
+        try
+        {
+            await using var context = await platformContexts.CreateDbContextAsync(cancellationToken);
+            return await context.TargetShapeVersions
+                .AsNoTracking()
+                .Where(version => version.Shape == CatalogShape.ShapeName)
+                .Select(version => version.ManifestVersion)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            return null;
+        }
     }
 
-    private static CatalogStateResult FromShape(
-        CatalogState state,
-        LegacyCatalogShapeResult shape)
+    private static CatalogObservation NotAvailable(CatalogStateResult state)
     {
-        return new CatalogStateResult(
-            state,
-            shape.Reason,
-            shape.ObjectClass,
-            shape.ManifestVersion,
-            shape.ExpectedFingerprint,
-            shape.ObservedFingerprint,
-            shape.ConnectionIdentityHash);
-    }
-
-    private static CatalogStateResult CompatibleResult(
-        CatalogState state,
-        string reason,
-        LegacyCatalogShapeResult shape)
-    {
-        return new CatalogStateResult(
-            state,
-            reason,
-            null,
-            shape.ManifestVersion,
-            shape.ExpectedFingerprint,
-            shape.ObservedFingerprint,
-            shape.ConnectionIdentityHash);
+        return new CatalogObservation(state, GeneralReady: false, CommanderReady: false);
     }
 }
 
-/// <summary>
-/// The verification-gated catalog state, served from <see cref="CatalogReadiness"/>'s
-/// short-lived cache.
-/// </summary>
+/// <summary>The catalog state, served from <see cref="CatalogReadiness"/>'s short-lived cache.</summary>
 internal sealed class CatalogStateProbe(CatalogReadiness readiness) : ICatalogStateProbe
 {
     public async Task<CatalogStateResult> ObserveAsync(CancellationToken cancellationToken)

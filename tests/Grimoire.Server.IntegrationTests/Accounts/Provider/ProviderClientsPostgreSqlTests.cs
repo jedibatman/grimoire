@@ -30,7 +30,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task MigrateRegistersTheCheckedInDocumentationClientAndRerunsUnchanged()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
 
         var descriptor = await ReadClientAsync(ProviderFlowTestSupport.DocumentationClientId, cancellationToken);
@@ -79,7 +79,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task MigrateRepairsADriftedClientAndLeavesUndeclaredClientsAlone()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(
             $"""
@@ -121,7 +121,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task InvalidManifestRefusesBeforeAnyChange(string key, string value)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         var settings = fixture.TargetSettings();
         settings["Identity:Clients:bad:DisplayName"] = "Bad";
         settings["Identity:Clients:bad:Type"] = "public";
@@ -144,7 +144,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task MigrateProcessReportsTheManifestReason()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         const string Sentinel = "manifest-secret-variable-7c41e2";
 
         var result = await RunMigrateAsync(
@@ -188,7 +188,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         Environment.SetEnvironmentVariable(variable, oldSecret);
         try
         {
-            await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+            await fixture.ResetAsync(cancellationToken);
             await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken);
             var stored = await fixture.ScalarTargetAdminAsync<string>(
                 $"SELECT \"ClientSecret\" FROM grimoire_identity.openiddict_applications WHERE \"ClientId\" = '{ConfidentialClientId}';",
@@ -276,7 +276,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         Environment.SetEnvironmentVariable(variable, secret);
         try
         {
-            await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+            await fixture.ResetAsync(cancellationToken);
             await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken);
             await using var host = await ProviderTestHost.StartAsync(fixture, cancellationToken, reset: false);
             host.Session.UserId = await ProviderFlowTestSupport.CreateUserAsync(fixture, "secret.post@example.test", cancellationToken);
@@ -354,7 +354,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task MigrateRemovesPlantedLifetimeSettingsAndApplicationType()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         var planted = JsonSerializer.Serialize(new Dictionary<string, string>
         {
@@ -401,7 +401,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         Environment.SetEnvironmentVariable(variable, oldSecret);
         try
         {
-            await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+            await fixture.ResetAsync(cancellationToken);
             await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken);
             await using var host = await ProviderTestHost.StartAsync(fixture, cancellationToken, reset: false);
             host.Session.UserId = await ProviderFlowTestSupport.CreateUserAsync(fixture, "failed.rotation@example.test", cancellationToken);
@@ -478,7 +478,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         try
         {
             using var migrateLogs = new TestLogCollectorProvider();
-            await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+            await fixture.ResetAsync(cancellationToken);
             await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken, logs: migrateLogs);
             await using var host = await ProviderTestHost.StartAsync(fixture, cancellationToken, reset: false, stubAuthorization: false);
             var request = ProviderAuthorizationRequest.ForDocumentationClient() with
@@ -597,7 +597,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task WebRoleCannotTruncateReferenceOrTriggerTablesMigrateWrites(string setupSql)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(setupSql, cancellationToken);
 

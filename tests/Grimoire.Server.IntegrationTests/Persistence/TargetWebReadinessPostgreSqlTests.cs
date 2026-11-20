@@ -37,7 +37,7 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task PendingDatabaseKeepsIdentityClosedAndOpensAfterMigrateWithoutARestart()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         var logs = new TestLogCollectorProvider();
         var authentication = new AuthenticationCounter();
         var handlers = new HandlerResolutionCounter();
@@ -198,7 +198,7 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task HeldMigrationLockKeepsTheGateClosedUntilReleased()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
 
         await using var holder = new NpgsqlConnection(fixture.TargetAdminConnectionString);
@@ -224,7 +224,7 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task MissingCredentialStartsNotReadyAndOpensOnceMigrateProvisionsIt()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(
             "DELETE FROM grimoire_identity.credentials WHERE purpose = 'signing';",
@@ -246,7 +246,7 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task ReachableDatabaseThatFailsTheGuardRefusesStartup()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         var logs = new TestLogCollectorProvider();
         await using var factory = CreateFactory(logs);
@@ -270,7 +270,7 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task RefusalFoundAfterStartupExitsTheWebProcessNonZero()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         var output = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var serverAssembly = typeof(Program).Assembly.Location;
         var startInfo = new ProcessStartInfo

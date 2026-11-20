@@ -5,9 +5,9 @@ using Grimoire.Server.Features.Catalog.Internal.Rules;
 namespace Grimoire.Server.Features.Catalog.Internal.Reading;
 
 /// <summary>An Oracle concept row with its parsed payload.</summary>
-internal sealed class LoadedOracleCard(LegacyCatalogOracleCard row)
+internal sealed class LoadedOracleCard(CatalogOracleCardRow row)
 {
-    public LegacyCatalogOracleCard Row { get; } = row ?? throw new ArgumentNullException(nameof(row));
+    public CatalogOracleCardRow Row { get; } = row ?? throw new ArgumentNullException(nameof(row));
 
     public ProviderPayload Payload { get; } = ProviderPayload.Parse(row.Payload);
 }
@@ -15,7 +15,7 @@ internal sealed class LoadedOracleCard(LegacyCatalogOracleCard row)
 /// <summary>A print row with its parsed payload and the facts its ordering reads.</summary>
 internal sealed class LoadedPrint
 {
-    public LoadedPrint(LegacyCatalogPrint row)
+    public LoadedPrint(CatalogPrintRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
 
@@ -35,7 +35,7 @@ internal sealed class LoadedPrint
             row.VariationRootPrintId);
     }
 
-    public LegacyCatalogPrint Row { get; }
+    public CatalogPrintRow Row { get; }
 
     public ProviderPayload Payload { get; }
 
@@ -152,7 +152,7 @@ internal sealed class CatalogPresenter(DateOnly today, string displayLocale)
     }
 
     /// <summary>Phoenix <c>prints/1</c>: families nest variations under their base print.</summary>
-    public CatalogGroupedPrints Grouped(LegacyCatalogOracleCard card, IEnumerable<LoadedPrint> prints)
+    public CatalogGroupedPrints Grouped(CatalogOracleCardRow card, IEnumerable<LoadedPrint> prints)
     {
         ArgumentNullException.ThrowIfNull(card);
 

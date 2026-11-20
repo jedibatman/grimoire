@@ -96,7 +96,7 @@ public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixtu
         try
         {
             await capture.CreateExtensionAsync(cancellationToken);
-            await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+            await fixture.ResetAsync(cancellationToken);
             await fixture.CreatePhoenixIdentityAsync(cancellationToken);
             await TargetServices.MigrateAsync(
                 MigrateSettings(secretVariable),

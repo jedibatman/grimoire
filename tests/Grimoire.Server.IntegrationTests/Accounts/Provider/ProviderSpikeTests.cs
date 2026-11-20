@@ -373,7 +373,7 @@ public sealed class ProviderSpikeTests(PostgreSqlFixture fixture)
         CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string?>? settings = null)
     {
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await ProviderFlowTestSupport.RegisterDocumentationClientAsync(fixture, cancellationToken);
 

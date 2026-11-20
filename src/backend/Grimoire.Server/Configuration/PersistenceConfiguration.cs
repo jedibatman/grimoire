@@ -6,7 +6,6 @@ public static class PersistenceConfiguration
 {
     public const string PlatformConnectionName = "Platform";
     public const string PlatformMigrationsConnectionName = "PlatformMigrations";
-    public const string LegacyCatalogConnectionName = "LegacyCatalog";
     public const string LegacyIdentityInspectionConnectionName = "LegacyIdentityInspection";
     public const string PlatformWebRoleKey = "Target:Platform:WebRole";
     public const string ReadinessPollIntervalKey = "Target:Platform:ReadinessPollInterval";
@@ -38,13 +37,6 @@ public static class PersistenceConfiguration
                 PlatformMigrationsConnectionName,
                 "migration mode")
             : value;
-    }
-
-    public static string? GetLegacyCatalogConnectionString(IConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        return configuration.GetConnectionString(LegacyCatalogConnectionName);
     }
 
     /// <summary>

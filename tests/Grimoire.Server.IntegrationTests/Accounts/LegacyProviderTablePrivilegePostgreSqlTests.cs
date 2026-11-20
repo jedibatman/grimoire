@@ -15,7 +15,7 @@ public sealed class LegacyProviderTablePrivilegePostgreSqlTests(PostgreSqlFixtur
     public async Task APublicGrantOnAPhoenixProviderTableTripsTheFactCheck()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         await fixture.MigrateAsync(
             cancellationToken,

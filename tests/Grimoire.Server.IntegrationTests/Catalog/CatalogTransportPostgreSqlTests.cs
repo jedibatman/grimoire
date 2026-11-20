@@ -34,7 +34,7 @@ public sealed class CatalogTransportPostgreSqlTests(PostgreSqlFixture fixture)
     [MemberData(nameof(Operations))]
     public async Task BothTransportsServeTheSameRepresentationFromTheRealReadService(string suffix)
     {
-        await using var reads = CatalogReadTestHost.Create(fixture);
+        await using var reads = await CatalogReadTestHost.CreateAsync(fixture);
         using var host = CatalogTransportTestHost.Create(
             signedIn: true,
             productLocaleRule: true,

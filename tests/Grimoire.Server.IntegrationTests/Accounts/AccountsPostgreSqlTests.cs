@@ -1,5 +1,6 @@
 using Grimoire.Server.Features.Accounts.Internal;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
+using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Persistence;
@@ -20,7 +21,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task AdoptedTimestampsRoundTripAsUtcWholeSecondsAndRejectOtherKinds()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await OpenWebGateAsync(cancellationToken);
         var userId = Guid.NewGuid();
@@ -60,16 +61,16 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
 
     /// <summary>
     /// Each target context connects as its mode's role: the migration role in
-    /// <c>migrate</c>, the web role in <c>web</c> and <c>inspect-legacy</c>.
+    /// <c>migrate</c>, the web role in <c>web</c> and <c>promote-admin</c>.
     /// </summary>
     [Theory]
     [InlineData(TargetRuntimeMode.Migrate, PostgreSqlFixture.TargetMigrator)]
     [InlineData(TargetRuntimeMode.Web, PostgreSqlFixture.TargetWeb)]
-    [InlineData(TargetRuntimeMode.InspectLegacy, PostgreSqlFixture.TargetWeb)]
+    [InlineData(TargetRuntimeMode.PromoteAdmin, PostgreSqlFixture.TargetWeb)]
     public async Task EveryTargetContextConnectsAsItsModesRole(TargetRuntimeMode mode, string role)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await using var services = TargetServices.Create(mode, fixture.TargetSettings());
 
         await using (var platform = await services
@@ -85,6 +86,13 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
         {
             Assert.Equal(role, await CurrentUserAsync(accounts, cancellationToken));
         }
+
+        await using (var catalog = await services
+            .GetRequiredService<IDbContextFactory<CatalogDbContext>>()
+            .CreateDbContextAsync(cancellationToken))
+        {
+            Assert.Equal(role, await CurrentUserAsync(catalog, cancellationToken));
+        }
     }
 
     /// <summary>
@@ -97,7 +105,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task WebStartedBeforeMigrateUsesCitextOnceTheGateOpensWithoutARestart()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await using var web = TargetServices.Create(TargetRuntimeMode.Web, fixture.TargetSettings());
         var monitor = web.GetRequiredService<TargetReadinessMonitor>();
         Assert.Equal(TargetReadinessState.Pending, (await monitor.CheckNowAsync(cancellationToken)).State);
@@ -131,7 +139,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task AdoptionKeepsIdentifiersAndUserDeletionCascadesToEveryReferencingTable()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         var before = await ReadIdentifiersAsync(cancellationToken);
         await fixture.MigrateAsync(
@@ -191,7 +199,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task OneTimeTokenPayloadAboveTheLimitIsRejected()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await OpenWebGateAsync(cancellationToken);
         var userId = Guid.NewGuid();
@@ -224,7 +232,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task ConcurrentAndRepeatedMigrateRunsProvisionOneActiveCredentialPerPurpose()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
 
         await Task.WhenAll(fixture.MigrateAsync(cancellationToken), fixture.MigrateAsync(cancellationToken));
         var first = await ReadCredentialsAsync(cancellationToken);
@@ -244,7 +252,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task MissingCredentialsKeepWebPendingUntilMigrateProvisionsThem()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(
             "DELETE FROM grimoire_identity.credentials WHERE purpose = 'encryption';",
@@ -266,7 +274,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task TamperedCredentialRefusesWebReadiness(string tamperSql, string failureToken)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.ExecuteTargetAdminAsync(tamperSql, cancellationToken);
 
@@ -275,29 +283,6 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(TargetReadinessState.Refused, snapshot.State);
         Assert.Equal(TargetDatabaseRefusalReasons.CredentialAuditFailed, snapshot.Reason);
         Assert.Equal(failureToken, snapshot.Refusal!.ObjectClass);
-    }
-
-    /// <summary>
-    /// The catalog inspection runs only after its guard passes: on a database whose
-    /// marker is gone it is refused and records no verification.
-    /// </summary>
-    [Fact]
-    public async Task CatalogInspectionRecordsNothingWhenItsGuardRefuses()
-    {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Ready, cancellationToken);
-        await fixture.MigrateAsync(cancellationToken, legacyCatalogConnectionString: fixture.LegacyReaderBaseConnectionString);
-        await fixture.ExecuteTargetAdminAsync("DELETE FROM grimoire_platform.target_database_marker;", cancellationToken);
-
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            TargetServices.CreateGuardedInspectionAsync(
-                fixture.TargetSettings(fixture.LegacyReaderBaseConnectionString),
-                cancellationToken));
-
-        Assert.Equal(TargetDatabaseRefusalReasons.AdoptedTablesUnmarked, refusal.Reason);
-        Assert.Equal(0, await fixture.ScalarTargetAdminAsync<long>(
-            "SELECT count(*) FROM grimoire_platform.legacy_catalog_verifications",
-            cancellationToken));
     }
 
     /// <summary>

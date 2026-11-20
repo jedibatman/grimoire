@@ -44,7 +44,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task RefusedGuardLeavesTheDatabaseByteIdentical(GuardRefusal refusal, string reason)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         var email = Email;
         switch (refusal)
         {
@@ -81,7 +81,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task RestoredCopyIsRefusedWithoutAChange()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken);
         var settings = await fixture.RestoreTargetCopyAsync(cancellationToken);
@@ -118,7 +118,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
         string objectClass)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken);
         await fixture.ExecuteTargetAdminAsync(driftSql, cancellationToken);
@@ -143,7 +143,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task PassingGuardLetsThePromotionWriteAsTheWebRole()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken);
         await AccountAccessTestData.InsertUserAsync(
@@ -207,7 +207,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task AdoptedPhoenixUserIsPromotedInPlace()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.CreatePhoenixIdentityAsync(cancellationToken);
         var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken, new TargetMigrationArguments(false, identity, null));
@@ -230,7 +230,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task PromoteAdminContextsConnectAsTheWebRole()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await using var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, fixture.TargetSettings());
 
         Assert.Equal(
@@ -265,7 +265,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task FinalAdministratorGuardHoldsAndOtherAccessUpdatesApply()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken, isAdmin: true);
         var logs = new TestLogCollectorProvider();
@@ -320,7 +320,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task ConcurrentDemotionsOfTheLastTwoAdministratorsLeaveOne()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken, isAdmin: true);
         await AccountAccessTestData.InsertUserAsync(

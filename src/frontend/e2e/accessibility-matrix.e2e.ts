@@ -32,13 +32,13 @@ import type { ServerName } from './support/stack'
 //
 // | Route or state                      | Server     | Session  | How it is reached                                        |
 // | ----------------------------------- | ---------- | -------- | -------------------------------------------------------- |
-// | Home, anonymous                     | absent     | none     | `/`                                                      |
-// | Sign in                             | absent     | none     | `/users/log-in`                                          |
-// | Sign in required                    | absent     | none     | `/catalog/mtg/cards` redirects to sign-in with a reason  |
-// | Check your email                    | absent     | none     | `/users/check-email`                                     |
-// | Confirm sign-in, no link held       | absent     | none     | `/users/log-in/confirm`                                  |
-// | Approve external sign-in, no link   | absent     | none     | `/users/external-identities/confirm`                     |
-// | Page not found                      | absent     | none     | `/no/such/route`                                         |
+// | Home, anonymous                     | not_ready  | none     | `/`                                                      |
+// | Sign in                             | not_ready  | none     | `/users/log-in`                                          |
+// | Sign in required                    | not_ready  | none     | `/catalog/mtg/cards` redirects to sign-in with a reason  |
+// | Check your email                    | not_ready  | none     | `/users/check-email`                                     |
+// | Confirm sign-in, no link held       | not_ready  | none     | `/users/log-in/confirm`                                  |
+// | Approve external sign-in, no link   | not_ready  | none     | `/users/external-identities/confirm`                     |
+// | Page not found                      | not_ready  | none     | `/no/such/route`                                         |
 // | Catalog absent, list and detail     | absent     | stored   | `/catalog/mtg/cards`, `/catalog/mtg/cards/{alpha}`       |
 // | Catalog not ready                   | not_ready  | stored   | `/catalog/mtg/cards`                                     |
 // | Home, signed in                     | available  | stored   | `/`                                                      |
@@ -165,27 +165,27 @@ async function fulfillList(page: Page, status: number, body: string): Promise<vo
 }
 
 const anonymousRows: Row[] = [
-  { name: 'home, anonymous', heading: 'Build from the cards you own.', open: (page) => page.goto(at('absent', '/')).then(() => undefined) },
-  { name: 'sign in', heading: 'Sign In Or Create Your Account', open: (page) => page.goto(at('absent', '/users/log-in')).then(() => undefined) },
+  { name: 'home, anonymous', heading: 'Build from the cards you own.', open: (page) => page.goto(at('not_ready', '/')).then(() => undefined) },
+  { name: 'sign in', heading: 'Sign In Or Create Your Account', open: (page) => page.goto(at('not_ready', '/users/log-in')).then(() => undefined) },
   {
     name: 'sign in required',
     heading: 'Sign In Or Create Your Account',
     open: async (page) => {
-      await page.goto(at('absent', '/catalog/mtg/cards?q=bolt'))
+      await page.goto(at('not_ready', '/catalog/mtg/cards?q=bolt'))
       await expect(page).toHaveURL(/\/users\/log-in\?/u)
     },
   },
-  { name: 'check your email', heading: /.+/u, open: (page) => page.goto(at('absent', '/users/check-email')).then(() => undefined) },
-  { name: 'confirm sign-in, no link held', heading: /.+/u, open: (page) => page.goto(at('absent', '/users/log-in/confirm')).then(() => undefined) },
+  { name: 'check your email', heading: /.+/u, open: (page) => page.goto(at('not_ready', '/users/check-email')).then(() => undefined) },
+  { name: 'confirm sign-in, no link held', heading: /.+/u, open: (page) => page.goto(at('not_ready', '/users/log-in/confirm')).then(() => undefined) },
   {
     name: 'approve external sign-in, no link held',
     heading: 'Approve External Sign-In',
     open: async (page) => {
-      await page.goto(at('absent', '/users/external-identities/confirm'))
+      await page.goto(at('not_ready', '/users/external-identities/confirm'))
       await expect(page.getByRole('alert')).toHaveText('This link is no longer available here. Reopen it from your email.')
     },
   },
-  { name: 'page not found', heading: 'Page Not Found', open: (page) => page.goto(at('absent', '/no/such/route')).then(() => undefined) },
+  { name: 'page not found', heading: 'Page Not Found', open: (page) => page.goto(at('not_ready', '/no/such/route')).then(() => undefined) },
 ]
 
 const absentRows: Row[] = [
@@ -195,7 +195,7 @@ const absentRows: Row[] = [
     heading: 'Card Detail',
     open: async (page) => {
       await page.goto(at('absent', `/catalog/mtg/cards/${alphaCardId}`))
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText('No Legacy Catalog Found')
+      await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Not Set Up')
     },
   },
 ]
@@ -206,7 +206,7 @@ const notReadyRows: Row[] = [
     heading: 'MTG Catalog',
     open: async (page) => {
       await page.goto(at('not_ready', '/catalog/mtg/cards'))
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Import Not Complete')
+      await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Not Imported Yet')
     },
   },
 ]
@@ -298,8 +298,8 @@ const availableRows: Row[] = [
     },
   },
   ...([
-    [null, 'Legacy Catalog Not Verified'],
-    ['legacy_catalog_verification_required', 'Catalog Inspection Out Of Date'],
+    ['catalog_shape_incompatible', 'Catalog Shape Out Of Date'],
+    [null, 'Catalog Not Readable'],
   ] as const).map(
     ([reason, heading]): Row => ({
       name: `catalog incompatible (${reason ?? 'no reason'})`,
@@ -448,7 +448,7 @@ for (const scheme of schemes) {
       await applyScheme(page, scheme)
     })
 
-    test.describe('anonymous', { tag: '@absent' }, () => {
+    test.describe('anonymous', { tag: '@not_ready' }, () => {
       for (const row of anonymousRows) {
         test(row.name, async ({ page }) => {
           await row.open(page)
@@ -457,7 +457,7 @@ for (const scheme of schemes) {
       }
     })
 
-    test.describe('signed in, absent catalog', { tag: '@absent' }, () => {
+    test.describe('signed in, absent catalog', () => {
       test.use({ catalogServer: 'absent' })
       for (const row of absentRows) {
         test(row.name, async ({ page }) => {
@@ -467,7 +467,7 @@ for (const scheme of schemes) {
       }
     })
 
-    test.describe('signed in, catalog not ready', () => {
+    test.describe('signed in, catalog not ready', { tag: '@not_ready' }, () => {
       test.use({ catalogServer: 'not_ready' })
       for (const row of notReadyRows) {
         test(row.name, async ({ page }) => {

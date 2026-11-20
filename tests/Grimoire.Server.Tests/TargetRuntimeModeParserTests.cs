@@ -19,9 +19,9 @@ public sealed class TargetRuntimeModeParserTests
     [Theory]
     [InlineData("web", TargetRuntimeMode.Web)]
     [InlineData("migrate", TargetRuntimeMode.Migrate)]
-    [InlineData("inspect-legacy", TargetRuntimeMode.InspectLegacy)]
     [InlineData("inspect-legacy-identity", TargetRuntimeMode.InspectLegacyIdentity)]
     [InlineData("promote-admin", TargetRuntimeMode.PromoteAdmin)]
+    [InlineData("worker", TargetRuntimeMode.Worker)]
     public void ExplicitModeConsumesOnlyTheFirstPositionalArgument(
         string token,
         TargetRuntimeMode expectedMode)
@@ -35,12 +35,18 @@ public sealed class TargetRuntimeModeParserTests
         Assert.Equal(["--environment=Development"], hostArguments);
     }
 
-    [Fact]
-    public void UnknownPositionalModeFailsClosed()
+    /// <summary>
+    /// An unknown mode fails closed, and the retired <c>inspect-legacy</c> catalog
+    /// inspection is one: no legacy catalog path is left.
+    /// </summary>
+    [Theory]
+    [InlineData("unknown-mode")]
+    [InlineData("inspect-legacy")]
+    public void UnknownPositionalModeFailsClosed(string token)
     {
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            TargetRuntimeModeParser.Parse(["unknown-mode"]));
+            TargetRuntimeModeParser.Parse([token]));
 
-        Assert.Contains("web, migrate, inspect-legacy, inspect-legacy-identity, or promote-admin", exception.Message);
+        Assert.Contains("web, migrate, worker, inspect-legacy-identity, or promote-admin", exception.Message);
     }
 }

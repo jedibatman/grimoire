@@ -68,7 +68,7 @@ public sealed class TargetDatabaseGuardContractTests
     [Theory]
     [InlineData(TargetRuntimeMode.Web, "--adopt-existing-identity", Identity)]
     [InlineData(TargetRuntimeMode.Web, "--restamp-target-marker=" + Identity)]
-    [InlineData(TargetRuntimeMode.InspectLegacy, "--print-target-identity")]
+    [InlineData(TargetRuntimeMode.PromoteAdmin, "--print-target-identity")]
     [InlineData(TargetRuntimeMode.InspectLegacyIdentity, "--environment=Development", "--adopt-existing-identity", Identity)]
     [InlineData(TargetRuntimeMode.Web, "--Adopt-Existing-Identity", Identity)]
     [InlineData(TargetRuntimeMode.Web, "--RESTAMP-TARGET-MARKER=" + Identity)]
@@ -76,7 +76,7 @@ public sealed class TargetDatabaseGuardContractTests
     [InlineData(TargetRuntimeMode.Web, "/Restamp-Target-Marker=" + Identity)]
     [InlineData(TargetRuntimeMode.Web, "-print-target-identity")]
     [InlineData(TargetRuntimeMode.Web, "adopt-existing-identity=" + Identity)]
-    [InlineData(TargetRuntimeMode.InspectLegacy, "Print-Target-Identity=true")]
+    [InlineData(TargetRuntimeMode.PromoteAdmin, "Print-Target-Identity=true")]
     public void MigrateFlagsAreRefusedOutsideMigrate(TargetRuntimeMode mode, params string[] arguments)
     {
         var refusal = Assert.Throws<TargetUsageException>(() =>
@@ -105,7 +105,6 @@ public sealed class TargetDatabaseGuardContractTests
     [Theory]
     [InlineData(TargetRuntimeMode.Web, TargetGuardPolicy.Web)]
     [InlineData(TargetRuntimeMode.Migrate, TargetGuardPolicy.Migrate)]
-    [InlineData(TargetRuntimeMode.InspectLegacy, TargetGuardPolicy.MarkedWriter)]
     [InlineData(TargetRuntimeMode.InspectLegacyIdentity, null)]
     [InlineData(TargetRuntimeMode.PromoteAdmin, TargetGuardPolicy.MarkedWriter)]
     public void EveryModeHasAnExplicitGuardPolicy(TargetRuntimeMode mode, TargetGuardPolicy? expected)

@@ -117,7 +117,12 @@ internal sealed class AccountsModule : IFeatureModule
         services.AddScoped<PasswordSessionService>();
         services.AddScoped<PasswordReplacementService>();
         services.AddScoped<AccountSettingsService>();
-        services.AddHostedService<AccountsPruningService>();
+
+        // Web-side background work: the worker runs only Operations' hosted services.
+        if (TargetRuntimeModeRegistration.Find(services)?.Mode is not TargetRuntimeMode.Worker)
+        {
+            services.AddHostedService<AccountsPruningService>();
+        }
 
         services.AddSingleton<DevelopmentMailbox>();
         services.AddSingleton<IAccountMailer>(static serviceProvider =>

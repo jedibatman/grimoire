@@ -12,7 +12,7 @@ namespace Grimoire.Server.IntegrationTests.Persistence;
 
 /// <summary>
 /// Builds the production persistence and feature registrations for one runtime mode
-/// without a web host, so a test can run <c>migrate</c>, the catalog inspection, or a
+/// without a web host, so a test can run <c>migrate</c>, a guarded one-shot mode, or a
 /// readiness pass exactly as that mode binds them.
 /// </summary>
 internal static class TargetServices
@@ -21,7 +21,8 @@ internal static class TargetServices
         TargetRuntimeMode mode,
         IReadOnlyDictionary<string, string?> settings,
         TestLogCollectorProvider? logs = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        Action<IServiceCollection>? configure = null)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
@@ -42,6 +43,9 @@ internal static class TargetServices
 
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<IHostApplicationLifetime, ApplicationLifetime>();
+
+        // Before the production registrations, so a test's seams win their TryAdd.
+        configure?.Invoke(services);
         services.AddTargetPersistence(configuration, mode);
         services.AddFeatureModules();
         return services.BuildServiceProvider(validateScopes: true);
@@ -61,15 +65,17 @@ internal static class TargetServices
     }
 
     /// <summary>
-    /// Builds a catalog <c>inspect-legacy</c> provider and runs its one-shot guard, which
-    /// opens that provider's write gate.
+    /// Builds a provider for the guarded web-role one-shot mode (<c>promote-admin</c>)
+    /// and runs its one-shot guard, which opens that provider's write gate, so a test
+    /// can use the catalog and Accounts services as the web role behind the guard.
     /// </summary>
-    public static async Task<ServiceProvider> CreateGuardedInspectionAsync(
+    public static async Task<ServiceProvider> CreateGuardedAsync(
         IReadOnlyDictionary<string, string?> settings,
         CancellationToken cancellationToken,
-        TestLogCollectorProvider? logs = null)
+        TestLogCollectorProvider? logs = null,
+        TimeProvider? timeProvider = null)
     {
-        var services = Create(TargetRuntimeMode.InspectLegacy, settings, logs);
+        var services = Create(TargetRuntimeMode.PromoteAdmin, settings, logs, timeProvider);
         try
         {
             await services.GetRequiredService<TargetOneShotGuard>().RunAsync(cancellationToken);

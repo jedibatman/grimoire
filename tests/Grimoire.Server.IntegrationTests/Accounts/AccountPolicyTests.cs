@@ -131,7 +131,7 @@ public sealed class AccountPolicyPostgreSqlTests(PostgreSqlFixture fixture)
 
     private async Task<PolicyHost> StartAsync(CancellationToken cancellationToken)
     {
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
 
         var factory = new TargetWebApplicationFactory(

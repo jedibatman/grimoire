@@ -98,9 +98,9 @@ internal static partial class TargetDiagnosticEvents
         return mode switch
         {
             TargetRuntimeMode.Migrate => "migrate",
-            TargetRuntimeMode.InspectLegacy => "inspect_legacy",
             TargetRuntimeMode.InspectLegacyIdentity => "inspect_legacy_identity",
             TargetRuntimeMode.PromoteAdmin => "promote_admin",
+            TargetRuntimeMode.Worker => "worker",
             _ => "web"
         };
     }
@@ -109,7 +109,6 @@ internal static partial class TargetDiagnosticEvents
     {
         var connection = connectionName switch
         {
-            PersistenceConfiguration.LegacyCatalogConnectionName => "legacy_catalog",
             PersistenceConfiguration.LegacyIdentityInspectionConnectionName =>
                 "legacy_identity_inspection",
             _ => "unknown"
@@ -180,64 +179,6 @@ internal static partial class TargetDiagnosticEvents
             "migrate_credentials",
             provisioned == 0 ? "unchanged" : "provisioned",
             provisioned);
-    }
-
-    public static void LegacyInspectionRecorded(
-        ILogger logger,
-        string manifestVersion,
-        string catalogState,
-        string? connectionIdentity)
-    {
-        if (!logger.IsEnabled(LogLevel.Information))
-        {
-            return;
-        }
-
-        var safeCatalogState = SafeToken(catalogState, "unknown");
-        var safeManifestVersion = SafeToken(manifestVersion, "unknown");
-        var safeConnectionIdentity = SafeConnectionIdentity(connectionIdentity);
-
-        LogLegacyInspectionRecorded(
-            logger,
-            LifecycleTraceId,
-            "inspect_legacy",
-            "recorded",
-            0,
-            safeCatalogState,
-            safeManifestVersion,
-            safeConnectionIdentity);
-    }
-
-    public static void LegacyInspectionRefused(
-        ILogger logger,
-        string manifestVersion,
-        string catalogState,
-        string? connectionIdentity,
-        string objectClass,
-        string reason)
-    {
-        if (!logger.IsEnabled(LogLevel.Warning))
-        {
-            return;
-        }
-
-        var safeManifestVersion = SafeToken(manifestVersion, "unknown");
-        var safeCatalogState = SafeToken(catalogState, "unknown");
-        var safeConnectionIdentity = SafeConnectionIdentity(connectionIdentity);
-        var safeObjectClass = SafeToken(objectClass, "none");
-        var safeReason = SafeToken(reason, "inspection_refused");
-
-        LogLegacyInspectionRefused(
-            logger,
-            LifecycleTraceId,
-            "inspect_legacy",
-            "refused",
-            0,
-            safeCatalogState,
-            safeManifestVersion,
-            safeConnectionIdentity,
-            safeObjectClass,
-            safeReason);
     }
 
     public static void PlatformReadinessProbeFailed(ILogger logger, string reason)
@@ -371,38 +312,6 @@ internal static partial class TargetDiagnosticEvents
         string outcome,
         double elapsedMs,
         string? catalogState,
-        string reason);
-
-    [LoggerMessage(
-        EventId = 1300,
-        EventName = "LegacyInspectionRecorded",
-        Level = LogLevel.Information,
-        Message = "Legacy inspection traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} catalogState={catalogState} manifestVersion={manifestVersion} connectionIdentity={connectionIdentity}")]
-    private static partial void LogLegacyInspectionRecorded(
-        ILogger logger,
-        string traceId,
-        string route,
-        string outcome,
-        double elapsedMs,
-        string catalogState,
-        string manifestVersion,
-        string connectionIdentity);
-
-    [LoggerMessage(
-        EventId = 1301,
-        EventName = "LegacyInspectionRefused",
-        Level = LogLevel.Warning,
-        Message = "Legacy inspection traceId={traceId} route={route} outcome={outcome} elapsedMs={elapsedMs} catalogState={catalogState} manifestVersion={manifestVersion} connectionIdentity={connectionIdentity} objectClass={objectClass} reason={reason}")]
-    private static partial void LogLegacyInspectionRefused(
-        ILogger logger,
-        string traceId,
-        string route,
-        string outcome,
-        double elapsedMs,
-        string? catalogState,
-        string manifestVersion,
-        string connectionIdentity,
-        string objectClass,
         string reason);
 
     /// <summary>

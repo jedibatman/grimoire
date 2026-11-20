@@ -22,7 +22,7 @@ internal static class OperationsSpikeDatabase
     /// <summary>A fresh target database after a full <c>migrate</c>, which grants the web role.</summary>
     public static async Task ResetAndMigrateAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken)
     {
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
     }
 

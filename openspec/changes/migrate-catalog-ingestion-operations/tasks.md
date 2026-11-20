@@ -52,7 +52,7 @@
 
 ## 3. Foundations: Catalog Persistence And Operations
 
-- [ ] 3.1 Lane P: write manifest v3 and `CatalogShapeStep` (order 700, after the Operations step at 650), covering (design Decision 3):
+- [x] 3.1 Lane P: write manifest v3 and `CatalogShapeStep` (order 700, after the Operations step at 650), covering (design Decision 3):
   - create on any database with none of the six tables, including an adopted identity-only one, stamping origin `created`;
   - upgrade of an adopted Phoenix-shaped database in one transaction;
   - exact verify;
@@ -62,8 +62,8 @@
   - the per-database extension install.
 
   Add the `target_shape_versions` platform migration and catalog stamping. Prove create, upgrade, verify, and every refusal against a clean database and a database built by Phoenix's own migrations, run by `mix ecto.migrate` as the non-superuser migration role.
-- [ ] 3.2 Lane P, with the orchestrator applying the shared grant and fact lists: register the six tables as adopted, and grant the web role DML and `TEMPORARY`. Revoke `INSERT`, `UPDATE`, and `DELETE` on `target_shape_versions` from the web role explicitly. Extend the fact check (design Decision 3) with violation tests for each forbidden privilege.
-- [ ] 3.3 Lane P: switch the catalog reads (design Decision 4):
+- [x] 3.2 Lane P, with the orchestrator applying the shared grant and fact lists: register the six tables as adopted, and grant the web role DML and `TEMPORARY`. Revoke `INSERT`, `UPDATE`, and `DELETE` on `target_shape_versions` from the web role explicitly. Extend the fact check (design Decision 3) with violation tests for each forbidden privilege.
+- [x] 3.3 Lane P: switch the catalog reads (design Decision 4):
   - add `CatalogDbContext` and move the read service, probes, readiness, and state probe onto it;
   - derive the four catalog states from the target database;
   - remove the legacy catalog connection, context, manifest v2, `inspect-legacy` mode and script, and the legacy verification table, through a platform migration;
@@ -72,14 +72,16 @@
   - rebuild the e2e catalog-state servers from the target database alone (design Decision 4): `not_ready` with no imports, `available` with the v3 data fixture, `absent` with the `catalog` shape row deleted, and `incompatible` with it set to another version, each by fixture SQL run as the migration role; seed administrator e2e users through `promote-admin` in harness setup; drop the `accounts` servers' reliance on `absent` meaning "no legacy connection"; and remove the remaining legacy references in test files and e2e.
 
   Every existing catalog read test passes on target tables.
-- [ ] 3.4 Lane O: build the rest of `Features/Operations` on the Slice 2 persistence (design Decisions 5 and 6):
+- [x] 3.4 Lane O: build the rest of `Features/Operations` on the Slice 2 persistence (design Decisions 5 and 6):
   - `IJobEnqueuer` at `READ COMMITTED`, with the predicate-matching `ON CONFLICT`, the bounded insert-then-select loop, and enlistment; `IJobHandler<TArgs>`, `IJobReader`, and `IJobRecovery`;
   - the per-queue durable Quartz jobs, per-attempt triggers carrying the expected attempt, the separate cron enqueue job, eight threads, and the shutdown settings (`ShutdownJobInterruption = Always`, `RecoverFiringsCancelledByShutdown`, 25-second host shutdown timeout), with the runner telling shutdown cancellation apart from its own timeout;
   - the attempt-guarded claim that stores `fire_instance_id`, and guarded final writes with transient-error retries for standalone final writes only, the cooperative timeout, the `15 + 2^attempt` backoff with jitter, retry, discard, and cancel-on-bad-arguments recording its error;
   - the single recovery rule, the hosted-timer reconciler (lost triggers, including recovery-trigger counting, and stuck-attempt rescue keyed on the stored fire entry, with an in-memory grace period), administrator retry (creating or replacing `job-{id}-{attempt+1}`) and cancel with row locks and the catalog-kind restriction, schedule registration, and the prune in partition `global`.
-- [ ] 3.5 Lane O: write the design Decision 14 in-process failure-injection suite, cases 1–21, with the test-only fault-point seam and `FakeTimeProvider`.
-- [ ] 3.6 Orchestrator: add the `worker` runtime mode, guard policies, and readiness-gated start, with no web hosted services such as `AccountsPruningService`; the web and command modes' unstarted scheduler, resolved after the readiness gate, with a test proving web never starts it; the `target-worker` Compose service (`stop_grace_period: 30s`), the cache volume, and the import mount; `.tmp` in `.dockerignore`; the `stack.mjs` and `scripts/target/fixtures/compose-config.json` updates (`verify` expects `not_ready` and a running worker; no `inspect-legacy`); and the removal of `target:inspect-legacy` from `package.json`. Add `CatalogDbContext` to the pending-model check in both `validate` and CI (Slice 2 already added `OperationsDbContext` and `AccountsDbContext`). Add an architecture test that pins `Quartz` at 4.7.3 and fails on any reference to the empty companion packages.
-- [ ] 3.7 Integrate lanes P and O, comparing copied files byte for byte. Obtain independent data and operations implementation review; fix and rereview material findings. Run `pnpm target:validate`. When the integrated Decision 14 in-process suite passes, close G7 in the umbrella (G7 row and Decision 10 text); otherwise stop for the Repository Owner before Slice 4. Update Tasks 3.1–3.7 with evidence and commit the slice.
+- [x] 3.5 Lane O: write the design Decision 14 in-process failure-injection suite, cases 1–21, with the test-only fault-point seam and `FakeTimeProvider`.
+- [x] 3.6 Orchestrator: add the `worker` runtime mode, guard policies, and readiness-gated start, with no web hosted services such as `AccountsPruningService`; the web and command modes' unstarted scheduler, resolved after the readiness gate, with a test proving web never starts it; the `target-worker` Compose service (`stop_grace_period: 30s`), the cache volume, and the import mount; `.tmp` in `.dockerignore`; the `stack.mjs` and `scripts/target/fixtures/compose-config.json` updates (`verify` expects `not_ready` and a running worker; no `inspect-legacy`); and the removal of `target:inspect-legacy` from `package.json`. Add `CatalogDbContext` to the pending-model check in both `validate` and CI (Slice 2 already added `OperationsDbContext` and `AccountsDbContext`). Add an architecture test that pins `Quartz` at 4.7.3 and fails on any reference to the empty companion packages.
+- [x] 3.7 Integrate lanes P and O, comparing copied files byte for byte. Obtain independent data and operations implementation review; fix and rereview material findings. Run `pnpm target:validate`. When the integrated Decision 14 in-process suite passes, close G7 in the umbrella (G7 row and Decision 10 text); otherwise stop for the Repository Owner before Slice 4. Update Tasks 3.1–3.7 with evidence and commit the slice.
+
+  Evidence (2026-11-20): lanes P and O ran in separate worktrees and were integrated in the main checkout, with the two runtime-mode parser conflicts resolved by hand. Independent data and operations implementation reviews ran to closeout (design Implementation Review Evidence, Slice 3). `pnpm target:validate` passed on the final tree: format and Release build clean; 303 unit and 1,529 integration tests, including Decision 14 cases 1–21 and the case 19 liveness theory; 711 Vitest; 419 Playwright; 136 stack-script tests; the image build; and the stack's clean-volume start, verify, restart gates, and stop. The integrated in-process suite passed, so G7 is closed in the umbrella. The reviewers' one remaining minor (a recovering fire's entry seen before `ActiveFires` registers it) moved to task 4.5.
 
 ## 4. Catalog Operations
 
@@ -100,7 +102,8 @@
   - signals: the baseline comparisons, bounded text, an atomic `queue` decision through the enqueuer, `reuse` on conflict, and `failed` on bad output.
 
   Then build the freshness calculations and the console read model with independent degraded sections and the 250 ms signal budget, and port every baseline operations scenario as a test.
-- [ ] 4.5 Integrate lanes I and R. Obtain independent ingestion and operations implementation review; fix and rereview material findings. Run `pnpm target:validate`. Update Tasks 4.1–4.5 with evidence and commit the slice.
+- [ ] 4.5 Orchestrator, carried from the Slice 3 operations review: in the reconciler's lost-trigger pending set only, count a recovery trigger whose fired entry exists on a checked-in instance as pending without requiring `ActiveFires`, closing the gap between Quartz writing a recovering fire's entry and the runner registering it, as ordinary attempt triggers are already excluded whenever a fired entry exists. Add a test that holds a recovering fire at that gap and asserts no second trigger is created. Rerun Decision 14 case 21 against the Slice 4 enqueue and signal commands.
+- [ ] 4.6 Integrate lanes I and R. Obtain independent ingestion and operations implementation review; fix and rereview material findings. Run `pnpm target:validate`. Update Tasks 4.1–4.6 with evidence and commit the slice.
 
 ## 5. Administrator Surfaces And Commands
 

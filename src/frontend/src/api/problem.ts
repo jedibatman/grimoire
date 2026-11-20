@@ -13,7 +13,7 @@ interface ProblemBase {
 export type ApiProblem =
   /**
    * The catalog cannot be read. `catalogReason` is the server's machine reason, such as
-   * `legacy_catalog_verification_required` for a verification made against an older shape.
+   * `catalog_shape_incompatible` when the target database's catalog shape row names another version.
    */
   | (ProblemBase & { kind: 'unavailable'; catalogState: CatalogState; catalogReason: string | null })
   | (ProblemBase & { kind: 'not-found' })

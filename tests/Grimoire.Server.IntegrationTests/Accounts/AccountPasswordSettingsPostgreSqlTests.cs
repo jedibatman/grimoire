@@ -1230,7 +1230,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string?>? settings = null)
     {
-        await fixture.ResetAsync(LegacySchemaVariant.Absent, cancellationToken);
+        await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
 
         var allSettings = new Dictionary<string, string?>

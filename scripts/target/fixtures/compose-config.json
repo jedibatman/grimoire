@@ -72,6 +72,7 @@
         "ASPNETCORE_ENVIRONMENT": "Development",
         "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only",
         "ConnectionStrings__PlatformMigrations": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
+        "Identity__Issuer": "http://localhost:4100",
         "Target__Platform__WebRole": "grimoire_web"
       },
       "image": "grimoire-target:local",
@@ -93,16 +94,26 @@
       "entrypoint": null,
       "environment": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "ConnectionStrings__LegacyCatalog": "",
-        "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only"
+        "Catalog__ImportDirectory": "/imports",
+        "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only",
+        "Identity__Issuer": "http://localhost:4100",
+        "Identity__MailPreview__Enabled": "true"
       },
-      "extra_hosts": [
-        "host.docker.internal=host-gateway"
-      ],
       "image": "grimoire-target:local",
       "networks": {
         "default": null
       },
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/repo/.tmp/catalog-imports",
+          "target": "/imports",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
       "build": {
         "context": "/repo",
         "dockerfile": "Dockerfile.target"
@@ -140,9 +151,70 @@
           "protocol": "tcp"
         }
       ]
+    },
+    "target-worker": {
+      "command": [
+        "worker"
+      ],
+      "entrypoint": null,
+      "environment": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Catalog__CacheDirectory": "/var/cache/grimoire/catalog",
+        "Catalog__ImportDirectory": "/imports",
+        "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only",
+        "Identity__Issuer": "http://localhost:4100"
+      },
+      "image": "grimoire-target:local",
+      "networks": {
+        "default": null
+      },
+      "pull_policy": "never",
+      "stop_grace_period": "30s",
+      "volumes": [
+        {
+          "type": "volume",
+          "source": "target-catalog-cache",
+          "target": "/var/cache/grimoire/catalog"
+        },
+        {
+          "type": "bind",
+          "source": "/repo/.tmp/catalog-imports",
+          "target": "/imports",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "depends_on": {
+        "target-db": {
+          "condition": "service_healthy",
+          "required": true
+        },
+        "target-migrate": {
+          "condition": "service_completed_successfully",
+          "required": true
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "kill -0 1"
+        ],
+        "timeout": "3s",
+        "interval": "5s",
+        "retries": 3,
+        "start_period": "5s"
+      }
     }
   },
   "volumes": {
+    "target-catalog-cache": {
+      "name": "grimoire-target-catalog-cache",
+      "labels": {
+        "grimoire.target": "disposable"
+      }
+    },
     "target-pgdata": {
       "name": "grimoire-target-pgdata",
       "labels": {
@@ -154,5 +226,14 @@
     "migrations": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
     "platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only"
   },
-  "x-target-image": "grimoire-target:local"
+  "x-target-image": "grimoire-target:local",
+  "x-target-imports": {
+    "bind": {
+      "create_host_path": false
+    },
+    "read_only": true,
+    "source": "./.tmp/catalog-imports",
+    "target": "/imports",
+    "type": "bind"
+  }
 }

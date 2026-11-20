@@ -60,11 +60,11 @@ function themeRadio(page: Page, name: 'System' | 'Light' | 'Dark') {
   return page.getByRole('group', { name: 'Theme' }).getByRole('radio', { name })
 }
 
-test.describe('theme on an anonymous page', { tag: '@absent' }, () => {
+test.describe('theme on an anonymous page', { tag: '@not_ready' }, () => {
   test('a stored choice applies before the first render and overrides the system', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await recordThemeAtBody(page)
-    await page.goto(server('absent'))
+    await page.goto(server('not_ready'))
     await expect(themeRadio(page, 'System')).toBeChecked()
     expect(await themeAtBody(page)).toBe('light')
 
@@ -85,7 +85,7 @@ test.describe('theme on an anonymous page', { tag: '@absent' }, () => {
   test('system mode follows the operating system as it changes, and removes the stored key', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
     await recordThemeAtBody(page)
-    await page.goto(server('absent'))
+    await page.goto(server('not_ready'))
     expect(await themeAtBody(page)).toBe('dark')
     await expect(root(page)).toHaveAttribute('data-theme', 'dark')
 
@@ -103,9 +103,9 @@ test.describe('theme on an anonymous page', { tag: '@absent' }, () => {
   })
 
   test('a choice made in one tab reaches another tab of the same profile', async ({ context, page }) => {
-    await page.goto(server('absent'))
+    await page.goto(server('not_ready'))
     const other = await context.newPage()
-    await other.goto(server('absent'))
+    await other.goto(server('not_ready'))
 
     await themeRadio(page, 'Dark').check()
     await expect(root(other)).toHaveAttribute('data-theme', 'dark')
@@ -115,14 +115,14 @@ test.describe('theme on an anonymous page', { tag: '@absent' }, () => {
 
   test('a fresh browser context does not inherit the choice', async ({ browser, page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
-    await page.goto(server('absent'))
+    await page.goto(server('not_ready'))
     await themeRadio(page, 'Dark').check()
     await expect(root(page)).toHaveAttribute('data-theme', 'dark')
 
     const fresh = await browser.newContext({ colorScheme: 'light' })
     try {
       const freshPage = await fresh.newPage()
-      await freshPage.goto(server('absent'))
+      await freshPage.goto(server('not_ready'))
       await expect(root(freshPage)).toHaveAttribute('data-theme', 'light')
       await expect(root(freshPage)).toHaveAttribute('data-theme-preference', 'system')
       expect(await freshPage.evaluate(() => Object.keys(window.localStorage))).toEqual([])

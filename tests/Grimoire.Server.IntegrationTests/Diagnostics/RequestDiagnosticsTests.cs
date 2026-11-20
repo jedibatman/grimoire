@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Grimoire.Server.Http;
@@ -19,10 +18,6 @@ namespace Grimoire.Server.IntegrationTests.Diagnostics;
 
 public sealed class RequestDiagnosticsTests
 {
-    private const string ValidConnectionIdentity =
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-    private const string InvalidConnectionIdentity =
-        "Host=secret-host;Database=secret-db;Username=secret-user;Password=secret-password";
     private const string BodySecret = "body-secret-2fab59";
     private const string CookieSecret = "cookie-secret-8f3462";
     private const string AuthorizationSecret = "authorization-secret-7c12c4";
@@ -32,7 +27,6 @@ public sealed class RequestDiagnosticsTests
     private const string ConnectionSecret = "Host=db;Password=connection-secret-588439";
     private const string CatalogSecret = "catalog-payload-secret-b82e88";
     private const string ExceptionSecret = "exception-secret-699aa4";
-    private const string InspectionTestCategory = "inspection-test";
 
     [Fact]
     public void JsonConsoleIsCompactAndUsesUtcTimestamps()
@@ -248,41 +242,6 @@ public sealed class RequestDiagnosticsTests
                 entry.Message.Contains(ExceptionSecret, StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void InspectionEventsExposeOnlyOpaqueConnectionIdentityHashes()
-    {
-        using var logs = new TestLogCollectorProvider();
-        using var loggerFactory = LoggerFactory.Create(logging => logging.AddProvider(logs));
-        var logger = loggerFactory.CreateLogger(InspectionTestCategory);
-
-        InvokeInspectionEvent(
-            "LegacyInspectionRecorded",
-            logger,
-            "v1",
-            "available",
-            ValidConnectionIdentity);
-        InvokeInspectionEvent(
-            "LegacyInspectionRefused",
-            logger,
-            "v1",
-            "incompatible",
-            InvalidConnectionIdentity,
-            "column",
-            "required_shape_mismatch");
-
-        var recorded = Assert.Single(logs.Entries, static entry =>
-            entry.Category == InspectionTestCategory && entry.EventId.Id == 1300);
-        var refused = Assert.Single(logs.Entries, static entry =>
-            entry.Category == InspectionTestCategory && entry.EventId.Id == 1301);
-        Assert.Equal(ValidConnectionIdentity, recorded.Properties["connectionIdentity"]);
-        Assert.Equal("none", refused.Properties["connectionIdentity"]);
-
-        var emitted = string.Join('\n', logs.Entries.Select(static entry => entry.SearchableText));
-        Assert.DoesNotContain(InvalidConnectionIdentity, emitted, StringComparison.Ordinal);
-        Assert.DoesNotContain("secret-host", emitted, StringComparison.Ordinal);
-        Assert.DoesNotContain("secret-password", emitted, StringComparison.Ordinal);
-    }
-
     private static async Task<WebApplication> StartApplicationAsync(
         TestLogCollectorProvider logs,
         Action<WebApplication> mapEndpoints)
@@ -337,19 +296,4 @@ public sealed class RequestDiagnosticsTests
         ];
     }
 
-    private static void InvokeInspectionEvent(
-        string methodName,
-        ILogger logger,
-        params object?[] arguments)
-    {
-        var diagnosticEvents = typeof(TargetDiagnosticsExtensions).Assembly.GetType(
-            "Grimoire.Server.Infrastructure.Diagnostics.TargetDiagnosticEvents",
-            throwOnError: true)!;
-        var method = diagnosticEvents.GetMethod(
-            methodName,
-            BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException($"Missing diagnostic event method {methodName}.");
-
-        method.Invoke(null, [logger, .. arguments]);
-    }
 }
