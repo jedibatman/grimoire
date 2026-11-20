@@ -1,8 +1,10 @@
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Http;
+using Grimoire.Server.Features.Catalog.Internal.Ingestion;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Catalog.Internal.Rules;
+using Grimoire.Server.Features.Catalog.Internal.Summaries;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -43,6 +45,11 @@ internal sealed class CatalogModule : IFeatureModule
         // The catalog read API: one read service behind both transports.
         services.AddSingleton<ICatalogReadService, CatalogReadService>();
         services.AddSingleton<IDisplayLocaleResolver, DisplayLocaleResolver>();
+
+        // Catalog operations (task 4.1): each Slice 4 lane composes its own services,
+        // job kinds, and schedules behind one call, so neither edits this module.
+        services.AddCatalogIngestion();
+        services.AddCatalogRecurringWork();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

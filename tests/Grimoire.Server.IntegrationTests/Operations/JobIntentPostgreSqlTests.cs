@@ -204,4 +204,95 @@ public sealed class JobIntentPostgreSqlTests(PostgreSqlFixture fixture, ITestOut
         Assert.Equal(SchedulerStatus.Created, (await web.Scheduler.GetAsync(cancellationToken)).Status);
         Assert.True(worker.Scheduler.IsStarted);
     }
+
+    /// <summary>
+    /// The before-schedule continuation (task 4.1, for Decision 9's signal evaluation): it runs
+    /// once, on the caller's transaction, after the job row exists and before its trigger, so
+    /// a business row can link the job and the schedule stays last; on a partition conflict it
+    /// gets the existing job and nothing is scheduled.
+    /// </summary>
+    [Fact]
+    public async Task BeforeScheduleLinksTheJobBeforeItsTriggerAndOnConflict()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var harness = await OperationsHarness.CreateAsync(fixture, output, cancellationToken);
+        var web = await harness.StartWebAsync("web-1", cancellationToken);
+        var seen = new List<(long JobId, bool Conflict, long JobRows, long Triggers)>();
+
+        for (var round = 0; round < 2; round++)
+        {
+            await using var connection = new NpgsqlConnection(fixture.TargetWebConnectionString);
+            await connection.OpenAsync(cancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            using var result = await web.Enqueuer.EnqueueAsync(
+                transaction,
+                new JobRequest<TestArgs>(OperationsTestKinds.Effect.Kind, new TestArgs("linked"), "linked"),
+                async (job, conflict, token) =>
+                {
+                    seen.Add((
+                        job.Id,
+                        conflict,
+                        await CountAsync(connection, transaction, $"SELECT count(*) FROM grimoire_operations.jobs WHERE id = {job.Id}", token),
+                        await CountAsync(connection, transaction, "SELECT count(*) FROM grimoire_operations.qrtz_triggers WHERE trigger_group = 'jobs'", token)));
+                    // The business row references the job through a foreign key, as a
+                    // signal evaluation's target_snapshot_job_id does.
+                    await using var link = new NpgsqlCommand(
+                        "INSERT INTO ops_test.audits (job_id, label) VALUES (@job, 'linked')", connection, transaction);
+                    link.Parameters.AddWithValue("job", job.Id);
+                    await link.ExecuteNonQueryAsync(token);
+                },
+                cancellationToken);
+            Assert.Equal(round == 1, result.Conflict);
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        Assert.Equal(2, seen.Count);
+        Assert.Equal(seen[0].JobId, seen[1].JobId);
+        Assert.Equal((false, 1L, 0L), (seen[0].Conflict, seen[0].JobRows, seen[0].Triggers));
+        Assert.Equal((true, 1L, 1L), (seen[1].Conflict, seen[1].JobRows, seen[1].Triggers));
+        Assert.Equal(2, await OperationsTestDatabase.ScalarAsync<long>(
+            fixture, $"SELECT count(*) FROM ops_test.audits WHERE label = 'linked' AND job_id = {seen[0].JobId}", cancellationToken));
+        Assert.Equal(1, await OperationsTestDatabase.JobCountAsync(fixture, cancellationToken));
+        Assert.Single(await OperationsTestDatabase.AttemptTriggersAsync(fixture, seen[0].JobId, cancellationToken));
+    }
+
+    /// <summary>A throwing continuation ends the enqueue before any schedule; rollback leaves nothing.</summary>
+    [Fact]
+    public async Task BeforeScheduleFailureSchedulesNothing()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var harness = await OperationsHarness.CreateAsync(fixture, output, cancellationToken);
+        var web = await harness.StartWebAsync("web-1", cancellationToken);
+
+        await using (var connection = new NpgsqlConnection(fixture.TargetWebConnectionString))
+        {
+            await connection.OpenAsync(cancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            {
+                using var result = await web.Enqueuer.EnqueueAsync(
+                    transaction,
+                    new JobRequest<TestArgs>(OperationsTestKinds.Effect.Kind, new TestArgs("refused"), "refused"),
+                    static (_, _, _) => throw new InvalidOperationException("the business write failed"),
+                    cancellationToken);
+            });
+            Assert.Equal(0, await CountAsync(
+                connection, transaction, "SELECT count(*) FROM grimoire_operations.qrtz_triggers WHERE trigger_group = 'jobs'", cancellationToken));
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        Assert.Equal(0, await OperationsTestDatabase.JobCountAsync(fixture, cancellationToken));
+        Assert.Equal(0, await OperationsTestDatabase.ScalarAsync<long>(
+            fixture, "SELECT count(*) FROM grimoire_operations.qrtz_triggers WHERE trigger_group = 'jobs'", cancellationToken));
+    }
+
+    private static async Task<long> CountAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string sql,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
 }

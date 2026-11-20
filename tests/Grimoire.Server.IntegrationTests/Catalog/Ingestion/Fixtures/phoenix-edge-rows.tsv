@@ -1,0 +1,37 @@
+D	2026-11-20
+C	prints=17	valid=18	oracles=6	standard=14	sets=11	skipped=3
+W	1 missing id; 1 missing name; 1 missing name, set
+S	ALDG	a0000000-0000-4000-8000-000000000004	Legends Art Series	memorabilia	2026-01-09	LDG	∅	∅	∅	false	LDG	false	true
+S	CYA	a0000000-0000-4000-8000-000000000007	Cycle A	expansion	∅	CYB	∅	∅	∅	false	CYA	true	true
+S	CYB	a0000000-0000-4000-8000-000000000008	Cycle B	promo	∅	CYA	∅	∅	∅	false	CYA	false	true
+S	FUT	a0000000-0000-4000-8000-00000000000a	Future Sight Again	expansion	2027-03-01	∅	∅	∅	∅	false	FUT	true	true
+S	LDG	a0000000-0000-4000-8000-000000000002	Legends	expansion	2026-01-09	∅	∅	∅	310	false	LDG	true	true
+S	LEA	a0000000-0000-4000-8000-000000000001	Limited Edition Alpha	core	1993-08-05	∅	https://svgs.example.test/lea.svg	https://api.example.test/lea	295	false	LEA	true	true
+S	ORPH	a0000000-0000-4000-8000-000000000006	Orphan Promos	promo	∅	GONE	∅	∅	∅	false	∅	false	false
+S	PLDG	a0000000-0000-4000-8000-000000000003	Legends Promos	promo	2026-01-09	LDG	∅	∅	3	false	LDG	false	true
+S	TLDG	a0000000-0000-4000-8000-000000000005	Legends Tokens	token	∅	LDG	∅	∅	∅	false	LDG	false	true
+S	YDG	a0000000-0000-4000-8000-000000000009	Alchemy: Legends	alchemy	2026-02-01	∅	∅	∅	∅	true	∅	false	false
+S	∅	a0000000-0000-4000-8000-00000000000b	No Code	funny	∅	∅	∅	∅	∅	false	∅	false	false
+O	b0000000-0000-4000-8000-000000000001	c0000000-0000-4000-8000-000000000001	4	4
+O	b0000000-0000-4000-8000-000000000002	c0000000-0000-4000-8000-000000000006	2	2
+O	b0000000-0000-4000-8000-000000000003	c0000000-0000-4000-8000-000000000007	3	2
+O	b0000000-0000-4000-8000-000000000004	c0000000-0000-4000-8000-00000000000c	3	3
+O	b0000000-0000-4000-8000-000000000005	c0000000-0000-4000-8000-00000000000d	3	1
+O	b0000000-0000-4000-8000-000000000006	c0000000-0000-4000-8000-000000000010	2	2
+P	c0000000-0000-4000-8000-000000000001	b0000000-0000-4000-8000-000000000001	mtg	scryfall	Æther Vial		LDG	Legends	1	2026-01-09	expansion	normal	uncommon	1.50	10.00	∅	0.9	∅	0.03	true	true	false	https://scryfall.example.test/1	https://img.example.test/1.jpg	æther vial	∅	∅	LDG	true	false	∅	c0000000-0000-4000-8000-000000000001
+P	c0000000-0000-4000-8000-000000000002	b0000000-0000-4000-8000-000000000001	mtg	scryfall	Æther Vial		LEA	Limited Edition Alpha	2	1993-08-05	core	∅	∅	2	∅	∅	1.5	∅	3.0	true	false	false	∅	∅	æther vial	∅	https://svgs.example.test/lea.svg	LEA	true	false	∅	c0000000-0000-4000-8000-000000000002
+P	c0000000-0000-4000-8000-000000000003	b0000000-0000-4000-8000-000000000001	mtg	scryfall	Æther Vial		PLDG	Legends Promos	1p	2026-01-09	promo	∅	∅	0.25	∅	∅	∅	∅	∅	false	false	true	∅	∅	æther vial	LDG	∅	LDG	true	true	c0000000-0000-4000-8000-000000000001	c0000000-0000-4000-8000-000000000001
+P	c0000000-0000-4000-8000-000000000004	b0000000-0000-4000-8000-000000000001	mtg	scryfall	Æther Vial		PLDG	Legends Promos	2p	2026-01-09	promo	∅	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	æther vial	LDG	∅	LDG	true	true	c0000000-0000-4000-8000-000000000003	c0000000-0000-4000-8000-000000000001
+P	c0000000-0000-4000-8000-000000000005	b0000000-0000-4000-8000-000000000002	mtg	scryfall	Fire // Ice	FireIce	LDG	Legends	10	2026-01-09	expansion	split	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	https://img.example.test/fire.jpg	fire // ice fire ice	∅	∅	LDG	true	false	∅	c0000000-0000-4000-8000-000000000005
+P	c0000000-0000-4000-8000-000000000006	b0000000-0000-4000-8000-000000000002	mtg	scryfall	Fire // Ice	FireIce	LDG	Legends	9	2026-01-09	expansion	split	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	https://img.example.test/ice.jpg	fire // ice fire ice	∅	∅	LDG	true	false	∅	c0000000-0000-4000-8000-000000000006
+P	c0000000-0000-4000-8000-000000000007	b0000000-0000-4000-8000-000000000003	mtg	scryfall	Lim-Dûl the Necromancer		CYA	Cycle A	7	2026-01-09	expansion	∅	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	lim-dûl the necromancer	CYB	∅	CYA	true	true	c0000000-0000-4000-8000-000000000008	c0000000-0000-4000-8000-000000000008
+P	c0000000-0000-4000-8000-000000000008	b0000000-0000-4000-8000-000000000003	mtg	scryfall	Lim-Dûl the Necromancer		CYB	Cycle B	8	2026-01-09	promo	∅	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	lim-dûl the necromancer	CYA	∅	CYA	true	true	c0000000-0000-4000-8000-000000000007	c0000000-0000-4000-8000-000000000008
+P	c0000000-0000-4000-8000-000000000009	b0000000-0000-4000-8000-000000000003	mtg	scryfall	Lim-Dûl the Necromancer		ORPH	Orphan Promos	9	∅	promo	∅	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	lim-dûl the necromancer	GONE	∅	∅	false	true	c0000000-0000-4000-8000-0000000000ff	c0000000-0000-4000-8000-0000000000ff
+P	c0000000-0000-4000-8000-00000000000a	b0000000-0000-4000-8000-000000000004	mtg	scryfall	Goblin Token		TLDG	Legends Tokens	T1	2026-01-09	token	token	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	goblin token	LDG	∅	LDG	true	false	∅	c0000000-0000-4000-8000-00000000000a
+P	c0000000-0000-4000-8000-00000000000b	b0000000-0000-4000-8000-000000000004	mtg	scryfall	Goblin Token		ALDG	Legends Art Series	A1	2025-01-01	memorabilia	art_series	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	goblin token	LDG	∅	LDG	true	false	∅	c0000000-0000-4000-8000-00000000000b
+P	c0000000-0000-4000-8000-00000000000c	b0000000-0000-4000-8000-000000000004	mtg	scryfall	Goblin Token		LEA	Limited Edition Alpha	99	1993-08-05	core	normal	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	goblin token	∅	https://svgs.example.test/lea.svg	LEA	true	false	∅	c0000000-0000-4000-8000-00000000000c
+P	c0000000-0000-4000-8000-00000000000d	b0000000-0000-4000-8000-000000000005	mtg	scryfall	Preview Card		FUT	Future Sight Again	1	2027-03-01	expansion	∅	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	preview card	∅	∅	FUT	true	false	∅	c0000000-0000-4000-8000-00000000000d
+P	c0000000-0000-4000-8000-00000000000e	b0000000-0000-4000-8000-000000000005	mtg	scryfall	Preview Card		YDG	Alchemy: Legends	1	2026-02-01	alchemy	∅	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	preview card	∅	∅	∅	false	false	∅	c0000000-0000-4000-8000-00000000000e
+P	c0000000-0000-4000-8000-00000000000f	b0000000-0000-4000-8000-000000000005	mtg	scryfall	Preview Card		ZZZ	Unknown Set	1	∅	masters	∅	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	preview card	∅	∅	∅	false	false	∅	c0000000-0000-4000-8000-00000000000f
+P	c0000000-0000-4000-8000-000000000010	b0000000-0000-4000-8000-000000000006	mtg	scryfall	Duplicate		LDG	Legends	20	2026-01-09	expansion	∅	rare	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	duplicate	∅	∅	LDG	true	false	∅	c0000000-0000-4000-8000-000000000010
+P	c0000000-0000-4000-8000-000000000011	b0000000-0000-4000-8000-000000000006	mtg	scryfall	  Padded Name  		LDG	Legends	21	∅	expansion	∅	∅	∅	∅	∅	∅	∅	∅	false	false	false	∅	∅	padded name	∅	∅	LDG	true	false	∅	c0000000-0000-4000-8000-000000000011

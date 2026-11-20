@@ -1,0 +1,267 @@
+[
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000001",
+  "oracle_id": "b0000000-0000-4000-8000-000000000001",
+  "name": "Æther Vial",
+  "set": "ldg",
+  "collector_number": "1",
+  "released_at": "2026-01-09",
+  "layout": "normal",
+  "rarity": "uncommon",
+  "prices": {
+   "usd": "1.50",
+   "usd_foil": "10.00",
+   "usd_etched": null,
+   "eur": "0.9",
+   "eur_foil": "",
+   "tix": "0.03"
+  },
+  "finishes": [
+   "nonfoil",
+   "foil"
+  ],
+  "scryfall_uri": "https://scryfall.example.test/1",
+  "image_uris": {
+   "normal": "https://img.example.test/1.jpg"
+  },
+  "set_name": "Payload Set Name"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000002",
+  "oracle_id": "b0000000-0000-4000-8000-000000000001",
+  "name": "Æther Vial",
+  "set": "lea",
+  "collector_number": "2",
+  "released_at": "1993-08-05",
+  "nonfoil": true,
+  "foil": false,
+  "prices": {
+   "usd": 2,
+   "eur": 1.5,
+   "tix": 3.0
+  }
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000003",
+  "oracle_id": "b0000000-0000-4000-8000-000000000001",
+  "name": "Æther Vial",
+  "set": "pldg",
+  "collector_number": "1p",
+  "released_at": "2026-01-09",
+  "variation": true,
+  "variation_of": "c0000000-0000-4000-8000-000000000001",
+  "finishes": [
+   "etched"
+  ],
+  "prices": {
+   "usd": 0.25
+  }
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000004",
+  "oracle_id": "b0000000-0000-4000-8000-000000000001",
+  "name": "Æther Vial",
+  "set": "pldg",
+  "collector_number": "2p",
+  "released_at": "2026-01-09",
+  "variation": true,
+  "variation_of": "c0000000-0000-4000-8000-000000000003"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000005",
+  "oracle_id": "b0000000-0000-4000-8000-000000000002",
+  "name": "Fire // Ice",
+  "set": "ldg",
+  "collector_number": "10",
+  "released_at": "2026-01-09",
+  "layout": "split",
+  "card_faces": [
+   {
+    "name": "Fire",
+    "image_uris": {
+     "normal": "https://img.example.test/fire.jpg"
+    }
+   },
+   {
+    "name": "Ice"
+   },
+   {
+    "name": "Fire"
+   },
+   {
+    "mana_cost": "{U}"
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000006",
+  "oracle_id": "b0000000-0000-4000-8000-000000000002",
+  "name": "Fire // Ice",
+  "set": "ldg",
+  "collector_number": "9",
+  "released_at": "2026-01-09",
+  "layout": "split",
+  "card_faces": [
+   {
+    "name": "Fire"
+   },
+   {
+    "name": "Ice",
+    "image_uris": {
+     "normal": "https://img.example.test/ice.jpg"
+    }
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000007",
+  "oracle_id": "b0000000-0000-4000-8000-000000000003",
+  "name": "Lim-Dûl the Necromancer",
+  "set": "cya",
+  "collector_number": "7",
+  "released_at": "2026-01-09",
+  "variation": true,
+  "variation_of": "c0000000-0000-4000-8000-000000000008"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000008",
+  "oracle_id": "b0000000-0000-4000-8000-000000000003",
+  "name": "Lim-Dûl the Necromancer",
+  "set": "cyb",
+  "collector_number": "8",
+  "released_at": "2026-01-09",
+  "variation": true,
+  "variation_of": "c0000000-0000-4000-8000-000000000007"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000009",
+  "oracle_id": "b0000000-0000-4000-8000-000000000003",
+  "name": "Lim-Dûl the Necromancer",
+  "set": "orph",
+  "collector_number": "9",
+  "variation": true,
+  "variation_of": "c0000000-0000-4000-8000-0000000000ff"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-00000000000a",
+  "oracle_id": "b0000000-0000-4000-8000-000000000004",
+  "name": "Goblin Token",
+  "set": "tldg",
+  "collector_number": "T1",
+  "released_at": "2026-01-09",
+  "layout": "token",
+  "type_line": "Token Creature — Goblin",
+  "oracle_text": "Haste"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-00000000000b",
+  "oracle_id": "b0000000-0000-4000-8000-000000000004",
+  "name": "Goblin Token",
+  "set": "aldg",
+  "collector_number": "A1",
+  "released_at": "2025-01-01",
+  "layout": "art_series"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-00000000000c",
+  "oracle_id": "b0000000-0000-4000-8000-000000000004",
+  "name": "Goblin Token",
+  "set": "lea",
+  "collector_number": "99",
+  "released_at": "1993-08-05",
+  "layout": "normal",
+  "set_type": "payload type"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-00000000000d",
+  "oracle_id": "b0000000-0000-4000-8000-000000000005",
+  "name": "Preview Card",
+  "set": "fut",
+  "collector_number": "1",
+  "released_at": "2027-03-01"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-00000000000e",
+  "oracle_id": "b0000000-0000-4000-8000-000000000005",
+  "name": "Preview Card",
+  "set": "Ydg",
+  "collector_number": "1",
+  "released_at": "2026-02-01"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-00000000000f",
+  "oracle_id": "b0000000-0000-4000-8000-000000000005",
+  "name": "Preview Card",
+  "set": "zzz",
+  "collector_number": "1",
+  "released_at": "not a date",
+  "set_name": "Unknown Set",
+  "set_type": "masters"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000010",
+  "oracle_id": "b0000000-0000-4000-8000-000000000006",
+  "name": "Duplicate",
+  "set": "ldg",
+  "collector_number": "20",
+  "released_at": "2026-01-09",
+  "rarity": "common"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000010",
+  "oracle_id": "b0000000-0000-4000-8000-000000000006",
+  "name": "Duplicate",
+  "set": "ldg",
+  "collector_number": "20",
+  "released_at": "2026-01-09",
+  "rarity": "rare"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000011",
+  "oracle_id": "b0000000-0000-4000-8000-000000000006",
+  "name": "  Padded Name  ",
+  "set": "ldg",
+  "collector_number": "21",
+  "variation": false,
+  "variation_of": ""
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000012",
+  "oracle_id": "b0000000-0000-4000-8000-000000000007",
+  "set": "ldg",
+  "collector_number": "1"
+ },
+ {
+  "object": "card",
+  "id": "c0000000-0000-4000-8000-000000000013",
+  "oracle_id": "b0000000-0000-4000-8000-000000000007",
+  "name": "",
+  "collector_number": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "b0000000-0000-4000-8000-000000000007",
+  "name": "No Id",
+  "set": "ldg",
+  "collector_number": "1"
+ }
+]

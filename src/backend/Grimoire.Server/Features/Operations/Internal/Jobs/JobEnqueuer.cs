@@ -14,8 +14,9 @@ namespace Grimoire.Server.Features.Operations.Internal.Jobs;
 /// Atomic intent (design Decision 6). On the caller's <c>READ COMMITTED</c> transaction, the
 /// insert's conflict target repeats the partition index's state predicate; when it returns no
 /// row, the existing incomplete job is selected, and because that job can finish between the
-/// two statements, insert-then-select repeats for at most three rounds. Only a new job gets a
-/// trigger, scheduled through enlistment as the transaction's last statement.
+/// two statements, insert-then-select repeats for at most three rounds. A caller's
+/// before-schedule writes run once the job is known. Only a new job gets a trigger, scheduled
+/// through enlistment as the transaction's last statement.
 /// </summary>
 internal sealed class JobEnqueuer(
     OperationsContexts contexts,
@@ -39,22 +40,54 @@ internal sealed class JobEnqueuer(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        return EnqueueJsonAsync(
+        return EnqueueCoreAsync(
             transaction,
             request.Kind,
             JobArgsJson.Serialize(request.Args),
             request.UniqueKey,
             request.ScheduledAt,
+            beforeSchedule: null,
+            cancellationToken);
+    }
+
+    public Task<JobEnqueueResult> EnqueueAsync<TArgs>(
+        DbTransaction transaction,
+        JobRequest<TArgs> request,
+        JobBeforeSchedule beforeSchedule,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(beforeSchedule);
+
+        return EnqueueCoreAsync(
+            transaction,
+            request.Kind,
+            JobArgsJson.Serialize(request.Args),
+            request.UniqueKey,
+            request.ScheduledAt,
+            beforeSchedule,
             cancellationToken);
     }
 
     /// <summary>The enqueue with arguments already in their stored JSON form (the schedule enqueue job).</summary>
-    public async Task<JobEnqueueResult> EnqueueJsonAsync(
+    public Task<JobEnqueueResult> EnqueueJsonAsync(
         DbTransaction transaction,
         string kind,
         string argsJson,
         string? uniqueKey,
         DateTimeOffset? scheduledAt,
+        CancellationToken cancellationToken)
+    {
+        return EnqueueCoreAsync(transaction, kind, argsJson, uniqueKey, scheduledAt, beforeSchedule: null, cancellationToken);
+    }
+
+    private async Task<JobEnqueueResult> EnqueueCoreAsync(
+        DbTransaction transaction,
+        string kind,
+        string argsJson,
+        string? uniqueKey,
+        DateTimeOffset? scheduledAt,
+        JobBeforeSchedule? beforeSchedule,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transaction);
@@ -100,6 +133,11 @@ internal sealed class JobEnqueuer(
             if (inserted.Count == 1)
             {
                 var job = inserted[0];
+                if (beforeSchedule is not null)
+                {
+                    await beforeSchedule(JobRows.ToSummary(job), false, cancellationToken);
+                }
+
                 await faults.AtAsync(OperationsFaultPoint.BeforeEnqueueSchedule, job.Id, cancellationToken);
                 var enlistment = await scheduler.ScheduleEnlistedAsync(
                     transaction,
@@ -122,6 +160,11 @@ internal sealed class JobEnqueuer(
             if (existing.Count == 1)
             {
                 var job = existing[0];
+                if (beforeSchedule is not null)
+                {
+                    await beforeSchedule(JobRows.ToSummary(job), true, cancellationToken);
+                }
+
                 TargetDiagnosticEvents.JobEnqueued(_events, job.Id, job.Kind, job.Queue, conflict: true);
                 return new JobEnqueueResult(JobRows.ToSummary(job), conflict: true, enlistment: null);
             }

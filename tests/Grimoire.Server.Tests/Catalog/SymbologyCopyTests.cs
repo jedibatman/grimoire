@@ -9,7 +9,8 @@ namespace Grimoire.Server.Tests.Catalog;
 /// </summary>
 public sealed class SymbologyCopyTests
 {
-    private const string SeedPath = "src/priv/catalog/mtg/symbology_seed.json";
+    private const string SeedDirectoryType = "Grimoire.Server.Features.Catalog.Internal.Seed.CatalogSeedDirectory";
+    private const string SeedFileName = "symbology_seed.json";
     private const string CopyPath = "src/backend/Grimoire.Server/Features/Catalog/Internal/Symbology/symbology.v1.json";
     private const string AccessorType = "Grimoire.Server.Features.Catalog.Internal.Symbology.SymbologyDocument";
     private const string ResourceName = "Grimoire.Server.Features.Catalog.Internal.Symbology.symbology.v1.json";
@@ -19,7 +20,7 @@ public sealed class SymbologyCopyTests
     [Fact]
     public void CommittedCopyIsByteEqualToThePhoenixSeed()
     {
-        var seed = ReadRepositoryFile(SeedPath);
+        var seed = ReadSeed();
 
         Assert.NotEmpty(seed);
         Assert.Equal(seed, ReadRepositoryFile(CopyPath));
@@ -33,7 +34,7 @@ public sealed class SymbologyCopyTests
         using var embedded = new MemoryStream();
         stream.CopyTo(embedded);
 
-        Assert.Equal(ReadRepositoryFile(SeedPath), embedded.ToArray());
+        Assert.Equal(ReadSeed(), embedded.ToArray());
     }
 
     [Fact]
@@ -47,10 +48,25 @@ public sealed class SymbologyCopyTests
         var first = (ReadOnlyMemory<byte>)property.GetValue(null)!;
         var second = (ReadOnlyMemory<byte>)property.GetValue(null)!;
 
-        Assert.Equal(ReadRepositoryFile(SeedPath), first.ToArray());
+        Assert.Equal(ReadSeed(), first.ToArray());
         Assert.True(MemoryMarshal.TryGetArray(first, out var firstArray));
         Assert.True(MemoryMarshal.TryGetArray(second, out var secondArray));
         Assert.Same(firstArray.Array, secondArray.Array);
+    }
+
+    /// <summary>
+    /// The symbology seed of the bundle the target reads: <c>Catalog:SeedDirectory</c>
+    /// unset, resolved from the server project directory as the host content root.
+    /// </summary>
+    private static byte[] ReadSeed()
+    {
+        var resolve = ServerAssembly
+            .GetType(SeedDirectoryType, throwOnError: true)!
+            .GetMethod("Resolve", BindingFlags.Public | BindingFlags.Static)!;
+        var contentRoot = Path.Combine(RepositoryRoot(), "src", "backend", "Grimoire.Server");
+        var seedDirectory = (string)resolve.Invoke(null, [null, contentRoot])!;
+
+        return File.ReadAllBytes(Path.Combine(seedDirectory, SeedFileName));
     }
 
     private static byte[] ReadRepositoryFile(string repositoryRelativePath)

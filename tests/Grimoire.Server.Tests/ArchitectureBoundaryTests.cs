@@ -42,9 +42,15 @@ public sealed class ArchitectureBoundaryTests
     private const string CatalogInternal = $"{CatalogNamespace}.Internal";
     private const string OperationsNamespace = $"{FeatureNamespace}.Operations";
 
-    /// <summary>The Catalog internal areas of design Decision 3.</summary>
+    /// <summary>
+    /// The Catalog internal areas of design Decision 3, plus the Slice 4 catalog operations
+    /// areas frozen by migrate-catalog-ingestion-operations task 4.1.
+    /// </summary>
     private static readonly string[] CatalogInternalAreas =
-        ["Http", "Persistence", "Reading", "Rules", "Symbology"];
+        [
+            "Http", "Ingestion", "Jobs", "Persistence", "Pricing", "Reading", "Rules", "Scryfall", "Seed",
+            "Signals", "Summaries", "Symbology"
+        ];
 
     /// <summary>Ambient clock reads that bypass the injected <see cref="TimeProvider"/>.</summary>
     private static readonly (ReflectionType Type, string Getter)[] AmbientClockGetters =

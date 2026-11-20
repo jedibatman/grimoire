@@ -23,6 +23,21 @@ internal static partial class TargetDiagnosticEvents
     /// <summary>The last event id of the catalog operations block.</summary>
     internal const int CatalogOperationsLastEventId = 1599;
 
+    // Slice 4 lane sub-blocks of the catalog operations block (task 4.1). 1500–1549 stays
+    // held by the orchestrator until a later brief assigns it.
+
+    /// <summary>The first event id of Lane I's ingestion sub-block (<c>TargetDiagnosticEvents.CatalogIngestion.cs</c>).</summary>
+    internal const int CatalogIngestionFirstEventId = 1550;
+
+    /// <summary>The last event id of Lane I's ingestion sub-block.</summary>
+    internal const int CatalogIngestionLastEventId = 1579;
+
+    /// <summary>The first event id of Lane R's recurring-work sub-block (<c>TargetDiagnosticEvents.CatalogRecurring.cs</c>).</summary>
+    internal const int CatalogRecurringFirstEventId = 1580;
+
+    /// <summary>The last event id of Lane R's recurring-work sub-block.</summary>
+    internal const int CatalogRecurringLastEventId = 1599;
+
     /// <summary>The first event id of the jobs block.</summary>
     internal const int JobsFirstEventId = 1600;
 

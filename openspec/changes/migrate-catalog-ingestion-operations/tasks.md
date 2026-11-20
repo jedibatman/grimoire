@@ -85,7 +85,17 @@
 
 ## 4. Catalog Operations
 
-- [ ] 4.1 Orchestrator: freeze `IScryfallSource`, `CatalogWriteLock` (with its fixed 64-bit `Key`), and the audit entity records in the lane briefs, and assign each lane its diagnostic event sub-block.
+- [x] 4.1 Orchestrator: freeze `IScryfallSource`, `CatalogWriteLock` (with its fixed 64-bit `Key`), and the audit entity records in the lane briefs, and assign each lane its diagnostic event sub-block.
+
+  Evidence (2026-11-20): the early database-independent Lane I work is integrated on the Slice 3 tree. Frozen in code, with tests:
+  - `IScryfallSource`, unchanged from the early lane;
+  - `CatalogWriteLock` (`Key` `0x47726D4361745772`), a transaction-scoped advisory lock: the first statement of an import, seed, or bootstrap finalize transaction, with bootstrap waiting at most 15 minutes and exiting `1`; pricing holds it through a `CatalogWriteLockLease` transaction and re-checks it before each chunk;
+  - the audit values, statuses, signal decisions, and a 2,000-character import and pricing error-summary bound (the existing job-error bound); signals keep Phoenix's 280 and 500 grapheme bounds;
+  - no new audit table or manifest change, since manifest v3 already carries all three audit tables and their `target_job_id` links;
+  - the catalog job kinds, schedules, partitions, and argument records;
+  - an additive `IJobEnqueuer.EnqueueAsync` overload with a `JobBeforeSchedule` continuation, so a signal evaluation writes its row with the new job's id before the schedule, which stays the transaction's last statement.
+
+  Lane I owns `Ingestion/`, `Scryfall/`, `Seed/`, and events 1550–1579. Lane R owns `Pricing/`, `Signals/`, `Summaries/`, and events 1580–1599. Lane R's stale scan may fail only `started` import rows linked to jobs it discarded. The orchestrator keeps the module, `Persistence/`, `Jobs/`, Operations, runtime modes, the event registry, and the architecture tests. Build and format are clean; the ingestion (128 passed, 2 opt-in Phoenix comparisons skipped), catalog-operations (14), event-registry (4), architecture and symbology (27), Operations (73), OpenAPI (19), and worker-process tests pass.
 - [ ] 4.2 Lane I: build the Scryfall client and the import engine (design Decision 7):
   - preparation and skip rules, including a local card file paired with the committed set seed;
   - in-memory set loading after the `started` audit, with a parse failure marking it `failed`;

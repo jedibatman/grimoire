@@ -1,0 +1,13 @@
+{"object":"list","has_more":false,"data":[
+{"object":"set","id":"a0000000-0000-4000-8000-000000000001","code":"lea","name":"Limited Edition Alpha","set_type":"core","released_at":"1993-08-05","card_count":295,"digital":false,"icon_svg_uri":"https://svgs.example.test/lea.svg","search_uri":"https://api.example.test/lea"},
+{"object":"set","id":"a0000000-0000-4000-8000-000000000002","code":"ldg","name":"Legends","set_type":"expansion","released_at":"2026-01-09","card_count":310,"digital":false},
+{"object":"set","id":"a0000000-0000-4000-8000-000000000003","code":"pldg","name":"Legends Promos","set_type":"promo","parent_set_code":"ldg","released_at":"2026-01-09","card_count":3,"digital":false},
+{"object":"set","id":"a0000000-0000-4000-8000-000000000004","code":"aldg","name":"Legends Art Series","set_type":"memorabilia","parent_set_code":"ldg","released_at":"2026-01-09"},
+{"object":"set","id":"a0000000-0000-4000-8000-000000000005","code":"tldg","name":"Legends Tokens","set_type":"token","parent_set_code":"ldg"},
+{"object":"set","id":"a0000000-0000-4000-8000-000000000006","code":"orph","name":"Orphan Promos","set_type":"promo","parent_set_code":"gone"},
+{"object":"set","id":"a0000000-0000-4000-8000-000000000007","code":"cya","name":"Cycle A","set_type":"expansion","parent_set_code":"cyb"},
+{"object":"set","id":"a0000000-0000-4000-8000-000000000008","code":"cyb","name":"Cycle B","set_type":"promo","parent_set_code":"cya"},
+{"object":"set","id":"a0000000-0000-4000-8000-000000000009","code":"Ydg","name":"Alchemy: Legends","set_type":"alchemy","released_at":"2026-02-01","digital":true},
+{"object":"set","id":"a0000000-0000-4000-8000-00000000000a","code":"fut","name":"Future Sight Again","set_type":"expansion","released_at":"2027-03-01"},
+{"object":"set","id":"a0000000-0000-4000-8000-00000000000b","name":"No Code","set_type":"funny"}
+]}

@@ -23,7 +23,29 @@ public interface IJobEnqueuer
         DbTransaction transaction,
         JobRequest<TArgs> request,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Like <see cref="EnqueueAsync{TArgs}(DbTransaction, JobRequest{TArgs}, CancellationToken)"/>,
+    /// and calls <paramref name="beforeSchedule"/> exactly once on
+    /// <paramref name="transaction"/>, after the new job's row is inserted or the partition's
+    /// incomplete job is found, and before the new job's trigger is scheduled. A caller whose
+    /// business row must link the job (a signal evaluation, design Decision 9) writes it there,
+    /// so the schedule stays the transaction's last statement. Any exception it throws ends the
+    /// enqueue before anything is scheduled; the caller then rolls the transaction back.
+    /// </summary>
+    Task<JobEnqueueResult> EnqueueAsync<TArgs>(
+        DbTransaction transaction,
+        JobRequest<TArgs> request,
+        JobBeforeSchedule beforeSchedule,
+        CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The caller's last business writes in an enqueue transaction, given the job they link:
+/// the new job (<paramref name="conflict"/> false) or the partition's existing incomplete job
+/// (<paramref name="conflict"/> true, which gets no new trigger).
+/// </summary>
+public delegate Task JobBeforeSchedule(JobSummary job, bool conflict, CancellationToken cancellationToken);
 
 /// <summary>A job to enqueue.</summary>
 /// <param name="Kind">A kind registered with <see cref="OperationsRegistration.AddJobKind{TArgs, THandler}"/>.</param>
