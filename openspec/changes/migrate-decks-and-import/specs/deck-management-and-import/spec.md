@@ -1,0 +1,219 @@
+## ADDED Requirements
+
+### Requirement: Target Deck Construction Serialization
+On the target application, every mutation of a deck's metadata, entries, or commander designations, including manual entry and commander changes, import apply, create-with-import, and deck deletion, SHALL first lock that deck's row with `SELECT … FOR UPDATE`, scoped to the authenticated owner, inside the mutation's transaction, and SHALL read the current entries and commanders only after the lock is held. Mutations of one deck MUST therefore serialize, while mutations of different decks MUST NOT block one another. Import apply MUST compare the deck content fingerprint only under that lock. The target MUST NOT take table-level locks on `deck_entries` or `deck_commanders`.
+
+The deck content fingerprint SHALL be a SHA-256 over a canonical text of the sorted entry tuples (section, Oracle card, exact print, quantity) and the sorted commander tuples (position, role, Oracle card, exact print, designation identity). It is an opaque target token and MUST NOT be compared with a Phoenix value.
+
+A construction mutation that writes a row referencing a catalog Oracle card or print SHALL lock in one order: the deck row first, then `FOR KEY SHARE` on every referenced Oracle card and print row in ascending identifier order, through a published Catalog contract on the mutation's own transaction, and only then delete, insert, or update deck child rows. A PostgreSQL deadlock (`40P01`) in a construction mutation MUST roll back and retry the whole mutation once in a new transaction. If the retry is exhausted by a second deadlock, the mutation MUST write nothing and answer `409`: stale for an import apply or create-with-import, and a deck conflict for a manual mutation.
+
+#### Scenario: An import apply deadlocks with a catalog replacement
+- **WHEN** an apply and a catalog replacement that deletes an Oracle card the deck references deadlock, and PostgreSQL aborts the apply
+- **THEN** the apply retries once from the deck lock with a rebuilt preview, and either commits its whole mode or answers stale, and the deck is never partially applied
+
+#### Scenario: The retried apply deadlocks again
+- **WHEN** the single retry of an apply also fails with a deadlock
+- **THEN** the target answers stale, writes no entry or commander row, and retries no further
+
+#### Scenario: A retried manual mutation deadlocks again
+- **WHEN** the single retry of a manual entry or commander mutation also fails with a deadlock
+- **THEN** the target answers `409` deck conflict, writes no entry or commander row, and retries no further
+
+#### Scenario: A manual entry change races an import apply
+- **WHEN** one connection applies a complete import preview while a second connection adds an entry to the same deck, and the add commits first
+- **THEN** the apply waits for the deck lock, observes a changed fingerprint, rejects the apply as stale, and leaves the deck exactly as the add left it
+
+#### Scenario: An import apply commits before a manual change
+- **WHEN** the apply holds the deck lock first and a concurrent commander removal on the same deck waits behind it
+- **THEN** the apply commits its whole mode, the removal then runs against the applied construction, and no partial apply is ever visible
+
+#### Scenario: The same preview is applied twice concurrently
+- **WHEN** two connections apply the same complete preview to the same deck at the same time
+- **THEN** exactly one apply commits, and the other is rejected as stale without mutating the deck
+
+#### Scenario: A deck is deleted during an apply
+- **WHEN** the owner deletes a deck while an apply for it waits on the deck lock, or applies to a deck whose deletion has committed
+- **THEN** the apply answers deck not found and writes no entry or commander row
+
+#### Scenario: Mutations of different decks proceed independently
+- **WHEN** an apply on one deck holds its deck lock
+- **THEN** an entry change on another deck owned by the same or another user commits without waiting for that lock
+
+### Requirement: Target Client-Held Import Preview And Verified Apply
+On the target application, the server SHALL hold no import preview between requests. A preview MUST run in one read-only `REPEATABLE READ` transaction, so its deck read, deck content fingerprint, and catalog resolution observe one snapshot. A preview response MUST carry the normalized mode, the decoded source text, the source hash, the deck content fingerprint, a preview fingerprint, the resolved rows (none when the parse has an error), the issues, the mutation summary, and completeness. The preview fingerprint SHALL be a SHA-256 over a canonical text of the mode, the source hash, the deck content fingerprint, completeness, every row's line number, section, quantity, name, status, resolved Oracle card, and resolved print, and every issue's severity, code, line number, and message.
+
+An apply request MUST carry the mode, the source text from the preview, the deck content fingerprint, and the preview fingerprint. Inside the apply transaction, after taking the deck lock, the target MUST compare the current deck content fingerprint, then re-parse and re-resolve the source text against the current catalog, rebuild the preview, and compare its fingerprint. A mismatch of either fingerprint MUST reject the apply as stale before any destructive statement. A rebuilt preview that is incomplete MUST reject the apply as incomplete. A foreign-key violation raised by a catalog row removed after resolution MUST roll the apply back and answer stale. Client-supplied Oracle card or print identifiers MUST NOT be trusted for an import.
+
+The mode MUST be exactly one of `merge_add`, `replace_touched_sections`, or `replace_all` on both preview and apply. An absent, unknown, or aliased value, such as `merge` or `replace-all`, MUST be rejected as a validation failure on `mode` rather than normalized to merge-add. Create-time import keeps the reference mode, `replace_all`. Direct replacement across the command-zone boundary MUST remain unsupported, as the baseline specifies.
+
+Catalog resolution for one preview MUST use set-based lookups whose results equal per-row resolution, and MUST NOT issue one catalog query per row. Resolution MUST gate on general catalog readiness, a completed import with at least one set, as the reference does, and MUST NOT require the full Commander catalog selection.
+
+#### Scenario: Apply a fresh preview
+- **WHEN** the owner applies a complete preview whose deck and preview fingerprints still match the current deck and a rebuilt preview
+- **THEN** the selected mode commits in one transaction, and the response returns the refreshed deck and the previewed mutation summary
+
+#### Scenario: The catalog changes between preview and apply
+- **WHEN** a catalog import replaces the catalog after a complete preview so that a row now resolves to another Oracle card or print, or no longer resolves
+- **THEN** the rebuilt preview fingerprint differs, the apply is rejected as stale, and the deck is unchanged
+
+#### Scenario: A forged apply changes the resolved rows
+- **WHEN** an apply request carries a preview fingerprint that does not match the preview rebuilt from its source text, mode, and the current deck
+- **THEN** the apply is rejected as stale and the deck is unchanged
+
+#### Scenario: Submit an unknown or aliased mode
+- **WHEN** a preview or apply request names the mode `merge`, `replace-all`, an empty value, or any value outside the three tokens
+- **THEN** the target answers a validation failure on `mode` and builds no preview and applies nothing
+
+#### Scenario: Replace a preview in the browser
+- **WHEN** the owner previews changed text, another file, or another mode
+- **THEN** the browser discards the earlier preview, and only the newest preview's fingerprints can be applied
+
+#### Scenario: Preview an upload that is not UTF-8
+- **WHEN** the owner previews an upload with an accepted extension whose bytes are not valid UTF-8
+- **THEN** the target returns an incomplete preview with the reference's must-be-UTF-8 issue and a null source text, not a transport failure
+
+#### Scenario: Preview a quantity beyond the stored range
+- **WHEN** an entry row's quantity, a grouped entry quantity, or a merge-add sum with an existing entry exceeds 2,147,483,647, while commander-row quantities are ignored
+- **THEN** the parse still accepts the row as the reference does, preview assembly adds a quantity-too-large error after the resolution issues on the first line contributing to that quantity, the preview is incomplete, and no apply can write it
+
+#### Scenario: Preview a list with a parse error
+- **WHEN** the text has at least one parse error and other valid rows
+- **THEN** the preview resolves no row, lists each parse error once, and is incomplete
+
+#### Scenario: Preview against a partial catalog selection
+- **WHEN** the latest completed catalog import has at least one set but is not the full Commander selection
+- **THEN** the preview resolves rows against it and reports no catalog-not-synchronized issue
+
+#### Scenario: Resolve a maximum-size list
+- **WHEN** a 1,000-line list is previewed against an available catalog
+- **THEN** resolution issues a bounded number of catalog queries independent of the row count, and each row's outcome equals the reference per-row resolution
+
+### Requirement: Target Deck Browser Transport
+On the target application, deck behavior SHALL be served only through session-protected `/app-api/decks/**` operations under the authenticated-user policy, with antiforgery protection on unsafe methods and Problem Details failures. Because no public `/api/v1` resource mirrors them, every field name, request member, Problem extension member, and validation field key MUST be camelCase; enumerated values stay lowercase snake_case tokens.
+
+| Operation | Purpose |
+| --- | --- |
+| `GET /app-api/decks` | the owner's decks, ordered by last update descending, then creation descending, then case-folded name |
+| `POST /app-api/decks` | create a deck, optionally with create-time import text |
+| `GET`, `PATCH`, `DELETE /app-api/decks/{id}` | read the workspace, update metadata, delete the deck |
+| `PUT /app-api/decks/{id}/entries` | add or replace the quantity of the entry identified by section, Oracle card, and exact print |
+| `PATCH`, `DELETE /app-api/decks/{id}/entries/{entryId}` | change an entry's quantity, where zero removes it, or remove it |
+| `POST /app-api/decks/{id}/commanders` and `DELETE /app-api/decks/{id}/commanders/{commanderId}` | designate or remove a commander |
+| `POST /app-api/decks/{id}/import/preview` and `/import/preview-file` | preview pasted JSON text, or one multipart file upload |
+| `POST /app-api/decks/{id}/import/apply` | apply a client-held preview |
+
+Every query MUST be scoped to the authenticated owner. A missing deck, another user's deck, and a malformed identifier MUST all answer `404` with the Problem type `urn:grimoire:problem:deck-not-found`, indistinguishably, and an entry or commander identifier that does not belong to the addressed owned deck MUST answer `404` with `urn:grimoire:problem:deck-item-not-found`. Field validation MUST answer `400` with the existing validation Problem type and camelCase field keys. A stale apply MUST answer `409` with `urn:grimoire:problem:deck-import-stale`. An incomplete apply, or a create whose import text yields an incomplete preview, MUST answer `422` with `urn:grimoire:problem:deck-import-incomplete` carrying the preview as an extension member, and the create MUST roll back. A request body over 512 KiB MUST answer `413` with the existing payload-too-large Problem type; pasted text or an uploaded file over the 128,000-byte import limit but within the body limit MUST instead produce an incomplete preview with the baseline input issue. A manual mutation whose deadlock retry is exhausted MUST answer `409` with `urn:grimoire:problem:deck-conflict`. When the deck feature is unavailable, every operation MUST answer `503` with `urn:grimoire:problem:decks-unavailable` carrying `decksState`. Construction mutations and metadata updates MUST answer `200` with the refreshed workspace, including its deck content fingerprint, a create MUST answer `201` with the new workspace, and a deck deletion MUST answer `204`.
+
+The public `/api/v1` surface MUST gain no deck, deck import, or banlist operation without a separately approved versioned product and API change.
+
+#### Scenario: Address another user's deck
+- **WHEN** a signed-in user reads, updates, deletes, edits entries or commanders of, previews into, or applies into a deck owned by another user
+- **THEN** the target answers `404` `deck-not-found` exactly as it does for a nonexistent or malformed identifier, and nothing changes
+
+#### Scenario: Address another deck's entry
+- **WHEN** the owner updates or removes an entry or commander identifier that belongs to a different deck, including another deck the same owner holds
+- **THEN** the target answers `404` `deck-item-not-found` and neither deck changes
+
+#### Scenario: Add an entry whose print belongs to another Oracle card
+- **WHEN** the owner puts an entry whose exact print's Oracle card differs from its Oracle card identifier
+- **THEN** the target answers `400` on `catalogPrintId` and the deck is unchanged
+
+#### Scenario: Call the deck transport with a bearer token
+- **WHEN** a caller with a valid bearer token and no target session calls any `/app-api/decks/**` operation
+- **THEN** the target answers `401` Problem Details without reading or writing deck data
+
+#### Scenario: Create a deck with incomplete import text
+- **WHEN** the owner creates a deck whose create-time import text has a parsing, catalog, resolution, or construction-integrity error
+- **THEN** the target answers `422` `deck-import-incomplete` with the incomplete preview, and no deck row exists afterwards
+
+#### Scenario: Upload an oversized file within the body limit
+- **WHEN** the owner uploads a 200,000-byte `.txt` file for preview
+- **THEN** the target returns an incomplete preview with the size input issue instead of `413`
+
+#### Scenario: Enumerate the public operations after the deck migration
+- **WHEN** the committed public OpenAPI document and the `/api/v1` route table are examined
+- **THEN** they contain no deck, deck import, or banlist operation, and the bounded public REST surface is unchanged
+
+### Requirement: Target Commander Validation Contract
+On the target application, the `Decks` feature SHALL publish an in-process, owner-scoped Commander validation contract that returns the baseline validation report (status, errors, warnings, and facts) for one deck, and a deck construction reader that returns the deck's entries, commanders, and content fingerprint. No browser operation SHALL expose the validation report. The report MUST read the latest completed Commander banlist snapshot and the Commander catalog readiness contract at call time.
+
+The report MUST build each card's snapshot with the rules kernel's card-snapshot normalizer in `Grimoire.GameRules`, from the card facts the Catalog feature publishes, and MUST take its capability-support warnings and capability bundle version from the rules kernel's capability bundle. The `Decks` feature MUST NOT reimplement either. Error and warning codes, their card targets, and the report facts MUST match the reference for the same construction, catalog, and banlist.
+
+#### Scenario: Report unsupported card capabilities
+- **WHEN** a valid Commander deck contains a card the current capability bundle does not support
+- **THEN** the report stays valid and carries the reference's unsupported-capability warning for that card with the bundle's version
+
+#### Scenario: Validate an owned deck through the contract
+- **WHEN** another target feature requests the Commander validation report for a deck the caller owns
+- **THEN** it receives the baseline report computed from the current construction, the latest completed Commander banlist snapshot, and Commander catalog readiness
+
+#### Scenario: Validate another user's deck through the contract
+- **WHEN** the contract is called for a deck the caller does not own
+- **THEN** it answers not found and computes nothing
+
+### Requirement: Target Commander Banlist Read Access
+On the target application, the `Decks` feature SHALL read the `mtg_banlist_snapshots` and `mtg_banlist_entries` tables through a reader that selects the latest completed snapshot for a format with the baseline ordering, and Commander validation SHALL use that reader. The target web role MUST hold only `SELECT` on both tables. The `Decks` feature MUST NOT write either table and MUST NOT provide a banlist ingestion service, browser operation, public API operation, or command-line seam; banlist writing and ingestion belong to the change that migrates Commander playtesting, which adds its own seam and grants.
+
+#### Scenario: Select the latest snapshot
+- **WHEN** completed dated and undated Commander snapshots exist
+- **THEN** the reader prefers the latest effective date, then the latest second-truncated ingestion time, as the baseline specifies
+
+#### Scenario: Validate without a banlist snapshot
+- **WHEN** no completed Commander banlist snapshot exists
+- **THEN** Commander validation records the baseline banlist-snapshot warning and the reader writes nothing
+
+#### Scenario: Attempt a banlist write as the web role
+- **WHEN** target code running as the web role inserts, updates, or deletes a banlist snapshot or entry
+- **THEN** PostgreSQL refuses the statement for lack of privilege and no banlist row changes
+
+#### Scenario: Reach the banlist from outside the target process
+- **WHEN** the route table, the public document, and the runtime modes are examined
+- **THEN** no operation or mode ingests or lists banlist snapshots
+
+### Requirement: Target Deck Rows Across Catalog Replacement
+On the target application, the deck and banlist foreign keys into the catalog SHALL use the reference delete actions: `deck_entries.oracle_card_id` and `deck_commanders.oracle_card_id` cascade, while `deck_entries.catalog_print_id`, `deck_commanders.catalog_print_id`, and `mtg_banlist_entries.oracle_card_id` set null. A target catalog replacement that removes a referenced Oracle card or print MUST apply exactly those actions inside the replacement transaction and MUST leave every other deck and banlist row unchanged.
+
+When setting an entry's exact print to null would duplicate an existing entry with no exact print for the same deck, section, and Oracle card, the replacement MUST fail and roll back as the reference does, its audit MUST be marked failed with a bounded error that names the deck entry uniqueness constraint, and no deck row may change.
+
+#### Scenario: Replace a catalog that drops a referenced print
+- **WHEN** a target catalog import removes a print that a deck entry, a commander, and nothing else reference as their exact print
+- **THEN** the import completes, both exact-print preferences become null, and their quantities, sections, and Oracle cards are unchanged
+
+#### Scenario: Replace a catalog that drops a referenced Oracle card
+- **WHEN** a target catalog import removes an Oracle card that a deck entry, a commander, and a resolved banlist entry reference
+- **THEN** the import completes, the deck entry and the commander are deleted, and the banlist entry remains with a null Oracle card
+
+#### Scenario: Replace a catalog that collides a deck entry
+- **WHEN** a target catalog import removes print X while one deck has both an entry with exact print X and an entry with no exact print for the same section and Oracle card
+- **THEN** the import rolls back, its audit is failed with an error naming the deck entry uniqueness constraint, and the catalog and deck rows are unchanged
+
+### Requirement: Deck Ownership, Value, And Composition Report
+The system SHALL compute an owner-scoped deck report at read time from the deck's normal entries, excluding commanders. Entries SHALL be grouped by Oracle card. The owned quantity of an Oracle card SHALL be the number of the owner's collection copies whose catalog print belongs to that Oracle card, and it SHALL be allocated to that card's entries in mainboard, sideboard, then maybeboard order, so no copy counts twice. Each entry SHALL report its required, owned, and missing quantities; its display print, which is its exact print preference when it has one or else the Oracle card's featured print; that print's USD price anchor, or none; its owned and missing value; its mana value and curve bucket; its color identity; and its legality status in the deck's format. The report SHALL total the required, owned, and missing quantities, the owned and missing value, the quantities and entry count without a price anchor, the curve buckets `0` through `5` and `6+` with an unavailable count, the color totals for white, blue, black, red, green, and colorless with an unavailable count, and the legality counts for `legal`, `not_legal`, `restricted`, `banned`, and `unavailable`. On the target application, owned quantities SHALL come from the Collection feature's owned-copy count contract; while that contract is not registered or reports the collection unavailable, every owned and missing quantity and value MUST be reported as unknown rather than zero, and the rest of the report MUST still be computed.
+
+#### Scenario: Price an entry from its exact print preference
+- **WHEN** an entry has an exact print preference whose USD price differs from the price of its Oracle card's featured print
+- **THEN** the entry's display print is the preferred print and its price anchor is that print's USD price
+
+#### Scenario: Price an entry without a print preference
+- **WHEN** an entry has no exact print preference
+- **THEN** its display print is the Oracle card's featured print, and an Oracle card without a featured print yields no price anchor
+
+#### Scenario: Report before ownership is available on the target
+- **WHEN** the target computes a report while the Collection owned-copy count contract is unregistered or reports the collection unavailable
+- **THEN** every owned and missing quantity and value is unknown, and the price anchors, curve, color, and legality totals are still reported
+
+#### Scenario: Allocate owned copies across sections
+- **WHEN** a deck has three mainboard and two sideboard copies of one Oracle card and the owner's collection holds four copies of its prints
+- **THEN** the mainboard entry reports three owned and zero missing, and the sideboard entry reports one owned and one missing
+
+#### Scenario: Count only the owner's copies
+- **WHEN** another user owns copies of an Oracle card in the deck
+- **THEN** those copies never contribute to the owned quantity
+
+#### Scenario: Report an entry without a price anchor
+- **WHEN** an entry's display print has no USD price
+- **THEN** the entry contributes no value, and its owned and missing quantities and the entry itself are counted as without a price anchor
+
+#### Scenario: Report composition and legality
+- **WHEN** a deck contains cards across mana values, colors, and legality statuses for its format
+- **THEN** the curve, color, and legality totals sum the required quantities in their fixed orders; a card whose `color_identity` key is absent or holds an empty list counts as colorless, a card whose `color_identity` is null or holds no known color counts as color-unavailable, and cards without a mana value or a legality for the format count as unavailable
