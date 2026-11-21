@@ -386,6 +386,38 @@ describe('operator console', () => {
 })
 
 describe('console actions', () => {
+  it('asks before a retry, sends nothing when declined, and re-reads after a confirmed retry', async () => {
+    let retried = false
+    serveAdmin((endpoint) => {
+      if (endpoint === `POST ${consoleUrl}`) {
+        const job = retried ? jobSummary({ state: 'available', stateLabel: 'Queued' }) : jobSummary({ state: 'discarded', stateLabel: 'Discarded' })
+        return HttpResponse.json(adminConsole({ cardData: { value: cardData({ recentJobs: [job] }), degraded: false } }))
+      }
+      if (endpoint === 'POST /app-api/admin/operations/jobs/12/retry') {
+        retried = true
+        return HttpResponse.json(jobSummary({ state: 'available', stateLabel: 'Queued' }))
+      }
+      return undefined
+    })
+    await renderApp('/admin')
+    await consoleReady()
+    const retry = screen.getByRole('button', { name: 'Retry Job #12' })
+
+    await fireEvent.click(retry)
+    const dialog = await screen.findByRole('dialog', { name: 'Retry This Job?' })
+    expect(within(dialog).getByText('Retry Seed refresh job #12?')).toBeTruthy()
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Go Back' }))
+    expect(adminRequests).toEqual([`POST ${consoleUrl}`])
+    expect(document.activeElement).toBe(retry)
+
+    await fireEvent.click(retry)
+    await confirmIn('Retry Job')
+
+    await waitFor(() => expect(screen.getByTestId('admin-outcome').textContent?.trim()).toBe('Retried Seed refresh job #12. It is queued again.'))
+    await waitFor(() => expect(consoleReads()).toBe(2))
+    expect(adminRequests).toContain('POST /app-api/admin/operations/jobs/12/retry')
+  })
+
   it('asks before a cancel, sends nothing when declined, and re-reads after a confirmed cancel', async () => {
     let cancelled = false
     serveAdmin((endpoint) => {
@@ -675,6 +707,7 @@ describe('job detail', () => {
 
     await screen.findByRole('heading', { level: 2, name: 'Job Not Found' })
     expect(currentUrl()).toBe('/admin/jobs/99')
+    expect(screen.getByRole('link', { name: 'Return To Operator Console' }).getAttribute('href')).toBe('/admin')
   })
 
   it('offers a retry for an unexpected job failure', async () => {

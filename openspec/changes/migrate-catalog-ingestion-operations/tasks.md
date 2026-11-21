@@ -246,7 +246,7 @@
 ## 7. Archive
 
 - [ ] 7.1 Verify every added and modified requirement and scenario of the seven capabilities, plus:
-  - the twelve handed-over `catalog-management` ingestion scenarios;
+  - the thirteen handed-over `catalog-management` ingestion scenarios (the archived read change counted twelve; "Reproducible Local Catalog Seed" has six, not five);
   - the baseline operations scenarios;
   - the administrator import operation;
   - the three baseline `public-api` "Administrator Catalog Import Contract" scenarios, and "Reject a non-administrator catalog importer" and "Demote an administrator after token issuance" from "Bearer Actor and Scope Enforcement";

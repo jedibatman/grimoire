@@ -197,7 +197,10 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
             ("{\"source\": ", Json, HttpStatusCode.BadRequest, CatalogAdminEndpoints.MalformedBodyDetail),
             ("source=snapshot", "application/x-www-form-urlencoded", HttpStatusCode.UnsupportedMediaType, CatalogAdminEndpoints.UnsupportedMediaTypeDetail),
             ("""{"source": "snapshot"}""", "text/plain", HttpStatusCode.UnsupportedMediaType, CatalogAdminEndpoints.UnsupportedMediaTypeDetail),
-            (oversized, Json, HttpStatusCode.RequestEntityTooLarge, CatalogAdminEndpoints.BodyTooLargeDetail)
+            (oversized, Json, HttpStatusCode.RequestEntityTooLarge, CatalogAdminEndpoints.BodyTooLargeDetail),
+
+            // An invalid source too: the size refusal comes before validation, so no 422 and no 1521.
+            (oversized.Replace("snapshot", "bogus", StringComparison.Ordinal), Json, HttpStatusCode.RequestEntityTooLarge, CatalogAdminEndpoints.BodyTooLargeDetail)
         };
         foreach (var (body, contentType, status, detail) in cases)
         {
@@ -212,10 +215,11 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
 
         Assert.Equal(0L, await admin.RefreshJobCountAsync());
         Assert.Equal(
-            ["reason=malformed", "reason=unsupported_media_type", "reason=unsupported_media_type", "reason=too_large"],
+            ["reason=malformed", "reason=unsupported_media_type", "reason=unsupported_media_type", "reason=too_large", "reason=too_large"],
             admin.Host.Logs.Entries.Where(static entry => entry.EventId.Id == 1522)
                 .Select(static entry => entry.Message[entry.Message.IndexOf("reason=", StringComparison.Ordinal)..]));
         Assert.DoesNotContain(admin.Host.Logs.Entries, static entry => entry.Message.Contains("xxxxxxxx", StringComparison.Ordinal));
+        Assert.DoesNotContain(admin.Host.Logs.Entries, static entry => entry.EventId.Id == 1521);
     }
 
     /// <summary>

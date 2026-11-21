@@ -127,7 +127,7 @@ On the target application, the system SHALL port pricing refresh and refresh-sig
 - **Pricing update.** The refresh MUST read the dataset in chunks of 250 and load only prints that already exist. A print changes when any price differs under decimal comparison, any finish flag differs, or the merged payload differs under `jsonb` equality on any of the keys `prices`, `finishes`, `nonfoil`, `foil`, and `etched`. For each changed print, it updates the six price columns, the finish flags, the merged `prices`, `finishes`, `nonfoil`, `foil`, and `etched` payload keys, and `updated_at`. A rerun on unchanged prices updates nothing.
 - **Pricing counts.** The audit reports matched, updated, and missing prints, where missing is the local print count minus matched.
 - **Pricing transaction and lock.** The refresh is not one overall transaction. It MUST hold the catalog write lock for its whole run.
-- **Pricing triggers.** Only the browser control and the daily schedule MAY enqueue pricing. Neither the REST API nor an operator command enqueues it.
+- **Pricing triggers.** Only the browser control and the daily schedule MAY enqueue pricing. An on-demand fire of that schedule through `jobs run-schedule daily-pricing` counts as the daily schedule: it runs the same schedule enqueue. Neither the REST API nor any other operator command enqueues it.
 - **Signal baseline.** Signals compare against the latest completed snapshot as the reference does, with the signal keys `bulk_metadata_updated` and `released_set_delta`. The released-set delta covers only well-formed sets that are already released.
 - **Signal bounds.** Reasons MUST be bounded to 280 characters and errors to 500. An evaluation records at most 8 signal keys and at most 64 observed set codes, each uppercased.
 - **Signal atomicity.** A `queue` decision MUST enqueue `catalog.refresh` with `source_kind` `snapshot` and `force` false in the same transaction as the evaluation row. A partition conflict MUST become a `reuse` decision linked to the existing job, whose arguments stay unchanged.
@@ -147,7 +147,7 @@ On the target application, the system SHALL port pricing refresh and refresh-sig
 
 #### Scenario: Pricing triggers are enumerated
 - **WHEN** the target's public REST operations and operator commands are enumerated
-- **THEN** none of them enqueues pricing, and pricing jobs come only from the console control or the daily schedule
+- **THEN** none of them enqueues pricing except `jobs run-schedule daily-pricing`, which fires the daily schedule, and pricing jobs come only from the console control or the daily schedule
 
 #### Scenario: A queue decision meets incomplete snapshot work
 - **WHEN** a target signal evaluation decides to queue while a snapshot refresh with `force` true is incomplete
