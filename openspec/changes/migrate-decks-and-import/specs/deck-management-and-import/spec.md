@@ -135,7 +135,11 @@ The public `/api/v1` surface MUST gain no deck, deck import, or banlist operatio
 - **THEN** they contain no deck, deck import, or banlist operation, and the bounded public REST surface is unchanged
 
 ### Requirement: Target Commander Validation Contract
-On the target application, the `Decks` feature SHALL publish an in-process, owner-scoped Commander validation contract that returns the baseline validation report (status, errors, warnings, and facts) for one deck, and a deck construction reader that returns the deck's entries, commanders, and content fingerprint. No browser operation SHALL expose the validation report. The report MUST read the latest completed Commander banlist snapshot and the Commander catalog readiness contract at call time.
+On the target application, the `Decks` feature SHALL publish an in-process, owner-scoped Commander validation contract that returns the baseline validation report (status, errors, warnings, and facts) for one deck, and a deck construction reader. No browser operation SHALL expose the validation report.
+
+The construction reader SHALL return, for one owned deck, the deck's identifier, name, format, `inserted_at`, and `updated_at` at second precision, and its content fingerprint; each entry's identifier, section, Oracle card identifier, exact print identifier or none, and quantity; and each commander's identifier, position, role, designation identifier, Oracle card identifier, exact print identifier or none, and `inserted_at`. These are the fields the reference playtest adapter hashes and sorts on. Every `inserted_at` and `updated_at` the target writes to a deck, entry, or commander row MUST be truncated to whole seconds before it is written, as the reference truncates, and MUST NOT be left to the second-precision column, which rounds. The reader SHALL also list the caller's Commander-format decks as summaries (identifier, name, format, `inserted_at`, and `updated_at`), ordered by PostgreSQL `lower(name)` and then `inserted_at`, both ascending, as the reference's playtest opponent candidates are. Both reads MUST be scoped to the caller, and another user's or a missing deck MUST answer not found.
+
+The default validation form MUST read the latest completed Commander banlist snapshot and the Commander catalog readiness contract at call time. An explicit-input form MUST compute the same report from caller-supplied inputs and read nothing: a construction returned by the reader, the rules kernel's card facts for its Oracle cards, an optional banlist snapshot with its entries, and the Commander-ready flag. With no snapshot it MUST record the baseline banlist-snapshot warning and no card-specific ban, as the reference's playtest readiness gets from `CommanderValidationReport.build/2` with `banlist_snapshot: nil`.
 
 The report MUST build each card's snapshot with the rules kernel's card-snapshot normalizer in `Grimoire.GameRules`, from the card facts the Catalog feature publishes, and MUST take its capability-support warnings and capability bundle version from the rules kernel's capability bundle. The `Decks` feature MUST NOT reimplement either. Error and warning codes, their card targets, and the report facts MUST match the reference for the same construction, catalog, and banlist.
 
@@ -147,28 +151,44 @@ The report MUST build each card's snapshot with the rules kernel's card-snapshot
 - **WHEN** another target feature requests the Commander validation report for a deck the caller owns
 - **THEN** it receives the baseline report computed from the current construction, the latest completed Commander banlist snapshot, and Commander catalog readiness
 
+#### Scenario: Validate with explicit inputs
+- **WHEN** another target feature passes a construction it read through the reader, its card facts, no banlist snapshot, and a Commander-ready flag
+- **THEN** the report equals the reference's `CommanderValidationReport.build/2` with `banlist_snapshot: nil` and that flag, with the banlist-snapshot warning and no card-specific ban, and no table is read
+
 #### Scenario: Validate another user's deck through the contract
 - **WHEN** the contract is called for a deck the caller does not own
 - **THEN** it answers not found and computes nothing
 
+#### Scenario: Read constructions and Commander deck summaries
+- **WHEN** another target feature reads an owned deck's construction and lists the caller's Commander decks
+- **THEN** the construction carries every listed field with `updated_at` at second precision, and the summaries list only the caller's Commander decks in `lower(name)` then `inserted_at` order
+
+#### Scenario: Write a deck timestamp late in a second
+- **WHEN** a deck's metadata update commits while the injected clock reads 12:00:00.700 UTC
+- **THEN** `decks.updated_at` stores 12:00:00, not 12:00:01, and the construction reader returns 12:00:00
+
 ### Requirement: Target Commander Banlist Read Access
-On the target application, the `Decks` feature SHALL read the `mtg_banlist_snapshots` and `mtg_banlist_entries` tables through a reader that selects the latest completed snapshot for a format with the baseline ordering, and Commander validation SHALL use that reader. The target web role MUST hold only `SELECT` on both tables. The `Decks` feature MUST NOT write either table and MUST NOT provide a banlist ingestion service, browser operation, public API operation, or command-line seam; banlist writing and ingestion belong to the change that migrates Commander playtesting, which adds its own seam and grants.
+On the target application, the `Decks` feature SHALL read the `mtg_banlist_snapshots` and `mtg_banlist_entries` tables through a reader that selects the latest completed snapshot for a format with the baseline ordering, and Commander validation SHALL use that reader. The `Decks` feature SHALL publish that reader as an in-process contract that returns the snapshot (identifier, format, source kind, source URI, source version, source SHA-256, effective date, status, ingestion time, entry count, and unresolved entry count) with its entries (Oracle card identifier, source name, normalized name, restriction kind, condition text, category, resolution status, and resolution notes) ordered by normalized name and then source name, as the reference lists them. The target web role MUST hold only `SELECT` on both tables, granted by the deck shape step, until the change that migrates Commander playtesting registers its rules shape step at order 900; from that step onward the web role MUST hold exactly `SELECT` and `INSERT` on both, the `INSERT` granted by that rules shape step in its own grant list for its banlist writer, never by the `Decks` feature, and no code MAY update or delete a banlist row. The `Decks` feature MUST NOT write either table and MUST NOT provide a banlist ingestion service, browser operation, public API operation, or command-line seam; banlist writing and ingestion belong to the change that migrates Commander playtesting, which adds its own seam and grants.
 
 #### Scenario: Select the latest snapshot
 - **WHEN** completed dated and undated Commander snapshots exist
 - **THEN** the reader prefers the latest effective date, then the latest second-truncated ingestion time, as the baseline specifies
+
+#### Scenario: Read the published banlist contract
+- **WHEN** another target feature reads the latest Commander snapshot through the published reader
+- **THEN** it receives the snapshot's listed fields and its entries in normalized-name then source-name order, and nothing is written
 
 #### Scenario: Validate without a banlist snapshot
 - **WHEN** no completed Commander banlist snapshot exists
 - **THEN** Commander validation records the baseline banlist-snapshot warning and the reader writes nothing
 
 #### Scenario: Attempt a banlist write as the web role
-- **WHEN** target code running as the web role inserts, updates, or deletes a banlist snapshot or entry
+- **WHEN** target code running as the web role inserts, updates, or deletes a banlist snapshot or entry before the playtesting rules shape step is registered, or updates or deletes one after it
 - **THEN** PostgreSQL refuses the statement for lack of privilege and no banlist row changes
 
 #### Scenario: Reach the banlist from outside the target process
 - **WHEN** the route table, the public document, and the runtime modes are examined
-- **THEN** no operation or mode ingests or lists banlist snapshots
+- **THEN** no operation or mode of the `Decks` feature ingests or lists banlist snapshots
 
 ### Requirement: Target Deck Rows Across Catalog Replacement
 On the target application, the deck and banlist foreign keys into the catalog SHALL use the reference delete actions: `deck_entries.oracle_card_id` and `deck_commanders.oracle_card_id` cascade, while `deck_entries.catalog_print_id`, `deck_commanders.catalog_print_id`, and `mtg_banlist_entries.oracle_card_id` set null. A target catalog replacement that removes a referenced Oracle card or print MUST apply exactly those actions inside the replacement transaction and MUST leave every other deck and banlist row unchanged.

@@ -1,0 +1,223 @@
+## ADDED Requirements
+
+### Requirement: Target Single-Process Ephemeral Session Store
+On the target application, the `Playtesting` feature SHALL keep every authoritative playtest session in the memory of the one `target-web` process, in a store registered only in the `web` runtime mode. The store MUST NOT be registered in the `worker`, `migrate`, or any one-shot command mode. A session entry MUST hold the owner's user identifier, the human deck identifier, the immutable session inputs, the current immutable game value, the action log, the status, the last stop reason, and the idempotency ledger. Each session identifier MUST be 128 random bits from a cryptographic random source, written as unpadded base64url, and MUST NOT be used as a credential. A command MUST publish its next state with one atomic reference swap, so a reader never sees a partly applied command. The game value and the omniscient projection MUST NOT leave the entry. Session state MUST NOT be written to PostgreSQL, a file, Data Protection, or browser storage; the browser MAY keep only the opaque session handle, as the reload requirement below states.
+
+#### Scenario: Start a session in the web process
+- **WHEN** the owner starts a ready table on the target
+- **THEN** the store holds one new entry bound to that owner and the human deck, no database row or file is written for it, and the browser stores at most its opaque handle
+
+#### Scenario: Inspect a non-web runtime mode
+- **WHEN** the architecture suite examines the service registrations of the `worker`, `migrate`, and one-shot command modes
+- **THEN** none of them registers the playtest session store
+
+#### Scenario: Read during a command
+- **WHEN** a read of a session runs while a command on it is applying
+- **THEN** the read returns either the whole state before the command or the whole state after it
+
+### Requirement: Target Session Expiry, Caps, And Restart Loss
+On the target application, a playtest session SHALL expire 2 hours after the owner's last successful request for it, and 12 hours after it started, whichever comes first. Both limits MUST be configuration options bounded between 1 minute and 24 hours, and startup MUST fail on a value outside the bounds. Expiry MUST be checked on every lookup, so an expired session is never served, and a periodic sweep on the same injected clock MUST remove expired entries. Each user MAY hold at most 3 live sessions; a fourth start MUST first evict that user's least recently touched session. The process MAY hold at most 16 live sessions; a start at that cap MUST be refused with `503` `playtest-capacity` and a `Retry-After` header, and MUST NOT evict another user's session. The owner MUST be able to end a session explicitly. Removing a session by deletion, eviction, or expiry MUST NOT wait for its command gate and MUST free its cap slot at once; a command that holds or awaits the gate of a removed session MUST publish nothing and answer `404` `playtest-session-not-found`. Stopping, restarting, or crashing the web process MUST lose every session, with no persistence, failover, or catch-up.
+
+#### Scenario: Let a session idle out
+- **WHEN** the injected clock passes 2 hours after the owner's last request for a session
+- **THEN** the next lookup answers `404` `playtest-session-not-found` even before a sweep runs, and the sweep removes the entry
+
+#### Scenario: Reach the absolute lifetime
+- **WHEN** an owner keeps a session active for more than 12 hours after its start
+- **THEN** the session expires as if idle and answers `404` `playtest-session-not-found`
+
+#### Scenario: Start a fourth session
+- **WHEN** a user with 3 live sessions starts another
+- **THEN** that user's least recently touched session is removed and the new session starts
+
+#### Scenario: Start at the global cap
+- **WHEN** a user under their own cap starts a session while 16 sessions are live
+- **THEN** the start answers `503` `playtest-capacity` with `Retry-After`, and every existing session stays live
+
+#### Scenario: Restart the web process
+- **WHEN** the `target-web` process stops and starts while sessions are live
+- **THEN** every earlier session identifier answers `404` `playtest-session-not-found`, no table gained a row, and a new start works
+
+#### Scenario: Evict a session while a command holds its gate
+- **WHEN** a delete, a per-user eviction, or an expiry removes a session while one command on it holds the gate and another waits
+- **THEN** the removal completes without waiting, the cap slot is free, the held command publishes nothing and answers `404` `playtest-session-not-found`, and the waiting command answers the same `404`
+
+### Requirement: Target Command Ordering And Idempotency
+On the target application, every action and continue command SHALL apply under a per-session gate, one at a time, and commands on different sessions MUST NOT block each other. Waiting for the gate MUST time out after 10 seconds with `409` `playtest-state-conflict`. An action or continue command MUST carry `commandId`, a client-generated UUID, and `expectedStateHash`, the state hash of the view the browser rendered. Under the gate, the server MUST check in this order and stop at the first failure: that the session is still live; the idempotency ledger; the session status; the expected state hash against the current one; for an action, the action identifier and its choices against the current legal actions and published options; the freshness of the four selected decks; and then the kernel's untrusted boundary, to which it passes its own current state hash. The session MUST keep a ledger of the last 16 applied commands with a SHA-256 of each request's canonical JSON: a repeated `commandId` with the same digest MUST return the current view marked as replayed without applying anything, even when its expected state hash is no longer current, and a repeated `commandId` with a different digest MUST answer `409` `playtest-command-reused`. A hash mismatch MUST answer `409` `playtest-state-conflict` with the current view and change nothing. A freshness failure MUST remove the session and answer `409` `playtest-stale` with the stale deck identifiers, sorted. After a successful human action, the server MUST advance the AI seats under the same gate with a budget of 25 steps and report the stop reason and step count. A continue command MUST be accepted only when the last stop reason was `budget_exhausted` and the next choice belongs to an AI seat. Start MUST NOT advance the AI.
+
+#### Scenario: Race two commands from one view
+- **WHEN** 50 parallel actions carry the same expected state hash and distinct command identifiers
+- **THEN** exactly one applies, every other answers `409` `playtest-state-conflict` with the current view, and replaying the log reproduces every retained hash
+
+#### Scenario: Retry a command
+- **WHEN** the browser resends an applied command with the same `commandId` and body
+- **THEN** the response is the current view marked as replayed and the game is unchanged
+
+#### Scenario: Retry a command after the state moved on
+- **WHEN** the browser resends an applied command with the same `commandId` and body after a later command changed the state hash
+- **THEN** the ledger answers first: the response is the current view marked as replayed, not `409` `playtest-state-conflict`, and the game is unchanged
+
+#### Scenario: Reuse a command identifier
+- **WHEN** a command reuses an applied `commandId` with a different body
+- **THEN** it answers `409` `playtest-command-reused` and the game is unchanged
+
+#### Scenario: Send a forged choice while a deck is stale
+- **WHEN** an action carries an unrecognized choice key while a selected deck has changed
+- **THEN** choice mapping runs before freshness, so it answers `422` `playtest-action-rejected`, the session stays, and no deck is read
+
+#### Scenario: Edit a selected deck mid-session
+- **WHEN** the mainboard, commanders, or format of a selected deck changes, or the deck is deleted, and the owner then takes a valid action
+- **THEN** the action answers `409` `playtest-stale` with that deck's identifier, the session is removed, and no kernel call is made
+
+#### Scenario: Continue after an exhausted budget
+- **WHEN** an AI advance stops at `budget_exhausted` with an AI seat to act, and the owner continues
+- **THEN** the AI advances up to another 25 steps; a continue in any other state answers `422` `playtest-action-rejected` with reason `nothing_to_advance`
+
+#### Scenario: Fail during AI advancement
+- **WHEN** an AI step fails after an applied human action
+- **THEN** the human action and the earlier AI steps stay applied, and the response reports the AI failure reason
+
+### Requirement: Target Playtest Browser Transport And Ownership Boundary
+On the target application, the playtester SHALL be served only through plain JSON request and response operations under `/app-api/playtests/**`, never under the Decks prefix `/app-api/decks/**`, with no server-sent events, WebSocket, or polling. Every operation MUST require the session-cookie `AuthenticatedUser` policy, MUST require antiforgery on unsafe methods, MUST limit request bodies to 16 KiB, and MUST report failures as Problem Details. The operations MUST be: read the setup for an owned deck; preview readiness for selected opponents; start a session; read a session; apply an action; continue the AI; and end a session. An unknown, expired, deleted, evicted, malformed, or foreign session identifier MUST answer the same `404` `playtest-session-not-found` body. An unowned, missing, or malformed human deck identifier MUST answer `404` `deck-not-found` before any opponent check. The opponents MUST then be checked in the reference order, each failure answering `400` validation on `opponentDeckIds`: a malformed identifier, treated as not found ("One selected deck is no longer available."); a count other than three ("Choose exactly three opponent decks."); a duplicate ("Choose three different opponent decks."); the human deck as an opponent ("The active deck cannot also be an opponent."); an absent, deleted, or foreign deck ("One selected opponent deck is no longer available."); and a non-Commander deck ("Every selected deck must use the Commander format."). Absent and foreign decks MUST share one message. No request field MAY select a seat, an actor, or a viewer: the server MUST always act as `p1` and render the `p1` projection. Choices MUST be mapped exactly as the reference browser maps them: one recognized choice per action type, each value checked against the published options, any other choice rejected as `unexpected_action_args`, and a missing required choice rejected. No operation MAY be added to the public `/api/v1` surface.
+
+#### Scenario: Read another user's session
+- **WHEN** a signed-in user requests, acts on, continues, or deletes another user's session
+- **THEN** each answers the same `404` `playtest-session-not-found` body as an unknown identifier, and the session is unchanged
+
+#### Scenario: Call with a bearer token
+- **WHEN** a request to any playtest operation carries only a bearer access token
+- **THEN** it answers `401` and touches no session
+
+#### Scenario: Select a foreign opponent deck
+- **WHEN** the owner requests readiness or a start with another user's deck as an opponent
+- **THEN** it answers `400` validation on `opponentDeckIds` with the same message as for a missing deck
+
+#### Scenario: Send a malformed opponent identifier
+- **WHEN** a readiness or start request names a malformed opponent identifier and only two opponents
+- **THEN** it answers `400` validation on `opponentDeckIds` with "One selected deck is no longer available.", because the malformed identifier is checked before the count
+
+#### Scenario: Choose the wrong number of opponents
+- **WHEN** a readiness or start request names two valid opponent decks
+- **THEN** it answers `400` validation on `opponentDeckIds` with "Choose exactly three opponent decks."
+
+#### Scenario: Send a forged choice
+- **WHEN** an action carries a choice key that its action type does not recognize, or a value outside the published options
+- **THEN** it answers `422` `playtest-action-rejected` with the reference reason code and the game is unchanged
+
+#### Scenario: Enumerate the public surface
+- **WHEN** the public OpenAPI document is generated
+- **THEN** it contains no playtest operation
+
+### Requirement: Target Playtest Readiness Inputs And Snapshot Adapter
+On the target application, starting a session SHALL load the four constructions, their card facts, the latest completed ruleset, the latest completed Commander banlist snapshot with its entries, and the Commander catalog readiness flag once each, and readiness and the snapshot bundle MUST both be built from those values. The latest completed ruleset MUST be chosen by `ingested_at` and then `inserted_at`, both descending. Each deck MUST be validated through the explicit-input form of the published Decks Commander validation contract with its loaded construction and card facts, no banlist snapshot, and the loaded readiness flag, as the reference readiness does, and the banlist violation blockers MUST come from the loaded banlist entries, so a ban is reported once. The readiness preview MUST evaluate the same inputs and reserve nothing. The adapter MUST port the reference field for field: its seat mapping, its commander and mainboard ordering, a library of positive-quantity mainboard copies only, catalog snapshots sorted by case-folded name and then identifier, the reference capability, catalog, and AI policy versions, a capability bundle built at the Unix epoch at precision 0, and the ruleset and banlist manifests as term maps. Deck and session fingerprints MUST use the reference adapter canonicalizer on the canonical term hash, so they cover the deck identifier, format, `updated_at`, the ordered commanders, and the mainboard, and exclude the sideboard and maybeboard. An owner-entered seed MUST be trimmed and at most 128 UTF-8 bytes, and an empty seed MUST mean a new UUID string.
+
+#### Scenario: Start a ready table
+- **WHEN** the owner starts with three valid opponents and a ready table
+- **THEN** each input is loaded once, readiness and the bundle use the same values, and the response is `201` with the `p1` view
+
+#### Scenario: Start a blocked table
+- **WHEN** a start's readiness reports any table or deck blocker
+- **THEN** it answers `422` `playtest-not-ready` with the grouped readiness report and creates no session
+
+#### Scenario: Edit only a sideboard
+- **WHEN** the owner changes only the sideboard or maybeboard of a selected deck mid-session
+- **THEN** the deck fingerprint is unchanged and the next action is not stale
+
+### Requirement: Target Playtest Reload Resume And Stale Handles
+On the target application, a live playtest session SHALL survive a browser reload of `/decks/:id/playtest`, and SHALL still be lost on a server restart. The browser MUST keep the session handle only in the Session Storage entry `grimoire:playtest`, holding exactly the route's deck identifier and the handle, and MUST NOT place it in a URL, Local Storage, or IndexedDB. The handle MUST NOT be a credential: every read and command MUST still be bound to the owner recorded in the entry, and a foreign, expired, deleted, evicted, unknown, or malformed handle MUST answer the same `404` `playtest-session-not-found` body. On a `404` for a stored handle, including after a server restart, the browser MUST remove the entry, show the setup state, and announce in the polite live region that the playtest has ended and readiness must be checked again. The browser MUST remove the entry when the owner leaves the route, signs out, or receives a stale or principal-changed answer.
+
+#### Scenario: Reload during a live game
+- **WHEN** the owner reloads `/decks/:id/playtest` while its session is live
+- **THEN** the browser reads the session with the stored handle and renders the same table with the same state hash
+
+#### Scenario: Reload after a server restart
+- **WHEN** the web process restarted after the handle was stored and the owner reloads the page
+- **THEN** the read answers `404` `playtest-session-not-found`, the browser removes the entry, shows setup, and announces that the playtest has ended
+
+#### Scenario: Use a handle from another user's tab
+- **WHEN** a signed-in user presents a handle that belongs to another user's session
+- **THEN** it answers the same `404` `playtest-session-not-found` body as an unknown handle, and the owner's session is unchanged
+
+#### Scenario: Open the playtester in a second tab
+- **WHEN** the owner opens the same playtest URL in a new tab while a session is live in the first
+- **THEN** the new tab starts at setup, because Session Storage is per tab, and the first tab's session is unchanged
+
+### Requirement: Target Playtest Reference Parity
+On the target application, the adapter, readiness, coverage report, AI policy, session read models, action log, and replay SHALL match the Phoenix reference byte for byte on goldens that a checked-in export script records from the frozen reference. The AI tie-breaker MUST be SHA-256 over the canonical term hash of the raw tuple of seed, player identifier, and value, rendered as lowercase hexadecimal, and decisions MUST sort by descending score and then tie-breaker. The AI policy MUST accept only the viewer-scoped decision context and MUST have no entry point that accepts a game value. Every reference playtest test MUST map in a checked-in traceability file to a golden, a named target test, or a browser journey.
+
+#### Scenario: Compare an adapter golden
+- **WHEN** the target builds the adapter output for an exported deck set, with its associations in shuffled order
+- **THEN** the seats, deck fingerprints, bundle digest, session fingerprint, and manifest terms equal the golden byte for byte
+
+#### Scenario: Compare an AI walk
+- **WHEN** the target replays an exported session walk with its recorded human actions
+- **THEN** every AI decision, tie-break hash, stop reason, `p1` view, and log entry equals the golden, and replaying the log reproduces every retained hash
+
+#### Scenario: Audit the traceability file
+- **WHEN** the parity suite reads the traceability file
+- **THEN** every reference playtest test names an existing golden, target test, or journey
+
+### Requirement: Target Playtest Wire Redaction
+On the target application, every playtest response SHALL be built only from the `p1` projection and the `p1`-redacted action log. The omniscient projection, the public projection, and every other seat's view MUST NOT be serialized. Permuting card contents among each opponent's hidden hand and library objects, and among `p1`'s library, MUST leave every response body byte-identical apart from its hash fields. An opponent's hidden card name MUST NOT appear in any response or in the rendered page.
+
+#### Scenario: Permute hidden cards
+- **WHEN** the redaction suite permutes hidden card contents at every checkpoint of a session and repeats each request
+- **THEN** every response body is byte-identical apart from the hash fields
+
+#### Scenario: Inspect the response graph
+- **WHEN** a reflection test walks the playtest response types
+- **THEN** no type can carry the omniscient or public projection or another seat's view
+
+### Requirement: Target Playtest Resource Budget
+On the target application, with the app limited to 2 CPUs and 2 GiB, concurrency 1, 5 warm-up requests, and 3 repetitions of 20 requests on the e2e fixture tables, the playtester SHALL keep a session read at or below 50 ms p95, an action with AI advancement at or below 400 ms p95, a start at or below 2,000 ms p95, and a readiness preview at or below 1,500 ms p95. Sixteen live sessions, each advanced 500 steps, MUST add at most 512 MiB to the process working set. A missed budget MUST stop the change for a Repository Owner decision rather than being relaxed in place.
+
+#### Scenario: Measure the budgets
+- **WHEN** the resource suite runs under the stated limits
+- **THEN** every p95 and the memory growth are within their budgets, and the results are recorded as evidence
+
+## MODIFIED Requirements
+
+### Requirement: Ephemeral Viewer-Scoped Session With Deterministic Legal-Action AI
+The system SHALL keep authoritative playtest state in memory behind an owner-scoped server boundary. It SHALL map the authenticated owner to the `p1` viewer and each server-controlled AI to its corresponding `p2` through `p4` viewer, and SHALL consume the viewer projections supplied by `mtg-rules-capabilities` rather than exposing raw engine state. Hidden-zone projection semantics are owned by `mtg-rules-capabilities`; this capability SHALL expose common action-log metadata to every viewer and player-private log metadata only to the matching seat. The current local topology supports one application process; a process restart SHALL discard every active session and require a new readiness check and start. On the reference application, a page remount SHALL also discard the active session. On the target application, a browser reload of the playtest page SHALL resume a live session through its owner-bound handle, and a handle whose session is gone SHALL return the owner to a new readiness check and start.
+
+The direct session command boundary SHALL accept only the human seat, a current legal action identifier, an expected state hash, and declared caller-input keys whose values are within the shapes currently handled by `mtg-rules-capabilities`. It MUST reject a non-human seat, forged action identifier, stale expected hash, or unexpected caller-input key without mutating the game. AI seats SHALL choose only from current legal actions in their viewer-scoped contexts, derive supported inputs from published options when present, and MAY derive the bounded bottom-of-library choice from the acting viewer's visible hand when that action intentionally publishes no options. They SHALL resolve ties deterministically from stable decision inputs and stop at a human choice, terminal state, no-action state, explicit error, or configured step budget.
+
+#### Scenario: Owner starts a ready ephemeral session
+- **WHEN** the authenticated owner starts a table whose readiness result is ready
+- **THEN** the system creates an in-memory authoritative session, maps the owner to `p1`, maps the opponents to server-controlled `p2` through `p4`, and returns the `p1` viewer projection rather than raw engine state
+
+#### Scenario: Local process restarts
+- **WHEN** the single local application process restarts
+- **THEN** the prior session is absent and the owner must check readiness and start again, with no persistence or failover promise
+
+#### Scenario: Reference deck page remounts
+- **WHEN** the reference application's deck page remounts
+- **THEN** the prior session is absent and the owner must check readiness and start again
+
+#### Scenario: Target playtest page reloads
+- **WHEN** the owner reloads the target playtest page while its session is still live in the process
+- **THEN** the browser resumes the same session through its owner-bound handle; if the session is gone, the owner sees that it ended and must check readiness and start again
+
+#### Scenario: Direct human command is current
+- **WHEN** the direct session boundary receives the human seat, a current legal action identifier, the current expected state hash, and valid required inputs
+- **THEN** it applies the action once, advances the state hash, and appends the engine input and before-and-after hashes to the replay log
+
+#### Scenario: Direct command is stale or forged
+- **WHEN** the direct session boundary receives an AI seat, non-current action identifier, old expected state hash, or unexpected caller-input key
+- **THEN** it rejects the command without mutating the authoritative game or appending a successful action entry
+
+#### Scenario: Viewer reads the session action log
+- **WHEN** a public or player viewer receives an action-log entry
+- **THEN** every viewer receives the common public metadata and only the matching player seat receives that entry's player-private metadata
+
+#### Scenario: AI evaluates the same legal decision context
+- **WHEN** the viewer identity, seed, policy version and settings, legal actions, published input options, and viewer-scoped state are unchanged
+- **THEN** the AI selects the same current legal action and supported inputs with the same recorded reason
+
+#### Scenario: Automated advancement reaches a boundary
+- **WHEN** AI advancement reaches a human choice, terminal state, no legal actions, unsupported required input, explicit failure, or the configured step budget
+- **THEN** the system stops with the applicable reason instead of inventing an illegal choice or running without bound
+
+#### Scenario: Engine action log is replayed with retained hashes
+- **WHEN** the log is replayed from its original session inputs
+- **THEN** each entry must match its retained before-state hash, successfully apply its retained player, action identifier, and engine input, and produce its retained after-state hash or replay stops at that entry

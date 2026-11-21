@@ -5,7 +5,7 @@ The Vue application SHALL provide a lazily loaded `decks` feature at `/decks`, `
 
 - **List:** the owner's decks with name, format, and last update, an empty state, a "New deck" action, and deletion behind a confirmation dialog.
 - **Forms:** name, format with Commander preselected, and notes, with field errors from the server; the new-deck form also offers optional create-time import text and renders an incomplete create-time preview in place without creating the deck.
-- **Workspace:** the separate commander slot, the mainboard, sideboard, and maybeboard, and a canvas with `stacks`, `grid`, and `list` view modes and `role`, `type`, `mana_value`, `color_identity`, and `section` grouping, with lands after the other named role groups. The view mode and grouping MUST live in the URL query, defaulting to `stacks` and `role`. Each card offers keyboard-operable quantity, remove, and set-as-commander actions, and each commander a remove action.
+- **Workspace:** the separate commander slot, the mainboard, sideboard, and maybeboard, and a canvas with `stacks`, `grid`, and `list` view modes and `role`, `type`, `mana_value`, `color_identity`, and `section` grouping, with lands after the other named role groups. The view mode and grouping MUST live in the URL query, defaulting to `stacks` and `role`. Each card offers keyboard-operable quantity, remove, and set-as-commander actions, and each commander a remove action. A Commander deck's workspace shows a "Playtest" `RouterLink` to the path string `/decks/{id}/playtest`, which the playtest feature owns; the link is a path, not an import of that feature, it renders only when that path resolves to a registered route other than the not-found route, and a non-Commander deck shows no link.
 - **Catalog search:** a search that adds a chosen card to a chosen section with a quantity, through the catalog search operation, and renders the catalog-unavailable state when the catalog is not available.
 - **Import:** a panel that previews pasted text or one uploaded file in a chosen mode and shows matched rows, issues, warnings, and the mutation summary while stating that nothing has been saved. Save Changes appears only for a complete preview. A stale apply MUST discard the preview, keep the current construction on screen, and tell the owner to import the deck list again. A pending preview MUST register unsaved work with the shared guard. Changing the mode, text, or file after a preview MUST discard the held preview; a mode change tells the owner to import the selected save mode again.
 - **Report:** the ownership and value totals, mana curve, color distribution, and format legality, plus per-card legality badges and price anchors. When ownership is unknown, the report MUST say so instead of showing zero owned copies.
@@ -34,6 +34,10 @@ The Vue application SHALL provide a lazily loaded `decks` feature at `/decks`, `
 #### Scenario: Operate the workspace with a keyboard
 - **WHEN** a user traverses the canvas, a card's action menu, the search, the import panel, and the delete confirmation using only the keyboard
 - **THEN** every action is reachable, focus stays visible with no trap, a menu or dialog closed by Cancel or Escape returns focus to its opener, and after a confirmed deletion or removal focus moves to the next row or card, else the previous one, else the list or section heading, and the outcome is announced
+
+#### Scenario: Follow the Playtest link
+- **WHEN** the owner opens a Commander deck's workspace and activates the "Playtest" link
+- **THEN** the router navigates to `/decks/{id}/playtest` by path, and the `decks` feature imports nothing from the playtest feature
 
 #### Scenario: Show unknown ownership
 - **WHEN** the workspace report arrives with unknown ownership
