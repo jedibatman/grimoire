@@ -1,6 +1,6 @@
 # Catalog Parity Harness
 
-Evidence harness for `migrate-catalog-read-api` Tasks 4.1 (differential comparison), 4.2 (performance), and 4.3 (canonical read-only pass), following design Decisions 4 and 10 in `openspec/changes/archive/2026-11-18-migrate-catalog-read-api/design.md`. `migrate-catalog-ingestion-operations` reruns it for its differential and performance evidence (design Decisions 13 and 14).
+Evidence harness for `migrate-catalog-read-api` Tasks 4.1 (differential comparison), 4.2 (performance), and 4.3 (canonical read-only pass), following design Decisions 4 and 10 in `openspec/changes/archive/2026-11-18-migrate-catalog-read-api/design.md`. `migrate-catalog-ingestion-operations` reruns it for its differential and performance evidence (design Decisions 13 and 14), and adds the Phoenix side of its import and seed comparisons (Tasks 4.2 and 4.3; see [Import And Seed Comparisons](#import-and-seed-comparisons)).
 
 The target no longer reads Phoenix's database. It reads only the catalog it imported into its own database, so each run compares Phoenix reading its own seeded import with the target reading the same committed seed imported by the target. Nothing here changes Phoenix; the only databases written are the disposable parity database and the disposable target database. All output goes under the ignored `.tmp/` directory.
 
@@ -9,6 +9,7 @@ The target no longer reads Phoenix's database. It reads only the catalog it impo
 | File | Description |
 | --- | --- |
 | `reference.exs` | Phoenix side. Run with `mix run --no-start` from the repository root (the Mix project root). Starts only `Grimoire.Repo` with one read-only connection, refuses a superuser or a writable session, and calls `Grimoire.Catalog` and `GrimoireWeb.CatalogJSON` as `CatalogController` does. `--explain` times the captured Phoenix statements of each workload with `EXPLAIN (ANALYZE, BUFFERS, SETTINGS, FORMAT JSON)`. |
+| `import-rows.exs` | Phoenix side of the import row comparison. Runs Phoenix's own `print_row/4`, set family resolution, skip summary, variation roots, and featured-print pick over a card file and a sets file, with no database and nothing started, and writes the canonical rows the target's import tests compare with. It produced `tests/Grimoire.Server.IntegrationTests/Catalog/Ingestion/Fixtures/phoenix-edge-rows.tsv`. |
 | `corpus.full.json` | The Decision 10 corpus for the committed MTG seed: browse pages, 37 searches, filter combinations, and detail, prints, and print reads for 25 identifiers each, plus not-found and malformed-identifier probes. Both locales. |
 | `corpus.canonical.json` | The Task 4.3 corpus: browse, ten searches, and ten detail, prints, and print reads whose identifiers come from browse page 1. |
 | `workloads.json` | The Task 4.2 workloads, naming corpus entries, with the Gate-0 client shape and the budgets. |
@@ -20,7 +21,7 @@ The target no longer reads Phoenix's database. It reads only the catalog it impo
 
 ## Rerun
 
-Prerequisites: Docker, `mise`, Node 24, and the target image (`pnpm target:start` builds it). Steps 5 and 6 need the target's catalog import commands, which arrive in a later slice of `migrate-catalog-ingestion-operations`; until then the target catalog stays `not_ready` and those steps cannot run. Set every variable on the command line; never source the repository `.env`. `$ADMIN_PW` and `$READER_PW` stand for local throwaway passwords you generate.
+Prerequisites: Docker, `mise`, Node 24, and the target image (`pnpm target:start` builds it). Steps 5 and 6 import the committed seed with `pnpm target:catalog-bootstrap`. Set every variable on the command line; never source the repository `.env`. `$ADMIN_PW` and `$READER_PW` stand for local throwaway passwords you generate.
 
 1. Disposable database, limited like the target (2 CPUs, 2 GiB), on a free loopback port:
 
@@ -65,11 +66,11 @@ Prerequisites: Docker, `mise`, Node 24, and the target image (`pnpm target:start
    done
    ```
 
-5. Target, reading the committed seed it imported into its own database. Start from a clean target, which is ready with catalog `not_ready`, then import the seed with the target's catalog bootstrap command (`pnpm target:catalog-bootstrap`, arriving with the import slice). Once readiness reports catalog `available`, record and compare:
+5. Target, reading the committed seed it imported into its own database. Start from a clean target, which is ready with catalog `not_ready`, then import the seed with the target's catalog bootstrap command, `pnpm target:catalog-bootstrap`. Once readiness reports catalog `available`, record and compare:
 
    ```sh
    pnpm target:reset
-   pnpm target:catalog-bootstrap   # arrives with the import slice
+   pnpm target:catalog-bootstrap
    node scripts/target/catalog-parity/run-target.mjs --corpus full --out .tmp/catalog-parity/run
    node scripts/target/catalog-parity/compare-results.mjs --dir .tmp/catalog-parity/run
    ```
@@ -100,6 +101,42 @@ node scripts/target/catalog-parity/run-target.mjs --corpus canonical --mode reco
 ```
 
 `record-summary.<locale>.json` lists every status, each index total (compare these with direct read-only `count(*)` queries against the database the target read), and the image hosts seen.
+
+## Import And Seed Comparisons
+
+Two opt-in tests in `tests/Grimoire.Server.IntegrationTests/Catalog/Ingestion` compare the target with Phoenix's own code. Both run Phoenix through `mix run --no-start` from the repository root, read Phoenix code only, never start Phoenix through Compose, and need no database. Keep the Mix build in a scratch copy so nothing in the checkout changes:
+
+```sh
+export MIX_ENV=dev SCRATCH=.tmp/catalog-compare
+mkdir -p "$SCRATCH" && cp -R _build/dev "$SCRATCH/build"
+# cp keeps each lib/*/priv link relative; repoint it at the checkout's deps, or NIF-backed deps such as Jaxon fail to load.
+for link in "$SCRATCH"/build/lib/*/priv; do
+  target=$(readlink "$link") && case "$target" in ../../../../deps/*) ln -sfn "$PWD/deps/${target#../../../../deps/}" "$link";; esac
+done
+export MIX_DEPS_PATH="$PWD/deps" MIX_BUILD_PATH="$SCRATCH/build"
+```
+
+A checkout without its own compiled `_build/dev` and `deps` can point `MIX_DEPS_PATH` and `MIX_BUILD_PATH` at compiled ones from another checkout instead.
+
+**Import rows** (`CatalogSeedImportComparisonTests`). Dump Phoenix's rows for the committed seed, then point `GRIMOIRE_PHOENIX_IMPORT_ROWS` at the dump. The test imports the same files with the target's streaming reader, set resolution, print normalization, and finalize passes, using the dump's UTC date, and requires every set, Oracle, and print line to match:
+
+```sh
+mix run --no-start --no-compile scripts/target/catalog-parity/import-rows.exs \
+  src/priv/catalog/mtg/default_cards_seed.json.gz src/priv/catalog/mtg/sets_seed.json "$SCRATCH/seed-rows.tsv"
+GRIMOIRE_PHOENIX_IMPORT_ROWS="$SCRATCH/seed-rows.tsv" dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release \
+  --filter-class Grimoire.Server.IntegrationTests.Catalog.Ingestion.CatalogSeedImportComparisonTests
+```
+
+Regenerate the committed edge fixture the same way, from `Fixtures/phoenix-edge-cards.json` and `Fixtures/phoenix-edge-sets.json` into `Fixtures/phoenix-edge-rows.tsv`. Its first line is the UTC date of the featured-print pick, which the edge tests reuse, so only that line changes on a later day.
+
+**Seed refresh** (`CatalogSeedRefreshPhoenixComparisonTests`). Set `GRIMOIRE_SEED_COMPARISON_MIX=1`, with `mix` on the path and the Mix variables above. The test serves fixed `/sets` and `/symbology` bodies from a local stub, runs Phoenix's `SeedBuilder` with `SCRYFALL_API_BASE_URL` at the stub and every seed path redirected to a temporary directory through app-env overrides, runs `catalog-seed-refresh` against the same stub and card file, and compares the decoded rows, their order, and the manifest. The test passes its environment to `mix`, so `MIX_BUILD_PATH` keeps any compilation in the scratch copy:
+
+```sh
+GRIMOIRE_SEED_COMPARISON_MIX=1 dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release \
+  --filter-class Grimoire.Server.IntegrationTests.Catalog.Ingestion.CatalogSeedRefreshPhoenixComparisonTests
+```
+
+Without their variables, both tests skip. Remove `$SCRATCH` afterwards.
 
 ## Sanctioned Differences
 

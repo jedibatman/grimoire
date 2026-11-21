@@ -3,8 +3,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Grimoire.Server.Features.Catalog.Internal.Ingestion;
 using Grimoire.Server.Features.Catalog.Internal.Scryfall;
 using Grimoire.Server.Features.Catalog.Internal.Seed;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSupport;
 
@@ -57,6 +60,28 @@ public sealed class CatalogSeedRefreshCommandTests : IDisposable
         Assert.Null(parsed);
         Assert.StartsWith(message, error, StringComparison.Ordinal);
         Assert.EndsWith(CatalogSeedRefreshArguments.Usage, error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The host registers only the database-free seed refresh services, so it builds under
+    /// <c>Development</c>, where the generic host validates every registration on build; the
+    /// full ingestion composition, with its database-bound services, would not.
+    /// </summary>
+    [Fact]
+    public void TheHostBuildsWithDevelopmentValidation()
+    {
+        var builder = CatalogSeedRefreshHost.CreateBuilder(Environments.Development);
+        Assert.True(builder.Environment.IsDevelopment());
+
+        using (var host = builder.Build())
+        {
+            Assert.NotNull(host.Services.GetRequiredService<CatalogSeedRefreshCommand>());
+            Assert.IsType<ScryfallHttpSource>(host.Services.GetRequiredService<IScryfallSource>());
+        }
+
+        var full = CatalogSeedRefreshHost.CreateBuilder(Environments.Development);
+        full.Services.AddCatalogIngestion();
+        Assert.Throws<AggregateException>(() => full.Build().Dispose());
     }
 
     [Fact]

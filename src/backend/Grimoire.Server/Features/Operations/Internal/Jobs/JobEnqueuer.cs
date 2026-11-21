@@ -144,6 +144,16 @@ internal sealed class JobEnqueuer(
                     OperationsJobKeys.AttemptTrigger(time, job.Queue, job.Id, 1, job.ScheduledAt),
                     TriggerConflict.Throw,
                     cancellationToken);
+                try
+                {
+                    await faults.AtAsync(OperationsFaultPoint.AfterEnqueueSchedule, job.Id, cancellationToken);
+                }
+                catch
+                {
+                    enlistment.Dispose();
+                    throw;
+                }
+
                 TargetDiagnosticEvents.JobEnqueued(_events, job.Id, job.Kind, job.Queue, conflict: false);
                 return new JobEnqueueResult(JobRows.ToSummary(job), conflict: false, enlistment);
             }

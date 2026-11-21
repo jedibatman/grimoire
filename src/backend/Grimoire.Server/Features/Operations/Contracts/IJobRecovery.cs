@@ -33,6 +33,16 @@ public interface IJobRecovery
     Task<IReadOnlyList<JobSummary>> DiscardStaleAsync(TimeSpan executingLongerThan, CancellationToken cancellationToken);
 }
 
+/// <summary>The error texts administrator recovery appends to a job's errors.</summary>
+public static class JobRecoveryErrors
+{
+    /// <summary>
+    /// The error <see cref="IJobRecovery.DiscardStaleAsync"/> appends to each job it discards,
+    /// so a caller can recognize a stale discard after the fact.
+    /// </summary>
+    public const string Stale = "stale: executing past the administrator stale threshold";
+}
+
 public enum JobRecoveryOutcome
 {
     /// <summary>The job changed.</summary>

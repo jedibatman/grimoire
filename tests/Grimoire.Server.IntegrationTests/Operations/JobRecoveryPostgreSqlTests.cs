@@ -11,9 +11,10 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 
 /// <summary>
 /// Decision 14's in-process failure injection, stops and recovery: cases 3, 4, 12, 13, 14,
-/// 16, 19, and 20, plus the reconciler's errored-trigger, paging, and lapsed check-in rules. "Either recovery path" is proven path by path: Quartz recovery (a
-/// recovering fire applies the single recovery rule) and the reconciler's stuck-attempt
-/// rescue after its five-minute grace period.
+/// 16, 19, and 20, plus the reconciler's errored-trigger, paging, lapsed check-in, and
+/// unregistered recovering-fire rules. "Either recovery path" is proven path by path: Quartz
+/// recovery (a recovering fire applies the single recovery rule) and the reconciler's
+/// stuck-attempt rescue after its five-minute grace period.
 /// </summary>
 [Collection(PersistencePostgreSqlTestGroup.Name)]
 public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
@@ -225,6 +226,65 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
     }
 
     /// <summary>
+    /// A recovering fire held after Quartz.NET wrote its fired entry and before the runner
+    /// registered it: the job is still available, its recovery trigger can no longer fire, and its
+    /// only fired entry is this worker's own. The worker's lost-trigger pass counts that fire as
+    /// pending and creates no second trigger; released, the recovering fire runs the job once.
+    /// </summary>
+    [Fact]
+    public async Task RecoveringFireBeforeItRegistersKeepsTheReconcilerFromAddingASecond()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var harness = await OperationsHarness.CreateAsync(fixture, output, cancellationToken);
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var web = await harness.StartWebAsync("web-1", cancellationToken);
+            var job = await web.EnqueueAsync(OperationsTestKinds.Effect, "registration-gap", "registration-gap", cancellationToken);
+            await DeleteAttemptTriggersAsync(job.Id, cancellationToken);
+            await AddRecoveryTriggerAsync(web, job, harness.Time.GetUtcNow(), cancellationToken);
+
+            var worker = await harness.StartWorkerAsync(
+                "worker-1",
+                cancellationToken,
+                faults => faults.On(OperationsFaultPoint.BeforeFireRegistered, async (jobId, _) =>
+                {
+                    if (jobId == job.Id)
+                    {
+                        reached.TrySetResult();
+                        await gate.Task;
+                    }
+                }));
+            await harness.PumpUntilAsync(() => Task.FromResult(reached.Task.IsCompleted), cancellationToken);
+
+            var held = await OperationsTestDatabase.ReadJobAsync(fixture, job.Id, cancellationToken);
+            Assert.Equal((JobStates.Available, 0), (held!.State, held.Attempt));
+            Assert.Equal("worker-1", await OperationsTestDatabase.ScalarAsync<string>(
+                fixture,
+                "SELECT instance_name FROM grimoire_operations.qrtz_fired_triggers WHERE trigger_group = 'RECOVERING_JOBS' AND trigger_name = @name",
+                cancellationToken,
+                ("name", $"recover_test_{job.Id}")));
+            Assert.Equal(0, await FireableTriggersAsync(job.Id, cancellationToken));
+            Assert.Empty(await OperationsTestDatabase.AttemptTriggersAsync(fixture, job.Id, cancellationToken));
+
+            await worker.Reconciler.ReconcileAsync(cancellationToken);
+            await harness.PumpForAsync(TimeSpan.FromMinutes(3), cancellationToken, TimeSpan.FromSeconds(5));
+            Assert.Empty(await OperationsTestDatabase.AttemptTriggersAsync(fixture, job.Id, cancellationToken));
+            Assert.DoesNotContain(harness.Logs.Entries, static entry => entry.EventId.Id == 1608);
+
+            gate.TrySetResult();
+            await harness.AssertTerminalAsync(job.Id, JobStates.Completed, attempts: 1, effects: 1, cancellationToken);
+            Assert.Equal(1, harness.Script.CallsFor(job.Id));
+            Assert.DoesNotContain(harness.Logs.Entries, static entry => entry.EventId.Id == 1608);
+        }
+        finally
+        {
+            gate.TrySetResult();
+        }
+    }
+
+    /// <summary>
     /// Case 19: a recovering fire that claims the job and runs longer than five minutes keeps
     /// its live fired entry, so the reconciler does not rescue it.
     /// </summary>
@@ -309,7 +369,7 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
             for (var minute = 0; minute <= 6; minute++)
             {
                 await WaitForFreshCheckinAsync(harness, "worker-a", cancellationToken);
-                Assert.Equal(0, await FireableTriggersAsync(cancellationToken));
+                Assert.Equal(0, await FireableTriggersAsync(job.Id, cancellationToken));
                 await observer.ReconcileAsync(cancellationToken);
                 clock.Advance(TimeSpan.FromMinutes(1));
             }
@@ -605,15 +665,22 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
     }
 
     /// <summary>Stored job and recovery triggers that can still fire: <c>WAITING</c>, <c>ACQUIRED</c>, or <c>BLOCKED</c>.</summary>
-    private Task<long> FireableTriggersAsync(CancellationToken cancellationToken) =>
+    /// <summary>
+    /// Counts triggers that can still fire the job: its attempt triggers and any recovery
+    /// trigger. Scoped to the job so a recurring schedule that fires while the fake clock
+    /// crosses its boundary (the daily Catalog schedules at midnight UTC) does not count.
+    /// </summary>
+    private Task<long> FireableTriggersAsync(long jobId, CancellationToken cancellationToken) =>
         OperationsTestDatabase.ScalarAsync<long>(
             fixture,
             """
             SELECT count(*) FROM grimoire_operations.qrtz_triggers
-            WHERE sched_name = 'grimoire' AND trigger_group IN ('jobs', 'RECOVERING_JOBS')
+            WHERE sched_name = 'grimoire'
+              AND ((trigger_group = 'jobs' AND trigger_name LIKE @pattern) OR trigger_group = 'RECOVERING_JOBS')
               AND trigger_state IN ('WAITING', 'ACQUIRED', 'BLOCKED')
             """,
-            cancellationToken);
+            cancellationToken,
+            ("pattern", $"job-{jobId}-%"));
 
     private Task<string> FireHolderAsync(string fireInstanceId, CancellationToken cancellationToken) =>
         OperationsTestDatabase.ScalarAsync<string>(

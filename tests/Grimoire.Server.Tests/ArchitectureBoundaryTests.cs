@@ -100,6 +100,40 @@ public sealed class ArchitectureBoundaryTests
         Assert.Empty(FindFeatureBoundaryViolations(ServerArchitecture, FeatureNames, AllTypes));
     }
 
+    /// <summary>
+    /// The method-body half of the rule above. The type-level rule does not see a reference
+    /// that exists only inside the compiler-generated state machine, lambda, or closure of a
+    /// method, such as the top-level <c>Program</c>'s async statements. This rule reads, for
+    /// every type outside a feature (nested compiler-generated types included, reported as
+    /// their outermost type), its base type, interfaces, fields, method signatures, locals,
+    /// and every type, field, and method operand in its IL.
+    /// </summary>
+    [Fact]
+    public void CodeOutsideAFeatureNeverReachesItsInternalsInMethodBodies()
+    {
+        Assert.Contains(ServerAssembly.GetTypes(), static type => type is { Name: "Program", Namespace: null });
+
+        Assert.Empty(FindFeatureInternalReferences(ServerAssembly.GetTypes(), FeatureNames));
+    }
+
+    [Fact]
+    public void MethodBodyRuleReportsExactlyTheProbeViolations()
+    {
+        var violations = FindFeatureInternalReferences(
+            ProbeAssembly.GetTypes().Where(static type =>
+                type.FullName?.StartsWith("Grimoire.Server.Tests.", StringComparison.Ordinal) != true),
+            DiscoverFeatureNames(ProbeAssembly));
+
+        Assert.Equal(
+            new[]
+            {
+                "ProbeA internal referenced by: GlobalProbeConsumer",
+                $"ProbeA internal referenced by: {ProbeInfrastructure}.InfrastructureProbeConsumer",
+                "ProbeA internal referenced by: Grimoire.Server.Features.ProbeB.Internal.ProbeBConsumer"
+            }.Order(StringComparer.Ordinal),
+            violations);
+    }
+
     [Fact]
     public void InfrastructureDoesNotDependOnFeatureInternals()
     {
@@ -736,6 +770,173 @@ public sealed class ArchitectureBoundaryTests
         }
 
         return CatalogInternalAreas.Any(area => IsNamespaceWithin(namespaceName, $"{CatalogInternal}.{area}"));
+    }
+
+    /// <summary>
+    /// Each reference, from a type outside a feature, to a type beneath that feature's
+    /// <c>Internal</c> namespace, as <c>{feature} internal referenced by: {outermost type}</c>.
+    /// </summary>
+    private static string[] FindFeatureInternalReferences(IEnumerable<ReflectionType> types, IReadOnlyCollection<string> featureNames)
+    {
+        const BindingFlags declared = BindingFlags.Public | BindingFlags.NonPublic |
+                                      BindingFlags.Instance | BindingFlags.Static |
+                                      BindingFlags.DeclaredOnly;
+        var violations = new SortedSet<string>(StringComparer.Ordinal);
+
+        foreach (var type in types)
+        {
+            var owner = type;
+            while (owner.DeclaringType is not null)
+            {
+                owner = owner.DeclaringType;
+            }
+
+            var ownerFeature = GetFeatureName(owner.Namespace);
+            var referenced = new List<ReflectionType>();
+            if (type.BaseType is { } baseType)
+            {
+                referenced.Add(baseType);
+            }
+
+            referenced.AddRange(type.GetInterfaces());
+            referenced.AddRange(type.GetFields(declared).Select(static field => field.FieldType));
+            referenced.AddRange(type.GetProperties(declared).Select(static property => property.PropertyType));
+
+            var methods = type.GetMethods(declared).Cast<MethodBase>().Concat(type.GetConstructors(declared));
+            foreach (var method in methods)
+            {
+                if (method is MethodInfo info)
+                {
+                    referenced.Add(info.ReturnType);
+                }
+
+                referenced.AddRange(method.GetParameters().Select(static parameter => parameter.ParameterType));
+                var body = method.GetMethodBody();
+                if (body is null)
+                {
+                    continue;
+                }
+
+                referenced.AddRange(body.LocalVariables.Select(static local => local.LocalType));
+                foreach (var token in MemberTokens(body.GetILAsByteArray()!))
+                {
+                    MemberInfo? member;
+                    try
+                    {
+                        member = method.Module.ResolveMember(
+                            token,
+                            type.IsGenericType ? type.GetGenericArguments() : null,
+                            method.IsGenericMethod ? method.GetGenericArguments() : null);
+                    }
+                    catch (ArgumentException)
+                    {
+                        continue;
+                    }
+
+                    switch (member)
+                    {
+                        case ReflectionType operand:
+                            referenced.Add(operand);
+                            break;
+                        case FieldInfo field:
+                            referenced.Add(field.DeclaringType!);
+                            referenced.Add(field.FieldType);
+                            break;
+                        case MethodBase callee:
+                            if (callee.DeclaringType is { } declaringType)
+                            {
+                                referenced.Add(declaringType);
+                            }
+
+                            if (callee.IsGenericMethod)
+                            {
+                                referenced.AddRange(callee.GetGenericArguments());
+                            }
+
+                            break;
+                    }
+                }
+            }
+
+            foreach (var reference in referenced.SelectMany(ExpandType))
+            {
+                var referencedFeature = GetFeatureName(reference.Namespace);
+                if (referencedFeature is not null &&
+                    referencedFeature != ownerFeature &&
+                    featureNames.Contains(referencedFeature) &&
+                    IsNamespaceWithin(reference.Namespace, $"{FeatureNamespace}.{referencedFeature}.Internal"))
+                {
+                    violations.Add($"{referencedFeature} internal referenced by: {owner.FullName}");
+                }
+            }
+        }
+
+        return [.. violations];
+    }
+
+    /// <summary>A type with its element type and generic arguments, recursively.</summary>
+    private static IEnumerable<ReflectionType> ExpandType(ReflectionType type)
+    {
+        yield return type;
+        if (type.HasElementType)
+        {
+            foreach (var element in ExpandType(type.GetElementType()!))
+            {
+                yield return element;
+            }
+        }
+
+        if (type.IsGenericType && !type.IsGenericTypeDefinition)
+        {
+            foreach (var argument in type.GetGenericArguments().SelectMany(ExpandType))
+            {
+                yield return argument;
+            }
+        }
+    }
+
+    /// <summary>Every type, field, method, and member-token operand in <paramref name="il"/>.</summary>
+    private static IEnumerable<int> MemberTokens(byte[] il)
+    {
+        var offset = 0;
+        while (offset < il.Length)
+        {
+            var opCode = il[offset] == 0xFE
+                ? TwoByteOpCodes[il[offset + 1]]
+                : OneByteOpCodes[il[offset]];
+            offset += opCode.Size;
+
+            switch (opCode.OperandType)
+            {
+                case OperandType.InlineMethod:
+                case OperandType.InlineField:
+                case OperandType.InlineType:
+                case OperandType.InlineTok:
+                    yield return BitConverter.ToInt32(il, offset);
+                    offset += 4;
+                    break;
+                case OperandType.InlineSwitch:
+                    offset += 4 + (4 * BitConverter.ToInt32(il, offset));
+                    break;
+                case OperandType.InlineNone:
+                    break;
+                case OperandType.ShortInlineBrTarget:
+                case OperandType.ShortInlineI:
+                case OperandType.ShortInlineVar:
+                    offset += 1;
+                    break;
+                case OperandType.InlineVar:
+                    offset += 2;
+                    break;
+                case OperandType.InlineI8:
+                case OperandType.InlineR:
+                    offset += 8;
+                    break;
+                default:
+                    offset += 4;
+                    break;
+            }
+        }
     }
 
     /// <summary>

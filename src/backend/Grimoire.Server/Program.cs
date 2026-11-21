@@ -30,9 +30,20 @@ try
         return;
     }
 
+    if (FeatureHostCommands.Find(runtimeMode) is { } hostCommand)
+    {
+        // A feature's host-only command, such as catalog-seed-refresh: no web host and no
+        // database, so it neither requires nor resolves ConnectionStrings:Platform.
+        Environment.ExitCode = await hostCommand.RunAsync(
+            TargetRuntimeModeParser.HostArguments(args),
+            CancellationToken.None);
+        return;
+    }
+
     var hostArguments = TargetRuntimeModeParser.HostArguments(args);
     var migration = TargetMigrationArguments.None;
     TargetPromoteAdminArguments? promotion = null;
+    CatalogBootstrapArguments? bootstrap = null;
     if (runtimeMode == TargetRuntimeMode.Migrate)
     {
         migration = TargetMigrationArguments.Parse(hostArguments, out hostArguments);
@@ -42,6 +53,20 @@ try
         // Removed before the host sees its arguments, so the address never becomes a
         // configuration value.
         promotion = TargetPromoteAdminArguments.Parse(hostArguments, out hostArguments);
+    }
+    else if (runtimeMode == TargetRuntimeMode.CatalogBootstrap)
+    {
+        if (!CatalogBootstrapArguments.TryParse(hostArguments, out var parsedBootstrap, out var bootstrapError))
+        {
+            await Console.Error.WriteLineAsync(bootstrapError);
+            Environment.ExitCode = 2;
+            return;
+        }
+
+        // Removed before the host sees its arguments, so --force never becomes a
+        // configuration key.
+        bootstrap = parsedBootstrap;
+        hostArguments = [.. hostArguments.Where(static argument => argument != CatalogBootstrapArguments.ForceOption)];
     }
 
     var builder = WebApplication.CreateBuilder(hostArguments);
@@ -124,6 +149,21 @@ try
             Environment.ExitCode = 2;
         }
 
+        return;
+    }
+
+    if (bootstrap is not null)
+    {
+        // Bootstrap writes the catalog as the web role, so the target-database guard runs
+        // first and refuses a missing or mismatched marker; only then does the write gate
+        // open. The host never runs, so no hosted service or job scheduler starts.
+        await app.Services
+            .GetRequiredService<TargetOneShotGuard>()
+            .RunAsync(CancellationToken.None);
+
+        Environment.ExitCode = await app.Services
+            .GetRequiredService<ICatalogBootstrapCommand>()
+            .RunAsync(bootstrap, CancellationToken.None);
         return;
     }
 

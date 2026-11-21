@@ -24,7 +24,8 @@ namespace Grimoire.Server.Features.Operations.Internal.Worker;
 /// recover its job as they would after any lost trigger.</item>
 /// <item><b>Lost trigger.</b> An <c>available</c>, <c>scheduled</c>, or <c>retryable</c> job with
 /// no trigger, no fired entry, and no pending recovery trigger gets <c>job-{id}-{attempt+1}</c>
-/// at its <c>scheduled_at</c>.</item>
+/// at its <c>scheduled_at</c>. A recovery trigger whose fired entry is on a checked-in instance
+/// is pending, even on this instance before its runner has registered the fire.</item>
 /// <item><b>Stuck attempt.</b> An <c>executing</c> job whose stored fire entry is not live, and
 /// whose attempt no recovery trigger can still re-fire (one <c>WAITING</c>, <c>ACQUIRED</c>, or
 /// <c>BLOCKED</c>; never one already executing or complete), for a full grace period records
@@ -373,28 +374,43 @@ internal sealed class JobReconciler(
     }
 
     /// <summary>
-    /// The fire instance ids among <paramref name="fireInstanceIds"/> that are still live. A fired
-    /// entry is live when it exists and its scheduler instance is checked in by Quartz.NET's own
-    /// cluster rule: its last check-in plus the larger of its check-in interval and the time since
-    /// this instance's own last check-in, plus <see cref="CheckinSlack"/>, is not yet past. The
-    /// second term keeps a slow observer from declaring others dead. This instance's own entry is
-    /// live only while its fire is also running here.
+    /// The fire instance ids among <paramref name="fireInstanceIds"/> that are still live: held by
+    /// a checked-in instance (<see cref="CheckedInFiresAsync"/>), and, for this instance's own
+    /// entry, with its fire also running here.
     /// </summary>
     private async Task<HashSet<string>> LiveFiresAsync(
         IScheduler quartz,
         string[] fireInstanceIds,
         CancellationToken cancellationToken)
     {
-        var live = new HashSet<string>(StringComparer.Ordinal);
+        var own = quartz.SchedulerInstanceId;
+        return [.. (await CheckedInFiresAsync(quartz, fireInstanceIds, cancellationToken))
+            .Where(holder => !string.Equals(holder.InstanceName, own, StringComparison.Ordinal) || activeFires.Contains(holder.EntryId))
+            .Select(static holder => holder.EntryId)];
+    }
+
+    /// <summary>
+    /// The fired entries among <paramref name="fireInstanceIds"/> that exist and whose scheduler
+    /// instance is checked in by Quartz.NET's own cluster rule: its last check-in plus the larger
+    /// of its check-in interval and the time since this instance's own last check-in, plus
+    /// <see cref="CheckinSlack"/>, is not yet past. The second term keeps a slow observer from
+    /// declaring others dead. This instance's own entries count whether or not their fire is
+    /// running here yet.
+    /// </summary>
+    private async Task<List<FireHolder>> CheckedInFiresAsync(
+        IScheduler quartz,
+        string[] fireInstanceIds,
+        CancellationToken cancellationToken)
+    {
         if (fireInstanceIds.Length == 0)
         {
-            return live;
+            return [];
         }
 
         var own = quartz.SchedulerInstanceId;
         var now = time.GetUtcNow().UtcTicks;
         await using var context = await contexts.CreateAsync(cancellationToken);
-        var holders = await context.Database
+        return await context.Database
             .SqlQuery<FireHolder>($"""
                 SELECT f.entry_id AS "EntryId", f.instance_name AS "InstanceName"
                 FROM grimoire_operations.qrtz_fired_triggers f
@@ -412,15 +428,6 @@ internal sealed class JobReconciler(
                       + {CheckinSlack.Ticks} >= {now}
                 """)
             .ToListAsync(cancellationToken);
-        foreach (var holder in holders)
-        {
-            if (!string.Equals(holder.InstanceName, own, StringComparison.Ordinal) || activeFires.Contains(holder.EntryId))
-            {
-                live.Add(holder.EntryId);
-            }
-        }
-
-        return live;
     }
 
     /// <summary>
@@ -469,21 +476,27 @@ internal sealed class JobReconciler(
 
     /// <summary>
     /// The jobs a recovery trigger still holds: one that can still fire (<c>WAITING</c>,
-    /// <c>ACQUIRED</c>, or <c>BLOCKED</c>), or one whose fire is in progress with a live fired
-    /// entry and has not claimed the row yet. A trigger stored as <c>EXECUTING</c> or
-    /// <c>COMPLETE</c> whose fired entry is gone or dead holds nothing.
+    /// <c>ACQUIRED</c>, or <c>BLOCKED</c>), or one whose fire is in progress, with a fired entry
+    /// on a checked-in instance, and has not claimed the row yet. This instance's own entry counts
+    /// without its fire running here yet, which closes the gap between Quartz.NET writing a
+    /// recovering fire's entry and the runner registering the fire, just as any fired entry keeps
+    /// an attempt trigger's job out of the lost-trigger pass. A trigger stored as
+    /// <c>EXECUTING</c> or <c>COMPLETE</c> whose fired entry is gone or on a lapsed instance
+    /// holds nothing.
     /// </summary>
     private async Task<HashSet<long>> PendingRecoveryJobIdsAsync(IScheduler quartz, CancellationToken cancellationToken)
     {
         var triggers = await RecoveryTriggersAsync(quartz, cancellationToken);
-        var live = await LiveFiresAsync(
-            quartz,
-            [.. triggers.Select(static trigger => trigger.FiredEntryId).OfType<string>()],
-            cancellationToken);
+        var held = (await CheckedInFiresAsync(
+                quartz,
+                [.. triggers.Select(static trigger => trigger.FiredEntryId).OfType<string>()],
+                cancellationToken))
+            .Select(static holder => holder.EntryId)
+            .ToHashSet(StringComparer.Ordinal);
         return [.. triggers
             .Where(trigger => trigger.JobId is not null
                 && !trigger.Errored
-                && (trigger.CanStillFire || (trigger.FiredEntryId is { } entry && live.Contains(entry))))
+                && (trigger.CanStillFire || (trigger.FiredEntryId is { } entry && held.Contains(entry))))
             .Select(static trigger => trigger.JobId!.Value)];
     }
 

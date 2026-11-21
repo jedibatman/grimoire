@@ -20,7 +20,22 @@ public enum TargetRuntimeMode
     /// gate, as the web role; it maps no endpoint, listens on no port, and runs no web
     /// hosted service.
     /// </summary>
-    Worker
+    Worker,
+
+    /// <summary>
+    /// <c>catalog-bootstrap [--force]</c>: imports the committed seed bundle inline, behind
+    /// the target-database guard, as the web role, with no job row
+    /// (migrate-catalog-ingestion-operations design Decision 8). It runs no hosted work and
+    /// never starts the job scheduler.
+    /// </summary>
+    CatalogBootstrap,
+
+    /// <summary>
+    /// <c>catalog-seed-refresh --output &lt;dir&gt;</c>: the host-only development command that
+    /// regenerates a seed bundle from Scryfall (design Decision 8). It builds no web host and
+    /// resolves no database.
+    /// </summary>
+    CatalogSeedRefresh
 }
 
 public static class TargetRuntimeModeParser
@@ -59,8 +74,18 @@ public static class TargetRuntimeModeParser
             return TargetRuntimeMode.Worker;
         }
 
+        if (arguments[0].Equals("catalog-bootstrap", StringComparison.OrdinalIgnoreCase))
+        {
+            return TargetRuntimeMode.CatalogBootstrap;
+        }
+
+        if (arguments[0].Equals("catalog-seed-refresh", StringComparison.OrdinalIgnoreCase))
+        {
+            return TargetRuntimeMode.CatalogSeedRefresh;
+        }
+
         throw new InvalidOperationException(
-            "The first positional argument must be web, migrate, worker, inspect-legacy-identity, or promote-admin.");
+            "The first positional argument must be web, migrate, worker, inspect-legacy-identity, promote-admin, catalog-bootstrap, or catalog-seed-refresh.");
     }
 
     public static string[] HostArguments(IReadOnlyList<string> arguments)

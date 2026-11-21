@@ -425,6 +425,11 @@ The import is a port of `Grimoire.Catalog.import_mtg` with the same selection, n
 | Non-administrator denial | redirect to `/cards` with "You must be an internal admin to access this page." | redirect to `/` with "You do not have access to that page." |
 | Missing job detail | redirect to `/admin` with a flash | an in-place not-found state |
 | Cache directory | `GRIMOIRE_CATALOG_CACHE_DIR` or `~/.cache/grimoire/catalog` | `Catalog:CacheDirectory`, a Compose volume `target-catalog-cache` mounted into the worker |
+| Duplicate print ids in a pricing source | each occurrence is counted toward matched and updated | the last occurrence is applied and counted once, as the import does |
+| Payload price equality | Elixir map equality, so `1.0` and `1` differ | `jsonb` equality, so `1.0` and `1` are equal and such a row is not counted as updated |
+| Missing pricing timestamp | the unchanged-source check raises when the stored `source_updated_at` is set and the remote one is null | a null remote value never matches, so the refresh proceeds, as the import does |
+| Stale-scan failure on console load | the console crashes | the scan is best-effort: a failure logs event 1586 and the console still loads |
+| Stale-attempt error text | "Last activity …" with the job's last heartbeat | the Operations stale-discard error text shared with the reconciler (Decision 6) |
 
 Everything else matches Phoenix, including behavior the baseline deliberately keeps:
 
@@ -660,5 +665,19 @@ Two independent read-only lanes reviewed the integrated Slice 3 tree, one for ca
 | Operations, 1 | One: case 19 held only through in-memory `ActiveFires`; a fired entry of a lapsed instance was never rescued, and another live instance's entry was not shown safe | The reconciler judges liveness by the fired entry plus a current `qrtz_scheduler_state` check-in under Quartz's own rule, rechecked under the row lock; two case 19 tests. Minors adopted: shutdown decided by the token, `verify` checks the worker's check-in, bounded worker-start retry (event 1619), durable jobs added without replacement, reconciler paging and `ERROR` trigger removal (event 1618), corrected event labels, the enqueuer checks the server's actual isolation, a wider Quartz pin test, and `lstat` checks in `ensureImportDirectory` |
 | Operations, 2 | One: a pending-recovery deferral counted a running recovering fire's own trigger, so a dead recovering fire could block its job forever and masked the case 19 liveness test | Recovery triggers defer a rescue only while `WAITING`, `ACQUIRED`, or `BLOCKED`, read from the raw trigger state; the case 19 test became a theory proving liveness alone keeps each row alive (a mutation that empties liveness fails both rows); a dead recovering fire with a leftover trigger is rescued after grace |
 | Operations, 3 | None | One minor carried to task 4.5: a recovering fire's entry is not yet in `ActiveFires` for a moment after Quartz writes it |
+
+Closeout: no further material feedback in either lane.
+
+### Slice 4 Ingestion And Operations Review (2026-11-21)
+
+Two independent read-only lanes reviewed the integrated Slice 4 tree, one for ingestion and one for operations. Their reports were not committed.
+
+| Lane and round | Material findings | Incorporated change |
+| --- | --- | --- |
+| Ingestion, 1 | None | Minors adopted: the seed-refresh host registers only `AddCatalogSeedRefresh()` and builds under Development validation; Erlang `[short]` floats use scientific notation at 2^53 and above; the sets file is read once for its digest and its load, and the card file is confined again when it opens; the Phoenix dump script is committed, with both opt-in comparisons documented and run |
+| Ingestion, 2 | None | One minor accepted: no import-level test swaps the card file after the `started` audit. The preparer tests cover the confinement refusal, and the import's failure path after `started` is shared with every streaming failure, which is tested |
+| Operations, 1 | One: case 21 used a test-only signal kind and the three-argument enqueue, so neither the real signal command nor its continuation was tested, and no test showed a signal rollback | Real `catalog.signal` queue, reuse, and throw tests, with a guard on every `CatalogDbContext` and an `AfterEnqueueSchedule` fault point; the original flow moved to the continuation overload. Minors adopted: pricing audit updates require `started`; the stale scan also fails `started` audits left by an earlier partial scan, through the published `JobRecoveryErrors.Stale`; updated pricing ids are counted across the whole run; tests for the Decision 10 pricing rows. One minor accepted: the lease's lock-check window |
+| Operations, 2 | None | Minors adopted: the real-time case 21 tests pause the recurring-schedule group, so a midnight UTC schedule cannot reach their fault handlers; a pricing run whose audit a stale scan already failed returns that row and logs no completion; and the case 19 fireable-trigger count is scoped to its job (a midnight crossing failed it). The sorted flow-name assertion proves only that both flows were scheduled; the order is proved by the per-flow marks inside the enqueue |
+| Operations, 3 | None | Both minors closed; one doc-comment minor adopted: `RunAsync` documents that it returns a row a stale scan already failed |
 
 Closeout: no further material feedback in either lane.

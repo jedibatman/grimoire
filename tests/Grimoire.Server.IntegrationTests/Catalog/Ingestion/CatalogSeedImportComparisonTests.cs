@@ -10,9 +10,10 @@ namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 /// The committed seed bundle through the streaming reader, set resolution, print
 /// normalization, and the finalize passes, with no database (tasks 4.2 and 4.3). The counts
 /// must match the bundle's manifest. With <c>GRIMOIRE_PHOENIX_IMPORT_ROWS</c> set to the
-/// output of the Phoenix dump script (Phoenix's own <c>print_row/4</c>, set family, skip
-/// summary, variation roots, and featured print over the same files), every set, Oracle,
-/// and print line must match it exactly.
+/// output of the Phoenix dump script, <c>scripts/target/catalog-parity/import-rows.exs</c>
+/// (Phoenix's own <c>print_row/4</c>, set family, skip summary, variation roots, and
+/// featured print over the same files), every set, Oracle, and print line must match it
+/// exactly. That directory's README shows how to run both.
 /// </summary>
 public sealed class CatalogSeedImportComparisonTests
 {

@@ -15,8 +15,8 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// <summary>
 /// Which hosted work each runtime mode registers (design Decision 5): only the worker starts
 /// the scheduler, through its gated hosted service and reconciler, and it runs none of the
-/// web mode's hosted services; web and the command modes never start a scheduler; migrate
-/// and build-time document generation register no Operations hosted work.
+/// web mode's hosted services; web and the command modes never start a scheduler; the
+/// command modes and build-time document generation register no Operations hosted work.
 /// </summary>
 public sealed class OperationsModeRegistrationTests
 {
@@ -60,16 +60,27 @@ public sealed class OperationsModeRegistrationTests
         Assert.False(scheduler.IsStarted);
     }
 
+    /// <summary>
+    /// The one-shot command modes register no Grimoire hosted work at all: no Operations
+    /// worker or reconciler, no readiness monitor, and no web-side work such as Accounts
+    /// pruning. Their host never runs, and none of them can start the scheduler.
+    /// </summary>
     [Theory]
     [InlineData(TargetRuntimeMode.Migrate)]
     [InlineData(TargetRuntimeMode.PromoteAdmin)]
-    public async Task CommandModesRegisterNoOperationsHostedWork(TargetRuntimeMode mode)
+    [InlineData(TargetRuntimeMode.CatalogBootstrap)]
+    public async Task CommandModesRegisterNoHostedWorkAndCannotStartTheScheduler(TargetRuntimeMode mode)
     {
         await using var services = TargetServices.Create(mode, Settings);
 
         var hosted = HostedTypes(services);
         Assert.DoesNotContain(typeof(OperationsWorkerService), hosted);
         Assert.DoesNotContain(typeof(JobReconciler), hosted);
+        Assert.DoesNotContain(hosted, static type => type.Namespace?.StartsWith("Grimoire.", StringComparison.Ordinal) == true);
+
+        var scheduler = services.GetRequiredService<OperationsScheduler>();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => scheduler.StartAsync(TestContext.Current.CancellationToken));
+        Assert.False(scheduler.IsStarted);
     }
 
     [Fact]

@@ -26,8 +26,9 @@ The Compose loop needs only the first two; the SDK and Node build tools run insi
 | `pnpm target:stop` | Stops and removes the target containers, the worker included. Keeps both target volumes. |
 | `pnpm target:status` | Shows the target containers, the worker's state, and the current `/health/ready` response. |
 | `pnpm target:reset` | Deletes both disposable target volumes, `grimoire-target-pgdata` and `grimoire-target-catalog-cache`, then starts clean. Leaves `.tmp/catalog-imports` alone. Accepts `--no-build`. |
-| `pnpm target:verify` | Checks a running stack: non-root image, no SDK or Node in it, same-origin shell and assets, cache, framing, and image-host headers, an anonymous `401` on every browser and public catalog route, `/api/health`, `/api/openapi`, the `/api/docs` page, callback, and guard, `404`s for unknown `/api` and `/app-api` paths, readiness with catalog `not_ready`, a running and healthy `target-worker` whose scheduler has a current check-in in `qrtz_scheduler_state`, read-only `/imports` mounts on web and worker with the cache volume on the worker only, no `inspect-legacy` command, one image digest for `migrate`, `web`, and `worker`, idempotent migration, and an untouched Phoenix volume. |
+| `pnpm target:verify` | Checks a running stack: non-root image, no SDK or Node in it, the committed seed manifest in the image, same-origin shell and assets, cache, framing, and image-host headers, an anonymous `401` on every browser and public catalog route, `/api/health`, `/api/openapi`, the `/api/docs` page, callback, and guard, `404`s for unknown `/api` and `/app-api` paths, readiness with catalog `not_ready`, a running and healthy `target-worker` whose scheduler has a current check-in in `qrtz_scheduler_state`, read-only `/imports` mounts on web and worker with the cache volume on the worker only, no `inspect-legacy` command, one image digest for `migrate`, `web`, and `worker`, idempotent migration, and an untouched Phoenix volume. |
 | `pnpm target:validate` | The full target gate. See [Validation](#validation). |
+| `pnpm target:catalog-bootstrap` | Imports the committed seed bundle into the target catalog in a one-shot `target-web` container, after starting `target-db` and `target-migrate`. Builds the image first unless `--no-build` is given; `--force` reimports. See [Catalog Bootstrap](../operations/target-operations.md#catalog-bootstrap). |
 
 ### Stack Guards
 
@@ -63,6 +64,21 @@ pnpm frontend:dev
 - `pnpm frontend:dev` runs Vite on `http://127.0.0.1:5173` and proxies `/app-api`, `/health`, `/dev/mailbox`, and the `/api/`, `/auth/`, `/openid/`, `/oauth/`, and `/.well-known/` prefixes to `localhost:4100`. Use the Vite URL during native development; for external sign-in, open it as `http://localhost:5173` instead ([Configuring A Local Provider](#configuring-a-local-provider)). The source `src/backend/Grimoire.Server/wwwroot` holds only a placeholder, so the native backend has no built shell to serve.
 - Both loops share the target volume, so platform and catalog data carry over. The native loop runs no worker, so queued jobs wait until a worker runs.
 - Every build checks both OpenAPI documents. After changing an endpoint, run the commands under [Contract Regeneration](#contract-regeneration), or `dotnet run` fails with a drift error.
+- An empty target catalog reports `not_ready` until a seed import runs. `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalog-bootstrap`, or `pnpm target:catalog-bootstrap` against Compose, imports the committed seed bundle; [Catalog Bootstrap](../operations/target-operations.md#catalog-bootstrap) has the no-op rules, `--force`, and exit codes.
+
+### Regenerating The Seed Bundle
+
+`catalog-seed-refresh` is a host-only command that rebuilds a seed bundle from Scryfall. It needs no database. It writes the gzipped cards, `sets_seed.json`, `symbology_seed.json`, and, last, the manifest into `--output`:
+
+```bash
+dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
+  catalog-seed-refresh --output .tmp/catalog-seed [--from-file <cards.json>] [--update-symbology-copy]
+```
+
+- `--from-file` reads the cards from a local file instead of downloading `default_cards`; `/sets` and `/symbology` are still fetched. `Catalog:Scryfall:ApiBaseUrl` selects the API host.
+- `--update-symbology-copy` also rewrites the server's embedded `symbology.v1.json` from the new bundle.
+- It exits `0` once written, `1` on failure (event `1555`), and `2` for invalid arguments.
+- Write to a scratch directory. The committed bundle under `src/priv/catalog/mtg` stays unchanged until cutover.
 
 ## Target Identity In Development
 

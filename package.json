@@ -15,6 +15,7 @@
     "target:reset": "node scripts/target/stack.mjs reset",
     "target:verify": "node scripts/target/stack.mjs verify",
     "target:validate": "node scripts/target/stack.mjs validate",
+    "target:catalog-bootstrap": "node scripts/target/stack.mjs catalog-bootstrap",
     "test:docs": "node --test scripts/check_docs.test.mjs",
     "test:e2e": "docker compose --profile e2e run --build --rm e2e",
     "test:e2e:local": "pnpm exec playwright test",

@@ -47,3 +47,17 @@ namespace Grimoire.Server.Infrastructure.ArchitectureProbe
     // Violation: infrastructure maps a feature-owned DbContext.
     internal sealed class MisplacedProbeDbContext : DbContext;
 }
+
+// Violation visible only in a method body: a global-namespace consumer, shaped like the
+// top-level Program, that reaches a feature's internals inside an async state machine
+// and a lambda, never in a signature.
+internal static class GlobalProbeConsumer
+{
+    public static async Task<int> UseAsync()
+    {
+        await Task.Yield();
+        var implementation = new Grimoire.Server.Features.ProbeA.Internal.ProbeAImplementation();
+        Func<int> hash = () => implementation.GetHashCode();
+        return hash();
+    }
+}

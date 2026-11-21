@@ -18,7 +18,11 @@ import {
   TARGET_VOLUME,
   TARGET_VOLUMES,
   VALIDATE_STRIPPED_VARIABLES,
+  SEED_DIRECTORY,
+  SEED_IMAGE_DIRECTORY,
+  SEED_MANIFEST,
   WORKER_CHECKIN_SQL,
+  catalogBootstrapComposeArgs,
   checkComposeConfig as checkComposeConfigAt,
   checkDockerEndpoint,
   checkPasswordEnvironment,
@@ -622,6 +626,7 @@ describe('parsing helpers', () => {
     assert.deepEqual(parseArguments(['start', '--no-build']), {
       command: 'start',
       noBuild: true,
+      force: false,
       unknown: [],
       extra: [],
     })
@@ -630,9 +635,32 @@ describe('parsing helpers', () => {
     assert.deepEqual(parseArguments(['restart-gates']), {
       command: 'restart-gates',
       noBuild: false,
+      force: false,
       unknown: [],
       extra: [],
     })
+  })
+
+  test('only catalog-bootstrap accepts --force', () => {
+    assert.deepEqual(parseArguments(['catalog-bootstrap', '--force', '--no-build']), {
+      command: 'catalog-bootstrap',
+      noBuild: true,
+      force: true,
+      unknown: [],
+      extra: [],
+    })
+    assert.equal(parseArguments(['catalog-bootstrap']).force, false)
+    for (const command of ['start', 'reset', 'validate']) {
+      assert.deepEqual(parseArguments([command, '--force']), {
+        command,
+        noBuild: false,
+        force: false,
+        unknown: ['--force'],
+        extra: [],
+      })
+    }
+    assert.deepEqual(parseArguments(['catalog-bootstrap', '--from-file']).unknown, ['--from-file'])
+    assert.deepEqual(parseArguments(['catalog-bootstrap', 'seed']).extra, ['seed'])
   })
 })
 
@@ -828,5 +856,79 @@ describe('stop keeps every volume', () => {
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }
+  })
+})
+
+describe('catalog-bootstrap', () => {
+  const stackScript = join(repositoryRoot, 'scripts', 'target', 'stack.mjs')
+  const source = readFileSync(stackScript, 'utf8')
+  const bodyStart = source.indexOf('export function catalogBootstrap(')
+  const bootstrapBody = source.slice(bodyStart, source.indexOf('\n}\n', bodyStart))
+
+  // Design Decision 12: a one-shot target-web container reading the image's seed copy,
+  // with no published port and no cache volume, forwarding only --force.
+  test('runs a removed one-shot target-web container in catalog-bootstrap mode', () => {
+    assert.deepEqual(catalogBootstrapComposeArgs({ force: false }), ['run', '--rm', 'target-web', 'catalog-bootstrap'])
+    assert.deepEqual(catalogBootstrapComposeArgs({ force: true }), [
+      'run',
+      '--rm',
+      'target-web',
+      'catalog-bootstrap',
+      '--force',
+    ])
+    for (const flag of ['--service-ports', '-P', '--publish', '-p', '--no-deps', '--volume', '-v']) {
+      assert.equal(catalogBootstrapComposeArgs({ force: true }).includes(flag), false, flag)
+    }
+  })
+
+  test('guards the configuration and creates the import mount before running, and keeps the exit code', () => {
+    assert.notEqual(bodyStart, -1)
+    const guard = bootstrapBody.indexOf('guardConfiguration()')
+    const imports = bootstrapBody.indexOf('ensureImportDirectory()')
+    const runs = bootstrapBody.indexOf('catalogBootstrapComposeArgs(')
+    assert.ok(guard > -1 && imports > guard && runs > imports)
+    assert.match(bootstrapBody, /allowFailure: true/)
+    assert.match(bootstrapBody, /process\.exitCode = result\.status/)
+    assert.match(bootstrapBody, /if \(!noBuild\)/)
+  })
+
+  test('the target-web service it runs carries the import mount and no cache volume', () => {
+    const web = composeConfig().services['target-web']
+    assert.equal(importMount('target-web', composeConfig())?.read_only, true)
+    assert.equal(
+      (web.volumes ?? []).some((mount) => mount.source === CACHE_VOLUME_KEY),
+      false,
+      'target-web must not mount the catalog cache',
+    )
+    assert.equal(web.environment.Catalog__CacheDirectory, undefined)
+  })
+
+  test('package.json offers it and usage names --force', () => {
+    const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'))
+    assert.equal(manifest.scripts['target:catalog-bootstrap'], 'node scripts/target/stack.mjs catalog-bootstrap')
+    assert.match(usage, /catalog-bootstrap \[--force\] \[--no-build\]/)
+  })
+
+  test('rejects an unknown argument without calling Docker', () => {
+    const result = spawnSync(process.execPath, [stackScript, 'catalog-bootstrap', '--from-file', 'cards.json'], {
+      cwd: repositoryRoot,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: '' },
+    })
+    assert.equal(result.status, 2, result.stderr)
+    assert.match(result.stderr, /^Usage: /)
+  })
+
+  test('the image ships the committed seed bundle and verify checks it', () => {
+    const ignore = readFileSync(join(repositoryRoot, 'Dockerfile.target.dockerignore'), 'utf8').split('\n')
+    assert.ok(ignore.includes('!src/priv/catalog/mtg'), 'the build context must include the seed bundle')
+    assert.equal(ignore.includes('!src/priv'), false, 'only the seed bundle may enter the build context')
+    const dockerfile = readFileSync(join(repositoryRoot, 'Dockerfile.target'), 'utf8')
+    assert.match(dockerfile, new RegExp(`^COPY src/priv/catalog/mtg \\./catalog-seed/mtg$`, 'm'))
+    assert.equal(SEED_IMAGE_DIRECTORY, '/app/catalog-seed/mtg')
+    assert.ok(existsSync(join(repositoryRoot, SEED_DIRECTORY, SEED_MANIFEST)))
+    const verifyStart = source.indexOf('export async function verify(')
+    const verifyBody = source.slice(verifyStart, source.indexOf('\n}\n', verifyStart))
+    assert.match(verifyBody, /the image carries the committed catalog seed bundle/)
   })
 })

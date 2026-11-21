@@ -3,7 +3,10 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
+using Grimoire.Server.Features.Operations.Contracts;
+using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.IntegrationTests.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.Server.IntegrationTests.Operations;
 
@@ -23,6 +26,15 @@ public sealed class WorkerProcessTests(PostgreSqlFixture fixture, ITestOutputHel
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         var port = FreePort();
+
+        // Every schedule the worker mode declares, so a lane that adds one needs no edit here.
+        int declaredSchedules;
+        await using (var declared = TargetServices.Create(TargetRuntimeMode.Worker, fixture.TargetSettings()))
+        {
+            declaredSchedules = declared.GetServices<JobSchedule>().Count();
+        }
+
+        Assert.True(declaredSchedules > 0);
 
         var serverAssembly = typeof(Program).Assembly.Location;
         var startInfo = new ProcessStartInfo
@@ -52,7 +64,7 @@ public sealed class WorkerProcessTests(PostgreSqlFixture fixture, ITestOutputHel
         try
         {
             var started = await WaitForEventAsync(lines, 1614, TimeSpan.FromSeconds(60), cancellationToken);
-            Assert.Equal(1, started.GetProperty("schedules").GetInt32());
+            Assert.Equal(declaredSchedules, started.GetProperty("schedules").GetInt32());
 
             var instance = await OperationsTestDatabase.ScalarAsync<string>(
                 fixture,

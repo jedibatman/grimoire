@@ -49,6 +49,7 @@ internal sealed class QueuedJobRunner(
         var data = context.MergedJobDataMap;
         var jobId = data.GetLong(OperationsJobKeys.JobIdKey);
         var attempt = data.GetInt(OperationsJobKeys.AttemptKey);
+        await faults.AtAsync(OperationsFaultPoint.BeforeFireRegistered, jobId, cancellationToken);
         using var active = activeFires.Track(context.FireInstanceId, jobId);
 
         // Job-state writes never take the shutdown token: a stop must not tear one in half.

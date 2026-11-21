@@ -71,7 +71,16 @@ public sealed class TargetDiagnosticEventRegistryTests
                 (1553, "CatalogCardSourceStreamed"),
                 (1554, "CatalogSeedRefreshCompleted"),
                 (1555, "CatalogSeedRefreshFailed"),
-                (1556, "CatalogSymbologyCopyUpdated")
+                (1556, "CatalogSymbologyCopyUpdated"),
+                (1557, "CatalogImportStarted"),
+                (1558, "CatalogImportSkipped"),
+                (1559, "CatalogImportNoOp"),
+                (1560, "CatalogImportCompleted"),
+                (1561, "CatalogImportFailed"),
+                (1562, "CatalogWriteLockWaitExpired"),
+                (1563, "CatalogImportRefused"),
+                (1564, "CatalogWriteLockAcquired"),
+                (1565, "CatalogBootstrapFailed")
             ],
             ingestion);
         Assert.All(Events.Where(static entry => entry.Id is >= 1500 and <= 1699), static entry =>

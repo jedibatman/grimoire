@@ -8,6 +8,12 @@ public interface IJobReader
 
     /// <summary>Recent jobs, newest first, bounded to <see cref="JobListQuery.MaxLimit"/>.</summary>
     Task<IReadOnlyList<JobSummary>> ListAsync(JobListQuery query, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The number of jobs of <paramref name="kind"/> in <paramref name="state"/>, uncapped,
+    /// unlike <see cref="ListAsync"/>.
+    /// </summary>
+    Task<int> CountAsync(string kind, string state, CancellationToken cancellationToken);
 }
 
 /// <summary>A filter for <see cref="IJobReader.ListAsync"/>.</summary>

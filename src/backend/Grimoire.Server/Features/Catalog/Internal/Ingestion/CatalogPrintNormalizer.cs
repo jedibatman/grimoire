@@ -121,12 +121,12 @@ internal static class CatalogPrintNormalizer
             set?.SetType ?? context.TruthyString(payload, "set_type"),
             context.NullableString(payload.Get("layout"), "layout"),
             context.NullableString(payload.Get("rarity"), "rarity"),
-            Price(payload, "usd", context),
-            Price(payload, "usd_foil", context),
-            Price(payload, "usd_etched", context),
-            Price(payload, "eur", context),
-            Price(payload, "eur_foil", context),
-            Price(payload, "tix", context),
+            Price(payload, "usd", elementIndex),
+            Price(payload, "usd_foil", elementIndex),
+            Price(payload, "usd_etched", elementIndex),
+            Price(payload, "eur", elementIndex),
+            Price(payload, "eur_foil", elementIndex),
+            Price(payload, "tix", elementIndex),
             FinishAvailable(payload, "nonfoil"),
             FinishAvailable(payload, "foil"),
             FinishAvailable(payload, "etched"),
@@ -211,9 +211,12 @@ internal static class CatalogPrintNormalizer
     /// <summary>
     /// <c>price_value/2</c>: <c>Map.get(payload, "prices", %{})</c>, then a null or empty
     /// value is <see langword="null"/>, and anything else is <c>Decimal.new(to_string(v))</c>.
+    /// A present <c>prices</c> that is not an object raises, as <c>Map.get/2</c> did. The
+    /// pricing refresh reads prices through this rule too, so the two never disagree.
     /// </summary>
-    private static decimal? Price(ProviderPayload payload, string key, FieldContext context)
+    internal static decimal? Price(ProviderPayload payload, string key, int elementIndex)
     {
+        var context = new FieldContext(elementIndex);
         var prices = payload.Get("prices");
         if (prices is null)
         {
@@ -263,9 +266,10 @@ internal static class CatalogPrintNormalizer
 
     /// <summary>
     /// <c>finish_available?/2</c>: listed in <c>finishes</c>, or else the legacy
-    /// <c>nonfoil</c>, <c>foil</c>, or same-named boolean is <c>true</c>.
+    /// <c>nonfoil</c>, <c>foil</c>, or same-named boolean is <c>true</c>. The pricing refresh
+    /// reads finish flags through this rule too.
     /// </summary>
-    private static bool FinishAvailable(ProviderPayload payload, string finish)
+    internal static bool FinishAvailable(ProviderPayload payload, string finish)
     {
         if (payload.Get("finishes") is { ValueKind: JsonValueKind.Array } finishes &&
             finishes.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String && item.ValueEquals(finish)))

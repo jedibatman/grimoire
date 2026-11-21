@@ -82,6 +82,7 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1432` | `AuthorizationLoginRequired`: a `prompt=none` request got `login_required` |
 | `1433` | `AuthorizationResumed`: `/openid/authorize/continue` sent the browser back to its stored request |
 | `1434` | `AuthorizationRefused` (warning): an authorization request was refused. The local error page logs a fixed refusal (`request_too_large`, `repeated_parameter`, `continuation_missing`, `continuation_invalid`, or `continuation_expired`) or the OAuth error code, such as `invalid_request` for an unknown client or redirect URI; `invalid_max_age` is a malformed `max_age` returned to the client as `invalid_request` |
+| `1550`–`1565` | Catalog ingestion events: a bulk file downloaded or reused from the cache, an import path refused, and a card source streamed (`1550`–`1553`); a seed refresh completed or failed, and the embedded symbology copy updated (`1554`–`1556`); an import started, skipped, a no-op, completed, or failed (`1557`–`1561`); a catalog write-lock wait that expired, an import refused, and the write lock acquired (`1562`–`1564`); and a failed `catalog-bootstrap` run (`1565`) |
 | `1600`–`1619` | Job events from the worker and the job store: enqueued or reused (`1600`, `1601`), claimed, completed, retry scheduled, discarded, and cancelled (`1602`–`1606`), a stopped attempt recorded, a trigger reconciled, and jobs pruned (`1607`–`1609`), an administrator action (`1610`), a skipped fire, an interrupted or lost attempt, and the worker started (`1611`–`1614`), a final write that failed after its retries (with the attempt and retry count), a failed reconciler phase (with the phase), and stale jobs discarded (`1615`–`1617`), an errored Quartz trigger removed by the reconciler (`1618`), and a worker start retried after a transient database error (`1619`) |
 | `1900` | Process failure, written to standard error |
 
@@ -193,6 +194,30 @@ dotnet run --project src/backend/Grimoire.Server --launch-profile http -- promot
 | `1` | A process failure (`1900`): `target_configuration_invalid` for a missing or repeated `--email`, `target_database_refused` when the guard, marker version, or identity shape refuses the database, or `target_promotion_failed` otherwise. Nothing changed. |
 
 Logs never include the email. There is no demotion command.
+
+## Catalog Bootstrap
+
+`catalog-bootstrap` imports the committed seed bundle (`src/priv/catalog/mtg`) into the target catalog inline. It runs as the web role behind the target-database guard and writes import audits but no job row. It is a no-op when the latest completed import is a full `default_cards` snapshot or a seed whose provenance matches the bundle; `--force` reimports.
+
+With Compose:
+
+```bash
+pnpm target:catalog-bootstrap [--force] [--no-build]
+```
+
+It builds `grimoire-target:local` unless `--no-build` is given, then runs a one-shot, removed `target-web` container in `catalog-bootstrap` mode. Compose starts `target-db` and runs `target-migrate` first, so it works whether or not the stack is up. The container reads the image's copy of the bundle at `/app/catalog-seed/mtg`, publishes no port, and mounts no cache. The script exits with the container's code. `pnpm target:verify` checks that the image's seed manifest matches the committed one.
+
+In the native loop, with `target-db` up and `migrate` run:
+
+```bash
+dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalog-bootstrap [--force]
+```
+
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | The seed was imported (event `1560`), or the run was a no-op (`1559`). |
+| `1` | The import failed (`1561`, then `1565`), including a catalog write-lock wait that expired (`1562`), or a process failure (`1900`), such as `target_database_refused` when the guard refuses the database. |
+| `2` | An argument other than `--force`; nothing ran. `pnpm target:catalog-bootstrap` also exits `2`, without calling Docker, for an argument other than `--force` or `--no-build`. |
 
 ## Local Security Boundary
 

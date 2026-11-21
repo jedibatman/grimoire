@@ -443,6 +443,7 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     [InlineData(TargetRuntimeMode.Migrate, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
     [InlineData(TargetRuntimeMode.PromoteAdmin, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
     [InlineData(TargetRuntimeMode.Worker, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
+    [InlineData(TargetRuntimeMode.CatalogBootstrap, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
     public async Task EveryPlatformModeRefusesALegacyConnectionThatReachesThePlatformDatabase(
         TargetRuntimeMode mode,
         string legacyConnectionName)

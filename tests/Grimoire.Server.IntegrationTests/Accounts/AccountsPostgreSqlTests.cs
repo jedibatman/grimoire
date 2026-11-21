@@ -61,12 +61,13 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
 
     /// <summary>
     /// Each target context connects as its mode's role: the migration role in
-    /// <c>migrate</c>, the web role in <c>web</c> and <c>promote-admin</c>.
+    /// <c>migrate</c>, the web role in <c>web</c>, <c>promote-admin</c>, and <c>catalog-bootstrap</c>.
     /// </summary>
     [Theory]
     [InlineData(TargetRuntimeMode.Migrate, PostgreSqlFixture.TargetMigrator)]
     [InlineData(TargetRuntimeMode.Web, PostgreSqlFixture.TargetWeb)]
     [InlineData(TargetRuntimeMode.PromoteAdmin, PostgreSqlFixture.TargetWeb)]
+    [InlineData(TargetRuntimeMode.CatalogBootstrap, PostgreSqlFixture.TargetWeb)]
     public async Task EveryTargetContextConnectsAsItsModesRole(TargetRuntimeMode mode, string role)
     {
         var cancellationToken = TestContext.Current.CancellationToken;

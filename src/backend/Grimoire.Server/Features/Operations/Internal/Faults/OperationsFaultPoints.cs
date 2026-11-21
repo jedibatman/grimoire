@@ -10,6 +10,18 @@ internal enum OperationsFaultPoint
     /// <summary>A job row is inserted on the caller's transaction; its trigger is not scheduled yet.</summary>
     BeforeEnqueueSchedule,
 
+    /// <summary>
+    /// A new job's trigger is scheduled on the caller's transaction and the enqueue has not
+    /// returned; the caller's transaction must issue no further business statement.
+    /// </summary>
+    AfterEnqueueSchedule,
+
+    /// <summary>
+    /// A fire has entered the runner: Quartz.NET has written its fired entry, and the runner has
+    /// not yet registered it as running here or tried its claim.
+    /// </summary>
+    BeforeFireRegistered,
+
     /// <summary>An attempt has claimed its job and not yet run the handler.</summary>
     AfterClaim,
 

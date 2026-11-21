@@ -11,7 +11,10 @@ namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 /// <param name="LiveDataset">The live <c>default_cards</c> metadata, downloaded by <see cref="CatalogSourcePreparer.MaterializeCardFileAsync"/>.</param>
 internal sealed record CatalogCardSource(string? FilePath, ScryfallBulkDataset? LiveDataset);
 
-/// <summary>Where the set source comes from: fetched <c>/sets</c> bytes, or a file.</summary>
+/// <summary>
+/// Where the set source comes from: fetched <c>/sets</c> bytes or a local sets file's bytes
+/// read at preparation (<paramref name="FetchedBody"/>), or the seed sets file, read at load.
+/// </summary>
 internal sealed record CatalogSetSource(ReadOnlyMemory<byte>? FetchedBody, string? FilePath);
 
 /// <summary>A resolved import source and the provenance its audit records.</summary>
@@ -98,6 +101,10 @@ internal sealed class CatalogSourcePreparer(
         var cardFile = request.FromFile is null ? null : ConfineOrThrow(request.FromFile, "from_file");
         var setsFile = request.SetsFromFile is null ? null : ConfineOrThrow(request.SetsFromFile, "sets_from_file");
 
+        // A local sets file is read once, right after it is confined; its digest and the set
+        // load both use these bytes, so a file replaced in between cannot split them.
+        var setsBytes = setsFile is null ? null : await File.ReadAllBytesAsync(setsFile, cancellationToken);
+
         // sync_cards_dataset/1
         ScryfallBulkDataset? live = null;
         string? downloadUri;
@@ -120,11 +127,11 @@ internal sealed class CatalogSourcePreparer(
         string? setsUri;
         DateTimeOffset? setsUpdatedAt;
         string? setsDigest;
-        if (setsFile is not null)
+        if (setsFile is not null && setsBytes is not null)
         {
             (setsUri, setsUpdatedAt, _) = LocalFileProvenance(setsFile);
-            setsDigest = FileDigest(setsFile);
-            sets = new CatalogSetSource(null, setsFile);
+            setsDigest = Convert.ToHexStringLower(SHA256.HashData(setsBytes));
+            sets = new CatalogSetSource(setsBytes, setsFile);
         }
         else if (cardFile is null)
         {
@@ -171,6 +178,20 @@ internal sealed class CatalogSourcePreparer(
         var dataset = source.Cards.LiveDataset
             ?? throw new InvalidOperationException("A prepared source has neither a card file nor live metadata.");
         return (await scryfall.EnsureBulkFileAsync(dataset, cancellationToken)).Path;
+    }
+
+    /// <summary>
+    /// Opens the card file to stream. A confined local file is confined again immediately
+    /// before it opens, so a link or file swapped in after preparation that now leads outside
+    /// the import directory is refused, and the stream reads the path that check resolved.
+    /// </summary>
+    public Stream OpenCardFile(CatalogPreparedSource source, string cardFile)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentException.ThrowIfNullOrEmpty(cardFile);
+
+        var path = source.Request.FromFile is null ? cardFile : ConfineOrThrow(cardFile, "from_file");
+        return CatalogJsonArrayReader.OpenFile(path);
     }
 
     /// <summary>

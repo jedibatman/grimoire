@@ -42,4 +42,14 @@ internal sealed class JobReader(OperationsContexts contexts) : IJobReader
             .ToListAsync(cancellationToken);
         return [.. rows.Select(JobRows.ToSummary)];
     }
+
+    public async Task<int> CountAsync(string kind, string state, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(kind);
+        ArgumentException.ThrowIfNullOrEmpty(state);
+
+        await using var context = await contexts.CreateAsync(cancellationToken);
+        return await context.Jobs.AsNoTracking()
+            .CountAsync(job => job.Kind == kind && job.State == state, cancellationToken);
+    }
 }

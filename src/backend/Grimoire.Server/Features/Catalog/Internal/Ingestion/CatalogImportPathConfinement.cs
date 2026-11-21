@@ -46,10 +46,12 @@ internal sealed record CatalogImportPathResult(string? CanonicalPath, CatalogImp
 /// missing import directory refuses every path.
 /// </summary>
 /// <remarks>
-/// The check runs where the path is accepted and again where the file is opened. A
-/// file is "regular" when it exists and is neither a directory nor a link; .NET exposes
-/// no portable test for FIFOs or device nodes, so the operator-controlled, read-only
-/// import mount is trusted not to hold them.
+/// The check runs where the path is accepted, and again immediately before a card file is
+/// opened to stream (an import or a pricing refresh); a sets file is read whole right after
+/// it is confined. A gap of one system call remains between that last check and the open, so
+/// the operator-controlled, read-only import mount is trusted not to change under it. A file
+/// is "regular" when it exists and is neither a directory nor a link; .NET exposes no portable
+/// test for FIFOs or device nodes, so the same mount is trusted not to hold them.
 /// </remarks>
 internal static class CatalogImportPathConfinement
 {

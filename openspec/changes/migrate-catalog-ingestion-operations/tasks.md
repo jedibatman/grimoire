@@ -96,7 +96,7 @@
   - an additive `IJobEnqueuer.EnqueueAsync` overload with a `JobBeforeSchedule` continuation, so a signal evaluation writes its row with the new job's id before the schedule, which stays the transaction's last statement.
 
   Lane I owns `Ingestion/`, `Scryfall/`, `Seed/`, and events 1550–1579. Lane R owns `Pricing/`, `Signals/`, `Summaries/`, and events 1580–1599. Lane R's stale scan may fail only `started` import rows linked to jobs it discarded. The orchestrator keeps the module, `Persistence/`, `Jobs/`, Operations, runtime modes, the event registry, and the architecture tests. Build and format are clean; the ingestion (128 passed, 2 opt-in Phoenix comparisons skipped), catalog-operations (14), event-registry (4), architecture and symbology (27), Operations (73), OpenAPI (19), and worker-process tests pass.
-- [ ] 4.2 Lane I: build the Scryfall client and the import engine (design Decision 7):
+- [x] 4.2 Lane I: build the Scryfall client and the import engine (design Decision 7):
   - preparation and skip rules, including a local card file paired with the committed set seed;
   - in-memory set loading after the `started` audit, with a parse failure marking it `failed`;
   - single-pass streaming with binary COPY into staging, the compact per-print record (no per-Oracle streaming candidate), last-occurrence deduplication counted once, and a streaming failure marking the audit `failed`;
@@ -106,14 +106,63 @@
   - the audit lifecycle, a bounded error summary, and job completion inside the import transaction.
 
   Write fixture tests for every `catalog-management` ingestion scenario and for the design Decision 10 fixes.
-- [ ] 4.3 Lane I: build `catalog-bootstrap` and the seed job path, with the no-op rules and `--force`, and path confinement under `Catalog:ImportDirectory`. Build `catalog-seed-refresh` with an injected clock and byte-deterministic output, independent artifact promotion, and `--update-symbology-copy`, proven against stubbed Scryfall responses and fixed headers into a scratch directory. Compare it with Phoenix's `SeedBuilder`, run through `mix run` with app-env overrides for `seed_file_path`, `sets_seed_path`, `seed_manifest_path`, and the Symbology `seed_path` pointing at a scratch directory and `SCRYFALL_API_BASE_URL` at the same stub: decoded rows and their order must match, and no Phoenix file changes. Repoint the symbology equality test at the read bundle.
-- [ ] 4.4 Lane R: build pricing refresh and refresh signals (design Decision 9):
+
+  Evidence (2026-11-21): the engine lives in `Features/Catalog/Internal/Ingestion` and `Scryfall/`, with events 1550–1565.
+  - **Source preparation:** `CatalogSourcePreparer` applies the skip rules. A local card file pairs with the committed set seed, is confined under `Catalog:ImportDirectory`, and is confined again when it opens. The sets file is read once, and those bytes are both hashed and loaded.
+  - **Import:** `CatalogImportService` runs each step of the task:
+    - it loads sets after the `started` audit, so a parse failure marks that audit `failed`;
+    - it streams the cards once, through binary COPY into staging (`CatalogImportStaging`), using the compact per-print record;
+    - it finalizes in one transaction under `CatalogWriteLock` (`CatalogFinalizePlanner`).
+  - **Variation and featured prints:** both follow the Phoenix order from the injected clock, and `PhoenixPayloadJson` reproduces the Phoenix payload text, including Erlang `[short]` floats with scientific notation at 2^53 and above.
+  - **Tests:**
+    - fixture tests for every ingestion scenario and the Decision 10 import rows (`CatalogImportPostgreSqlTests`, `CatalogImportEdgeComparisonPostgreSqlTests`, `CatalogSourcePreparerTests`, `PhoenixPayloadJsonTests`);
+    - the opt-in comparison against Phoenix's own import functions, `GRIMOIRE_PHOENIX_IMPORT_ROWS`, which passed 3/3 over 114,166 prints, 37,474 oracles and 1,041 sets. Its rows come from `scripts/target/catalog-parity/import-rows.exs`, which also regenerates `phoenix-edge-rows.tsv` byte for byte.
+- [x] 4.3 Lane I: build `catalog-bootstrap` and the seed job path, with the no-op rules and `--force`, and path confinement under `Catalog:ImportDirectory`. Build `catalog-seed-refresh` with an injected clock and byte-deterministic output, independent artifact promotion, and `--update-symbology-copy`, proven against stubbed Scryfall responses and fixed headers into a scratch directory. Compare it with Phoenix's `SeedBuilder`, run through `mix run` with app-env overrides for `seed_file_path`, `sets_seed_path`, `seed_manifest_path`, and the Symbology `seed_path` pointing at a scratch directory and `SCRYFALL_API_BASE_URL` at the same stub: decoded rows and their order must match, and no Phoenix file changes. Repoint the symbology equality test at the read bundle.
+
+  Evidence (2026-11-21):
+  - **`catalog-bootstrap` mode:** `CatalogBootstrapCommand` runs as the `catalog-bootstrap` runtime mode (MarkedWriter guard, web role, route `catalog_bootstrap`). It applies the no-op rules and `--force`, and waits at most 15 minutes for the write lock before exiting `1`.
+    - Its route is exposed through `Features/Catalog/Contracts/CatalogBootstrap.cs` and the new `IFeatureHostCommand` seam, so `Program.cs` sees only Catalog contracts. The architecture test now scans compiler-generated method bodies too.
+    - `pnpm target:catalog-bootstrap [--force] [--no-build]` runs it against the target stack.
+    - `Dockerfile.target` copies the seed bundle to `/app/catalog-seed/mtg`.
+  - **Seed job path:** `CatalogRefreshJobHandler` runs the seed job with the same rules.
+  - **`catalog-seed-refresh` mode:** this mode runs `CatalogSeedRefreshHost` before the web builder, with no database. It registers only `AddCatalogSeedRefresh()`, so it builds under Development validation. It writes byte-deterministic output from an injected clock, with independent artifact promotion and `--update-symbology-copy`.
+    - `CatalogSeedRefreshCommandTests` prove this against stubbed Scryfall responses and fixed headers, into a scratch directory.
+  - **Comparison with Phoenix's `SeedBuilder`:** the opt-in test (`GRIMOIRE_SEED_COMPARISON_MIX=1`, with `MIX_ENV=dev` and a scratch `MIX_BUILD_PATH`) passed 2/2: the 114,166-card committed seed plus 18 edge fixtures, with decoded rows and their order equal and no Phoenix file changed. `scripts/target/catalog-parity/README.md` documents both comparisons.
+  - **Symbology:** the equality test reads the bundle the target serves (since 7a06fd0).
+- [x] 4.4 Lane R: build pricing refresh and refresh signals (design Decision 9):
   - pricing: the readiness and skip audits, chunked updates with Phoenix's change predicate (decimal prices, finish flags, and `jsonb` equality on the five merged payload keys), counts, and the write lock;
   - signals: the baseline comparisons, bounded text, an atomic `queue` decision through the enqueuer, `reuse` on conflict, and `failed` on bad output.
 
   Then build the freshness calculations and the console read model with independent degraded sections and the 250 ms signal budget, and port every baseline operations scenario as a test.
-- [ ] 4.5 Orchestrator, carried from the Slice 3 operations review: in the reconciler's lost-trigger pending set only, count a recovery trigger whose fired entry exists on a checked-in instance as pending without requiring `ActiveFires`, closing the gap between Quartz writing a recovering fire's entry and the runner registering it, as ordinary attempt triggers are already excluded whenever a fired entry exists. Add a test that holds a recovering fire at that gap and asserts no second trigger is created. Rerun Decision 14 case 21 against the Slice 4 enqueue and signal commands.
-- [ ] 4.6 Integrate lanes I and R. Obtain independent ingestion and operations implementation review; fix and rereview material findings. Run `pnpm target:validate`. Update Tasks 4.1–4.6 with evidence and commit the slice.
+
+  Evidence (2026-11-21): pricing, signals and summaries live in `Features/Catalog/Internal/Pricing`, `Signals` and `Summaries`, with events 1580–1586.
+  - **Pricing:** `CatalogPricingRefresher` holds `CatalogWriteLockLease` and re-checks it before each chunk. It counts a print id once across the whole run, using the ids returned by `RETURNING`. It finishes or fails only a `started` audit; a run that a stale scan has already failed reports that failed row and logs no completion.
+  - **Signals:** `CatalogSignalRunner` writes its evaluation through the `JobBeforeSchedule` continuation, so a `queue` decision commits with the new job, and a conflict records `reuse`.
+  - **Summaries:**
+    - `CatalogFreshness` computes the freshness values;
+    - `CatalogConsoleReadModel` builds the console with independent degraded sections (event 1584);
+    - `CatalogStaleRefreshScan` fails `started` audits linked to jobs it discarded, including those an earlier partial scan left behind. It matches them through the published `JobRecoveryErrors.Stale`, and its own failure is best-effort (event 1586).
+  - **Design Decision 10:** five pricing rows were added to the table. Tests cover the duplicate id, `jsonb` `1.0 = 1`, the null remote timestamp, and the Phoenix null/null match.
+  - **Tests:** every baseline operations scenario is ported, in `CatalogPricingRefreshPostgreSqlTests`, `CatalogPricingPayloadTests`, `CatalogSignalPostgreSqlTests`, `CatalogSignalTextTests`, `CatalogConsolePostgreSqlTests` and `CatalogFreshnessTests`.
+- [x] 4.5 Orchestrator, carried from the Slice 3 operations review: in the reconciler's lost-trigger pending set only, count a recovery trigger whose fired entry exists on a checked-in instance as pending without requiring `ActiveFires`, closing the gap between Quartz writing a recovering fire's entry and the runner registering it, as ordinary attempt triggers are already excluded whenever a fired entry exists. Add a test that holds a recovering fire at that gap and asserts no second trigger is created. Rerun Decision 14 case 21 against the Slice 4 enqueue and signal commands.
+
+  Evidence (2026-11-21):
+  - **Pending set:** the reconciler's lost-trigger pending set now uses `CheckedInFiresAsync`, which needs no `ActiveFires`. `RecoveringFireBeforeItRegistersKeepsTheReconcilerFromAddingASecond` holds a recovering fire at the new `BeforeFireRegistered` fault point and asserts that no second trigger appears.
+  - **Case 21 rerun:** case 21 now runs against the Slice 4 commands.
+    - The original flow uses the four-argument continuation overload.
+    - Three real `catalog.signal` tests use a guard on every `CatalogDbContext` and the new `AfterEnqueueSchedule` fault point:
+      - **queue:** held at `BeforeEnqueueSchedule`, `TRIGGER_ACCESS` stays free and an unrelated serial trigger fired 13–16 ms after it was due. On release, the evaluation, the signal job's completion and the refresh job share one `xmin`, with exactly one `job-{id}-1` trigger and no catalog command after the schedule.
+      - **reuse:** no schedule.
+      - **throw:** no evaluation, no job and no trigger, and the signal job ends `retryable`.
+    - A mutation that adds a command after the enqueue is reported by the guard.
+  - **Schedule isolation:** the tests pause the recurring-schedule trigger group before the worker starts, so a daily Catalog schedule at midnight UTC cannot reach their fault handlers.
+  - **Case 19 fix:** its fireable-trigger count is scoped to the job. With the start pinned to 23:57 UTC, the old count failed both cases and the scoped one passed.
+- [x] 4.6 Integrate lanes I and R. Obtain independent ingestion and operations implementation review; fix and rereview material findings. Run `pnpm target:validate`. Update Tasks 4.1–4.6 with evidence and commit the slice.
+
+  Evidence (2026-11-21):
+  - **Integration:** lanes I and R ran in separate worktrees and were integrated in the main checkout. Name collisions were resolved by renaming `NormalizedCatalogPrint` and `CatalogImportAuditReads`, and the events moved into the central registry.
+  - **Reviews:** independent ingestion and operations implementation reviews ran to closeout (design Implementation Review Evidence, Slice 4).
+  - **Gate:** `pnpm target:validate` passed on the final tree: format and Release build clean; 314 unit and 1,861 integration tests (3 opt-in Phoenix comparisons skipped); 711 Vitest; 419 Playwright; 143 stack-script tests; the image build; and the stack's clean-volume start, verify, restart gates, and stop.
 
 ## 5. Administrator Surfaces And Commands
 

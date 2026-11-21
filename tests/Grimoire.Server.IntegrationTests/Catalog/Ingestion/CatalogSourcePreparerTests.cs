@@ -102,6 +102,50 @@ public sealed class CatalogSourcePreparerTests : IDisposable
         Assert.Equal(1, (await CatalogSourcePreparer.LoadSetsAsync(prepared, TestContext.Current.CancellationToken)).Count);
     }
 
+    /// <summary>
+    /// The sets file is read once at preparation: the digest and the set load use the same
+    /// bytes, so a file replaced after preparation changes neither.
+    /// </summary>
+    [Fact]
+    public async Task ALocalSetsFileIsReadOnceForBothItsDigestAndItsLoad()
+    {
+        var cards = _scratch.Write(Path.Combine("imports", "cards.json"), "[]"u8.ToArray());
+        var sets = _scratch.Write(Path.Combine("imports", "sets.json"), SetsBody);
+
+        var prepared = await Preparer().PrepareAsync(Snapshot(fromFile: cards, setsFromFile: sets), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(sets, "{\"data\":[{\"code\":\"aaa\"},{\"code\":\"bbb\"}]}", TestContext.Current.CancellationToken);
+
+        Assert.Equal(SetsBody, prepared.Sets.FetchedBody!.Value.ToArray());
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(SetsBody)), prepared.Provenance.SetsDigest);
+        var loaded = await CatalogSourcePreparer.LoadSetsAsync(prepared, TestContext.Current.CancellationToken);
+        Assert.Equal(1, loaded.Count);
+    }
+
+    /// <summary>
+    /// A local card file is confined again immediately before it opens: one swapped for a link
+    /// leading outside the import directory after preparation is refused.
+    /// </summary>
+    [Fact]
+    public async Task ALocalCardFileIsConfinedAgainWhenItOpens()
+    {
+        var cards = _scratch.Write(Path.Combine("imports", "cards.json"), "[]"u8.ToArray());
+        var outside = _scratch.Write("outside.json", "[]"u8.ToArray());
+        var preparer = Preparer();
+        var prepared = await preparer.PrepareAsync(Snapshot(fromFile: cards), TestContext.Current.CancellationToken);
+        var path = await preparer.MaterializeCardFileAsync(prepared, TestContext.Current.CancellationToken);
+
+        await using (var stream = preparer.OpenCardFile(prepared, path))
+        {
+            Assert.Equal(2, stream.Length);
+        }
+
+        File.Delete(path);
+        File.CreateSymbolicLink(path, outside);
+
+        var refused = Assert.Throws<CatalogSourceRequestException>(() => preparer.OpenCardFile(prepared, path));
+        Assert.Equal(("from_file", "must be inside the import directory"), (refused.Field, refused.Message));
+    }
+
     [Fact]
     public async Task ASetsFileAloneKeepsTheLiveCardSource()
     {

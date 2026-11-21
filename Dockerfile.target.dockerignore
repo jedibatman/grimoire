@@ -1,6 +1,6 @@
 # Allowlist for Dockerfile.target. Everything is excluded unless re-included
-# below, so secrets (.env), local build output, and the Phoenix tree never
-# enter the target build context.
+# below, so secrets (.env), local build output, and the Phoenix tree (apart from the
+# committed catalog seed bundle) never enter the target build context.
 *
 
 !global.json
@@ -10,6 +10,9 @@
 !pnpm-workspace.yaml
 !src/backend
 !src/frontend
+# The committed catalog seed bundle only (design Decision 8): catalog-bootstrap and the
+# seed refresh job read the image's copy. Nothing else under the Phoenix src/priv tree.
+!src/priv/catalog/mtg
 
 # Re-exclude generated, local, and test-only content inside the allowlist.
 **/.env

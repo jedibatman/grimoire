@@ -21,7 +21,7 @@ internal sealed class JobRecovery(
     TimeProvider time,
     ILoggerFactory loggers) : IJobRecovery
 {
-    public const string StaleError = "stale: executing past the administrator stale threshold";
+    public const string StaleError = JobRecoveryErrors.Stale;
 
     private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.JobsCategory);
 

@@ -14,6 +14,11 @@
 //   validate             the full target gate: backend, frontend, browser, image, and a
 //                        clean-volume Compose start/verify/restart-gates/stop; refuses if
 //                        the stack is up
+//   catalog-bootstrap [--force] [--no-build]
+//                        build the image (unless --no-build), then import the image's copy
+//                        of the committed seed bundle inline in a one-shot target-web
+//                        container (starting target-db and migrate first); exits with the
+//                        container's code: 0 imported or no-op, 1 failed, 2 bad arguments
 //
 // Every Compose call names the project, file, and an empty env file explicitly, so
 // neither COMPOSE_* variables nor the repository .env can redirect it. Reset and
@@ -48,6 +53,10 @@ export const PHOENIX_VOLUME = 'grimoire_postgres-data'
 export const DEFAULT_IMAGE = 'grimoire-target:local'
 export const BASE_URL = 'http://127.0.0.1:4100'
 export const RUNTIME_UID = '1654'
+/** The committed seed bundle, relative to the repository, and the image's copy of it. */
+export const SEED_DIRECTORY = join('src', 'priv', 'catalog', 'mtg')
+export const SEED_IMAGE_DIRECTORY = '/app/catalog-seed/mtg'
+export const SEED_MANIFEST = 'default_cards_seed_manifest.json'
 const STATE_DIRECTORY = join(repositoryRoot, '.tmp', 'target-stack')
 const PHOENIX_BASELINE = join(STATE_DIRECTORY, 'phoenix-volume-baseline.json')
 
@@ -372,9 +381,20 @@ export function parseArguments(argv) {
   const [command, ...rest] = argv
   const flags = new Set(rest.filter((argument) => argument.startsWith('--')))
   const extra = rest.filter((argument) => !argument.startsWith('--'))
-  const known = new Set(['--no-build'])
+  // --force belongs to catalog-bootstrap alone; every other command treats it as unknown.
+  const known = new Set(command === 'catalog-bootstrap' ? ['--no-build', '--force'] : ['--no-build'])
   const unknown = [...flags].filter((flag) => !known.has(flag))
-  return { command, noBuild: flags.has('--no-build'), unknown, extra }
+  return { command, noBuild: flags.has('--no-build'), force: known.has('--force') && flags.has('--force'), unknown, extra }
+}
+
+/**
+ * The Compose arguments of a catalog-bootstrap run (design Decision 12): a one-shot,
+ * removed target-web container with its mode overridden. `run` publishes no ports and
+ * starts target-db and target-migrate first through target-web's dependencies. Only
+ * --force is forwarded to the mode.
+ */
+export function catalogBootstrapComposeArgs({ force }) {
+  return ['run', '--rm', 'target-web', 'catalog-bootstrap', ...(force ? ['--force'] : [])]
 }
 
 // ---------------------------------------------------------------------------
@@ -513,6 +533,17 @@ export async function start({ noBuild }) {
   const ready = await readinessAfterStart()
   console.log(`Target ready at http://localhost:4100 (${ready.status}): ${JSON.stringify(ready.body)}`)
   console.log(`target-worker: ${workerState() ?? 'not running'}`)
+}
+
+export function catalogBootstrap({ force, noBuild }) {
+  guardConfiguration()
+  // target-web binds the import directory, so it must exist before Compose runs it.
+  ensureImportDirectory()
+  if (!noBuild) {
+    compose(['build', 'target-web'])
+  }
+  const result = compose(catalogBootstrapComposeArgs({ force }), { allowFailure: true })
+  process.exitCode = result.status ?? 1
 }
 
 export function stop() {
@@ -709,6 +740,12 @@ export async function verify() {
         'test -e /usr/share/dotnet/sdk && echo /usr/share/dotnet/sdk; dotnet --list-sdks',
     )
     expect(found === '', `found: ${found.replace(/\n/g, ', ')}`)
+  })
+
+  await check('the image carries the committed catalog seed bundle for catalog-bootstrap', () => {
+    const inImage = execWeb(`cat ${SEED_IMAGE_DIRECTORY}/${SEED_MANIFEST}`)
+    const committed = readFileSync(join(repositoryRoot, SEED_DIRECTORY, SEED_MANIFEST), 'utf8').trim()
+    expect(inImage === committed, `${SEED_IMAGE_DIRECTORY}/${SEED_MANIFEST} differs from ${SEED_DIRECTORY}`)
   })
 
   let shell = ''
@@ -1136,12 +1173,13 @@ export async function validate() {
 
 export const usage = [
   'Usage: stack.mjs start [--no-build] | stop | status | reset [--no-build] | verify | restart-gates | validate',
+  '                 | catalog-bootstrap [--force] [--no-build]',
   '  restart-gates resets the target volumes: it ends with `reset --no-build`, deleting grimoire-target-pgdata',
   '  and grimoire-target-catalog-cache.',
 ].join('\n')
 
 export async function main(argv) {
-  const { command, noBuild, unknown, extra } = parseArguments(argv)
+  const { command, noBuild, force, unknown, extra } = parseArguments(argv)
   if (unknown.length > 0 || extra.length > 0) {
     console.error(usage)
     process.exitCode = 2
@@ -1162,6 +1200,8 @@ export async function main(argv) {
       return restartGates()
     case 'validate':
       return validate()
+    case 'catalog-bootstrap':
+      return catalogBootstrap({ force, noBuild })
     default:
       console.error(usage)
       process.exitCode = 2

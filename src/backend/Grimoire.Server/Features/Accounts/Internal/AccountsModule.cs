@@ -118,8 +118,10 @@ internal sealed class AccountsModule : IFeatureModule
         services.AddScoped<PasswordReplacementService>();
         services.AddScoped<AccountSettingsService>();
 
-        // Web-side background work: the worker runs only Operations' hosted services.
-        if (TargetRuntimeModeRegistration.Find(services)?.Mode is not TargetRuntimeMode.Worker)
+        // Web-side background work: the worker runs only Operations' hosted services, and the
+        // one-shot command modes run none. A host composing feature modules alone (no mode
+        // registration) is treated as web.
+        if (TargetRuntimeModeRegistration.Find(services)?.Mode is null or TargetRuntimeMode.Web)
         {
             services.AddHostedService<AccountsPruningService>();
         }

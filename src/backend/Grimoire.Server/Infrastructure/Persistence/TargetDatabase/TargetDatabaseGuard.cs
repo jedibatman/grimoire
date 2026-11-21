@@ -38,11 +38,17 @@ public static class TargetDatabaseGuardModes
             TargetRuntimeMode.Migrate => TargetGuardPolicy.Migrate,
             TargetRuntimeMode.PromoteAdmin => TargetGuardPolicy.MarkedWriter,
 
+            // Writes the catalog and its import audits as the web role.
+            TargetRuntimeMode.CatalogBootstrap => TargetGuardPolicy.MarkedWriter,
+
             // The worker follows web: its own readiness monitor opens its gate.
             TargetRuntimeMode.Worker => TargetGuardPolicy.Web,
 
             // Opens only its own read-only inspection connection, never the platform one.
             TargetRuntimeMode.InspectLegacyIdentity => null,
+
+            // A host-only command that writes files and resolves no database.
+            TargetRuntimeMode.CatalogSeedRefresh => null,
             _ => throw new InvalidOperationException("The runtime mode has no target-database guard policy.")
         };
     }

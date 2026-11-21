@@ -101,6 +101,8 @@ internal static partial class TargetDiagnosticEvents
             TargetRuntimeMode.InspectLegacyIdentity => "inspect_legacy_identity",
             TargetRuntimeMode.PromoteAdmin => "promote_admin",
             TargetRuntimeMode.Worker => "worker",
+            TargetRuntimeMode.CatalogBootstrap => "catalog_bootstrap",
+            TargetRuntimeMode.CatalogSeedRefresh => "catalog_seed_refresh",
             _ => "web"
         };
     }

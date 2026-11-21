@@ -22,6 +22,8 @@ public sealed class TargetRuntimeModeParserTests
     [InlineData("inspect-legacy-identity", TargetRuntimeMode.InspectLegacyIdentity)]
     [InlineData("promote-admin", TargetRuntimeMode.PromoteAdmin)]
     [InlineData("worker", TargetRuntimeMode.Worker)]
+    [InlineData("catalog-bootstrap", TargetRuntimeMode.CatalogBootstrap)]
+    [InlineData("catalog-seed-refresh", TargetRuntimeMode.CatalogSeedRefresh)]
     public void ExplicitModeConsumesOnlyTheFirstPositionalArgument(
         string token,
         TargetRuntimeMode expectedMode)
@@ -47,6 +49,8 @@ public sealed class TargetRuntimeModeParserTests
         var exception = Assert.Throws<InvalidOperationException>(() =>
             TargetRuntimeModeParser.Parse([token]));
 
-        Assert.Contains("web, migrate, worker, inspect-legacy-identity, or promote-admin", exception.Message);
+        Assert.Contains(
+            "web, migrate, worker, inspect-legacy-identity, promote-admin, catalog-bootstrap, or catalog-seed-refresh",
+            exception.Message);
     }
 }
