@@ -1,4 +1,5 @@
 using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Catalog.Internal.Admin;
 using Grimoire.Server.Features.Catalog.Internal.Http;
 using Grimoire.Server.Features.Catalog.Internal.Ingestion;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
@@ -50,10 +51,14 @@ internal sealed class CatalogModule : IFeatureModule
         // job kinds, and schedules behind one call, so neither edits this module.
         services.AddCatalogIngestion();
         services.AddCatalogRecurringWork();
+
+        // The administrator transports and commands (task 5.1), composed the same way.
+        services.AddCatalogAdmin();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         CatalogEndpoints.Map(endpoints);
+        CatalogAdminEndpoints.Map(endpoints);
     }
 }

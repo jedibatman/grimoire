@@ -118,9 +118,10 @@ internal static class AccountEndpoints
         var session = AccountSessionContext.Current(context);
 
         return session is null
-            ? new AccountSessionStatus(false, null, null, null, providers)
+            ? new AccountSessionStatus(false, false, null, null, null, providers)
             : new AccountSessionStatus(
                 true,
+                session.IsAdministrator,
                 session.UserId,
                 session.Email,
                 session.AuthenticatedAt + AccountSessionDefaults.RecentAuthentication,

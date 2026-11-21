@@ -66,7 +66,7 @@ test.describe('release shell', { tag: '@not_ready' }, () => {
     expect(session.status()).toBe(200)
     expect(session.headers()['content-security-policy']).toMatch(frameAncestorsNone)
     expect(session.headers()['cache-control']).toContain('no-store')
-    expect(await session.json()).toEqual({ authenticated: false, providers: [] })
+    expect(await session.json()).toEqual({ authenticated: false, isAdministrator: false, providers: [] })
   })
 
   test('anonymous catalog API requests are 401 problems that reveal no catalog state', async ({ request }) => {

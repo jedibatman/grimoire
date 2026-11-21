@@ -16,12 +16,14 @@
     "target:verify": "node scripts/target/stack.mjs verify",
     "target:validate": "node scripts/target/stack.mjs validate",
     "target:catalog-bootstrap": "node scripts/target/stack.mjs catalog-bootstrap",
+    "target:catalog-sync": "node scripts/target/stack.mjs catalog-sync",
+    "target:jobs": "node scripts/target/stack.mjs jobs",
     "test:docs": "node --test scripts/check_docs.test.mjs",
     "test:e2e": "docker compose --profile e2e run --build --rm e2e",
     "test:e2e:local": "pnpm exec playwright test",
     "test:e2e:headed": "PLAYWRIGHT_BASE_URL=http://127.0.0.1:4000 pnpm exec playwright test --headed",
     "test:openspec-governance": "node --test scripts/check_openspec_governance.test.mjs",
-    "test:target-scripts": "node --test scripts/target/stack.test.mjs scripts/target/restart-gates.test.mjs scripts/target/catalog-parity/parity.test.mjs"
+    "test:target-scripts": "node --test scripts/target/stack.test.mjs scripts/target/restart-gates.test.mjs scripts/target/catalog-parity/parity.test.mjs scripts/target/catalog-parity/digest.test.mjs scripts/target/catalog-parity/explain.test.mjs scripts/target/catalog-parity/admission.test.mjs scripts/target/operations-evidence/operations-evidence.test.mjs"
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.4.1",

@@ -1100,6 +1100,592 @@
         }
       }
     },
+    "/app-api/admin/catalog/mtg/import": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Queue a seed, snapshot, or server-local catalog import",
+        "operationId": "ImportAdminCatalog",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCatalogImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogJobSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:validation",
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Forbidden. Problem types: urn:grimoire:problem:forbidden.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:forbidden"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "413": {
+            "description": "Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:payload-too-large"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/admin/catalog/mtg/pricing-refresh": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Queue a pricing refresh once the catalog is ready",
+        "operationId": "RefreshAdminPricing",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogJobSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Forbidden. Problem types: urn:grimoire:problem:forbidden.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:forbidden"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:catalog-not-ready, urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:catalog-not-ready",
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/admin/operations/console": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Run the stale scan and load the operator console",
+        "operationId": "LoadAdminConsole",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminConsole"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Forbidden. Problem types: urn:grimoire:problem:forbidden.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:forbidden"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/admin/operations/jobs/{id}": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Read a catalog or pricing refresh job and its audit outcome",
+        "operationId": "GetAdminJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogJobSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Forbidden. Problem types: urn:grimoire:problem:forbidden.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:forbidden"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:job-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:job-not-found"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/admin/operations/jobs/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Cancel a queued or scheduled catalog or pricing refresh job",
+        "operationId": "CancelAdminJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogJobSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Forbidden. Problem types: urn:grimoire:problem:forbidden.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:forbidden"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:job-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:job-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:job-ineligible, urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminJobIneligibleProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:job-ineligible",
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/admin/operations/jobs/{id}/retry": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Retry a retryable or discarded catalog or pricing refresh job",
+        "operationId": "RetryAdminJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogJobSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:antiforgery"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Forbidden. Problem types: urn:grimoire:problem:forbidden.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:forbidden"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:job-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:job-not-found"
+            ]
+          },
+          "409": {
+            "description": "Conflict. Problem types: urn:grimoire:problem:job-ineligible, urn:grimoire:problem:principal-changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminJobIneligibleProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:job-ineligible",
+              "urn:grimoire:problem:principal-changed"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
     "/app-api/catalog/mtg/cards": {
       "get": {
         "tags": [
@@ -1974,11 +2560,15 @@
       "AccountSessionStatus": {
         "required": [
           "authenticated",
+          "isAdministrator",
           "providers"
         ],
         "type": "object",
         "properties": {
           "authenticated": {
+            "type": "boolean"
+          },
+          "isAdministrator": {
             "type": "boolean"
           },
           "userId": {
@@ -2051,6 +2641,993 @@
           },
           "next": {
             "type": "string"
+          }
+        }
+      },
+      "AdminCardDataSection": {
+        "required": [
+          "snapshotFreshness",
+          "latestSnapshotAttempt",
+          "recentJobs",
+          "snapshotScheduleCron",
+          "signalScheduleCron",
+          "signalEvidence"
+        ],
+        "type": "object",
+        "properties": {
+          "snapshotFreshness": {
+            "$ref": "#/components/schemas/AdminSnapshotFreshness"
+          },
+          "latestSnapshotAttempt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdminCatalogJobSummary"
+              }
+            ]
+          },
+          "recentJobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogJobSummary"
+            }
+          },
+          "snapshotScheduleCron": {
+            "type": "string"
+          },
+          "signalScheduleCron": {
+            "type": "string"
+          },
+          "signalEvidence": {
+            "$ref": "#/components/schemas/AdminSignalEvidenceSection"
+          }
+        }
+      },
+      "AdminCatalogImportRequest": {
+        "required": [
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AdminCatalogImportSource"
+          },
+          "force": {
+            "type": "boolean",
+            "default": false
+          },
+          "fromFile": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "setsFromFile": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AdminCatalogImportSource": {
+        "enum": [
+          "seed",
+          "snapshot"
+        ],
+        "type": "string"
+      },
+      "AdminCatalogJobDomain": {
+        "enum": [
+          "card_data",
+          "pricing"
+        ],
+        "type": "string"
+      },
+      "AdminCatalogJobSummary": {
+        "required": [
+          "id",
+          "domain",
+          "domainLabel",
+          "operation",
+          "operationLabel",
+          "queue",
+          "worker",
+          "state",
+          "stateLabel",
+          "sourceKind",
+          "attempt",
+          "maxAttempts",
+          "conflict",
+          "insertedAt",
+          "scheduledAt",
+          "attemptedAt",
+          "cancelledAt",
+          "completedAt",
+          "discardedAt",
+          "lastError",
+          "importId",
+          "importStatus",
+          "importStartedAt",
+          "importFinishedAt",
+          "importSourceUpdatedAt",
+          "importSetsUpdatedAt",
+          "importErrorSummary",
+          "importWarningSummary",
+          "importCardCount",
+          "importOracleCount",
+          "importPrintCount",
+          "importSetCount",
+          "importSkippedCount",
+          "pricingRefreshId",
+          "pricingRefreshStatus",
+          "pricingRefreshStartedAt",
+          "pricingRefreshFinishedAt",
+          "pricingRefreshErrorSummary",
+          "pricingRefreshMatchedPrintCount",
+          "pricingRefreshUpdatedPrintCount",
+          "pricingRefreshMissingPrintCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "domain": {
+            "$ref": "#/components/schemas/AdminCatalogJobDomain"
+          },
+          "domainLabel": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "operationLabel": {
+            "type": "string"
+          },
+          "queue": {
+            "type": "string"
+          },
+          "worker": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "stateLabel": {
+            "type": "string"
+          },
+          "sourceKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attempt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conflict": {
+            "type": "boolean"
+          },
+          "insertedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "scheduledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "attemptedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "cancelledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "discardedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "importId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "importStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "importStartedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "importFinishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "importSourceUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "importSetsUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "importErrorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "importWarningSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "importCardCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "importOracleCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "importPrintCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "importSetCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "importSkippedCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "pricingRefreshId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "pricingRefreshStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pricingRefreshStartedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pricingRefreshFinishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pricingRefreshErrorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pricingRefreshMatchedPrintCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "pricingRefreshUpdatedPrintCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "pricingRefreshMissingPrintCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "AdminConsole": {
+        "required": [
+          "refreshHealth",
+          "cardData",
+          "pricing"
+        ],
+        "type": "object",
+        "properties": {
+          "refreshHealth": {
+            "$ref": "#/components/schemas/AdminConsoleRefreshHealthSection"
+          },
+          "cardData": {
+            "$ref": "#/components/schemas/AdminConsoleCardDataSection"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/AdminConsolePricingSection"
+          }
+        }
+      },
+      "AdminConsoleCardDataSection": {
+        "required": [
+          "value",
+          "degraded"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdminCardDataSection"
+              }
+            ]
+          },
+          "degraded": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdminConsolePricingSection": {
+        "required": [
+          "value",
+          "degraded"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdminPricingSection"
+              }
+            ]
+          },
+          "degraded": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdminConsoleRefreshHealthSection": {
+        "required": [
+          "value",
+          "degraded"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdminRefreshHealth"
+              }
+            ]
+          },
+          "degraded": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdminJobIneligibleProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "job": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdminCatalogJobSummary"
+              }
+            ]
+          }
+        }
+      },
+      "AdminPricingAttempt": {
+        "required": [
+          "id",
+          "status",
+          "downloadUri",
+          "sourceUpdatedAt",
+          "size",
+          "matchedPrintCount",
+          "updatedPrintCount",
+          "missingPrintCount",
+          "errorSummary",
+          "jobId",
+          "startedAt",
+          "finishedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "downloadUri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "size": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "matchedPrintCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "updatedPrintCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "missingPrintCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "errorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "jobId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminPricingFreshness": {
+        "required": [
+          "status",
+          "refreshId",
+          "refreshStatus",
+          "lastRefreshedAt",
+          "staleAt",
+          "staleAfterSeconds",
+          "sourceUpdatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "refreshId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "refreshStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastRefreshedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "staleAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "staleAfterSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sourceUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminPricingSection": {
+        "required": [
+          "catalogReady",
+          "freshness",
+          "scheduleCron",
+          "latestAttempt",
+          "recentJobs"
+        ],
+        "type": "object",
+        "properties": {
+          "catalogReady": {
+            "type": "boolean"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/AdminPricingFreshness"
+          },
+          "scheduleCron": {
+            "type": "string"
+          },
+          "latestAttempt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdminPricingAttempt"
+              }
+            ]
+          },
+          "recentJobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogJobSummary"
+            }
+          }
+        }
+      },
+      "AdminRefreshDomainSummary": {
+        "required": [
+          "domain",
+          "domainLabel",
+          "refreshLabel",
+          "freshnessStatus",
+          "latestSuccessAt",
+          "latestSuccessSourceUpdatedAt",
+          "latestSuccessRecordStatus",
+          "openFailureCount",
+          "openFailures",
+          "queueState"
+        ],
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "domainLabel": {
+            "type": "string"
+          },
+          "refreshLabel": {
+            "type": "string"
+          },
+          "freshnessStatus": {
+            "type": "string"
+          },
+          "latestSuccessAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "latestSuccessSourceUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "latestSuccessRecordStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "openFailureCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openFailures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogJobSummary"
+            }
+          },
+          "queueState": {
+            "$ref": "#/components/schemas/AdminRefreshQueueState"
+          }
+        }
+      },
+      "AdminRefreshHealth": {
+        "required": [
+          "domains"
+        ],
+        "type": "object",
+        "properties": {
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRefreshDomainSummary"
+            }
+          }
+        }
+      },
+      "AdminRefreshQueueState": {
+        "required": [
+          "queuedCount",
+          "scheduledCount",
+          "runningCount",
+          "activeCount"
+        ],
+        "type": "object",
+        "properties": {
+          "queuedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scheduledCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runningCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AdminSignalEvidence": {
+        "required": [
+          "id",
+          "decision",
+          "signalKeys",
+          "reasonSummary",
+          "errorSummary",
+          "observedBulkUpdatedAt",
+          "observedBulkSize",
+          "observedSetsUpdatedAt",
+          "observedSetCodes",
+          "snapshotJobId",
+          "snapshotJob",
+          "evaluatedAt",
+          "insertedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "signalKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reasonSummary": {
+            "type": "string"
+          },
+          "errorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "observedBulkUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "observedBulkSize": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "observedSetsUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "observedSetCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "snapshotJobId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "snapshotJob": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdminCatalogJobSummary"
+              }
+            ]
+          },
+          "evaluatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "insertedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminSignalEvidenceSection": {
+        "required": [
+          "recentEvaluations",
+          "degraded"
+        ],
+        "type": "object",
+        "properties": {
+          "recentEvaluations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSignalEvidence"
+            }
+          },
+          "degraded": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdminSnapshotFreshness": {
+        "required": [
+          "status",
+          "lastRefreshedAt",
+          "staleAt",
+          "staleAfterSeconds",
+          "importId",
+          "importStatus",
+          "sourceKind",
+          "sourceUpdatedAt",
+          "setsUpdatedAt",
+          "oracleCount",
+          "printCount",
+          "setCount",
+          "warningSummary"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "lastRefreshedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "staleAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "staleAfterSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "importId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "importStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "setsUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "oracleCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "printCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "setCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "warningSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3773,6 +5350,10 @@
     {
       "name": "Account",
       "description": "First-party browser session, sign-in, and request-protection operations. Not /api/v1."
+    },
+    {
+      "name": "Admin",
+      "description": "Internal-administrator catalog operations for the signed-in browser: the operator console, imports, pricing, and job recovery. Not /api/v1."
     },
     {
       "name": "Catalog",

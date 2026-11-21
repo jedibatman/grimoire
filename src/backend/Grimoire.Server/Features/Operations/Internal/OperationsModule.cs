@@ -51,6 +51,7 @@ internal sealed class OperationsModule : IFeatureModule
         services.AddSingleton<IJobEnqueuer>(static provider => provider.GetRequiredService<JobEnqueuer>());
         services.AddSingleton<IJobReader, JobReader>();
         services.AddSingleton<IJobRecovery, JobRecovery>();
+        services.AddSingleton<IJobScheduleRunner, JobScheduleRunner>();
         services.AddSingleton<ScheduleRegistrar>();
 
         services.AddJobKind<JobPruneArgs, JobPruneHandler>(

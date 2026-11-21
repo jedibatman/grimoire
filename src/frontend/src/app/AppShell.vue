@@ -21,6 +21,10 @@ const route = useRoute()
 const router = useRouter()
 
 const signedIn = computed(() => currentSession.value?.ok === true && currentSession.value.data.authenticated)
+// Only routes the user: the server authorizes every admin call.
+const administrator = computed(
+  () => currentSession.value?.ok === true && currentSession.value.data.authenticated && currentSession.value.data.isAdministrator,
+)
 
 // A route that needs a session, while session status is a problem and no good status was ever
 // shown: the unavailable state replaces the view (the guard lets the navigation through rather
@@ -179,6 +183,13 @@ async function recheck(): Promise<void> {
           :to="{ name: 'catalog' }"
         >
           Catalog
+        </RouterLink>
+        <!-- Admin sits before API Docs and Settings, as in the Phoenix header. -->
+        <RouterLink
+          v-if="administrator"
+          :to="{ name: 'admin' }"
+        >
+          Admin
         </RouterLink>
         <!-- The server hosts the documentation page, so this link leaves the app. -->
         <a href="/api/docs">API Docs</a>

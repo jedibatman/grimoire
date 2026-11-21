@@ -107,9 +107,34 @@ try {
     "const source = '@/features/home'\nvoid import(source)\n",
     'src/app/boundary-validation.ts',
   )
+  await expectBoundaryViolation(
+    'admin feature importing another feature',
+    "import '@/features/catalog'\n",
+    'src/features/admin/boundary-validation.ts',
+  )
+  await expectBoundaryViolation(
+    'admin view implementation bypass',
+    "void import('@/features/admin/AdminConsoleView.vue')\n",
+    'src/app/boundary-validation.ts',
+  )
+  await expectBoundaryViolation(
+    'admin feature generated API bypass',
+    "import '@/api/generated/__boundary_validation_fixture__'\n",
+    'src/features/admin/boundary-validation.ts',
+  )
+  await expectBoundaryViolation(
+    'admin adapter bypass of the API entrypoint',
+    "import '@/api/admin'\n",
+    'src/features/admin/boundary-validation.ts',
+  )
   await expectAllowed(
     'public feature entrypoint',
     "void import('@/features/home')\n",
+    'src/app/boundary-validation.ts',
+  )
+  await expectAllowed(
+    'admin public entrypoint',
+    "void import('@/features/admin')\n",
     'src/app/boundary-validation.ts',
   )
   await expectAllowed(
@@ -119,7 +144,7 @@ try {
   )
 
   console.log(
-    'Frontend boundary validation passed: 5 path bypasses and 3 dynamic-source bypasses rejected; 2 seams allowed.',
+    'Frontend boundary validation passed: 9 path bypasses and 3 dynamic-source bypasses rejected; 3 seams allowed.',
   )
 } finally {
   await rm(generatedFixture, { force: true })

@@ -166,15 +166,23 @@
 
 ## 5. Administrator Surfaces And Commands
 
-- [ ] 5.1 Lane T: build both administrator transports in `Features/Catalog/Internal/Admin` and the session-status flag (design Decision 11):
+- [x] 5.1 Lane T: build both administrator transports in `Features/Catalog/Internal/Admin` and the session-status flag (design Decision 11):
   - `POST /api/v1/admin/catalog/mtg/import`, with loose binding, the `422`, `400`, and `415` body outcomes, and the `CatalogImportRequest` schema;
   - `/app-api/admin/**` in camelCase, with the validation Problem shape and the `catalog-not-ready`, `job-ineligible`, and `job-not-found` Problem types, and retry, cancel, and job detail limited to catalog and pricing jobs;
   - `isAdministrator`, always present, on the session status.
 
-  Then add the `catalog-sync` and `jobs` commands (design Decision 12), and the administrator-action events inside Lane T's reserved sub-block with redaction tests for the 1500–1599 and 1600–1699 events (design Decision 13). Write contract tests for every field, pinned label value, status, Problem type, and error key, including the three baseline `public-api` "Administrator Catalog Import Contract" scenarios, "Reject a non-administrator catalog importer", "Demote an administrator after token issuance", and the two `identity-and-access` administrator scenarios.
-- [ ] 5.2 Orchestrator: regenerate both OpenAPI documents and `schema.ts`, including `CatalogImportRequest` and the complete `CatalogRefreshJobSummary`.
-- [ ] 5.3 Lane V: build the `admin` feature with `/admin` and `/admin/jobs/:id`, the `requiresAdministrator` guard and denial redirect, session-status invalidation on any admin `403`, Problem-type branching, retry and cancel confirmation, the header link, and the 60 KiB `admin` budget group and boundary rules. Add accessibility matrix rows for loading, results, degraded section, not-found, cancel and retry confirmation, `400` validation field errors, `409` `job-ineligible`, and the denial redirect; the admin and denial journeys, which assert the queued state because e2e runs no worker; and the catalog-state copy change.
-- [ ] 5.4 Integrate lanes T and V. Obtain independent contract and browser implementation review; fix and rereview material findings. Run `pnpm target:validate` and the external-mode e2e. Update Tasks 5.1–5.4 with evidence and commit the slice.
+  Then add the `catalog-sync` and `jobs` commands (design Decision 12), including `jobs run-schedule <name>` through `IScheduler.TriggerJob`, and the administrator-action events inside Lane T's reserved sub-block with redaction tests for the 1500–1599 and 1600–1699 events (design Decision 13). Write contract tests for every field, pinned label value, status, Problem type, and error key, including the three baseline `public-api` "Administrator Catalog Import Contract" scenarios, "Reject a non-administrator catalog importer", "Demote an administrator after token issuance", and the two `identity-and-access` administrator scenarios.
+
+  Evidence (2026-11-21): both transports, the session flag, `catalog-sync`, and `jobs` including `run-schedule` through `IScheduler.TriggerJob` (exit `1` when no worker runs the fire, which is withdrawn, or when its enqueue queues nothing), with events 1520–1525 carrying the request trace id. `Catalog.Admin` integration namespace 52 passed, including every named scenario, a browser `413`, a mid-session demotion, a CLI cancel of a running job, and the two `run-schedule` failure paths; the 1500–1699 redaction registry tests pass.
+- [x] 5.2 Orchestrator: regenerate both OpenAPI documents and `schema.ts`, including `CatalogImportRequest` and the complete `CatalogRefreshJobSummary`.
+
+  Evidence (2026-11-21): `grimoire-public.json` and `grimoire-target.json` regenerated with `CatalogImportRequest`, the complete 41-field `CatalogRefreshJobSummary` and its camelCase `AdminCatalogJobSummary`, the `Admin*` console schemas, and `isAdministrator`; `schema.ts` regenerated, the interim `features/admin/contract.ts` deleted, and the adapter typed from `components['schemas']`; `contract:check` passes.
+- [x] 5.3 Lane V: build the `admin` feature with `/admin` and `/admin/jobs/:id`, the `requiresAdministrator` guard and denial redirect, session-status invalidation on any admin `403`, Problem-type branching, retry and cancel confirmation, the header link, and the 60 KiB `admin` budget group and boundary rules. Add accessibility matrix rows for loading, results, degraded section, not-found, cancel and retry confirmation, `400` validation field errors, `409` `job-ineligible`, and the denial redirect; the admin and denial journeys, which assert the queued state because e2e runs no worker; and the catalog-state copy change.
+
+  Evidence (2026-11-21): the `admin` feature with both routes, the guard, denial redirect, `403` session invalidation, Problem-type branching, confirmations, header link, and matrix rows; 767 Vitest tests pass; the `admin` group is 16,435 of 61,440 bytes gzip; boundary checks pass.
+- [x] 5.4 Integrate lanes T and V. Obtain independent contract and browser implementation review; fix and rereview material findings. Run `pnpm target:validate` and the external-mode e2e. Update Tasks 5.1–5.4 with evidence and commit the slice.
+
+  Evidence (2026-11-21): contract review closed after two rounds (two P2s fixed) and browser review after one (no material findings), recorded in the design's Slice 5 review table with the Slice 4 post-commit audit fixes. `pnpm target:validate` exits `0`: 355 unit, 1,930 integration (3 skipped), 767 frontend, and 485 release e2e tests. External-mode e2e against `pnpm target:start --no-build` (web and worker healthy): 74 passed.
 
 ## 6. Evidence And Documentation
 

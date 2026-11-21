@@ -48,7 +48,7 @@ public sealed class ArchitectureBoundaryTests
     /// </summary>
     private static readonly string[] CatalogInternalAreas =
         [
-            "Http", "Ingestion", "Jobs", "Persistence", "Pricing", "Reading", "Rules", "Scryfall", "Seed",
+            "Admin", "Http", "Ingestion", "Jobs", "Persistence", "Pricing", "Reading", "Rules", "Scryfall", "Seed",
             "Signals", "Summaries", "Symbology"
         ];
 

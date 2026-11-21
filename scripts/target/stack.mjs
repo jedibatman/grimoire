@@ -19,6 +19,19 @@
 //                        of the committed seed bundle inline in a one-shot target-web
 //                        container (starting target-db and migrate first); exits with the
 //                        container's code: 0 imported or no-op, 1 failed, 2 bad arguments
+//   catalog-sync [--force] [--from-file <path>] [--sets-from-file <path>] [--no-build]
+//                        build the image (unless --no-build), then enqueue one snapshot
+//                        catalog refresh in a one-shot target-web container; the started
+//                        worker runs it. Paths are container paths under /imports, the
+//                        read-only mount of .tmp/catalog-imports. Exits with the container's
+//                        code: 0 queued or reused, 2 bad arguments or invalid values
+//   jobs list [--queue <queue>] [--state <state>] | retry <id> | cancel <id>
+//        | run-schedule <name> [--no-build]
+//                        build the image (unless --no-build), then list, retry, or cancel
+//                        jobs, or fire one registered schedule now, in a one-shot target-web
+//                        container; run-schedule needs the started worker to run the fire.
+//                        Exits with the container's code: 0 done, 1 not run in time,
+//                        2 bad arguments, an ineligible or missing job, or an unknown schedule
 //
 // Every Compose call names the project, file, and an empty env file explicitly, so
 // neither COMPOSE_* variables nor the repository .env can redirect it. Reset and
@@ -377,8 +390,16 @@ export function volumeIdentity(inspect) {
   return { Name: volume.Name, CreatedAt: volume.CreatedAt, Mountpoint: volume.Mountpoint }
 }
 
+/** The commands whose arguments, apart from --no-build, are the mode's own and are forwarded unchecked. */
+export const FORWARDING_COMMANDS = new Set(['catalog-sync', 'jobs'])
+
 export function parseArguments(argv) {
   const [command, ...rest] = argv
+  if (FORWARDING_COMMANDS.has(command)) {
+    // The mode validates its own arguments and exits 2 on a bad one.
+    const forward = rest.filter((argument) => argument !== '--no-build')
+    return { command, noBuild: rest.includes('--no-build'), force: false, unknown: [], extra: [], forward }
+  }
   const flags = new Set(rest.filter((argument) => argument.startsWith('--')))
   const extra = rest.filter((argument) => !argument.startsWith('--'))
   // --force belongs to catalog-bootstrap alone; every other command treats it as unknown.
@@ -395,6 +416,18 @@ export function parseArguments(argv) {
  */
 export function catalogBootstrapComposeArgs({ force }) {
   return ['run', '--rm', 'target-web', 'catalog-bootstrap', ...(force ? ['--force'] : [])]
+}
+
+/**
+ * The Compose arguments of a catalog-sync or jobs run (design Decision 12): like
+ * catalog-bootstrap, a one-shot, removed target-web container with its mode overridden and
+ * no published port, followed by the mode's own arguments.
+ */
+export function oneShotComposeArgs(mode, forward) {
+  if (!FORWARDING_COMMANDS.has(mode)) {
+    throw new Error(`${mode} is not a forwarding one-shot mode`)
+  }
+  return ['run', '--rm', 'target-web', mode, ...forward]
 }
 
 // ---------------------------------------------------------------------------
@@ -543,6 +576,18 @@ export function catalogBootstrap({ force, noBuild }) {
     compose(['build', 'target-web'])
   }
   const result = compose(catalogBootstrapComposeArgs({ force }), { allowFailure: true })
+  process.exitCode = result.status ?? 1
+}
+
+/** catalog-sync and jobs: catalog-bootstrap's guards and image build, then the one-shot run. */
+export function oneShot(mode, { forward, noBuild }) {
+  guardConfiguration()
+  // target-web binds the import directory, so it must exist before Compose runs it.
+  ensureImportDirectory()
+  if (!noBuild) {
+    compose(['build', 'target-web'])
+  }
+  const result = compose(oneShotComposeArgs(mode, forward), { allowFailure: true })
   process.exitCode = result.status ?? 1
 }
 
@@ -1174,12 +1219,14 @@ export async function validate() {
 export const usage = [
   'Usage: stack.mjs start [--no-build] | stop | status | reset [--no-build] | verify | restart-gates | validate',
   '                 | catalog-bootstrap [--force] [--no-build]',
+  '                 | catalog-sync [--force] [--from-file <path>] [--sets-from-file <path>] [--no-build]',
+  '                 | jobs list [--queue <queue>] [--state <state>] | retry <id> | cancel <id> | run-schedule <name> [--no-build]',
   '  restart-gates resets the target volumes: it ends with `reset --no-build`, deleting grimoire-target-pgdata',
   '  and grimoire-target-catalog-cache.',
 ].join('\n')
 
 export async function main(argv) {
-  const { command, noBuild, force, unknown, extra } = parseArguments(argv)
+  const { command, noBuild, force, unknown, extra, forward } = parseArguments(argv)
   if (unknown.length > 0 || extra.length > 0) {
     console.error(usage)
     process.exitCode = 2
@@ -1202,6 +1249,9 @@ export async function main(argv) {
       return validate()
     case 'catalog-bootstrap':
       return catalogBootstrap({ force, noBuild })
+    case 'catalog-sync':
+    case 'jobs':
+      return oneShot(command, { forward, noBuild })
     default:
       console.error(usage)
       process.exitCode = 2

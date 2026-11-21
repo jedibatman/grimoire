@@ -442,7 +442,9 @@ Everything else matches Phoenix, including behavior the baseline deliberately ke
 - string ordering in sort keys (ordinal UTF-8 bytes match Erlang binary ordering, Decision 7);
 - grapheme-based signal text truncation with "…" (Decision 9);
 - confirmation before both retry and cancel in the console;
-- browser and CLI recovery restricted to catalog and pricing jobs.
+- browser and CLI recovery restricted to catalog and pricing jobs;
+- a `413` for an import body over 16 KiB on both transports (Decision 11; Phoenix had no import-specific limit);
+- console timestamps in UTC ISO 8601 everywhere, matching Phoenix's job page; the Phoenix console's locale-formatted times wait for the shared locale formatter.
 
 ### 11. Administrator surfaces
 
@@ -456,6 +458,7 @@ Everything else matches Phoenix, including behavior the baseline deliberately ke
   - `202` returns the complete job summary under `data`, including on a partition conflict.
   - `422` returns `{errors: {field: [message]}}`, with an unsupported source under `errors.source_kind`. An empty body, JSON `null`, or a JSON value that is not an object also fails under `errors.source_kind`.
   - `400` with `errors.detail` answers malformed JSON, and `415` with `errors.detail` answers a present non-JSON `Content-Type` (Phoenix also accepts form-encoded bodies; Decision 10).
+  - `413` with `errors.detail` answers a body over 16 KiB (`RequestSizeLimit`), before validation.
   - `401` and `403` use the existing identity envelopes. The scope check comes first, then the administrator check.
 - **Server-local paths:**
   - Each must be absolute and canonicalize to a regular file inside `Catalog:ImportDirectory`. Compose mounts `./.tmp/catalog-imports` read-only at `/imports` in web and worker. When `Catalog:ImportDirectory` is unset, every server-local path is refused.
@@ -473,7 +476,8 @@ Everything else matches Phoenix, including behavior the baseline deliberately ke
 
 **Browser transport** (session, `InternalAdministrator`, antiforgery on unsafe methods, Problem Details). The browser contract is camelCase, while `/api/v1` stays snake_case:
 
-- the import request is `{source, force, fromFile, setsFromFile}`, normalized as above;
+- the import request is `{source, force, fromFile, setsFromFile}`, normalized as above, so a blank `fromFile` means no file on every source. The Vue local-import form requires a cards path on the client, as Phoenix's local form does, before it sends the request;
+- a body over 16 KiB answers `413` with `type` `urn:grimoire:problem:payload-too-large`;
 - the browser job summary carries the same data as the public summary, with camelCase names (`domainLabel`, `importStatus`, `pricingRefreshId`, and so on);
 - a validation failure answers `400`, the existing `/app-api` validation Problem Details status and shape (`type` `urn:grimoire:problem:validation`, `title`, `instance`, `traceId`, and an `errors` object mapping each field to string messages), with camelCase field keys `sourceKind`, `fromFile`, and `setsFromFile`;
 - conflicts and missing jobs use their own Problem types: `urn:grimoire:problem:catalog-not-ready` (`409`, pricing enqueue), `urn:grimoire:problem:job-ineligible` (`409`, retry or cancel, with an extension member `job` holding the current summary), and `urn:grimoire:problem:job-not-found` (`404`).
@@ -512,6 +516,7 @@ Each section loads independently, and a failing source renders its own degraded 
 | `pnpm target:catalog-sync [--force] [--from-file …] [--sets-from-file …]` | `catalog-sync` | validates and enqueues a snapshot refresh, then prints the job summary; never executes; exit `0` on enqueue or reuse, `2` on validation failure |
 | `pnpm target:jobs list [--queue …] [--state …]` | `jobs` | recent jobs of every kind, newest first, bounded to 50; exit `0` |
 | `pnpm target:jobs retry <id>` and `cancel <id>` | `jobs` | the Decision 6 recovery with actor `cli`, for `catalog.refresh` and `catalog.pricing_refresh` jobs only; exit `2` when ineligible, missing, or of any other kind |
+| `pnpm target:jobs run-schedule <name>` | `jobs` | fires one registered schedule now through Quartz's own `IScheduler.TriggerJob` on the schedule enqueue job with that schedule's stored data, so the job is queued through the same enqueue and partition rules as its cron fire; waits up to 60 s for a worker to run the manual fire, then prints the queued or reused job and its Operations `JobSummary` (camelCase, every job kind) on stdout, with logs on stderr; exit `0` on enqueue or reuse (reuse only of the incomplete job that held the partition before the fire), `2` for an unknown schedule name, `1` when no worker ran the fire in time (the fire is withdrawn, so nothing runs later) or the fire ran but queued no job (the enqueue failed; see the worker log). Added 2026-11-21 at the Repository Owner's direction, in place of editing Quartz's tables to trigger evidence runs |
 | `dotnet run … -- catalog-seed-refresh --output <dir>` | host only | Decision 8 |
 
 **Runtime modes.** Every new mode gets a `TargetDatabaseGuardModes` policy. `catalog-bootstrap`, `catalog-sync`, and `jobs` are marked writers (each writes catalog or job rows through the web role), and `worker` follows the web policy. `catalog-seed-refresh` resolves no database.
@@ -535,7 +540,7 @@ Each section loads independently, and a failing source renders its own degraded 
   - the median of the per-repetition p95s over three repetitions is lower with the index than without it;
   - import duration, measured as the median of three seed bootstraps with and without the index on the same host, grows by no more than 10%.
 
-Admitted indexes are named `ix_catalog_*`. A remaining miss stops for the owner's decision, as in the archived child.
+Admitted indexes are named `ix_catalog_*`. A remaining miss stops for the owner's decision, as in the archived child. One pre-approved exception (Repository Owner, 2026-11-21): browse page 1 may miss only on its first concurrency-1 repetition after a `target-web` restart, by at most 5% of its budget, when its later repetitions meet the budget; the run records it and continues.
 
 ### 14. Evidence
 
@@ -679,5 +684,26 @@ Two independent read-only lanes reviewed the integrated Slice 4 tree, one for in
 | Operations, 1 | One: case 21 used a test-only signal kind and the three-argument enqueue, so neither the real signal command nor its continuation was tested, and no test showed a signal rollback | Real `catalog.signal` queue, reuse, and throw tests, with a guard on every `CatalogDbContext` and an `AfterEnqueueSchedule` fault point; the original flow moved to the continuation overload. Minors adopted: pricing audit updates require `started`; the stale scan also fails `started` audits left by an earlier partial scan, through the published `JobRecoveryErrors.Stale`; updated pricing ids are counted across the whole run; tests for the Decision 10 pricing rows. One minor accepted: the lease's lock-check window |
 | Operations, 2 | None | Minors adopted: the real-time case 21 tests pause the recurring-schedule group, so a midnight UTC schedule cannot reach their fault handlers; a pricing run whose audit a stale scan already failed returns that row and logs no completion; and the case 19 fireable-trigger count is scoped to its job (a midnight crossing failed it). The sorted flow-name assertion proves only that both flows were scheduled; the order is proved by the per-flow marks inside the enqueue |
 | Operations, 3 | None | Both minors closed; one doc-comment minor adopted: `RunAsync` documents that it returns a row a stale scan already failed |
+
+Closeout: no further material feedback in either lane.
+
+### Slice 4 Post-Commit Audit (2026-11-21)
+
+An independent audit of the committed Slice 4 tree found four issues, all fixed with Slice 5:
+
+| Finding | Severity | Change |
+| --- | --- | --- |
+| A schedule unique key of `""` was stored as NULL, so daily pricing ran with no partition | P2 | `ScheduledEnqueueJob` leaves a null key out of the trigger data; case 8 is a theory over `"global"` and `""` |
+| The fake-clock harness started at the wall clock, so a long pump could cross the 00:00 UTC schedules | P3 | `OperationsHarness` starts at noon UTC |
+| A schedule trigger stuck in `ERROR` was never repaired | P3 | the registrar re-stores a matching trigger in `ERROR` |
+| Pricing lock tests slept instead of observing the lock wait | P3 | they poll `pg_locks` for the ungranted advisory lock |
+
+### Slice 5 Administrator Surfaces Review (2026-11-21)
+
+| Lane and round | Material findings | Incorporated change |
+| --- | --- | --- |
+| Contract, 1 | Two P2s: `run-schedule` built its own trigger instead of calling `IScheduler.TriggerJob`, which the owner's direction names; and a fire whose enqueue failed was reported as a reuse with exit `0` | `JobScheduleRunner` calls `TriggerJob` and tracks the manual fire by key; reuse needs an incomplete partition holder from before the fire; new outcomes `NoWorker` (fire withdrawn) and `NoJob` exit `1`; tests for both. P3s adopted: Decision 12 exit codes and output streams, the `413` in Decisions 10 and 11 and the public-api delta, events 1520–1525 carry the request trace id, command logs go to stderr, and tests for a CLI cancel of a running job and a browser demotion mid-session |
+| Contract, 2 | None | Minors adopted: a fire that is running at the deadline is awaited rather than withdrawn, and the no-worker scenario allows the pre-existing holder's reuse. Accepted: two concurrent `run-schedule` commands can each wait for both fires |
+| Browser, 1 | None | Minors adopted: a `job-ineligible` answer with no job, `413` copy, grapheme truncation, session-branch tests, `sourceKind` focus, exact e2e selectors, Admin link order, Reload Console debounce, and a `401` that leaves the session signed in. Recorded in Decision 10: UTC ISO console timestamps. Not adopted: a sets-path error from the blank-path client check, because Phoenix's only sets-path error needs the server's file system |
 
 Closeout: no further material feedback in either lane.

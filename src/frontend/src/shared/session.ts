@@ -1,6 +1,6 @@
 import type { Query, QueryClient } from '@tanstack/vue-query'
 import { readonly, ref, shallowRef } from 'vue'
-import type { Router } from 'vue-router'
+import type { RouteLocationNormalizedGeneric, RouteLocationRaw, Router } from 'vue-router'
 
 import {
   forgetAntiforgeryToken,
@@ -151,6 +151,43 @@ async function leaveProtectedRoute(
   return true
 }
 
+/** Said when an administrator route turns a signed-in user away. */
+export const administratorDeniedMessage = 'You do not have access to that page.'
+
+/** Whether `route` is an administrator route (`meta.requiresAdministrator`). */
+export function requiresAdministrator(route: Pick<RouteLocationNormalizedGeneric, 'matched'>): boolean {
+  return route.matched.some((record) => record.meta['requiresAdministrator'] === true)
+}
+
+/**
+ * Where the guard sends a signed-in non-administrator who opens an administrator route: home,
+ * with the denial announced. The app announcer outlives the view, so the message survives the
+ * redirect.
+ */
+export function administratorDeniedRedirect(): RouteLocationRaw {
+  void announce(administratorDeniedMessage)
+  return { name: 'home', replace: true }
+}
+
+let leavingAdministratorRoute: Promise<void> | null = null
+
+/**
+ * On an administrator route without administrator status: go home and announce the denial. Calls
+ * that overlap (a status refetch and the `403` that caused it) share one redirect.
+ */
+function leaveAdministratorRoute(controller: SessionController): Promise<void> {
+  leavingAdministratorRoute ??= (async () => {
+    if (!requiresAdministrator(controller.router.currentRoute.value)) {
+      return
+    }
+    await controller.router.replace({ name: 'home' })
+    void announce(administratorDeniedMessage)
+  })().finally(() => {
+    leavingAdministratorRoute = null
+  })
+  return leavingAdministratorRoute
+}
+
 async function handleUserChange(
   controller: SessionController,
   previous: string | null,
@@ -170,6 +207,10 @@ async function handleUserChange(
   }
   if (await leaveProtectedRoute(controller, session, unsaved)) {
     return
+  }
+  if (session.authenticated && !session.isAdministrator && requiresAdministrator(router.currentRoute.value)) {
+    // The new user is not an administrator: leave the console rather than remount it.
+    await router.replace({ name: 'home' })
   }
   void announce(changeMessage(unsaved, previous, session))
   generation.value += 1
@@ -200,6 +241,9 @@ function observe(controller: SessionController, outcome: SessionOutcome | undefi
   controller.knownUserId = userId
   if (previous !== undefined && previous !== userId) {
     void handleUserChange(controller, previous, outcome.data, controller.cause)
+  } else if (outcome.data.authenticated && !outcome.data.isAdministrator) {
+    // The same user, no longer an administrator (a recheck on focus, or after a `403`).
+    void leaveAdministratorRoute(controller)
   }
 }
 
@@ -334,6 +378,38 @@ async function checkPrincipal(): Promise<void> {
     void announce('Your account changed in another tab, so nothing was saved. Check the page and try again.')
   }
   generation.value += 1
+}
+
+let administratorCheck: Promise<void> | null = null
+
+/**
+ * A `403` from an admin call: the server no longer counts this user as an administrator. Refetch
+ * session status, so the header drops its Admin link once the status says so, then leave the
+ * administrator route for home with the denial announced, even when the recheck still reports
+ * administrator status or fails, because the server refused. A changed or signed-out user is
+ * left to the usual user-change handling. Overlapping `403`s share one check.
+ */
+export function reportAdministratorDenied(): Promise<void> {
+  administratorCheck ??= checkAdministrator().finally(() => {
+    administratorCheck = null
+  })
+  return administratorCheck
+}
+
+async function checkAdministrator(): Promise<void> {
+  const current = controller()
+  const before = current.knownUserId
+  await fetchSession(current, 0)
+  if (active !== current || (before !== undefined && current.knownUserId !== before)) {
+    return
+  }
+  const route = current.router.currentRoute.value
+  const outcome = current.queryClient.getQueryData<SessionOutcome>(sessionQueryKey)
+  if (outcome?.ok === true && !outcome.data.authenticated && route.meta['requiresSession'] === true) {
+    // Signed out with no earlier status to compare: the shell takes the route to sign-in.
+    return
+  }
+  await leaveAdministratorRoute(current)
 }
 
 /** Signs this browser out and returns to sign-in. Resolves false when sign-out failed. */

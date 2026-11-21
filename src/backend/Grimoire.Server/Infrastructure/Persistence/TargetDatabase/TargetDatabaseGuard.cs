@@ -41,6 +41,10 @@ public static class TargetDatabaseGuardModes
             // Writes the catalog and its import audits as the web role.
             TargetRuntimeMode.CatalogBootstrap => TargetGuardPolicy.MarkedWriter,
 
+            // Each writes job rows (an enqueue, a retry, or a cancel) as the web role.
+            TargetRuntimeMode.CatalogSync => TargetGuardPolicy.MarkedWriter,
+            TargetRuntimeMode.Jobs => TargetGuardPolicy.MarkedWriter,
+
             // The worker follows web: its own readiness monitor opens its gate.
             TargetRuntimeMode.Worker => TargetGuardPolicy.Web,
 

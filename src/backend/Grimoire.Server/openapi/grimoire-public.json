@@ -36,6 +36,167 @@
         }
       }
     },
+    "/api/v1/admin/catalog/mtg/import": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Run a privileged MTG catalog import",
+        "operationId": "adminImportCatalog",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogRefreshJobResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "The request's trace identifier, as the target request log records it.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiValidationErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "catalog:admin"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/catalog/mtg/cards": {
       "get": {
         "tags": [
@@ -774,6 +935,40 @@
             "$ref": "#/components/schemas/CatalogGroupedPrints"
           }
         }
+      },
+      "CatalogImportRequest": {
+        "required": [
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/CatalogImportSource"
+          },
+          "force": {
+            "type": "boolean",
+            "default": false
+          },
+          "from_file": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sets_from_file": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CatalogImportSource": {
+        "enum": [
+          "seed",
+          "snapshot"
+        ],
+        "type": "string"
       },
       "CatalogIndividualPrint": {
         "required": [
@@ -1819,6 +2014,307 @@
           }
         }
       },
+      "CatalogRefreshJobDomain": {
+        "enum": [
+          "card_data",
+          "pricing"
+        ],
+        "type": "string"
+      },
+      "CatalogRefreshJobResponse": {
+        "required": [
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogRefreshJobSummary"
+          }
+        }
+      },
+      "CatalogRefreshJobSummary": {
+        "required": [
+          "id",
+          "domain",
+          "domain_label",
+          "operation",
+          "operation_label",
+          "queue",
+          "worker",
+          "state",
+          "state_label",
+          "source_kind",
+          "attempt",
+          "max_attempts",
+          "conflict",
+          "inserted_at",
+          "scheduled_at",
+          "attempted_at",
+          "cancelled_at",
+          "completed_at",
+          "discarded_at",
+          "last_error",
+          "import_id",
+          "import_status",
+          "import_started_at",
+          "import_finished_at",
+          "import_source_updated_at",
+          "import_sets_updated_at",
+          "import_error_summary",
+          "import_warning_summary",
+          "import_card_count",
+          "import_oracle_count",
+          "import_print_count",
+          "import_set_count",
+          "import_skipped_count",
+          "pricing_refresh_id",
+          "pricing_refresh_status",
+          "pricing_refresh_started_at",
+          "pricing_refresh_finished_at",
+          "pricing_refresh_error_summary",
+          "pricing_refresh_matched_print_count",
+          "pricing_refresh_updated_print_count",
+          "pricing_refresh_missing_print_count"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "domain": {
+            "$ref": "#/components/schemas/CatalogRefreshJobDomain"
+          },
+          "domain_label": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "operation_label": {
+            "type": "string"
+          },
+          "queue": {
+            "type": "string"
+          },
+          "worker": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "state_label": {
+            "type": "string"
+          },
+          "source_kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attempt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conflict": {
+            "type": "boolean"
+          },
+          "inserted_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "scheduled_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "attempted_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "cancelled_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "discarded_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "last_error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "import_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "import_status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "import_started_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "import_finished_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "import_source_updated_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "import_sets_updated_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "import_error_summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "import_warning_summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "import_card_count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "import_oracle_count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "import_print_count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "import_set_count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "import_skipped_count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "pricing_refresh_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "pricing_refresh_status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pricing_refresh_started_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pricing_refresh_finished_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pricing_refresh_error_summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pricing_refresh_matched_print_count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "pricing_refresh_updated_print_count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "pricing_refresh_missing_print_count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "CatalogReleaseStatus": {
         "enum": [
           "released",
@@ -2090,6 +2586,23 @@
           }
         }
       },
+      "PublicApiValidationErrorResponse": {
+        "required": [
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
       "PublicHealthResponse": {
         "required": [
           "status",
@@ -2129,6 +2642,10 @@
     }
   },
   "tags": [
+    {
+      "name": "Admin",
+      "description": "Privileged MTG catalog imports. Requires the catalog:admin scope and an internal administrator."
+    },
     {
       "name": "Catalog",
       "description": "MTG catalog reads. Requires the catalog:read scope."

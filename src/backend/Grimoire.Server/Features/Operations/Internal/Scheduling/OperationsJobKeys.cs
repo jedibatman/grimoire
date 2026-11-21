@@ -24,6 +24,13 @@ internal static class OperationsJobKeys
     public const string ScheduleArgsKey = "args";
     public const string ScheduleUniqueKeyKey = "unique_key";
 
+    /// <summary>
+    /// A schedule trigger's stored unique key: absent means null (never conflicts), and the
+    /// empty string is a real key.
+    /// </summary>
+    public static string? ScheduleUniqueKey(JobDataMap data) =>
+        data.TryGetValue(ScheduleUniqueKeyKey, out var value) ? value as string : null;
+
     public static JobKey EnqueueJob { get; } = new(EnqueueJobName, EnqueueJobGroup);
 
     public static JobKey Queue(string queue) => new(queue, QueueJobGroup);

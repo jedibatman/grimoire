@@ -28,6 +28,8 @@ public sealed class CatalogJobRegistrationTests
     [InlineData(TargetRuntimeMode.Web)]
     [InlineData(TargetRuntimeMode.Worker)]
     [InlineData(TargetRuntimeMode.CatalogBootstrap)]
+    [InlineData(TargetRuntimeMode.CatalogSync)]
+    [InlineData(TargetRuntimeMode.Jobs)]
     public async Task EachCatalogKindAndScheduleIsDeclaredOnce(TargetRuntimeMode mode)
     {
         await using var services = TargetServices.Create(mode, Settings);

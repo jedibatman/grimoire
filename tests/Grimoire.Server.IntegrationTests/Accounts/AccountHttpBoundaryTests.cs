@@ -644,7 +644,7 @@ public sealed class AccountHttpBoundaryTests
     }
 
     [Fact]
-    public async Task AnonymousSessionStatusCarriesOnlyAuthenticatedAndProviders()
+    public async Task AnonymousSessionStatusCarriesOnlyAuthenticatedAdministratorAndProviders()
     {
         using var factory = CreateFactory(open: true);
         using var client = factory.CreateClient();
@@ -653,7 +653,7 @@ public sealed class AccountHttpBoundaryTests
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("""{"authenticated":false,"providers":[]}""", body);
+        Assert.Equal("""{"authenticated":false,"isAdministrator":false,"providers":[]}""", body);
         AssertAccountResponseHeaders(response);
         Assert.False(response.Headers.Contains("Set-Cookie"));
         using var document = JsonDocument.Parse(body);

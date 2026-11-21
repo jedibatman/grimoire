@@ -44,6 +44,8 @@ try
     var migration = TargetMigrationArguments.None;
     TargetPromoteAdminArguments? promotion = null;
     CatalogBootstrapArguments? bootstrap = null;
+    CatalogSyncArguments? sync = null;
+    CatalogJobsArguments? jobs = null;
     if (runtimeMode == TargetRuntimeMode.Migrate)
     {
         migration = TargetMigrationArguments.Parse(hostArguments, out hostArguments);
@@ -68,10 +70,37 @@ try
         bootstrap = parsedBootstrap;
         hostArguments = [.. hostArguments.Where(static argument => argument != CatalogBootstrapArguments.ForceOption)];
     }
+    else if (runtimeMode == TargetRuntimeMode.CatalogSync)
+    {
+        if (!CatalogSyncArguments.TryParse(hostArguments, out var parsedSync, out var syncError))
+        {
+            await Console.Error.WriteLineAsync(syncError);
+            Environment.ExitCode = 2;
+            return;
+        }
+
+        // Every argument is the mode's own and is removed before the host sees it, so a
+        // server-local path never becomes a configuration value.
+        sync = parsedSync;
+        hostArguments = [];
+    }
+    else if (runtimeMode == TargetRuntimeMode.Jobs)
+    {
+        if (!CatalogJobsArguments.TryParse(hostArguments, out var parsedJobs, out var jobsError))
+        {
+            await Console.Error.WriteLineAsync(jobsError);
+            Environment.ExitCode = 2;
+            return;
+        }
+
+        jobs = parsedJobs;
+        hostArguments = [];
+    }
 
     var builder = WebApplication.CreateBuilder(hostArguments);
 
-    builder.Logging.AddTargetJsonConsole();
+    builder.Logging.AddTargetJsonConsole(
+        logsToStandardError: runtimeMode is TargetRuntimeMode.CatalogSync or TargetRuntimeMode.Jobs);
 
     // Before the early read-only branch; checked again on the built host below, which
     // also sees configuration a test host adds at build time.
@@ -164,6 +193,36 @@ try
         Environment.ExitCode = await app.Services
             .GetRequiredService<ICatalogBootstrapCommand>()
             .RunAsync(bootstrap, CancellationToken.None);
+        return;
+    }
+
+    if (sync is not null)
+    {
+        // catalog-sync writes a job row as the web role, so the target-database guard runs
+        // first and refuses a missing or mismatched marker; only then does the write gate
+        // open. The host never runs, so the job scheduler only enlists the new trigger and
+        // never starts: the worker runs the import.
+        await app.Services
+            .GetRequiredService<TargetOneShotGuard>()
+            .RunAsync(CancellationToken.None);
+
+        Environment.ExitCode = await app.Services
+            .GetRequiredService<ICatalogSyncCommand>()
+            .RunAsync(sync, Console.Out, Console.Error, CancellationToken.None);
+        return;
+    }
+
+    if (jobs is not null)
+    {
+        // jobs retry and cancel write job rows as the web role, behind the same guard; list
+        // only reads. The host never runs, so the job scheduler never starts.
+        await app.Services
+            .GetRequiredService<TargetOneShotGuard>()
+            .RunAsync(CancellationToken.None);
+
+        Environment.ExitCode = await app.Services
+            .GetRequiredService<ICatalogJobsCommand>()
+            .RunAsync(jobs, Console.Out, Console.Error, CancellationToken.None);
         return;
     }
 

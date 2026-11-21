@@ -12,7 +12,7 @@ import {
   type Request,
 } from '@playwright/test'
 
-import { serverEnvironment, type ServerName } from './stack'
+import { administratorEmail, serverEnvironment, type ServerName } from './stack'
 
 export { expect }
 
@@ -89,24 +89,34 @@ export const test = base.extend<{
    * Account journeys leave it unset and sign in fresh.
    */
   catalogServer: ServerName | null
+  /**
+   * Who the stored session belongs to. `administrator` signs in as the seeded administrator
+   * (`administratorEmail`), which only the `accounts` server holds.
+   */
+  catalogAccount: 'member' | 'administrator'
   requestGuard: undefined
   runtimeErrorGuard: undefined
   storageGuard: undefined
 }>({
   catalogServer: [null, { option: true }],
-  storageState: async ({ catalogServer, browser, storageState }, use, testInfo) => {
+  catalogAccount: ['member', { option: true }],
+  storageState: async ({ catalogServer, catalogAccount, browser, storageState }, use, testInfo) => {
     if (catalogServer === null) {
       await use(storageState)
       return
     }
-    const key = `${testInfo.project.name}:${catalogServer}`
+    const key = `${testInfo.project.name}:${catalogServer}:${catalogAccount}`
     let state = catalogSessions.get(key)
     if (state === undefined) {
       // A context of its own, used against this one server only.
       const context = await browser.newContext()
       try {
         const page = await context.newPage()
-        await signIn(page, server(catalogServer), { email: uniqueEmail(`catalog-${catalogServer}`) })
+        if (catalogAccount === 'administrator') {
+          await signInAsAdministrator(page, server(catalogServer))
+        } else {
+          await signIn(page, server(catalogServer), { email: uniqueEmail(`catalog-${catalogServer}`) })
+        }
         await expectSessionCookies(context, server(catalogServer), 'signed-in')
         state = await context.storageState()
       } finally {
@@ -489,10 +499,15 @@ export async function requestSignInLink(page: Page, baseUrl: string, email: stri
 export async function signIn(
   page: Page,
   baseUrl: string,
-  { email, remember = true, returnUrl }: { email: string; remember?: boolean; returnUrl?: string },
+  {
+    email,
+    remember = true,
+    returnUrl,
+    message = 1,
+  }: { email: string; remember?: boolean; returnUrl?: string; message?: number },
 ): Promise<void> {
   await requestSignInLink(page, baseUrl, email, returnUrl)
-  const link = await readSignInLink(baseUrl, email)
+  const link = await readSignInLink(baseUrl, email, message)
   await page.goto(link)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Confirm Sign-In')
   expectNoTokenInUrl(page.url())
@@ -501,6 +516,16 @@ export async function signIn(
     .click()
   await expect(page).not.toHaveURL(/\/users\/log-in\/confirm/u)
   await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+}
+
+/**
+ * Signs in as the seeded administrator. Unlike a unique address, this one address collects a
+ * sign-in message per sign-in across the run, so the link used is the one after those already
+ * sent. The suite runs on one worker, so no other sign-in to it can interleave.
+ */
+export async function signInAsAdministrator(page: Page, baseUrl: string): Promise<void> {
+  const sent = (await mailFor(baseUrl, administratorEmail)).filter((entry) => mailedLinkPatterns['sign-in'].test(entry.text))
+  await signIn(page, baseUrl, { email: administratorEmail, message: sent.length + 1 })
 }
 
 /** Fetches a real problem body from a running server, to build mocked states from. */

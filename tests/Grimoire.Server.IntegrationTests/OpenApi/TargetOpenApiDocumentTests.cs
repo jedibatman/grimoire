@@ -24,6 +24,12 @@ public sealed class TargetOpenApiDocumentTests
         "/app-api/account/password-sessions",
         "/app-api/account/session",
         "/app-api/account/settings",
+        "/app-api/admin/catalog/mtg/import",
+        "/app-api/admin/catalog/mtg/pricing-refresh",
+        "/app-api/admin/operations/console",
+        "/app-api/admin/operations/jobs/{id}",
+        "/app-api/admin/operations/jobs/{id}/cancel",
+        "/app-api/admin/operations/jobs/{id}/retry",
         "/app-api/catalog/mtg/cards",
         "/app-api/catalog/mtg/cards/{id}",
         "/app-api/catalog/mtg/cards/{id}/prints",
@@ -52,7 +58,7 @@ public sealed class TargetOpenApiDocumentTests
     }
 
     [Fact]
-    public void DocumentCoversOnlyTargetOwnedAccountCatalogSignInAndHealthOperations()
+    public void DocumentCoversOnlyTargetOwnedAccountAdminCatalogSignInAndHealthOperations()
     {
         using var document = TargetOpenApiDocument.Load();
         var paths = document.RootElement
@@ -92,6 +98,15 @@ public sealed class TargetOpenApiDocumentTests
                     Assert.Equal(["Catalog"], tags);
                     Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
                 }
+                else if (path.Name.StartsWith("/app-api/admin/", StringComparison.Ordinal))
+                {
+                    Assert.Equal(["Admin"], tags);
+                    Assert.False(operation.Value.TryGetProperty("security", out _), $"{path.Name} is session-only.");
+                    Assert.Equal(
+                        ["401", "403", "503"],
+                        operation.Value.GetProperty("responses").EnumerateObject().Select(static r => r.Name)
+                            .Where(static status => status is "401" or "403" or "503"));
+                }
                 else if (path.Name.StartsWith("/app-api/account/", StringComparison.Ordinal))
                 {
                     Assert.Equal(["Account"], tags);
@@ -114,7 +129,8 @@ public sealed class TargetOpenApiDocumentTests
 
     /// <summary>
     /// The account operations and transport shapes the browser schema is generated from.
-    /// Anonymous session status omits the user members, so only two are required.
+    /// Anonymous session status omits the user members, so only three are required:
+    /// <c>authenticated</c>, <c>isAdministrator</c>, and <c>providers</c>.
     /// </summary>
     [Fact]
     public void AccountOperationsDocumentTheBrowserContract()
@@ -179,9 +195,9 @@ public sealed class TargetOpenApiDocumentTests
         string[] Required(string schema) =>
             [.. schemas.GetProperty(schema).GetProperty("required").EnumerateArray().Select(static name => name.GetString()!)];
 
-        Assert.Equal(["authenticated", "providers"], Required("AccountSessionStatus"));
+        Assert.Equal(["authenticated", "isAdministrator", "providers"], Required("AccountSessionStatus"));
         Assert.Equal(
-            ["authenticated", "email", "providers", "recentAuthenticationExpiresAt", "userId"],
+            ["authenticated", "email", "isAdministrator", "providers", "recentAuthenticationExpiresAt", "userId"],
             schemas.GetProperty("AccountSessionStatus").GetProperty("properties").EnumerateObject()
                 .Select(static property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal(["slug", "label"], Required("AccountExternalProvider"));
@@ -288,6 +304,38 @@ public sealed class TargetOpenApiDocumentTests
             ["delete /app-api/account/external-identities/{id} 409"] =
                 ["urn:grimoire:problem:principal-changed", "urn:grimoire:problem:last-sign-in-method"],
             ["delete /app-api/account/external-identities/{id} 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/admin/catalog/mtg/import 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
+            ["post /app-api/admin/catalog/mtg/import 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/admin/catalog/mtg/import 403"] = ["urn:grimoire:problem:forbidden"],
+            ["post /app-api/admin/catalog/mtg/import 409"] = ["urn:grimoire:problem:principal-changed"],
+            ["post /app-api/admin/catalog/mtg/import 413"] = ["urn:grimoire:problem:payload-too-large"],
+            ["post /app-api/admin/catalog/mtg/import 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/admin/catalog/mtg/pricing-refresh 400"] = ["urn:grimoire:problem:antiforgery"],
+            ["post /app-api/admin/catalog/mtg/pricing-refresh 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/admin/catalog/mtg/pricing-refresh 403"] = ["urn:grimoire:problem:forbidden"],
+            ["post /app-api/admin/catalog/mtg/pricing-refresh 409"] = ["urn:grimoire:problem:catalog-not-ready", "urn:grimoire:problem:principal-changed"],
+            ["post /app-api/admin/catalog/mtg/pricing-refresh 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/admin/operations/console 400"] = ["urn:grimoire:problem:antiforgery"],
+            ["post /app-api/admin/operations/console 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/admin/operations/console 403"] = ["urn:grimoire:problem:forbidden"],
+            ["post /app-api/admin/operations/console 409"] = ["urn:grimoire:problem:principal-changed"],
+            ["post /app-api/admin/operations/console 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["get /app-api/admin/operations/jobs/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["get /app-api/admin/operations/jobs/{id} 403"] = ["urn:grimoire:problem:forbidden"],
+            ["get /app-api/admin/operations/jobs/{id} 404"] = ["urn:grimoire:problem:job-not-found"],
+            ["get /app-api/admin/operations/jobs/{id} 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/admin/operations/jobs/{id}/cancel 400"] = ["urn:grimoire:problem:antiforgery"],
+            ["post /app-api/admin/operations/jobs/{id}/cancel 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/admin/operations/jobs/{id}/cancel 403"] = ["urn:grimoire:problem:forbidden"],
+            ["post /app-api/admin/operations/jobs/{id}/cancel 404"] = ["urn:grimoire:problem:job-not-found"],
+            ["post /app-api/admin/operations/jobs/{id}/cancel 409"] = ["urn:grimoire:problem:job-ineligible", "urn:grimoire:problem:principal-changed"],
+            ["post /app-api/admin/operations/jobs/{id}/cancel 503"] = ["urn:grimoire:problem:identity-unavailable"],
+            ["post /app-api/admin/operations/jobs/{id}/retry 400"] = ["urn:grimoire:problem:antiforgery"],
+            ["post /app-api/admin/operations/jobs/{id}/retry 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/admin/operations/jobs/{id}/retry 403"] = ["urn:grimoire:problem:forbidden"],
+            ["post /app-api/admin/operations/jobs/{id}/retry 404"] = ["urn:grimoire:problem:job-not-found"],
+            ["post /app-api/admin/operations/jobs/{id}/retry 409"] = ["urn:grimoire:problem:job-ineligible", "urn:grimoire:problem:principal-changed"],
+            ["post /app-api/admin/operations/jobs/{id}/retry 503"] = ["urn:grimoire:problem:identity-unavailable"],
             ["get /app-api/catalog/mtg/cards 400"] = ["urn:grimoire:problem:validation"],
             ["get /app-api/catalog/mtg/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
             ["get /app-api/catalog/mtg/cards 503"] =
@@ -436,5 +484,93 @@ public sealed class TargetOpenApiDocumentTests
         Assert.Contains("catalogState", properties);
         Assert.Contains("catalogReason", properties);
         Assert.Contains("traceId", properties);
+    }
+
+    /// <summary>
+    /// The administrator browser contract Lane V generates its schema from: each operation's
+    /// statuses and bodies, the camelCase job summary without the computed members, the
+    /// optional <c>force</c>, and the <c>job</c> extension of the <c>409</c>.
+    /// </summary>
+    [Fact]
+    public void AdminOperationsDocumentTheBrowserContract()
+    {
+        using var document = TargetOpenApiDocument.Load();
+        var paths = document.RootElement.GetProperty("paths");
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var expected = new (string Path, string Method, string OperationId, string[] Statuses)[]
+        {
+            ("/app-api/admin/operations/console", "post", "LoadAdminConsole", ["200", "400", "401", "403", "409", "503"]),
+            ("/app-api/admin/operations/jobs/{id}", "get", "GetAdminJob", ["200", "401", "403", "404", "503"]),
+            ("/app-api/admin/catalog/mtg/import", "post", "ImportAdminCatalog", ["202", "400", "401", "403", "409", "413", "503"]),
+            ("/app-api/admin/catalog/mtg/pricing-refresh", "post", "RefreshAdminPricing", ["202", "400", "401", "403", "409", "503"]),
+            ("/app-api/admin/operations/jobs/{id}/retry", "post", "RetryAdminJob", ["200", "400", "401", "403", "404", "409", "503"]),
+            ("/app-api/admin/operations/jobs/{id}/cancel", "post", "CancelAdminJob", ["200", "400", "401", "403", "404", "409", "503"])
+        };
+
+        foreach (var (path, method, operationId, statuses) in expected)
+        {
+            var operation = paths.GetProperty(path).GetProperty(method);
+            Assert.Equal(operationId, operation.GetProperty("operationId").GetString());
+            Assert.Equal(statuses, operation.GetProperty("responses").EnumerateObject().Select(static response => response.Name));
+        }
+
+        string ResponseRef(string path, string method, string status) =>
+            OpenApiConformance.ResponseSchema(
+                    document.RootElement,
+                    path,
+                    int.Parse(status, System.Globalization.CultureInfo.InvariantCulture),
+                    status.StartsWith('2') ? "application/json" : "application/problem+json",
+                    method)
+                .GetProperty("$ref").GetString()!;
+
+        Assert.Equal("#/components/schemas/AdminConsole", ResponseRef("/app-api/admin/operations/console", "post", "200"));
+        Assert.Equal("#/components/schemas/AdminCatalogJobSummary", ResponseRef("/app-api/admin/operations/jobs/{id}", "get", "200"));
+        Assert.Equal("#/components/schemas/AdminCatalogJobSummary", ResponseRef("/app-api/admin/catalog/mtg/import", "post", "202"));
+        Assert.Equal("#/components/schemas/AdminCatalogJobSummary", ResponseRef("/app-api/admin/catalog/mtg/pricing-refresh", "post", "202"));
+        foreach (var action in new[] { "retry", "cancel" })
+        {
+            var path = $"/app-api/admin/operations/jobs/{{id}}/{action}";
+            Assert.Equal("#/components/schemas/AdminCatalogJobSummary", ResponseRef(path, "post", "200"));
+            Assert.Equal("#/components/schemas/AdminJobIneligibleProblem", ResponseRef(path, "post", "409"));
+        }
+
+        string[] Required(string schema) =>
+            [.. schemas.GetProperty(schema).GetProperty("required").EnumerateArray().Select(static name => name.GetString()!)];
+        string[] Properties(string schema) =>
+            [.. schemas.GetProperty(schema).GetProperty("properties").EnumerateObject().Select(static property => property.Name)];
+
+        Assert.Equal(["source"], Required("AdminCatalogImportRequest"));
+        Assert.Equal(["source", "force", "fromFile", "setsFromFile"], Properties("AdminCatalogImportRequest"));
+        Assert.False(
+            schemas.GetProperty("AdminCatalogImportRequest").GetProperty("properties").GetProperty("force").GetProperty("default").GetBoolean());
+        Assert.Equal(
+            ["seed", "snapshot"],
+            schemas.GetProperty("AdminCatalogImportSource").GetProperty("enum").EnumerateArray().Select(static value => value.GetString()));
+        Assert.Equal(
+            ["card_data", "pricing"],
+            schemas.GetProperty("AdminCatalogJobDomain").GetProperty("enum").EnumerateArray().Select(static value => value.GetString()));
+
+        var summary = Properties("AdminCatalogJobSummary");
+        Assert.Equal(41, summary.Length);
+        Assert.Equal(summary, Required("AdminCatalogJobSummary"));
+        foreach (var computed in new[] { "activityAt", "isOpenFailure", "errorSummary" })
+        {
+            Assert.DoesNotContain(computed, summary);
+        }
+
+        Assert.Equal(["type", "title", "status", "instance", "traceId"], Required("AdminJobIneligibleProblem"));
+        Assert.Contains("job", Properties("AdminJobIneligibleProblem"));
+        Assert.Equal(["refreshHealth", "cardData", "pricing"], Required("AdminConsole"));
+        foreach (var section in new[] { "AdminConsoleRefreshHealthSection", "AdminConsoleCardDataSection", "AdminConsolePricingSection" })
+        {
+            Assert.Equal(["value", "degraded"], Required(section));
+        }
+
+        Assert.Equal(["domains"], Required("AdminRefreshHealth"));
+        Assert.Equal(["catalogReady", "freshness", "scheduleCron", "latestAttempt", "recentJobs"], Required("AdminPricingSection"));
+        Assert.Equal(
+            ["snapshotFreshness", "latestSnapshotAttempt", "recentJobs", "snapshotScheduleCron", "signalScheduleCron", "signalEvidence"],
+            Required("AdminCardDataSection"));
+        Assert.Equal(["recentEvaluations", "degraded"], Required("AdminSignalEvidenceSection"));
     }
 }

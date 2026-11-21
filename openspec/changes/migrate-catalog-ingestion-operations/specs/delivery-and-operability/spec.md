@@ -116,7 +116,7 @@ The repository SHALL provide one documented validation command that runs .NET fo
 - **THEN** readiness reports catalog state `not_ready`, the worker service is running, no `inspect-legacy` command exists, and the Phoenix volume is unchanged
 
 ### Requirement: Local Reset and Recovery Boundaries
-The repository SHALL document a one-command reset for disposable target state and a non-destructive stop. Reset automation MUST affect only the target Compose project: its containers, including the worker, the target database volume, and the `target-catalog-cache` volume. It MUST leave the host import directory unchanged and MUST refuse to delete an externally selected or preserved Phoenix volume. The repository SHALL document the recovery commands `pnpm target:catalog-bootstrap [--force]`, `pnpm target:catalog-sync [--force] [--from-file …] [--sets-from-file …]`, and `pnpm target:jobs list|retry|cancel`. Each MUST run against the target Compose project and the target database only, and MUST NOT touch the Phoenix Compose project, its database, or its volume. Rolling back a target change SHALL require only checking out the previous revision and running `pnpm target:reset`, because every target write lands in the disposable target database.
+The repository SHALL document a one-command reset for disposable target state and a non-destructive stop. Reset automation MUST affect only the target Compose project: its containers, including the worker, the target database volume, and the `target-catalog-cache` volume. It MUST leave the host import directory unchanged and MUST refuse to delete an externally selected or preserved Phoenix volume. The repository SHALL document the recovery commands `pnpm target:catalog-bootstrap [--force]`, `pnpm target:catalog-sync [--force] [--from-file …] [--sets-from-file …]`, and `pnpm target:jobs list|retry|cancel|run-schedule`. Each MUST run against the target Compose project and the target database only, and MUST NOT touch the Phoenix Compose project, its database, or its volume. Rolling back a target change SHALL require only checking out the previous revision and running `pnpm target:reset`, because every target write lands in the disposable target database.
 
 #### Scenario: Reset disposable target state
 - **WHEN** a developer invokes the documented reset against the default target Compose project
@@ -129,6 +129,14 @@ The repository SHALL document a one-command reset for disposable target state an
 #### Scenario: Run recovery commands against the target only
 - **WHEN** a developer runs `pnpm target:catalog-bootstrap`, `pnpm target:catalog-sync`, or `pnpm target:jobs` with any documented option
 - **THEN** the command runs in the target Compose project against the target database, and the Phoenix Compose project, database, and volume are unchanged
+
+#### Scenario: Fire a registered schedule on demand
+- **WHEN** a developer runs `pnpm target:jobs run-schedule daily-signal` against a started target
+- **THEN** the schedule's job is queued through the same enqueue and partition rules as its cron fire, an incomplete job in the same partition is reused instead of duplicated, the schedule's next cron fire is unchanged, and an unknown schedule name exits `2` without queueing anything
+
+#### Scenario: Run a schedule with no worker or a failing enqueue
+- **WHEN** a developer runs `pnpm target:jobs run-schedule daily-signal` while no worker runs the fire within 60 seconds, or while the worker's enqueue fails
+- **THEN** the command exits `1` and names the cause, a fire no worker ran is withdrawn so it never runs later, no job is reported as queued, and a reuse is reported only for an incomplete job that held the partition before the fire
 
 #### Scenario: Re-bootstrap after a reset
 - **WHEN** a developer runs the documented reset, starts the target, and runs `pnpm target:catalog-bootstrap`

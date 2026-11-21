@@ -5,7 +5,12 @@
 // when every repetition's p95 is within budget; raw samples are not kept. A request is an error when it fails or its status is not 200.
 //
 //   node scripts/target/catalog-parity/perf.mjs --baseline .tmp/catalog-parity/run/explain.json \
-//     --out .tmp/catalog-parity/run/perf.json [--containers name,name] [--only id,id]
+//     --out .tmp/catalog-parity/run/perf.json [--containers name,name] [--only id,id] [--concurrency 1,5]
+//
+// --only limits the run to the named workloads (unknown ids are refused) and --concurrency
+// replaces the plan's concurrency list (default: workloads.json, 1 and 5). The report shape is
+// the same either way; `shape.concurrency` records the list used. Budgets are judged at
+// concurrency 1, so a list without 1 records latencies but cannot pass.
 //
 // Budgets: `relative` workloads pass when every concurrency-1 repetition p95 is at or below
 // factor × the Phoenix statements' summed median execution time + plusMs (from --baseline);
@@ -16,6 +21,7 @@ import { writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
+import { parsePositiveIntegers, selectWorkloads } from './lib/cli.mjs'
 import { expandWorkloadEntries, loadCorpus, loadJson, PARITY_DIRECTORY } from './lib/corpus.mjs'
 import { targetPath } from './lib/request.mjs'
 import { relativeBudget, round3, summarizeLatencies } from './lib/stats.mjs'
@@ -29,10 +35,11 @@ const { values } = parseArgs({
     'base-url': { type: 'string', default: 'http://localhost:4100' },
     containers: { type: 'string' },
     only: { type: 'string' },
+    concurrency: { type: 'string' },
   },
 })
 if (!values.out) {
-  console.error('usage: perf.mjs --out <file> [--baseline explain.json] [--workloads workloads.json] [--containers a,b] [--only id,id]')
+  console.error('usage: perf.mjs --out <file> [--baseline explain.json] [--workloads workloads.json] [--containers a,b] [--only id,id] [--concurrency 1,5]')
   process.exit(64)
 }
 
@@ -41,7 +48,15 @@ const plan = loadJson(workloadsPath)
 const corpus = loadCorpus(join(dirname(workloadsPath), plan.corpus))
 const baseline = values.baseline ? loadJson(resolve(values.baseline)) : null
 const baseUrl = values['base-url']
-const only = values.only ? new Set(values.only.split(',')) : null
+let selectedWorkloads
+let concurrencyLevels
+try {
+  selectedWorkloads = selectWorkloads(plan.workloads, values.only)
+  concurrencyLevels = values.concurrency === undefined ? plan.concurrency : parsePositiveIntegers(values.concurrency, '--concurrency')
+} catch (error) {
+  console.error(error.message)
+  process.exit(64)
+}
 
 function containerLimits(names) {
   return names.map((name) => {
@@ -96,21 +111,18 @@ const report = {
   utcDate: new Date().toISOString().slice(0, 10),
   baseUrl,
   client: { tool: `node ${process.version} fetch (undici)`, transport: 'HTTP/1.1 keep-alive over loopback', percentileRule: 'nearest rank per repetition; every repetition must pass' },
-  shape: { warmups: plan.warmups, repetitions: plan.repetitions, requestsPerRepetition: plan.requestsPerRepetition, concurrency: plan.concurrency },
+  shape: { warmups: plan.warmups, repetitions: plan.repetitions, requestsPerRepetition: plan.requestsPerRepetition, concurrency: concurrencyLevels },
   containers: values.containers ? containerLimits(values.containers.split(',')) : [],
   workloads: [],
 }
 
-for (const workload of plan.workloads) {
-  if (only && !only.has(workload.id)) {
-    continue
-  }
+for (const workload of selectedWorkloads) {
   const paths = expandWorkloadEntries(workload.entries, corpus.entries).map((entry) => targetPath(entry))
   for (let index = 0; index < plan.warmups; index += 1) {
     await timedGet(paths[index % paths.length])
   }
   const byConcurrency = {}
-  for (const concurrency of plan.concurrency) {
+  for (const concurrency of concurrencyLevels) {
     const repetitions = []
     for (let run = 1; run <= plan.repetitions; run += 1) {
       repetitions.push({ run, ...(await repetition(paths, plan.requestsPerRepetition, concurrency)) })
@@ -142,7 +154,7 @@ for (const workload of plan.workloads) {
   }
   report.workloads.push(result)
   console.log(
-    `${workload.id}: c1 p50/p95/p99 ${c1.repetitions.map((rep) => `${rep.p50}/${rep.p95}/${rep.p99}`).join(' | ')} ms; budget ${String(budgetMs)} ms; errors ${String(errors)}; ${result.pass ? 'pass' : 'MISS'}`,
+    `${workload.id}: c1 p50/p95/p99 ${(c1?.repetitions ?? []).map((rep) => `${rep.p50}/${rep.p95}/${rep.p99}`).join(' | ')} ms; budget ${String(budgetMs)} ms; errors ${String(errors)}; ${result.pass ? 'pass' : 'MISS'}`,
   )
   writeFileSync(resolve(values.out), `${JSON.stringify(report, null, 2)}\n`)
 }

@@ -23,8 +23,7 @@ internal sealed class ScheduledEnqueueJob(OperationsContexts contexts, JobEnqueu
         var kind = data.GetString(OperationsJobKeys.ScheduleKindKey)
             ?? throw new InvalidOperationException("A schedule trigger names no job kind.");
         var args = data.GetString(OperationsJobKeys.ScheduleArgsKey) ?? "{}";
-        var stored = data.GetString(OperationsJobKeys.ScheduleUniqueKeyKey);
-        var uniqueKey = string.IsNullOrEmpty(stored) ? null : stored;
+        var uniqueKey = OperationsJobKeys.ScheduleUniqueKey(data);
 
         await using var operations = await contexts.CreateAsync(cancellationToken);
         await using var transaction = await operations.Database.BeginTransactionAsync(
@@ -71,21 +70,30 @@ internal sealed class ScheduleRegistrar(IEnumerable<JobSchedule> schedules, JobK
                 && cron.JobKey.Equals(OperationsJobKeys.EnqueueJob)
                 && cron.JobDataMap.GetString(OperationsJobKeys.ScheduleKindKey) == schedule.Kind
                 && cron.JobDataMap.GetString(OperationsJobKeys.ScheduleArgsKey) == schedule.ArgsJson
-                && cron.JobDataMap.GetString(OperationsJobKeys.ScheduleUniqueKeyKey) == (schedule.UniqueKey ?? string.Empty))
+                && OperationsJobKeys.ScheduleUniqueKey(cron.JobDataMap) == schedule.UniqueKey
+                // Quartz leaves a trigger in ERROR until it is replaced; a matching one is
+                // stored again so a restart repairs it.
+                && await scheduler.GetTriggerState(key, cancellationToken) != TriggerState.Error)
             {
                 continue;
             }
 
-            var trigger = TriggerBuilder.Create(time)
+            var builder = TriggerBuilder.Create(time)
                 .WithIdentity(key)
                 .ForJob(OperationsJobKeys.EnqueueJob)
                 .WithSchedule(CronScheduleBuilder.Create(schedule.CronExpression)
                     .InTimeZone(TimeZoneInfo.Utc)
                     .WithMisfireInstruction(CronTriggerMisfireInstruction.DoNothing))
                 .UsingJobData(OperationsJobKeys.ScheduleKindKey, schedule.Kind)
-                .UsingJobData(OperationsJobKeys.ScheduleArgsKey, schedule.ArgsJson)
-                .UsingJobData(OperationsJobKeys.ScheduleUniqueKeyKey, schedule.UniqueKey ?? string.Empty)
-                .Build();
+                .UsingJobData(OperationsJobKeys.ScheduleArgsKey, schedule.ArgsJson);
+            // A null key (never conflicts) is left out, so the empty string stays a real
+            // partition key, as remote pricing's is.
+            if (schedule.UniqueKey is not null)
+            {
+                builder = builder.UsingJobData(OperationsJobKeys.ScheduleUniqueKeyKey, schedule.UniqueKey);
+            }
+
+            var trigger = builder.Build();
             await scheduler.ScheduleTrigger(trigger, TriggerConflict.Replace, cancellationToken);
         }
 

@@ -6,13 +6,18 @@ namespace Grimoire.Server.Features.Accounts.Internal.Http;
 // schema names the browser contract is generated from.
 
 /// <summary>
-/// <c>GET /app-api/account/session</c>. Anonymous: only <c>authenticated</c> (false) and
-/// <c>providers</c>; the user members are omitted. Signed in: the user ID, the user's own current email (the
-/// read-only reauthentication prefill, never a server-side equality check), and when
-/// the ten-minute settings window ends. Providers are listed by slug and label only.
+/// <c>GET /app-api/account/session</c>. Anonymous: only <c>authenticated</c> (false),
+/// <c>isAdministrator</c> (false), and <c>providers</c>; the user members are omitted.
+/// Signed in: the user ID, the user's own current email (the read-only reauthentication
+/// prefill, never a server-side equality check), and when the ten-minute settings window
+/// ends. <c>isAdministrator</c> is always present: the persisted user's current
+/// internal-administrator status, read with the session on every request (never a claim).
+/// It only routes the browser; the server still authorizes every administrator call.
+/// Providers are listed by slug and label only.
 /// </summary>
 internal sealed record AccountSessionStatus(
     bool Authenticated,
+    bool IsAdministrator,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? UserId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Email,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? RecentAuthenticationExpiresAt,

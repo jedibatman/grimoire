@@ -4,9 +4,16 @@ import { createRouter, type RouteLocation, type RouterHistory } from 'vue-router
 
 import NotFoundView from '@/app/NotFoundView.vue'
 import { accountRoutes } from '@/features/accounts'
+import { adminRoutes } from '@/features/admin'
 import { catalogRoutes } from '@/features/catalog'
 import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
-import { ensureSession, installSession, isRecentlyAuthenticated } from '@/shared/session'
+import {
+  administratorDeniedRedirect,
+  ensureSession,
+  installSession,
+  isRecentlyAuthenticated,
+  requiresAdministrator,
+} from '@/shared/session'
 
 function isLinkTokenLocation(location: RouteLocation | undefined): boolean {
   return location?.matched.some((record) => record.meta['linkToken'] === true) ?? false
@@ -31,6 +38,7 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
         meta: { ...record.meta, requiresSession: true },
       })),
       ...accountRoutes,
+      ...adminRoutes,
       {
         path: '/:pathMatch(.*)*',
         name: 'not-found',
@@ -62,6 +70,9 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
   // the ten-minute window has passed; the server enforces the same window on every settings call.
   // `signInRedirect` sends a link confirm page back to settings with the reopen-link message and
   // drops its token unconsumed.
+  //
+  // Administrator routes send a signed-in non-administrator home with the denial announced, so no
+  // console request is ever made for them. The status only routes; the server authorizes.
   router.beforeResolve(async (to) => {
     if (!to.matched.some((record) => record.meta['requiresSession'] === true)) {
       return true
@@ -75,6 +86,9 @@ export function createAppRouter(history: RouterHistory, queryClient: QueryClient
     }
     if (to.meta['requiresRecentAuthentication'] === true && !isRecentlyAuthenticated(session.data)) {
       return signInRedirect(router, to, 'reauthentication-required')
+    }
+    if (requiresAdministrator(to) && !session.data.isAdministrator) {
+      return administratorDeniedRedirect()
     }
     return true
   })

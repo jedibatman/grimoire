@@ -3,7 +3,7 @@
 ### Requirement: Target Administrator Catalog Import
 On the target application, the system SHALL map `POST /api/v1/admin/catalog/mtg/import` as a literal route ahead of the `/api/v1` fallback, keeping the baseline administrator import contract. The `catalog:admin` scope check MUST run first and the internal-administrator check second, each with its existing envelope.
 
-- **Request binding.** The body MUST bind loosely as a raw JSON object, so a loosely typed value is normalized rather than rejected by the binder. An empty body, JSON `null`, or a JSON value that is not an object MUST fail with `422` under `errors.source_kind`. Malformed JSON MUST return `400` with string `errors.detail`. A request that carries a non-JSON `Content-Type` MUST return `415` with string `errors.detail`; a request with no `Content-Type` is read as JSON, so an empty one fails with `422` under `errors.source_kind`.
+- **Request binding.** The body MUST bind loosely as a raw JSON object, so a loosely typed value is normalized rather than rejected by the binder. An empty body, JSON `null`, or a JSON value that is not an object MUST fail with `422` under `errors.source_kind`. Malformed JSON MUST return `400` with string `errors.detail`. A request that carries a non-JSON `Content-Type` MUST return `415` with string `errors.detail`, and a body over 16 KiB MUST return `413` with string `errors.detail`; a request with no `Content-Type` is read as JSON, so an empty one fails with `422` under `errors.source_kind`.
 - **Request normalization.** `source` MUST be trimmed and lowercased before it is checked against `seed` and `snapshot`. A missing or unsupported source fails under `errors.source_kind`. `force` MUST be true only for JSON `true`, the string `"true"`, the string `"1"`, or the number `1`; any other value, or omission, is false. `from_file` and `sets_from_file` MUST be trimmed, and a blank or non-string value is treated as absent.
 - **Server-local paths.** Each present file path MUST be absolute and MUST canonicalize, with symbolic links resolved, to a regular file inside the directory configured as `Catalog:ImportDirectory`. Otherwise, or when no import directory is configured, the request fails with `422` under the field's own name, `errors.from_file` or `errors.sets_from_file`. Files are accepted only for `snapshot`; a file path on a `seed` request fails with `422` under the field's own name.
 - **Accepted response.** An accepted request returns `202` with the complete job summary under `data`. The summary's `id` MUST be the target job identity from `grimoire_operations.jobs`, and `worker` MUST be the job kind, such as `catalog.refresh`. When incomplete work already exists in the request's partition, the response MUST still be `202`, carrying the existing job's summary with `conflict` true and that job's arguments unchanged.
@@ -33,6 +33,10 @@ On the target application, the system SHALL map `POST /api/v1/admin/catalog/mtg/
 #### Scenario: Submit malformed JSON or another media type
 - **WHEN** an administrator submits a body that is not valid JSON, or a form-encoded body
 - **THEN** the target returns `400` or `415` respectively, each with string `errors.detail`, and enqueues nothing
+
+#### Scenario: Submit an oversized import body
+- **WHEN** an administrator submits an import body over 16 KiB
+- **THEN** the target returns `413` with string `errors.detail` before validation, and enqueues nothing
 
 #### Scenario: Refuse a path outside the import directory
 - **WHEN** an administrator submits a snapshot import whose `sets_from_file` is relative, names a directory, or resolves through a symbolic link to a file outside `Catalog:ImportDirectory`

@@ -24,6 +24,11 @@ export type AccountSession =
        * server sent no expiry or no readable `Date`: the server's own check then decides.
        */
       recentAuthenticationDeadline: number | null
+      /**
+       * The persisted user's administrator status when the status was read. It only routes the
+       * user (the Admin link, the admin route guard); the server authorizes every admin call.
+       */
+      isAdministrator: boolean
       providers: readonly AccountProvider[]
     }
 
@@ -57,6 +62,8 @@ function toSession(
       userId: status.userId,
       email: status.email ?? null,
       recentAuthenticationDeadline: recencyDeadline(status.recentAuthenticationExpiresAt, serverDate, receivedAt),
+      // Anything but `true` is not an administrator.
+      isAdministrator: status.isAdministrator === true,
       providers,
     },
   }

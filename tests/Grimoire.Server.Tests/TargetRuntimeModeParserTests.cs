@@ -24,6 +24,8 @@ public sealed class TargetRuntimeModeParserTests
     [InlineData("worker", TargetRuntimeMode.Worker)]
     [InlineData("catalog-bootstrap", TargetRuntimeMode.CatalogBootstrap)]
     [InlineData("catalog-seed-refresh", TargetRuntimeMode.CatalogSeedRefresh)]
+    [InlineData("catalog-sync", TargetRuntimeMode.CatalogSync)]
+    [InlineData("jobs", TargetRuntimeMode.Jobs)]
     public void ExplicitModeConsumesOnlyTheFirstPositionalArgument(
         string token,
         TargetRuntimeMode expectedMode)
@@ -50,7 +52,7 @@ public sealed class TargetRuntimeModeParserTests
             TargetRuntimeModeParser.Parse([token]));
 
         Assert.Contains(
-            "web, migrate, worker, inspect-legacy-identity, promote-admin, catalog-bootstrap, or catalog-seed-refresh",
+            "web, migrate, worker, inspect-legacy-identity, promote-admin, catalog-bootstrap, catalog-seed-refresh, catalog-sync, or jobs",
             exception.Message);
     }
 }

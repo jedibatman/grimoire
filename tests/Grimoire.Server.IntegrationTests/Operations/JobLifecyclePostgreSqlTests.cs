@@ -41,16 +41,18 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
 
     /// <summary>
     /// Case 8: a schedule fire racing an operator enqueue reuses the partition, whichever
-    /// comes first.
+    /// comes first. The empty string is a real partition key (remote pricing's), not null.
     /// </summary>
-    [Fact]
-    public async Task Case08ScheduleFireRacingAnOperatorEnqueueReusesThePartition()
+    [Theory]
+    [InlineData("global")]
+    [InlineData("")]
+    public async Task Case08ScheduleFireRacingAnOperatorEnqueueReusesThePartition(string partition)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var harness = await OperationsHarness.CreateAsync(
             fixture, output, cancellationToken, new DateTimeOffset(2026, 11, 20, 12, 0, 10, TimeSpan.Zero));
-        harness.ConfigureNodes = static services => services.AddJobSchedule(JobSchedule.Create(
-            "test-signal", "0 * * * * ?", OperationsTestKinds.Signal.Kind, new TestArgs("scheduled"), "global"));
+        harness.ConfigureNodes = services => services.AddJobSchedule(JobSchedule.Create(
+            "test-signal", "0 * * * * ?", OperationsTestKinds.Signal.Kind, new TestArgs("scheduled"), partition));
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         harness.Script.Before = (_, _) => gate.Task;
         try
@@ -62,7 +64,7 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
             // The schedule fires first and its job is running; the operator reuses it.
             await harness.PumpUntilAsync(() => Task.FromResult(harness.Script.Calls.Count == 1), cancellationToken);
             var scheduled = Assert.Single(await OperationsTestDatabase.JobIdsAsync(fixture, OperationsTestKinds.Signal.Kind, cancellationToken));
-            var reused = await web.EnqueueAsync(OperationsTestKinds.Signal, "operator", "global", cancellationToken);
+            var reused = await web.EnqueueAsync(OperationsTestKinds.Signal, "operator", partition, cancellationToken);
             Assert.Equal(scheduled, reused.Id);
             Assert.Equal(JobStates.Executing, reused.State);
 
@@ -77,7 +79,7 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
 
             // The operator enqueues first, still pending; the next schedule fire reuses it.
             var future = harness.Time.GetUtcNow().AddMinutes(5);
-            var queued = await web.EnqueueAsync(OperationsTestKinds.Signal, "operator-first", "global", cancellationToken, future);
+            var queued = await web.EnqueueAsync(OperationsTestKinds.Signal, "operator-first", partition, cancellationToken, future);
             await harness.PumpForAsync(TimeSpan.FromMinutes(2), cancellationToken);
             var ids = await OperationsTestDatabase.JobIdsAsync(fixture, OperationsTestKinds.Signal.Kind, cancellationToken);
             Assert.Equal([scheduled, queued.Id], ids);

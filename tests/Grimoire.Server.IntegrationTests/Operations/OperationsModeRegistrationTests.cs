@@ -69,6 +69,8 @@ public sealed class OperationsModeRegistrationTests
     [InlineData(TargetRuntimeMode.Migrate)]
     [InlineData(TargetRuntimeMode.PromoteAdmin)]
     [InlineData(TargetRuntimeMode.CatalogBootstrap)]
+    [InlineData(TargetRuntimeMode.CatalogSync)]
+    [InlineData(TargetRuntimeMode.Jobs)]
     public async Task CommandModesRegisterNoHostedWorkAndCannotStartTheScheduler(TargetRuntimeMode mode)
     {
         await using var services = TargetServices.Create(mode, Settings);

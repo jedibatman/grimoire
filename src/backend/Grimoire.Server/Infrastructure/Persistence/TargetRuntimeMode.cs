@@ -35,7 +35,24 @@ public enum TargetRuntimeMode
     /// regenerates a seed bundle from Scryfall (design Decision 8). It builds no web host and
     /// resolves no database.
     /// </summary>
-    CatalogSeedRefresh
+    CatalogSeedRefresh,
+
+    /// <summary>
+    /// <c>catalog-sync [--force] [--from-file &lt;path&gt;] [--sets-from-file &lt;path&gt;]</c>:
+    /// validates and enqueues one snapshot refresh job, behind the target-database guard, as
+    /// the web role, then prints its summary (design Decision 12). It never runs the import
+    /// and never starts the job scheduler.
+    /// </summary>
+    CatalogSync,
+
+    /// <summary>
+    /// <c>jobs list [--queue &lt;queue&gt;] [--state &lt;state&gt;]</c>, <c>jobs retry &lt;id&gt;</c>,
+    /// <c>jobs cancel &lt;id&gt;</c>, and <c>jobs run-schedule &lt;name&gt;</c>: reads recent jobs,
+    /// recovers a catalog or pricing refresh job with actor <c>cli</c>, or fires one registered
+    /// schedule through Quartz's <c>TriggerJob</c> for a worker to run, behind the target-database
+    /// guard, as the web role (design Decision 12). It never starts the job scheduler.
+    /// </summary>
+    Jobs
 }
 
 public static class TargetRuntimeModeParser
@@ -84,8 +101,18 @@ public static class TargetRuntimeModeParser
             return TargetRuntimeMode.CatalogSeedRefresh;
         }
 
+        if (arguments[0].Equals("catalog-sync", StringComparison.OrdinalIgnoreCase))
+        {
+            return TargetRuntimeMode.CatalogSync;
+        }
+
+        if (arguments[0].Equals("jobs", StringComparison.OrdinalIgnoreCase))
+        {
+            return TargetRuntimeMode.Jobs;
+        }
+
         throw new InvalidOperationException(
-            "The first positional argument must be web, migrate, worker, inspect-legacy-identity, promote-admin, catalog-bootstrap, or catalog-seed-refresh.");
+            "The first positional argument must be web, migrate, worker, inspect-legacy-identity, promote-admin, catalog-bootstrap, catalog-seed-refresh, catalog-sync, or jobs.");
     }
 
     public static string[] HostArguments(IReadOnlyList<string> arguments)

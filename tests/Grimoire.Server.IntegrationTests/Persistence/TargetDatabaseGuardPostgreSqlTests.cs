@@ -444,6 +444,8 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
     [InlineData(TargetRuntimeMode.PromoteAdmin, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
     [InlineData(TargetRuntimeMode.Worker, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
     [InlineData(TargetRuntimeMode.CatalogBootstrap, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
+    [InlineData(TargetRuntimeMode.CatalogSync, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
+    [InlineData(TargetRuntimeMode.Jobs, PersistenceConfiguration.LegacyIdentityInspectionConnectionName)]
     public async Task EveryPlatformModeRefusesALegacyConnectionThatReachesThePlatformDatabase(
         TargetRuntimeMode mode,
         string legacyConnectionName)
@@ -772,15 +774,25 @@ public sealed class TargetDatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture
         Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
     }
 
-    [Fact]
-    public async Task WritingOneShotModeIsRefusedWithoutAMarker()
+    /// <summary>
+    /// "Run a writing one-shot mode against an unmarked database": each marked-writer mode
+    /// refuses before writing.
+    /// </summary>
+    [Theory]
+    [InlineData(TargetRuntimeMode.PromoteAdmin)]
+    [InlineData(TargetRuntimeMode.CatalogBootstrap)]
+    [InlineData(TargetRuntimeMode.CatalogSync)]
+    [InlineData(TargetRuntimeMode.Jobs)]
+    public async Task WritingOneShotModeIsRefusedWithoutAMarker(TargetRuntimeMode mode)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         var before = await fixture.DumpTargetAsync(cancellationToken);
+        Assert.Equal(TargetGuardPolicy.MarkedWriter, TargetDatabaseGuardModes.PolicyFor(mode));
 
+        await using var services = TargetServices.Create(mode, fixture.TargetSettings());
         var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            TargetServices.CreateGuardedAsync(fixture.TargetSettings(), cancellationToken));
+            services.GetRequiredService<TargetOneShotGuard>().RunAsync(cancellationToken));
 
         Assert.Equal(TargetDatabaseRefusalReasons.MarkerMissing, refusal.Reason);
         Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));

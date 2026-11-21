@@ -103,6 +103,8 @@ internal static partial class TargetDiagnosticEvents
             TargetRuntimeMode.Worker => "worker",
             TargetRuntimeMode.CatalogBootstrap => "catalog_bootstrap",
             TargetRuntimeMode.CatalogSeedRefresh => "catalog_seed_refresh",
+            TargetRuntimeMode.CatalogSync => "catalog_sync",
+            TargetRuntimeMode.Jobs => "jobs",
             _ => "web"
         };
     }

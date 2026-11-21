@@ -224,6 +224,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-api/admin/catalog/mtg/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a seed, snapshot, or server-local catalog import */
+        post: operations["ImportAdminCatalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/admin/catalog/mtg/pricing-refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a pricing refresh once the catalog is ready */
+        post: operations["RefreshAdminPricing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/admin/operations/console": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the stale scan and load the operator console */
+        post: operations["LoadAdminConsole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/admin/operations/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a catalog or pricing refresh job and its audit outcome */
+        get: operations["GetAdminJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/admin/operations/jobs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a queued or scheduled catalog or pricing refresh job */
+        post: operations["CancelAdminJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/admin/operations/jobs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry a retryable or discarded catalog or pricing refresh job */
+        post: operations["RetryAdminJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/app-api/catalog/mtg/cards": {
         parameters: {
             query?: never;
@@ -460,6 +562,7 @@ export interface components {
         };
         AccountSessionStatus: {
             authenticated: boolean;
+            isAdministrator: boolean;
             /** Format: uuid */
             userId?: null | string;
             email?: null | string;
@@ -477,6 +580,241 @@ export interface components {
             /** Format: uuid */
             userId: string;
             next: string;
+        };
+        AdminCardDataSection: {
+            snapshotFreshness: components["schemas"]["AdminSnapshotFreshness"];
+            latestSnapshotAttempt: null | components["schemas"]["AdminCatalogJobSummary"];
+            recentJobs: components["schemas"]["AdminCatalogJobSummary"][];
+            snapshotScheduleCron: string;
+            signalScheduleCron: string;
+            signalEvidence: components["schemas"]["AdminSignalEvidenceSection"];
+        };
+        AdminCatalogImportRequest: {
+            source: components["schemas"]["AdminCatalogImportSource"];
+            /** @default false */
+            force: boolean;
+            fromFile?: null | string;
+            setsFromFile?: null | string;
+        };
+        /** @enum {string} */
+        AdminCatalogImportSource: "seed" | "snapshot";
+        /** @enum {string} */
+        AdminCatalogJobDomain: "card_data" | "pricing";
+        AdminCatalogJobSummary: {
+            /** Format: int64 */
+            id: number;
+            domain: components["schemas"]["AdminCatalogJobDomain"];
+            domainLabel: string;
+            operation: string;
+            operationLabel: string;
+            queue: string;
+            worker: string;
+            state: string;
+            stateLabel: string;
+            sourceKind: null | string;
+            /** Format: int32 */
+            attempt: number;
+            /** Format: int32 */
+            maxAttempts: number;
+            conflict: boolean;
+            /** Format: date-time */
+            insertedAt: null | string;
+            /** Format: date-time */
+            scheduledAt: null | string;
+            /** Format: date-time */
+            attemptedAt: null | string;
+            /** Format: date-time */
+            cancelledAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+            /** Format: date-time */
+            discardedAt: null | string;
+            lastError: null | string;
+            /** Format: uuid */
+            importId: null | string;
+            importStatus: null | string;
+            /** Format: date-time */
+            importStartedAt: null | string;
+            /** Format: date-time */
+            importFinishedAt: null | string;
+            /** Format: date-time */
+            importSourceUpdatedAt: null | string;
+            /** Format: date-time */
+            importSetsUpdatedAt: null | string;
+            importErrorSummary: null | string;
+            importWarningSummary: null | string;
+            /** Format: int32 */
+            importCardCount: null | number;
+            /** Format: int32 */
+            importOracleCount: null | number;
+            /** Format: int32 */
+            importPrintCount: null | number;
+            /** Format: int32 */
+            importSetCount: null | number;
+            /** Format: int32 */
+            importSkippedCount: null | number;
+            /** Format: uuid */
+            pricingRefreshId: null | string;
+            pricingRefreshStatus: null | string;
+            /** Format: date-time */
+            pricingRefreshStartedAt: null | string;
+            /** Format: date-time */
+            pricingRefreshFinishedAt: null | string;
+            pricingRefreshErrorSummary: null | string;
+            /** Format: int32 */
+            pricingRefreshMatchedPrintCount: null | number;
+            /** Format: int32 */
+            pricingRefreshUpdatedPrintCount: null | number;
+            /** Format: int32 */
+            pricingRefreshMissingPrintCount: null | number;
+        };
+        AdminConsole: {
+            refreshHealth: components["schemas"]["AdminConsoleRefreshHealthSection"];
+            cardData: components["schemas"]["AdminConsoleCardDataSection"];
+            pricing: components["schemas"]["AdminConsolePricingSection"];
+        };
+        AdminConsoleCardDataSection: {
+            value: null | components["schemas"]["AdminCardDataSection"];
+            degraded: boolean;
+        };
+        AdminConsolePricingSection: {
+            value: null | components["schemas"]["AdminPricingSection"];
+            degraded: boolean;
+        };
+        AdminConsoleRefreshHealthSection: {
+            value: null | components["schemas"]["AdminRefreshHealth"];
+            degraded: boolean;
+        };
+        AdminJobIneligibleProblem: {
+            type: string;
+            title: string;
+            /** Format: int32 */
+            status: number;
+            instance: string;
+            traceId: string;
+            job?: null | components["schemas"]["AdminCatalogJobSummary"];
+        };
+        AdminPricingAttempt: {
+            /** Format: uuid */
+            id: string;
+            status: string;
+            downloadUri: null | string;
+            /** Format: date-time */
+            sourceUpdatedAt: null | string;
+            /** Format: int64 */
+            size: null | number;
+            /** Format: int32 */
+            matchedPrintCount: null | number;
+            /** Format: int32 */
+            updatedPrintCount: null | number;
+            /** Format: int32 */
+            missingPrintCount: null | number;
+            errorSummary: null | string;
+            /** Format: int64 */
+            jobId: null | number;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt: null | string;
+        };
+        AdminPricingFreshness: {
+            status: string;
+            /** Format: uuid */
+            refreshId: null | string;
+            refreshStatus: null | string;
+            /** Format: date-time */
+            lastRefreshedAt: null | string;
+            /** Format: date-time */
+            staleAt: null | string;
+            /** Format: int64 */
+            staleAfterSeconds: number;
+            /** Format: date-time */
+            sourceUpdatedAt: null | string;
+        };
+        AdminPricingSection: {
+            catalogReady: boolean;
+            freshness: components["schemas"]["AdminPricingFreshness"];
+            scheduleCron: string;
+            latestAttempt: null | components["schemas"]["AdminPricingAttempt"];
+            recentJobs: components["schemas"]["AdminCatalogJobSummary"][];
+        };
+        AdminRefreshDomainSummary: {
+            domain: string;
+            domainLabel: string;
+            refreshLabel: string;
+            freshnessStatus: string;
+            /** Format: date-time */
+            latestSuccessAt: null | string;
+            /** Format: date-time */
+            latestSuccessSourceUpdatedAt: null | string;
+            latestSuccessRecordStatus: null | string;
+            /** Format: int32 */
+            openFailureCount: number;
+            openFailures: components["schemas"]["AdminCatalogJobSummary"][];
+            queueState: components["schemas"]["AdminRefreshQueueState"];
+        };
+        AdminRefreshHealth: {
+            domains: components["schemas"]["AdminRefreshDomainSummary"][];
+        };
+        AdminRefreshQueueState: {
+            /** Format: int32 */
+            queuedCount: number;
+            /** Format: int32 */
+            scheduledCount: number;
+            /** Format: int32 */
+            runningCount: number;
+            /** Format: int32 */
+            activeCount: number;
+        };
+        AdminSignalEvidence: {
+            /** Format: uuid */
+            id: string;
+            decision: string;
+            signalKeys: string[];
+            reasonSummary: string;
+            errorSummary: null | string;
+            /** Format: date-time */
+            observedBulkUpdatedAt: null | string;
+            /** Format: int64 */
+            observedBulkSize: null | number;
+            /** Format: date-time */
+            observedSetsUpdatedAt: null | string;
+            observedSetCodes: string[];
+            /** Format: int64 */
+            snapshotJobId: null | number;
+            snapshotJob: null | components["schemas"]["AdminCatalogJobSummary"];
+            /** Format: date-time */
+            evaluatedAt: string;
+            /** Format: date-time */
+            insertedAt: string;
+        };
+        AdminSignalEvidenceSection: {
+            recentEvaluations: components["schemas"]["AdminSignalEvidence"][];
+            degraded: boolean;
+        };
+        AdminSnapshotFreshness: {
+            status: string;
+            /** Format: date-time */
+            lastRefreshedAt: null | string;
+            /** Format: date-time */
+            staleAt: null | string;
+            /** Format: int64 */
+            staleAfterSeconds: number;
+            /** Format: uuid */
+            importId: null | string;
+            importStatus: null | string;
+            sourceKind: null | string;
+            /** Format: date-time */
+            sourceUpdatedAt: null | string;
+            /** Format: date-time */
+            setsUpdatedAt: null | string;
+            /** Format: int32 */
+            oracleCount: null | number;
+            /** Format: int32 */
+            printCount: null | number;
+            /** Format: int32 */
+            setCount: null | number;
+            warningSummary: null | string;
         };
         CatalogCardFace: {
             /** Format: int32 */
@@ -1653,6 +1991,424 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ImportAdminCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCatalogImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogJobSummary"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:validation, urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden. Problem types: urn:grimoire:problem:forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large. Problem types: urn:grimoire:problem:payload-too-large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RefreshAdminPricing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogJobSummary"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden. Problem types: urn:grimoire:problem:forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:catalog-not-ready, urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    LoadAdminConsole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminConsole"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden. Problem types: urn:grimoire:problem:forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAdminJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogJobSummary"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden. Problem types: urn:grimoire:problem:forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:job-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CancelAdminJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogJobSummary"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden. Problem types: urn:grimoire:problem:forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:job-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:job-ineligible, urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AdminJobIneligibleProblem"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RetryAdminJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogJobSummary"];
+                };
+            };
+            /** @description Bad Request. Problem types: urn:grimoire:problem:antiforgery. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden. Problem types: urn:grimoire:problem:forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: urn:grimoire:problem:job-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict. Problem types: urn:grimoire:problem:job-ineligible, urn:grimoire:problem:principal-changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AdminJobIneligibleProblem"];
                 };
             };
             /** @description Service Unavailable. Problem types: urn:grimoire:problem:identity-unavailable. */

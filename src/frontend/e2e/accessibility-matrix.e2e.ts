@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 
 import {
   alphaCardId,
@@ -61,11 +61,24 @@ import type { ServerName } from './support/stack'
 // | Print detail                        | available  | stored   | `/catalog/mtg/prints/{alpha print}`                      |
 // | Card not found                      | available  | stored   | `/catalog/mtg/cards/{unknown}`                           |
 // | Print not found                     | available  | stored   | `/catalog/mtg/prints/not-a-print-id`                     |
+// | Administrator denial redirect       | available  | stored   | `/admin` as a member: home, with the denial announced    |
+// | Operator console, loading           | accounts   | admin    | console read held by `page.route`                        |
+// | Operator console                    | accounts   | admin    | `/admin`                                                 |
+// | Operator console, degraded section  | accounts   | admin    | the real console body with Card Data marked degraded     |
+// | Refresh job not found               | accounts   | admin    | `/admin/jobs/999999999`                                  |
+// | Cancel confirmation open            | accounts   | admin    | Queue Seed Refresh, then Cancel Job on that queued job   |
+// | Retry confirmation open             | accounts   | admin    | that job reshaped as discarded in the real console body  |
+// | Import field errors                 | accounts   | admin    | a local import refused: server-local files not enabled   |
+// | Job ineligible                      | accounts   | admin    | a stale job page cancels a job a second tab cancelled    |
 // | Account settings                    | accounts   | fresh    | sign in, then `/users/settings`                          |
 // | Reauthentication                    | accounts   | fresh    | sign in, then `/users/log-in?reason=reauthentication-…`  |
 // | Email change, no link held          | accounts   | fresh    | sign in, then `/users/settings/confirm-email`            |
 // | Email change, link held             | accounts   | fresh    | then a token-shaped link no email ever carried           |
 // | Email change, link refused          | accounts   | fresh    | then Confirm: the server refuses the unknown token       |
+//
+// The administrator rows reuse one stored sign-in as the seeded administrator per project. They
+// queue real seed refresh jobs, which stay queued because e2e runs no worker; a repeat queue
+// answers with the job already queued, and the job-ineligible row cancels the one it uses.
 //
 // The three email-change states share one fresh sign-in per scheme. The refused confirmation
 // changes nothing on the server: the token was never issued.
@@ -423,6 +436,150 @@ const availableRows: Row[] = [
   },
 ]
 
+const adminConsolePath = '/app-api/admin/operations/console'
+
+/** Answers every console read with the real body, changed by `change`. */
+async function reshapeConsole(page: Page, change: (body: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
+  await page.route(
+    (url) => url.pathname === adminConsolePath,
+    async (route: Route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as Record<string, unknown>
+      await route.fulfill({ response, body: JSON.stringify(change(body)) })
+    },
+  )
+}
+
+/** Queues a seed refresh from the console (or finds the one already queued) and returns its id. */
+async function queuedSeedJob(page: Page): Promise<string> {
+  await page.goto(at('accounts', '/admin'))
+  await page.getByRole('button', { name: 'Queue Seed Refresh' }).click()
+  const outcome = page.getByTestId('admin-outcome')
+  await expect(outcome).toHaveText(/^(Queued seed refresh job #\d+\.|Seed refresh job #\d+ is already queued or running\.)$/u)
+  const id = /#(\d+)/u.exec((await outcome.textContent()) ?? '')?.[1]
+  expect(id, 'the queued job id').toBeDefined()
+  return id ?? ''
+}
+
+const deniedRow: Row = {
+  name: 'administrator denial redirect',
+  heading: 'Build from the cards you own.',
+  open: async (page) => {
+    await page.goto(at('available', '/admin'))
+    await expect(page).toHaveURL(at('available', '/'))
+    await expect(page.getByTestId('app-announcer')).toHaveText('You do not have access to that page.')
+  },
+}
+
+const adminRows: Row[] = [
+  {
+    name: 'operator console, loading',
+    heading: 'Operator Console',
+    open: async (page) => {
+      // Held for the rest of the test; the page is discarded after the checks.
+      await page.route((url) => url.pathname === adminConsolePath, () => new Promise<void>(() => undefined))
+      await page.goto(at('accounts', '/admin'))
+      await expect(page.getByText('Loading the operator console…')).toBeVisible()
+    },
+  },
+  {
+    name: 'operator console',
+    heading: 'Operator Console',
+    open: async (page) => {
+      await page.goto(at('accounts', '/admin'))
+      await expect(page.getByRole('heading', { level: 2, name: 'Cross-Domain Summaries' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: 'Catalog Refresh Jobs' })).toBeVisible()
+    },
+  },
+  {
+    name: 'operator console, degraded section',
+    heading: 'Operator Console',
+    open: async (page) => {
+      await reshapeConsole(page, (body) => ({ ...body, cardData: { value: null, degraded: true } }))
+      await page.goto(at('accounts', '/admin'))
+      await expect(page.getByTestId('admin-section-card-data').getByTestId('admin-degraded')).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: 'Cross-Domain Summaries' })).toBeVisible()
+    },
+  },
+  {
+    name: 'refresh job not found',
+    heading: 'Refresh Job',
+    open: async (page) => {
+      await page.goto(at('accounts', '/admin/jobs/999999999'))
+      await expect(page.getByRole('heading', { level: 2 })).toHaveText('Job Not Found')
+    },
+  },
+  {
+    name: 'cancel confirmation open',
+    heading: 'Operator Console',
+    open: async (page) => {
+      const id = await queuedSeedJob(page)
+      await page.getByRole('button', { name: `Cancel Job #${id}`, exact: true }).click()
+      await expect(page.getByRole('dialog', { name: 'Cancel This Job?' })).toBeVisible()
+    },
+  },
+  {
+    name: 'retry confirmation open',
+    heading: 'Operator Console',
+    open: async (page) => {
+      const id = await queuedSeedJob(page)
+      await reshapeConsole(page, (body) => {
+        const cardData = body['cardData'] as { value: { recentJobs: Record<string, unknown>[] } | null }
+        if (cardData.value !== null) {
+          cardData.value.recentJobs = cardData.value.recentJobs.map((job) =>
+            String(job['id']) === id ? { ...job, state: 'discarded', stateLabel: 'Discarded' } : job,
+          )
+        }
+        return body
+      })
+      await page.reload()
+      await page.getByRole('button', { name: `Retry Job #${id}`, exact: true }).click()
+      await expect(page.getByRole('dialog', { name: 'Retry This Job?' })).toBeVisible()
+    },
+  },
+  {
+    name: 'import field errors',
+    heading: 'Operator Console',
+    open: async (page) => {
+      await page.goto(at('accounts', '/admin'))
+      // The e2e servers configure no import directory, so any server-local path is refused.
+      const cards = page.getByLabel('Cards snapshot file')
+      await cards.fill('/imports/cards.json')
+      await page.getByRole('button', { name: 'Queue Local Snapshot Import' }).click()
+      await expect(cards).toHaveAttribute('aria-invalid', 'true')
+      await expect(page.locator('#admin-import-from-file-error')).toContainText('server-local import files are not enabled')
+      await expect(cards).toBeFocused()
+    },
+  },
+  {
+    name: 'job ineligible',
+    heading: /^.+ Job #\d+$/u,
+    open: async (page) => {
+      const id = await queuedSeedJob(page)
+      await page.goto(at('accounts', `/admin/jobs/${id}`))
+      const stale = page.getByRole('button', { name: 'Cancel Job' })
+      await expect(stale).toBeVisible()
+
+      // A second tab in the same session cancels the job first.
+      const other = await page.context().newPage()
+      try {
+        await other.goto(at('accounts', `/admin/jobs/${id}`))
+        await other.getByRole('button', { name: 'Cancel Job' }).click()
+        await other.getByRole('dialog', { name: 'Cancel This Job?' }).getByRole('button', { name: 'Cancel Job' }).click()
+        await expect(other.getByTestId('admin-outcome')).toContainText(`job #${id} before it started.`)
+      } finally {
+        await other.close()
+      }
+
+      await stale.click()
+      await page.getByRole('dialog', { name: 'Cancel This Job?' }).getByRole('button', { name: 'Cancel Job' }).click()
+      await expect(page.getByTestId('admin-alert')).toHaveText(
+        new RegExp(`^Cancel is only available for queued or scheduled jobs\\. .+ job #${id} is currently cancelled\\.$`, 'u'),
+      )
+    },
+  },
+]
+
 const freshSignInRows: Row[] = [
   {
     name: 'account settings',
@@ -534,6 +691,25 @@ for (const scheme of schemes) {
         await page.keyboard.press('Escape')
         await expectVisibleFocus(enlarge)
       })
+    })
+
+    test.describe('signed in as a member, catalog available', () => {
+      test.use({ catalogServer: 'available' })
+      test(deniedRow.name, async ({ page }) => {
+        await deniedRow.open(page)
+        await expectRow(page, deniedRow, scheme)
+        await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
+      })
+    })
+
+    test.describe('signed in as the administrator, accounts', () => {
+      test.use({ catalogServer: 'accounts', catalogAccount: 'administrator' })
+      for (const row of adminRows) {
+        test(row.name, async ({ page }) => {
+          await row.open(page)
+          await expectRow(page, row, scheme)
+        })
+      }
     })
 
     test.describe('fresh sign-in, accounts', () => {

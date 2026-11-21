@@ -31,6 +31,7 @@ internal static class TargetOpenApi
     public const string DocumentName = "v1";
     public const string PublicDocumentName = "public";
     public const string AccountTag = "Account";
+    public const string AdminTag = "Admin";
     public const string CatalogTag = "Catalog";
     public const string ExternalSignInTag = "ExternalSignIn";
     public const string HealthTag = "Health";
@@ -93,6 +94,11 @@ internal static class TargetOpenApi
                     },
                     new()
                     {
+                        Name = AdminTag,
+                        Description = "Internal-administrator catalog operations for the signed-in browser: the operator console, imports, pricing, and job recovery. Not /api/v1."
+                    },
+                    new()
+                    {
                         Name = CatalogTag,
                         Description = "MTG catalog reads for the signed-in browser. Not /api/v1."
                     },
@@ -136,6 +142,11 @@ internal static class TargetOpenApi
                 document.Servers = [];
                 document.Tags = new HashSet<OpenApiTag>
                 {
+                    new()
+                    {
+                        Name = AdminTag,
+                        Description = "Privileged MTG catalog imports. Requires the catalog:admin scope and an internal administrator."
+                    },
                     new()
                     {
                         Name = CatalogTag,

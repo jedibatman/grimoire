@@ -17,6 +17,7 @@ public sealed class PublicOpenApiDocumentTests
     private const string Card = "/api/v1/catalog/mtg/cards/{id}";
     private const string CardPrints = "/api/v1/catalog/mtg/cards/{id}/prints";
     private const string Print = "/api/v1/catalog/mtg/prints/{id}";
+    private const string AdminImport = "/api/v1/admin/catalog/mtg/import";
 
     [Fact]
     public void DocumentIsOpenApi31WithoutServersOrMachineValues()
@@ -47,7 +48,7 @@ public sealed class PublicOpenApiDocumentTests
         string[] publicPaths = [.. publicDocument.RootElement.GetProperty("paths").EnumerateObject().Select(static path => path.Name)];
         string[] applicationPaths = [.. applicationDocument.RootElement.GetProperty("paths").EnumerateObject().Select(static path => path.Name)];
 
-        Assert.Equal(["/api/health", Cards, Card, CardPrints, Print], publicPaths);
+        Assert.Equal(["/api/health", AdminImport, Cards, Card, CardPrints, Print], publicPaths);
         Assert.Empty(publicPaths.Intersect(applicationPaths, StringComparer.Ordinal));
         Assert.DoesNotContain(applicationPaths, static path => path.StartsWith("/api/", StringComparison.Ordinal));
         foreach (var paths in new[] { publicPaths, applicationPaths })
@@ -155,6 +156,67 @@ public sealed class PublicOpenApiDocumentTests
     }
 
     /// <summary>
+    /// The administrator import (public-api <c>Administrator Catalog Import Contract</c>):
+    /// Phoenix's operation id, the <c>catalog:admin</c> scope, a required JSON
+    /// <c>CatalogImportRequest</c>, the <c>202</c> summary envelope, the Phoenix error
+    /// envelope for every refusal, and the field-keyed <c>422</c>.
+    /// </summary>
+    [Fact]
+    public void AdministratorImportDeclaresScopeBodyAndStatuses()
+    {
+        using var document = PublicOpenApiDocument.Load();
+        var operation = document.RootElement.GetProperty("paths").GetProperty(AdminImport).GetProperty("post");
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        Assert.Equal("adminImportCatalog", operation.GetProperty("operationId").GetString());
+        Assert.Equal(["Admin"], operation.GetProperty("tags").EnumerateArray().Select(static tag => tag.GetString()));
+        var requirement = Assert.Single(operation.GetProperty("security").EnumerateArray());
+        Assert.Equal(["catalog:admin"], requirement.GetProperty("oauth2").EnumerateArray().Select(static scope => scope.GetString()));
+        var body = operation.GetProperty("requestBody");
+        Assert.True(body.GetProperty("required").GetBoolean());
+        Assert.Equal(
+            "#/components/schemas/CatalogImportRequest",
+            Assert.Single(body.GetProperty("content").EnumerateObject()).Value.GetProperty("schema").GetProperty("$ref").GetString());
+
+        var responses = operation.GetProperty("responses");
+        Assert.Equal(["202", "400", "401", "403", "413", "415", "422"], responses.EnumerateObject().Select(static response => response.Name));
+        string SchemaOf(string status) =>
+            Assert.Single(responses.GetProperty(status).GetProperty("content").EnumerateObject(), static content => content.Name == "application/json")
+                .Value.GetProperty("schema").GetProperty("$ref").GetString()!;
+        Assert.Equal("#/components/schemas/CatalogRefreshJobResponse", SchemaOf("202"));
+        Assert.Equal("#/components/schemas/PublicApiValidationErrorResponse", SchemaOf("422"));
+        foreach (var status in new[] { "400", "401", "403", "413", "415" })
+        {
+            Assert.Equal("#/components/schemas/PublicApiErrorResponse", SchemaOf(status));
+        }
+
+        var request = schemas.GetProperty("CatalogImportRequest");
+        Assert.Equal(["source"], request.GetProperty("required").EnumerateArray().Select(static name => name.GetString()));
+        Assert.Equal(
+            ["force", "from_file", "sets_from_file", "source"],
+            request.GetProperty("properties").EnumerateObject().Select(static property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["seed", "snapshot"],
+            schemas.GetProperty("CatalogImportSource").GetProperty("enum").EnumerateArray().Select(static value => value.GetString()));
+        Assert.Equal(["data"], schemas.GetProperty("CatalogRefreshJobResponse").GetProperty("required").EnumerateArray().Select(static name => name.GetString()));
+        Assert.Equal(["errors"], schemas.GetProperty("PublicApiValidationErrorResponse").GetProperty("required").EnumerateArray().Select(static name => name.GetString()));
+
+        var summary = schemas.GetProperty("CatalogRefreshJobSummary");
+        string[] properties = [.. summary.GetProperty("properties").EnumerateObject().Select(static property => property.Name)];
+        Assert.Equal(41, properties.Length);
+        Assert.Equal(properties.Order(StringComparer.Ordinal), summary.GetProperty("required").EnumerateArray().Select(static name => name.GetString()!).Order(StringComparer.Ordinal));
+        Assert.All(properties, static name => Assert.Equal(name.ToLowerInvariant(), name));
+        foreach (var computed in new[] { "activity_at", "is_open_failure", "error_summary" })
+        {
+            Assert.DoesNotContain(computed, properties);
+        }
+
+        Assert.Equal(
+            ["card_data", "pricing"],
+            schemas.GetProperty("CatalogRefreshJobDomain").GetProperty("enum").EnumerateArray().Select(static value => value.GetString()));
+    }
+
+    /// <summary>
     /// Every response of every public operation declares the required <c>X-Trace-Id</c>
     /// string header (design Decision 6), so a client can correlate an answer whose body is
     /// the Phoenix-exact envelope.
@@ -180,8 +242,9 @@ public sealed class PublicOpenApiDocumentTests
             }
         }
 
-        // /api/health 200, search's five responses, and six on each of the three identifier operations.
-        Assert.Equal(24, declared);
+        // /api/health 200, search's five responses, six on each of the three identifier
+        // operations, and the administrator import's seven.
+        Assert.Equal(31, declared);
     }
 
     /// <summary>

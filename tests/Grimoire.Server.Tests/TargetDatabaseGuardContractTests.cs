@@ -78,6 +78,8 @@ public sealed class TargetDatabaseGuardContractTests
     [InlineData(TargetRuntimeMode.Web, "adopt-existing-identity=" + Identity)]
     [InlineData(TargetRuntimeMode.PromoteAdmin, "Print-Target-Identity=true")]
     [InlineData(TargetRuntimeMode.CatalogBootstrap, "--force", "--adopt-existing-identity", Identity)]
+    [InlineData(TargetRuntimeMode.CatalogSync, "--force", "--adopt-existing-identity", Identity)]
+    [InlineData(TargetRuntimeMode.Jobs, "list", "--restamp-target-marker=" + Identity)]
     public void MigrateFlagsAreRefusedOutsideMigrate(TargetRuntimeMode mode, params string[] arguments)
     {
         var refusal = Assert.Throws<TargetUsageException>(() =>
@@ -111,6 +113,8 @@ public sealed class TargetDatabaseGuardContractTests
     [InlineData(TargetRuntimeMode.Worker, TargetGuardPolicy.Web)]
     [InlineData(TargetRuntimeMode.CatalogBootstrap, TargetGuardPolicy.MarkedWriter)]
     [InlineData(TargetRuntimeMode.CatalogSeedRefresh, null)]
+    [InlineData(TargetRuntimeMode.CatalogSync, TargetGuardPolicy.MarkedWriter)]
+    [InlineData(TargetRuntimeMode.Jobs, TargetGuardPolicy.MarkedWriter)]
     public void EveryModeHasAnExplicitGuardPolicy(TargetRuntimeMode mode, TargetGuardPolicy? expected)
     {
         Assert.Equal(expected, TargetDatabaseGuardModes.PolicyFor(mode));

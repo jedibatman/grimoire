@@ -389,7 +389,7 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
         await CatalogWriteLock.AcquireAsync(finalizing, Cancellation);
 
         var run = host.Get<CatalogPricingRefresher>().RunAsync(new CatalogPricingRefreshRequest(Force: true), Cancellation);
-        await Task.Delay(TimeSpan.FromMilliseconds(500), Cancellation);
+        await WaitForWriteLockWaiterAsync(run);
         Assert.Equal(CatalogAuditStatuses.Started, Assert.Single(await host.PricingAuditsAsync()).Status);
         await host.SeedAsync("UPDATE public.catalog_pricing_refreshes SET status = 'failed', error_summary = 'stale', finished_at = TIMESTAMP '2026-06-01 12:00:00';");
 
@@ -417,7 +417,7 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
         await CatalogWriteLock.AcquireAsync(finalizing, Cancellation);
 
         var run = host.Get<CatalogPricingRefresher>().RunAsync(new CatalogPricingRefreshRequest(Force: true), Cancellation);
-        await Task.Delay(TimeSpan.FromMilliseconds(500), Cancellation);
+        await WaitForWriteLockWaiterAsync(run);
 
         Assert.False(run.IsCompleted);
         Assert.Equal(CatalogAuditStatuses.Started, Assert.Single(await host.PricingAuditsAsync()).Status);
@@ -508,13 +508,39 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
         await CatalogWriteLock.AcquireAsync(finalizing, Cancellation);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
         var run = host.Get<CatalogPricingRefresher>().RunAsync(new CatalogPricingRefreshRequest(Force: true), stop.Token);
-        await Task.Delay(TimeSpan.FromMilliseconds(300), Cancellation);
+        await WaitForWriteLockWaiterAsync(run);
         await stop.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
         await finalizing.RollbackAsync(Cancellation);
         Assert.Equal(CatalogAuditStatuses.Started, Assert.Single(await host.PricingAuditsAsync()).Status);
         Assert.Equal(1.00m, (await host.PrintAsync(PrintA)).PriceUsd);
+    }
+
+    /// <summary>
+    /// Waits, on real time, until the run queues on the catalog write lock that the test
+    /// holds; the run inserts its <c>started</c> audit before it asks for the lock.
+    /// </summary>
+    private async Task WaitForWriteLockWaiterAsync(Task run)
+    {
+        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await connection.OpenAsync(Cancellation);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT count(*) FROM pg_locks
+            WHERE locktype = 'advisory' AND NOT granted
+              AND classid = @high AND objid = @low AND objsubid = 1
+            """,
+            connection);
+        command.Parameters.AddWithValue("high", (long)(CatalogWriteLock.Key >> 32));
+        command.Parameters.AddWithValue("low", CatalogWriteLock.Key & 0xFFFFFFFF);
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while ((long)(await command.ExecuteScalarAsync(Cancellation))! == 0)
+        {
+            Assert.False(run.IsCompleted, "The run finished before it waited on the write lock.");
+            Assert.True(DateTimeOffset.UtcNow < deadline, "The run never waited on the write lock.");
+            await Task.Delay(TimeSpan.FromMilliseconds(20), Cancellation);
+        }
     }
 
     [Fact]

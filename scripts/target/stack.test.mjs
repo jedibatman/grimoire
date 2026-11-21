@@ -23,6 +23,7 @@ import {
   SEED_MANIFEST,
   WORKER_CHECKIN_SQL,
   catalogBootstrapComposeArgs,
+  oneShotComposeArgs,
   checkComposeConfig as checkComposeConfigAt,
   checkDockerEndpoint,
   checkPasswordEnvironment,
@@ -662,6 +663,31 @@ describe('parsing helpers', () => {
     assert.deepEqual(parseArguments(['catalog-bootstrap', '--from-file']).unknown, ['--from-file'])
     assert.deepEqual(parseArguments(['catalog-bootstrap', 'seed']).extra, ['seed'])
   })
+
+  test('catalog-sync and jobs forward their own arguments and keep --no-build', () => {
+    assert.deepEqual(
+      parseArguments(['catalog-sync', '--force', '--from-file', '/imports/cards.json', '--no-build', '--sets-from-file=/imports/sets.json']),
+      {
+        command: 'catalog-sync',
+        noBuild: true,
+        force: false,
+        unknown: [],
+        extra: [],
+        forward: ['--force', '--from-file', '/imports/cards.json', '--sets-from-file=/imports/sets.json'],
+      },
+    )
+    assert.deepEqual(parseArguments(['jobs', 'run-schedule', 'daily-signal']), {
+      command: 'jobs',
+      noBuild: false,
+      force: false,
+      unknown: [],
+      extra: [],
+      forward: ['run-schedule', 'daily-signal'],
+    })
+    assert.deepEqual(parseArguments(['jobs', 'list', '--state', 'discarded', '--no-build']).forward, ['list', '--state', 'discarded'])
+    assert.deepEqual(parseArguments(['jobs']).forward, [])
+    assert.equal(parseArguments(['catalog-bootstrap', '--force']).forward, undefined)
+  })
 })
 
 describe('restart gates wiring', () => {
@@ -856,6 +882,66 @@ describe('stop keeps every volume', () => {
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }
+  })
+})
+
+describe('catalog-sync and jobs', () => {
+  const stackScript = join(repositoryRoot, 'scripts', 'target', 'stack.mjs')
+  const source = readFileSync(stackScript, 'utf8')
+  const bodyStart = source.indexOf('export function oneShot(')
+  const oneShotBody = source.slice(bodyStart, source.indexOf('\n}\n', bodyStart))
+
+  // Design Decision 12: one-shot target-web containers like catalog-bootstrap's, with the
+  // mode's own arguments after the mode.
+  test('run a removed one-shot target-web container in their mode', () => {
+    assert.deepEqual(oneShotComposeArgs('catalog-sync', []), ['run', '--rm', 'target-web', 'catalog-sync'])
+    assert.deepEqual(oneShotComposeArgs('catalog-sync', ['--force', '--from-file', '/imports/cards.json']), [
+      'run',
+      '--rm',
+      'target-web',
+      'catalog-sync',
+      '--force',
+      '--from-file',
+      '/imports/cards.json',
+    ])
+    assert.deepEqual(oneShotComposeArgs('jobs', ['run-schedule', 'daily-signal']), [
+      'run',
+      '--rm',
+      'target-web',
+      'jobs',
+      'run-schedule',
+      'daily-signal',
+    ])
+    assert.deepEqual(oneShotComposeArgs('jobs', ['retry', '7']), ['run', '--rm', 'target-web', 'jobs', 'retry', '7'])
+    for (const flag of ['--service-ports', '-P', '--publish', '-p', '--no-deps', '--volume', '-v']) {
+      assert.equal(oneShotComposeArgs('jobs', ['list']).slice(0, 4).includes(flag), false, flag)
+    }
+    assert.throws(() => oneShotComposeArgs('reset', []), /not a forwarding one-shot mode/)
+  })
+
+  test('guard the configuration and create the import mount before running, and keep the exit code', () => {
+    assert.notEqual(bodyStart, -1)
+    const guard = oneShotBody.indexOf('guardConfiguration()')
+    const imports = oneShotBody.indexOf('ensureImportDirectory()')
+    const runs = oneShotBody.indexOf('oneShotComposeArgs(')
+    assert.ok(guard > -1 && imports > guard && runs > imports)
+    assert.match(oneShotBody, /allowFailure: true/)
+    assert.match(oneShotBody, /process\.exitCode = result\.status/)
+    assert.match(oneShotBody, /if \(!noBuild\)/)
+  })
+
+  test('package.json offers both and usage names every subcommand', () => {
+    const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'))
+    assert.equal(manifest.scripts['target:catalog-sync'], 'node scripts/target/stack.mjs catalog-sync')
+    assert.equal(manifest.scripts['target:jobs'], 'node scripts/target/stack.mjs jobs')
+    assert.match(usage, /catalog-sync \[--force\] \[--from-file <path>\] \[--sets-from-file <path>\] \[--no-build\]/)
+    assert.match(usage, /jobs list \[--queue <queue>\] \[--state <state>\] \| retry <id> \| cancel <id> \| run-schedule <name> \[--no-build\]/)
+  })
+
+  test('main dispatches both to the one-shot run', () => {
+    const mainStart = source.indexOf('export async function main(')
+    const mainBody = source.slice(mainStart, source.indexOf('\n}\n', mainStart))
+    assert.match(mainBody, /case 'catalog-sync':\n\s+case 'jobs':\n\s+return oneShot\(command, \{ forward, noBuild \}\)/)
   })
 })
 

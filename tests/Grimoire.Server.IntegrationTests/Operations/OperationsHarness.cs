@@ -64,9 +64,17 @@ internal sealed class OperationsHarness : IAsyncDisposable
         await OperationsTestDatabase.CreateAsync(fixture, cancellationToken);
         TimeProvider time = realTime
             ? TimeProvider.System
-            : new FakeTimeProvider(start ?? TruncateToSecond(DateTimeOffset.UtcNow));
+            : new FakeTimeProvider(start ?? DefaultStart());
         return new OperationsHarness(fixture, time, output);
     }
+
+    /// <summary>
+    /// Noon UTC today: far from the production schedules every node registers (the daily
+    /// Catalog ones at 00:00 and pruning at 00:30 UTC), so a test that pumps the fake clock
+    /// for minutes or hours never fires one, whatever the wall clock reads.
+    /// </summary>
+    private static DateTimeOffset DefaultStart() =>
+        new(DateTimeOffset.UtcNow.UtcDateTime.Date.AddHours(12), TimeSpan.Zero);
 
     /// <summary>
     /// Starts a worker node. <paramref name="configureFaults"/> runs before its hosted services
@@ -237,9 +245,6 @@ internal sealed class OperationsHarness : IAsyncDisposable
             await _nodes[index].DisposeAsync();
         }
     }
-
-    private static DateTimeOffset TruncateToSecond(DateTimeOffset value) =>
-        new(value.Ticks - (value.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
 }
 
 /// <summary>One in-process node: a production provider for one runtime mode.</summary>
