@@ -93,6 +93,10 @@ internal static class IngestionTestSupport
         return Encoding.UTF8.GetBytes(new JsonArray([.. items.Select(static item => item.DeepClone())]).ToJsonString());
     }
 
+    /// <summary>JSON Lines: each item compact on its own line, as Scryfall's bulk files are.</summary>
+    public static byte[] JsonLines(IEnumerable<JsonNode> items) =>
+        Encoding.UTF8.GetBytes(string.Concat(items.Select(static item => item.ToJsonString() + "\n")));
+
     public static byte[] Gzip(byte[] bytes)
     {
         using var output = new MemoryStream();
@@ -108,11 +112,13 @@ internal static class IngestionTestSupport
 
     public static async Task<(CatalogStreamResult Result, List<NormalizedCatalogPrint> Rows)> StreamAsync(
         byte[] cards,
-        CatalogResolvedSets sets)
+        CatalogResolvedSets sets,
+        CatalogCardFileFormat format = CatalogCardFileFormat.JsonArray)
     {
         var sink = new RecordingSink();
         var result = await CatalogCardStreamProcessor.ProcessAsync(
             new MemoryStream(cards),
+            format,
             sets,
             sink,
             NullLogger.Instance,

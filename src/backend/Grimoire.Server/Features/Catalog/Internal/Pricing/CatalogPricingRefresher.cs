@@ -265,10 +265,11 @@ internal sealed class CatalogPricingRefresher(
             pending.Clear();
         }
 
-        await using (var stream = CatalogJsonArrayReader.OpenFile(confined ? ConfineFromFile(sourcePath) : sourcePath))
+        await using (var stream = CatalogCardFileReader.OpenFile(confined ? ConfineFromFile(sourcePath) : sourcePath, out var format))
         {
-            await CatalogJsonArrayReader.ReadAsync(
+            await CatalogCardFileReader.ReadAsync(
                 stream,
+                format,
                 async (bytes, index, token) =>
                 {
                     var element = JsonSerializer.Deserialize<JsonElement>(bytes.Span);

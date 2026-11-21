@@ -220,10 +220,10 @@ internal sealed class CatalogImportService(
         CancellationToken cancellationToken)
     {
         CatalogStreamResult result;
-        await using (var cards = preparer.OpenCardFile(source, cardFile))
+        await using (var cards = preparer.OpenCardFile(source, cardFile, out var format))
         await using (var sink = await CatalogImportStaging.BeginPrintsAsync(connection, cancellationToken))
         {
-            result = await CatalogCardStreamProcessor.ProcessAsync(cards, sets, sink, logger, cancellationToken);
+            result = await CatalogCardStreamProcessor.ProcessAsync(cards, format, sets, sink, logger, cancellationToken);
             await sink.CompleteAsync(cancellationToken);
         }
 

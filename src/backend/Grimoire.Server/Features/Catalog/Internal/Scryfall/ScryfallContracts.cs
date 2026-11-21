@@ -25,7 +25,7 @@ internal interface IScryfallSource
 
     /// <summary>
     /// <c>ensure_bulk_file!/1</c>: the dataset's file in the cache directory, named by the
-    /// base name of its <c>download_uri</c> path. An existing file is reused without
+    /// base name of its download URI's path. An existing file is reused without
     /// validation, as the baseline specifies. Otherwise the file is downloaded into
     /// <c>&lt;name&gt;.part</c>, which is renamed when complete. The URI must use HTTPS.
     /// </summary>
@@ -34,9 +34,12 @@ internal interface IScryfallSource
 
 /// <summary>One <c>/bulk-data</c> row.</summary>
 /// <param name="Type">The row's <c>type</c>.</param>
-/// <param name="DownloadUri">The <c>download_uri</c> when it is a JSON string, else <see langword="null"/>.</param>
+/// <param name="DownloadUri">
+/// The download URI field <see cref="ScryfallBulkFields.Pair"/> chooses, when it is a JSON
+/// string, else <see langword="null"/>.
+/// </param>
 /// <param name="UpdatedAt">The <c>updated_at</c> text exactly as sent when it is a JSON string, else <see langword="null"/>.</param>
-/// <param name="Size">The <c>size</c> when it is a JSON integer, else <see langword="null"/>.</param>
+/// <param name="Size">The size field paired with that URI, when it is a JSON integer, else <see langword="null"/>.</param>
 /// <param name="MetadataJson">
 /// The row's raw JSON bytes, so a caller that validates field types itself (the refresh
 /// signals) reads exactly what Scryfall sent.

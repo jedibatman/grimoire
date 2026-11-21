@@ -63,6 +63,7 @@ internal static class CatalogCardStreamProcessor
 
     public static async Task<CatalogStreamResult> ProcessAsync(
         Stream cards,
+        CatalogCardFileFormat format,
         CatalogResolvedSets sets,
         ICatalogPrintSink sink,
         ILogger logger,
@@ -78,8 +79,9 @@ internal static class CatalogCardStreamProcessor
         var validCount = 0;
         var started = Stopwatch.GetTimestamp();
 
-        var elementCount = await CatalogJsonArrayReader.ReadAsync(
+        var elementCount = await CatalogCardFileReader.ReadAsync(
             cards,
+            format,
             async (element, index, token) =>
             {
                 var row = Decode(element, index, sets, skipped);

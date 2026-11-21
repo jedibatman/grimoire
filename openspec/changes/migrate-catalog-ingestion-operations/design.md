@@ -430,6 +430,7 @@ The import is a port of `Grimoire.Catalog.import_mtg` with the same selection, n
 | Missing pricing timestamp | the unchanged-source check raises when the stored `source_updated_at` is set and the remote one is null | a null remote value never matches, so the refresh proceeds, as the import does |
 | Stale-scan failure on console load | the console crashes | the scan is best-effort: a failure logs event 1586 and the console still loads |
 | Stale-attempt error text | "Last activity …" with the job's last heartbeat | the Operations stale-discard error text shared with the reconciler (Decision 6) |
+| Scryfall bulk format | reads `download_uri` and `size`, and a card file as one JSON array; since Scryfall's November 2026 bulk-data change sends only `jsonl_download_uri` (a gzipped JSON Lines file) and `compressed_size`, the reference fails every live import with "Scryfall URLs must use HTTPS: nil" | `ScryfallBulkFields.Pair` takes `download_uri` with `size` when `download_uri` is a non-blank string, otherwise `jsonl_download_uri` with `compressed_size` when that URI is a non-blank string, otherwise the Phoenix pair (so a row with neither names `download_uri` and `size` as missing), for imports, pricing, signals, and seed regeneration; the seed command also maps a local `default-cards-<stamp>.jsonl[.gz]` name to its `.jsonl.gz` URI. A card file named `.jsonl` or `.jsonl.gz` streams as JSON Lines (every top-level value must be an object), and any other name stays a JSON array. Because JSON Lines has no closing token, an empty JSON Lines file is a decode failure, and every gzipped card file must decompress to the length its last four bytes (ISIZE) record, which assumes a single gzip member, as Scryfall's file and the seed are (the 6.3 live import confirms Scryfall's); a plain `.jsonl` file cut at a line break remains undetectable. Consequence: the first signal after the change sees a new download URI and size and queues one snapshot, and the first pricing refresh after it is not skipped |
 
 Everything else matches Phoenix, including behavior the baseline deliberately keeps:
 
@@ -707,3 +708,16 @@ An independent audit of the committed Slice 4 tree found four issues, all fixed 
 | Browser, 1 | None | Minors adopted: a `job-ineligible` answer with no job, `413` copy, grapheme truncation, session-branch tests, `sourceKind` focus, exact e2e selectors, Admin link order, Reload Console debounce, and a `401` that leaves the session signed in. Recorded in Decision 10: UTC ISO console timestamps. Not adopted: a sets-path error from the blank-path client check, because Phoenix's only sets-path error needs the server's file system |
 
 Closeout: no further material feedback in either lane.
+
+### Slice 6 Evidence And Documentation Review (2026-11-21)
+
+| Lane and round | Material findings | Incorporated change |
+| --- | --- | --- |
+| 6.3a plan, 1 | None blocking. Medium: a JSON Lines file has no closing token, so an empty file or a gzip file cut at a line end would import as fewer cards, or none | An empty JSON Lines file is a decode failure. Every gzipped card file must match its trailer's ISIZE (single member). Wording unified on "top-level value". The seed command maps `.jsonl[.gz]` names to their URI. One non-blank "present" rule. Format and gzip are chosen from the same opened path. Pricing and signal tests added |
+| 6.3a implementation, 1 | None | Lows adopted: the third pairing branch and the single-member assumption written into the spec and design; the "whitespace-separated" wording dropped; trailer-cut tests for a stripped trailer and a missing ISIZE. Accepted: the end-to-end JSON Lines snapshot is evidenced by the live `s6-live-2` import rather than an integration test |
+| Broad evidence and docs, 1 | One: the recovery guide said every failed import marks its audit `failed`, but a preparation failure leaves it `started` | The guide splits preparation failures from stream and finalize failures, and the architecture limits its rollback sentence to the latter. Nits adopted: 7 sanction types; the evidence that predates 6.3a named; the `s6-fault` harness failure explained; the migration-role and Decision 13 wording; the Phoenix error text; the harness JSDoc |
+| Broad evidence and docs, 2 | None | One optional wording point adopted ("a file refused before streaming") |
+
+Accepted limitation: a plain, uncompressed `.jsonl` card file cut exactly at a line break is undetectable and imports as fewer cards. Scryfall serves only `.jsonl.gz`, which the trailer check covers.
+
+Closeout: no further material feedback in any lane.

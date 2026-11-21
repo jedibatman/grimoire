@@ -75,6 +75,24 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.Single(host.Events(1580));
     }
 
+    /// <summary>Design Decision 10, "Scryfall bulk format": a JSON Lines bulk file prices the catalog.</summary>
+    [Fact]
+    public async Task AJsonLinesBulkFileUpdatesPricesAndRecordsItsPairedProvenance()
+    {
+        await using var host = await RecurringWorkTestHost.CreateAsync(fixture);
+        await SeedReadyCatalogAsync(host, Print(PrintA, usd: 1.00m, nonfoil: true, payload: Card(PrintA, usd: "1.00").ToJsonString()));
+        const string Uri = "https://data.scryfall.io/default-cards/default-cards-20261121100620.jsonl.gz";
+        host.Scryfall.BulkJson = FakeScryfallSource.Bulk(Uri, "2026-11-21T10:06:20.089+00:00", 81_290_055, jsonLines: true);
+        host.Scryfall.BulkFilePath = host.WriteJsonLinesCardFile("default-cards-20261121100620.jsonl.gz", Card(PrintA, usd: "1.75"));
+
+        var audit = await host.Get<CatalogPricingRefresher>().RunAsync(new CatalogPricingRefreshRequest(), Cancellation);
+
+        Assert.Equal((CatalogAuditStatuses.Completed, 1, 1), (audit.Status, audit.MatchedPrintCount, audit.UpdatedPrintCount));
+        var stored = Assert.Single(await host.PricingAuditsAsync());
+        Assert.Equal((Uri, 81_290_055L), (stored.DownloadUri, stored.Size));
+        Assert.Equal(1.75m, (await host.PrintAsync(PrintA)).PriceUsd);
+    }
+
     /// <summary>Baseline "Pricing refresh is unchanged".</summary>
     [Fact]
     public async Task UnforcedRemoteRefreshMatchingTheLatestSuccessRecordsASkippedAudit()

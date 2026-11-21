@@ -137,9 +137,10 @@ internal sealed class CatalogSignalEvaluator(
     }
 
     /// <summary>
-    /// <c>normalize_bulk_dataset/1</c> over the raw row: a present <c>download_uri</c>
-    /// string, an <c>updated_at</c> string <c>DateTime.from_iso8601/1</c> accepts, and an
-    /// integer <c>size</c>. <see langword="null"/> when any is missing or malformed.
+    /// <c>normalize_bulk_dataset/1</c> over the raw row: a present download URI string, an
+    /// <c>updated_at</c> string <c>DateTime.from_iso8601/1</c> accepts, and an integer size,
+    /// with the URI and size fields <see cref="ScryfallBulkFields.Pair"/> chooses.
+    /// <see langword="null"/> when any is missing or malformed.
     /// </summary>
     private static BulkMetadata? NormalizeBulk(ReadOnlyMemory<byte> metadataJson)
     {
@@ -161,6 +162,7 @@ internal sealed class CatalogSignalEvaluator(
         string? downloadUri = null;
         DateTimeOffset? updatedAt = null;
         long? size = null;
+        var (uriField, sizeField) = (ScryfallBulkFields.DownloadUri, ScryfallBulkFields.Size);
 
         JsonDocument? document = null;
         try
@@ -177,7 +179,8 @@ internal sealed class CatalogSignalEvaluator(
             if (document?.RootElement is { ValueKind: JsonValueKind.Object } row)
             {
                 var payload = new ProviderPayload(row);
-                if (payload.Get("download_uri") is { ValueKind: JsonValueKind.String } uri && IsPresent(uri.GetString()))
+                (uriField, sizeField) = ScryfallBulkFields.Pair(row);
+                if (payload.Get(uriField) is { ValueKind: JsonValueKind.String } uri && IsPresent(uri.GetString()))
                 {
                     downloadUri = uri.GetString();
                 }
@@ -188,7 +191,7 @@ internal sealed class CatalogSignalEvaluator(
                     updatedAt = ElixirDateTime.TruncateToSeconds(parsed);
                 }
 
-                if (payload.Get("size") is { ValueKind: JsonValueKind.Number } number &&
+                if (payload.Get(sizeField) is { ValueKind: JsonValueKind.Number } number &&
                     number.GetRawText().AsSpan().IndexOfAny(".eE") < 0 &&
                     number.TryGetInt64(out var integer))
                 {
@@ -200,7 +203,7 @@ internal sealed class CatalogSignalEvaluator(
         var missing = new List<string>(3);
         if (downloadUri is null)
         {
-            missing.Add("download_uri");
+            missing.Add(uriField);
         }
 
         if (updatedAt is null)
@@ -210,7 +213,7 @@ internal sealed class CatalogSignalEvaluator(
 
         if (size is null)
         {
-            missing.Add("size");
+            missing.Add(sizeField);
         }
 
         return (downloadUri, updatedAt, size, missing);

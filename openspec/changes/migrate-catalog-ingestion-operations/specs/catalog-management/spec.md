@@ -37,6 +37,7 @@ The target deliberately differs from the reference in these ways:
 - **Duplicate print identifiers** are deduplicated, keeping the last occurrence and counting once, rather than failing a batch.
 - **Variation cycles** resolve deterministically to the smallest print identifier in UUID order.
 - **Seed no-op under the lock.** A seed no-op found only after the write lock is acquired deletes the import's own `started` audit, so the outcome still records no audit.
+- **Scryfall bulk format.** Scryfall's bulk metadata no longer sends `download_uri` or `size`, so the reference can no longer import live. The target MUST read a bulk row's download URI and size as a pair: `download_uri` with `size` when `download_uri` is a present (non-blank) string, otherwise `jsonl_download_uri` with `compressed_size` when that URI is a present string, and otherwise `download_uri` with `size`, so a row with neither reports those fields missing. Imports, pricing refresh, refresh signals, and seed regeneration all read the pair this way, and seed regeneration maps a local `default-cards-<stamp>.jsonl[.gz]` file name to its `.jsonl.gz` Scryfall URI. A card file whose name ends in `.jsonl` or `.jsonl.gz` MUST be read as JSON Lines, where every top-level value MUST be a JSON object; a card file with any other name stays a single JSON array. A JSON Lines file with no values, a top-level value that is not an object, and a gzipped card file, read as a single gzip member, whose decompressed length does not match its gzip trailer MUST each fail the import as a card-source decode failure.
 
 Every other reference behavior SHALL stay, including the unvalidated cache reuse, the unfinished `started` audit after a preparation failure, the whole-import rollback when a set row lacks its identifier, and the second-precision provenance comparison.
 
@@ -75,6 +76,14 @@ Every other reference behavior SHALL stay, including the unvalidated cache reuse
 #### Scenario: The latest completed snapshot has no source timestamp
 - **WHEN** an unforced live refresh on the target compares its source with a latest completed snapshot whose source update timestamp is null
 - **THEN** the comparison does not match and the import proceeds instead of failing
+
+#### Scenario: Scryfall sends only the JSON Lines bulk file
+- **WHEN** the `default_cards` bulk metadata carries `jsonl_download_uri` and `compressed_size` but no `download_uri`
+- **THEN** a live snapshot downloads the gzipped JSON Lines file into the cache, streams one card per line, and records that URI and `compressed_size` as the audit's download URI and size
+
+#### Scenario: A JSON Lines card file is empty, cut short, or holds a non-object
+- **WHEN** a card file named `.jsonl` or `.jsonl.gz` holds no values, holds a top-level value that is not a JSON object, or is a gzip file cut short of its trailer
+- **THEN** the import fails as a card-source decode failure and replaces nothing
 
 #### Scenario: The target records a set digest
 - **WHEN** the target fetches `/sets` for a snapshot import

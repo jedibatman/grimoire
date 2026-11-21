@@ -30,12 +30,27 @@ The catalog state comes from the target database alone. Catalog reads reuse one 
 | State | Reason | Meaning | Remedy |
 | --- | --- | --- | --- |
 | `available` | `catalog_available` | The catalog shape is current and the latest completed `mtg`/`scryfall`/`default_cards` import recorded sets. | None. Once you sign in, the catalog page shows results. |
-| `not_ready` | `catalog_import_not_ready` | The shape is current, but no completed import with sets is recorded. This is the normal clean-start state. | Import the catalog. The bootstrap and sync commands arrive in a later slice of [`migrate-catalog-ingestion-operations`](../../openspec/changes/migrate-catalog-ingestion-operations/); until then the catalog stays `not_ready`. |
+| `not_ready` | `catalog_import_not_ready` | The shape is current, but no completed import with sets is recorded. This is the normal clean-start state. | Run `pnpm target:catalog-bootstrap` to import the committed seed ([Catalog Bootstrap](#catalog-bootstrap)), or `pnpm target:catalog-sync` to queue a snapshot that the worker imports ([Catalog Sync](#catalog-sync)). A failed or stalled import leaves the state unchanged ([Job And Import Recovery](#job-and-import-recovery)). |
 | `absent` | `catalog_shape_absent` | `grimoire_platform.target_shape_versions` has no `catalog` row: `migrate` has not run its catalog shape step on this database. | Run `migrate` (`pnpm target:start` runs it), or `pnpm target:reset` to start over with a clean database. |
 | `incompatible` | `catalog_shape_incompatible` | The `catalog` row names a manifest version other than the one this build expects (`CatalogShape.v3.json`). | Run `migrate` to upgrade the shape, or `pnpm target:reset`. |
 | `incompatible` | `catalog_marker_unverified`, `catalog_privilege_denied`, `catalog_probe_failed` | The target-database marker has not been verified for this server, the web role was refused a catalog read (`42501`), or the observation failed. | Run `migrate`, which reapplies the web-role grants, then check `/health/ready`. `pnpm target:reset` starts over. |
 
 `migrate` creates the six catalog tables in `public` on a clean database, upgrades a Phoenix-shaped set on an adopted database, or verifies the current shape, then stamps the `catalog` row. A partial or mismatched table set makes `migrate` fail rather than fit the tables; the refusal names the differing object class. A grant lost after readiness passed turns catalog reads into the catalog-unavailable outcome with reason `catalog_privilege_denied`, never a `500`, until the grant is restored.
+
+## Worker
+
+`target-worker` runs the `worker` mode from the same image as web, as the web role, and serves no HTTP. It waits for the readiness gate, registers the four schedules, and starts the job scheduler; it is the only process that runs jobs ([Target Operations And Jobs](../architecture.md#target-operations-and-jobs)). Web, `catalog-sync`, and `jobs` only queue work for it.
+
+- **Health.** Its Compose health check only checks that the process is alive. `pnpm target:status` shows its state, and `pnpm target:verify` also checks that its scheduler has a current check-in. Web readiness never depends on it ([Health Endpoints](#health-endpoints)).
+- **Logs.** Job events (`1600`–`1699`) and import, pricing, and signal events come from the worker. Read them with:
+
+  ```bash
+  docker compose --project-name grimoire-target --file compose.target.yml \
+    --env-file scripts/target/compose.env logs target-worker
+  ```
+
+- **Stop and start.** `pnpm target:stop` stops it with web. A stop interrupts a running attempt. After the next start, the job records `worker stopped during attempt N` and retries, or is discarded if that was its fifth attempt. While the worker is down, queued jobs wait as `available`, and a schedule whose time passes creates no job; the next occurrence fires normally.
+- **Start failure.** The worker retries a transient database error at start (event `1619`), then exits. Like web, it exits when the target-database guard refuses the database (`1205`, then `1900`).
 
 ## Diagnostics
 
@@ -82,11 +97,15 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 | `1432` | `AuthorizationLoginRequired`: a `prompt=none` request got `login_required` |
 | `1433` | `AuthorizationResumed`: `/openid/authorize/continue` sent the browser back to its stored request |
 | `1434` | `AuthorizationRefused` (warning): an authorization request was refused. The local error page logs a fixed refusal (`request_too_large`, `repeated_parameter`, `continuation_missing`, `continuation_invalid`, or `continuation_expired`) or the OAuth error code, such as `invalid_request` for an unknown client or redirect URI; `invalid_max_age` is a malformed `max_age` returned to the client as `invalid_request` |
-| `1550`–`1565` | Catalog ingestion events: a bulk file downloaded or reused from the cache, an import path refused, and a card source streamed (`1550`–`1553`); a seed refresh completed or failed, and the embedded symbology copy updated (`1554`–`1556`); an import started, skipped, a no-op, completed, or failed (`1557`–`1561`); a catalog write-lock wait that expired, an import refused, and the write lock acquired (`1562`–`1564`); and a failed `catalog-bootstrap` run (`1565`) |
-| `1600`–`1619` | Job events from the worker and the job store: enqueued or reused (`1600`, `1601`), claimed, completed, retry scheduled, discarded, and cancelled (`1602`–`1606`), a stopped attempt recorded, a trigger reconciled, and jobs pruned (`1607`–`1609`), an administrator action (`1610`), a skipped fire, an interrupted or lost attempt, and the worker started (`1611`–`1614`), a final write that failed after its retries (with the attempt and retry count), a failed reconciler phase (with the phase), and stale jobs discarded (`1615`–`1617`), an errored Quartz trigger removed by the reconciler (`1618`), and a worker start retried after a transient database error (`1619`) |
+| `1500`–`1599` | Catalog operations block. `1500`–`1519` are reserved and unused. |
+| `1520`–`1525` | Administrator actions on either transport or from `catalog-sync`: an import enqueued, rejected with its field names, or refused for its body (`1520`–`1522`); a pricing refresh enqueued or refused because the catalog is not ready (`1523`, `1524`); and the console loaded, with each section's degraded flag (`1525`) |
+| `1550`–`1565` | Catalog ingestion: a bulk file downloaded or reused from the cache, an import path refused, and a card source streamed (`1550`–`1553`); a seed refresh completed or failed, and the embedded symbology copy updated (`1554`–`1556`); an import started, skipped, a no-op, completed, or failed (`1557`–`1561`); a catalog write-lock wait that expired, an import refused, and the write lock acquired (`1562`–`1564`); and a failed `catalog-bootstrap` run (`1565`) |
+| `1580`–`1586` | Recurring catalog work: a pricing refresh completed, skipped, or failed (`1580`–`1582`); a signal decision (`1583`); a degraded console section (`1584`); stale audits failed by the console's stale scan (`1585`); and a stale scan that failed while the console still loaded (`1586`) |
+| `1600`–`1619` | Jobs, from the worker and the job store (the block runs to `1699`): enqueued or reused (`1600`, `1601`), claimed, completed, retry scheduled, discarded, and cancelled (`1602`–`1606`), a stopped attempt recorded, a trigger reconciled, and jobs pruned (`1607`–`1609`), an administrator action with its actor (`1610`), a skipped fire, an interrupted or lost attempt, and the worker started (`1611`–`1614`), a final write that failed after its retries (with the attempt and retry count), a failed reconciler phase (with the phase), and stale jobs discarded (`1615`–`1617`), an errored Quartz trigger removed by the reconciler (`1618`), and a worker start retried after a transient database error (`1619`) |
 | `1900` | Process failure, written to standard error |
 
 - Identity events (`1400`–`1420` and `1430`–`1434`) log under the `Grimoire.Server.Identity` category at information level unless marked as warnings; `1419` is written by `migrate` under its client step's own category. They never carry an email, token, code, cookie, key material, or request parameter apart from the validated client ID. The OpenID Connect handler's own log category is silenced, because its errors carry upstream exception text, and the `OpenIddict` and `Microsoft.IdentityModel` categories log only warnings and errors.
+- Catalog and job events carry, where they apply, the job id, kind, queue, attempt, audit id, counts, and elapsed time. They never carry job arguments or other payloads, file contents, a server-local path beyond its base name, set codes beyond the bounded signal summary, or connection details. Job events log under the `Grimoire.Server.Jobs` category.
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, and `catalogState`. A catalog read on either transport, refused or not, logs only this one event, with the catalog state it saw; nothing logs the search text, filter values, identifiers, or catalog payloads.
 - Every `/api/v1/**` and `/api/health` response carries an `X-Trace-Id` header holding the request event's `traceId`, so a public client can quote it while the `errors` envelope stays free of diagnostics.
 - A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Target:Platform:WebRole`), `target_database_refused` (the target-database guard, the adopted identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_inspection_failed`, `target_promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `target_configuration_invalid` (including a `migrate` flag such as `--adopt-existing-identity` passed to another mode), `target_client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `target_startup_failed`.
@@ -105,7 +124,8 @@ Spec: [Local Reset and Recovery Boundaries](../../openspec/specs/delivery-and-op
 - No target command deletes or changes the host import directory `.tmp/catalog-imports`; web and worker mount it read-only.
 - If a re-stamp (`--restamp-target-marker`) fails its post-grant fact check, the marker stays re-stamped and web stays pending until you fix the offending grant and rerun `migrate`.
 - Dropping and recreating the target database while web runs with its readiness gate open needs a web restart; web checks the database again only while the gate is closed.
-- No target command touches the Phoenix volume. The catalog lives in the target database, so a reset discards it with everything else.
+- No target command touches the Phoenix volume. The catalog and the jobs live in the target database, so a reset discards them with everything else; run `pnpm target:catalog-bootstrap` afterward to load the seed again.
+- To roll back a target change, check out the previous revision and run `pnpm target:reset`. Every target write lands in the disposable target database, so no product data needs reversing.
 - To leave no local trace of the target, run `pnpm target:stop`, then `docker volume rm grimoire-target-pgdata grimoire-target-catalog-cache` and `docker image rm grimoire-target:local`. No Phoenix or product data needs reversing.
 
 ## Target Identity Credentials
@@ -218,6 +238,59 @@ dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalo
 | `0` | The seed was imported (event `1560`), or the run was a no-op (`1559`). |
 | `1` | The import failed (`1561`, then `1565`), including a catalog write-lock wait that expired (`1562`), or a process failure (`1900`), such as `target_database_refused` when the guard refuses the database. |
 | `2` | An argument other than `--force`; nothing ran. `pnpm target:catalog-bootstrap` also exits `2`, without calling Docker, for an argument other than `--force` or `--no-build`. |
+
+## Catalog Sync
+
+`catalog-sync` checks its arguments with the same rules as the administrator import routes, then queues one snapshot `catalog.refresh` job as the web role, behind the target-database guard. It never runs the import; the worker does. While an incomplete snapshot refresh already holds the partition, it reports that job instead of adding one.
+
+```bash
+pnpm target:catalog-sync [--force] [--from-file <path>] [--sets-from-file <path>] [--no-build]
+```
+
+- Like `catalog-bootstrap`, it builds the image unless `--no-build` is given, then runs a one-shot, removed `target-web` container. Compose starts `target-db` and runs `target-migrate` first, but does not start the worker, so the job waits until one runs.
+- Without a file, the worker downloads Scryfall's current `default_cards` bulk file and `/sets`. `--from-file` and `--sets-from-file` take container paths under `/imports`, the read-only mount of `.tmp/catalog-imports`, and each must be a regular file there.
+- `--force` imports even when the source is unchanged since the latest completed snapshot, which otherwise ends in a `skipped` audit.
+- It prints a one-line outcome and the job summary, as snake_case JSON, on standard output. Logs go to standard error.
+
+In the native loop, run `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalog-sync` with the same options. The native loop sets no `Catalog:ImportDirectory`, so only the Scryfall form works there.
+
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | A job was queued (event `1600`), or the incomplete snapshot refresh was reused (`1601`). |
+| `2` | Nothing was queued: an argument other than the three options, an option without its value, or a value that failed validation, such as a path outside `/imports`. The field errors go to standard error. |
+| `1` | A process failure (`1900`), such as `target_database_refused` when the guard refuses the database. |
+
+## Job Commands
+
+```bash
+pnpm target:jobs list [--queue <queue>] [--state <state>]
+pnpm target:jobs retry <id>
+pnpm target:jobs cancel <id>
+pnpm target:jobs run-schedule <name>
+```
+
+Each runs like `catalog-sync`, in a one-shot `target-web` container behind the target-database guard, as the web role, and accepts `--no-build`. Results go to standard output and logs to standard error. None of them runs a job.
+
+- **`list`** prints at most 50 jobs of every kind, newest first, as a tab-separated table: id, kind, queue, state, attempt out of the maximum, and insertion time in UTC. `--state` must be one of `available`, `scheduled`, `executing`, `retryable`, `completed`, `discarded`, or `cancelled`; `--queue` takes a queue name such as `catalog_refresh`.
+- **`retry`** and **`cancel`** apply the console's recovery with actor `cli` (event `1610`), to `catalog.refresh` and `catalog.pricing_refresh` jobs only. Retry takes a `retryable` or `discarded` job, makes it `available`, allows one more attempt if it used them all, and fires it now. Cancel takes an `available` or `scheduled` job and removes its trigger.
+- **`run-schedule`** fires one registered schedule now, through Quartz, with the schedule's stored data, so its job is queued under the same enqueue and partition rules as a cron fire and the next cron time does not move. The worker must be running: the command waits up to 60 seconds for it to run the fire, then prints the queued or reused job and its summary as camelCase JSON. The schedules are `weekly-snapshot`, `daily-pricing`, `daily-signal`, and `daily-prune` ([Target Operations And Jobs](../architecture.md#target-operations-and-jobs)); the worker registers them when it starts.
+
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | `list` printed its table, or `No jobs found.`; `retry` or `cancel` changed the job; `run-schedule` queued a job, or reused the incomplete job that held the partition before the fire. |
+| `2` | Nothing changed: `retry` or `cancel` named a missing job, a job of another kind, or a job in an ineligible state; `run-schedule` named an unknown schedule and fired nothing; or the command was malformed, such as a missing subcommand, an unknown option, an unknown `--state`, or an id that is not a positive integer. |
+| `1` | `run-schedule` got no result. Either no worker ran the fire within 60 seconds, so the fire was withdrawn and never runs later: start the worker (`pnpm target:start --no-build`) and rerun. Or the fire ran but queued no job, because the worker's enqueue failed: check the [worker log](#worker). Any command also exits `1` on a process failure (`1900`). |
+
+## Job And Import Recovery
+
+Retry and cancel work the same from a console job page (`/admin/jobs/:id`) and from `pnpm target:jobs`, and apply only to catalog and pricing refresh jobs. `pnpm target:jobs list --queue catalog_refresh` finds a job's id. [Target Operations And Jobs](../architecture.md#target-operations-and-jobs) has the retry, timeout, and recovery rules.
+
+- **A failed import.** A failed attempt leaves the previous catalog in place and retries after a backoff. A failure while streaming or finalizing marks its audit `failed`. A failure while preparing the source, such as a Scryfall fetch, a download, or a file refused before streaming, leaves its audit `started` and unfinished, as Phoenix does; the job's error says why. After the fifth failure the job is `discarded`. Fix the cause, such as a bad file under `.tmp/catalog-imports`, then run `pnpm target:jobs retry <id>`.
+- **An unwanted queued job.** Run `pnpm target:jobs cancel <id>` while it is `available` or `scheduled`. A job in any other state, running included, cannot be cancelled.
+- **A stuck import.** A job stays `executing` while its attempt runs, for at most the one-hour attempt timeout. If the worker died mid-attempt, Quartz recovery on the next start, or the worker's reconciler five minutes after it sees the attempt lost, records `worker stopped during attempt N` (event `1607` names the path) and retries the job. The previous catalog stays in place, and the lost attempt's `started` audit stays unfinished. Opening the console also discards any catalog or pricing job that has been `executing` for more than two hours and fails its `started` audit (events `1617` and `1585`); retry it afterward.
+- **The worker is down.** Queued jobs wait as `available`. `pnpm target:start --no-build` starts it again, and the backlog drains one job at a time per queue. A schedule missed while it was down is not made up; `pnpm target:jobs run-schedule <name>` runs one now.
+- **Bootstrap gave up on the write lock.** `catalog-bootstrap` exits `1` after waiting 15 minutes for the catalog write lock (event `1562`) while a worker import or pricing refresh holds it. Wait for that job to finish (`pnpm target:jobs list --state executing`), then rerun.
+- **Start over.** `pnpm target:reset` deletes the target database, with every job, audit, and account, and the catalog cache, then starts clean. Run `pnpm target:catalog-bootstrap` afterward ([Reset And Rollback](#reset-and-rollback)).
 
 ## Local Security Boundary
 

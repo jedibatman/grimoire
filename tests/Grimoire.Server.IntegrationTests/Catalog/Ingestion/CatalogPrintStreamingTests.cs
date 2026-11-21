@@ -180,6 +180,7 @@ public sealed class CatalogPrintStreamingTests
         var sink = new RecordingSink();
         var result = await CatalogCardStreamProcessor.ProcessAsync(
             new MemoryStream(cards),
+            CatalogCardFileFormat.JsonArray,
             Sets(),
             sink,
             Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
@@ -208,6 +209,7 @@ public sealed class CatalogPrintStreamingTests
         var sink = new RecordingSink();
         var error = await Assert.ThrowsAsync<CatalogSourceFormatException>(() => CatalogCardStreamProcessor.ProcessAsync(
             new MemoryStream(truncated),
+            CatalogCardFileFormat.JsonArray,
             Sets(),
             sink,
             Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
@@ -282,6 +284,7 @@ public sealed class CatalogPrintStreamingTests
         var sink = new RecordingSink();
         var result = await CatalogCardStreamProcessor.ProcessAsync(
             stream,
+            CatalogCardFileFormat.JsonArray,
             Sets(),
             sink,
             Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
@@ -304,18 +307,85 @@ public sealed class CatalogPrintStreamingTests
     }
 
     [Fact]
-    public async Task OpenFileDecompressesByTheGzSuffixOnly()
+    public async Task OpenFileDecompressesByTheGzSuffixAndTheNameChoosesTheFormat()
     {
         using var scratch = new ScratchDirectory();
         var plain = JsonArray([Card(PrintA, OracleX)]);
-        var gzPath = scratch.Write("cards.json.gz", Gzip(plain));
-        var jsonPath = scratch.Write("cards.json", plain);
-
-        foreach (var path in new[] { gzPath, jsonPath })
+        var lines = JsonLines([Card(PrintA, OracleX), Card(PrintB, OracleX)]);
+        var files = new[]
         {
-            await using var stream = CatalogJsonArrayReader.OpenFile(path);
-            var count = await CatalogJsonArrayReader.ReadAsync(stream, static (_, _, _) => ValueTask.CompletedTask, TestContext.Current.CancellationToken);
-            Assert.Equal(1, count);
+            (scratch.Write("cards.json.gz", Gzip(plain)), CatalogCardFileFormat.JsonArray, 1),
+            (scratch.Write("cards.json", plain), CatalogCardFileFormat.JsonArray, 1),
+            (scratch.Write("default-cards-20261121100620.jsonl.gz", Gzip(lines)), CatalogCardFileFormat.JsonLines, 2),
+            (scratch.Write("cards.jsonl", lines), CatalogCardFileFormat.JsonLines, 2),
+        };
+
+        foreach (var (path, format, expected) in files)
+        {
+            Assert.Equal(format, CatalogCardFileReader.FormatOf(path));
+            await using var stream = CatalogCardFileReader.OpenFile(path, out var opened);
+            Assert.Equal(format, opened);
+            var count = await CatalogCardFileReader.ReadAsync(stream, format, static (_, _, _) => ValueTask.CompletedTask, TestContext.Current.CancellationToken);
+            Assert.Equal(expected, count);
         }
+    }
+
+    /// <summary>
+    /// A gzipped file cut short decompresses cleanly to fewer bytes: cut mid-stream, or with
+    /// its trailer stripped so every line is whole. The trailer length check refuses both.
+    /// </summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(8)]
+    [InlineData(4)]
+    public async Task AGzipFileCutShortFailsInsteadOfReadingFewerCards(int cut)
+    {
+        using var scratch = new ScratchDirectory();
+        var cards = Enumerable.Range(0, 400).Select(static i => Card(Guid.NewGuid().ToString(), OracleX)).ToArray();
+        var whole = Gzip(JsonLines(cards));
+        var path = scratch.Write("default-cards-1.jsonl.gz", cut == 2 ? whole[..(whole.Length / 2)] : whole[..^cut]);
+        var intact = scratch.Write("intact.jsonl.gz", whole);
+
+        await using (var stream = CatalogCardFileReader.OpenFile(intact, out var format))
+        {
+            Assert.Equal(400, await CatalogCardFileReader.ReadAsync(stream, format, static (_, _, _) => ValueTask.CompletedTask, TestContext.Current.CancellationToken));
+        }
+
+        await using (var stream = CatalogCardFileReader.OpenFile(path, out var format))
+        {
+            var error = await Assert.ThrowsAsync<CatalogSourceFormatException>(() =>
+                CatalogCardFileReader.ReadAsync(stream, format, static (_, _, _) => ValueTask.CompletedTask, TestContext.Current.CancellationToken));
+            Assert.Contains("not valid gzip data", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Design Decision 10, "Scryfall bulk format": one card object per line streams like an array element.</summary>
+    [Fact]
+    public async Task JsonLinesCardsStreamOnePerLine()
+    {
+        var big = Card(PrintC, OracleY, extra: new Dictionary<string, JsonNode?> { ["oracle_text"] = new string('x', 700_000) });
+        var cards = new[] { Card(PrintA, OracleX), Card(PrintB, OracleX), big };
+
+        var (lineResult, lineRows) = await StreamAsync(JsonLines(cards), Sets(), CatalogCardFileFormat.JsonLines);
+        var (arrayResult, arrayRows) = await StreamAsync(JsonArray(cards), Sets());
+
+        Assert.Equal(3, lineResult.Prints.Count);
+        Assert.Equal(arrayRows.Select(static row => row.Payload.ToArray()), lineRows.Select(static row => row.Payload.ToArray()));
+        Assert.Equal(arrayResult.Prints.Select(static print => print.Id), lineResult.Prints.Select(static print => print.Id));
+    }
+
+    [Theory]
+    [InlineData("", "has no cards")]
+    [InlineData(" \n\n", "has no cards")]
+    [InlineData("[{\"id\": \"x\"}]\n", "top-level value that is not a JSON object")]
+    [InlineData("{\"id\": \"x\"}\n5\n", "top-level value that is not a JSON object")]
+    [InlineData("{\"id\": \"x\"}\n{\"id\": ", "not valid JSON")]
+    [InlineData("{\"id\": \"x\",}\n", "not valid JSON")]
+    public async Task MalformedJsonLinesSourcesFail(string text, string expected)
+    {
+        var error = await Assert.ThrowsAsync<CatalogSourceFormatException>(() =>
+            StreamAsync(Encoding.UTF8.GetBytes(text), Sets(), CatalogCardFileFormat.JsonLines));
+
+        Assert.Contains(expected, error.Message, StringComparison.Ordinal);
     }
 }

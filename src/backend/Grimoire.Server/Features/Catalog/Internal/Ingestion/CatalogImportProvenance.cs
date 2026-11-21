@@ -51,9 +51,13 @@ internal sealed record CatalogSourceRequest(
 /// </summary>
 /// <param name="SourceKind">The audit's <c>source_kind</c>.</param>
 /// <param name="Selection">The audit's <c>selection</c>: <c>full_default_cards</c> for a snapshot, the manifest's value for a seed.</param>
-/// <param name="DownloadUri">The card source URI: Scryfall's <c>download_uri</c>, <c>file://</c> plus the confined path, or the manifest's source.</param>
+/// <param name="DownloadUri">
+/// The card source URI: Scryfall's <c>download_uri</c> or, when that is absent,
+/// <c>jsonl_download_uri</c> (design Decision 10, "Scryfall bulk format"); <c>file://</c>
+/// plus the confined path; or the manifest's source.
+/// </param>
 /// <param name="SourceUpdatedAt">The card source's update time.</param>
-/// <param name="Size">The card source's size in bytes, as Scryfall or the file system reports it.</param>
+/// <param name="Size">The card source's size in bytes, as Scryfall (<c>size</c> or <c>compressed_size</c>) or the file system reports it.</param>
 /// <param name="SetsSourceUri">The set source URI.</param>
 /// <param name="SetsUpdatedAt">The set source's update time.</param>
 /// <param name="SetsDigest">The lowercase hexadecimal SHA-256 of the set source bytes, or the manifest's digest for the committed set seed.</param>

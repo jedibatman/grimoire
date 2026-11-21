@@ -58,8 +58,11 @@ export function sqlInstant(value) {
 }
 
 const tag = (name, sql) => `/* oe:${name} */ ${sql}`
-/** Wraps a row query so psql prints the rows as one JSON array. */
-export const asJsonRows = (name, sql) => tag(name, `SELECT coalesce(json_agg(q), '[]'::json) FROM (${sql}) q`)
+/**
+ * Wraps a row query so psql prints the rows as one JSON array. It uses jsonb, not json:
+ * json_agg puts a newline between rows, and parsePsqlJson reads one line.
+ */
+export const asJsonRows = (name, sql) => tag(name, `SELECT coalesce(jsonb_agg(q), '[]'::jsonb) FROM (${sql}) q`)
 
 // ---------------------------------------------------------------------------
 // Query builders (pure; unit-tested)

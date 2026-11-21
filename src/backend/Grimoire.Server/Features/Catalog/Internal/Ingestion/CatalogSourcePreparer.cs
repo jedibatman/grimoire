@@ -185,13 +185,13 @@ internal sealed class CatalogSourcePreparer(
     /// before it opens, so a link or file swapped in after preparation that now leads outside
     /// the import directory is refused, and the stream reads the path that check resolved.
     /// </summary>
-    public Stream OpenCardFile(CatalogPreparedSource source, string cardFile)
+    public Stream OpenCardFile(CatalogPreparedSource source, string cardFile, out CatalogCardFileFormat format)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrEmpty(cardFile);
 
         var path = source.Request.FromFile is null ? cardFile : ConfineOrThrow(cardFile, "from_file");
-        return CatalogJsonArrayReader.OpenFile(path);
+        return CatalogCardFileReader.OpenFile(path, out format);
     }
 
     /// <summary>

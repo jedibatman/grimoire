@@ -105,9 +105,9 @@ public sealed class CatalogSeedImportComparisonTests
         var sets = CatalogSetResolver.Load(await File.ReadAllBytesAsync(setsPath, TestContext.Current.CancellationToken));
         var sink = new LastOccurrenceSink();
         CatalogStreamResult result;
-        await using (var cards = CatalogJsonArrayReader.OpenFile(cardsPath))
+        await using (var cards = CatalogCardFileReader.OpenFile(cardsPath, out var format))
         {
-            result = await CatalogCardStreamProcessor.ProcessAsync(cards, sets, sink, NullLogger.Instance, TestContext.Current.CancellationToken);
+            result = await CatalogCardStreamProcessor.ProcessAsync(cards, format, sets, sink, NullLogger.Instance, TestContext.Current.CancellationToken);
         }
 
         var plan = CatalogFinalizePlanner.Plan(result.Prints, today);

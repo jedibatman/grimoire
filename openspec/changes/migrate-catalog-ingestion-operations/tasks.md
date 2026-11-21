@@ -186,30 +186,62 @@
 
 ## 6. Evidence And Documentation
 
-- [ ] 6.1 Import equivalence (design Decision 7): import the committed seed with Phoenix (`mix catalog.bootstrap mtg` on a disposable parity database) and with the target (`catalog-bootstrap` on a disposable target), on the same UTC day. Compare per-row digests over the canonical text form, sorted by primary key, and the audit fields. The pass condition is zero differences. Build the Phoenix parity database with `mix ecto.migrate` run as the non-superuser migration role.
-- [ ] 6.2 Differential reads and performance (design Decisions 13 and 14):
+- [x] 6.1 Import equivalence (design Decision 7): import the committed seed with Phoenix (`mix catalog.bootstrap mtg` on a disposable parity database) and with the target (`catalog-bootstrap` on a disposable target), on the same UTC day. Compare per-row digests over the canonical text form, sorted by primary key, and the audit fields. The pass condition is zero differences. Build the Phoenix parity database with `mix ecto.migrate` run as the non-superuser migration role.
+  - Evidence (2026-11-21, `.tmp/catalog-parity/run/import-equivalence.json`, pass): the Phoenix parity database `grimoire-catalog-parity-db` was migrated with `mix ecto.migrate` as its non-superuser migration role (the scratch run scripts record it; the JSON does not), and both sides imported the committed seed on the same UTC day. Every table matched with zero differences: 1,041 sets, 37,474 Oracle cards, and 114,166 prints. The set digests were equal, and the audit rows matched, including the set digest `9f03da46…`. The Phoenix seed import took 68 s and the target's 19 s.
+- [x] 6.2 Differential reads and performance (design Decisions 13 and 14):
   - Rerun `run-target.mjs` and `compare-results.mjs` with the target reading its own imported catalog. The pass condition is zero unsanctioned differences.
   - Recompute the Phoenix baseline (`reference.exs --explain`) on the parity database under the same limits and apply the archived budget formula per workload; every repetition's p95 must meet its budget.
   - Run `EXPLAIN` on every workload and admit indexes only under the Decision 13 rules: a lower median of per-repetition p95s over three repetitions with versus without the index, and an import duration, as the median of three seed bootstraps with and without the index on the same host, no more than 10% longer. Then rerun `perf.mjs`.
   - A remaining budget miss stops for the Repository Owner's decision.
 
   Update `scripts/target/catalog-parity/README.md` for the target-imported flow.
-- [ ] 6.3 Real-process failure injection and full live import (design Decision 14):
+  - Evidence (2026-11-21, `.tmp/catalog-parity/run/`):
+    - `compare-results` (`comparison.json`, pass) ran 304 comparisons: 276 identical, 28 differing only in sanctioned ways (7 sanction types, such as Fix 4 page parsing), and 0 unsanctioned.
+    - `perf.json` passes. At concurrency 1, every repetition's p95 meets its budget: browse page 1 at 2.53–2.59 s against 2.896 s, filter-browse at 3.16–3.21 s against 3.913 s, and detail, prints, and print at about 2–16 ms against 300 ms.
+    - `target-explain.json` shows sequential scans and sorts on the browse, filter, and search workloads; detail, prints, and print are clean. Every budget passes without an index, so no candidate was trialled and none was admitted; Decision 13 sets only the conditions an admitted index must meet.
+    - `scripts/target/catalog-parity/README.md` covers the target-imported flow.
+- [x] 6.3 Real-process failure injection and full live import (design Decision 14):
   - SIGKILL the worker mid-import and between enqueue commit and first fire.
   - With the worker limited to 2 CPUs and 2 GiB, run a live `catalog-sync` import, followed by a signal evaluation.
   - Record duration, peak memory, and audit outcomes. A miss stops for the Repository Owner's decision.
-- [ ] 6.4 Run the developer recovery rehearsal (design Decision 14), using each documented command.
-- [ ] 6.5 Orchestrator: update the documentation, removing its remaining legacy-connection references:
+  - Evidence (2026-11-21, `.tmp/operations-evidence/`):
+    - `s6-fault` F1 passes: a SIGKILL between enqueue commit and first fire leaves the job queued, and it runs on restart.
+    - `s6-fault` F2 and F3 failed only in the harness, on the `json_agg` parse error fixed under 6.5. `s6-fault-2` F2 and F3 pass. After a SIGKILL mid-import, recovery runs through event 1607 (`recovering_fire`) and the job finishes about 53 s after the kill. The F3 lock released in 1,744 ms.
+    - The first live run (`s6-live`) failed: all 5 attempts reported "Scryfall URLs must use HTTPS." because Scryfall no longer sends `download_uri`. That is not a budget miss; it was fixed forward as 6.3a.
+    - The rerun (`s6-live-2`) passes L1 and S1. The worker was limited to 2 CPUs and 2 GiB with no swap. It downloaded `default-cards-20261121100620.jsonl.gz` (81,290,055 bytes) in 1.0 s, streamed 120,211 elements into 120,119 prints (92 skipped) in 9.8 s, and finalized in 11.4 s. Attempt to completion took 23.4 s, and queue to completion 34.2 s. memory.peak was 305 MiB, with no OOM events. The audit completed: 1,069 sets, 39,356 Oracle cards, 120,119 prints.
+    - S1's `run-schedule daily-signal` decided `skip`, queued no snapshot, and left the cron's next fire time unchanged.
+- [x] 6.3a Read Scryfall's JSON Lines bulk format (design Decision 10, "Scryfall bulk format"), found by the 6.3 live import. Pair `download_uri` with `size`, or else `jsonl_download_uri` with `compressed_size`, in one reader that imports, pricing, signals, and seed regeneration share. Stream `.jsonl` and `.jsonl.gz` card files as JSON Lines, and refuse a top-level value that is not an object. Cover it with tests, then rerun the 6.3 live import and signal.
+  - Evidence: a plan review (no blocker; its medium finding, an empty or cut-short JSON Lines file, became the "has no cards" refusal and the gzip trailer check) and an implementation review (no material findings; its low items were fixed in the spec, design, and tests).
+    - Tests: Ingestion 221 of 224 (3 skipped, the same 3 as before), Signals 36 of 36, Pricing 35 of 35, plus the 3 trailer-cut cases.
+    - Live: the `s6-live-2` rerun under 6.3.
+    - 6.1, 6.2, and the fault runs predate 6.3a. Its only effect on them is the gzip trailer check, which now wraps every `.gz` card read. The read paths don't use it, and after the change R1's seed bootstrap and R2–R4's `.json.gz` imports pass under that check.
+- [x] 6.4 Run the developer recovery rehearsal (design Decision 14), using each documented command.
+  - Evidence (2026-11-21, `.tmp/operations-evidence/s6-recovery`): R1–R5 all pass, 75 checks in total:
+    - R1, reset and re-bootstrap;
+    - R2, a discarded broken import, the file fixed, then `jobs retry`;
+    - R3, `jobs cancel` on a job queued while the stack was stopped;
+    - R4, a backlog that drains on `target:start`;
+    - R5, `jobs list` filters and the documented exit-2 cases.
+- [x] 6.5 Orchestrator: update the documentation, removing its remaining legacy-connection references:
   - `README.md`;
   - `docs/architecture.md` (catalog ownership, Operations, worker, jobs, administrator routes and their pipelines);
   - `docs/development/target-development.md` (bootstrap, seed refresh, and the parity flow, replacing "Connecting A Legacy Catalog");
   - `docs/operations/target-operations.md` (catalog states, worker, commands, diagnostics, recovery).
-- [ ] 6.6 Run the full gate:
+  - Evidence:
+    - Updated `README.md`, `docs/architecture.md` (Target Catalog Ingestion, Target Operations And Jobs, Target Administrator Routes), `docs/development/target-development.md` (including the JSON Lines card files), `docs/operations/target-operations.md` (Worker, Catalog Sync, Job Commands, Job And Import Recovery), and `scripts/target/operations-evidence/README.md`.
+    - Links into this change are repointed to the main specs at archive (7.1).
+    - The operations-evidence harness now reads row sets with `jsonb_agg`: `json_agg` put newlines between rows, which broke the one-line `parsePsqlJson`. Its 56 tests pass.
+- [x] 6.6 Run the full gate:
   - `pnpm target:validate` and the external-mode e2e;
   - strict validation of every change and main spec, `pnpm run check:openspec`, `pnpm run check:docs`, and `git diff --check`;
   - the secret and local-path scans.
 
   Obtain broad implementation and evidence review; fix and rereview material findings. Record integrated evidence and any accepted limitations in the design's Implementation Evidence. Update Tasks 6.1–6.6 and commit the slice.
+  - Evidence (2026-11-21):
+    - `pnpm target:validate` exits `0`: format, the Release build, 355 unit and 1,952 integration tests (3 skipped), the EF pending-model checks, 767 frontend tests, 485 release e2e, the target-script tests, the image build, and the clean-volume stack gates.
+    - The external-mode e2e against `pnpm target:start --no-build` (catalog `not_ready`): 74 passed.
+    - Strict validation passes for all 7 active changes and all 13 main specs. `check:openspec`, `check:docs`, and `git diff --check` pass, and the secret and local-path scans of the diff are clean.
+    - The reviews are recorded in the design's "Slice 6 Evidence And Documentation Review", with one accepted limitation.
 
 ## 7. Archive
 

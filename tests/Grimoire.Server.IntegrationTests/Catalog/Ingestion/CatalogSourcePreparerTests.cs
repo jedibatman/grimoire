@@ -134,7 +134,7 @@ public sealed class CatalogSourcePreparerTests : IDisposable
         var prepared = await preparer.PrepareAsync(Snapshot(fromFile: cards), TestContext.Current.CancellationToken);
         var path = await preparer.MaterializeCardFileAsync(prepared, TestContext.Current.CancellationToken);
 
-        await using (var stream = preparer.OpenCardFile(prepared, path))
+        await using (var stream = preparer.OpenCardFile(prepared, path, out _))
         {
             Assert.Equal(2, stream.Length);
         }
@@ -142,7 +142,7 @@ public sealed class CatalogSourcePreparerTests : IDisposable
         File.Delete(path);
         File.CreateSymbolicLink(path, outside);
 
-        var refused = Assert.Throws<CatalogSourceRequestException>(() => preparer.OpenCardFile(prepared, path));
+        var refused = Assert.Throws<CatalogSourceRequestException>(() => preparer.OpenCardFile(prepared, path, out _));
         Assert.Equal(("from_file", "must be inside the import directory"), (refused.Field, refused.Message));
     }
 

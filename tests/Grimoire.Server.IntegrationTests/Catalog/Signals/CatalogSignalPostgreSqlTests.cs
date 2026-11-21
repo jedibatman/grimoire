@@ -89,11 +89,13 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("https://data.scryfall.io/default-cards/default-cards-2.json", "2026-05-31T09:00:00Z", 1000L)]
     [InlineData("https://data.scryfall.io/default-cards/default-cards-1.json", "2026-05-31T09:00:01.5+00:00", 1000L)]
     [InlineData("https://data.scryfall.io/default-cards/default-cards-1.json", "2026-05-31T09:00:00Z", 1001L)]
-    public async Task ChangedBulkMetadataQueuesAPlainSnapshotJobAtomically(string uri, string updatedAt, long size)
+    [InlineData("https://data.scryfall.io/default-cards/default-cards-1.json", "2026-05-31T09:00:00Z", 1000L, true)]
+    public async Task ChangedBulkMetadataQueuesAPlainSnapshotJobAtomically(string uri, string updatedAt, long size, bool jsonLines = false)
     {
         await using var host = await RecurringWorkTestHost.CreateAsync(fixture);
         await host.SeedAsync(Import(BaselineId));
-        host.Scryfall.BulkJson = FakeScryfallSource.Bulk(uri, updatedAt, size);
+        host.Scryfall.BulkJson = FakeScryfallSource.Bulk(
+            jsonLines ? uri.Replace(".json", ".jsonl.gz", StringComparison.Ordinal) : uri, updatedAt, size, jsonLines);
 
         var row = await RunAsync(host);
 
@@ -231,11 +233,13 @@ public sealed class CatalogSignalPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("https://x.example/a.json", "2026-05-31", null, "Missing required fields: updated_at, size")]
     [InlineData("", "2026-05-31T09:00:00Z", 1000L, "Missing required fields: download_uri")]
     [InlineData("https://x.example/a.json", "2026-05-31T09:00:00-00:00", 1000L, "Missing required fields: updated_at")]
-    public async Task MalformedBulkMetadataIsAFailedDecision(string? uri, string? updatedAt, long? size, string error)
+    [InlineData("https://x.example/a.jsonl.gz", "2026-05-31T09:00:00Z", null, "Missing required fields: compressed_size", true)]
+    [InlineData(null, "2026-05-31T09:00:00Z", 1000L, "Missing required fields: download_uri, size", true)]
+    public async Task MalformedBulkMetadataIsAFailedDecision(string? uri, string? updatedAt, long? size, string error, bool jsonLines = false)
     {
         await using var host = await RecurringWorkTestHost.CreateAsync(fixture);
         await host.SeedAsync(Import(BaselineId));
-        host.Scryfall.BulkJson = FakeScryfallSource.Bulk(uri, updatedAt, size);
+        host.Scryfall.BulkJson = FakeScryfallSource.Bulk(uri, updatedAt, size, jsonLines);
 
         var row = await RunAsync(host);
 

@@ -94,6 +94,22 @@ public sealed class ScryfallHttpSourceTests : IDisposable
         Assert.Contains("\"size\":512", Encoding.UTF8.GetString(dataset.MetadataJson.Span), StringComparison.Ordinal);
     }
 
+    /// <summary>Design Decision 10, "Scryfall bulk format": the URI and size are read as one pair.</summary>
+    [Theory]
+    [InlineData("""{"type":"default_cards","jsonl_download_uri":"https://data.example.test/d.jsonl.gz","compressed_size":81,"updated_at":"u"}""", "https://data.example.test/d.jsonl.gz", 81L)]
+    [InlineData("""{"type":"default_cards","download_uri":"https://data.example.test/d.json","size":512,"jsonl_download_uri":"https://data.example.test/d.jsonl.gz","compressed_size":81}""", "https://data.example.test/d.json", 512L)]
+    [InlineData("""{"type":"default_cards","download_uri":" ","size":512,"jsonl_download_uri":"https://data.example.test/d.jsonl.gz","compressed_size":81}""", "https://data.example.test/d.jsonl.gz", 81L)]
+    [InlineData("""{"type":"default_cards","jsonl_download_uri":"https://data.example.test/d.jsonl.gz","size":512}""", "https://data.example.test/d.jsonl.gz", null)]
+    [InlineData("""{"type":"default_cards","compressed_size":81}""", null, null)]
+    public async Task BulkMetadataPairsTheDownloadUriWithItsSize(string row, string? uri, long? size)
+    {
+        _handler.Json("/bulk-data", Encoding.UTF8.GetBytes($"{{\"object\":\"list\",\"data\":[{row}]}}"));
+
+        var dataset = await Source().FetchBulkDatasetAsync("default_cards", TestContext.Current.CancellationToken);
+
+        Assert.Equal((uri, size), (dataset.DownloadUri, dataset.Size));
+    }
+
     [Fact]
     public async Task AMissingDatasetTypeFailsWithPhoenixMessage()
     {
@@ -141,6 +157,24 @@ public sealed class ScryfallHttpSourceTests : IDisposable
         Assert.Equal("corrupt", File.ReadAllText(second.Path));
         Assert.Single(_handler.Requests);
         Assert.Equal(["default-cards-20260601.json"], Directory.GetFiles(cache).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task AJsonLinesBulkFileIsCachedUnderItsOwnName()
+    {
+        var body = IngestionTestSupport.Gzip("{\"id\":\"x\"}\n"u8.ToArray());
+        var cache = _scratch.Combine("cache");
+        _handler.Route("/default-cards/default-cards-20261121100620.jsonl.gz", _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(body)
+        });
+        var dataset = new ScryfallBulkDataset("default_cards", "https://data.example.test/default-cards/default-cards-20261121100620.jsonl.gz", null, null, default);
+
+        var file = await Source(cacheDirectory: cache).EnsureBulkFileAsync(dataset, TestContext.Current.CancellationToken);
+
+        Assert.Equal(Path.Combine(cache, "default-cards-20261121100620.jsonl.gz"), file.Path);
+        Assert.Equal(body, File.ReadAllBytes(file.Path));
+        Assert.Equal(CatalogCardFileFormat.JsonLines, CatalogCardFileReader.FormatOf(file.Path));
     }
 
     [Fact]

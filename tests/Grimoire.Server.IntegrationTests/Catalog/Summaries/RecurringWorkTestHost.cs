@@ -125,6 +125,18 @@ internal sealed class RecurringWorkTestHost : IAsyncDisposable
         return path;
     }
 
+    /// <summary>A gzipped JSON Lines card file, as Scryfall's <c>jsonl_download_uri</c> serves.</summary>
+    public string WriteJsonLinesCardFile(string name, params JsonNode[] cards)
+    {
+        var path = Path.Combine(Directory, name);
+        using (var gzip = new System.IO.Compression.GZipStream(File.Create(path), System.IO.Compression.CompressionLevel.Fastest))
+        {
+            gzip.Write(Encoding.UTF8.GetBytes(string.Concat(cards.Select(static card => card.ToJsonString() + "\n"))));
+        }
+
+        return path;
+    }
+
     public IEnumerable<CapturedLogEntry> Events(int id) => Logs.Entries.Where(entry => entry.EventId.Id == id);
 
     public async ValueTask DisposeAsync()
@@ -162,12 +174,16 @@ internal sealed class FakeScryfallSource : IScryfallSource
 
     public int Downloads { get; private set; }
 
-    public static string Bulk(string? downloadUri, string? updatedAt, long? size)
+    /// <summary>
+    /// A <c>default_cards</c> row; <paramref name="jsonLines"/> writes Scryfall's current
+    /// <c>jsonl_download_uri</c> and <c>compressed_size</c> fields instead of Phoenix's.
+    /// </summary>
+    public static string Bulk(string? downloadUri, string? updatedAt, long? size, bool jsonLines = false)
     {
         var row = new JsonObject { ["object"] = "bulk_data", ["type"] = "default_cards" };
         if (downloadUri is not null)
         {
-            row["download_uri"] = downloadUri;
+            row[jsonLines ? ScryfallBulkFields.JsonLinesDownloadUri : ScryfallBulkFields.DownloadUri] = downloadUri;
         }
 
         if (updatedAt is not null)
@@ -177,7 +193,7 @@ internal sealed class FakeScryfallSource : IScryfallSource
 
         if (size is not null)
         {
-            row["size"] = size;
+            row[jsonLines ? ScryfallBulkFields.CompressedSize : ScryfallBulkFields.Size] = size;
         }
 
         return row.ToJsonString();
@@ -215,11 +231,12 @@ internal sealed class FakeScryfallSource : IScryfallSource
 
         using var document = JsonDocument.Parse(BulkJson);
         var root = document.RootElement;
+        var (uriField, sizeField) = ScryfallBulkFields.Pair(root);
         return Task.FromResult(new ScryfallBulkDataset(
             datasetType,
-            root.TryGetProperty("download_uri", out var uri) && uri.ValueKind == JsonValueKind.String ? uri.GetString() : null,
+            root.TryGetProperty(uriField, out var uri) && uri.ValueKind == JsonValueKind.String ? uri.GetString() : null,
             root.TryGetProperty("updated_at", out var stamp) && stamp.ValueKind == JsonValueKind.String ? stamp.GetString() : null,
-            root.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number && size.TryGetInt64(out var bytes) ? bytes : null,
+            root.TryGetProperty(sizeField, out var size) && size.ValueKind == JsonValueKind.Number && size.TryGetInt64(out var bytes) ? bytes : null,
             Encoding.UTF8.GetBytes(BulkJson)));
     }
 

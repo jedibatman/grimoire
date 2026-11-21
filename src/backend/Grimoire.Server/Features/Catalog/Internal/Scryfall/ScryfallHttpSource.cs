@@ -63,11 +63,12 @@ internal sealed class ScryfallHttpSource(
                 type.ValueKind == JsonValueKind.String &&
                 type.ValueEquals(datasetType))
             {
+                var (uriField, sizeField) = ScryfallBulkFields.Pair(row);
                 return new ScryfallBulkDataset(
                     datasetType,
-                    StringOrNull(row, "download_uri"),
+                    StringOrNull(row, uriField),
                     StringOrNull(row, "updated_at"),
-                    row.TryGetProperty("size", out var size) &&
+                    row.TryGetProperty(sizeField, out var size) &&
                     size.ValueKind == JsonValueKind.Number &&
                     size.TryGetInt64(out var bytes)
                         ? bytes

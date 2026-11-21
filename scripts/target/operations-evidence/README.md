@@ -28,7 +28,7 @@
 ## Prerequisites
 
 - A started stack: `pnpm target:start`, then `pnpm target:catalog-bootstrap`. R1 makes this state itself.
-- The `pnpm target:catalog-sync` and `pnpm target:jobs` commands of design Decision 12, including `pnpm target:jobs run-schedule <name>` (exit `0` on enqueue or reuse, `2` for an unknown name).
+- The `pnpm target:catalog-sync` and `pnpm target:jobs` commands of design Decision 12, including `pnpm target:jobs run-schedule <name>` (exit `0` on enqueue or reuse, `2` for an unknown name, and `1` when no worker runs the fire within 60 seconds, which withdraws the fire, or when the fire runs but queues no job).
 - No incomplete `catalog_refresh` job, so each enqueue creates a new job instead of reusing one.
 - L1 and S1 need network access to Scryfall.
 

@@ -171,9 +171,9 @@ internal sealed partial class CatalogSeedRefreshCommand(
         {
             await using (var spool = new FileStream(spoolPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 128 * 1024, FileOptions.Asynchronous))
             {
-                await using (var cards = CatalogJsonArrayReader.OpenFile(sourcePath))
+                await using (var cards = CatalogCardFileReader.OpenFile(sourcePath, out var format))
                 {
-                    selection = await SelectCardsAsync(cards, resolvedSets, spool, cancellationToken);
+                    selection = await SelectCardsAsync(cards, format, resolvedSets, spool, cancellationToken);
                 }
 
                 await spool.FlushAsync(cancellationToken);
@@ -227,7 +227,8 @@ internal sealed partial class CatalogSeedRefreshCommand(
 
     /// <summary>
     /// <c>SeedBuilder.local_file_dataset!/1</c>: a <c>default-cards-&lt;stamp&gt;.json[.gz]</c>
-    /// name maps back to its Scryfall URI, and anything else is <c>local://</c> plus the
+    /// name maps back to its Scryfall URI, as a <c>default-cards-&lt;stamp&gt;.jsonl[.gz]</c>
+    /// name maps to its <c>.jsonl.gz</c> URI, and anything else is <c>local://</c> plus the
     /// base name; the update time is the file's modification time in whole UTC seconds.
     /// </summary>
     public static (string DownloadUri, string UpdatedAt, ScryfallBulkDataset? Dataset) LocalCardsDataset(string path)
@@ -240,22 +241,29 @@ internal sealed partial class CatalogSeedRefreshCommand(
             throw new FileNotFoundException($"Catalog seed source file was not found: {file.Name}");
         }
 
+        // A JSON Lines name maps to the .jsonl.gz URI Scryfall now serves (design Decision 10,
+        // "Scryfall bulk format"); Phoenix knew only the .json name.
+        var lines = ScryfallJsonLinesCardsFileName().Match(file.Name);
         var match = ScryfallCardsFileName().Match(file.Name);
-        var downloadUri = match.Success
-            ? $"https://data.scryfall.io/default-cards/default-cards-{match.Groups[1].Value}.json"
-            : "local://" + file.Name;
+        var downloadUri = lines.Success
+            ? $"https://data.scryfall.io/default-cards/default-cards-{lines.Groups[1].Value}.jsonl.gz"
+            : match.Success
+                ? $"https://data.scryfall.io/default-cards/default-cards-{match.Groups[1].Value}.json"
+                : "local://" + file.Name;
         return (downloadUri, ElixirDateTime.FormatSeconds(new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero)), null);
     }
 
     private static async Task<CardSelection> SelectCardsAsync(
         Stream cards,
+        CatalogCardFileFormat format,
         CatalogResolvedSets sets,
         FileStream spool,
         CancellationToken cancellationToken)
     {
         var selection = new CardSelection();
-        await CatalogJsonArrayReader.ReadAsync(
+        await CatalogCardFileReader.ReadAsync(
             cards,
+            format,
             async (element, index, token) =>
             {
                 CatalogSeedSortKey key;
@@ -398,6 +406,9 @@ internal sealed partial class CatalogSeedRefreshCommand(
 
     [GeneratedRegex(@"^default-cards-(.+)\.json(?:\.gz)?\z", RegexOptions.CultureInvariant)]
     private static partial Regex ScryfallCardsFileName();
+
+    [GeneratedRegex(@"^default-cards-(.+)\.jsonl(?:\.gz)?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ScryfallJsonLinesCardsFileName();
 
     private sealed record SpooledCard(CatalogSeedSortKey Key, long Offset, int Length, int Ordinal);
 

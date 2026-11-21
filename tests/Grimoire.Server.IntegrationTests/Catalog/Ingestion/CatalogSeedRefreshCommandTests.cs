@@ -266,6 +266,8 @@ public sealed class CatalogSeedRefreshCommandTests : IDisposable
     [InlineData("default-cards-x.y.json.gz", "https://data.scryfall.io/default-cards/default-cards-x.y.json")]
     [InlineData("cards.json", "local://cards.json")]
     [InlineData("default-cards-.json", "local://default-cards-.json")]
+    [InlineData("default-cards-20261121100620.jsonl.gz", "https://data.scryfall.io/default-cards/default-cards-20261121100620.jsonl.gz")]
+    [InlineData("default-cards-20261121100620.jsonl", "https://data.scryfall.io/default-cards/default-cards-20261121100620.jsonl.gz")]
     public void LocalCardFileNamesMapToPhoenixDownloadUris(string name, string expected)
     {
         var path = _scratch.Write(name, "[]"u8.ToArray());
