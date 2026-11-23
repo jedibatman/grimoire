@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using DotNet.Testcontainers.Builders;
@@ -32,6 +33,15 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     private const string TargetWebPassword = "target-web-test-password";
 
     private readonly SemaphoreSlim _resetGate = new(1, 1);
+
+    // Every connection string this fixture has built, so a reset can close their pooled
+    // connections before it drops the database under them. Tests read the string
+    // properties from parallel tasks, and may reuse a string from before a reset.
+    private readonly ConcurrentDictionary<string, byte> _builtConnectionStrings = new();
+
+    // Part of each string's Application Name, so every reset starts new pool keys: a string
+    // built after a reset, or derived from one, never reuses a backend the reset killed.
+    private int _poolGeneration;
     private bool _catalogDataLoaded;
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16.14-alpine")
         .WithDatabase(AdminDatabase)
@@ -87,6 +97,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         try
         {
             _catalogDataLoaded = false;
+            Interlocked.Increment(ref _poolGeneration);
+            ClearPools();
             await RecreateDatabasesAndRolesAsync(cancellationToken);
         }
         finally
@@ -579,6 +591,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     /// </summary>
     public async Task<Dictionary<string, string?>> RestoreTargetCopyAsync(CancellationToken cancellationToken)
     {
+        // The drop kills the old copy's sessions, and the copy needs no session on the template.
+        ClearPools();
         await ExecuteClusterCommandAsync(
             $"DROP DATABASE IF EXISTS {RestoredTargetDatabase} WITH (FORCE);",
             cancellationToken);
@@ -659,6 +673,19 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             cancellationToken);
     }
 
+    /// <summary>
+    /// Closes the idle pooled connections of every connection string this fixture has
+    /// built. A connection in use closes when it returns to its pool.
+    /// </summary>
+    public void ClearPools()
+    {
+        foreach (var connectionString in _builtConnectionStrings.Keys)
+        {
+            using var connection = new NpgsqlConnection(connectionString);
+            NpgsqlConnection.ClearPool(connection);
+        }
+    }
+
     private string BuildConnectionString(
         string database,
         string username,
@@ -669,13 +696,18 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             Database = database,
             Username = username,
             Password = password,
-            Pooling = false,
-            ApplicationName = "grimoire-integration",
+            ApplicationName = $"grimoire-integration-{Volatile.Read(ref _poolGeneration)}",
+            // Npgsql's default is 300 seconds; a pool nothing clears, such as one for a
+            // string a test derived, lets its idle sessions go well before the 100-connection
+            // limit matters.
+            ConnectionIdleLifetime = 30,
             IncludeErrorDetail = false,
             LogParameters = false
         };
 
-        return builder.ConnectionString;
+        var connectionString = builder.ConnectionString;
+        _builtConnectionStrings.TryAdd(connectionString, 0);
+        return connectionString;
     }
 
     private async Task ExecuteClusterCommandAsync(

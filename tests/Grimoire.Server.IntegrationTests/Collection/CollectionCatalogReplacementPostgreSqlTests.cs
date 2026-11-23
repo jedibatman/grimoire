@@ -127,6 +127,8 @@ public sealed class CollectionCatalogReplacementPostgreSqlTests(PostgreSqlFixtur
         await database.Catalog.ExecuteAsync(
             $"ALTER ROLE {PostgreSqlFixture.TargetWeb} IN DATABASE {PostgreSqlFixture.TargetDatabase} SET deadlock_timeout = '{updateTimeout}'",
             Cancellation);
+        // A role setting applies only to new sessions; close the pooled ones so the mutation opens one.
+        fixture.ClearPools();
         Assert.Equal(updateTimeout, await WebRoleDeadlockTimeoutAsync());
         var gate = database.Faults.Hold(CollectionFaultPoint.AfterPrintResolved);
 

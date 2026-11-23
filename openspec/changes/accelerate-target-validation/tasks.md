@@ -1,6 +1,6 @@
 ## 1. Plan Approval
 
-- [x] 1.1 Strictly validate the proposal, design, `delivery-and-operability` delta, and task graph: `pnpm exec openspec validate accelerate-target-validation --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, and `git diff --check`. Confirm the delta modifies only "Compact Target Validation Gate", archive mode is normal sync, no Phoenix file or production code is planned, and nothing starts the target Compose project before task 5.1.
+- [x] 1.1 Strictly validate the proposal, design, `delivery-and-operability` delta, and task graph: `pnpm exec openspec validate accelerate-target-validation --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, and `git diff --check`. Confirm the delta modifies only "Compact Target Validation Gate", archive mode is normal sync, no Phoenix file or production code is planned, and nothing starts the target Compose project before task 6.1.
 - [x] 1.2 Complete independent plan review until no material feedback remains, and record each round in the design's Plan Review Evidence.
 - [x] 1.3 Record the baseline (design Decision 7): the serial non-Compose steps with per-step times, the xUnit per-assembly totals and per-collection times, and the Playwright totals.
 - [x] 1.4 Record the orchestrator's exclusive edit window for the shared files and the base ref each slice rebases onto (design Decision 8). Commit the approved plan with the baseline.
@@ -34,9 +34,16 @@
   Moved after slice 4: two attempts ran out of ephemeral ports in the `dotnet` lane (design, "Combined Load Blocked by Port Exhaustion").
 - [x] 4.6 Independent implementation review of the slice until no material findings remain; record it. Commit the slice.
 
-## 5. Whole-Gate Evidence And Archive
+## 5. Slice 4: Pooled Test Connections
 
-- [ ] 5.1 With the Repository Owner's go-ahead, and while the orchestrator is not using the target Compose project, run `pnpm target:validate` once and record each step's and lane's time against the baseline.
-- [ ] 5.2 Record CI as not run, with the reason (nothing in this program is pushed; the remote has had no runs since 2026-03-26), and confirm acceptance rests on the local evidence of tasks 1.3, 2.4, 3.3, 4.4, 4.5, and 5.1.
-- [ ] 5.3 Independent implementation and evidence review of the whole change until no material findings remain; record it.
-- [ ] 5.4 Archive with normal spec sync after strict validation; commit the archive move and the main-spec change together.
+- [x] 5.1 Plan review of design Decision 9 and these tasks until no material findings remain; record it.
+- [x] 5.2 Pool the fixture's connections (design Decision 9): in `PostgreSqlFixture.cs`, pool the strings with a per-reset `Application Name` and a 30-second idle lifetime, record every built string, and clear the recorded pools before a reset or restore drops a database; in `TargetServices.MigrateAsync`, clear all pools before an opt-in run, which `TargetDatabaseGuardPostgreSqlTests` and `CrossRuntimeRejectionPostgreSqlTests` need; in `CrossRuntimeArtifacts.WaitForIdleAsync`, clear all pools before each poll and update the comment that relied on `Pooling=false`; in `TargetWebReadinessPostgreSqlTests`, keep the migration-lock holder unpooled; in `CollectionCatalogReplacementPostgreSqlTests`, clear the fixture's pools after changing the web role's `deadlock_timeout`.
+- [x] 5.3 Evidence: measure the integration totals on the slice's base, then three runs with those totals, zero failures, and no new skips, each sampling TIME_WAIT and the highest client-backend count per container once a second; record the peaks against the 13,107 baseline and the 100-connection limit, the times, and any further test that needed a change.
+- [x] 5.4 Independent implementation review of the slice until no material findings remain; record it. Commit the slice.
+
+## 6. Whole-Gate Evidence And Archive
+
+- [ ] 6.1 With the Repository Owner's go-ahead, and while the orchestrator is not using the target Compose project, run `pnpm target:validate` once and record each step's and lane's time against the baseline.
+- [ ] 6.2 Record CI as not run, with the reason (nothing in this program is pushed; the remote has had no runs since 2026-03-26), and confirm acceptance rests on the local evidence of tasks 1.3, 2.4, 3.3, 4.4, 4.5, 5.3, and 6.1.
+- [ ] 6.3 Independent implementation and evidence review of the whole change until no material findings remain; record it.
+- [ ] 6.4 Archive with normal spec sync after strict validation; commit the archive move and the main-spec change together.

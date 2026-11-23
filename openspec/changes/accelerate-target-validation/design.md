@@ -142,6 +142,7 @@ Measurement runs on this machine, recorded with the date and noted as noisy beca
 - Slice 1 (Decisions 1 and 2): `scripts/target/stack.mjs`, `scripts/target/stack.test.mjs`, and `docs/development/target-development.md`.
 - Slice 2 (Decision 4): the integration-test collection definitions and attributes.
 - Slice 3 (Decisions 5 and 6): `src/frontend/playwright.config.ts`, `src/frontend/e2e/support/*`, and the specs that need a lock. The e2e container's durability flags (Decision 3) land here too, because the file belongs to this slice.
+- Slice 4 (Decision 9): `PostgreSqlFixture.cs`, `TargetServices.cs`, and `TargetWebReadinessPostgreSqlTests.cs` under `tests/Grimoire.Server.IntegrationTests/Persistence/`, `Accounts/CrossRuntimeArtifacts.cs`, and `Collection/CollectionCatalogReplacementPostgreSqlTests.cs`.
 
 One contributor (this change's session) owns every file and commits each slice with its implementation, evidence, and task ticks together, as one signed commit on the change branch.
 
@@ -155,11 +156,45 @@ The umbrella's shared-file rule (`openspec/changes/modernize-grimoire-platform/d
 - `src/frontend/e2e/admin.e2e.ts` and `src/frontend/e2e/accessibility-matrix.e2e.ts`
 - the existing `[Collection]` and `[CollectionDefinition]` attributes and definitions in the integration tests
 
+**Edit window extension (assigned by the orchestrator, 2026-11-23, for slice 4).** It covers `PostgreSqlFixture.cs` and `CrossRuntimeArtifacts.cs`, plus `TargetServices.cs` and `TargetWebReadinessPostgreSqlTests.cs`, which the plan review showed it needs, and `CollectionCatalogReplacementPostgreSqlTests.cs`, which the first pooled run showed it needs, plus `LegacyIdentityFixture.cs`, `Catalog/Ingestion/CatalogImportDatabase.cs`, and `Persistence/TargetDatabaseGuardPostgreSqlTests.cs` if review needs them. Two cleanup lanes that will touch these files, the database-model lane and the mechanical renames, start only after slice 4 lands, or rebase onto it.
+
 Editing any further shared file, such as another spec that turns out to need a lock, needs an extension of the window, recorded here, before the edit. `scripts/target/stack.test.mjs` and `docs/development/target-development.md` are not shared files, and this change's own artifacts are its own. Migration lanes may still add integration-test classes: a pure one uses no collection, and a database-backed one joins an existing collection by its current name. When this branch rebases, it moves any such class into the new layout. The orchestrator holds analytics Slice 3's edit to the e2e fixture loader until this branch merges, or coordinates it first. Slices 1 and 2 land first to keep the window short.
 
 **Base ref.** Each slice rebases onto `refs/heads/main`, which the orchestrator keeps equal to the migration branch tip after every commit. If a rebase brings in new tests, the baseline totals are measured again before comparing.
 
 The change is enduring: it modifies the `delivery-and-operability` gate requirement, so it archives with normal spec sync.
+
+### 9. Pooled test connections (slice 4)
+
+**Problem (measured).** `PostgreSqlFixture.BuildConnectionString` sets `Pooling = false` on every connection string it hands out, including the ones the application under test reads from configuration. So every database call in every test opens a new TCP connection. Each closed connection holds a macOS ephemeral port in TIME_WAIT for 30 seconds, out of 16,384 ports. The integration tests alone peaked at 13,107 such ports, and two combined-load attempts ran out (Verification Evidence, "Combined Load Blocked by Port Exhaustion"). Production pools by default, so the unpooled tests also run the application unlike production.
+
+**Change.** The fixture's connection strings pool, as production's do.
+
+- **A new pool key per reset.** Each string's `Application Name` becomes `grimoire-integration-<generation>`. The generation is a counter the fixture increments at each reset. A reset's `DROP DATABASE … WITH (FORCE)` kills every backend on the target database, so a pool that held one must never be handed out again. A new key per reset covers the strings the fixture builds and the strings tests derive from them after the reset with `NpgsqlConnectionStringBuilder`, with no edit to those tests. No `pg_stat_activity` filter in the suite matches on the old `grimoire-integration` name.
+- **Idle connections close after about 30 seconds.** The strings set `Connection Idle Lifetime` to 30 seconds instead of Npgsql's 300. A pool that nothing clears, such as one for a string a test derived, then lets its idle sessions go soon, so idle sessions cannot pile up against the container's 100-connection limit.
+- **Clear the recorded pools before a drop.** The fixture records every string it builds, in a thread-safe set it keeps for its whole life; tests read the string properties from parallel tasks. Before a reset or `RestoreTargetCopyAsync` drops a database, it clears every recorded pool with `NpgsqlConnection.ClearPool`, so their sockets close at once. Clearing a pool with no connections costs a lookup. The set keeps old strings because a test may hold a string from before a reset, such as a settings dictionary, and open it again afterwards.
+- **Session-counting proofs see no idle pooled sessions.** Two code paths count sessions, and an idle pooled connection keeps its backend open:
+  - Production's opt-in check (`TargetDatabaseGuard`, run by `PlatformMigrationRunner` for an adopt or restamp) refuses while any other client session is on the database. Production runs an opt-in as a one-shot process with nothing pooled. Every test opt-in run goes through the test helper `TargetServices.MigrateAsync`: the fixture's `MigrateAsync` delegates to it, and `TargetDatabaseGuardPostgreSqlTests` and `CrossRuntimeRejectionPostgreSqlTests` call it directly with settings for a restored copy. The helper calls `NpgsqlConnection.ClearAllPools()` before a run whose arguments carry an opt-in identity. That clears pools for strings no fixture recorded, such as the readiness check's web-role pool on a restored copy. In other collections it closes only idle connections; a busy one closes when it returns to its pool. The opt-in tests are a few dozen, so the reconnects this causes elsewhere are negligible. No test runs an opt-in in a child process against a real database; `TargetProcessFailureBoundaryTests` passes the flag only with unreachable connection strings.
+  - `CrossRuntimeArtifacts.WaitForIdleAsync` polls `pg_stat_activity` until no client remains. It calls `NpgsqlConnection.ClearAllPools()` before each poll, because the code under test may open and close connections while it waits, and polls every 250 ms instead of 50 so that the clearing does not churn other collections' idle connections. It has four callers.
+
+  Clearing a pool closes its idle connections only, so a connection a test holds open on purpose, such as the other session in `OptInIsRefusedWhileAnotherSessionIsConnected`, stays open.
+- **Session state outlives `Close()`.** Closing a pooled connection returns it to the pool. Npgsql resets its session state with `DISCARD ALL` only when the connection is next used, so a session-level advisory lock taken on it stays held. `TargetWebReadinessPostgreSqlTests.HeldMigrationLockKeepsTheGateClosedUntilReleased` releases the migration lock by closing its holder, so the holder's string sets `Pooling = false`. Transaction-level locks are unaffected, because Npgsql rolls back an open transaction when a connection returns to the pool. A search of the suite finds no other session-level lock, temporary table, or `SET` that a test releases by closing.
+- **Role settings reach new sessions only.** `ALTER ROLE … SET` applies when a session starts, so a pooled session keeps the old value. `CollectionCatalogReplacementPostgreSqlTests.UpdateRacingAReplacementThatDeadlocksEndsInOneSerialOrder` sets the web role's `deadlock_timeout` and then needs the mutation to open a session with it, so it calls the fixture's `ClearPools()` after the change. The first pooled run found this; no other test changes a role or database setting that a session reads.
+- **Unchanged.**
+  - Production code.
+  - `PlatformMigrationRunner`'s dedicated lock connection, which stays unpooled as in production.
+  - The `NpgsqlDataSource` pools in `CatalogReadTestHost` and production's legacy read connection, which `ClearPool` cannot see. Each is disposed with its test or guard.
+  - The cluster-administrator string for `postgres`, which pools too, since that database is never dropped.
+  - `LegacyIdentityFixture`, `CatalogImportDatabase`, and `TargetDatabaseGuardPostgreSqlTests` keep their own `Pooling = false` strings.
+
+**Acceptance.**
+
+- Three integration-test runs with the baseline totals, zero failures, and no new skips. The baseline is measured again on the slice's base, because main removed Phoenix after slice 3.
+- Each run samples, once a second, the host's TIME_WAIT count and the highest client-backend count in any test container. The peaks are recorded against the 13,107 TIME_WAIT baseline and the 100-connection limit.
+- Any further test that needs a change is named in the evidence.
+- The combined-load runs (task 4.5) then run on top.
+
+The thread cap the owner first chose is not added unless the pooled peak is still near the limit.
 
 ## Risks / Trade-offs
 
@@ -189,7 +224,7 @@ None. The final Playwright worker count and the real-clock collection placement 
 | M2 | Material | Stale reports and lane results in `.tmp/validate/` could be read as this run's; the default xUnit report name is timestamped | Decision 1 empties the directory, fixes the report name with a per-module layout, and flags a missing report; Decision 2 decides lane outcomes from exit code and signal only |
 | M3 | Material | The timing scenario demanded a collection report even when the gate fails before tests run; the requirement said "per-collection" while the design prints the ten slowest | The delta scopes the report to runs whose test step wrote reports and names per-assembly counts and the slowest collections |
 | M4 | Material | No run tested the combined CPU load of all harness changes before the one owner-gated gate run | Decision 7 and task 4.5: three combined-load runs (both lanes and the image build) choose the worker count |
-| M5 | Material | No CI evidence on CI's 4-vCPU runners | Two Playwright workers when `CI` is set. The orchestrator confirmed that nothing in this program is pushed, so task 5.2 records CI as not run, with the reason, and acceptance rests on the combined-load and whole-gate local evidence |
+| M5 | Material | No CI evidence on CI's 4-vCPU runners | Two Playwright workers when `CI` is set. The orchestrator confirmed that nothing in this program is pushed, so task 6.2 records CI as not run, with the reason, and acceptance rests on the combined-load and whole-gate local evidence |
 | m1 | Minor | The real-clock fallback covered only `Operations/` classes | Decision 4 lists the known wall-clock classes across collections; any may move to the serial `realtime-postgresql` collection |
 | m2 | Minor | Lock waits count against the 30-second test timeout | Decision 5 adds the wait to the test's timeout |
 | m3 | Minor | Other per-client limits were not considered | Decision 5's table records each limit's default and peak use |
@@ -223,6 +258,23 @@ The e2e audit added three facts, now in Decision 5:
 The same reviewer rechecked N1 and m1–m7 against the source. All are fixed, and the revision added no new hazard. Two wording nits were fixed: the Slice 2 heading no longer mentions durability, and Decision 3 says `LegacyIdentityFixture` adds no settings of its own.
 
 Closeout: no further material feedback.
+
+### Slice 4, Rounds 1 and 2 (2026-11-23)
+
+**Lane:** an independent reviewer read Decision 9 and tasks 5.x against the fixture, every derived connection string, every `pg_stat_activity` and `pg_terminate_backend` user, and production's session checks. **Round 1:** three material findings and five minor ones, all incorporated.
+
+| # | Severity | Finding | Incorporated change |
+| --- | --- | --- | --- |
+| M1 | Material | Opt-in runs that call `TargetServices.MigrateAsync` directly (`TargetDatabaseGuardPostgreSqlTests`, `CrossRuntimeRejectionPostgreSqlTests`) would skip a fixture-only hook and be refused for the test's own idle pooled sessions | The helper `TargetServices.MigrateAsync` clears all pools before any opt-in run |
+| M2 | Material | `HeldMigrationLockKeepsTheGateClosedUntilReleased` releases a session advisory lock by closing a connection; a pooled close keeps the lock until the connection is next used | The holder stays unpooled; Decision 9 explains why |
+| M3 | Material | The design named only the fixture's `MigrateAsync` as the opt-in entry point | Decision 9 lists every entry point |
+| m1 | Minor | Forgetting recorded strings misses a string a test reuses after a reset; property reads come from parallel tasks | Strings are kept for the fixture's life in a thread-safe set |
+| m2 | Minor | Clearing once before the idle wait misses connections the code under test closes while it waits | Clear before each poll |
+| m3 | Minor | Idle sessions could add up toward the container's 100-connection limit | 30-second idle lifetime; acceptance samples the peak client-backend count |
+| m4 | Minor | `NpgsqlDataSource` pools are invisible to `ClearPool` | Listed as unchanged, disposed with their owner |
+| m5 | Minor | Exposed tests were left for the runs to find | Named in task 5.2 |
+
+**Round 2:** the same reviewer confirmed every opt-in run goes through the helper, that clearing before the provider is built is early enough, and that the edit window covers every edited file. Minor: clearing all pools every 50 ms while waiting would churn other collections' idle connections. The wait now polls every 250 ms. Closeout: no further material feedback.
 
 ## Implementation Review Evidence
 
@@ -289,6 +341,21 @@ The first combined-load run (task 4.5) then found one more problem, outside the 
 
 **Rereview** of the fixes and the prefix move: no material findings. The lock's deadline now stays ahead of its wait. The prefix and lanes still run 14 distinct steps, each once, and no lane reads `src/frontend/dist`, so nothing writes it while the lanes run. One rare gap remains and is accepted: after a crash, a waiter that judged the lock stale could rename a lock another waiter had just taken. The slice 1 lane timings predate the prefix move and are history.
 
+### Slice 4 (2026-11-23)
+
+**Lane:** an independent reviewer read the slice's diff, searched the suite for behaviour pooling changes (session state, role settings, session counts, terminated backends, template copies), and checked the design, tasks, and evidence against the code. **Result:** no material findings. Six minor ones:
+
+| # | Finding | Change |
+| --- | --- | --- |
+| 1 | `ClearAllPools()` closes the test's sessions a few round trips before the opt-in check reads `pg_stat_activity`, and a backend leaves that view asynchronously, so a `DatabaseBusy` refusal is possible under heavy load | Watched in the combined-load runs (task 4.5); a short bounded wait after clearing is added only if it appears |
+| 2 | The speed-up is 14–19%, not 15–19% | Fixed |
+| 3 | The port reduction is 87% against 11,591 | Fixed, with 88% against 13,107 |
+| 4 | The proposal's Impact list missed three edited files | Fixed |
+| 5 | "Never handed out again" holds only for strings built or derived after a reset | Narrowed in the proposal, Decision 9, and the fixture comment |
+| 6 | Npgsql prunes on a 10-second interval, so idle connections close after about 30 seconds | Fixed |
+
+Closeout: no further material feedback.
+
 ## Verification Evidence
 
 ### Baseline (2026-11-23, task 1.3)
@@ -307,7 +374,7 @@ These are the serial non-Compose steps of `validate()` at `5048534`, run one aft
 | image build (warm BuildKit cache) | 11s | passed |
 | **Total, excluding Compose** | **about 23m40s** | |
 
-The Compose start, `verify`, restart gates, and stop were not run: they need the shared target project. Their time comes from the first whole-gate run in task 5.1.
+The Compose start, `verify`, restart gates, and stop were not run: they need the shared target project. Their time comes from the first whole-gate run in task 6.1.
 
 Integration-test time is almost all in the six serial PostgreSQL collections, which run one at a time after the parallel phase. Together they take 865s of the 1,001s the assembly reports.
 
@@ -344,7 +411,7 @@ Each run did the prefix, then the `dotnet` and `frontend` lanes at once, without
 
 Both runs had the baseline totals. The integration tests had 2,334 tests: 2,331 passed, 3 skipped, 0 failed. The unit tests had 379 passed. Playwright had 547 passed and 1 skipped. Running Playwright beside the .NET tests did not slow either.
 
-On the same steps, the baseline's serial total was about 23m40s. Running the lanes concurrently hides the frontend lane entirely, so the gate now waits on the .NET tests, which slice 2 targets. The `stack` lane (script tests, image build, Compose) also runs within the `dotnet` lane's time; task 5.1 measures it.
+On the same steps, the baseline's serial total was about 23m40s. Running the lanes concurrently hides the frontend lane entirely, so the gate now waits on the .NET tests, which slice 2 targets. The `stack` lane (script tests, image build, Compose) also runs within the `dotnet` lane's time; task 6.1 measures it.
 
 ### Slice 2: Parallel PostgreSQL Collections (2026-11-23, tasks 3.1 to 3.3)
 
@@ -428,3 +495,21 @@ Two combined-load attempts failed in the `dotnet` lane, and neither failure invo
 - **The measurement:** the integration tests alone, at the default thread count, peaked at 13,107 sockets in TIME_WAIT, sampled once a second. That run passed: 2,655 tests, 0 failed, 3 skipped, 262s. The 9 parallel PostgreSQL collections leave about 20% headroom, and in both failed attempts another session's PostgreSQL tests used it up.
 
 The owner chose to fix the churn rather than cap test parallelism: slice 4 pools the test connections. Task 4.5 runs after slice 4.
+
+### Slice 4: Pooled Test Connections (2026-11-23, task 5.3)
+
+Each run ran the integration tests alone with `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --no-build` on main `271f32a`, after the Phoenix removal. Once a second, a sampler recorded the host's TIME_WAIT count and the highest client-backend count in any test container.
+
+| Run | Wall | Tests | Failed | Skipped | Peak TIME_WAIT | Peak client backends |
+| --- | --- | --- | --- | --- | --- | --- |
+| Unpooled, on the slice's base | 269s | 2,655 | 0 | 3 | 11,591 | 50 |
+| Pooled, first attempt | 226s | 2,655 | 4 | 3 | 1,486 | 9 |
+| Pooled 1 | 231s | 2,655 | 0 | 3 | 1,338 | 52 |
+| Pooled 2 | 226s | 2,655 | 0 | 3 | 1,500 | 25 |
+| Pooled 3 | 219s | 2,655 | 0 | 3 | 1,527 | 9 |
+
+- **Ports:** pooling cuts the peak TIME_WAIT by about 87%, from 11,591 (88% against the 13,107 slice 3 measurement) to at most 1,527 of the 16,384 ephemeral ports. No run hit `Can't assign requested address`. No thread cap is needed.
+- **Server connections:** the client-backend peak stays well under each container's 100-connection limit. The brief peaks of 52 and 25 match the unpooled run's 50, which could hold no idle pooled session, so they most likely come from tests that open many connections at once; most samples read 7 to 9.
+- **Totals:** every pooled run has the baseline totals, and the three skipped tests are the same in every run.
+- **Time:** the suite is 14–19% faster: 219–231s against 269s.
+- **The one further test:** the first pooled attempt failed the four cases of `UpdateRacingAReplacementThatDeadlocksEndsInOneSerialOrder`. A pooled web-role session kept the `deadlock_timeout` it started with (`1s`) instead of the test's `ALTER ROLE … SET` value. The test now clears the fixture's pools after the change; Decision 9 records why. The four cases then passed on their own, and in all three full runs.

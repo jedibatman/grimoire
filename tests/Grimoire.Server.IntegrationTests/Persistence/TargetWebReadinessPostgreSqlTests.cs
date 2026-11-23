@@ -201,7 +201,10 @@ public sealed class TargetWebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
 
-        await using var holder = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        // Unpooled: closing a pooled connection would keep its session advisory lock until
+        // the connection is next used.
+        await using var holder = new NpgsqlConnection(
+            new NpgsqlConnectionStringBuilder(fixture.TargetAdminConnectionString) { Pooling = false }.ConnectionString);
         await holder.OpenAsync(cancellationToken);
         await using (var command = new NpgsqlCommand("SELECT pg_advisory_lock(@key)", holder))
         {

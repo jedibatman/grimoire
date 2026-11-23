@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace Grimoire.Server.IntegrationTests.Persistence;
 
@@ -51,13 +52,23 @@ internal static class TargetServices
         return services.BuildServiceProvider(validateScopes: true);
     }
 
-    /// <summary>Runs a full <c>migrate</c> with <paramref name="settings"/>.</summary>
+    /// <summary>
+    /// Runs a full <c>migrate</c> with <paramref name="settings"/>. Before an adopt or
+    /// restamp it closes every idle pooled connection in the process: production runs that
+    /// opt-in as a one-shot process, and its no-other-sessions check would otherwise count
+    /// the test's own idle sessions. Other collections' busy connections are unaffected.
+    /// </summary>
     public static async Task MigrateAsync(
         IReadOnlyDictionary<string, string?> settings,
         CancellationToken cancellationToken,
         TargetMigrationArguments? arguments = null,
         TestLogCollectorProvider? logs = null)
     {
+        if (arguments?.OptInIdentity is not null)
+        {
+            NpgsqlConnection.ClearAllPools();
+        }
+
         await using var services = Create(TargetRuntimeMode.Migrate, settings, logs);
         await services
             .GetRequiredService<IPlatformMigrationRunner>()

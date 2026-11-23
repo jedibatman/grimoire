@@ -209,8 +209,9 @@ internal sealed class PhoenixAccessCapture(PostgreSqlFixture fixture)
     /// this a fresh read sees every access, the administrator's seeding included. While
     /// web runs, its own backends are left alone.
     /// <para>
-    /// This relies on <c>Pooling=false</c> in <c>PostgreSqlFixture.BuildConnectionString</c>:
-    /// a pooled connection would keep its backend open after the code using it is done.
+    /// An idle pooled connection keeps its backend open, so each poll first closes every
+    /// idle pooled connection in the process. It polls every 250 ms so that the clearing
+    /// does not churn other collections' pools.
     /// </para>
     /// </summary>
     public async Task WaitForIdleAsync(bool webStopped, CancellationToken cancellationToken)
@@ -222,6 +223,7 @@ internal sealed class PhoenixAccessCapture(PostgreSqlFixture fixture)
         limit.CancelAfter(TimeSpan.FromSeconds(30));
         while (true)
         {
+            NpgsqlConnection.ClearAllPools();
             await using (var connection = new NpgsqlConnection(PostgresConnectionString))
             {
                 await connection.OpenAsync(limit.Token);
@@ -234,7 +236,7 @@ internal sealed class PhoenixAccessCapture(PostgreSqlFixture fixture)
                 }
             }
 
-            await Task.Delay(TimeSpan.FromMilliseconds(50), limit.Token);
+            await Task.Delay(TimeSpan.FromMilliseconds(250), limit.Token);
         }
     }
 
