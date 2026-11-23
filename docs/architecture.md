@@ -51,8 +51,7 @@ flowchart LR
 
 ### Repository Layout
 
-- Phoenix: application code in `src/lib`, configuration in `src/config`, tests in `src/test`, assets in `src/assets`, and seeds, migrations, catalog seeds, and static output in `src/priv`. The Phoenix Playwright suite is in `e2e/`.
-- Target: the ASP.NET Core server in `src/backend`, its .NET tests in `tests/`, the Vue app and its Playwright suite in `src/frontend`, and the stack script, database init, catalog parity harness (`scripts/target/catalog-parity`), collection parity harness (`scripts/target/collection-parity`), and operations evidence harness (`scripts/target/operations-evidence`) in `scripts/target`.
+- Target: the ASP.NET Core server in `src/backend`, its .NET tests in `tests/`, the Vue app and its Playwright suite in `src/frontend`, the committed catalog seed bundle in `src/catalog-seed/mtg`, and the stack script, database init, catalog parity harness (`scripts/target/catalog-parity`), collection parity harness (`scripts/target/collection-parity`), and operations evidence harness (`scripts/target/operations-evidence`) in `scripts/target`.
 - Repository tooling: the OpenSpec governance and documentation checkers in `scripts/`, OpenSpec specs and changes in `openspec/`, and current documentation in `docs/`.
 
 ### Delivery Gates
@@ -61,16 +60,13 @@ GitHub Actions runs `.github/workflows/ci.yml` on pushes to `main` and on pull r
 
 | Job | Stack | Checks |
 | --- | --- | --- |
-| `static-checks` | Phoenix | Formatting, compilation with warnings as errors, Credo, and `mix docs` |
-| `test` | Phoenix | The test suite against a PostgreSQL service |
-| `docker-integration` | Phoenix | Builds the web image, starts the Compose stack, runs the Playwright suite, and checks the Keycloak discovery document |
 | `target-backend` | Target | .NET format, Release build with the OpenAPI drift gate, unit, architecture, and PostgreSQL integration tests, and the EF Core pending-model check |
 | `target-frontend` | Target | `pnpm frontend:check` (contract drift, lint, import boundaries, strict types, unit and component tests, build, and gzip budgets of 250 KiB for the initial load, 150 KiB for the lazy catalog routes, and 60 KiB each for the lazy account, admin, and collection routes) and the stack-script, catalog-parity, operations-evidence, and collection-parity harness tests |
 | `target-browser` | Target | Release-mode Playwright at 390 px and 1440 px with keyboard and axe checks, against absent, incompatible, not-ready, and available catalogs, each set up in its own target database |
 | `target-image` | Target | Builds `Dockerfile.target`, starts the Compose stack, and runs `verify` and the restart gates |
 | `openspec-governance` | Shared | OpenSpec governance tests and checks, and the documentation checker's tests and checks |
 
-The local gates are `mix precommit` for Phoenix and `pnpm target:validate` for the target; the development guides describe both.
+The local gate is `pnpm target:validate`; [Target Development](development/target-development.md) describes it.
 
 ## Phoenix Reference
 
@@ -101,7 +97,7 @@ Phoenix uses one PostgreSQL database and no umbrella split. `/users/log-in` is t
 
 ### Phoenix Capabilities
 
-Every product route below goes through the `:browser` pipeline and the `:require_authenticated_user` plug, inside `live_session :require_authenticated_user`, unless stated otherwise. None has a matching `/api/v1` endpoint beyond those in [Phoenix API Surfaces](#phoenix-api-surfaces). Commands are in [Phoenix Development](development/phoenix-development.md), and operator controls in [Phoenix Operations](operations/phoenix-operations.md).
+Every product route below goes through the `:browser` pipeline and the `:require_authenticated_user` plug, inside `live_session :require_authenticated_user`, unless stated otherwise. None has a matching `/api/v1` endpoint beyond those in [Phoenix API Surfaces](#phoenix-api-surfaces).
 
 - **Catalog** (`/catalog/mtg/cards`, `/catalog/mtg/cards/:id`, `/catalog/mtg/prints/:id`). A local PostgreSQL catalog built from Scryfall's full `default_cards` dataset and `/sets`, loaded from a committed seed or a snapshot import. Search is concept-first and browse-first with print-aware filters; detail pages show Oracle concepts and print families; a committed symbology seed renders mana symbols locally. Imports skip malformed rows and record skipped counts and warning summaries on the import row instead of aborting. Scryfall bulk downloads use `Req` with explicit `User-Agent` and `Accept` headers. Scryfall is the current source by decision ([decision record 0001](decisions/0001-scryfall-current-catalog-source.md)). Spec: [`catalog-management`](../openspec/specs/catalog-management/spec.md), especially [Full Default-Cards Dataset Selection](../openspec/specs/catalog-management/spec.md#requirement-full-default-cards-dataset-selection) and [Reproducible Local Catalog Seed](../openspec/specs/catalog-management/spec.md#requirement-reproducible-local-catalog-seed).
 - **Collection** (`/cards`, `/cards/new`, `/cards/:id`, `/cards/:id/edit`). One stored row per physical copy, shown as grouped summaries. MTG entries reference a catalog print and are added through the full collection form after confirming the print. Valuation is finish-aware and condition-aware, and value surfaces report pricing as fresh, stale, or missing from the latest pricing audit row. Spec: [`collection-management`](../openspec/specs/collection-management/spec.md), especially [Finish-Aware And Condition-Aware Valuation](../openspec/specs/collection-management/spec.md#requirement-finish-aware-and-condition-aware-valuation).
@@ -117,7 +113,7 @@ Every product route below goes through the `:browser` pipeline and the `:require
 - As a relying party, Phoenix uses Assent and stores external identities as unique issuer and subject pairs in `external_identities`. An unknown external identity creates a user only when the provider returns a verified email. When that email already belongs to an account, Phoenix sends a confirmation email to approve the link; email alone never links an identity. Signed-in users link and unlink providers from settings.
 - As a provider, Phoenix runs Boruta in the same app: authorization code with PKCE (discovery advertises `S256` and `plain`; the verified public-client flow uses `S256`), refresh tokens, discovery, JWKS, token, revocation, introspection, authorize, and userinfo endpoints. The browser session is the authentication ceremony for `/openid/authorize` and `/oauth/authorize`, and `/api/v1` trusts the bearer access tokens it issues. Clients are registered manually; a public PKCE client for the API docs is seeded.
 - Authorization is internal. API routes check bearer-token scopes (`catalog:read`, `catalog:admin`, `cards:read`, `cards:write`, plus `openid`, `profile`, and `email`); catalog import also requires `users.is_admin`. Browser routes rely on session authentication and `live_session` boundaries. Cards are owned per user, analytics needs the premium-derived `:analytics` capability, and `is_admin` is the only role; there are no organizations.
-- Signing keys: each OAuth client has one persisted signing pair, generated as RSA-3,072 and never accepted below 2,048 bits, with only the public key in JWKS. A startup audit runs after the repository and before Oban, PubSub, or the endpoint, so a noncompliant key stops provider use instead of being silently repaired. There is no retained-key ring: a one-time offline rotation removes the old key from JWKS at commit. [OIDC Signing-Key Audit And Rotation](operations/phoenix-operations.md#oidc-signing-key-audit-and-rotation) has the procedure.
+- Signing keys: each OAuth client has one persisted signing pair, generated as RSA-3,072 and never accepted below 2,048 bits, with only the public key in JWKS. A startup audit runs after the repository and before Oban, PubSub, or the endpoint, so a noncompliant key stops provider use instead of being silently repaired. There is no retained-key ring: a one-time offline rotation removes the old key from JWKS at commit.
 
 Spec: [`identity-and-access`](../openspec/specs/identity-and-access/spec.md).
 
@@ -129,15 +125,6 @@ Spec: [`identity-and-access`](../openspec/specs/identity-and-access/spec.md).
 - Successful resources use a `data` envelope, validation and authorization failures use `errors`, and OAuth2/OIDC responses follow their protocols. Raw dates and prices stay unchanged, with localized display fields added beside them.
 
 The generated `/api/openapi` document is the wire authority; this list is not exhaustive. Spec: [`public-api`](../openspec/specs/public-api/spec.md).
-
-### Phoenix Local Topology
-
-- `docker-compose.yml` starts `db`, a one-shot `app-init`, `web`, and the Keycloak sidecar `oidc` by default. `app-init` prepares the Mix environment, builds assets, and runs `mix ecto.setup` before `web` starts, so it migrates and seeds the database it points at.
-- The `catalog` profile adds the one-shot `catalog-bootstrap` and `catalog-sync` services; the `e2e` profile adds `catalog-bootstrap` and the Playwright container.
-- PostgreSQL data lives in the Compose volume `postgres-data`. Compose publishes the web, database, and Keycloak ports on every host interface with local default credentials. A native `mix phx.server` binds to `127.0.0.1` by default.
-- The Scryfall bulk-download cache is mounted into the containers at `/catalog-cache` and shared with native commands. It is not authoritative and is refilled on demand from Scryfall's current bulk file.
-
-[Phoenix Development](development/phoenix-development.md) has the commands, and [Local Security Boundary](operations/phoenix-operations.md#local-security-boundary) the exposure details.
 
 ## Target
 
@@ -226,7 +213,7 @@ Specs: [`public-api`](../openspec/specs/public-api/spec.md) and [`catalog-manage
 
 The Catalog feature ports Phoenix's catalog import, pricing refresh, and refresh signals onto the target's own tables, keeping Phoenix's selection, normalization, provenance, skip rules, and audit lifecycle. Design Decision 10 of the archived [`migrate-catalog-ingestion-operations`](../openspec/changes/archive/2026-11-23-migrate-catalog-ingestion-operations/design.md) change lists the deliberate differences, such as the catalog write lock and confined server-local paths.
 
-- **Sources.** A `seed` import reads the committed bundle through `Catalog:SeedDirectory`: `src/priv/catalog/mtg` on the host, or the image's copy at `/app/catalog-seed/mtg`. A `snapshot` import downloads Scryfall's `default_cards` bulk file and `/sets` into `Catalog:CacheDirectory`, reusing a cached file, or reads a server-local card file and optional sets file. A server-local path must canonicalize to a regular file inside `Catalog:ImportDirectory` (`/imports` under Compose); with that setting unset, every server-local path is refused.
+- **Sources.** A `seed` import reads the committed bundle through `Catalog:SeedDirectory`: `src/catalog-seed/mtg` on the host, or the image's copy at `/app/catalog-seed/mtg`. A `snapshot` import downloads Scryfall's `default_cards` bulk file and `/sets` into `Catalog:CacheDirectory`, reusing a cached file, or reads a server-local card file and optional sets file. A server-local path must canonicalize to a regular file inside `Catalog:ImportDirectory` (`/imports` under Compose); with that setting unset, every server-local path is refused.
 - **Who runs it.** `catalog-bootstrap` runs the seed import inline and writes no job row. Every other import, from `catalog-sync`, either administrator import route, the console's seed refresh, or the weekly schedule, is a `catalog.refresh` job that the worker runs ([Target Operations And Jobs](#target-operations-and-jobs)).
 - **One pass, one swap.** The import streams the card file once, outside any transaction, into a session staging table, so memory stays bounded by small per-print records rather than payloads. One finalize transaction then replaces the sets, Oracle cards, and prints and completes the audit and the job. Any stream or finalize failure rolls the swap back and marks the audit `failed`, so readers keep the previous catalog.
 - **Catalog write lock.** Imports, `catalog-bootstrap`, and pricing share one PostgreSQL advisory lock, so only one of them writes the catalog at a time. A job waits within its attempt timeout; `catalog-bootstrap` waits up to 15 minutes, then exits `1`.

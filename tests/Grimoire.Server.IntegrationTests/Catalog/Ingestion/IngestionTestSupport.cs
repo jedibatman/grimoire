@@ -30,7 +30,7 @@ internal static class IngestionTestSupport
     }
 
     public static string CommittedSeedDirectory() =>
-        Path.Combine(RepositoryRoot(), "src", "priv", "catalog", "mtg");
+        Path.Combine(RepositoryRoot(), "src", "catalog-seed", "mtg");
 
     /// <summary>A minimal valid card; <paramref name="extra"/> adds or replaces fields (a null value removes one).</summary>
     public static JsonObject Card(

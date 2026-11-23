@@ -84,7 +84,7 @@ export const DEFAULT_IMAGE = 'grimoire-target:local'
 export const BASE_URL = 'http://127.0.0.1:4100'
 export const RUNTIME_UID = '1654'
 /** The committed seed bundle, relative to the repository, and the image's copy of it. */
-export const SEED_DIRECTORY = join('src', 'priv', 'catalog', 'mtg')
+export const SEED_DIRECTORY = join('src', 'catalog-seed', 'mtg')
 export const SEED_IMAGE_DIRECTORY = '/app/catalog-seed/mtg'
 export const SEED_MANIFEST = 'default_cards_seed_manifest.json'
 /** Lists `<sha256>  ./<path>` for every file of the image's seed copy (busybox sha256sum). */

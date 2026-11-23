@@ -51,7 +51,7 @@ COPY --from=publish /out/app ./
 COPY --from=frontend /out/wwwroot ./wwwroot
 # The committed seed bundle that catalog-bootstrap and the seed refresh job read
 # (Catalog:SeedDirectory resolves to /app/catalog-seed/mtg in the image).
-COPY src/priv/catalog/mtg ./catalog-seed/mtg
+COPY src/catalog-seed/mtg ./catalog-seed/mtg
 # The worker's catalog cache mount point: a new named volume copies this directory's
 # ownership, so the non-root app user can write it.
 RUN mkdir -p /var/cache/grimoire/catalog && chown "$APP_UID" /var/cache/grimoire/catalog

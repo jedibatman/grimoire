@@ -11,7 +11,7 @@ internal sealed class CatalogIngestionOptions
 
     /// <summary>
     /// Where the copy of the committed seed bundle lives. Unset, it is the repository's
-    /// <c>src/priv/catalog/mtg</c> above the content root on the host, else
+    /// <c>src/catalog-seed/mtg</c> above the content root on the host, else
     /// <see cref="CatalogSeedDirectory.ImageDefault"/> (see <see cref="CatalogSeedDirectory.Resolve"/>).
     /// </summary>
     public string? SeedDirectory { get; set; }

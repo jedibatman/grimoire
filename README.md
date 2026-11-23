@@ -6,7 +6,6 @@ Grimoire is a personal trading-card collection manager, with Magic: The Gatherin
 
 | Stack | Source | Origin | Database | Role | Implemented scope |
 | --- | --- | --- | --- | --- | --- |
-| Phoenix reference | `src/lib`, `src/assets`, `src/priv`, `docker-compose.yml` | `http://localhost:4000` | Phoenix PostgreSQL (Compose volume `postgres-data`) | Canonical local runtime and data writer; frozen reference | The working product: catalog, collection, decks and playtester, analytics, operator console, REST API, and first-party OIDC provider |
 | .NET and Vue target | `src/backend`, `src/frontend`, `compose.target.yml` | `http://localhost:4100` | Its own PostgreSQL 16 (volume `grimoire-target-pgdata`), which also holds its catalog | Noncanonical rewrite | Shell, health, magic-link, password, and external OIDC sign-in, account settings, its own OAuth2/OIDC provider, catalog search and detail in the browser and over `/api/v1`, the collection in the browser at `/cards` (including the add, pack, and re-identification controls on the catalog pages) and over `/api/v1/cards`, catalog import from the committed seed, Scryfall, or a server-local file, weekly snapshot and daily pricing and refresh-signal jobs run by `target-worker`, the administrator import API, the catalog and pricing operator console at `/admin`, and the API docs page |
 
 Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything.
@@ -15,20 +14,10 @@ The apps never call each other. The target does not proxy Phoenix or accept Phoe
 
 ## Stacks
 
-- **Phoenix reference:** Elixir, Phoenix 1.8 with LiveView, Ecto, and PostgreSQL. Boruta provides the first-party OAuth2/OIDC provider, Assent the external OIDC sign-in, OpenApiSpex the generated OpenAPI contract, and Oban the background jobs.
 - **Target:** .NET 11 (SDK pinned in `global.json`), ASP.NET Core Minimal APIs, EF Core with Npgsql on the 10.x line, and PostgreSQL 16 ([decision record 0004](docs/decisions/0004-dotnet-feature-first-modular-monolith.md)). The frontend is Vue 3, Vite, strict TypeScript, Vue Router, and TanStack Query, with a generated `openapi-typescript` and `openapi-fetch` contract ([decision record 0003](docs/decisions/0003-vue-frontend-for-target.md)). Tests use Vitest, Testing Library, MSW, Playwright, and axe.
-- **Shared:** Docker Compose for local development, one Compose file per stack, and GitHub Actions for CI.
+- **Shared:** Docker Compose for local development and GitHub Actions for CI.
 
 ## Quick Start
-
-### Phoenix Reference Quick Start
-
-```bash
-docker compose up --build
-docker compose --profile catalog run --rm catalog-bootstrap
-```
-
-The first command starts Phoenix on `http://localhost:4000`, with interactive API docs at `/api/docs`. The second loads the committed catalog seed. [Phoenix Development](docs/development/phoenix-development.md) covers prerequisites, the native loop, catalog commands, and quality gates. [Phoenix Operations](docs/operations/phoenix-operations.md) covers admin bootstrap and operator tasks.
 
 ### Target Quick Start
 
@@ -62,8 +51,8 @@ Each kind of information has one owner:
 | Active scope, design, tasks, status | [`openspec/changes/`](openspec/changes/) |
 | Wire syntax | Phoenix: the generated `/api/openapi` document; target: [`grimoire-target.json`](src/backend/Grimoire.Server/openapi/grimoire-target.json) for the application routes and [`grimoire-public.json`](src/backend/Grimoire.Server/openapi/grimoire-public.json), served at `/api/openapi`, for `/api/health` and `/api/v1` |
 | Implemented architecture and current local topology | [Architecture Overview](docs/architecture.md) |
-| Local development and validation | `docs/development/`: [Phoenix Development](docs/development/phoenix-development.md), [Target Development](docs/development/target-development.md) |
-| Health, diagnostics, operator tasks, reset, recovery | `docs/operations/`: [Phoenix Operations](docs/operations/phoenix-operations.md), [Target Operations](docs/operations/target-operations.md) |
+| Local development and validation | `docs/development/`: [Target Development](docs/development/target-development.md) |
+| Health, diagnostics, operator tasks, reset, recovery | `docs/operations/`: [Target Operations](docs/operations/target-operations.md) |
 | Accepted costly rationale | [Decision records](docs/decisions/decision-index.md) |
 | Contributor and agent working rules | [AGENTS.md](AGENTS.md) |
 | History | Git and [`openspec/changes/archive/`](openspec/changes/archive/) |

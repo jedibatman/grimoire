@@ -4,13 +4,12 @@ This repository contains the current Phoenix 1.8 implementation of a personal tr
 
 ## Working Rules
 
-- Use `mix precommit` for Phoenix changes and before repository-wide handoff; use `pnpm target:validate` for .NET/Vue changes. Fix failures instead of bypassing them.
+- Use `pnpm target:validate` for .NET/Vue changes and before repository-wide handoff. Fix failures instead of bypassing them.
 - Prefer `Req` for HTTP requests; avoid `httpoison`, `tesla`, and raw `httpc`.
 - Keep documentation and infra in sync with the app shape.
 - Do not revert unrelated changes made by the user or another agent.
 - Keep repository references relative in docs and comments. Do not publish local machine paths.
-- Keep Phoenix source under `src/`; Phoenix code belongs in `src/lib`, tests in `src/test`, config in `src/config`, and Phoenix-owned assets or `priv` contents in `src/assets` and `src/priv`.
-- Keep target .NET source under `src/backend`, target Vue source under `src/frontend`, and target .NET tests under root `tests/`. Repository-level target build and package configuration may live at the root when required by the approved bootstrap design.
+- Keep target .NET source under `src/backend`, target Vue source under `src/frontend`, the committed catalog seed bundle under `src/catalog-seed/mtg`, and target .NET tests under root `tests/`. Repository-level target build and package configuration may live at the root when required by the approved bootstrap design.
 
 ## OpenSpec Governance
 
@@ -58,13 +57,13 @@ These rules apply only when an active change explicitly edits the frozen Phoenix
 
 ## Docker and CI
 
-- `docker-compose.yml` remains the current Phoenix reference entry point until final cutover. `compose.target.yml` is the target-stack entry point while the rewrite is in progress.
+- `compose.target.yml` is the stack entry point.
 - Keep each Dockerfile and Compose topology aligned with the stack it runs; do not make the target image depend on a running Phoenix application.
-- CI should retain Phoenix validation while adding the target format/build/test, generated-contract, frontend, browser/accessibility, and image checks owned by active changes. Neither path deploys anything.
+- CI runs the target format/build/test, generated-contract, frontend, browser/accessibility, and image checks owned by active changes, and deploys nothing.
 
 ## Documentation Expectations
 
 - New public Phoenix modules should have `@moduledoc`.
 - New public Phoenix context functions should have `@doc`.
-- When API or auth behavior changes, update both `README.md` and `docs/architecture.md`, and the owning `docs/development/**` or `docs/operations/**` guide when commands or recovery steps change, in the same change. Add any new guide, with a unique basename, to the `mix.exs` docs extras.
+- When API or auth behavior changes, update both `README.md` and `docs/architecture.md`, and the owning `docs/development/**` or `docs/operations/**` guide when commands or recovery steps change, in the same change.
 - When routes are added, explain their router pipeline and auth boundary in code review or handoff notes.

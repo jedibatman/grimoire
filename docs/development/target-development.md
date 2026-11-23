@@ -1,6 +1,6 @@
 # Target Development
 
-This guide covers only the .NET 11 and Vue 3 target: the noncanonical rewrite that runs on `http://localhost:4100` with its own database. It does not cover the Phoenix reference app; see [Phoenix Development](phoenix-development.md) for that. Health states, diagnostics, and reset steps are in [Target Operations](../operations/target-operations.md).
+This guide covers only the .NET 11 and Vue 3 target: the noncanonical rewrite that runs on `http://localhost:4100` with its own database. Health states, diagnostics, and reset steps are in [Target Operations](../operations/target-operations.md).
 
 The target's web process is one ASP.NET Core process that serves the Vue build, its browser API under `/app-api/`, `/health/*`, the public `/api/v1` catalog reads, `/api/health`, the public OpenAPI document at `/api/openapi`, and the API documentation page at `/api/docs`. The catalog lives in the target's own database. A clean start creates empty catalog tables: readiness passes, catalog state is `not_ready`, and once you sign in ([Target Identity In Development](#target-identity-in-development)) the catalog page says how to import the catalog. [Catalog Data In Development](#catalog-data-in-development) covers loading it. A separate `target-worker` process runs the queued and scheduled jobs.
 
@@ -71,7 +71,7 @@ pnpm frontend:dev
 
 A clean target has empty catalog tables and reports catalog state `not_ready`. To load the catalog:
 
-- **Seed bootstrap.** `pnpm target:catalog-bootstrap` imports the committed seed bundle inline, with no worker needed, and the state becomes `available`. In the native loop, run `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalog-bootstrap`, which reads `src/priv/catalog/mtg` directly. [Catalog Bootstrap](../operations/target-operations.md#catalog-bootstrap) has the no-op rules, `--force`, and exit codes.
+- **Seed bootstrap.** `pnpm target:catalog-bootstrap` imports the committed seed bundle inline, with no worker needed, and the state becomes `available`. In the native loop, run `dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalog-bootstrap`, which reads `src/catalog-seed/mtg` directly. [Catalog Bootstrap](../operations/target-operations.md#catalog-bootstrap) has the no-op rules, `--force`, and exit codes.
 - **Snapshot from Scryfall.** `pnpm target:catalog-sync` queues a refresh of the full `default_cards` dataset, which the running worker downloads into its cache volume and imports. It needs network access to Scryfall.
 - **Snapshot from a local file.** Put a card file, and optionally a sets file, under `.tmp/catalog-imports` on the host, then name them by their container paths: `pnpm target:catalog-sync --from-file /imports/cards.json.gz --sets-from-file /imports/sets.json`. A card file is a JSON array unless its name ends in `.jsonl` or `.jsonl.gz`, which is read as JSON Lines, the format Scryfall now publishes. Without `--sets-from-file`, the import pairs the cards with the committed set seed. The native loop sets no `Catalog:ImportDirectory`, so it refuses every server-local path.
 - **From the browser.** After `promote-admin` ([Target Identity Administration](../operations/target-operations.md#target-identity-administration)), sign in and open `/admin`. The console queues the same snapshot, seed, local-file, and pricing jobs, and its job pages offer retry and cancel.
@@ -90,7 +90,7 @@ dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
 - `--from-file` reads the cards from a local file instead of downloading `default_cards`; `/sets` and `/symbology` are still fetched. `Catalog:Scryfall:ApiBaseUrl` selects the API host.
 - `--update-symbology-copy` also rewrites the server's embedded `symbology.v1.json` from the new bundle.
 - It exits `0` once written, `1` on failure (event `1555`), and `2` for invalid arguments.
-- Write to a scratch directory. The committed bundle under `src/priv/catalog/mtg` stays unchanged until cutover.
+- Write to a scratch directory. The committed bundle under `src/catalog-seed/mtg` stays unchanged until cutover.
 - This differs from the console's seed refresh, which reimports the committed bundle through the worker and writes no file.
 
 ### Parity And Evidence

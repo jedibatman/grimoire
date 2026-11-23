@@ -82,7 +82,7 @@ internal static class CatalogSeedDirectory
     public const string ImageDefault = "/app/catalog-seed/mtg";
 
     /// <summary>The committed bundle, relative to the repository root.</summary>
-    public static readonly string RepositoryRelative = Path.Combine("src", "priv", "catalog", "mtg");
+    public static readonly string RepositoryRelative = Path.Combine("src", "catalog-seed", "mtg");
 
     /// <summary>
     /// The configured directory (a relative value is taken from the content root); unset,

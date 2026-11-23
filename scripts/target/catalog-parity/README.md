@@ -36,7 +36,7 @@ Prerequisites: Docker, `mise`, Node 24, and the target image (`pnpm target:start
      -p 127.0.0.1:55471:5432 postgres:16.14-alpine
    ```
 
-2. Compile, migrate, and seed offline from `src/priv/catalog/mtg` (seeding starts the Phoenix application, Oban included, against this database only; `SCRYFALL_API_BASE_URL` points at a closed port so no network fetch can succeed):
+2. Compile, migrate, and seed offline from `src/catalog-seed/mtg` (seeding starts the Phoenix application, Oban included, against this database only; `SCRYFALL_API_BASE_URL` points at a closed port so no network fetch can succeed):
 
    ```sh
    export MIX_ENV=dev MIX_BUILD_PATH=.tmp/catalog-parity/_build GRIMOIRE_CODE_RELOADER=false
@@ -230,7 +230,7 @@ A checkout without its own compiled `_build/dev` and `deps` can point `MIX_DEPS_
 
 ```sh
 mix run --no-start --no-compile scripts/target/catalog-parity/import-rows.exs \
-  src/priv/catalog/mtg/default_cards_seed.json.gz src/priv/catalog/mtg/sets_seed.json "$SCRATCH/seed-rows.tsv"
+  src/catalog-seed/mtg/default_cards_seed.json.gz src/catalog-seed/mtg/sets_seed.json "$SCRATCH/seed-rows.tsv"
 GRIMOIRE_PHOENIX_IMPORT_ROWS="$SCRATCH/seed-rows.tsv" dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release \
   --filter-class Grimoire.Server.IntegrationTests.Catalog.Ingestion.CatalogSeedImportComparisonTests
 ```

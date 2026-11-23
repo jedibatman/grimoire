@@ -1194,10 +1194,10 @@ describe('catalog-bootstrap', () => {
 
   test('the image ships the committed seed bundle and verify checks it', () => {
     const ignore = readFileSync(join(repositoryRoot, 'Dockerfile.target.dockerignore'), 'utf8').split('\n')
-    assert.ok(ignore.includes('!src/priv/catalog/mtg'), 'the build context must include the seed bundle')
-    assert.equal(ignore.includes('!src/priv'), false, 'only the seed bundle may enter the build context')
+    assert.ok(ignore.includes('!src/catalog-seed/mtg'), 'the build context must include the seed bundle')
+    assert.equal(ignore.includes('!src/catalog-seed'), false, 'only the seed bundle may enter the build context')
     const dockerfile = readFileSync(join(repositoryRoot, 'Dockerfile.target'), 'utf8')
-    assert.match(dockerfile, new RegExp(`^COPY src/priv/catalog/mtg \\./catalog-seed/mtg$`, 'm'))
+    assert.match(dockerfile, new RegExp(`^COPY src/catalog-seed/mtg \\./catalog-seed/mtg$`, 'm'))
     assert.equal(SEED_IMAGE_DIRECTORY, '/app/catalog-seed/mtg')
     assert.ok(existsSync(join(repositoryRoot, SEED_DIRECTORY, SEED_MANIFEST)))
     const verifyStart = source.indexOf('export async function verify(')

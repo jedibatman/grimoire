@@ -1,6 +1,6 @@
 # Target Operations
 
-This guide covers only the .NET 11 and Vue 3 target on `http://localhost:4100`. It does not cover the Phoenix reference app; see [Phoenix Operations](phoenix-operations.md) for that. Start, stop, and validation commands are in [Target Development](../development/target-development.md). The normative behavior is in the `delivery-and-operability` main spec, especially [Separate Liveness, Readiness, and Catalog Compatibility](../../openspec/specs/delivery-and-operability/spec.md#requirement-separate-liveness-readiness-and-catalog-compatibility).
+This guide covers only the .NET 11 and Vue 3 target on `http://localhost:4100`. Start, stop, and validation commands are in [Target Development](../development/target-development.md). The normative behavior is in the `delivery-and-operability` main spec, especially [Separate Liveness, Readiness, and Catalog Compatibility](../../openspec/specs/delivery-and-operability/spec.md#requirement-separate-liveness-readiness-and-catalog-compatibility).
 
 ## Health Endpoints
 
@@ -266,7 +266,7 @@ Logs never include the email. There is no demotion command.
 
 ## Catalog Bootstrap
 
-`catalog-bootstrap` imports the committed seed bundle (`src/priv/catalog/mtg`) into the target catalog inline. It runs as the web role behind the target-database guard and writes import audits but no job row. It is a no-op when the latest completed import is a full `default_cards` snapshot or a seed whose provenance matches the bundle; `--force` reimports.
+`catalog-bootstrap` imports the committed seed bundle (`src/catalog-seed/mtg`) into the target catalog inline. It runs as the web role behind the target-database guard and writes import audits but no job row. It is a no-op when the latest completed import is a full `default_cards` snapshot or a seed whose provenance matches the bundle; `--force` reimports.
 
 With Compose:
 

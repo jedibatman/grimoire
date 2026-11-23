@@ -11,7 +11,7 @@
 --
 -- The rows are those of the retired v2 read fixture. The concept, print, and set rows were
 -- produced by Phoenix's own import (Grimoire.Catalog.bootstrap_mtg) from a small default_cards
--- seed: real Scryfall payloads taken from src/priv/catalog/mtg/default_cards_seed.json.gz plus
+-- seed: real Scryfall payloads taken from src/catalog-seed/mtg/default_cards_seed.json.gz plus
 -- synthetic payloads for traps the real data lacks. Derived columns (featured prints, print
 -- counts, standard family, variation roots, search text) are therefore Phoenix's, not
 -- hand-written.

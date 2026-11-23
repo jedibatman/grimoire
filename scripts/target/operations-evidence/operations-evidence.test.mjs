@@ -432,7 +432,7 @@ describe('harness arguments and inputs', () => {
 
   test('copies the committed seed into the harness input directory once', () => {
     const root = temporaryRoot()
-    const seed = join(root, 'src', 'priv', 'catalog', 'mtg')
+    const seed = join(root, 'src', 'catalog-seed', 'mtg')
     mkdirSync(seed, { recursive: true })
     writeFileSync(join(seed, 'default_cards_seed.json.gz'), 'cards')
     writeFileSync(join(seed, 'sets_seed.json'), '[]')
