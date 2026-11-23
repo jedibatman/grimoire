@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The pure MTG rules kernel: no package or project references, shared-framework assemblies
+    only, and no I/O, clock, randomness, or culture. CultureRules.globalconfig raises the
+    culture-sensitive comparison, formatting, and case-mapping rules (CA1304, CA1305, CA1309,
+    CA1310, CA1311) to errors; the architecture tests fail if any source or build file weakens them.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="CultureRules.globalconfig" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Grimoire.GameRules.Tests" />
+  </ItemGroup>
+
+</Project>

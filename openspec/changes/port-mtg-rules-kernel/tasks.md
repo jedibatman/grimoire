@@ -53,7 +53,7 @@ Tasks 1.1 to 1.3 are the completed history of the plan approved on 2026-11-20. T
 
 ## 2. Foundation (Orchestrator, Serial)
 
-- [ ] 2.1 Salvage the skeleton and guards from `.claude/worktrees/agent-abc90deee22c25dec` (design Decision 11), rebasing the shared files first:
+- [x] 2.1 Salvage the skeleton and guards from `.claude/worktrees/agent-abc90deee22c25dec` (design Decision 11), rebasing the shared files first:
   - **Copy unchanged:** both project files, `CultureRules.globalconfig`, the test `Directory.Packages.props`, the `Grimoire.slnx` and `Grimoire.Server.Tests.csproj` edits, `MetadataScanner.cs`, `PurityProbes.cs`, and `RepositoryPaths.cs`.
   - **Rework (these depend on the term model):**
     - retarget `PurityRules.cs` to this design;
@@ -73,7 +73,8 @@ Tasks 1.1 to 1.3 are the completed history of the plan approved on 2026-11-20. T
     - the reference-boundary method-body rule, with an async probe;
     - the vocabulary scan over identifiers and comments only (a small lexer drops string and character literals), with a probe that has a banned identifier, a banned comment, and an allowed string literal.
   - **Reconcile and verify:** reconcile the allowlist against a skeleton library's emitted references, and record the result in Implementation Evidence. Keep the `NotImplementedException` probe checked and its library scan off. Pass every architecture test.
-- [ ] 2.2 Implement `Canonical/**` (design Decisions 4 and 5):
+  - **Evidence (2026-11-23):** salvage, allowlist reconciliation, and guard fixes recorded in design Implementation Evidence; every architecture test passes, including 4 of 4 reference-boundary tests in `Grimoire.Server.Tests`.
+- [x] 2.2 Implement `Canonical/**` (design Decisions 4 and 5):
   - `RulesValue` with its map case (ordinal keys, duplicate keys refused at any depth);
   - `CanonicalWriter`, with the public `Write(RulesValue)`;
   - `CanonicalHash`, with the public `Compute(string tag, params RulesValue[] parts)` and the reserved domain tags;
@@ -81,11 +82,13 @@ Tasks 1.1 to 1.3 are the completed history of the plan approved on 2026-11-20. T
   - `SeededRank` and the shuffle ranking.
 
   Add the pinned format vectors (design Decision 12), including the nested-map vector and its duplicate-key refusal.
-- [ ] 2.3 Implement the typed records (design Decision 3): every state record, including `SetupState`, `CombatState`, and `CommanderState`, with each record's canonical write; the closed ability and effect hierarchy and `CardCapability`; `CatalogCardFacts` and `CatalogCardFace` with the member-list test (design Decision 9); `CatalogCardSnapshot`; `SnapshotBundle` and its digest; `RulesetManifest`, `BanlistManifest`, and `DeckCommander`; `Format`; and `RulesContract`.
+  - **Evidence (2026-11-23):** `Canonical/**` with pinned vectors, including the nested-map vector and its duplicate-key refusal; covered by the 52 passing `Grimoire.GameRules.Tests`.
+- [x] 2.3 Implement the typed records (design Decision 3): every state record, including `SetupState`, `CombatState`, and `CommanderState`, with each record's canonical write; the closed ability and effect hierarchy and `CardCapability`; `CatalogCardFacts` and `CatalogCardFace` with the member-list test (design Decision 9); `CatalogCardSnapshot`; `SnapshotBundle` and its digest; `RulesetManifest`, `BanlistManifest`, and `DeckCommander`; `Format`; and `RulesContract`.
   - Create lane C's public entry-point stubs and the three code-set files (`RulesErrorCodes`, `CapabilitySchemaErrorCodes`, and `DeferredEffectReasons`), empty.
   - Port the `contracts_test.exs` tests.
   - Record each record's source in the Source Map and the first Test Mapping rows.
   - Commit, and notify the 5.5 orchestrator that `CatalogCardFacts` is frozen.
+  - **Evidence (2026-11-23):** records, stubs, and code-set files landed; `contracts_test.exs` tests ported (Test Mapping); `CatalogCardFacts` frozen with 17 members and noted for 5.5. Release build 0 warnings, format clean, `Grimoire.GameRules.Tests` 52 of 52, `Grimoire.Server.Tests` 383 of 383; implementation review 1 material and 8 minor, all fixed; rereview no material findings.
 - [ ] 2.4 Implement the engine foundation (design Decisions 6 to 8 and 10):
   - **Engine:** the `RulesEngine` facade and dispatcher, `NewGame` (seat validation, zone building, the shuffle, and opening hands), `Replay` and `ReplayFromGame`, `AdvanceUntilChoice`, the views, modifier derivation, and the legal-action composition;
   - **Failures:** `RulesResult` and `RulesError`, and `RulesErrorCodes` and `DeferredEffectReasons` filled from the ported source (`CapabilitySchemaErrorCodes` is lane C's to fill);

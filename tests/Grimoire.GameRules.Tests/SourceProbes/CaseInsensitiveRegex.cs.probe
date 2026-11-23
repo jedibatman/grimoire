@@ -1,0 +1,12 @@
+// Deliberate case-insensitive patterns; SourceScanTests must report exactly lines 8 and 11.
+using System.Text.RegularExpressions;
+
+namespace Probe;
+
+internal static class CaseInsensitive
+{
+    internal static readonly Regex Flag = new("^card$", RegexOptions.IgnoreCase);
+    internal static readonly Regex Plain = new("^card$", RegexOptions.CultureInvariant);
+
+    internal static readonly Regex Inline = new("(?i)^card$");
+}

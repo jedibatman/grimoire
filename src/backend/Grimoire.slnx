@@ -1,6 +1,8 @@
 <Solution>
+  <Project Path="../../tests/Grimoire.GameRules.Tests/Grimoire.GameRules.Tests.csproj" />
   <Project Path="../../tests/Grimoire.Server.IntegrationTests/Grimoire.Server.IntegrationTests.csproj" />
   <Project Path="../../tests/Grimoire.Server.OperationsSpikeHost/Grimoire.Server.OperationsSpikeHost.csproj" />
   <Project Path="../../tests/Grimoire.Server.Tests/Grimoire.Server.Tests.csproj" />
+  <Project Path="Grimoire.GameRules/Grimoire.GameRules.csproj" />
   <Project Path="Grimoire.Server/Grimoire.Server.csproj" />
 </Solution>

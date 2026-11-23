@@ -1,0 +1,21 @@
+// Legacy vocabulary probe: SourceScanTests must report this comment, the class name, the hole, and the block comment.
+namespace Probe;
+
+// The class name below is a banned identifier.
+internal static class PhoenixBridge
+{
+    internal static string Allowed(long count) => "Legacy Weapon and Erlang text in a string are allowed";
+
+    internal static string Hole(long atoms) => $"Legacy format with {atoms} in a hole";
+
+    internal static string Verbatim() => @"an ""ETF"" atom inside a verbatim string";
+
+    internal static string Raw() => """
+        a raw "parity" atom string
+        """;
+
+    internal static char Quote() => '\'';
+
+    /* A block comment that says parity. */
+    internal static string InterpolatedRaw(long value) => $"""Elixir {value} text""";
+}

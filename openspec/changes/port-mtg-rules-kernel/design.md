@@ -441,6 +441,7 @@ Every deliberate difference from the old kernel's behavior is a row here. Rows a
 | 10 | Card facts | an absent payload key took the default, while an explicit `null` did not | absent and `null` are the same and both take the default | one meaning for "no value" |
 | 11 | Instants | a microsecond value with a precision of 0 to 6 | a UTC instant written with seven fractional digits | no precision tuple |
 | 12 | Lowercasing | full Unicode case mapping | `ToLowerInvariant` (simple case mapping) | culture-free and allowed by the analyzers; differences are limited to special-casing characters |
+| 13 | State-based action log | a `state_based_actions` list on the game, each entry also emitted as a `state_based_action_applied` event (`game.ex` 4250, 4328, 4441) | no separate log; the event is the only record | one record of each action; ported tests assert through the events |
 
 ### 16. Validation and acceptance gates
 
@@ -518,11 +519,23 @@ The evidence table for Decision 12. Rows are added by tasks 2.3 to 4.3 and compl
 
 | Source test (file:line) | .NET test | Disposition |
 | --- | --- | --- |
-| _(filled during implementation)_ | | ported, made unrepresentable by type (naming the type), or dropped (with the reason) |
+| `contracts_test.exs` (Format) | `Engine/Foundation/FoundationRecordTests.CommanderFormatHasTheCommanderKeyAndNumbers` | ported |
+| `contracts_test.exs` (ruleset manifest) | `Snapshots/SnapshotContractTests.RulesetManifestCarriesProvenanceWithoutRulesText` | ported |
+| `contracts_test.exs` (deck commander) | `Snapshots/SnapshotContractTests.DeckCommanderCarriesItsCardAndDesignation` | ported |
 
 ## Implementation Evidence
 
-None yet. Tasks record here the salvaged files, the reconciled allowlist, the cross-lane call map, review closeouts, the performance results, and the scenario map.
+Tasks record here the salvaged files, the reconciled allowlist, the cross-lane call map, review closeouts, the performance results, and the scenario map.
+
+**Tasks 2.1–2.3 (2026-11-23).**
+- **Salvaged:** both project files, `CultureRules.globalconfig`, the test `Directory.Packages.props`, the `Grimoire.slnx` and `Grimoire.Server.Tests.csproj` edits, `MetadataScanner`, the purity probes, and `RepositoryPaths` were copied; the purity rules, purity tests, project, public-surface, and reference-boundary tests were re-anchored on `RulesContract`; `StableSort` and `SortedKeyed` were rewritten into `Canonical/` with ordinal comparison only. The rest of the earlier term model was discarded.
+- **Allowlist reconciliation:** removed `System.Text.Json`, `System.Numerics`, `BitConverter`, `IncrementalHash`, `HashAlgorithmName`, and `BuffersExtensions`; `DateTime` and `DateTimeOffset` are limited to a member list. Added the compiler-emitted types (`ICollection`, `IList`, `ObsoleteAttribute`, `ParamArrayAttribute`, `PreserveBaseOverridesAttribute`, `ImmutableCollectionsMarshal::AsImmutableArray`, two- and three-element `ValueTuple`, `IComparable`1`, `DefaultInterpolatedStringHandler`), `Convert::ToHexStringLower` and `Convert::FromHexString`, and `StringComparer::get_Ordinal`; fixed the `KeyNotFoundException` namespace.
+- **Guard details:** the formatting rule exempts only a compiler-generated `PrintMembers`; builder members are allowed but sorted-collection and builder creation (including `WithComparer` and `set_KeyComparer`) only in `SortedKeyed`; comparer-less sorts on a generic parameter are flagged; an abstract type counts as immutable only if every derived type is; the method-body reference rule is copied into `GameRulesReferenceBoundaryTests` because the shared architecture test file is outside this change; the vocabulary scan reads project and configuration files as plain text, and probe files use a `.probe` extension.
+- **Naming:** CA1720 renames `StackItem.Object` to `StackItem.Card` and the `RulesValue` factories to `FromString`, `FromInt64`, and `FromBoolean`; `TargetType.GameObject` writes `object`. Open-ended kinds (action, input, event, adjustment types, requirement codes) stay snake_case strings; closed state values are enums.
+- **State model:** pending triggers, the random counter, and object counters are omitted because no old code path reads them; the state-based action log is dropped (Behavior Change 13); priority passes are an ordered list of player identifiers, because a losing player's pass is removed. `GameState.StateHash` is public and read-only; the bundle and seats stay out of the hash.
+- **Source Map detail:** `game.ex` → `GameState`, `TurnState`, `SetupState`, `CombatState`, `CommanderState`, `Seat`, `SeatCard`; `player.ex` → `PlayerState`, `PlayerZones`; `object.ex` → `GameObject`, `ObjectCharacteristics`; `stack_item.ex` → `StackItem`, `StackPayload`, `TriggerCondition`; `target.ex` → `Target`; `target_requirement.ex` → `TargetRequirement`; `cost.ex` → `Cost`; `mana_pool.ex` → `ManaPool`, `RestrictedMana`; `cost_request.ex` → `CostRequest`, `CostAdjustment`; `activation_cost_request.ex` → `ActivationCostRequest`; `action.ex` → `GameAction`; `action_input.ex` → `ActionInput`, `ActionInputOption`; `event.ex` → `GameEvent`; `format.ex` → `Format`; `card_capability.ex` and `capability_schema.ex` → the ability and effect records; `capability_bundle.ex`, `capability_requirement.ex`, `catalog_card_snapshot.ex`, `ruleset_manifest.ex`, and `deck_commander.ex` → their namesakes; `card_snapshot_adapter.ex` → `CatalogCardFacts`; `snapshot_bundle.ex` → `SnapshotBundle`, `CatalogManifest`, `BanlistManifest`, `BanlistEntryManifest`; `rule_entry.ex` → `RulesetRuleEntry`.
+- **`CatalogCardFacts` (frozen for 5.5):** 17 public `init` members; `OracleCardId` and `Name` are required; `FaceNames`, `Keywords`, and `ColorIdentity` are nullable immutable arrays; `Layout`, `OracleText`, `Power`, `Toughness`, `Loyalty`, `Defense`, `PayloadName`, `PayloadManaCost`, and `PayloadTypeLine` are nullable strings; `Legalities` is a nullable sorted dictionary (the normalizer orders keys ordinally); `Cmc` is a nullable decimal (the normalizer truncates it); `CardFaces` is a nullable array of `CatalogCardFace` (`Name`, `ManaCost`, `TypeLine`, `OracleText`). A missing value means null. `CatalogCardFactsMembersArePinned` fixes the member list.
+- **Review:** the independent implementation review found 1 material item (priority passes as a count) and 8 minor items (m1 is Behavior Change 13, m8 is this ledger); all are fixed or recorded above. The rereview found no material items; its order-sensitivity minor added `StateHashCoversPriorityPassOrder`.
 
 ## Plan Review Evidence
 

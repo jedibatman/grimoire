@@ -1,0 +1,12 @@
+// A deliberate analyzer suppression; LibraryProjectTests must report the pragma and the attribute.
+namespace Probe;
+
+internal static class Suppressed
+{
+#pragma warning disable CA1305
+    internal static string Format(long value) => value.ToString();
+#pragma warning restore CA1305
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1305")]
+    internal static string FormatAgain(long value) => value.ToString();
+}

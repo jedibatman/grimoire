@@ -1,0 +1,6 @@
+# A deliberate analyzer weakening; LibraryProjectTests must report exactly the three weakening entries.
+is_global = true
+dotnet_diagnostic.CA1305.severity = suggestion
+dotnet_diagnostic.CA1309.severity = error
+dotnet_analyzer_diagnostic.category-Globalization.severity = warning
+dotnet_code_quality.CA1305.excluded_symbol_names = Format
