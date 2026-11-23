@@ -38,9 +38,27 @@ internal enum CatalogImportOutcome
 
 internal sealed record CatalogImportResult(CatalogImportOutcome Outcome, Guid? ImportId, CatalogImportCounts? Counts);
 
-/// <summary>The catalog cannot take import writes now (absent, incompatible, or the gate is closed).</summary>
+/// <summary>
+/// The catalog cannot take writes now (absent, incompatible, or the gate is closed). Imports,
+/// pricing refreshes, and signal evaluations all refuse through
+/// <see cref="ThrowUnlessWritable"/>, so none reaches the six tables until <c>migrate</c>
+/// stamps the current shape version.
+/// </summary>
 internal sealed class CatalogImportRefusedException : Exception
 {
+    /// <summary>Logs event 1563 and throws unless the catalog is <c>available</c> or <c>not_ready</c>.</summary>
+    public static void ThrowUnlessWritable(ILogger logger, string route, CatalogObservation observation)
+    {
+        ArgumentNullException.ThrowIfNull(observation);
+        if (observation.State.State is CatalogState.Available or CatalogState.NotReady)
+        {
+            return;
+        }
+
+        TargetDiagnosticEvents.CatalogImportRefused(logger, route, observation.State.State.ToString(), observation.State.Reason);
+        throw new CatalogImportRefusedException($"The catalog cannot take writes: {observation.State.Reason}.");
+    }
+
     public CatalogImportRefusedException()
     {
     }
@@ -170,18 +188,8 @@ internal sealed class CatalogImportService(
     /// Refuses unless the catalog shape is adopted and writable. Raw import SQL bypasses the
     /// gate-aware EF interceptor, so the import checks the gate and the shape itself.
     /// </summary>
-    private async Task EnsureWritableAsync(CatalogImportRun run, CancellationToken cancellationToken)
-    {
-        var observation = await probe.ObserveAsync(cancellationToken);
-        if (observation.State.State is CatalogState.Available or CatalogState.NotReady)
-        {
-            return;
-        }
-
-        var state = observation.State.State.ToString();
-        TargetDiagnosticEvents.CatalogImportRefused(logger, run.Route, state, observation.State.Reason);
-        throw new CatalogImportRefusedException($"The catalog cannot take import writes: {observation.State.Reason}.");
-    }
+    private async Task EnsureWritableAsync(CatalogImportRun run, CancellationToken cancellationToken) =>
+        CatalogImportRefusedException.ThrowUnlessWritable(logger, run.Route, await probe.ObserveAsync(cancellationToken));
 
     private static async Task<CatalogImportDecision> DecideAsync(
         NpgsqlConnection connection,

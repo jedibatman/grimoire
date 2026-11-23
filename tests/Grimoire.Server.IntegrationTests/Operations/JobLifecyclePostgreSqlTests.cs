@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Grimoire.Server.Features.Operations.Contracts;
+using Grimoire.Server.Features.Operations.Internal.Faults;
 using Grimoire.Server.Features.Operations.Internal.Jobs;
 using Grimoire.Server.Features.Operations.Internal.Retention;
 using Grimoire.Server.Features.Operations.Internal.Scheduling;
+using Grimoire.Server.IntegrationTests.Catalog.Summaries;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Quartz;
@@ -16,27 +18,103 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 [Collection(PersistencePostgreSqlTestGroup.Name)]
 public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
-    /// <summary>Case 5: a timeout, then retries with backoff until discarded, each error recorded.</summary>
+    /// <summary>
+    /// Case 5 ("An attempt runs past its timeout", and "Log a job through its lifecycle"): a
+    /// five-attempt job whose every attempt outlasts the one-hour timeout is retried after the
+    /// <c>15 + 2^n</c> second backoff with up to 10% jitter, then discarded with five timeout
+    /// errors and no orphaned trigger. Each step writes one 1600-range event carrying the job
+    /// id, kind, queue, and attempt, and none carries the arguments or connection details.
+    /// </summary>
     [Fact]
     public async Task Case05TimeoutRetriesWithBackoffUntilDiscarded()
     {
+        const string ArgsMarker = "case-5-args-marker";
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var harness = await OperationsHarness.CreateAsync(fixture, output, cancellationToken);
         harness.Script.Before = static (_, token) => Task.Delay(Timeout.InfiniteTimeSpan, token);
         var worker = await harness.StartWorkerAsync("worker-1", cancellationToken);
-        var job = await worker.EnqueueAsync(OperationsTestKinds.Effect, "case-5", "case-5", cancellationToken);
+        var job = await worker.EnqueueAsync(OperationsTestKinds.Patient, ArgsMarker, "case-5", cancellationToken);
+        Assert.Equal(5, job.MaxAttempts);
 
-        var firstFailure = await harness.WaitForJobAsync(
-            job.Id, static row => row.State == JobStates.Retryable, cancellationToken, TimeSpan.FromMinutes(1), TimeSpan.FromHours(2));
-        var backoff = firstFailure.ScheduledAt - firstFailure.ErrorTimes[0];
-        Assert.InRange(backoff, JobBackoff.Base(1), JobBackoff.Base(1) * (1 + JobBackoff.MaxJitter));
-        await AssertOnlyAttemptTriggerAsync(job.Id, 2, cancellationToken);
+        // The literal 15 + 2^n seconds for n = 1..4, the failed attempt's number.
+        int[] backoffSeconds = [17, 19, 23, 31];
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            var failed = await RunAttemptPastTimeoutAsync(harness, job.Id, attempt, JobStates.Retryable, cancellationToken);
+            Assert.Equal(attempt, failed.Errors.Count);
+            var expected = TimeSpan.FromSeconds(backoffSeconds[attempt - 1]);
+            var backoff = failed.ScheduledAt - failed.ErrorTimes[attempt - 1];
+            output.WriteLine($"attempt {attempt}: backoff {backoff.TotalSeconds:F3}s (base {expected.TotalSeconds}s)");
+            Assert.InRange(backoff, expected, expected * 1.10);
+            await AssertOnlyAttemptTriggerAsync(job.Id, attempt + 1, cancellationToken);
+        }
 
-        await harness.WaitForJobAsync(
-            job.Id, static row => row.State == JobStates.Discarded, cancellationToken, TimeSpan.FromMinutes(1), TimeSpan.FromHours(4));
-        var row = await harness.AssertTerminalAsync(job.Id, JobStates.Discarded, attempts: 3, effects: 0, cancellationToken);
-        Assert.Equal(Enumerable.Repeat(QueuedJobRunner.TimedOutError, 3), row.Errors);
-        Assert.Equal(3, harness.Script.CallsFor(job.Id));
+        await RunAttemptPastTimeoutAsync(harness, job.Id, 5, JobStates.Discarded, cancellationToken);
+        var row = await harness.AssertTerminalAsync(job.Id, JobStates.Discarded, attempts: 5, effects: 0, cancellationToken);
+        Assert.Equal(Enumerable.Repeat(QueuedJobRunner.TimedOutError, 5), row.Errors);
+        Assert.Equal(5, harness.Script.CallsFor(job.Id));
+
+        // One event per lifecycle step: enqueued once, claimed per attempt, a retry scheduled
+        // after each of the first four failures, and discarded after the fifth.
+        var events = harness.Logs.Entries
+            .Where(entry => entry.EventId.Id is >= 1600 and <= 1699
+                && entry.Properties.TryGetValue("jobId", out var id) && id is long value && value == job.Id)
+            .ToList();
+        int[] Attempts(int eventId) => [.. events
+            .Where(entry => entry.EventId.Id == eventId)
+            .Select(static entry => Convert.ToInt32(entry.Properties["attempt"], System.Globalization.CultureInfo.InvariantCulture))];
+        Assert.Equal([0], Attempts(1600));
+        Assert.Equal([1, 2, 3, 4, 5], Attempts(1602));
+        Assert.Equal([1, 2, 3, 4], Attempts(1604));
+        Assert.Equal([5], Attempts(1605));
+        Assert.All(events.Where(static entry => entry.EventId.Id is 1600 or 1602 or 1604 or 1605), entry =>
+        {
+            Assert.Equal(OperationsTestKinds.Patient.Kind, entry.Properties["kind"]);
+            Assert.Equal(OperationsTestKinds.Patient.Queue, entry.Properties["queue"]);
+            Assert.NotNull(entry.Properties["attempt"]);
+        });
+        Assert.All(events, static entry =>
+        {
+            Assert.DoesNotContain(ArgsMarker, entry.SearchableText, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"label\"", entry.SearchableText, StringComparison.Ordinal);
+            Assert.DoesNotContain("Password", entry.SearchableText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Host=", entry.SearchableText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Username=", entry.SearchableText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(PostgreSqlFixture.TargetDatabase, entry.SearchableText, StringComparison.Ordinal);
+            Assert.DoesNotContain(PostgreSqlFixture.TargetWeb, entry.SearchableText, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
+    /// Waits for <paramref name="attempt"/> to be claimed, fast-forwards to a minute before its
+    /// one-hour timeout, then steps a second at a time until the job reaches
+    /// <paramref name="state"/> at that attempt, so a retry due 17 seconds later is not missed.
+    /// </summary>
+    private static async Task<TestJobRow> RunAttemptPastTimeoutAsync(
+        OperationsHarness harness,
+        long jobId,
+        int attempt,
+        string state,
+        CancellationToken cancellationToken)
+    {
+        var executing = await harness.WaitForJobAsync(
+            jobId,
+            row => row.State == JobStates.Executing && row.Attempt == attempt,
+            cancellationToken,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromMinutes(5));
+        var remaining = executing.AttemptedAt!.Value + QueuedJobRunner.AttemptTimeout - harness.Time.GetUtcNow() - TimeSpan.FromMinutes(1);
+        if (remaining >= TimeSpan.FromMinutes(1))
+        {
+            await harness.PumpForAsync(TimeSpan.FromMinutes(Math.Floor(remaining.TotalMinutes)), cancellationToken, TimeSpan.FromMinutes(1));
+        }
+
+        return await harness.WaitForJobAsync(
+            jobId,
+            row => row.State == state && row.Attempt == attempt,
+            cancellationToken,
+            TimeSpan.FromSeconds(1),
+            TimeSpan.FromMinutes(5));
     }
 
     /// <summary>
@@ -199,7 +277,14 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
         Assert.Equal(JobStates.Scheduled, (await OperationsTestDatabase.ReadJobAsync(fixture, standalone.Id, cancellationToken))!.State);
     }
 
-    /// <summary>Case 11: the prune at seven days plus one second removes job rows and keeps their audits.</summary>
+    /// <summary>
+    /// Case 11 ("Final jobs pass the retention boundary"): the prune deletes each final job
+    /// seven days and one second past its final timestamp, keeps one exactly seven days old,
+    /// and keeps every linked audit, the real <c>catalog_imports</c> one included, with a null
+    /// job link. The final timestamps are set relative to the prune's own clock reading: its
+    /// fire is held after the claim, before the handler reads the clock, while nothing
+    /// advances the clock.
+    /// </summary>
     [Fact]
     public async Task Case11PruneAtSevenDaysPlusOneSecondRemovesJobsAndKeepsAudits()
     {
@@ -210,10 +295,11 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
         var kept = now - JobPruneHandler.Retention + TimeSpan.FromMinutes(5);
         var old = new Dictionary<string, long>
         {
-            ["completed"] = await InsertFinalJobAsync("completed", "completed_at", expired, cancellationToken),
-            ["cancelled"] = await InsertFinalJobAsync("cancelled", "cancelled_at", expired, cancellationToken),
-            ["discarded"] = await InsertFinalJobAsync("discarded", "discarded_at", expired, cancellationToken)
+            ["completed_at"] = await InsertFinalJobAsync("completed", "completed_at", expired, cancellationToken),
+            ["cancelled_at"] = await InsertFinalJobAsync("cancelled", "cancelled_at", expired, cancellationToken),
+            ["discarded_at"] = await InsertFinalJobAsync("discarded", "discarded_at", expired, cancellationToken)
         };
+        var boundary = await InsertFinalJobAsync("discarded", "discarded_at", now - JobPruneHandler.Retention, cancellationToken);
         var recent = await InsertFinalJobAsync("completed", "completed_at", kept, cancellationToken);
         var running = await InsertFinalJobAsync("retryable", "attempted_at", expired, cancellationToken);
         foreach (var jobId in old.Values.Append(recent))
@@ -225,32 +311,77 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
                 ("id", jobId));
         }
 
+        var prunedImport = Guid.Parse("11000000-0000-0000-0000-0000000000a1");
+        var boundaryImport = Guid.Parse("11000000-0000-0000-0000-0000000000a2");
+        await fixture.ExecuteTargetMigratorAsync(
+            RecurringWorkSeed.Import(prunedImport, targetJobId: old["completed_at"]), cancellationToken);
+        await fixture.ExecuteTargetMigratorAsync(
+            RecurringWorkSeed.Import(boundaryImport, targetJobId: boundary), cancellationToken);
+
         var worker = await harness.StartWorkerAsync("worker-1", cancellationToken);
+        long pruneId = 0;
+        var claimed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var proceed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        worker.Faults.On(OperationsFaultPoint.AfterClaim, async (jobId, _) =>
+        {
+            if (jobId == Interlocked.Read(ref pruneId))
+            {
+                claimed.TrySetResult();
+                await proceed.Task;
+            }
+        });
+
         await using var connection = new Npgsql.NpgsqlConnection(fixture.TargetWebConnectionString);
         await connection.OpenAsync(cancellationToken);
-        long pruneId;
         await using (var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken))
         {
             using var result = await worker.Enqueuer.EnqueueAsync(
                 transaction,
                 new JobRequest<JobPruneArgs>(JobPruneHandler.Kind, new JobPruneArgs(), JobPruneHandler.UniqueKey),
                 cancellationToken);
-            pruneId = result.Job.Id;
+            Interlocked.Exchange(ref pruneId, result.Job.Id);
             await transaction.CommitAsync(cancellationToken);
         }
 
-        var prune = await harness.WaitForJobAsync(pruneId, static row => row.State == JobStates.Completed, cancellationToken);
+        TestJobRow prune;
+        try
+        {
+            await harness.PumpUntilAsync(() => Task.FromResult(claimed.Task.IsCompleted), cancellationToken);
+
+            // The clock is still from here on: the prune's cutoff is exactly this reading minus seven days.
+            var cutoff = harness.Time.GetUtcNow() - JobPruneHandler.Retention;
+            foreach (var (column, jobId) in old)
+            {
+                await SetFinalAtAsync(jobId, column, cutoff - TimeSpan.FromSeconds(1), cancellationToken);
+            }
+
+            await SetFinalAtAsync(boundary, "discarded_at", cutoff, cancellationToken);
+            proceed.TrySetResult();
+            prune = await WaitWithoutAdvancingAsync(pruneId, JobStates.Completed, cancellationToken);
+        }
+        finally
+        {
+            proceed.TrySetResult();
+        }
+
         Assert.Equal(1, prune.Attempt);
         foreach (var jobId in old.Values)
         {
             Assert.Null(await OperationsTestDatabase.ReadJobAsync(fixture, jobId, cancellationToken));
         }
 
+        Assert.NotNull(await OperationsTestDatabase.ReadJobAsync(fixture, boundary, cancellationToken));
         Assert.NotNull(await OperationsTestDatabase.ReadJobAsync(fixture, recent, cancellationToken));
         Assert.NotNull(await OperationsTestDatabase.ReadJobAsync(fixture, running, cancellationToken));
         Assert.Equal(4, await OperationsTestDatabase.ScalarAsync<long>(fixture, "SELECT count(*) FROM ops_test.audits", cancellationToken));
         Assert.Equal(3, await OperationsTestDatabase.ScalarAsync<long>(
             fixture, "SELECT count(*) FROM ops_test.audits WHERE job_id IS NULL", cancellationToken));
+
+        // The real catalog import audit of a pruned job stays, unlinked; the boundary job's stays linked.
+        Assert.Equal(1, await OperationsTestDatabase.ScalarAsync<long>(
+            fixture, "SELECT count(*) FROM public.catalog_imports WHERE id = @id AND target_job_id IS NULL", cancellationToken, ("id", prunedImport)));
+        Assert.Equal(boundary, await OperationsTestDatabase.ScalarAsync<long>(
+            fixture, "SELECT target_job_id FROM public.catalog_imports WHERE id = @id", cancellationToken, ("id", boundaryImport)));
         Assert.Contains(harness.Logs.Entries, static entry => entry.EventId.Id == 1609);
         await harness.PumpUntilAsync(
             async () => (await OperationsTestDatabase.AttemptTriggersAsync(fixture, pruneId, cancellationToken)).Count == 0,
@@ -383,6 +514,35 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
         Assert.NotEmpty(names);
         Assert.All(names, name => Assert.EndsWith(":" + expected, name, StringComparison.Ordinal));
         Assert.True(names.Count(static name => name.StartsWith("trigger:", StringComparison.Ordinal)) <= 1);
+    }
+
+    private Task SetFinalAtAsync(long jobId, string column, DateTimeOffset at, CancellationToken cancellationToken) =>
+        OperationsTestDatabase.ExecuteAsync(
+            fixture.TargetAdminConnectionString,
+            $"UPDATE grimoire_operations.jobs SET {column} = @at WHERE id = @id",
+            cancellationToken,
+            ("at", at),
+            ("id", jobId));
+
+    /// <summary>Waits on real time alone, leaving the fake clock where it is.</summary>
+    private async Task<TestJobRow> WaitWithoutAdvancingAsync(long jobId, string state, CancellationToken cancellationToken)
+    {
+        var started = DateTimeOffset.UtcNow;
+        while (true)
+        {
+            var row = await OperationsTestDatabase.ReadJobAsync(fixture, jobId, cancellationToken);
+            if (row?.State == state)
+            {
+                return row;
+            }
+
+            if (DateTimeOffset.UtcNow - started > OperationsHarness.RealTimeLimit)
+            {
+                throw new TimeoutException($"Job {jobId} did not reach {state} within {OperationsHarness.RealTimeLimit}.");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
+        }
     }
 
     private Task<long> InsertFinalJobAsync(string state, string column, DateTimeOffset at, CancellationToken cancellationToken) =>

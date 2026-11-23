@@ -122,7 +122,7 @@ On the target application, the system SHALL recover interrupted work, run the ba
 ### Requirement: Target Pricing And Refresh Signal Execution
 On the target application, the system SHALL port pricing refresh and refresh-signal evaluation as follows.
 
-- **Pricing readiness.** When the catalog is not ready, or the pricing dataset cannot be fetched, the refresh MUST record a `failed` pricing audit.
+- **Pricing readiness.** When catalog state is `not_ready`, or the pricing dataset cannot be fetched, the refresh MUST record a `failed` pricing audit. When catalog state is `absent` or `incompatible`, the refresh and the signal evaluation MUST instead refuse with no audit or evaluation row, as "Refuse catalog access on a shape version mismatch" requires.
 - **Pricing skip.** An unforced refresh whose source matches the latest completed or skipped refresh MUST record a `skipped` audit.
 - **Pricing update.** The refresh MUST read the dataset in chunks of 250 and load only prints that already exist. A print changes when any price differs under decimal comparison, any finish flag differs, or the merged payload differs under `jsonb` equality on any of the keys `prices`, `finishes`, `nonfoil`, `foil`, and `etched`. For each changed print, it updates the six price columns, the finish flags, the merged `prices`, `finishes`, `nonfoil`, `foil`, and `etched` payload keys, and `updated_at`. A rerun on unchanged prices updates nothing.
 - **Pricing counts.** The audit reports matched, updated, and missing prints, where missing is the local print count minus matched.

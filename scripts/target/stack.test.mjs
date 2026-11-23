@@ -20,6 +20,7 @@ import {
   VALIDATE_STRIPPED_VARIABLES,
   SEED_DIRECTORY,
   SEED_IMAGE_DIRECTORY,
+  SEED_IMAGE_HASH_SCRIPT,
   SEED_MANIFEST,
   WORKER_CHECKIN_SQL,
   catalogBootstrapComposeArgs,
@@ -30,12 +31,15 @@ import {
   checkTargetConnectionString,
   checkVolumeInspect,
   checkVolumeUsers,
+  compareSeedBundles,
   ensureImportDirectory,
   findComposeEnvironment,
+  hashSeedDirectory,
   isDeniedVolumeName,
   parseArguments,
   parseJsonLines,
   parseLabels,
+  parseSha256Listing,
   repositoryRoot,
   usage,
   volumeIdentity,
@@ -1016,5 +1020,229 @@ describe('catalog-bootstrap', () => {
     const verifyStart = source.indexOf('export async function verify(')
     const verifyBody = source.slice(verifyStart, source.indexOf('\n}\n', verifyStart))
     assert.match(verifyBody, /the image carries the committed catalog seed bundle/)
+    assert.match(
+      verifyBody,
+      /compareSeedBundles\(committed, parseSha256Listing\(execWeb\(SEED_IMAGE_HASH_SCRIPT\)\)\)/,
+      'verify must compare every seed file by SHA-256',
+    )
+    assert.equal(SEED_IMAGE_HASH_SCRIPT, 'cd /app/catalog-seed/mtg && find . -type f -exec sha256sum {} +')
+    assert.deepEqual([...hashSeedDirectory(join(repositoryRoot, SEED_DIRECTORY)).keys()].sort(), [
+      'default_cards_seed.json.gz',
+      SEED_MANIFEST,
+      'sets_seed.json',
+      'symbology_seed.json',
+    ])
+  })
+})
+
+describe('seed bundle comparison', () => {
+  const writeBundle = (files) => {
+    const directory = mkdtempSync(join(tmpdir(), 'grimoire-seed-'))
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(directory, path)), { recursive: true })
+      writeFileSync(join(directory, path), content)
+    }
+    return directory
+  }
+  const committedFiles = {
+    'manifest.json': '{"version":1}\n',
+    'nested/cards.json.gz': Buffer.from([0x1f, 0x8b, 0x08, 0x00]),
+  }
+  // What busybox `sha256sum` prints inside the image for a directory's files.
+  const imageListing = (files) => {
+    const directory = writeBundle(files)
+    try {
+      return [...hashSeedDirectory(directory)].map(([path, hash]) => `${hash}  ./${path}`).join('\n')
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  }
+  const committed = () => {
+    const directory = writeBundle(committedFiles)
+    try {
+      return hashSeedDirectory(directory)
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  }
+
+  test('local files the target dockerignore re-excludes are not compared', () => {
+    const directory = writeBundle({
+      ...committedFiles,
+      '.DS_Store': 'finder',
+      'nested/.DS_Store': 'finder',
+      '.env': 'SECRET=1',
+      'nested/.env.local': 'SECRET=2',
+    })
+    try {
+      const hashes = hashSeedDirectory(directory)
+      assert.deepEqual([...hashes.keys()].sort(), ['manifest.json', 'nested/cards.json.gz'])
+      assert.deepEqual(compareSeedBundles(hashes, parseSha256Listing(imageListing(committedFiles))), [])
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  test('a byte-identical image copy matches', () => {
+    const hashes = committed()
+    assert.deepEqual([...hashes.keys()].sort(), ['manifest.json', 'nested/cards.json.gz'])
+    assert.ok([...hashes.values()].every((hash) => /^[0-9a-f]{64}$/.test(hash)))
+    assert.deepEqual(compareSeedBundles(hashes, parseSha256Listing(imageListing(committedFiles))), [])
+  })
+
+  test('one changed byte in a non-manifest file is a mismatch that names the file', () => {
+    const changed = { ...committedFiles, 'nested/cards.json.gz': Buffer.from([0x1f, 0x8b, 0x08, 0x01]) }
+    const problems = compareSeedBundles(committed(), parseSha256Listing(imageListing(changed)))
+    assert.equal(problems.length, 1, problems.join('; '))
+    assert.match(problems[0], /^nested\/cards\.json\.gz differs \(sha256 [0-9a-f]{64} in the image, [0-9a-f]{64} committed\)$/)
+  })
+
+  test('a missing or an extra file is a mismatch', () => {
+    const { 'nested/cards.json.gz': _omitted, ...missing } = committedFiles
+    assert.deepEqual(compareSeedBundles(committed(), parseSha256Listing(imageListing(missing))), [
+      'nested/cards.json.gz is missing from the image',
+    ])
+    assert.deepEqual(
+      compareSeedBundles(committed(), parseSha256Listing(imageListing({ ...committedFiles, 'extra.json': '{}' }))),
+      ['extra.json is in the image but not committed'],
+    )
+  })
+
+  test('an empty committed bundle or an unreadable listing never passes', () => {
+    assert.deepEqual(compareSeedBundles(new Map(), new Map()), ['the committed seed bundle has no files'])
+    assert.throws(() => parseSha256Listing('not-a-hash  ./manifest.json'), /unreadable sha256sum line/)
+  })
+})
+
+// Scenario "Reject generated drift": each generated-contract check fails and names the stale
+// artifact when one byte changes. Both checks run against scratch copies; the checked-in
+// contracts are only read.
+describe('generated contract drift', () => {
+  const frontend = join(repositoryRoot, 'src', 'frontend')
+  const openapiDirectory = join(repositoryRoot, 'src', 'backend', 'Grimoire.Server', 'openapi')
+  const targetDocument = join(openapiDirectory, 'grimoire-target.json')
+  const publicDocument = join(openapiDirectory, 'grimoire-public.json')
+  const browserContract = join(frontend, 'src', 'api', 'generated', 'schema.ts')
+  const snapshot = () => [targetDocument, publicDocument, browserContract].map((path) => readFileSync(path))
+  /** A copy of `buffer` with the byte at `marker`'s first occurrence plus `offset` set to `byte`. */
+  const changeOneByte = (buffer, marker, offset, byte) => {
+    const at = buffer.indexOf(marker)
+    assert.ok(at > -1, `no ${marker} to change`)
+    const copy = Buffer.from(buffer)
+    assert.notEqual(copy[at + offset], byte.charCodeAt(0))
+    copy[at + offset] = byte.charCodeAt(0)
+    return copy
+  }
+  const withScratch = (prefix, body) => {
+    const directory = mkdtempSync(join(tmpdir(), prefix))
+    const before = snapshot()
+    try {
+      return body(directory)
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+      assert.deepEqual(snapshot(), before, 'the checked-in contracts are unchanged')
+    }
+  }
+
+  describe('browser contract (src/frontend/scripts/contract.mjs check)', () => {
+    // A scratch frontend root: a copy of the script, the checked-in schema.ts, and a link to
+    // the installed dependencies. The script resolves its output file from its own location.
+    const runCheck = ({ schema, document } = {}) =>
+      withScratch('grimoire-contract-check-', (root) => {
+        mkdirSync(join(root, 'scripts'))
+        writeFileSync(join(root, 'scripts', 'contract.mjs'), readFileSync(join(frontend, 'scripts', 'contract.mjs')))
+        mkdirSync(join(root, 'src', 'api', 'generated'), { recursive: true })
+        writeFileSync(join(root, 'src', 'api', 'generated', 'schema.ts'), schema ?? readFileSync(browserContract))
+        symlinkSync(join(frontend, 'node_modules'), join(root, 'node_modules'), 'dir')
+        let documentPath = targetDocument
+        if (document) {
+          documentPath = join(root, 'grimoire-target.json')
+          writeFileSync(documentPath, document)
+        }
+        return spawnSync(process.execPath, [join(root, 'scripts', 'contract.mjs'), 'check'], {
+          cwd: root,
+          encoding: 'utf8',
+          env: { ...process.env, GRIMOIRE_OPENAPI_DOCUMENT: documentPath },
+        })
+      })
+
+    test('the installed generator is present', () => {
+      assert.ok(
+        existsSync(join(frontend, 'node_modules', 'openapi-typescript', 'package.json')),
+        'run pnpm install first: the drift check needs openapi-typescript',
+      )
+    })
+
+    test('an unchanged scratch copy passes', () => {
+      const result = runCheck()
+      assert.equal(result.status, 0, result.stderr)
+      assert.match(result.stdout, /^Browser contract matches /)
+    })
+
+    test('one changed byte in the checked-in schema.ts fails and names it', () => {
+      const result = runCheck({ schema: changeOneByte(readFileSync(browserContract), 'export interface paths', 7, 'J') })
+      assert.equal(result.status, 1, result.stdout)
+      assert.match(result.stderr, /^Browser contract drift: src\/api\/generated\/schema\.ts does not match /)
+      assert.match(result.stderr, /contract:generate/)
+    })
+
+    test('one changed byte in the OpenAPI document makes the committed schema.ts stale and names it', () => {
+      const result = runCheck({ document: changeOneByte(readFileSync(targetDocument), '"/health/', 4, '1') })
+      assert.equal(result.status, 1, result.stdout)
+      assert.match(result.stderr, /^Browser contract drift: src\/api\/generated\/schema\.ts does not match \S*grimoire-target\.json\. /)
+    })
+  })
+
+  describe('OpenAPI documents (GrimoireCheckOpenApiDocument in Grimoire.Server.csproj)', () => {
+    const dotnet = spawnSync('dotnet', ['--version'], { encoding: 'utf8' })
+    // CI installs the SDK for this job, so a missing SDK there fails instead of skipping.
+    const skip = dotnet.status === 0 || process.env.CI ? false : 'the dotnet SDK is not on PATH'
+    const project = join(repositoryRoot, 'src', 'backend', 'Grimoire.Server', 'Grimoire.Server.csproj')
+    // Runs only the drift target. The generated directory holds byte copies of the checked-in
+    // documents (what a clean build generates), and the checked-in paths point at scratch
+    // copies, so neither the real documents nor obj/ is written.
+    const runTarget = ({ target, publicCopy } = {}) =>
+      withScratch('grimoire-openapi-check-', (root) => {
+        mkdirSync(join(root, 'generated'))
+        writeFileSync(join(root, 'generated', 'grimoire-target.json'), readFileSync(targetDocument))
+        writeFileSync(join(root, 'generated', 'grimoire-target_public.json'), readFileSync(publicDocument))
+        writeFileSync(join(root, 'grimoire-target.json'), target ?? readFileSync(targetDocument))
+        writeFileSync(join(root, 'grimoire-public.json'), publicCopy ?? readFileSync(publicDocument))
+        return spawnSync(
+          'dotnet',
+          [
+            'msbuild',
+            project,
+            '-nologo',
+            '-nodeReuse:false',
+            '-t:GrimoireCheckOpenApiDocument',
+            '-p:OpenApiGenerateDocuments=true',
+            '-p:UpdateOpenApiDocument=false',
+            `-p:OpenApiDocumentsDirectory=${join(root, 'generated')}`,
+            `-p:GrimoireCheckedInOpenApiDocument=${join(root, 'grimoire-target.json')}`,
+            `-p:GrimoireCheckedInPublicOpenApiDocument=${join(root, 'grimoire-public.json')}`,
+          ],
+          { cwd: repositoryRoot, encoding: 'utf8' },
+        )
+      })
+
+    test('identical documents pass', { skip }, () => {
+      const result = runTarget()
+      assert.equal(result.status, 0, result.stdout + result.stderr)
+    })
+
+    test('one changed byte in grimoire-target.json fails and names it', { skip }, () => {
+      const result = runTarget({ target: changeOneByte(readFileSync(targetDocument), '"/health/', 4, '1') })
+      assert.equal(result.status, 1, result.stdout + result.stderr)
+      assert.match(result.stdout, /error : OpenAPI drift: openapi\/grimoire-target\.json differs from the generated target document/)
+      assert.doesNotMatch(result.stdout, /grimoire-public\.json differs/)
+    })
+
+    test('one changed byte in grimoire-public.json fails and names it', { skip }, () => {
+      const result = runTarget({ publicCopy: changeOneByte(readFileSync(publicDocument), '"/api/', 2, 'q') })
+      assert.equal(result.status, 1, result.stdout + result.stderr)
+      assert.match(result.stdout, /error : OpenAPI drift: openapi\/grimoire-public\.json differs from the generated public document/)
+      assert.doesNotMatch(result.stdout, /grimoire-target\.json differs/)
+    })
   })
 })

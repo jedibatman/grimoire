@@ -212,12 +212,13 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// Accounts and Catalog read and write only through the platform connection: neither
+    /// Accounts, Catalog, and Operations read and write only through the platform connection: none
     /// reaches the legacy identity inspection connection or the legacy hardening.
     /// </summary>
     [Theory]
     [InlineData("Accounts")]
     [InlineData("Catalog")]
+    [InlineData("Operations")]
     public void FeatureInternalsNeverUseALegacyConnection(string feature)
     {
         string[] legacyConnectionTypes =

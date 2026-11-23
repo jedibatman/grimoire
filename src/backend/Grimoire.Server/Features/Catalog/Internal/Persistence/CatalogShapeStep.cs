@@ -1,3 +1,4 @@
+using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Npgsql;
@@ -17,7 +18,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 /// extensions first, so a database missing one gains it rather than being refused. It
 /// also owns the web-role grants and facts for the six tables.
 /// </summary>
-internal sealed class CatalogShapeStep : ITargetMigrationStep
+internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITargetMigrationStep
 {
     /// <summary>The six tables are partial, mismatched, or not upgradable here.</summary>
     public const string ShapeMismatchReason = "target_catalog_shape_mismatch";
@@ -151,13 +152,34 @@ internal sealed class CatalogShapeStep : ITargetMigrationStep
     {
         ArgumentNullException.ThrowIfNull(run);
 
-        await PlanAsync(new ReadOnlyStatementExecutor(run.LockConnection, null), run, cancellationToken);
+        try
+        {
+            await PlanAsync(new ReadOnlyStatementExecutor(run.LockConnection, null), run, cancellationToken);
+        }
+        catch (TargetDatabaseRefusedException refusal)
+        {
+            TargetDiagnosticEvents.CatalogShapeRefused(logger, refusal.Reason, refusal.ObjectClass, CatalogShape.ManifestVersion);
+            throw;
+        }
     }
 
     public async Task RunAsync(TargetMigrationRun run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
 
+        try
+        {
+            await ApplyAsync(run, cancellationToken);
+        }
+        catch (TargetDatabaseRefusedException refusal)
+        {
+            TargetDiagnosticEvents.CatalogShapeRefused(logger, refusal.Reason, refusal.ObjectClass, CatalogShape.ManifestVersion);
+            throw;
+        }
+    }
+
+    private static async Task ApplyAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    {
         await using var transaction = await run.LockConnection.BeginTransactionAsync(cancellationToken);
         var reader = new ReadOnlyStatementExecutor(run.LockConnection, transaction);
         var plan = await PlanAsync(reader, run, cancellationToken);

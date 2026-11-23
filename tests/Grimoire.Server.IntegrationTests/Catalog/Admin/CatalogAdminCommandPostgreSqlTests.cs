@@ -1,9 +1,11 @@
 using System.Text.Json;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Jobs;
+using Grimoire.Server.Features.Operations.Internal.Retention;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Catalog.Operations;
+using Grimoire.Server.IntegrationTests.Catalog.Summaries;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.OpenApi;
 using Grimoire.Server.IntegrationTests.Persistence;
@@ -81,6 +83,78 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
         using var args = JsonDocument.Parse(await CatalogAdminTestSupport.ArgsAsync(fixture, id, Cancellation));
         Assert.EndsWith("/cards.json", args.RootElement.GetProperty("from_file").GetString(), StringComparison.Ordinal);
         Assert.All(host.Logs.Entries, entry => Assert.DoesNotContain(host.Directory, entry.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// "An operator passes an unconfined file to catalog-sync": an absolute path outside
+    /// <c>Catalog:ImportDirectory</c> fails under <c>from_file</c>, exits <c>2</c>, and enqueues
+    /// nothing. Neither the output nor a log names the outside directory.
+    /// </summary>
+    [Fact]
+    public async Task CatalogSyncRefusesAFileOutsideTheImportDirectory()
+    {
+        await using var host = await CommandHost.StartAsync(fixture, TargetRuntimeMode.CatalogSync);
+        var outside = System.IO.Directory.CreateTempSubdirectory("grimoire-outside-").FullName;
+        try
+        {
+            var cards = Path.Combine(outside, "cards.json");
+            await File.WriteAllTextAsync(cards, "[]", Cancellation);
+            Assert.True(Path.IsPathRooted(cards));
+
+            var (code, output, error) = await host.SyncAsync(new CatalogSyncArguments(false, cards, null));
+
+            Assert.Equal((2, string.Empty), (code, output));
+            Assert.Equal("MTG catalog refresh enqueue failed: from_file must be inside the import directory", error.TrimEnd());
+            Assert.Equal(0L, await fixture.ScalarTargetAdminAsync<long>("SELECT count(*) FROM grimoire_operations.jobs", Cancellation));
+            Assert.DoesNotContain(outside, error, StringComparison.Ordinal);
+            Assert.All(host.Logs.Entries, entry => Assert.DoesNotContain(outside, entry.Message, StringComparison.Ordinal));
+        }
+        finally
+        {
+            System.IO.Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// analytics-and-operations "Pricing triggers are enumerated", for the operator commands:
+    /// with a ready catalog, <c>catalog-sync</c> (plain, forced, and from a file), <c>jobs list</c>,
+    /// <c>jobs retry</c>, and <c>jobs cancel</c> never create a <c>catalog.pricing_refresh</c> job.
+    /// <c>jobs run-schedule daily-pricing</c> is the daily schedule's own fire, which the
+    /// scenario allows.
+    /// </summary>
+    [Fact]
+    public async Task NoSyncOrJobsRecoveryCommandEnqueuesPricing()
+    {
+        await using (var sync = await CommandHost.StartAsync(fixture, TargetRuntimeMode.CatalogSync))
+        {
+            await SeedReadyCatalogAsync();
+            var cards = Path.Combine(sync.Directory, "cards.json");
+            await File.WriteAllTextAsync(cards, "[]", Cancellation);
+
+            Assert.Equal(0, (await sync.SyncAsync([])).Code);
+            Assert.Equal(0, (await sync.SyncAsync(new CatalogSyncArguments(true, null, null))).Code);
+            await fixture.ExecuteTargetAdminAsync(
+                "UPDATE grimoire_operations.jobs SET state = 'cancelled', cancelled_at = now()", Cancellation);
+            Assert.Equal(0, (await sync.SyncAsync(new CatalogSyncArguments(true, cards, null))).Code);
+
+            Assert.Equal(2L, await CatalogAdminTestSupport.RefreshJobCountAsync(fixture, Cancellation));
+            Assert.Equal(0L, await CatalogAdminTestSupport.PricingJobCountAsync(fixture, Cancellation));
+        }
+
+        await using var jobs = await CommandHost.StartAsync(fixture, TargetRuntimeMode.Jobs);
+        await SeedReadyCatalogAsync();
+        var discarded = await CatalogAdminTestSupport.InsertJobAsync(fixture, CatalogJobKinds.RefreshKind, "discarded", Cancellation);
+        var queued = await CatalogAdminTestSupport.InsertJobAsync(fixture, CatalogJobKinds.RefreshKind, "available", Cancellation);
+
+        Assert.Equal(0, (await jobs.JobsAsync("list")).Code);
+        Assert.Equal(0, (await jobs.JobsAsync("list", "--queue", CatalogJobKinds.PricingRefreshQueue)).Code);
+        Assert.Equal(0, (await jobs.JobsAsync("retry", $"{discarded}")).Code);
+        Assert.Equal(0, (await jobs.JobsAsync("cancel", $"{queued}")).Code);
+        Assert.Equal(2, (await jobs.JobsAsync("retry", "999999")).Code);
+        Assert.Equal(2, (await jobs.JobsAsync("cancel", "999999")).Code);
+
+        Assert.Equal(0L, await CatalogAdminTestSupport.PricingJobCountAsync(fixture, Cancellation));
+        Assert.Equal(2L, await fixture.ScalarTargetAdminAsync<long>("SELECT count(*) FROM grimoire_operations.jobs", Cancellation));
     }
 
     [Fact]
@@ -170,6 +244,45 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
         Assert.Equal(9, actions.Count);
         Assert.All(actions, static entry => Assert.Contains("actor=cli", entry.Message, StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// "An operator retries a non-catalog job from the command line": <c>jobs retry</c> and
+    /// <c>jobs cancel</c> report an <c>operations.prune</c> job as not found and exit <c>2</c>,
+    /// the row is unchanged, and <c>jobs list</c> still shows it.
+    /// </summary>
+    [Fact]
+    public async Task JobsRecoveryTreatsAPruneJobAsMissingButListsIt()
+    {
+        await using var host = await CommandHost.StartAsync(fixture, TargetRuntimeMode.Jobs);
+        var discarded = await CatalogAdminTestSupport.InsertJobAsync(fixture, JobPruneHandler.Kind, "discarded", Cancellation);
+        var available = await CatalogAdminTestSupport.InsertJobAsync(fixture, JobPruneHandler.Kind, "available", Cancellation);
+        var before = (
+            await CatalogAdminTestSupport.RowAsync(fixture, discarded, Cancellation),
+            await CatalogAdminTestSupport.RowAsync(fixture, available, Cancellation));
+
+        foreach (var (action, id) in new[] { ("retry", discarded), ("cancel", available), ("retry", available), ("cancel", discarded) })
+        {
+            var (code, output, error) = await host.JobsAsync(action, $"{id}");
+            Assert.Equal((2, string.Empty), (code, output));
+            Assert.Equal($"Job #{id} was not found among catalog and pricing refresh jobs.", error.TrimEnd());
+        }
+
+        Assert.Equal(
+            before,
+            (await CatalogAdminTestSupport.RowAsync(fixture, discarded, Cancellation),
+                await CatalogAdminTestSupport.RowAsync(fixture, available, Cancellation)));
+
+        var (listed, text, _) = await host.JobsAsync("list");
+        Assert.Equal(0, listed);
+        var lines = Lines(text);
+        Assert.Contains(lines, line => line.StartsWith($"{discarded}\t{JobPruneHandler.Kind}\t{JobPruneHandler.Queue}\tdiscarded\t", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith($"{available}\t{JobPruneHandler.Kind}\t{JobPruneHandler.Queue}\tavailable\t", StringComparison.Ordinal));
+    }
+
+    private Task SeedReadyCatalogAsync() =>
+        fixture.ExecuteTargetMigratorAsync(
+            RecurringWorkSeed.Import(Guid.NewGuid(), finishedAt: DateTimeOffset.UtcNow.AddDays(-1)),
+            Cancellation);
 
     private static string[] Lines(string output) =>
         output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static line => line.TrimEnd('\r')).ToArray();

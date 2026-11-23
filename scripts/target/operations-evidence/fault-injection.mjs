@@ -2,8 +2,8 @@
 // Real-process failure injection (migrate-catalog-ingestion-operations task 6.3, design
 // Decision 14) against a started grimoire-target stack:
 //
-//   F1  SIGKILL the worker, enqueue, check the job waits untouched, start the worker, and
-//       check it runs exactly once.
+//   F1  SIGKILL the worker, enqueue, check the job waits untouched and web readiness stays
+//       200 with the same catalog state, start the worker, and check it runs exactly once.
 //   F2  SIGKILL the worker mid-stream (a `started` audit and a web-role COPY in progress),
 //       check the catalog is unchanged and the attempt is left `executing`, restart, and
 //       check one stopped attempt is recorded and attempt 2 completes.
@@ -23,8 +23,11 @@ import { jobSnapshot } from './lib/db.mjs'
 import { assertion } from './lib/evidence.mjs'
 import { parseLogEvents, eventsForJob } from './lib/logs.mjs'
 import { minutes, poll, waitFor } from './lib/poll.mjs'
+import { sleep as realSleep } from './lib/exec.mjs'
 import {
   CATALOG_QUEUE,
+  READINESS_CACHE_MS,
+  catalogState,
   catalogSyncArgs,
   checkPreconditions,
   createContext,
@@ -69,6 +72,20 @@ export function checkF1Queued({ job, attemptTriggers, firedEntries, audits }) {
     assertion('trigger job-{id}-1 is WAITING', attemptTriggers[0]?.trigger_state, 'WAITING'),
     assertion('no fired entry', firedEntries.length, 0),
     assertion('no audit', audits.length, 0),
+  ]
+}
+
+/**
+ * F1, web readiness: 200 with the worker running and again with it down, with the same
+ * catalog state both times; `workerDown` is the worker's state at the second read.
+ */
+export function checkF1WebReady({ before, down, workerDown }) {
+  return [
+    assertion('readiness answers 200 with the worker running', before?.status ?? null, 200),
+    assertion('readiness reports a catalog state with the worker running', catalogState(before) !== null, true),
+    assertion('the worker is down at the second readiness read', workerDown, true),
+    assertion('readiness answers 200 with the worker down', down?.status ?? null, 200),
+    assertion('the catalog state is unchanged with the worker down', catalogState(down), catalogState(before)),
   ]
 }
 
@@ -174,6 +191,8 @@ export async function runF1(ctx, { inputs, force, timeoutMs }) {
   const scenario = ctx.evidence.scenario('F1', 'SIGKILL between enqueue commit and first fire')
   try {
     scenario.check(checkPreconditions(await readPreconditions(ctx)))
+    const readyBefore = await ctx.readiness()
+    scenario.observe('readinessBeforeKill', readyBefore)
     scenario.step('kill the worker')
     scenario.observe('kill', await ctx.containers.kill(WORKER))
     const killed = await waitFor(async () => containerFacts(await ctx.containers.inspect(WORKER)), (facts) => facts.running === false, {
@@ -182,11 +201,21 @@ export async function runF1(ctx, { inputs, force, timeoutMs }) {
       description: 'the worker to exit',
     })
     scenario.observe('workerAfterKill', killed.value)
+    const killedAt = Date.now()
 
     const id = await enqueue(ctx, scenario, inputs, force)
     const queued = await jobSnapshot(ctx.db, id, { queue: CATALOG_QUEUE })
     scenario.observe('queued', queued)
     scenario.check(checkF1Queued(queued))
+
+    // Read past web's catalog-state cache, counted from the confirmed exit, so the
+    // worker-down answer is an observation made after the worker was down.
+    const cached = READINESS_CACHE_MS + 1000 - (Date.now() - killedAt)
+    if (cached > 0) await (ctx.sleep ?? realSleep)(cached)
+    const readyDown = await ctx.readiness()
+    const workerDown = containerFacts(await ctx.containers.inspect(WORKER)).running === false
+    scenario.observe('readinessWorkerDown', readyDown)
+    scenario.check(checkF1WebReady({ before: readyBefore, down: readyDown, workerDown }))
 
     scenario.step('start the worker')
     const startedAt = new Date().toISOString()

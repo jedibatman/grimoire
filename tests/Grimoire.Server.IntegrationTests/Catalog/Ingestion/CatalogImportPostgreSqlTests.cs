@@ -198,17 +198,28 @@ public sealed class CatalogImportPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task AMetadataFailureLeavesNoAuditAndADownloadFailureLeavesTheStartedAuditUnfinished()
     {
         await using var database = await CatalogImportDatabase.CreateAsync(fixture, Cancellation);
+        database.WriteSeedBundle(Cards(Card(PrintA1, OracleA, "Alpha")), SetsBody("ldg"));
+        Assert.Equal(CatalogImportOutcome.Completed, (await database.SeedAsync(Cancellation)).Outcome);
+        var seed = Assert.Single(await database.AuditsAsync(Cancellation));
+        var before = await database.CatalogDigestAsync(Cancellation);
+        database.Clock.Now = FixedNow.AddMinutes(1);
         database.Scryfall.Json("/bulk-data", "{}"u8.ToArray(), status: HttpStatusCode.ServiceUnavailable);
 
         await Assert.ThrowsAnyAsync<Exception>(() => database.SnapshotAsync(Cancellation));
-        Assert.Empty(await database.AuditsAsync(Cancellation));
+        Assert.Equal(seed, Assert.Single(await database.AuditsAsync(Cancellation)));
+        Assert.Equal(before, await database.CatalogDigestAsync(Cancellation));
 
-        database.StubLiveSnapshot(Cards(Card(PrintA1, OracleA)), SetsBody("ldg"));
+        database.StubLiveSnapshot(Cards(Card(PrintB1, OracleB, "Beta")), SetsBody("ldg", "lea"));
         database.Scryfall.Route(CatalogImportDatabase.BulkPath, _ => new HttpResponseMessage(HttpStatusCode.NotFound));
 
         await Assert.ThrowsAnyAsync<Exception>(() => database.SnapshotAsync(Cancellation));
-        var audit = Assert.Single(await database.AuditsAsync(Cancellation));
-        Assert.Equal(("started", (DateTime?)null, (string?)null), (audit.Status, audit.FinishedAt, audit.ErrorSummary));
+        var audits = await database.AuditsAsync(Cancellation);
+        Assert.Equal(2, audits.Count);
+        Assert.Equal(seed, audits[0]);
+        var audit = audits[1];
+        Assert.Equal(("snapshot", "started", (DateTime?)null, (string?)null), (audit.SourceKind, audit.Status, audit.FinishedAt, audit.ErrorSummary));
+        Assert.Equal(before, await database.CatalogDigestAsync(Cancellation));
+        Assert.Equal([PrintA1], await database.PrintIdsAsync(Cancellation));
     }
 
     [Fact]

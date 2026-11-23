@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Catalog.Internal.Admin;
 using Grimoire.Server.Features.Catalog.Internal.Jobs;
 using Grimoire.Server.Features.Catalog.Internal.Scryfall;
 using Grimoire.Server.Features.Operations.Contracts;
@@ -12,6 +13,7 @@ using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Operations;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Quartz;
 
 namespace Grimoire.Server.IntegrationTests.Catalog.Admin;
@@ -117,6 +119,103 @@ public sealed class CatalogJobsRunSchedulePostgreSqlTests(PostgreSqlFixture fixt
         Assert.Empty(await SignalJobIdsAsync());
     }
 
+    /// <summary>
+    /// The same case through <c>jobs run-schedule</c> itself, on a fake clock for the command's
+    /// wait: the command waits its configured 60 seconds, then exits <c>1</c> naming the cause,
+    /// with nothing on stdout, the fire withdrawn, and no job queued.
+    /// </summary>
+    [Fact]
+    public async Task TheCommandWaitsSixtySecondsForAWorkerThenExitsOne()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(60), CatalogJobsCommand.ScheduleRunWait);
+        await using var harness = await OperationsHarness.CreateAsync(fixture, output, Cancellation, realTime: true);
+        harness.ConfigureNodes = services => services.AddSingleton<IScryfallSource>(new BlockingScryfallSource());
+        var worker = await harness.StartWorkerAsync("worker-a", Cancellation);
+        await worker.StopAsync();
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var jobs = await StartJobsModeAsync(clock);
+        var started = clock.GetUtcNow();
+
+        var run = jobs.RunAsync("run-schedule", DailySignal);
+        var real = DateTimeOffset.UtcNow;
+        while (!run.IsCompleted)
+        {
+            Assert.True(DateTimeOffset.UtcNow - real < OperationsHarness.RealTimeLimit, "The command did not finish in real time.");
+            clock.Advance(TimeSpan.FromMilliseconds(250));
+            await Task.Delay(TimeSpan.FromMilliseconds(10), Cancellation);
+        }
+
+        var (code, text, error) = await run;
+        var waited = clock.GetUtcNow() - started;
+
+        Assert.Equal((1, string.Empty), (code, text));
+        Assert.Equal(
+            $"Schedule {DailySignal} was not run: no worker ran its fire within 60 seconds, so it was withdrawn. Start the worker and run the command again.",
+            error.TrimEnd());
+        Assert.True(waited >= TimeSpan.FromSeconds(60), $"The command gave up after {waited} of its clock.");
+        Assert.True(waited < TimeSpan.FromSeconds(180), $"The command waited {waited} of its clock.");
+        var quartz = await jobs.Services.GetRequiredService<OperationsScheduler>().GetAsync(Cancellation);
+        await AssertNoManualFireAsync(quartz);
+        Assert.Empty(await SignalJobIdsAsync());
+    }
+
+    /// <summary>
+    /// "a reuse is reported only for an incomplete job that held the partition before the
+    /// fire": the fire is stored while no worker runs, then an incomplete signal job takes the
+    /// partition (numbered below the fire's watermark, so it is not read as queued by the fire),
+    /// then a worker runs the fire, whose enqueue meets that job. The command exits <c>1</c>
+    /// naming no job, never reporting the later holder as reused.
+    /// </summary>
+    [Fact]
+    public async Task AHolderCreatedAfterTheFireIsNotReportedAsReused()
+    {
+        await using var harness = await OperationsHarness.CreateAsync(fixture, output, Cancellation, realTime: true);
+        harness.ConfigureNodes = services => services.AddSingleton<IScryfallSource>(new BlockingScryfallSource());
+        var worker = await harness.StartWorkerAsync("worker-a", Cancellation);
+        await worker.StopAsync();
+
+        // A finished signal job sets the fire's watermark above the later holder's id.
+        await fixture.ExecuteTargetAdminAsync(
+            SignalJobSql(1_000_000, "completed", 1, "now()", completedAt: "now()"), Cancellation);
+        await using var jobs = await StartJobsModeAsync();
+        var quartz = await jobs.Services.GetRequiredService<OperationsScheduler>().GetAsync(Cancellation);
+
+        var run = jobs.RunAsync("run-schedule", DailySignal);
+        var real = DateTimeOffset.UtcNow;
+        while ((await quartz.GetTriggersOfJob(OperationsJobKeys.EnqueueJob, Cancellation))
+               .All(static trigger => trigger.Key.Group == OperationsJobKeys.ScheduleTriggerGroup))
+        {
+            Assert.False(run.IsCompleted, "The command finished before its fire was stored.");
+            Assert.True(DateTimeOffset.UtcNow - real < OperationsHarness.RealTimeLimit, "The fire was not stored in real time.");
+            await Task.Delay(TimeSpan.FromMilliseconds(20), Cancellation);
+        }
+
+        // Scheduled a day out, so it holds the partition and nothing runs it during the test.
+        await fixture.ExecuteTargetAdminAsync(
+            SignalJobSql(500_000, "scheduled", 0, "now() + interval '1 day'"), Cancellation);
+        await harness.StartWorkerAsync("worker-b", Cancellation);
+
+        var (code, text, error) = await run.WaitAsync(OperationsHarness.RealTimeLimit, Cancellation);
+
+        Assert.Equal((1, string.Empty), (code, text));
+        Assert.Equal($"Schedule {DailySignal} fired, but its enqueue queued no job; see the worker log.", error.TrimEnd());
+        Assert.DoesNotContain("reused", error, StringComparison.Ordinal);
+        Assert.Equal([500_000L, 1_000_000L], await SignalJobIdsAsync());
+        await AssertNoManualFireAsync(quartz);
+    }
+
+    /// <summary>A signal job in the schedule's partition, with an explicit id below or above others.</summary>
+    private static string SignalJobSql(long id, string state, int attempt, string scheduledAt, string completedAt = "NULL") =>
+        $"""
+        INSERT INTO grimoire_operations.jobs
+            (id, kind, queue, args, args_version, state, attempt, max_attempts, errors, inserted_at, scheduled_at,
+             attempted_at, completed_at, unique_key)
+        OVERRIDING SYSTEM VALUE
+        VALUES ({id}, '{CatalogJobKinds.SignalKind}', '{CatalogJobKinds.SignalQueue}', jsonb_build_object(), 1, '{state}', {attempt}, 5,
+                '[]'::jsonb, now(), {scheduledAt}, {(attempt == 0 ? "NULL" : "now()")}, {completedAt},
+                '{CatalogJobKinds.SignalUniqueKey}');
+        """;
+
     [Fact]
     public async Task AFireWhoseEnqueueFailsExitsOneAndNamesNoJob()
     {
@@ -160,10 +259,10 @@ public sealed class CatalogJobsRunSchedulePostgreSqlTests(PostgreSqlFixture fixt
                 static task => task.Result.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToList(),
                 TaskScheduler.Default);
 
-    private async Task<JobsMode> StartJobsModeAsync()
+    private async Task<JobsMode> StartJobsModeAsync(TimeProvider? clock = null)
     {
         var logs = new TestLogCollectorProvider();
-        var services = TargetServices.Create(TargetRuntimeMode.Jobs, fixture.TargetSettings(), logs);
+        var services = TargetServices.Create(TargetRuntimeMode.Jobs, fixture.TargetSettings(), logs, clock);
         var mode = new JobsMode(services, logs);
         try
         {

@@ -11,7 +11,8 @@ namespace Grimoire.Server.Features.Catalog.Internal.Pricing;
 /// <item>A <c>from_file</c> the import directory no longer confines cancels the job with no
 /// audit, as Phoenix's <c>{:cancel, msg}</c> for invalid arguments does.</item>
 /// <item>A failed refresh records its <c>failed</c> audit and fails the attempt, so the job
-/// retries after its backoff.</item>
+/// retries after its backoff. A refused catalog shape fails the attempt the same way, with no
+/// audit.</item>
 /// <item>Pricing has no final business transaction: the runner marks the job completed when
 /// this returns, and a rerun on unchanged prices updates nothing.</item>
 /// </list>

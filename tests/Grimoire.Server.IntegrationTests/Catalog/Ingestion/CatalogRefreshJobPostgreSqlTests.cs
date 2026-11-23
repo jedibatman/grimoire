@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.Json.Nodes;
 using Grimoire.Server.Features.Catalog.Internal.Ingestion;
 using Grimoire.Server.Features.Catalog.Internal.Jobs;
 using Grimoire.Server.Features.Operations.Contracts;
@@ -69,6 +70,55 @@ public sealed class CatalogRefreshJobPostgreSqlTests(PostgreSqlFixture fixture, 
 
         Assert.Equal(JobStates.Completed, noOp.State);
         Assert.Equal(0L, await ScalarAsync<long>($"SELECT count(*) FROM public.catalog_imports WHERE target_job_id = {second}"));
+    }
+
+    /// <summary>
+    /// Log a local file import: a snapshot job over a card file in a subdirectory of the
+    /// import directory writes one completion event with the audit id, job id, counts, and
+    /// elapsed time, naming the file by its base name only; no event carries the directory
+    /// or the file's contents.
+    /// </summary>
+    [Fact]
+    public async Task ALocalFileImportJobLogsOneCompletionEventWithTheBaseNameOnly()
+    {
+        await using var harness = await OperationsHarness.CreateAsync(fixture, output, Cancellation, realTime: true);
+        using var scratch = new ScratchDirectory();
+        CatalogImportDatabase.WriteSeedBundle(scratch.Combine("seed"), JsonArray([]), JsonArray([Set("ldg")]));
+        Configure(harness, scratch);
+        const string Subdirectory = "operator-drop-zone";
+        const string CardName = "Sentinel Card Contents";
+        var file = scratch.Write(
+            Path.Combine("imports", Subdirectory, "local-cards.json"),
+            JsonArray([
+                Card("c3000000-0000-4000-8000-000000000011", "b3000000-0000-4000-8000-000000000011", CardName),
+                Card("c3000000-0000-4000-8000-000000000012", "b3000000-0000-4000-8000-000000000011", CardName, collectorNumber: "2"),
+                Card("c3000000-0000-4000-8000-000000000013", "b3000000-0000-4000-8000-000000000013", extra: new Dictionary<string, JsonNode?> { ["name"] = null })
+            ]));
+        var worker = await harness.StartWorkerAsync("catalog-worker", Cancellation);
+
+        var job = await EnqueueAsync(worker, new CatalogRefreshJobArgs("snapshot", FromFile: file));
+        var row = await harness.WaitForJobAsync(job, job => job.State is JobStates.Completed or JobStates.Cancelled or JobStates.Discarded, Cancellation);
+
+        Assert.Equal(JobStates.Completed, row.State);
+        var importId = await ScalarAsync<Guid>($"SELECT id FROM public.catalog_imports WHERE status = 'completed' AND source_kind = 'snapshot' AND target_job_id = {job}");
+        var completed = Assert.Single(harness.Logs.Entries, static entry => entry.EventId.Id == 1560);
+        Assert.Equal(
+            ("CatalogImportCompleted", CatalogImportService.JobRoute, importId, (long?)job, 2, 1, 1, 1, "local-cards.json"),
+            (completed.EventId.Name,
+                completed.Properties["route"] as string,
+                (Guid)completed.Properties["importId"]!,
+                completed.Properties["jobId"] as long?,
+                (int)completed.Properties["prints"]!,
+                (int)completed.Properties["oracles"]!,
+                (int)completed.Properties["sets"]!,
+                (int)completed.Properties["skipped"]!,
+                completed.Properties["fileName"] as string));
+        Assert.InRange((double)completed.Properties["elapsedMs"]!, 0, double.MaxValue);
+        Assert.Contains("file=local-cards.json ", completed.Message, StringComparison.Ordinal);
+
+        var directory = Path.GetDirectoryName(file)!;
+        string[] forbidden = [directory, scratch.Root, Subdirectory, CardName, "c3000000-0000-4000-8000-000000000011"];
+        Assert.All(harness.Logs.Entries, entry => Assert.All(forbidden, text => Assert.DoesNotContain(text, entry.SearchableText, StringComparison.Ordinal)));
     }
 
     [Fact]

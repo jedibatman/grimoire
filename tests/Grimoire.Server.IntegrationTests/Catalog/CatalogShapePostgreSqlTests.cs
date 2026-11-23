@@ -4,8 +4,10 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.Infrastructure.Persistence.LegacyIdentity;
 using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -157,6 +159,43 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
     }
 
+    /// <summary>
+    /// Create the catalog shape beside a Phoenix job table: on an adopted identity-only
+    /// database whose <c>oban_jobs</c> the administrator owns and the migration role cannot
+    /// reference, the preflight refuses with <c>ownership</c>, nothing changes, and the
+    /// identity step never stamps the marker.
+    /// </summary>
+    [Fact]
+    public async Task AnAdoptedIdentityDatabaseBesideAnUnreferenceableObanJobsIsRefusedAsOwnershipWithoutAMarker()
+    {
+        await fixture.ResetAsync(Cancellation);
+        await fixture.CreatePhoenixIdentityAsync(Cancellation);
+        await fixture.ExecuteTargetAdminAsync(ObanJobsSql, Cancellation);
+        Assert.False(
+            await fixture.ScalarTargetAdminAsync<bool>(
+                $"SELECT pg_catalog.has_table_privilege('{PostgreSqlFixture.TargetMigrator}', 'public.oban_jobs', 'REFERENCES')",
+                Cancellation));
+        var identity = await fixture.ReadTargetIdentityAsync(Cancellation);
+        var before = await fixture.DumpTargetAsync(Cancellation);
+        using var logs = new TestLogCollectorProvider();
+
+        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+            fixture.MigrateAsync(Cancellation, Adopt(identity), logs));
+
+        Assert.Equal(
+            (CatalogShapeStep.OwnershipReason, CatalogShapeStep.OwnershipObjectClass),
+            (refusal.Reason, refusal.ObjectClass));
+        Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
+        Assert.Equal(
+            0L,
+            await fixture.ScalarTargetAdminAsync<long>(
+                "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname = 'grimoire_platform'",
+                Cancellation));
+        Assert.Equal(
+            CatalogShapeStep.OwnershipObjectClass,
+            Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1210).Properties["objectClass"] as string);
+    }
+
     // Upgrade of the database Phoenix's own migrations built.
 
     /// <summary>
@@ -169,14 +208,30 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     public async Task PhoenixMigratedDatabaseIsUpgradedKeepingItsRows()
     {
         await LoadPhoenixMigratedAsync();
-        await fixture.ExecuteTargetMigratorAsync(PhoenixImportSql, Cancellation);
+        await fixture.ExecuteTargetMigratorAsync(PhoenixRowsSql, Cancellation);
         Assert.True((await CompareAsync(obanJobsExists: true)).MatchesPhoenix);
+        var phoenixColumns = await ReadColumnsAsync(PhoenixDigestTables);
+        var phoenixBefore = await DigestColumnsAsync(phoenixColumns);
+        Assert.All(PhoenixDigestTables, table => Assert.Contains(table + "=1:", phoenixBefore, StringComparison.Ordinal));
 
         await fixture.MigrateAsync(Cancellation, Adopt(await fixture.ReadTargetIdentityAsync(Cancellation)));
 
         Assert.Equal(("v3", CatalogShapeStep.OriginUpgraded), ShapeRow(await ReadShapeRowAsync()));
         Assert.True((await CompareAsync(obanJobsExists: true)).MatchesCurrent);
         Assert.Equal(3L, await CountObanForeignKeysAsync());
+
+        // Every Phoenix column value of every row, the oban_jobs links included, is kept.
+        Assert.Equal(phoenixBefore, await DigestColumnsAsync(phoenixColumns));
+        Assert.Equal(
+            "4242|4242|4242",
+            await fixture.ScalarTargetAdminAsync<string>(
+                """
+                SELECT concat_ws('|',
+                    (SELECT i.oban_job_id FROM public.catalog_imports AS i JOIN public.oban_jobs AS o ON o.id = i.oban_job_id),
+                    (SELECT p.oban_job_id FROM public.catalog_pricing_refreshes AS p JOIN public.oban_jobs AS o ON o.id = p.oban_job_id),
+                    (SELECT e.snapshot_job_id FROM public.catalog_refresh_signal_evaluations AS e JOIN public.oban_jobs AS o ON o.id = e.snapshot_job_id))
+                """,
+                Cancellation));
         Assert.Equal(
             "snapshot|<null>",
             await fixture.ScalarTargetAdminAsync<string>(
@@ -496,6 +551,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     {
         await fixture.ResetAsync(Cancellation);
         await fixture.MigrateAsync(Cancellation);
+        await fixture.ExecuteTargetMigratorAsync(SentinelSetSql, Cancellation);
         if (tamperSql.StartsWith(AsAdministrator, StringComparison.Ordinal))
         {
             await fixture.ExecuteTargetAdminAsync(tamperSql, Cancellation);
@@ -506,12 +562,38 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
         }
 
         var before = await fixture.DumpTargetAsync(Cancellation);
+        using var logs = new TestLogCollectorProvider();
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
+        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation, logs: logs));
 
         Assert.Equal((CatalogShapeStep.ShapeMismatchReason, objectClass), (refusal.Reason, refusal.ObjectClass));
         Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
+
+        // Diagnose a catalog shape refusal: one structured event names the differing object
+        // class and the expected manifest version, and no event carries row data or a
+        // connection detail.
+        var diagnosed = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1210);
+        Assert.Equal(
+            ("CatalogShapeRefused", CatalogShapeStep.ShapeMismatchReason, objectClass, CatalogShape.ManifestVersion),
+            (diagnosed.EventId.Name, diagnosed.Properties["reason"] as string, diagnosed.Properties["objectClass"] as string, diagnosed.Properties["manifestVersion"] as string));
+        Assert.Equal("v3", diagnosed.Properties["manifestVersion"] as string);
+        var connection = new NpgsqlConnectionStringBuilder(fixture.TargetMigratorConnectionString);
+        string[] forbidden =
+        [
+            SentinelSetName, SentinelSetCode, connection.Password!, connection.Username!, connection.Database!,
+            "Host=", "Password=", "Username=", connection.Host + ":" + connection.Port
+        ];
+        Assert.All(logs.Entries, entry => Assert.All(forbidden, text => Assert.DoesNotContain(text, entry.SearchableText, StringComparison.OrdinalIgnoreCase)));
     }
+
+    private const string SentinelSetCode = "zzsentinel";
+
+    private const string SentinelSetName = "Sentinel Row Value";
+
+    private const string SentinelSetSql = $"""
+        INSERT INTO public.catalog_sets (code, scryfall_id, name, inserted_at, updated_at)
+        VALUES ('{SentinelSetCode}', '91000000-0000-4000-8000-000000000001', '{SentinelSetName}', now(), now());
+        """;
 
     /// <summary>
     /// The six tables are registered as adopted: a catalog table on an unmarked database
@@ -821,10 +903,93 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
 
     private const string ObanJobsSql = "CREATE TABLE public.oban_jobs (id bigserial PRIMARY KEY);";
 
-    private const string PhoenixImportSql = """
-        INSERT INTO public.catalog_imports (id, game, provider, dataset_type, status, started_at, inserted_at, updated_at)
-        VALUES ('90000000-0000-4000-8000-000000000001', 'mtg', 'scryfall', 'default_cards', 'completed', now(), now(), now());
+    /// <summary>
+    /// One row in each of the six Phoenix catalog tables, with the two <c>oban_job_id</c>
+    /// links and the <c>snapshot_job_id</c> link pointing at one <c>oban_jobs</c> row.
+    /// </summary>
+    private const string PhoenixRowsSql = """
+        INSERT INTO public.oban_jobs (id, worker, args) VALUES (4242, 'Grimoire.Catalog.RefreshWorker', '{"source_kind": "snapshot"}');
+        INSERT INTO public.catalog_imports (
+            id, game, provider, dataset_type, download_uri, source_updated_at, size, status, card_count,
+            started_at, finished_at, inserted_at, updated_at, source_kind, skipped_count, oracle_count,
+            print_count, standard_family_print_count, set_count, oban_job_id, selection)
+        VALUES (
+            '90000000-0000-4000-8000-000000000001', 'mtg', 'scryfall', 'default_cards', 'https://data.example.test/cards.json',
+            '2026-06-01 21:36:01', 1234, 'completed', 1, '2026-06-02 00:00:00', '2026-06-02 00:01:00',
+            '2026-06-02 00:00:00', '2026-06-02 00:01:00', 'snapshot', 0, 1, 1, 1, 1, 4242, 'full_default_cards');
+        INSERT INTO public.catalog_sets (code, scryfall_id, name, set_type, released_at, catalog_import_id, inserted_at, updated_at)
+        VALUES ('LDG', '91000000-0000-4000-8000-000000000002', 'Legends Dawn', 'expansion', '2026-01-01',
+            '90000000-0000-4000-8000-000000000001', '2026-06-02 00:00:00', '2026-06-02 00:01:00');
+        INSERT INTO public.catalog_oracle_cards (
+            id, game, provider, name, face_names, search_text, featured_print_id, print_count,
+            standard_family_print_count, payload, catalog_import_id, inserted_at, updated_at)
+        VALUES (
+            '92000000-0000-4000-8000-000000000001', 'mtg', 'scryfall', 'Phoenix Concept', ARRAY['Phoenix Concept'], 'phoenix concept',
+            '93000000-0000-4000-8000-000000000001', 1, 1, '{"name": "Phoenix Concept", "cmc": 3.0}',
+            '90000000-0000-4000-8000-000000000001', '2026-06-02 00:00:00', '2026-06-02 00:01:00');
+        INSERT INTO public.catalog_prints (
+            id, oracle_card_id, game, provider, name, set_code, set_name, collector_number, search_text,
+            payload, catalog_import_id, inserted_at, updated_at, price_usd, is_foil_available)
+        VALUES (
+            '93000000-0000-4000-8000-000000000001', '92000000-0000-4000-8000-000000000001', 'mtg', 'scryfall', 'Phoenix Concept',
+            'LDG', 'Legends Dawn', '7', 'phoenix concept', '{"name": "Phoenix Concept", "cmc": 3.0}',
+            '90000000-0000-4000-8000-000000000001', '2026-06-02 00:00:00', '2026-06-02 00:01:00', 1.23, true);
+        INSERT INTO public.catalog_pricing_refreshes (
+            id, game, provider, dataset_type, status, matched_print_count, updated_print_count,
+            missing_print_count, oban_job_id, started_at, finished_at, inserted_at, updated_at)
+        VALUES (
+            '94000000-0000-4000-8000-000000000001', 'mtg', 'scryfall', 'default_cards', 'completed', 1, 1, 0, 4242,
+            '2026-06-03 00:00:00', '2026-06-03 00:01:00', '2026-06-03 00:00:00', '2026-06-03 00:01:00');
+        INSERT INTO public.catalog_refresh_signal_evaluations (
+            id, decision, signal_keys, reason_summary, observed_bulk_size, observed_set_codes,
+            snapshot_job_id, evaluated_at, inserted_at, updated_at)
+        VALUES (
+            '95000000-0000-4000-8000-000000000001', 'enqueued', ARRAY['bulk_updated'], 'bulk file changed', 1234, ARRAY['LDG'],
+            4242, '2026-06-04 00:00:00', '2026-06-04 00:00:00', '2026-06-04 00:00:00');
         """;
+
+    private static readonly string[] PhoenixDigestTables =
+        [.. CatalogShape.QualifiedTableNames.Select(static table => table["public.".Length..]), "oban_jobs"];
+
+    /// <summary>Each table's current columns, as a projection list, read before an upgrade adds any.</summary>
+    private async Task<IReadOnlyDictionary<string, string>> ReadColumnsAsync(IReadOnlyList<string> tables)
+    {
+        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await connection.OpenAsync(Cancellation);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT c.relname, string_agg(pg_catalog.quote_ident(a.attname), ', ' ORDER BY a.attnum)
+            FROM pg_catalog.pg_attribute AS a
+            JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
+            JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relname = ANY(@tables) AND a.attnum > 0 AND NOT a.attisdropped
+            GROUP BY c.relname
+            """,
+            connection);
+        command.Parameters.AddWithValue("tables", tables.ToArray());
+        await using var reader = await command.ExecuteReaderAsync(Cancellation);
+        var columns = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(Cancellation))
+        {
+            columns[reader.GetString(0)] = reader.GetString(1);
+        }
+
+        Assert.Equal(tables.Order(StringComparer.Ordinal), columns.Keys.Order(StringComparer.Ordinal));
+        return columns;
+    }
+
+    /// <summary>A per-table row count and digest of exactly <paramref name="columns"/>.</summary>
+    private Task<string> DigestColumnsAsync(IReadOnlyDictionary<string, string> columns)
+    {
+        var tables = string.Join(
+            " UNION ALL ",
+            columns.Select(static entry =>
+                $"SELECT '{entry.Key}' AS name, count(*) AS rows, pg_catalog.md5(COALESCE(pg_catalog.string_agg(r::text, '|' ORDER BY r::text), '')) AS digest " +
+                $"FROM (SELECT {entry.Value} FROM public.{entry.Key}) AS r"));
+        return fixture.ScalarTargetAdminAsync<string>(
+            $"SELECT pg_catalog.string_agg(name || '=' || rows || ':' || digest, ';' ORDER BY name) FROM ({tables}) AS digests",
+            Cancellation);
+    }
 
     private static TargetMigrationArguments Adopt(TargetDatabaseIdentity identity) => new(false, identity, null);
 
@@ -896,7 +1061,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     private async Task<IReadOnlyList<string>> ViolationsAsync(string role)
     {
         var facts = PlatformMigrationRunner.PlatformFacts([.. CatalogShape.QualifiedTableNames, "public.users", "public.external_identities"])
-            .Concat(new CatalogShapeStep().PrivilegeFacts);
+            .Concat(new CatalogShapeStep(NullLogger<CatalogShapeStep>.Instance).PrivilegeFacts);
         await using var connection = new NpgsqlConnection(fixture.TargetMigratorConnectionString);
         await connection.OpenAsync(Cancellation);
         var violations = new List<string>();

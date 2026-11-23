@@ -6,6 +6,7 @@ using System.Text.Json;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Admin;
 using Grimoire.Server.Features.Catalog.Internal.Jobs;
+using Grimoire.Server.Features.Operations.Internal.Retention;
 using Grimoire.Server.IntegrationTests.Accounts;
 using Grimoire.Server.IntegrationTests.Accounts.Provider;
 using Grimoire.Server.IntegrationTests.Catalog.Operations;
@@ -570,6 +571,33 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
         var discarded = await admin.InsertJobAsync(CatalogJobKinds.PricingRefreshKind, "discarded");
         var signal = await admin.InsertJobAsync(CatalogJobKinds.SignalKind, "discarded");
 
+        // "An administrator requests the detail of a non-catalog job" and "retries or cancels a
+        // non-catalog job": a retry-eligible and a cancel-eligible prune job, so only the kind refuses them.
+        var discardedPrune = await admin.InsertJobAsync(JobPruneHandler.Kind, "discarded");
+        var availablePrune = await admin.InsertJobAsync(JobPruneHandler.Kind, "available");
+        var prunes = new Dictionary<long, string>
+        {
+            [discardedPrune] = await admin.RowAsync(discardedPrune),
+            [availablePrune] = await admin.RowAsync(availablePrune)
+        };
+        foreach (var prune in prunes.Keys)
+        {
+            using (var detail = await SendBrowserAsync(browser, HttpMethod.Get, Job(prune)))
+            using (var problem = await AssertProblemAsync(detail, HttpStatusCode.NotFound, CatalogAdminProblemTypes.JobNotFound))
+            {
+                TargetOpenApiDocument.AssertConformsDeeply(JobPath, 404, Problem, problem.RootElement);
+            }
+
+            foreach (var action in new[] { "retry", "cancel" })
+            {
+                using var response = await browser.PostJsonAsync($"{Job(prune)}/{action}", new { }, Cancellation);
+                using var problem = await AssertProblemAsync(response, HttpStatusCode.NotFound, CatalogAdminProblemTypes.JobNotFound);
+                TargetOpenApiDocument.AssertConformsDeeply($"{JobPath}/{action}", 404, Problem, problem.RootElement, "post");
+            }
+
+            Assert.Equal(prunes[prune], await admin.RowAsync(prune));
+        }
+
         using (var read = await SendBrowserAsync(browser, HttpMethod.Get, Job(queued)))
         using (var body = await ReadJsonAsync(read, HttpStatusCode.OK, Json))
         {
@@ -626,6 +654,86 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
         var actions = admin.Host.Logs.Entries.Where(static entry => entry.EventId.Id == 1610).ToList();
         Assert.NotEmpty(actions);
         Assert.All(actions, entry => Assert.Contains($"actor={browser.ExpectedUser!.Value:D}", entry.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// "An administrator is demoted while the console is open": after a console load, the
+    /// administrator loses <c>is_admin</c>; a retry of an eligible discarded job and a cancel of an
+    /// eligible available job from that session both answer <c>403</c> <c>forbidden</c>, and
+    /// neither job row changes or logs a recovery action.
+    /// </summary>
+    [Fact]
+    public async Task ADemotedAdministratorCannotRetryOrCancelFromAnOpenConsole()
+    {
+        await using var admin = await AdminHost.StartAsync(fixture);
+        var browser = await admin.AdministratorBrowserAsync("demoted.operator@example.test");
+        var discarded = await admin.InsertJobAsync(CatalogJobKinds.RefreshKind, "discarded");
+        var available = await admin.InsertJobAsync(CatalogJobKinds.PricingRefreshKind, "available");
+
+        using (var loaded = await browser.PostJsonAsync(ConsolePath, new { }, Cancellation))
+        {
+            Assert.Equal(HttpStatusCode.OK, loaded.StatusCode);
+        }
+
+        var before = (await admin.RowAsync(discarded), await admin.RowAsync(available));
+        await admin.ExecuteAsync("UPDATE public.users SET is_admin = false WHERE email = 'demoted.operator@example.test'");
+
+        using (var retry = await browser.PostJsonAsync(Job(discarded) + "/retry", new { }, Cancellation))
+        {
+            await AssertProblemAsync(retry, HttpStatusCode.Forbidden, "urn:grimoire:problem:forbidden");
+        }
+
+        using (var cancel = await browser.PostJsonAsync(Job(available) + "/cancel", new { }, Cancellation))
+        {
+            await AssertProblemAsync(cancel, HttpStatusCode.Forbidden, "urn:grimoire:problem:forbidden");
+        }
+
+        Assert.Equal(before, (await admin.RowAsync(discarded), await admin.RowAsync(available)));
+        Assert.Equal(("discarded", "available"), (
+            await admin.ScalarAsync<string>($"SELECT state FROM grimoire_operations.jobs WHERE id = {discarded}"),
+            await admin.ScalarAsync<string>($"SELECT state FROM grimoire_operations.jobs WHERE id = {available}")));
+        Assert.DoesNotContain(admin.Host.Logs.Entries, static entry => entry.EventId.Id == 1610);
+    }
+
+    /// <summary>
+    /// analytics-and-operations "Pricing triggers are enumerated", for the REST import: with a
+    /// ready catalog, snapshot, forced, reused, seed, and refused imports never create a
+    /// <c>catalog.pricing_refresh</c> job.
+    /// </summary>
+    [Fact]
+    public async Task TheRestImportNeverEnqueuesPricing()
+    {
+        await using var admin = await AdminHost.StartAsync(fixture);
+        await admin.SeedAsync(RecurringWorkSeed.Import(Guid.NewGuid(), finishedAt: DateTimeOffset.UtcNow.AddDays(-1)));
+        var token = await admin.AdministratorTokenAsync("no.pricing@example.test");
+        var cards = admin.WriteFile("cards.json");
+
+        foreach (var (body, status) in new[]
+                 {
+                     ("""{"source": "snapshot"}""", HttpStatusCode.Accepted),
+                     ("""{"source": "snapshot", "force": true}""", HttpStatusCode.Accepted),
+                     ("""{"source": "pricing"}""", HttpStatusCode.UnprocessableEntity)
+                 })
+        {
+            using var response = await admin.ImportAsync(token, body);
+            Assert.Equal(status, response.StatusCode);
+        }
+
+        await admin.ClearRefreshQueueAsync();
+        using (var seed = await admin.ImportAsync(token, """{"source": "seed", "force": true}"""))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, seed.StatusCode);
+        }
+
+        await admin.ClearRefreshQueueAsync();
+        using (var local = await admin.ImportAsync(token, JsonSerializer.Serialize(new { source = "snapshot", from_file = cards })))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, local.StatusCode);
+        }
+
+        Assert.Equal(3L, await admin.RefreshJobCountAsync());
+        Assert.Equal(0L, await CatalogAdminTestSupport.PricingJobCountAsync(fixture, Cancellation));
+        Assert.Equal(3L, await admin.ScalarAsync<long>("SELECT count(*) FROM grimoire_operations.jobs"));
     }
 
     /// <summary>The console load: the three sections, conforming to the document, and event 1525.</summary>
@@ -772,6 +880,8 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
         public Task<long> RefreshJobCountAsync() => CatalogAdminTestSupport.RefreshJobCountAsync(_fixture, Cancellation);
 
         public Task<string> ArgsAsync(long id) => CatalogAdminTestSupport.ArgsAsync(_fixture, id, Cancellation);
+
+        public Task<string> RowAsync(long id) => CatalogAdminTestSupport.RowAsync(_fixture, id, Cancellation);
 
         /// <summary>Cancels incomplete refresh work, so the next import starts its own job.</summary>
         public Task ClearRefreshQueueAsync() =>

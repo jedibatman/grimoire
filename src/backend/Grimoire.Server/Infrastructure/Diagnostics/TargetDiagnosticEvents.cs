@@ -141,6 +141,26 @@ internal static partial class TargetDiagnosticEvents
             SafeToken(objectClass, "unknown"));
     }
 
+    /// <summary>
+    /// A catalog shape step refusal: the reason, the differing schema-object class, and the
+    /// manifest version the running code expects. It never carries row data or a connection.
+    /// </summary>
+    public static void CatalogShapeRefused(
+        ILogger logger,
+        string reason,
+        string objectClass,
+        string manifestVersion)
+    {
+        LogCatalogShapeRefused(
+            logger,
+            LifecycleTraceId,
+            "migrate",
+            "refused",
+            SafeToken(reason, "target_database_refused"),
+            SafeToken(objectClass, "unknown"),
+            SafeToken(manifestVersion, "unknown"));
+    }
+
     public static void TargetReadinessGateOpened(ILogger logger)
     {
         LogTargetReadinessGateOpened(logger, LifecycleTraceId, "readiness_gate", "opened");
@@ -303,6 +323,20 @@ internal static partial class TargetDiagnosticEvents
         string route,
         string outcome,
         int provisioned);
+
+    [LoggerMessage(
+        EventId = 1210,
+        EventName = "CatalogShapeRefused",
+        Level = LogLevel.Error,
+        Message = "Catalog shape refused traceId={traceId} route={route} outcome={outcome} reason={reason} objectClass={objectClass} manifestVersion={manifestVersion}")]
+    private static partial void LogCatalogShapeRefused(
+        ILogger logger,
+        string traceId,
+        string route,
+        string outcome,
+        string reason,
+        string objectClass,
+        string manifestVersion);
 
     [LoggerMessage(
         EventId = 1201,

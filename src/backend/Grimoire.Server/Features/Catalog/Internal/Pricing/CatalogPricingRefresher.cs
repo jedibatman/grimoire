@@ -74,6 +74,9 @@ internal sealed class CatalogPricingRefresher(
     /// <summary>Phoenix <c>@import_batch_size</c>.</summary>
     public const int ChunkSize = 250;
 
+    /// <summary>The route token of a pricing refusal (event 1563).</summary>
+    public const string PricingRoute = "catalog_pricing";
+
     public const string NotReadyMessage =
         "Catalog pricing refresh requires a completed catalog import before prices can be updated.";
 
@@ -121,8 +124,10 @@ internal sealed class CatalogPricingRefresher(
 
     /// <summary>
     /// Runs one refresh and returns its <c>completed</c> or <c>skipped</c> audit, or, when a
-    /// stale scan already failed the run's audit, that stored row. Any other outcome records a
-    /// <c>failed</c> audit and throws <see cref="CatalogPricingRefreshException"/>.
+    /// stale scan already failed the run's audit, that stored row. A catalog shape that is
+    /// absent, incompatible, or unverified throws <see cref="CatalogImportRefusedException"/>
+    /// with no audit. Any other outcome records a <c>failed</c> audit and throws
+    /// <see cref="CatalogPricingRefreshException"/>.
     /// </summary>
     public async Task<CatalogPricingRefreshRow> RunAsync(CatalogPricingRefreshRequest request, CancellationToken cancellationToken)
     {
@@ -132,6 +137,9 @@ internal sealed class CatalogPricingRefresher(
         var startedAt = CatalogAuditClock.UtcSeconds(time);
 
         var observation = await observations.ObserveAsync(cancellationToken);
+
+        // A shape that is absent, incompatible, or unverified takes no audit row either.
+        CatalogImportRefusedException.ThrowUnlessWritable(_logger, PricingRoute, observation);
         if (!observation.GeneralReady)
         {
             var failure = new InvalidOperationException(NotReadyMessage);

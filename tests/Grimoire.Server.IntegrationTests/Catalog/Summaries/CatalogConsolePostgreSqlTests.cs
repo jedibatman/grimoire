@@ -90,8 +90,10 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     /// <summary>
-    /// Baselines "No successful catalog import exists" and "Later failed pricing attempt": only
-    /// a completed snapshot import makes card data fresh, and pricing freshness stays on the
+    /// Baselines "No successful catalog import exists", "Only seed, failed, started, or skipped
+    /// snapshot rows exist", and "Later failed pricing attempt": only a completed snapshot
+    /// import makes card data fresh (a newer seed, failed, started, or skipped one leaves it
+    /// missing), and pricing freshness stays on the
     /// latest successful refresh (a skipped check counts) while the latest attempt shows the
     /// failure.
     /// </summary>
@@ -106,6 +108,7 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
             Import(Guid.NewGuid(), sourceKind: "seed", finishedAt: Start.AddHours(-1)) +
             Import(Guid.NewGuid(), status: "failed", finishedAt: Start.AddHours(-1)) +
             Import(Guid.NewGuid(), status: "started", insertedAt: Start.AddMinutes(-30)) +
+            Import(Guid.NewGuid(), status: CatalogAuditStatuses.Skipped, finishedAt: Start.AddMinutes(-10)) +
             PricingRefresh(completed, "completed", Start.AddHours(-3), Start.AddHours(-3)) +
             PricingRefresh(skipped, "skipped", Start.AddHours(-2), Start.AddHours(-2)) +
             PricingRefresh(failed, "failed", Start.AddHours(-1), Start.AddHours(-1), errorSummary: "later"));
@@ -190,6 +193,60 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.False(state.RefreshHealth.Degraded || state.CardData.Degraded);
         Assert.Equal(2, state.RefreshHealth.Value!.Domains.Count);
         Assert.Contains("section=pricing reason=TimeoutException", Assert.Single(host.Events(1584)).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Baseline "Diagnostic source fails", for the job source of refresh health: when the job
+    /// counts cannot be read, only refresh health is degraded, card data and pricing still
+    /// render, and event 1584 names the section.
+    /// </summary>
+    [Fact]
+    public async Task AFailingJobCountSourceDegradesOnlyRefreshHealth()
+    {
+        await using var host = await RecurringWorkTestHost.CreateAsync(fixture);
+        await host.SeedAsync(Import(Guid.NewGuid(), finishedAt: Start.AddDays(-1)) + Oracle());
+        var queued = await InsertJobAsync(host, CatalogJobKinds.RefreshKind, JobStates.Available, SnapshotArgs, Start.AddHours(-1));
+        var summaries = ActivatorUtilities.CreateInstance<CatalogRefreshJobSummaries>(
+            host.Services,
+            new FailingJobReader(host.Get<IJobReader>(), failCounts: true));
+        var console = ActivatorUtilities.CreateInstance<CatalogConsoleReadModel>(host.Services, summaries);
+
+        var state = await console.LoadAsync(Cancellation);
+
+        Assert.True(state.RefreshHealth.Degraded);
+        Assert.Null(state.RefreshHealth.Value);
+        Assert.False(state.CardData.Degraded || state.Pricing.Degraded);
+        Assert.Equal([queued], state.CardData.Value!.RecentJobs.Select(static job => job.Id));
+        Assert.Equal(CatalogFreshnessStatuses.Fresh, state.CardData.Value.SnapshotFreshness.Status);
+        Assert.True(state.Pricing.Value!.CatalogReady);
+        Assert.Contains("section=refresh_health reason=InvalidOperationException", Assert.Single(host.Events(1584)).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Baseline "Diagnostic source fails", for the job source of card data: when the recent
+    /// catalog refresh jobs cannot be read, only card data is degraded, refresh health and
+    /// pricing still render, and event 1584 names the section.
+    /// </summary>
+    [Fact]
+    public async Task AFailingRecentJobSourceDegradesOnlyCardData()
+    {
+        await using var host = await RecurringWorkTestHost.CreateAsync(fixture);
+        await host.SeedAsync(Import(Guid.NewGuid(), finishedAt: Start.AddDays(-1)) + Oracle());
+        await InsertJobAsync(host, CatalogJobKinds.RefreshKind, JobStates.Available, SnapshotArgs, Start.AddHours(-1));
+        var pricingJob = await InsertJobAsync(host, CatalogJobKinds.PricingRefreshKind, JobStates.Available, "{}", Start.AddHours(-1));
+        var summaries = ActivatorUtilities.CreateInstance<CatalogRefreshJobSummaries>(
+            host.Services,
+            new FailingJobReader(host.Get<IJobReader>(), failCounts: false));
+        var console = ActivatorUtilities.CreateInstance<CatalogConsoleReadModel>(host.Services, summaries);
+
+        var state = await console.LoadAsync(Cancellation);
+
+        Assert.True(state.CardData.Degraded);
+        Assert.Null(state.CardData.Value);
+        Assert.False(state.RefreshHealth.Degraded || state.Pricing.Degraded);
+        Assert.Equal(1, state.RefreshHealth.Value!.Domains[0].QueueState.QueuedCount);
+        Assert.Equal([pricingJob], state.Pricing.Value!.RecentJobs.Select(static job => job.Id));
+        Assert.Contains("section=card_data reason=InvalidOperationException", Assert.Single(host.Events(1584)).Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -496,6 +553,26 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
     {
         public Task<CatalogObservation> ObserveAsync(CancellationToken cancellationToken) =>
             throw new TimeoutException("pricing source timed out");
+    }
+
+    /// <summary>
+    /// The real job reader, except that either every count fails or the unfiltered recent list
+    /// of catalog refresh jobs (card data's source, and no other section's) fails.
+    /// </summary>
+    private sealed class FailingJobReader(IJobReader inner, bool failCounts) : IJobReader
+    {
+        public Task<JobSummary?> GetAsync(long jobId, CancellationToken cancellationToken) =>
+            inner.GetAsync(jobId, cancellationToken);
+
+        public Task<IReadOnlyList<JobSummary>> ListAsync(JobListQuery query, CancellationToken cancellationToken) =>
+            !failCounts && query.State is null && query.Kinds is { } kinds && kinds.Contains(CatalogJobKinds.RefreshKind)
+                ? throw new InvalidOperationException("recent jobs unavailable")
+                : inner.ListAsync(query, cancellationToken);
+
+        public Task<int> CountAsync(string kind, string state, CancellationToken cancellationToken) =>
+            failCounts
+                ? throw new InvalidOperationException("job counts unavailable")
+                : inner.CountAsync(kind, state, cancellationToken);
     }
 
     private sealed class FailingRecovery : IJobRecovery

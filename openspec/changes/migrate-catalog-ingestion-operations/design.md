@@ -384,7 +384,7 @@ The import is a port of `Grimoire.Catalog.import_mtg` with the same selection, n
 
 **Pricing refresh** ports `refresh_mtg_pricing`:
 
-- **Readiness gate:** when the catalog is not ready, or the dataset fetch fails, it records a `failed` audit, exactly as Phoenix does.
+- **Readiness gate:** when catalog state is `not_ready`, or the dataset fetch fails, it records a `failed` audit, exactly as Phoenix does. A catalog state of `absent` or `incompatible` (target-only states, which include an unverified marker) is refused first, with event `1563` and no audit, as imports are; the signal evaluation refuses the same way before it evaluates. Either job's attempt then fails and retries on the normal backoff.
 - **Skip rule:** an unforced refresh whose source matches the latest completed or skipped refresh records a `skipped` audit.
 - **Update:** chunks of 250 load only existing prints. A print counts as changed, as in Phoenix's `pricing_row_changed?`, when a price differs under decimal comparison, a finish flag differs, or the merged payload differs under `jsonb` equality on any of the five keys `prices`, `finishes`, `nonfoil`, `foil`, and `etched`. For changed prints it updates the six price columns, the finish flags, the merged `prices`, `finishes`, `nonfoil`, `foil`, and `etched` payload keys, and `updated_at`.
 - **Counts:** matched, updated, and missing (`local − matched`).
@@ -398,6 +398,7 @@ The import is a port of `Grimoire.Catalog.import_mtg` with the same selection, n
 - **Decisions and text bounds:** `queue`, `reuse`, `skip`, and `failed`. Reasons are bounded to 280 characters and errors to 500, at most 8 signal keys are kept, and at most 64 set codes, each uppercased. Truncation stays grapheme-based with a trailing "…", as in Phoenix; this is parity, not a difference.
 - **Atomicity:** a `queue` decision enqueues `catalog.refresh {source_kind: snapshot, force: false}` through `IJobEnqueuer` in the same transaction as the evaluation row. A partition conflict becomes `reuse`, linked to the existing job with its arguments unchanged.
 - **Bad evaluator output:** a raising or invalid result becomes `failed` and enqueues nothing.
+- **Shape refusal:** before evaluating, a catalog state of `absent` or `incompatible` is refused with event `1563` and no evaluation row (a target-only state, like the pricing readiness gate's).
 
 **Freshness and console summaries** are computed at read time from the audit rows, with the baseline windows. Snapshot freshness uses a seven-day window over the latest completed snapshot. Pricing freshness uses a 24-hour window over the latest completed or skipped refresh. The boundary instant stays fresh.
 
@@ -418,6 +419,7 @@ The import is a port of `Grimoire.Catalog.import_mtg` with the same selection, n
 | Pruning | the Oban Pruner runs every 30 seconds and keys completed jobs on `scheduled_at` | a daily prune at 00:30 UTC keyed on the final timestamp (Decision 6) |
 | Job errors | stored in full | each error bounded to 2,000 characters |
 | Audit `error_summary` | unbounded | bounded |
+| Catalog shape refusal | no shape versions exist | an import, pricing refresh, or signal evaluation while catalog state is `absent` or `incompatible` refuses with event `1563` and writes no audit or evaluation row; the job attempt fails and retries |
 | Duplicate print ids in one source | the insert fails inside a 250-row batch; across batches the last occurrence wins | staging is deduplicated, keeping the last occurrence; each print id counts once toward `print_count` and the per-Oracle counts |
 | Variation-cycle roots | depend on an unordered `SELECT` | chosen deterministically as the smallest print id in the cycle, in UUID order |
 | Seed no-op found under the write lock | decided before any audit is inserted | the import has already inserted its `started` row, so it deletes that row in the same transaction; the visible outcome is still no audit |
@@ -721,3 +723,75 @@ Closeout: no further material feedback in either lane.
 Accepted limitation: a plain, uncompressed `.jsonl` card file cut exactly at a line break is undetectable and imports as fewer cards. Scryfall serves only `.jsonl.gz`, which the trailer check covers.
 
 Closeout: no further material feedback in any lane.
+
+## Verification Evidence
+
+### Task 7.1 Verification Evidence
+
+**Scenario verification (2026-11-21).** Four independent read-only reviewers mapped every in-scope scenario to target tests, harness evidence, or a Decision 1 handoff:
+
+| Scope | Scenarios | Proved | Partial | Gap | Handoff |
+| --- | --- | --- | --- | --- | --- |
+| `catalog-management` ADDED, the thirteen handed-over ingestion scenarios (seven + six), `identity-and-access` MODIFIED, and the two baseline administrator scenarios | 51 | 50 | 1 | 0 | 0 |
+| `analytics-and-operations` ADDED, plus the 36 baseline operations scenarios (freshness, refresh, audits, signals, persistent work, diagnostics) | 75 | 61 | 13 | 0 | 1 |
+| `modern-dotnet-platform` and `delivery-and-operability` | 61 | 46 | 14 | 1 | 0 |
+| `public-api` delta and its six baseline items, and `vue-frontend-application` | 37 | 34 | 3 | 0 | 0 |
+
+The MODIFIED, RENAMED, and REMOVED blocks keep the baseline text they carry, and their names match the main specs. The reviewers also found three spec-text defects, which are fixed: the handed-over count ("thirteen", not twelve), the Decision 1 identity sentence, and the pricing-trigger wording. The per-scenario reports were not kept.
+
+**Proved-or-handed-off list.** Every scenario is proved, with one exception: the product-event and analytics-snapshot sources of "Diagnostic source fails" are handed off to `migrate-analytics`, as Decision 1 says. The product-access and usage parts of "Internal administrator opens the operator console" go to the same child. Four clauses are proved only in part, and each is accepted here:
+- **"Diagnostic source fails", freshness reader.** The job reader is failed separately for refresh health and for card data. The freshness reader is one concrete reader shared by all three sections, so it cannot fail one section on its own.
+- **"Run a schedule with no worker or a failing enqueue".** The command reports the first job in the partition with an id above its watermark. If another actor enqueues into the same partition while this fire's enqueue fails, the command reports that job as queued. That job does hold the partition, and the window is the enqueue itself.
+- **"Start the worker before the readiness gate opens".** Proved on a pending database. A refused guard, shape, or credential audit closes the same gate, and its own tests cover it.
+- **"Read the catalog without writing".** Every read operation on both transports is captured through the real read service. The transport host's readiness check is a stand-in, so readiness statements are not captured; the audit tables are inside the six-table digest.
+
+**New proofs.** Four worktree lanes wrote disjoint files; the orchestrator applied each diff and reran its tests here.
+- **Operations:**
+  - five timed-out attempts with backoff against the literal `15 + 2^n` seconds, and the lifecycle events with their counts and safe fields;
+  - a fifty-way `catalog.refresh` race that keeps the winner's arguments;
+  - an `args_version` 2 job cancelled with no audit;
+  - a job exactly seven days old kept, and a real `catalog_imports` link set null;
+  - distinct catalog partitions and queues that coexist;
+  - a worker started before the readiness gate opens, which starts no scheduler and claims no job until the gate opens in the same host.
+- **Administrator surfaces and commands:**
+  - no command except `run-schedule`, and no REST import, enqueues pricing;
+  - a demoted administrator's retry and cancel are `403`;
+  - an `operations.prune` job is `404 job-not-found` in the browser, and exit `2` on the command line while it still lists;
+  - an unconfined `catalog-sync` file exits `2`;
+  - a skipped snapshot does not make freshness fresh;
+  - a failing job source degrades only its own section, with event `1584`;
+  - `run-schedule` waits 60 seconds of its clock through `ICatalogJobsCommand`, and a holder created after the fire is never reported as reused.
+- **Ingestion, shape, and persistence:**
+  - preparation failures leave the catalog digest unchanged;
+  - the local-file `1560` event names the file only;
+  - a Phoenix upgrade keeps every row of the six tables and its `oban_jobs` links;
+  - the ownership refusal beside an unreferenceable `oban_jobs`;
+  - the shape-version gate for seed, snapshot, pricing, and signal;
+  - `Operations` in the architecture boundary test, with a per-mode connection theory;
+  - read-only statements on both transports.
+- **Scripts:**
+  - `stack.mjs verify` compares the SHA-256 of all four seed files, skipping names the target dockerignore re-excludes;
+  - R1 reads readiness `not_ready` after the reset and `available` after the bootstrap;
+  - F1 reads readiness `200`, with the same catalog state, while the worker is down;
+  - negative drift tests for `schema.ts` and both OpenAPI documents. The `target-frontend` CI job now installs the .NET SDK, so these tests cannot be skipped there.
+
+**Defects found and fixed.**
+- A catalog state of `absent` or `incompatible` still let a pricing refresh write a `failed` audit and a signal evaluation write its row. Both now refuse first through `CatalogImportRefusedException.ThrowUnlessWritable`, with event `1563` and no row, as imports do. The pricing readiness spec bullet, Decisions 9 and 10, and `docs/architecture.md` now say so.
+- "Diagnose a catalog shape refusal" needed the expected manifest version, so `migrate`'s catalog shape step now logs event `1210` with the object class and the manifest version, before the `1205`.
+- A worker-start test read event `1614` before the worker had logged it. It now waits for the event.
+
+**Validation (2026-11-21).**
+- `pnpm target:validate` exits `0`: 356 unit and 1,982 integration tests (3 skipped), 769 frontend tests, 485 release e2e, 269 target-script tests, the image build, and the clean-volume stack gates. Those gates include "4 files byte-identical by SHA-256".
+- After the review fixes:
+  - the touched classes pass: the shape gate 6/6, run-schedule 6/6, pricing 35/35, signals 36/36, and the worker-start class three runs in a row;
+  - the target-script tests pass 270/270.
+- Stack runs: `s7-recovery-r1`, R1 passed all 17 checks, and `s7-fault-f1`, F1 passed all 23.
+
+**Review.**
+
+| Lane and round | Material findings | Incorporated change |
+| --- | --- | --- |
+| Implementation, 1 | One Medium: the pricing readiness text in the spec, the design, and the architecture said every not-ready refresh records a `failed` audit | The text now separates `not_ready` from a refused shape, and adds the signal step and a Decision 10 row. Lows adopted: three comments reworded; the gate tests assert the refusal and its `1563`; the seed hash skips dockerignored names; F1's cache wait is timed from the confirmed exit; the run-schedule bound is 180 seconds |
+| Implementation, 2 | None | Lows adopted: the gate test summary drops "or skip"; the new text names catalog state `absent` or `incompatible`, which includes an unverified marker, rather than the shape. Accepted: the seed hash skips only the three dockerignored names that a person or tool would plausibly leave in the bundle |
+
+Closeout: no further material feedback.

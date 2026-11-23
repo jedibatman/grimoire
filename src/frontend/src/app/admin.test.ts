@@ -280,11 +280,26 @@ describe('operator console', () => {
     serveConsole(() => adminConsole({ cardData: { value: null, degraded: true } }))
     await renderApp('/admin')
 
-    await screen.findByText(/Catalog refresh status could not be loaded\./)
+    await screen.findByText(
+      /Catalog refresh status could not be loaded\. Retry the page or inspect the server logs before trusting the broader-catalog controls\./,
+    )
     expect(screen.getByRole('heading', { level: 2, name: 'Price Freshness' })).toBeTruthy()
     expect(screen.getByRole('list', { name: 'Recent pricing jobs' })).toBeTruthy()
     expect(screen.getByText('3 open failures need operator attention.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Queue Seed Refresh' })).toBeNull()
+  })
+
+  it('renders degraded refresh health on its own, directing the operator to retry or inspect the logs', async () => {
+    serveConsole(() => adminConsole({ refreshHealth: { value: null, degraded: true } }))
+    await renderApp('/admin')
+
+    await screen.findByText(
+      /Cross-domain refresh health could not be loaded\. Retry the page or inspect the server logs before trusting refresh status\./,
+    )
+    expect(screen.queryByText('3 open failures need operator attention.')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Recent card data jobs' })).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Recent pricing jobs' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Queue Seed Refresh' })).toBeTruthy()
   })
 
   it('degrades only the smart-signal evidence when it did not load in time', async () => {

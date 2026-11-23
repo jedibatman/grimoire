@@ -40,7 +40,8 @@
 // (docker-compose.yml, volume grimoire_postgres-data) is never touched; verify only
 // reads its volume metadata. Nothing here deletes or rewrites the host import directory.
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -70,6 +71,73 @@ export const RUNTIME_UID = '1654'
 export const SEED_DIRECTORY = join('src', 'priv', 'catalog', 'mtg')
 export const SEED_IMAGE_DIRECTORY = '/app/catalog-seed/mtg'
 export const SEED_MANIFEST = 'default_cards_seed_manifest.json'
+/** Lists `<sha256>  ./<path>` for every file of the image's seed copy (busybox sha256sum). */
+export const SEED_IMAGE_HASH_SCRIPT = `cd ${SEED_IMAGE_DIRECTORY} && find . -type f -exec sha256sum {} +`
+
+/** SHA-256 of every file under `directory`, keyed by its `/`-separated relative path. */
+export function hashSeedDirectory(directory) {
+  const hashes = new Map()
+  const walk = (relativeDirectory) => {
+    for (const entry of readdirSync(join(directory, relativeDirectory), { withFileTypes: true })) {
+      const path = relativeDirectory ? `${relativeDirectory}/${entry.name}` : entry.name
+      if (isExcludedFromImage(entry.name)) {
+        continue
+      }
+      if (entry.isDirectory()) {
+        walk(path)
+      } else {
+        hashes.set(path, createHash('sha256').update(readFileSync(join(directory, path))).digest('hex'))
+      }
+    }
+  }
+  walk('')
+  return hashes
+}
+
+/**
+ * Names `Dockerfile.target.dockerignore` re-excludes at any depth inside the seed bundle
+ * (`.DS_Store`, `.env`, and `.env.*`), so a stray local copy is not compared.
+ */
+export function isExcludedFromImage(name) {
+  return name === '.DS_Store' || name === '.env' || name.startsWith('.env.')
+}
+
+/** Parses `sha256sum` output (`<hex>  ./<path>` per line) into a path-to-hash map. */
+export function parseSha256Listing(text) {
+  const hashes = new Map()
+  for (const line of text.split('\n')) {
+    if (!line.trim()) {
+      continue
+    }
+    const match = /^([0-9a-f]{64}) [ *](.+)$/.exec(line.trim())
+    if (!match) {
+      throw new Error(`unreadable sha256sum line ${JSON.stringify(line)}`)
+    }
+    hashes.set(match[2].replace(/^\.\//, ''), match[1])
+  }
+  return hashes
+}
+
+/** Problems that keep the image's seed copy from being byte-identical to the committed bundle. */
+export function compareSeedBundles(committed, inImage) {
+  const problems = []
+  for (const [path, hash] of committed) {
+    if (!inImage.has(path)) {
+      problems.push(`${path} is missing from the image`)
+    } else if (inImage.get(path) !== hash) {
+      problems.push(`${path} differs (sha256 ${inImage.get(path)} in the image, ${hash} committed)`)
+    }
+  }
+  for (const path of inImage.keys()) {
+    if (!committed.has(path)) {
+      problems.push(`${path} is in the image but not committed`)
+    }
+  }
+  if (committed.size === 0) {
+    problems.push('the committed seed bundle has no files')
+  }
+  return problems
+}
 const STATE_DIRECTORY = join(repositoryRoot, '.tmp', 'target-stack')
 const PHOENIX_BASELINE = join(STATE_DIRECTORY, 'phoenix-volume-baseline.json')
 
@@ -788,9 +856,10 @@ export async function verify() {
   })
 
   await check('the image carries the committed catalog seed bundle for catalog-bootstrap', () => {
-    const inImage = execWeb(`cat ${SEED_IMAGE_DIRECTORY}/${SEED_MANIFEST}`)
-    const committed = readFileSync(join(repositoryRoot, SEED_DIRECTORY, SEED_MANIFEST), 'utf8').trim()
-    expect(inImage === committed, `${SEED_IMAGE_DIRECTORY}/${SEED_MANIFEST} differs from ${SEED_DIRECTORY}`)
+    const committed = hashSeedDirectory(join(repositoryRoot, SEED_DIRECTORY))
+    const problems = compareSeedBundles(committed, parseSha256Listing(execWeb(SEED_IMAGE_HASH_SCRIPT)))
+    expect(problems.length === 0, `${SEED_IMAGE_DIRECTORY} differs from ${SEED_DIRECTORY}: ${problems.join('; ')}`)
+    return `${committed.size} files byte-identical by SHA-256`
   })
 
   let shell = ''

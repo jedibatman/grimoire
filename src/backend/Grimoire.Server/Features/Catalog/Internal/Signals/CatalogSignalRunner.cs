@@ -14,6 +14,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Signals;
 /// Persists one refresh signal evaluation (design Decision 9), ported from Phoenix
 /// <c>run_mtg_catalog_refresh_signals/1</c>:
 /// <list type="number">
+/// <item>refuse, with event 1563 and no row, unless the catalog shape is current and writable;</item>
 /// <item>evaluate outside any transaction; an evaluator that raises, or returns an invalid
 /// result, becomes <c>failed</c> and enqueues nothing;</item>
 /// <item>begin at <c>READ COMMITTED</c> and mark the job completed first, when a job runs it;</item>
@@ -26,11 +27,15 @@ namespace Grimoire.Server.Features.Catalog.Internal.Signals;
 /// </summary>
 internal sealed class CatalogSignalRunner(
     ICatalogSignalEvaluator evaluator,
+    ICatalogObservationProbe observations,
     IDbContextFactory<CatalogDbContext> contexts,
     IJobEnqueuer enqueuer,
     TimeProvider time,
     ILogger<CatalogSignalRunner> logger)
 {
+    /// <summary>The route token of a signal refusal (event 1563).</summary>
+    public const string SignalRoute = "catalog_signal";
+
     private readonly ILogger _logger = logger;
 
     /// <summary>
@@ -44,6 +49,11 @@ internal sealed class CatalogSignalRunner(
     {
         var timer = time.GetTimestamp();
         var now = ElixirDateTime.TruncateToSeconds(time.GetUtcNow());
+
+        // Before the evaluator reads catalog_imports: a shape that is absent, incompatible, or
+        // unverified is refused with no evaluation row. The attempt fails and retries on the
+        // normal backoff; once discarded, the next daily fire evaluates again.
+        CatalogImportRefusedException.ThrowUnlessWritable(_logger, SignalRoute, await observations.ObserveAsync(cancellationToken));
 
         CatalogSignalEvaluation evaluation;
         try

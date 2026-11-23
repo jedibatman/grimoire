@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Grimoire.Server.Features.Accounts.Contracts;
+using Grimoire.Server.Infrastructure.Persistence;
 using Grimoire.Server.IntegrationTests.Persistence;
 
 namespace Grimoire.Server.IntegrationTests.Catalog;
@@ -76,4 +77,61 @@ public sealed class CatalogTransportPostgreSqlTests(PostgreSqlFixture fixture)
         // Same wrapper ({"data"}, plus "meta" for search) on both transports, byte for byte.
         Assert.Equal(browserText, bearerText);
     }
+
+    /// <summary>
+    /// modern-dotnet-platform <c>Read the catalog without writing</c>: every catalog read
+    /// operation on both transports, through the real read service with statement capture,
+    /// sends only reads, and no catalog, audit, or job row changes.
+    /// </summary>
+    [Fact]
+    public async Task EveryReadOperationOnBothTransportsSendsOnlyReadsAndChangesNoRow()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var reads = await CatalogReadTestHost.CreateAsync(fixture);
+        using var host = CatalogTransportTestHost.Create(
+            signedIn: true,
+            productLocaleRule: true,
+            readService: reads.Service,
+            bearerLocale: "en-US");
+        using var client = host.CreateClient();
+        var catalogBefore = await fixture.CaptureCatalogRowDigestAsync(cancellationToken);
+        var jobsBefore = await JobsDigestAsync(cancellationToken);
+        reads.Statements.Clear();
+
+        string[] browserOnly = ["filter-options"];
+        string[] searches = ["cards?q=%25", "cards?colors[]=C&colors[]=R", "cards?colors[]=U&colors[]=R&types[]=creature&q=niv", "cards?page=2"];
+        var browserCount = 0;
+        foreach (var suffix in Operations().Select(static row => row.Data).Concat(searches).Concat(browserOnly))
+        {
+            using var browser = await client.GetAsync($"/app-api/catalog/mtg/{suffix}", cancellationToken);
+            Assert.True(browser.StatusCode == HttpStatusCode.OK, $"/app-api {suffix}: {browser.StatusCode}");
+            browserCount++;
+            if (browserOnly.Contains(suffix))
+            {
+                continue;
+            }
+
+            using var bearerRequest = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/catalog/mtg/{suffix}");
+            bearerRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TestBearerHandler.Token(ApiScopes.CatalogRead));
+            bearerRequest.Headers.TryAddWithoutValidation("Cookie", "unrelated=1");
+            using var bearer = await client.SendAsync(bearerRequest, cancellationToken);
+            Assert.True(bearer.StatusCode == HttpStatusCode.OK, $"/api/v1 {suffix}: {bearer.StatusCode}");
+        }
+
+        Assert.Equal(Operations().Count + searches.Length + browserOnly.Length, browserCount);
+        var statements = reads.Statements.All;
+        Assert.NotEmpty(statements);
+        Assert.All(statements, static statement =>
+        {
+            Assert.True(ReadOnlyCommandPolicy.IsRead(statement), statement);
+            Assert.StartsWith("SELECT", statement.TrimStart(), StringComparison.Ordinal);
+        });
+        Assert.Equal(catalogBefore, await fixture.CaptureCatalogRowDigestAsync(cancellationToken));
+        Assert.Equal(jobsBefore, await JobsDigestAsync(cancellationToken));
+    }
+
+    private Task<string> JobsDigestAsync(CancellationToken cancellationToken) =>
+        fixture.ScalarTargetAdminAsync<string>(
+            "SELECT count(*) || ':' || pg_catalog.md5(COALESCE(pg_catalog.string_agg(j::text, '|' ORDER BY j.id), '')) FROM grimoire_operations.jobs AS j",
+            cancellationToken);
 }

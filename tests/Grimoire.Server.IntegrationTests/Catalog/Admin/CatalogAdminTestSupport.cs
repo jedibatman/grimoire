@@ -1,4 +1,5 @@
 using Grimoire.Server.Features.Catalog.Internal.Jobs;
+using Grimoire.Server.Features.Operations.Internal.Retention;
 using Grimoire.Server.IntegrationTests.Persistence;
 
 namespace Grimoire.Server.IntegrationTests.Catalog.Admin;
@@ -15,6 +16,7 @@ internal static class CatalogAdminTestSupport
         {
             CatalogJobKinds.RefreshKind => CatalogJobKinds.RefreshQueue,
             CatalogJobKinds.PricingRefreshKind => CatalogJobKinds.PricingRefreshQueue,
+            JobPruneHandler.Kind => JobPruneHandler.Queue,
             _ => CatalogJobKinds.SignalQueue
         };
         var args = kind == CatalogJobKinds.RefreshKind ? SnapshotArgs : "{}";
@@ -36,6 +38,17 @@ internal static class CatalogAdminTestSupport
     public static Task<long> RefreshJobCountAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken) =>
         fixture.ScalarTargetAdminAsync<long>(
             $"SELECT count(*) FROM grimoire_operations.jobs WHERE kind = '{CatalogJobKinds.RefreshKind}'",
+            cancellationToken);
+
+    /// <summary>The whole job row as JSON, so a test can prove an action left it unchanged.</summary>
+    public static Task<string> RowAsync(PostgreSqlFixture fixture, long id, CancellationToken cancellationToken) =>
+        fixture.ScalarTargetAdminAsync<string>(
+            $"SELECT row_to_json(job)::text FROM grimoire_operations.jobs AS job WHERE id = {id}",
+            cancellationToken);
+
+    public static Task<long> PricingJobCountAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken) =>
+        fixture.ScalarTargetAdminAsync<long>(
+            $"SELECT count(*) FROM grimoire_operations.jobs WHERE kind = '{CatalogJobKinds.PricingRefreshKind}'",
             cancellationToken);
 
     public static Task<string> ArgsAsync(PostgreSqlFixture fixture, long id, CancellationToken cancellationToken) =>

@@ -3,7 +3,8 @@
 // Decision 14). Each step runs the documented `pnpm target:*` command and then checks the
 // database:
 //
-//   R1  reset and re-bootstrap (needs --allow-reset: it deletes the target volumes)
+//   R1  reset and re-bootstrap (needs --allow-reset: it deletes the target volumes);
+//       readiness reports catalog not_ready after the reset and available after the bootstrap
 //   R2  a failed import (a broken card file) runs to `discarded`; fix the file; `jobs retry`
 //   R3  a queued job, with the stack stopped, is cancelled with `jobs cancel`
 //   R4  worker downtime: a job queued while stopped drains after `target:start`
@@ -18,10 +19,12 @@ import { gzipSync } from 'node:zlib'
 
 import { jobSnapshot } from './lib/db.mjs'
 import { assertion } from './lib/evidence.mjs'
-import { minutes, waitFor } from './lib/poll.mjs'
+import { PollTimeoutError, minutes, waitFor } from './lib/poll.mjs'
 import {
   CATALOG_QUEUE,
   DEFAULT_CARDS_INPUT,
+  READINESS_CACHE_MS,
+  catalogState,
   catalogSyncArgs,
   checkPreconditions,
   createContext,
@@ -43,6 +46,10 @@ export const BROKEN_CARDS = 'r2-cards.json.gz'
 export const BROKEN_CARDS_CONTENT = gzipSync(Buffer.from('[{"object":"card","id":"', 'utf8'))
 export const MAX_ATTEMPTS = 5
 export const RECOVERABLE_KINDS = ['catalog.refresh', 'catalog.pricing_refresh']
+/** Readiness polls: a response within 30 s of a start, and `available` within twelve cache lifetimes of a bootstrap. */
+export const READINESS_INTERVAL_MS = 1000
+export const READINESS_RESPONSE_TIMEOUT_MS = 30_000
+export const READY_AFTER_BOOTSTRAP_TIMEOUT_MS = 12 * READINESS_CACHE_MS
 
 const SPEC = {
   scenarios: SCENARIOS,
@@ -75,6 +82,29 @@ export function checkR1Bootstrapped({ audits, catalogJobs, counts }) {
     assertion('bootstrap linked no job', audits[0]?.target_job_id ?? null, null),
     assertion('bootstrap wrote no catalog.refresh job', catalogJobs.length, 0),
     assertion('the catalog has prints', counts?.prints > 0, true),
+  ]
+}
+
+/** A readiness read that got an HTTP answer at all (network errors are retried). */
+export const answered = (ready) => Number.isInteger(ready?.status)
+
+/** The catalog is servable: web ready and catalog state `available`. */
+export const isCatalogAvailable = (ready) => ready?.status === 200 && catalogState(ready) === 'available'
+
+/** R1 after the reset and start: web is ready and the catalog is `not_ready`. */
+export function checkR1ReadyAfterReset(ready) {
+  return [
+    assertion('readiness after the reset answers 200', ready?.status ?? null, 200),
+    assertion('readiness after the reset reports catalog not_ready', catalogState(ready), 'not_ready'),
+  ]
+}
+
+/** R1 after the bootstrap: readiness reached `available` within the bounded wait. */
+export function checkR1ReadyAfterBootstrap({ ready, timedOut }) {
+  return [
+    assertion('readiness after the bootstrap answers 200', ready?.status ?? null, 200),
+    assertion('readiness after the bootstrap reports catalog available', catalogState(ready), 'available'),
+    assertion('readiness reached available within the bounded wait', Boolean(timedOut), false),
   ]
 }
 
@@ -183,6 +213,28 @@ async function waitForWorker(ctx) {
   })
 }
 
+/**
+ * Polls `ctx.readiness()` until `predicate` holds, retrying network errors, for at most
+ * `timeoutMs`. Returns `{ ready, attempts, elapsedMs }`, or `{ ready, attempts, timedOut: true }`
+ * with the last read when the wait runs out.
+ */
+export async function pollReadiness(ctx, predicate, { timeoutMs, description }) {
+  try {
+    const result = await waitFor(() => ctx.readiness(), predicate, {
+      timeoutMs,
+      intervalMs: READINESS_INTERVAL_MS,
+      description,
+      retryErrors: true,
+      ...(ctx.sleep ? { sleep: ctx.sleep } : {}),
+      ...(ctx.now ? { now: ctx.now } : {}),
+    })
+    return { ready: result.value, attempts: result.attempts, elapsedMs: result.elapsedMs }
+  } catch (error) {
+    if (!(error instanceof PollTimeoutError)) throw error
+    return { ready: error.last ?? null, attempts: error.attempts, timedOut: true }
+  }
+}
+
 const waitForFinal = (ctx, id, timeoutMs) =>
   waitFor(() => ctx.db.job(id), isFinal, { timeoutMs, intervalMs: 2000, description: `job ${id} to finish` })
 
@@ -204,6 +256,13 @@ export function runR1(ctx, { allowReset, noBuild }) {
     const reset = await ctx.db.catalogCounts()
     scenario.observe('afterReset', reset)
     scenario.check(checkR1Reset({ counts: reset }))
+    // A fresh web process has no cached catalog state, so the first answer is current.
+    const readyAfterReset = await pollReadiness(ctx, answered, {
+      timeoutMs: READINESS_RESPONSE_TIMEOUT_MS,
+      description: 'a /health/ready answer after the reset',
+    })
+    scenario.observe('readinessAfterReset', readyAfterReset)
+    scenario.check(checkR1ReadyAfterReset(readyAfterReset.ready))
 
     if (!(await expectExit(ctx, scenario, 'target:catalog-bootstrap', buildFlag(noBuild), 0))) throw new Error('bootstrap failed')
     const [audits, catalogJobs, counts] = await Promise.all([
@@ -213,6 +272,13 @@ export function runR1(ctx, { allowReset, noBuild }) {
     ])
     scenario.observe('afterBootstrap', { audits, counts })
     scenario.check(checkR1Bootstrapped({ audits, catalogJobs, counts }))
+    // Web may serve its cached not_ready for up to one cache lifetime after the bootstrap commits.
+    const readyAfterBootstrap = await pollReadiness(ctx, isCatalogAvailable, {
+      timeoutMs: READY_AFTER_BOOTSTRAP_TIMEOUT_MS,
+      description: 'readiness to report catalog available after the bootstrap',
+    })
+    scenario.observe('readinessAfterBootstrap', readyAfterBootstrap)
+    scenario.check(checkR1ReadyAfterBootstrap(readyAfterBootstrap))
 
     await expectExit(ctx, scenario, 'target:catalog-bootstrap', buildFlag(noBuild), 0)
     const again = await ctx.db.catalogCounts()

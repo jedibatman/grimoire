@@ -32,10 +32,13 @@ import { assertion, checkName, createEvidence, defaultRunId, tail } from './lib/
 import { elapsedEvents, eventsForJob, parseLogEvents } from './lib/logs.mjs'
 import { PollTimeoutError, poll, waitFor } from './lib/poll.mjs'
 import {
+  READINESS_CACHE_MS,
+  catalogState,
   catalogSyncArgs,
   checkPreconditions,
   containerImportPath,
   createContext,
+  fetchReadiness,
   newJobAfter,
   parseOptions,
   prepareInputs,
@@ -62,6 +65,8 @@ const ok = (stdout = '') => ({ status: 0, signal: null, stdout, stderr: '', dura
 const failed = (status = 1, stderr = 'boom') => ({ status, signal: null, stdout: '', stderr, durationMs: 1 })
 const passedAll = (items) => items.every((item) => item.pass)
 const failedNames = (items) => items.filter((item) => !item.pass).map((item) => item.name)
+/** A `GET /health/ready` answer from a ready web process reporting catalog `state`. */
+const readyWith = (state) => ({ status: 200, body: { status: 'ready', catalog: { state } } })
 
 function containerInspect({ name = 'grimoire-target-target-worker-1', project = 'grimoire-target', service = 'target-worker', oneoff = 'False', id = 'abc123', running = true } = {}) {
   return {
@@ -569,11 +574,14 @@ describe('fault injection checks', () => {
       auditsForJob: async () => world.audits ?? [],
     }
     const evidence = createEvidence({ run: 'f1-fake', root: temporaryRoot(), log: silent })
+    const slept = []
     const ctx = {
       containers,
       db,
       evidence,
       log: silent,
+      sleep: async (ms) => slept.push(ms),
+      readiness: async () => (world.calls.push(['readiness', world.running ? 'worker up' : 'worker down']), readyWith('available')),
       target: async (scenario, name, args) => {
         world.calls.push([name, ...args])
         assert.equal(world.running, false, 'the worker is down when the job is enqueued')
@@ -585,10 +593,80 @@ describe('fault injection checks', () => {
     const inputs = { cards: '/imports/operations-evidence/cards.json.gz', sets: '/imports/operations-evidence/sets.json' }
     assert.equal(await faults.runF1(ctx, { inputs, force: false, timeoutMs: 10_000 }), true)
     assert.deepEqual(world.calls, [
+      ['readiness', 'worker up'],
       ['kill', 'target-worker'],
       ['target:catalog-sync', '--from-file', inputs.cards, '--sets-from-file', inputs.sets],
+      ['readiness', 'worker down'],
       ['start', 'target-worker'],
     ])
+    assert.equal(slept.length, 1)
+    assert.ok(slept[0] > READINESS_CACHE_MS, 'the worker-down read waits out the readiness cache')
+  })
+
+  test('F1 web readiness: 200 with the same catalog state while the worker is down', () => {
+    const before = readyWith('available')
+    assert.ok(passedAll(faults.checkF1WebReady({ before, down: readyWith('available'), workerDown: true })))
+    assert.deepEqual(failedNames(faults.checkF1WebReady({ before, down: { status: 503, body: { status: 'unready' } }, workerDown: true })), [
+      'readiness answers 200 with the worker down',
+      'the catalog state is unchanged with the worker down',
+    ])
+    assert.deepEqual(failedNames(faults.checkF1WebReady({ before, down: readyWith('not_ready'), workerDown: true })), [
+      'the catalog state is unchanged with the worker down',
+    ])
+    assert.deepEqual(failedNames(faults.checkF1WebReady({ before, down: readyWith('available'), workerDown: false })), [
+      'the worker is down at the second readiness read',
+    ])
+    assert.deepEqual(failedNames(faults.checkF1WebReady({ before: { status: 200, body: {} }, down: { status: 200, body: {} }, workerDown: true })), [
+      'readiness reports a catalog state with the worker running',
+    ])
+    assert.deepEqual(failedNames(faults.checkF1WebReady({ before: undefined, down: undefined, workerDown: true })), [
+      'readiness answers 200 with the worker running',
+      'readiness reports a catalog state with the worker running',
+      'readiness answers 200 with the worker down',
+    ])
+  })
+
+  test('F1 records a failed readiness check when web goes unready with the worker down', async () => {
+    const world = { running: true, job: null }
+    const containers = {
+      inspect: async () => containerInspect({ running: world.running }),
+      kill: async () => ((world.running = false), {}),
+      start: async () => {
+        world.running = true
+        world.job = { ...world.job, state: 'completed', attempt: 1, errors: [] }
+        world.audits = [{ status: 'completed' }]
+        world.triggers = []
+        return {}
+      },
+      logs: async () => '',
+    }
+    const db = {
+      catalogCounts: async () => ({ prints: 100 }),
+      incompleteJobs: async () => [],
+      maxJobId: async () => 41,
+      jobsAfter: async () => (world.job ? [world.job] : []),
+      job: async () => world.job,
+      attemptTriggers: async () => world.triggers ?? [],
+      recoveryTriggers: async () => [],
+      firedEntries: async () => [],
+      auditsForJob: async () => world.audits ?? [],
+    }
+    const root = temporaryRoot()
+    const ctx = {
+      containers,
+      db,
+      evidence: createEvidence({ run: 'f1-unready', root, log: silent }),
+      log: silent,
+      sleep: async () => {},
+      readiness: async () => (world.running ? readyWith('available') : { status: 503, body: { status: 'unready' } }),
+      target: async () => {
+        world.job = { id: 42, state: 'available', attempt: 0, errors: [] }
+        world.triggers = [trigger('job-42-1')]
+        return ok()
+      },
+    }
+    const inputs = { cards: '/imports/operations-evidence/cards.json.gz', sets: '/imports/operations-evidence/sets.json' }
+    assert.equal(await faults.runF1(ctx, { inputs, force: false, timeoutMs: 10_000 }), false)
   })
 })
 
@@ -793,5 +871,124 @@ describe('recovery rehearsal checks', () => {
     assert.equal(process.exitCode, 2)
     assert.equal(created, false)
     assert.match(errors[0], /--allow-reset/)
+  })
+
+  test('R1 readiness: not_ready after the reset, available after the bootstrap', () => {
+    assert.ok(passedAll(recovery.checkR1ReadyAfterReset(readyWith('not_ready'))))
+    assert.deepEqual(failedNames(recovery.checkR1ReadyAfterReset(readyWith('absent'))), ['readiness after the reset reports catalog not_ready'])
+    assert.deepEqual(failedNames(recovery.checkR1ReadyAfterReset({ error: 'ECONNREFUSED' })), [
+      'readiness after the reset answers 200',
+      'readiness after the reset reports catalog not_ready',
+    ])
+    assert.ok(passedAll(recovery.checkR1ReadyAfterBootstrap({ ready: readyWith('available') })))
+    assert.deepEqual(failedNames(recovery.checkR1ReadyAfterBootstrap({ ready: readyWith('not_ready'), timedOut: true })), [
+      'readiness after the bootstrap reports catalog available',
+      'readiness reached available within the bounded wait',
+    ])
+    assert.equal(recovery.isCatalogAvailable(readyWith('available')), true)
+    assert.equal(recovery.isCatalogAvailable({ status: 503, body: { catalog: { state: 'available' } } }), false)
+    assert.equal(recovery.isCatalogAvailable(readyWith('not_ready')), false)
+    assert.equal(recovery.answered({ status: 503, body: null }), true)
+    assert.equal(recovery.answered({ error: 'ECONNREFUSED' }), false)
+    assert.ok(recovery.READY_AFTER_BOOTSTRAP_TIMEOUT_MS > READINESS_CACHE_MS, 'the wait outlasts the readiness cache')
+  })
+
+  test('readiness polling waits out a cached not_ready and gives up after a bounded wait', async () => {
+    let clock = 0
+    const timing = { now: () => clock, sleep: async (ms) => (clock += ms) }
+    // available once the 5 s cache entry written before the bootstrap expires
+    const caching = { ...timing, readiness: async () => readyWith(clock >= READINESS_CACHE_MS ? 'available' : 'not_ready') }
+    const reached = await recovery.pollReadiness(caching, recovery.isCatalogAvailable, { timeoutMs: recovery.READY_AFTER_BOOTSTRAP_TIMEOUT_MS, description: 'available' })
+    assert.equal(catalogState(reached.ready), 'available')
+    assert.equal(reached.timedOut, undefined)
+    assert.equal(reached.attempts, READINESS_CACHE_MS / recovery.READINESS_INTERVAL_MS + 1)
+
+    clock = 0
+    const stuck = { ...timing, readiness: async () => readyWith('not_ready') }
+    const gaveUp = await recovery.pollReadiness(stuck, recovery.isCatalogAvailable, { timeoutMs: recovery.READY_AFTER_BOOTSTRAP_TIMEOUT_MS, description: 'available' })
+    assert.equal(gaveUp.timedOut, true)
+    assert.equal(catalogState(gaveUp.ready), 'not_ready')
+    assert.equal(clock, recovery.READY_AFTER_BOOTSTRAP_TIMEOUT_MS)
+
+    clock = 0
+    let calls = 0
+    const flaky = { ...timing, readiness: async () => { if (++calls === 1) throw new Error('ECONNRESET'); return readyWith('not_ready') } }
+    const first = await recovery.pollReadiness(flaky, recovery.answered, { timeoutMs: recovery.READINESS_RESPONSE_TIMEOUT_MS, description: 'an answer' })
+    assert.deepEqual([first.attempts, catalogState(first.ready)], [2, 'not_ready'])
+  })
+
+  test('fetchReadiness reads the status and JSON body of GET /health/ready', async () => {
+    const urls = []
+    const answer = (status, text) => async (url) => (urls.push(url), { status, text: async () => text })
+    assert.deepEqual(await fetchReadiness({ baseUrl: 'http://web', fetchImpl: answer(200, JSON.stringify(readyWith('not_ready').body)) }), readyWith('not_ready'))
+    assert.deepEqual(await fetchReadiness({ baseUrl: 'http://web', fetchImpl: answer(503, 'not json') }), { status: 503, body: null })
+    assert.deepEqual(urls, ['http://web/health/ready', 'http://web/health/ready'])
+    assert.equal(typeof createContext({ script: 'x', run: 'readiness-ctx', root: temporaryRoot(), exec: async () => ok(), log: silent }).readiness, 'function')
+  })
+
+  test('R1 end to end against a fake stack: not_ready after the reset, available once the cache expires', async () => {
+    const world = { calls: [], bootstrapped: false, imports: 0, readsSinceBootstrap: 0, resetReads: 0 }
+    const db = {
+      schedulerInstances: async () => [{ current: true }],
+      catalogCounts: async () => ({ imports: world.imports, prints: world.bootstrapped ? 100 : 0, jobs: 0 }),
+      importAudits: async () => (world.bootstrapped ? [{ source_kind: 'seed', status: 'completed', target_job_id: null }] : []),
+      jobsAfter: async () => [],
+    }
+    const ctx = {
+      db,
+      evidence: createEvidence({ run: 'r1-fake', root: temporaryRoot(), log: silent }),
+      log: silent,
+      sleep: async () => {},
+      readiness: async () => {
+        world.calls.push('readiness')
+        if (!world.bootstrapped) {
+          // the published port drops the first connection right after the start
+          if (++world.resetReads === 1) throw new Error('ECONNRESET')
+          return readyWith('not_ready')
+        }
+        // the cached not_ready survives two reads after the bootstrap commits
+        return readyWith(++world.readsSinceBootstrap > 2 ? 'available' : 'not_ready')
+      },
+      target: async (scenario, name) => {
+        world.calls.push(name)
+        if (name === 'target:catalog-bootstrap' && !world.bootstrapped) {
+          world.bootstrapped = true
+          world.imports = 1
+        }
+        return ok()
+      },
+    }
+    assert.equal(await recovery.runR1(ctx, { allowReset: true, noBuild: true }), true)
+    assert.deepEqual(world.calls, [
+      'target:reset',
+      'readiness',
+      'readiness',
+      'target:catalog-bootstrap',
+      'readiness',
+      'readiness',
+      'readiness',
+      'target:catalog-bootstrap',
+    ])
+  })
+
+  test('R1 fails when readiness never reports available after the bootstrap', async () => {
+    let clock = 0
+    let bootstrapped = false
+    const ctx = {
+      db: {
+        schedulerInstances: async () => [{ current: true }],
+        catalogCounts: async () => ({ imports: bootstrapped ? 1 : 0, prints: bootstrapped ? 100 : 0, jobs: 0 }),
+        importAudits: async () => (bootstrapped ? [{ source_kind: 'seed', status: 'completed', target_job_id: null }] : []),
+        jobsAfter: async () => [],
+      },
+      evidence: createEvidence({ run: 'r1-stuck', root: temporaryRoot(), log: silent }),
+      log: silent,
+      now: () => clock,
+      sleep: async (ms) => (clock += ms),
+      readiness: async () => readyWith('not_ready'),
+      target: async (scenario, name) => ((bootstrapped ||= name === 'target:catalog-bootstrap'), ok()),
+    }
+    assert.equal(await recovery.runR1(ctx, { allowReset: true, noBuild: true }), false)
+    assert.equal(clock, recovery.READY_AFTER_BOOTSTRAP_TIMEOUT_MS)
   })
 })

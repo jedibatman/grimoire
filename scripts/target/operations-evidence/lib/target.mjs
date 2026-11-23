@@ -3,7 +3,7 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 
-import { IMPORT_DIRECTORY, IMPORT_MOUNT_TARGET, SEED_DIRECTORY, ensureImportDirectory, repositoryRoot } from '../../stack.mjs'
+import { BASE_URL, IMPORT_DIRECTORY, IMPORT_MOUNT_TARGET, SEED_DIRECTORY, ensureImportDirectory, repositoryRoot } from '../../stack.mjs'
 import { createContainers } from './containers.mjs'
 import { createDb } from './db.mjs'
 import { assertion, createEvidence, defaultRunId } from './evidence.mjs'
@@ -17,6 +17,31 @@ export const DEFAULT_CARDS_INPUT = join(IMPORT_DIRECTORY, INPUT_SUBDIRECTORY, 'c
 export const DEFAULT_SETS_INPUT = join(IMPORT_DIRECTORY, INPUT_SUBDIRECTORY, 'sets.json')
 export const CATALOG_QUEUE = 'catalog_refresh'
 export const CATALOG_KIND = 'catalog.refresh'
+/** Web caches the catalog state this long (CatalogReadiness.CacheLifetime in the backend). */
+export const READINESS_CACHE_MS = 5000
+
+// ---------------------------------------------------------------------------
+// Readiness
+// ---------------------------------------------------------------------------
+
+/**
+ * One `GET /health/ready` against the started web process: `{ status, body }`, where `body`
+ * is the parsed JSON or null. Network errors throw.
+ */
+export async function fetchReadiness({ baseUrl = BASE_URL, fetchImpl = fetch } = {}) {
+  const response = await fetchImpl(`${baseUrl}/health/ready`)
+  const text = await response.text()
+  let body = null
+  try {
+    body = JSON.parse(text)
+  } catch {
+    body = null
+  }
+  return { status: response.status, body }
+}
+
+/** The catalog state one readiness read reports, or null. */
+export const catalogState = (ready) => ready?.body?.catalog?.state ?? null
 
 // ---------------------------------------------------------------------------
 // Arguments
@@ -168,7 +193,15 @@ export function catalogSyncArgs({ force = false, fromFile, setsFromFile } = {}) 
   ]
 }
 
-export function createContext({ script, run, root, exec = createExec(), log = console.log, clock = () => new Date() } = {}) {
+export function createContext({
+  script,
+  run,
+  root,
+  exec = createExec(),
+  log = console.log,
+  clock = () => new Date(),
+  readiness = () => fetchReadiness(),
+} = {}) {
   const containers = createContainers({ exec })
   const db = createDb({ exec, containers })
   const evidence = createEvidence({ run: run ?? defaultRunId(script, clock()), ...(root ? { root } : {}), clock, log })
@@ -180,6 +213,8 @@ export function createContext({ script, run, root, exec = createExec(), log = co
     log,
     clock,
     sleep,
+    /** `GET /health/ready` against the started web process: `{ status, body }`. */
+    readiness,
     /**
      * Runs `pnpm <script> ...args` from the repository root, records it, and returns the
      * result. Only the exit code is judged; output is kept in commands.jsonl.

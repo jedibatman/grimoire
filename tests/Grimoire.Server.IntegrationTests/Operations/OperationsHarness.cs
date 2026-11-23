@@ -57,15 +57,30 @@ internal sealed class OperationsHarness : IAsyncDisposable
         ITestOutputHelper output,
         CancellationToken cancellationToken,
         DateTimeOffset? start = null,
-        bool realTime = false)
+        bool realTime = false,
+        bool migrate = true)
     {
         await fixture.ResetAsync(cancellationToken);
-        await fixture.MigrateAsync(cancellationToken);
-        await OperationsTestDatabase.CreateAsync(fixture, cancellationToken);
+        if (migrate)
+        {
+            await fixture.MigrateAsync(cancellationToken);
+            await OperationsTestDatabase.CreateAsync(fixture, cancellationToken);
+        }
+
         TimeProvider time = realTime
             ? TimeProvider.System
             : new FakeTimeProvider(start ?? DefaultStart());
         return new OperationsHarness(fixture, time, output);
+    }
+
+    /// <summary>
+    /// Runs <c>migrate</c> and creates the suite's tables, for a harness created with
+    /// <c>migrate: false</c> whose nodes started on the empty database.
+    /// </summary>
+    public async Task MigrateAsync(CancellationToken cancellationToken)
+    {
+        await Fixture.MigrateAsync(cancellationToken);
+        await OperationsTestDatabase.CreateAsync(Fixture, cancellationToken);
     }
 
     /// <summary>
@@ -79,14 +94,16 @@ internal sealed class OperationsHarness : IAsyncDisposable
     /// <summary>
     /// Starts a worker node. <paramref name="configureFaults"/> runs before its hosted services
     /// start; with <paramref name="waitForStart"/> false the call returns without waiting for
-    /// its scheduler to start.
+    /// its scheduler to start. With <paramref name="requireOpen"/> false the node may start
+    /// while its readiness gate is still closed.
     /// </summary>
     public Task<OperationsNode> StartWorkerAsync(
         string instanceId,
         CancellationToken cancellationToken,
         Action<TestOperationsFaults>? configureFaults = null,
-        bool waitForStart = true) =>
-        StartNodeAsync(TargetRuntimeMode.Worker, instanceId, cancellationToken, configureFaults, waitForStart);
+        bool waitForStart = true,
+        bool requireOpen = true) =>
+        StartNodeAsync(TargetRuntimeMode.Worker, instanceId, cancellationToken, configureFaults, waitForStart, requireOpen);
 
     public Task<OperationsNode> StartWebAsync(string instanceId, CancellationToken cancellationToken) =>
         StartNodeAsync(TargetRuntimeMode.Web, instanceId, cancellationToken);
@@ -96,7 +113,8 @@ internal sealed class OperationsHarness : IAsyncDisposable
         string instanceId,
         CancellationToken cancellationToken,
         Action<TestOperationsFaults>? configureFaults = null,
-        bool waitForStart = true)
+        bool waitForStart = true,
+        bool requireOpen = true)
     {
         var faults = new TestOperationsFaults();
         configureFaults?.Invoke(faults);
@@ -122,8 +140,12 @@ internal sealed class OperationsHarness : IAsyncDisposable
 
         var node = new OperationsNode(this, services, faults, instanceId, mode);
         _nodes.Add(node);
-        var readiness = await services.GetRequiredService<TargetReadinessMonitor>().CheckNowAsync(cancellationToken);
-        Assert.Equal(TargetReadinessState.Open, readiness.State);
+        if (requireOpen)
+        {
+            var readiness = await services.GetRequiredService<TargetReadinessMonitor>().CheckNowAsync(cancellationToken);
+            Assert.Equal(TargetReadinessState.Open, readiness.State);
+        }
+
         if (mode == TargetRuntimeMode.Worker)
         {
             await node.StartHostedAsync(cancellationToken);
@@ -307,6 +329,18 @@ internal sealed class OperationsNode : IAsyncDisposable
         string label,
         string? uniqueKey,
         CancellationToken cancellationToken,
+        DateTimeOffset? scheduledAt = null) =>
+        (await EnqueueArgsAsync(kind.Kind, new TestArgs(label), uniqueKey, cancellationToken, scheduledAt)).Job;
+
+    /// <summary>
+    /// Enqueues any registered kind on its own committed <c>READ COMMITTED</c> transaction,
+    /// and returns the job with the enqueue's conflict flag.
+    /// </summary>
+    public async Task<(JobSummary Job, bool Conflict)> EnqueueArgsAsync<TArgs>(
+        string kind,
+        TArgs args,
+        string? uniqueKey,
+        CancellationToken cancellationToken,
         DateTimeOffset? scheduledAt = null)
     {
         var connection = Services.GetRequiredService<TargetPlatformConnection>().ConnectionString;
@@ -315,10 +349,10 @@ internal sealed class OperationsNode : IAsyncDisposable
         await using var transaction = await npgsql.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         using var result = await Enqueuer.EnqueueAsync(
             transaction,
-            new JobRequest<TestArgs>(kind.Kind, new TestArgs(label), uniqueKey, scheduledAt),
+            new JobRequest<TArgs>(kind, args, uniqueKey, scheduledAt),
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return result.Job;
+        return (result.Job, result.Conflict);
     }
 
     /// <summary>A graceful stop: the host's stop path, which interrupts running attempts.</summary>

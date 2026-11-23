@@ -114,6 +114,49 @@ public sealed class TargetDiagnosticEventRegistryTests
     }
 
     /// <summary>
+    /// The catalog shape refusal names the differing object class and the expected manifest
+    /// version, and its wrapper reduces every value to a token, so a hostile value never
+    /// reaches the log.
+    /// </summary>
+    [Fact]
+    public void TheCatalogShapeRefusalCarriesTheObjectClassAndManifestVersionAsTokens()
+    {
+        Assert.Contains(Events, static entry => entry is { Id: 1210, Name: "CatalogShapeRefused" });
+        var parameters = typeof(TargetDiagnosticEvents)
+            .GetMethods(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Single(static method => method.GetCustomAttribute<LoggerMessageAttribute>() is { EventId: 1210 })
+            .GetParameters()
+            .Where(static parameter => parameter.ParameterType != typeof(ILogger))
+            .Select(static parameter => (parameter.Name, parameter.ParameterType))
+            .ToList();
+        Assert.Equal(
+            [
+                ("traceId", typeof(string)),
+                ("route", typeof(string)),
+                ("outcome", typeof(string)),
+                ("reason", typeof(string)),
+                ("objectClass", typeof(string)),
+                ("manifestVersion", typeof(string))
+            ],
+            parameters);
+
+        using var logs = new TestLogCollectorProvider();
+        var logger = logs.CreateLogger("Catalog");
+        const string Hostile = "Host=db;Password=secret";
+
+        TargetDiagnosticEvents.CatalogShapeRefused(logger, "target_catalog_shape_mismatch", "column", "v3");
+        TargetDiagnosticEvents.CatalogShapeRefused(logger, Hostile, Hostile, Hostile);
+
+        Assert.Equal([1210, 1210], logs.Entries.Select(static entry => entry.EventId.Id));
+        Assert.Contains(
+            "route=migrate outcome=refused reason=target_catalog_shape_mismatch objectClass=column manifestVersion=v3",
+            logs.Entries[0].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("reason=target_database_refused objectClass=unknown manifestVersion=unknown", logs.Entries[1].Message, StringComparison.Ordinal);
+        Assert.All(logs.Entries, static entry => Assert.DoesNotContain("secret", entry.SearchableText, StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// Redaction for every catalog operations and jobs event, <c>1500</c>–<c>1699</c> (design
     /// Decision 13): each value is a number, flag, identity, or a string from the closed set of
     /// token names below, which the wrappers reduce to safe tokens or base names. No event can

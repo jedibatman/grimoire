@@ -29,6 +29,9 @@ internal static class OperationsTestKinds
     /// <summary>An unrelated queue, for the lock-hold case.</summary>
     public static readonly JobKind Serial = new("test.serial", "test_serial", MaxAttempts: 3);
 
+    /// <summary>The production default of five attempts, for the timeout-to-discard case.</summary>
+    public static readonly JobKind Patient = new("test.patient", "test", MaxAttempts: 5);
+
     public static void Register(IServiceCollection services)
     {
         services.AddJobKind<TestArgs, TestEffectHandler>(Effect);
@@ -36,6 +39,7 @@ internal static class OperationsTestKinds
         services.AddJobKind<TestArgs, TestEffectHandler>(Signal);
         services.AddJobKind<TestArgs, TestEffectHandler>(Serial);
         services.AddJobKind<TestArgs, TestEffectHandler>(Fragile);
+        services.AddJobKind<TestArgs, TestEffectHandler>(Patient);
     }
 }
 
