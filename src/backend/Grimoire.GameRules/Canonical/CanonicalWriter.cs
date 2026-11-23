@@ -350,6 +350,18 @@ public sealed class CanonicalWriter
         return this;
     }
 
+    internal CanonicalWriter FieldRecords<T>(string name, ImmutableArray<T>? records)
+        where T : ICanonicalRecord
+    {
+        if (records is { } present)
+        {
+            return FieldRecords(name, present);
+        }
+
+        Name(name).WriteNull();
+        return this;
+    }
+
     internal CanonicalWriter FieldMap<T>(string name, ImmutableSortedDictionary<string, T> entries, Action<CanonicalWriter, T> writeValue)
     {
         Name(name).WriteMap(entries, writeValue);

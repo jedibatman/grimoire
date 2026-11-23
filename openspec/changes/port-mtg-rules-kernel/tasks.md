@@ -89,14 +89,16 @@ Tasks 1.1 to 1.3 are the completed history of the plan approved on 2026-11-20. T
   - Record each record's source in the Source Map and the first Test Mapping rows.
   - Commit, and notify the 5.5 orchestrator that `CatalogCardFacts` is frozen.
   - **Evidence (2026-11-23):** records, stubs, and code-set files landed; `contracts_test.exs` tests ported (Test Mapping); `CatalogCardFacts` frozen with 17 members and noted for 5.5. Release build 0 warnings, format clean, `Grimoire.GameRules.Tests` 52 of 52, `Grimoire.Server.Tests` 383 of 383; implementation review 1 material and 8 minor, all fixed; rereview no material findings.
-- [ ] 2.4 Implement the engine foundation (design Decisions 6 to 8 and 10):
+- [x] 2.4 Implement the engine foundation (design Decisions 6 to 8 and 10):
   - **Engine:** the `RulesEngine` facade and dispatcher, `NewGame` (seat validation, zone building, the shuffle, and opening hands), `Replay` and `ReplayFromGame`, `AdvanceUntilChoice`, the views, modifier derivation, and the legal-action composition;
   - **Failures:** `RulesResult` and `RulesError`, and `RulesErrorCodes` and `DeferredEffectReasons` filled from the ported source (`CapabilitySchemaErrorCodes` is lane C's to fill);
   - **Lanes:** every lane file as a stub from the cross-lane call map, recorded in Implementation Evidence;
   - **Test support:** `TestGames`, `TestCards`, and the `SeededWalker` skeleton with its seeded-rank choice (`["walk", step, actionId]`, and `["walk", step, actionId, inputKey, optionId]` for inputs) and its log of action identifiers, arguments, and expected hashes.
 
   Port the four game-creation and view tests, and add the hash-memo copy test.
-- [ ] 2.5 Obtain an independent implementation review of Slice 2; fix and rereview material findings. Settle public names against CA1000, CA1710, CA1716, and CA1720, and freeze `PublicSurface.txt`, the stub signatures, and the call map. Commit the slice, and notify the 5.7 orchestrator that the surface is frozen.
+  - **Evidence (2026-11-23):** landed as recorded in design Implementation Evidence (Task 2.4): the facade, game creation, views, replay, the two filled code sets, 17 lane stub files, and test support; `Grimoire.GameRules.Tests` 81 of 81, `Grimoire.Server.Tests` 383 of 383, Release build 0 warnings, format clean.
+- [x] 2.5 Obtain an independent implementation review of Slice 2; fix and rereview material findings. Settle public names against CA1000, CA1710, CA1716, and CA1720, and freeze `PublicSurface.txt`, the stub signatures, and the call map. Commit the slice, and notify the 5.7 orchestrator that the surface is frozen.
+  - **Evidence (2026-11-23):** Slice 2 reviews: tasks 2.1–2.3 (1 material, 8 minor; rereview clean) and task 2.4 (4 material, 9 minor; rereview clean, 3 minor fixed or recorded). Every analyzer at `latest-all` reports no CA1000, CA1710, CA1716, or CA1720 warning. `PublicSurface.txt`, the stub signatures, and the cross-lane call map are frozen at this commit; 5.7 is notified through this ledger.
 
 ## 3. Capability Layer And Turn Structure
 

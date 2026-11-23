@@ -10,7 +10,7 @@ namespace Grimoire.GameRules.Engine;
 /// and <see cref="EventChain"/>). The hash is computed once per instance; a copy made with
 /// <c>with</c> computes its own.
 /// </summary>
-public sealed record GameState : ICanonicalRecord
+public sealed partial record GameState : ICanonicalRecord
 {
     private readonly HashMemo memo = new();
 

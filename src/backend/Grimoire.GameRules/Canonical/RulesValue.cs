@@ -9,8 +9,8 @@ namespace Grimoire.GameRules.Canonical;
 /// <see cref="CanonicalHash"/> or rank with <see cref="SeededRank"/>; every other library value is typed.
 /// </summary>
 /// <remarks>
-/// Lists and maps compare by reference, like every record that holds an immutable collection.
-/// Compare values by their canonical bytes (<see cref="CanonicalWriter.Write(RulesValue)"/>).
+/// Lists and maps compare by content: element by element, with ordinal keys, recursively. Records
+/// that hold other immutable collections still compare those by reference.
 /// </remarks>
 public abstract record RulesValue
 {
@@ -162,6 +162,33 @@ public sealed record RulesList : RulesValue
 
     public ImmutableArray<RulesValue> Items { get; }
 
+    /// <summary>Element-wise, recursive equality.</summary>
+    public bool Equals(RulesList? other)
+    {
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        if (other is null || Items.Length != other.Items.Length)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < Items.Length; index++)
+        {
+            if (!Equals(Items[index], other.Items[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>The item count; equal lists have equal counts.</summary>
+    public override int GetHashCode() => Items.Length;
+
     internal override void WriteTo(CanonicalWriter writer)
     {
         writer.BeginArray();
@@ -180,6 +207,16 @@ public sealed record RulesMap : RulesValue
     internal RulesMap(ImmutableSortedDictionary<string, RulesValue> entries) => Entries = entries;
 
     public ImmutableSortedDictionary<string, RulesValue> Entries { get; }
+
+    /// <summary>Equality by ordinal key and recursive value.</summary>
+    public bool Equals(RulesMap? other) =>
+        ReferenceEquals(this, other) ||
+        (other is not null &&
+         Entries.Count == other.Entries.Count &&
+         Entries.All(entry => other.Entries.TryGetValue(entry.Key, out var value) && Equals(entry.Value, value)));
+
+    /// <summary>The entry count; equal maps have equal counts.</summary>
+    public override int GetHashCode() => Entries.Count;
 
     internal override void WriteTo(CanonicalWriter writer) => writer.WriteMap(Entries, static (inner, value) => value.WriteTo(inner));
 }

@@ -882,7 +882,16 @@ sealed class Grimoire.GameRules.Engine.CostRequest : Grimoire.GameRules.Engine.A
   static System.Boolean op_Inequality(Grimoire.GameRules.Engine.CostRequest left, Grimoire.GameRules.Engine.CostRequest right)
   virtual Grimoire.GameRules.Engine.CostRequest <Clone>$()
 static class Grimoire.GameRules.Engine.DeferredEffectReasons
-  System.Collections.Immutable.ImmutableSortedSet<System.String> All { static get; }
+  const System.String CommanderReplacementRequired = commander_replacement_required
+  const System.String InvalidLibraryCard = invalid_library_card
+  const System.String LibraryCardMissing = library_card_missing
+  const System.String LibraryCardNotFound = library_card_not_found
+  const System.String PlayerMissing = player_missing
+  const System.String TargetMissing = target_missing
+  const System.String TargetOrEffectNotModeled = target_or_effect_not_modeled
+  const System.String TargetPlayerMissing = target_player_missing
+  const System.String XValueMissing = x_value_missing
+  static readonly System.Collections.Immutable.ImmutableSortedSet<System.String> All
 sealed class Grimoire.GameRules.Engine.Format : System.IEquatable<Grimoire.GameRules.Engine.Format>
   .ctor()
   Grimoire.GameRules.Engine.Format <Clone>$()
@@ -981,6 +990,27 @@ enum Grimoire.GameRules.Engine.GameStatus : System.IComparable, System.IConverti
   System.Int32 value__
   const Grimoire.GameRules.Engine.GameStatus Finished = 1
   const Grimoire.GameRules.Engine.GameStatus Waiting = 0
+sealed class Grimoire.GameRules.Engine.GameView : System.IEquatable<Grimoire.GameRules.Engine.GameView>
+  Grimoire.GameRules.Engine.CombatState Combat { get; }
+  Grimoire.GameRules.Engine.CommanderState Commander { get; }
+  Grimoire.GameRules.Engine.Format Format { get; }
+  Grimoire.GameRules.Engine.GameStatus Status { get; }
+  Grimoire.GameRules.Engine.GameView <Clone>$()
+  Grimoire.GameRules.Engine.SetupState Setup { get; }
+  Grimoire.GameRules.Engine.TurnState Turn { get; }
+  System.Boolean Equals(Grimoire.GameRules.Engine.GameView other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.StackItemView> Stack { get; }
+  System.Collections.Immutable.ImmutableSortedDictionary<System.String, Grimoire.GameRules.Engine.PlayerView> Players { get; }
+  System.Int64 EventCount { get; }
+  System.String ActivePlayerId { get; }
+  System.String LatestEventHash { get; }
+  System.String PriorityPlayerId { get; }
+  System.String StateHash { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.GameView left, Grimoire.GameRules.Engine.GameView right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.GameView left, Grimoire.GameRules.Engine.GameView right)
 enum Grimoire.GameRules.Engine.InputVisibility : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
   System.Int32 value__
   const Grimoire.GameRules.Engine.InputVisibility Controller = 0
@@ -1048,6 +1078,19 @@ sealed class Grimoire.GameRules.Engine.ObjectCharacteristics : System.IEquatable
   override System.String ToString()
   static System.Boolean op_Equality(Grimoire.GameRules.Engine.ObjectCharacteristics left, Grimoire.GameRules.Engine.ObjectCharacteristics right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Engine.ObjectCharacteristics left, Grimoire.GameRules.Engine.ObjectCharacteristics right)
+sealed class Grimoire.GameRules.Engine.PermanentView : System.IEquatable<Grimoire.GameRules.Engine.PermanentView>
+  Grimoire.GameRules.Engine.GameObject Card { get; }
+  Grimoire.GameRules.Engine.PermanentView <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Engine.PermanentView other)
+  System.Boolean IsModified { get; }
+  System.Collections.Immutable.ImmutableArray<System.String> Keywords { get; }
+  System.Nullable<System.Int64> Power { get; }
+  System.Nullable<System.Int64> Toughness { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.PermanentView left, Grimoire.GameRules.Engine.PermanentView right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.PermanentView left, Grimoire.GameRules.Engine.PermanentView right)
 sealed class Grimoire.GameRules.Engine.PlayerState : System.IEquatable<Grimoire.GameRules.Engine.PlayerState>
   Grimoire.GameRules.Engine.PlayerState <Clone>$()
   Grimoire.GameRules.Engine.PlayerZones Zones { get; }
@@ -1061,6 +1104,19 @@ sealed class Grimoire.GameRules.Engine.PlayerState : System.IEquatable<Grimoire.
   override System.String ToString()
   static System.Boolean op_Equality(Grimoire.GameRules.Engine.PlayerState left, Grimoire.GameRules.Engine.PlayerState right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Engine.PlayerState left, Grimoire.GameRules.Engine.PlayerState right)
+sealed class Grimoire.GameRules.Engine.PlayerView : System.IEquatable<Grimoire.GameRules.Engine.PlayerView>
+  Grimoire.GameRules.Engine.PlayerView <Clone>$()
+  Grimoire.GameRules.Engine.PlayerZonesView Zones { get; }
+  System.Boolean Equals(Grimoire.GameRules.Engine.PlayerView other)
+  System.Boolean HasLost { get; }
+  System.Int64 Life { get; }
+  System.Int64 SeatIndex { get; }
+  System.String Id { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.PlayerView left, Grimoire.GameRules.Engine.PlayerView right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.PlayerView left, Grimoire.GameRules.Engine.PlayerView right)
 sealed class Grimoire.GameRules.Engine.PlayerZones : System.IEquatable<Grimoire.GameRules.Engine.PlayerZones>
   Grimoire.GameRules.Engine.PlayerZones <Clone>$()
   System.Boolean Equals(Grimoire.GameRules.Engine.PlayerZones other)
@@ -1075,6 +1131,36 @@ sealed class Grimoire.GameRules.Engine.PlayerZones : System.IEquatable<Grimoire.
   override System.String ToString()
   static System.Boolean op_Equality(Grimoire.GameRules.Engine.PlayerZones left, Grimoire.GameRules.Engine.PlayerZones right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Engine.PlayerZones left, Grimoire.GameRules.Engine.PlayerZones right)
+sealed class Grimoire.GameRules.Engine.PlayerZonesView : System.IEquatable<Grimoire.GameRules.Engine.PlayerZonesView>
+  Grimoire.GameRules.Engine.PlayerZonesView <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Engine.PlayerZonesView other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.GameObject> Command { get; }
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.GameObject> Exile { get; }
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.GameObject> Graveyard { get; }
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.PermanentView> Battlefield { get; }
+  System.Int64 HandCount { get; }
+  System.Int64 LibraryCount { get; }
+  System.Nullable<System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.GameObject>> Hand { get; }
+  System.Nullable<System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.GameObject>> Library { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.PlayerZonesView left, Grimoire.GameRules.Engine.PlayerZonesView right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.PlayerZonesView left, Grimoire.GameRules.Engine.PlayerZonesView right)
+sealed class Grimoire.GameRules.Engine.Replay : System.IEquatable<Grimoire.GameRules.Engine.Replay>
+  .ctor()
+  Grimoire.GameRules.Engine.Format Format { get; init; }
+  Grimoire.GameRules.Engine.Replay <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Engine.Replay other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.GameAction> Actions { get; init; }
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.Seat> Seats { get; init; }
+  System.String Seed { get; init; }
+  System.String SnapshotDigest { get; init; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.Replay left, Grimoire.GameRules.Engine.Replay right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.Replay left, Grimoire.GameRules.Engine.Replay right)
 sealed class Grimoire.GameRules.Engine.RestrictedMana : System.IEquatable<Grimoire.GameRules.Engine.RestrictedMana>
   Grimoire.GameRules.Capabilities.ManaRestriction Restriction { get; }
   Grimoire.GameRules.Engine.ManaColor Color { get; }
@@ -1091,8 +1177,145 @@ static class Grimoire.GameRules.Engine.RulesContract
   System.String EngineVersion { static get; }
   System.String HashFormat { static get; }
   System.String ShuffleAlgorithm { static get; }
+static class Grimoire.GameRules.Engine.RulesEngine
+  const System.Int64 DefaultStepBudget = 100
+  static Grimoire.GameRules.Engine.GameView View(Grimoire.GameRules.Engine.GameState game, Grimoire.GameRules.Engine.Viewer viewer)
+  static Grimoire.GameRules.Engine.Replay ReplayFromGame(Grimoire.GameRules.Engine.GameState game, System.Collections.Generic.IEnumerable<Grimoire.GameRules.Engine.GameAction> actions)
+  static Grimoire.GameRules.Engine.RulesResult<Grimoire.GameRules.Engine.GameAction> BindLegalAction(Grimoire.GameRules.Engine.GameState game, System.String playerId, Grimoire.GameRules.Engine.Viewer viewer, System.String actionId, System.String expectedStateHash, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, Grimoire.GameRules.Canonical.RulesValue>> args)
+  static Grimoire.GameRules.Engine.RulesResult<Grimoire.GameRules.Engine.GameState> AdvanceUntilChoice(Grimoire.GameRules.Engine.GameState game, System.Int64 stepBudget)
+  static Grimoire.GameRules.Engine.RulesResult<Grimoire.GameRules.Engine.GameState> ApplyAction(Grimoire.GameRules.Engine.GameState game, Grimoire.GameRules.Engine.GameAction action)
+  static Grimoire.GameRules.Engine.RulesResult<Grimoire.GameRules.Engine.GameState> ApplyLegalAction(Grimoire.GameRules.Engine.GameState game, System.String playerId, Grimoire.GameRules.Engine.Viewer viewer, System.String actionId, System.String expectedStateHash, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, Grimoire.GameRules.Canonical.RulesValue>> args)
+  static Grimoire.GameRules.Engine.RulesResult<Grimoire.GameRules.Engine.GameState> NewGame(Grimoire.GameRules.Snapshots.SnapshotBundle bundle, Grimoire.GameRules.Engine.Format format, System.Collections.Generic.IEnumerable<Grimoire.GameRules.Engine.Seat> seats, System.String seed)
+  static Grimoire.GameRules.Engine.RulesResult<Grimoire.GameRules.Engine.GameState> Replay(Grimoire.GameRules.Engine.Replay replay, Grimoire.GameRules.Snapshots.SnapshotBundle bundle)
+  static System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.GameAction> LegalActions(Grimoire.GameRules.Engine.GameState game, System.String playerId, Grimoire.GameRules.Engine.Viewer viewer)
+sealed class Grimoire.GameRules.Engine.RulesError : System.IEquatable<Grimoire.GameRules.Engine.RulesError>
+  Grimoire.GameRules.Canonical.RulesValue Detail { get; }
+  Grimoire.GameRules.Engine.RulesError <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Engine.RulesError other)
+  System.Nullable<System.Int64> ActionIndex { get; }
+  System.String Code { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.RulesError left, Grimoire.GameRules.Engine.RulesError right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.RulesError left, Grimoire.GameRules.Engine.RulesError right)
 static class Grimoire.GameRules.Engine.RulesErrorCodes
-  System.Collections.Immutable.ImmutableSortedSet<System.String> All { static get; }
+  const System.String AttachmentHostNotFound = attachment_host_not_found
+  const System.String AttachmentNotAttached = attachment_not_attached
+  const System.String AttachmentSelfReference = attachment_self_reference
+  const System.String AttackerNotCreature = attacker_not_creature
+  const System.String AttackerTapped = attacker_tapped
+  const System.String BlockerLacksFlyingOrReach = blocker_lacks_flying_or_reach
+  const System.String BlockerNotCreature = blocker_not_creature
+  const System.String BlockerTapped = blocker_tapped
+  const System.String BlockersAlreadyDeclared = blockers_already_declared
+  const System.String BlockersNotDeclared = blockers_not_declared
+  const System.String CombatDamageUnavailable = combat_damage_unavailable
+  const System.String CombatDeclarationPending = combat_declaration_pending
+  const System.String CommanderInLibrary = commander_in_library
+  const System.String CommanderReplacementRequired = commander_replacement_required
+  const System.String ConditionNotMet = condition_not_met
+  const System.String DefenderCannotAttack = defender_cannot_attack
+  const System.String DefendingPlayerLost = defending_player_lost
+  const System.String DrawStepPending = draw_step_pending
+  const System.String DuplicateAttacker = duplicate_attacker
+  const System.String DuplicateBlocker = duplicate_blocker
+  const System.String DuplicateBottomCards = duplicate_bottom_cards
+  const System.String DuplicateCommanderDesignationId = duplicate_commander_designation_id
+  const System.String DuplicatePlayerId = duplicate_player_id
+  const System.String EmptyLibrary = empty_library
+  const System.String EngineBoundActionArg = engine_bound_action_arg
+  const System.String GameNotActive = game_not_active
+  const System.String IllegalActionId = illegal_action_id
+  const System.String IllegalAttachmentHost = illegal_attachment_host
+  const System.String IllegalTarget = illegal_target
+  const System.String InsufficientLife = insufficient_life
+  const System.String InsufficientMana = insufficient_mana
+  const System.String InvalidActivatedSourceZone = invalid_activated_source_zone
+  const System.String InvalidBottomCount = invalid_bottom_count
+  const System.String InvalidCommanderSeatCount = invalid_commander_seat_count
+  const System.String InvalidLibraryCardChoice = invalid_library_card_choice
+  const System.String InvalidManaColor = invalid_mana_color
+  const System.String InvalidPayLifeChoice = invalid_pay_life_choice
+  const System.String InvalidRevealCardChoice = invalid_reveal_card_choice
+  const System.String InvalidScryChoice = invalid_scry_choice
+  const System.String InvalidSeed = invalid_seed
+  const System.String InvalidTargetPlayer = invalid_target_player
+  const System.String InvalidTrustedInput = invalid_trusted_input
+  const System.String InvalidXValue = invalid_x_value
+  const System.String LandPlayLimitReached = land_play_limit_reached
+  const System.String LibraryCardChoiceRequired = library_card_choice_required
+  const System.String LibraryCardNotFound = library_card_not_found
+  const System.String ManaColorChoiceRequired = mana_color_choice_required
+  const System.String MulliganAlreadyDeclared = mulligan_already_declared
+  const System.String MulliganLimitReached = mulligan_limit_reached
+  const System.String MultipleBlockersUnsupported = multiple_blockers_unsupported
+  const System.String NotActivePlayer = not_active_player
+  const System.String NotCastableLand = not_castable_land
+  const System.String NotCommander = not_commander
+  const System.String NotCommanderOwner = not_commander_owner
+  const System.String NotDeclaringAttackers = not_declaring_attackers
+  const System.String NotDeclaringBlockers = not_declaring_blockers
+  const System.String NotDefendingPlayer = not_defending_player
+  const System.String NotDrawStep = not_draw_step
+  const System.String NotLand = not_land
+  const System.String NotMainPhase = not_main_phase
+  const System.String NotPriorityPlayer = not_priority_player
+  const System.String ObjectNotAttachment = object_not_attachment
+  const System.String ObjectNotInHand = object_not_in_hand
+  const System.String ObjectNotOnBattlefield = object_not_on_battlefield
+  const System.String ObjectTapped = object_tapped
+  const System.String OpeningHandAlreadyKept = opening_hand_already_kept
+  const System.String OpeningHandBottomingNotPending = opening_hand_bottoming_not_pending
+  const System.String OpeningHandBottomingPending = opening_hand_bottoming_pending
+  const System.String PlayerLost = player_lost
+  const System.String SelfAttack = self_attack
+  const System.String SetupDeclarationOutOfOrder = setup_declaration_out_of_order
+  const System.String SetupPhaseClosed = setup_phase_closed
+  const System.String SetupPhaseOpen = setup_phase_open
+  const System.String SnapshotDigestMismatch = snapshot_digest_mismatch
+  const System.String StackNotEmpty = stack_not_empty
+  const System.String StaleGameState = stale_game_state
+  const System.String StepBudgetExhausted = step_budget_exhausted
+  const System.String SummoningSick = summoning_sick
+  const System.String TargetMissing = target_missing
+  const System.String TargetPlayerRequired = target_player_required
+  const System.String TargetRequired = target_required
+  const System.String UnauthorizedViewer = unauthorized_viewer
+  const System.String UnexpectedActionArgs = unexpected_action_args
+  const System.String UnexpectedTargets = unexpected_targets
+  const System.String UnknownActivatedAbility = unknown_activated_ability
+  const System.String UnknownAttacker = unknown_attacker
+  const System.String UnknownCommanderDesignation = unknown_commander_designation
+  const System.String UnknownDefendingPlayer = unknown_defending_player
+  const System.String UnknownManaAbility = unknown_mana_ability
+  const System.String UnknownPlayer = unknown_player
+  const System.String UnsupportedAction = unsupported_action
+  const System.String UnsupportedActivatedSourceCost = unsupported_activated_source_cost
+  const System.String UnsupportedActivatedSourceZone = unsupported_activated_source_zone
+  const System.String UnsupportedAttachmentHost = unsupported_attachment_host
+  const System.String UnsupportedCast = unsupported_cast
+  const System.String UnsupportedCastSourceZone = unsupported_cast_source_zone
+  const System.String UnsupportedCommanderCardType = unsupported_commander_card_type
+  const System.String UnsupportedManaAbilityCondition = unsupported_mana_ability_condition
+  const System.String UnsupportedManaCost = unsupported_mana_cost
+  const System.String UnsupportedTargetRequirement = unsupported_target_requirement
+  const System.String XValueRequired = x_value_required
+  static readonly System.Collections.Immutable.ImmutableSortedSet<System.String> All
+static class Grimoire.GameRules.Engine.RulesResult
+  static Grimoire.GameRules.Engine.RulesResult<T> Failure<T>(Grimoire.GameRules.Engine.RulesError error)
+  static Grimoire.GameRules.Engine.RulesResult<T> Success<T>(T value)
+sealed class Grimoire.GameRules.Engine.RulesResult<T> : System.IEquatable<Grimoire.GameRules.Engine.RulesResult<T>>
+  Grimoire.GameRules.Engine.RulesError Error { get; }
+  Grimoire.GameRules.Engine.RulesResult<T> <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Engine.RulesResult<T> other)
+  System.Boolean IsSuccess { get; }
+  T Value { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.RulesResult<T> left, Grimoire.GameRules.Engine.RulesResult<T> right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.RulesResult<T> left, Grimoire.GameRules.Engine.RulesResult<T> right)
 sealed class Grimoire.GameRules.Engine.Seat : System.IEquatable<Grimoire.GameRules.Engine.Seat>
   .ctor()
   Grimoire.GameRules.Engine.Seat <Clone>$()
@@ -1163,6 +1386,20 @@ enum Grimoire.GameRules.Engine.StackItemType : System.IComparable, System.IConve
   const Grimoire.GameRules.Engine.StackItemType ActivatedAbility = 2
   const Grimoire.GameRules.Engine.StackItemType Spell = 0
   const Grimoire.GameRules.Engine.StackItemType TriggeredAbility = 1
+sealed class Grimoire.GameRules.Engine.StackItemView : System.IEquatable<Grimoire.GameRules.Engine.StackItemView>
+  Grimoire.GameRules.Engine.GameObject Card { get; }
+  Grimoire.GameRules.Engine.StackItem Item { get; }
+  Grimoire.GameRules.Engine.StackItemType Type { get; }
+  Grimoire.GameRules.Engine.StackItemView <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Engine.StackItemView other)
+  System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Engine.Target> Targets { get; }
+  System.String ControllerId { get; }
+  System.String Id { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.StackItemView left, Grimoire.GameRules.Engine.StackItemView right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.StackItemView left, Grimoire.GameRules.Engine.StackItemView right)
 sealed class Grimoire.GameRules.Engine.StackPayload : System.IEquatable<Grimoire.GameRules.Engine.StackPayload>
   Grimoire.GameRules.Capabilities.CapabilityAbility Ability { get; }
   Grimoire.GameRules.Capabilities.CardCapability Capability { get; }
@@ -1264,6 +1501,24 @@ enum Grimoire.GameRules.Engine.TurnStep : System.IComparable, System.IConvertibl
   const Grimoire.GameRules.Engine.TurnStep PrecombatMain = 3
   const Grimoire.GameRules.Engine.TurnStep Untap = 0
   const Grimoire.GameRules.Engine.TurnStep Upkeep = 1
+sealed class Grimoire.GameRules.Engine.Viewer : System.IEquatable<Grimoire.GameRules.Engine.Viewer>
+  Grimoire.GameRules.Engine.Viewer <Clone>$()
+  Grimoire.GameRules.Engine.Viewer Omniscient { static get; }
+  Grimoire.GameRules.Engine.Viewer Public { static get; }
+  Grimoire.GameRules.Engine.ViewerKind Kind { get; }
+  System.Boolean Equals(Grimoire.GameRules.Engine.Viewer other)
+  System.String PlayerId { get; }
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static Grimoire.GameRules.Engine.Viewer Seat(System.String playerId)
+  static System.Boolean op_Equality(Grimoire.GameRules.Engine.Viewer left, Grimoire.GameRules.Engine.Viewer right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Engine.Viewer left, Grimoire.GameRules.Engine.Viewer right)
+enum Grimoire.GameRules.Engine.ViewerKind : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  System.Int32 value__
+  const Grimoire.GameRules.Engine.ViewerKind Omniscient = 2
+  const Grimoire.GameRules.Engine.ViewerKind Public = 0
+  const Grimoire.GameRules.Engine.ViewerKind Seat = 1
 enum Grimoire.GameRules.Engine.Zone : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
   System.Int32 value__
   const Grimoire.GameRules.Engine.Zone Battlefield = 2

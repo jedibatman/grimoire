@@ -33,12 +33,22 @@ public sealed class FoundationRecordTests
     }
 
     [Fact]
-    public void CodeSetsStartEmptyAndOrdinal()
+    public void CodeSetsAreOrdinalSnakeCaseAndMatchTheirConstants()
     {
-        Assert.Empty(RulesErrorCodes.All);
         Assert.Empty(CapabilitySchemaErrorCodes.All);
-        Assert.Empty(DeferredEffectReasons.All);
-        Assert.Same(StringComparer.Ordinal, RulesErrorCodes.All.KeyComparer);
+        Assert.Same(StringComparer.Ordinal, CapabilitySchemaErrorCodes.All.KeyComparer);
+
+        foreach (var (type, all) in new[] { (typeof(RulesErrorCodes), RulesErrorCodes.All), (typeof(DeferredEffectReasons), DeferredEffectReasons.All) })
+        {
+            Assert.NotEmpty(all);
+            Assert.Same(StringComparer.Ordinal, all.KeyComparer);
+            Assert.All(all, code => Assert.Matches("^[a-z][a-z0-9]*(_[a-z0-9]+)*$", code));
+            var constants = type.GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(static field => field.IsLiteral)
+                .Select(static field => (string)field.GetRawConstantValue()!)
+                .Order(StringComparer.Ordinal);
+            Assert.Equal(all.ToArray(), constants);
+        }
     }
 
     [Fact]

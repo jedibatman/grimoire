@@ -1,0 +1,228 @@
+using System.Collections.Immutable;
+using Grimoire.GameRules.Canonical;
+using Grimoire.GameRules.Capabilities;
+using Grimoire.GameRules.Engine;
+using Grimoire.GameRules.Tests.Support;
+
+namespace Grimoire.GameRules.Tests.Engine.Foundation;
+
+/// <summary>Game creation: seat validation, zones, the seeded shuffle, opening hands, and setup bookkeeping.</summary>
+public sealed class GameCreationTests
+{
+    [Fact]
+    public void NewGameRequiresFourCommanderSeatsAndInitializesSetupBookkeeping()
+    {
+        var tooFew = RulesEngine.NewGame(TestGames.Bundle, Format.Commander, [new Seat { PlayerId = "p1" }, new Seat { PlayerId = "p2" }], "seed-short");
+        Assert.False(tooFew.IsSuccess);
+        Assert.Equal(RulesErrorCodes.InvalidCommanderSeatCount, tooFew.Error.Code);
+        Assert.Equal(RulesValue.FromInt64(2), tooFew.Error.Detail);
+
+        var game = TestGames.New("seed-setup");
+
+        Assert.Equal(SetupPhase.Mulligans, game.Setup.Phase);
+        Assert.Equal("p1", game.Setup.StartingPlayerId);
+        Assert.False(game.Setup.MultiplayerFirstDrawSkipped);
+        Assert.Equal(4, game.Commander.Tax.Count);
+        Assert.Equal(["p1", "p2", "p3", "p4"], game.Commander.Damage.Keys);
+        Assert.Equal(7, game.Players["p1"].Zones.Hand.Length);
+        Assert.Equal(3, game.Players["p1"].Zones.Library.Length);
+    }
+
+    [Fact]
+    public void NewGameRejectsCommandersDuplicatedInLibraries()
+    {
+        var seats = TestGames.SeatsWithLibraries(["island", "niv"], ["forest"], [], []);
+
+        var result = RulesEngine.NewGame(TestGames.Bundle, Format.Commander, seats, "seed-5");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(RulesErrorCodes.CommanderInLibrary, result.Error.Code);
+        Assert.Equal(RulesValue.Map([("player_id", "p1"), ("card_id", "niv")]), result.Error.Detail);
+        Assert.Equal(RulesEngine.NewGame(TestGames.Bundle, Format.Commander, seats, "seed-5").Error, result.Error);
+    }
+
+    [Fact]
+    public void NewGameIsDeterministicForASeedAndShufflesBySeed()
+    {
+        var first = TestGames.New("seed-1");
+        var second = TestGames.New("seed-1");
+        var other = TestGames.New("seed-other");
+
+        Assert.Equal(first.StateHash, second.StateHash);
+        Assert.NotSame(first.Events[0], second.Events[0]);
+        Assert.Equal(first.Events, second.Events);
+        Assert.Equal(first.Players["p1"].Zones.Library, second.Players["p1"].Zones.Library);
+        Assert.NotEqual(first.StateHash, other.StateHash);
+
+        var started = Assert.Single(first.Events);
+        Assert.Equal("game_started", started.Type);
+        Assert.Equal(CanonicalHash.ExtendChain(CanonicalHash.InitialChain, started.Hash), first.EventChain);
+        Assert.Equal(
+            ["format", "opening_hand_size", "seed", "snapshot_digest", "turn_order"],
+            started.Details.Entries.Keys);
+    }
+
+    [Fact]
+    public void NewGameStartsAtTheFirstUpkeepWithTheFirstSeatActive()
+    {
+        var game = TestGames.New("seed-start");
+
+        Assert.Equal(GameStatus.Waiting, game.Status);
+        Assert.Equal(new TurnState { Number = 1, Phase = TurnPhase.Beginning, Step = TurnStep.Upkeep }, game.Turn);
+        Assert.Equal(["p1", "p2", "p3", "p4"], game.TurnOrder);
+        Assert.Equal("p1", game.ActivePlayerId);
+        Assert.Equal("p1", game.PriorityPlayerId);
+        Assert.Equal(TestGames.Bundle.Digest(), game.SnapshotDigest);
+        Assert.All(game.Players.Values, static player => Assert.Equal(40, player.Life));
+
+        var command = Assert.Single(game.Players["p1"].Zones.Command);
+        Assert.Equal("p1:commander:0", command.CommanderDesignationId);
+        Assert.Equal("Niv-Mizzet, Parun", command.Name);
+        Assert.Equal(Zone.Command, command.Zone);
+        Assert.All(game.Players["p1"].Zones.Hand, static card => Assert.Equal(Zone.Hand, card.Zone));
+    }
+
+    [Fact]
+    public void NewGameRejectsAnEmptySeedAndANonCommanderFormat()
+    {
+        var emptySeed = RulesEngine.NewGame(TestGames.Bundle, Format.Commander, TestGames.Seats, "");
+        Assert.Equal(RulesErrorCodes.InvalidSeed, emptySeed.Error?.Code);
+
+        var otherFormat = RulesEngine.NewGame(TestGames.Bundle, Format.Commander with { Name = "standard" }, TestGames.Seats, "seed");
+        Assert.Equal(RulesErrorCodes.InvalidTrustedInput, otherFormat.Error?.Code);
+    }
+
+    [Fact]
+    public void NewGameRejectsDuplicatePlayersAndCommanderDesignations()
+    {
+        var seats = TestGames.Seats;
+
+        var duplicatePlayer = RulesEngine.NewGame(TestGames.Bundle, Format.Commander, seats.SetItem(1, seats[1] with { PlayerId = "p1" }), "seed");
+        Assert.Equal(RulesErrorCodes.DuplicatePlayerId, duplicatePlayer.Error?.Code);
+
+        var designated = seats[1] with { Commanders = [TestCards.Card("tymna") with { CommanderDesignationId = "p1:commander:0" }] };
+        var duplicateDesignation = RulesEngine.NewGame(TestGames.Bundle, Format.Commander, seats.SetItem(1, designated), "seed");
+        Assert.Equal(RulesErrorCodes.DuplicateCommanderDesignationId, duplicateDesignation.Error?.Code);
+    }
+
+    [Fact]
+    public void SeatCharacteristicsMergeOverTheCardCapability()
+    {
+        var bundle = TestCards.Bundle(
+            TestCards.BasicLandCapability("forest", "Forest", "G"),
+            TestCards.CreatureCapability("grizzly-bears", "Grizzly Bears", "{1}{G}", 2, 2),
+            TestCards.Unsupported("mystery", "Mystery", "unknown_effect"));
+        var seats = TestGames.Seats.SetItem(0, TestGames.Seats[0] with
+        {
+            Battlefield =
+            [
+                TestCards.Card("forest"),
+                TestCards.Card("grizzly-bears"),
+                TestCards.Card("grizzly-bears", characteristics: new ObjectCharacteristics { Power = 5 }),
+                TestCards.Card("mystery"),
+            ],
+        });
+
+        var battlefield = TestGames.New("seed-merge", seats, bundle).Players["p1"].Zones.Battlefield;
+
+        Assert.True(battlefield[0].Characteristics.IsLand);
+        Assert.True(battlefield[0].Characteristics.IsBasicLand);
+        Assert.False(battlefield[0].Characteristics.IsCastable);
+        Assert.Equal(SupportStatus.Supported, battlefield[0].Characteristics.CapabilitySupportStatus);
+
+        Assert.True(battlefield[1].Characteristics.IsCreature);
+        Assert.True(battlefield[1].Characteristics.IsCastable);
+        Assert.Equal("{1}{G}", battlefield[1].Characteristics.ManaCost);
+        Assert.Equal((2L, 2L), (battlefield[1].Characteristics.Power, battlefield[1].Characteristics.Toughness));
+
+        Assert.Equal((5L, 2L), (battlefield[2].Characteristics.Power, battlefield[2].Characteristics.Toughness));
+
+        Assert.Equal(SupportStatus.Unsupported, battlefield[3].Characteristics.CapabilitySupportStatus);
+        Assert.Equal(["unknown_effect"], battlefield[3].Characteristics.UnsupportedReasons);
+    }
+
+    [Fact]
+    public void AdvanceUntilChoiceKeepsFinishedGamesFinished()
+    {
+        var game = TestGames.New("seed-finished");
+        var finished = game with { Status = GameStatus.Finished };
+
+        var advanced = RulesEngine.AdvanceUntilChoice(finished, 10);
+        Assert.True(advanced.IsSuccess);
+        Assert.Same(finished, advanced.Value);
+        Assert.Empty(RulesEngine.LegalActions(finished, "p1", Viewer.Seat("p1")));
+        Assert.Equal(RulesErrorCodes.StepBudgetExhausted, RulesEngine.AdvanceUntilChoice(game, 0).Error?.Code);
+    }
+
+    [Fact]
+    public void LegalActionsAreEmptyForAnotherSeatOrAnUnknownPlayer()
+    {
+        var game = TestGames.New("seed-viewer");
+
+        Assert.Empty(RulesEngine.LegalActions(game, "p1", Viewer.Seat("p2")));
+        Assert.Empty(RulesEngine.LegalActions(game, "p1", Viewer.Public));
+        Assert.Empty(RulesEngine.LegalActions(game, "p1", Viewer.Omniscient));
+        Assert.Empty(RulesEngine.LegalActions(game, "p9", Viewer.Seat("p9")));
+    }
+
+    [Fact]
+    public void TheSeedDecidesLibraryOrderAndShufflesAwayFromDeckOrder()
+    {
+        var deck = TestCards.FixtureDecks[0];
+        var seats = TestGames.Seats.SetItem(0, TestGames.Seats[0] with { Library = deck });
+        ImmutableArray<string> OrderOf(GameState game) =>
+        [
+            .. game.Players["p1"].Zones.Hand.Concat(game.Players["p1"].Zones.Library)
+                .Select(static card => card.Id.Split(':')[^1]),
+        ];
+
+        var first = OrderOf(TestGames.New("seed-a", seats));
+        var second = OrderOf(TestGames.New("seed-b", seats));
+        var inDeckOrder = Enumerable.Range(0, deck.Length).Select(static index => index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal(first, OrderOf(TestGames.New("seed-a", seats)));
+        Assert.NotEqual(first, second);
+        Assert.NotEqual(inDeckOrder, first);
+        Assert.NotEqual(inDeckOrder, second);
+    }
+
+    [Fact]
+    public void SeatsWithoutPlayerIdsAreNumberedAndSeatLifeOverridesTheFormat()
+    {
+        var seats = TestGames.Seats
+            .Select(static seat => seat with { PlayerId = null, Life = null })
+            .ToImmutableArray();
+        seats = seats.SetItem(2, seats[2] with { Life = 25 });
+
+        var game = TestGames.New("seed-defaults", seats);
+
+        Assert.Equal(["p1", "p2", "p3", "p4"], game.TurnOrder);
+        Assert.Equal([40L, 40L, 25L, 40L], game.TurnOrder.Select(playerId => game.Players[playerId].Life));
+        Assert.Equal("p3:commander:0", Assert.Single(game.Players["p3"].Zones.Command).CommanderDesignationId);
+    }
+
+    [Fact]
+    public void MalformedSeatsAreInvalidTrustedInput()
+    {
+        var seats = TestGames.Seats;
+        ImmutableArray<Seat>[] malformed =
+        [
+            seats.SetItem(1, null!),
+            seats.SetItem(1, seats[1] with { PlayerId = "" }),
+            seats.SetItem(1, seats[1] with { Library = default }),
+            seats.SetItem(1, seats[1] with { Commanders = [TestCards.Card("")] }),
+            seats.SetItem(1, seats[1] with { Battlefield = [null!] }),
+        ];
+
+        Assert.All(malformed, invalid =>
+            Assert.Equal(RulesErrorCodes.InvalidTrustedInput, RulesEngine.NewGame(TestGames.Bundle, Format.Commander, invalid, "seed").Error?.Code));
+    }
+
+    [Fact]
+    public void SameSeedShufflesAreStableAcrossGames()
+    {
+        ImmutableArray<string> LibraryOf(GameState game) => [.. game.Players["p2"].Zones.Library.Select(static card => card.CardId)];
+
+        Assert.Equal(LibraryOf(TestGames.New("seed-stable")), LibraryOf(TestGames.New("seed-stable")));
+    }
+}

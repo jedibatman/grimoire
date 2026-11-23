@@ -190,7 +190,7 @@ The record-writing methods stay internal.
 
 A state hash therefore costs one pass over the non-event state, not over the history.
 
-Every transition that changes the state changes its hash. `AdvanceUntilChoice` now changes the hash, a deliberate fix logged in Decision 15.
+Every transition that changes the state changes its hash. `AdvanceUntilChoice` returns the game unchanged, because the only statuses are waiting and finished; should it ever change the state, the hash follows (Decision 15, row 1).
 
 **Memo.** `GameState` memoizes its hash per immutable instance. The memo is published with `Interlocked.CompareExchange`, so concurrent readers compute the same string and observe one published instance. `GameState` defines its own copy constructor, which every `with` expression calls, and gives the copy an empty memo. A unit test reads the hash before and after a copy, in both orders.
 
@@ -208,7 +208,7 @@ An object's rank is `SHA-256(canonical ["shuffle", seed, scope, playerId, object
 
 ### 6. Facade, boundary, and legal actions
 
-- **Facade.** `RulesEngine` exposes `NewGame`, `View`, `LegalActions`, `ApplyAction` (trusted), `ApplyLegalAction` (untrusted), `AdvanceUntilChoice`, `Replay`, and `ReplayFromGame`. Every operation returns `RulesResult<T>` and never throws for a rules outcome. `RulesResult` has non-generic factories (`RulesResult.Success`, `RulesResult.Failure`) because of CA1000 and CA1716.
+- **Facade.** `RulesEngine` exposes `NewGame`, `View`, `LegalActions`, `ApplyAction` (trusted), `ApplyLegalAction` (untrusted), `AdvanceUntilChoice`, `Replay`, and `ReplayFromGame`. Every operation returns `RulesResult<T>` and never throws for a rules outcome. `RulesResult` has non-generic factories (`RulesResult.Success`, `RulesResult.Failure`) because of CA1000 and CA1716. `BindLegalAction` is public too: `GameAction` has an internal constructor, so it is the only way a caller turns a legal action and its inputs into a replayable action.
 - **Direct transitions.** `BeginCombat`, `DeclareAttackers`, `DeclareBlockers`, `AssignCombatDamage`, `CheckStateBasedActions`, `AttachObject`, `DetachObject`, and `IncrementCommanderTax` are internal and reached by tests through `InternalsVisibleTo`. The baseline permits trusted direct transitions; it does not require them to be public.
 - **Dispatcher.** `ApplyAction` dispatches on the action type to the subsystem partial files.
 - **Untrusted boundary.** Four checks run in this order:
@@ -241,8 +241,10 @@ Projections:
 
 - **Own seat:** its hand and its library count.
 - **Opponents, the public viewer, and an unknown seat:** hand and library counts only.
-- **Everyone:** public zones, the stack, setup, combat, commander bookkeeping, the state hash, the event count, and the latest event hash.
-- **Omniscient:** everything; a trusted diagnostic view only.
+- **Everyone:** public zones, a reduced stack view, setup, combat, commander bookkeeping, the state hash, and the event count.
+- **Omniscient:** everything, including whole stack items with their payload and the latest event hash; a trusted diagnostic view only.
+
+The latest event hash is omniscient-only. An event hash covers object identifiers and card identities, so a viewer who knows a decklist could recover a hidden draw by trying each library position.
 
 A selector is a redaction input, not authentication.
 
@@ -289,7 +291,7 @@ Failures are typed values in closed, published sets:
 
 | Failure | Library value |
 | --- | --- |
-| commander replacement required, condition not met, insufficient mana with a color, Commander seat count | `RulesError` with `Code` and a `RulesValue` `Detail` (the designation identifier, the condition, the color, or the count) |
+| commander replacement required, condition not met, insufficient mana with a color, Commander seat count, a commander also in its library | `RulesError` with `Code` and a `RulesValue` `Detail` (the designation identifier, the condition, the color, or the count) |
 | every other rules failure, including insufficient mana without a color | `RulesError` with `Code` only |
 | replay failure | `RulesError` with `Code` and `ActionIndex` |
 | semantic capability-schema failure | `CapabilitySchemaError` |
@@ -442,6 +444,13 @@ Every deliberate difference from the old kernel's behavior is a row here. Rows a
 | 11 | Instants | a microsecond value with a precision of 0 to 6 | a UTC instant written with seven fractional digits | no precision tuple |
 | 12 | Lowercasing | full Unicode case mapping | `ToLowerInvariant` (simple case mapping) | culture-free and allowed by the analyzers; differences are limited to special-casing characters |
 | 13 | State-based action log | a `state_based_actions` list on the game, each entry also emitted as a `state_based_action_applied` event (`game.ex` 4250, 4328, 4441) | no separate log; the event is the only record | one record of each action; ported tests assert through the events |
+| 14 | Unsupported format | `Format.normalize!` raised for a non-Commander format | returns `invalid_trusted_input`; `unsupported_format` is dropped as unreachable | rules outcomes never throw (row 8) |
+| 15 | Views | the stack view and a `stack_count` varied by viewer, and every viewer saw the latest event hash | public and seat viewers get a uniform reduced stack view with no `stack_count` and no latest event hash; the omniscient viewer gets whole stack items and the latest event hash; every view carries hand and library counts, the active player, and public mulligan counts | the event hash let a viewer who knows a decklist recover hidden draws |
+| 16 | Permanent keywords | printed keywords as stored, lowercased only when a modifier applied | always lowercased and de-duplicated | one casing whether or not a modifier applies |
+| 17 | Seat characteristics | a seat card's values were put with `Map.put_new` over the capability | seat values merge over the capability, and flags are OR-ed, so a seat `false` no longer overrides a capability `true` | non-nullable flags cannot express "unset"; no old test sets a seat flag false |
+| 18 | `commander_in_library` | the error tuple carried the player and card | `RulesError.Detail` carries `player_id` and `card_id` (Decision 10) | callers can locate the duplicate |
+| 19 | Target codes | `invalid_target_id`, `invalid_target_shape`, and `invalid_target_type` existed but were always reported as `illegal_target` (`game.ex` 4931–4946) | left out of `RulesErrorCodes` | unreachable codes |
+| 20 | Value equality | Elixir terms compared structurally | `RulesList` and `RulesMap` compare by content, so `GameEvent` and `RulesError` do too | record equality would otherwise compare collection references |
 
 ### 16. Validation and acceptance gates
 
@@ -498,6 +507,7 @@ The orchestrator owns every commit and every shared ledger. Only the orchestrato
 ## Risks / Trade-offs
 
 - **Behavior drifts unnoticed without an oracle.** The ported tests carry the old kernel's assertions, the walks add breadth, and the Test Mapping accounts for every source test. Deliberate drift is visible in Behavior Changes.
+- **A guessable seed reveals libraries.** `StateHash` is public and covers the seed, so a viewer who knows the decklists and can guess a weak seed could replay the public actions, match the hash, and learn every library order. The library takes the seed as given; the caller that creates a game (`migrate-commander-playtesting`) must generate it with at least 128 bits from a cryptographic source and never let a player choose it.
 - **A test is dropped too easily as "made unrepresentable".** Each such row names the type that prevents the case, and the slice review reads those rows.
 - **Hidden ordering or culture semantics.** Ordinal-only comparison, stable sorts with explicit comparers, sorted collections from one factory, culture analyzers as errors, and the strengthened IL and source scans (Decision 11) guard them.
 - **A hand-written canonical writer has an escaping or ordering bug.** The pinned vectors cover each rule, and the writer is small.
@@ -522,6 +532,10 @@ The evidence table for Decision 12. Rows are added by tasks 2.3 to 4.3 and compl
 | `contracts_test.exs` (Format) | `Engine/Foundation/FoundationRecordTests.CommanderFormatHasTheCommanderKeyAndNumbers` | ported |
 | `contracts_test.exs` (ruleset manifest) | `Snapshots/SnapshotContractTests.RulesetManifestCarriesProvenanceWithoutRulesText` | ported |
 | `contracts_test.exs` (deck commander) | `Snapshots/SnapshotContractTests.DeckCommanderCarriesItsCardAndDesignation` | ported |
+| `rules_test.exs:26` | `Engine/Foundation/GameViewTests.ViewsHideLibrariesAndOtherHandsButShowCounts`, `GameViewTests.ViewsAreDeterministicAndAnUnknownSeatSeesThePublicView`, `GameCreationTests.NewGameIsDeterministicForASeedAndShufflesBySeed` | ported |
+| `rules_test.exs:59` | `Engine/Foundation/GameCreationTests.NewGameRequiresFourCommanderSeatsAndInitializesSetupBookkeeping` | ported in part; the keep and mulligan legal actions and the out-of-order keep go to lane T |
+| `rules_test.exs:235` | `Engine/Foundation/GameCreationTests.AdvanceUntilChoiceKeepsFinishedGamesFinished` | ported |
+| `rules_test.exs:509` | `Engine/Foundation/GameCreationTests.NewGameRejectsCommandersDuplicatedInLibraries` | ported |
 
 ## Implementation Evidence
 
@@ -536,6 +550,25 @@ Tasks record here the salvaged files, the reconciled allowlist, the cross-lane c
 - **Source Map detail:** `game.ex` → `GameState`, `TurnState`, `SetupState`, `CombatState`, `CommanderState`, `Seat`, `SeatCard`; `player.ex` → `PlayerState`, `PlayerZones`; `object.ex` → `GameObject`, `ObjectCharacteristics`; `stack_item.ex` → `StackItem`, `StackPayload`, `TriggerCondition`; `target.ex` → `Target`; `target_requirement.ex` → `TargetRequirement`; `cost.ex` → `Cost`; `mana_pool.ex` → `ManaPool`, `RestrictedMana`; `cost_request.ex` → `CostRequest`, `CostAdjustment`; `activation_cost_request.ex` → `ActivationCostRequest`; `action.ex` → `GameAction`; `action_input.ex` → `ActionInput`, `ActionInputOption`; `event.ex` → `GameEvent`; `format.ex` → `Format`; `card_capability.ex` and `capability_schema.ex` → the ability and effect records; `capability_bundle.ex`, `capability_requirement.ex`, `catalog_card_snapshot.ex`, `ruleset_manifest.ex`, and `deck_commander.ex` → their namesakes; `card_snapshot_adapter.ex` → `CatalogCardFacts`; `snapshot_bundle.ex` → `SnapshotBundle`, `CatalogManifest`, `BanlistManifest`, `BanlistEntryManifest`; `rule_entry.ex` → `RulesetRuleEntry`.
 - **`CatalogCardFacts` (frozen for 5.5):** 17 public `init` members; `OracleCardId` and `Name` are required; `FaceNames`, `Keywords`, and `ColorIdentity` are nullable immutable arrays; `Layout`, `OracleText`, `Power`, `Toughness`, `Loyalty`, `Defense`, `PayloadName`, `PayloadManaCost`, and `PayloadTypeLine` are nullable strings; `Legalities` is a nullable sorted dictionary (the normalizer orders keys ordinally); `Cmc` is a nullable decimal (the normalizer truncates it); `CardFaces` is a nullable array of `CatalogCardFace` (`Name`, `ManaCost`, `TypeLine`, `OracleText`). A missing value means null. `CatalogCardFactsMembersArePinned` fixes the member list.
 - **Review:** the independent implementation review found 1 material item (priority passes as a count) and 8 minor items (m1 is Behavior Change 13, m8 is this ledger); all are fixed or recorded above. The rereview found no material items; its order-sensitivity minor added `StateHashCoversPriorityPassOrder`.
+
+**Task 2.4 (2026-11-23).**
+- **Landed:** the `RulesEngine` facade (`NewGame`, `View`, `LegalActions`, `ApplyAction`, `ApplyLegalAction`, `BindLegalAction`, `AdvanceUntilChoice`, `Replay`, `ReplayFromGame`), game creation with the seeded shuffle and opening hands, views, modifier derivation, shared object helpers, `RulesResult`, `RulesError`, `Viewer`, 101 `RulesErrorCodes`, 9 `DeferredEffectReasons`, 17 lane stub files, and `TestCards`, `TestGames`, and the `SeededWalker` skeleton. New tests beyond the Test Mapping rows: the hash-memo copy test in both orders, replay (no actions, digest mismatch, failing-action index, null action, a game that cannot be created), seed order, default player ids, seat life, malformed seats, keyword casing, viewer redaction of the stack and event hash, and `RulesValueEqualityTests`.
+- **Source Map additions:** `rules.ex` facade → `Engine/RulesEngine.cs`, `RulesEngine.LegalActions.cs`; `game.ex` `new_game`, shuffle, and opening hands → `GameState.Create.cs`, `GameState.Shuffle.cs`; `game.ex` views → `GameState.Views.cs`, `GameView.cs`, `Viewer.cs`; `game.ex` current power, toughness, and keywords → `GameState.Modifiers.cs`; `game.ex` shared helpers (mana pool clearing, zone and battlefield helpers, target conversion) → `GameState.Objects.cs` (orchestrator-owned); `game.ex` `start_combat_declarations` → `GameState.Combat.cs` (lane R); `replay.ex` → `Replay.cs`; the error tuples → `RulesResult.cs`, `RulesErrorCodes.cs`, `DeferredEffectReasons.cs`.
+- **Cross-lane call map (frozen in task 2.5):**
+
+| From → To | Calls |
+| --- | --- |
+| Foundation → T | `BindLegalAction`, `SetupActions`, `DrawActions`, `PassPriorityAction`, `Draw`, `PassPriority`, `TakeMulligan`, `KeepOpeningHand`, `BottomOpeningHandCards` |
+| Foundation → M | `LandActions`, `ManaAbilityActions`, `ActivatedAbilityActions`, `CommanderCastActions`, `HandCastActions`, `CastSpell`, `PlayLand`, `ActivateManaAbility`, `ActivateAbility`, `ApplyEntersTapped` (through the shared `EnterBattlefield`) |
+| Foundation → R | `CombatDeclarationActions`, `BeginCombat`, `DeclareAttackers`, `DeclareBlockers`, `AssignCombatDamage` |
+| T → R | `ResolveStackItem`, `BindPriorityPassInputs`, `PassPriorityInputs`, `DetachInvalidAttachments`, `StartCombatDeclarations` |
+| M → T | `CheckStateBasedActions`, `DrawStepPending` |
+| M → R | `TargetRequirementOf`, `TargetOptions`, `PutEntersBattlefieldTriggersOnStack`, `AttachObject`, `DetachObject` |
+| R → T | `CheckStateBasedActions`, `DestroyLethallyDamagedCreatures`, `LosePlayer`, `FinishIfDecided` |
+| R → M | `ControlsMinimumLands`, `SearchSelectorMatches`, `IncrementCommanderTax` |
+| Tests → T | `ApnapOrder` |
+
+- **Review:** the rereview found no material items; its doc-comment minors are fixed, and its seed-entropy note is a Risks entry for the playtesting change. The independent implementation review found 4 material items (this ledger, a missing T → R combat stub, the latest event hash leaking hidden draws to non-omniscient viewers, and the omniscient view missing stack payloads) and 9 minor items; all are fixed, with Decision 8 and Behavior Changes 15–20 updated. Every analyzer at `latest-all` reports no CA1000, CA1710, CA1716, or CA1720 warning.
 
 ## Plan Review Evidence
 
