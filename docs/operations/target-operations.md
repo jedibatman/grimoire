@@ -98,7 +98,7 @@ An import that drops a print that collection copies reference completes as usual
 
 ## Diagnostics
 
-Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Spec: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics). The collection events (`1700`–`1799`) follow [Collection Diagnostics](../../openspec/changes/migrate-collection/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics) in the active `migrate-collection` change, a link that moves to the main spec when the change archives.
+Logs are single-line JSON on the console with UTC timestamps and fixed event IDs. Spec: [Structured Redacted Local Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-structured-redacted-local-diagnostics). The collection events (`1700`–`1799`) follow [Collection Diagnostics](../../openspec/specs/delivery-and-operability/spec.md#requirement-collection-diagnostics) in the active `migrate-collection` change, a link that moves to the main spec when the change archives.
 
 | Event ID | Event |
 | --- | --- |

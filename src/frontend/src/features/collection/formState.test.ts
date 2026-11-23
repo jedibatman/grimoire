@@ -7,7 +7,6 @@ import {
   editValues,
   finishChoices,
   manualCreateValues,
-  printChangedWhileCreating,
   sameValues,
   summaryErrors,
   toWrite,
@@ -70,16 +69,6 @@ describe('collection form state', () => {
       notes: 'Binder',
     })
     expect(editValues(group, foilPrint, true).finish).toBe('foil')
-  })
-
-  it('resets the owned fields when the print changes while creating', () => {
-    const edited = { ...catalogCreateValues(foilPrint), quantity: '4', finish: 'foil', notes: 'x' }
-    expect(printChangedWhileCreating(edited, nonfoilPrint)).toMatchObject({
-      quantity: '1',
-      finish: 'nonfoil',
-      condition: 'near_mint',
-      notes: '',
-    })
   })
 
   it('sends only the owned fields for a print-backed form, and blanks as null', () => {

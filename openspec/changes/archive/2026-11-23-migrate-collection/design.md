@@ -244,7 +244,7 @@ Phoenix reads a group's rows outside any transaction and then writes them, so tw
 
 **Why print first.** Catalog replacement deletes `catalog_prints` rows, and each delete cascades `SET NULL` into `cards`, locking those rows. If a mutation locked its `cards` rows first and then asked for `FOR KEY SHARE` on a print the replacement had already locked for delete, each side would wait on the other. Taking the print lock first removes that cycle for the common case. A cycle remains possible when an update moves a group from a print the replacement is deleting to another print the replacement deletes later; PostgreSQL then aborts one side with `40P01`.
 
-**Bounded retry.** A `40P01` (deadlock detected) or a step 5 re-verification that needs an unlocked print rolls the transaction back and runs the whole mutation once more from step 1, logging event 1713. A second failure of either kind writes nothing and answers `409` collection conflict, logging event 1714: Problem Details `urn:grimoire:problem:collection-conflict` on `/app-api`, and `{"errors":{"detail":"Conflict"}}` on `/api/v1`, consistent with decks' `409` `deck-conflict`. The client may retry. If PostgreSQL picks the replacement as the deadlock victim instead, the mutation proceeds, and the import fails through the ingestion child's failed-import path, leaving the catalog and the group unchanged by the import; the operator reruns it. The update-versus-replacement re-proof (Decision 10) shows a single deadlock is absorbed and the retried mutation sees the replacement's committed state.
+**Bounded retry.** A `40P01` (deadlock detected) or a step 5 re-verification that needs an unlocked print rolls the transaction back and runs the whole mutation once more from step 1, logging event 1713. A second failure of either kind writes nothing and answers `409` collection conflict, logging event 1714: Problem Details `urn:grimoire:problem:collection-conflict` on `/app-api`, and `{"errors":{"detail":"Conflict"}}` on `/api/v1`, consistent with decks' `409` `deck-conflict`. The client may retry. If PostgreSQL picks the replacement as the deadlock victim instead, the mutation proceeds, and the replacement fails, leaving the catalog and the group unchanged by it; the operator reruns it. The real import finalize cannot produce this deadlock (Decision 10's implementation note), so the branch is defensive. The update-versus-replacement re-proof (Decision 10) shows a single deadlock is absorbed and the retried mutation sees the replacement's committed state.
 
 **Failure mapping:**
 
@@ -274,7 +274,7 @@ Phoenix reads a group's rows outside any transaction and then writes them, so tw
 | Public | `GET /api/v1/cards`, `POST /api/v1/cards`, `GET`/`PATCH`/`PUT`/`DELETE /api/v1/cards/{id}` | `ApiScope:cards:read` (GET), `ApiScope:cards:write` (others) | `data`; create `201` with `Location: /api/v1/cards/{id}`; delete `204` empty | `errors` envelope: `401`/`403` from the bearer policies; `400` body or malformed id; `404` absent or foreign, and on create an owner deleted mid-request (Decision 11); `415` media type; `409` collection conflict (`errors.detail` `Conflict`) after an exhausted deadlock retry; `422` field errors; `503` collection unavailable |
 | Browser | `GET /app-api/collection/cards?sort=`, `POST /app-api/collection/cards`, `GET`/`PATCH`/`DELETE /app-api/collection/cards/{id}` | `AuthenticatedUser`, plus `.RequireAppApiRequestProtection()` on POST, PATCH, and DELETE | `{data, meta}` for the list; `{data, print}` for an item; the summary for create and update; delete `204` | Problem Details: `urn:grimoire:problem:validation` (`400`, field keys), `…:collection-card-not-found` (`404`), `…:collection-conflict` (`409`, after an exhausted deadlock retry), `…:collection-unavailable` (`503`, with `collectionState`) |
 
-- **Order of checks (public):** scope; then, for create and update, the body's envelope (valid JSON, a top-level object, and a present `card` member); then the identifier; then ownership; then, for update, the `card` member's type; then validation. This matches Phoenix:
+- **Order of checks (public):** scope; then, for create and update, the body's envelope (valid JSON, a top-level object, and a present `card` member); then the identifier; then ownership; then, for update, the `card` member's type; then validation. From the body's `card` envelope onward this matches Phoenix, which parses the body before its scope check (Decision 11):
   - a missing `card` member fails the action clause (`%{"id" => id, "card" => card_params}`) before `get_card!` runs, so it is `400` whatever the identifier;
   - a present `card` that is `null` or not an object (for example `"x"`) matches the clause, so update runs `get_card!` first: an absent or foreign id is `404`, and only an owned id reaches Ecto's cast, whose `Ecto.CastError` is `400`;
   - on create there is no identifier, so a present non-object `card` is `400`.
@@ -433,11 +433,11 @@ Dialog rows also check focus: on open (into the dialog), on Cancel and Escape (b
   - an update of the now-unlinked MTG group without a print fails with the catalog reference error, while one with a valid print succeeds.
 - **Concurrency re-proof:** a create referencing P2, held at a fault-point gate after `ResolveForReferenceAsync`, blocks the replacement's delete of P2 until it commits. The replacement then unlinks the new copies, and neither side errors. A create that resolves P2 after the replacement commits fails validation.
 - **Update-versus-replacement re-proof (Decision 5 lock order):** a group on P2 is updated to P3 while a replacement removes both P2 and P3, with fault-point gates on both sides, run in each interleaving:
-  - the update holds P3's key share and then waits for the group rows the replacement's cascade has locked: the replacement's delete of P3 waits on the update, PostgreSQL aborts one side with `40P01`. If the update is the victim, its single retry either commits against the replacement's committed state or fails with the catalog reference validation error. If the replacement is the victim, the update commits, the import fails through the ingestion child's failed-import path, the catalog keeps P2 and P3, and the group is left as the update wrote it, untouched by the import;
+  - the update holds P3's key share and then waits for the group rows the replacement's cascade has locked: the replacement's delete of P3 waits on the update, PostgreSQL aborts one side with `40P01`. If the update is the victim, its single retry either commits against the replacement's committed state or fails with the catalog reference validation error. If the replacement is the victim, the update commits, the replacement fails, the catalog keeps P2 and P3, and the group is left as the update wrote it, untouched by the replacement; the real finalize cannot produce this interleaving (implementation note below), so the re-proof emulates a two-statement replacement;
   - the update locks P3 and the rows before the replacement starts: the replacement waits, then unlinks the updated group;
   - the replacement commits first: the update's re-verification sees the unlinked group and answers the validation error.
 
-  Implementation note (2026-11-23): the real finalize deletes every removed print in one statement whose `SET NULL` cascades fire at its end, so the import path cannot produce the first interleaving's deadlock; the re-proof emulates a two-statement replacement to exercise the `40P01` handling, and the failed-import branch is defensive. The real-import interleavings, including an update held after the print key share, run in task 4.2.
+  Implementation note (2026-11-23): the real finalize deletes every removed print in one statement whose `SET NULL` cascades fire at its end, so the import path cannot produce the first interleaving's deadlock; the re-proof emulates a two-statement replacement to exercise the `40P01` handling, and the replacement-victim branch is defensive. The real-import interleavings, including an update held after the print key share, run in task 4.2.
 
   In every interleaving, neither side answers `500`, the group's copy count and stored identity are consistent with one serial order, and an injected second `40P01` produces the `409` collection conflict with event 1714 and nothing written. A test also injects one `40P01` directly and asserts exactly one retry (event 1713).
 - **Adopted path:** the same assertions run on a Phoenix-migrated database adopted through `migrate`.
@@ -453,6 +453,7 @@ Dialog rows also check focus: on open (into the dialog), on Cancel and Escape (b
 | Quantity bound | none; a create above about 5,000 copies exceeds the bind-parameter limit (`500`), and a huge value exhausts memory | `422` `must be less than or equal to 5000` on create and update (OD-2, decided by the orchestrator, 2026-11-20) |
 | Request media types | JSON and form-encoded bodies | JSON only; a present non-JSON `Content-Type` is `415` (as in `migrate-catalog-ingestion-operations`) |
 | Body without a `Content-Type` | `Plug.Parsers` leaves it unparsed, so the request has no `card`: `400` | read as JSON (Decision 7) |
+| Malformed body with a missing, invalid, or under-scoped token | `Plug.Parsers` runs in the endpoint, before the controller's scope plug: `400` | scope first (Decision 7): `401`, or `403` for a missing scope |
 | Owner deleted mid-request | foreign-key error (`500`) | not found |
 | Documented update verbs | only `PATCH` documented, one shared schema | `PATCH` and `PUT` documented with distinct ids; split create and update schemas (G5) |
 | Browser save after a concurrent delete | `CaseClauseError` crashes the LiveView | in-place not-found state |
@@ -494,7 +495,7 @@ Everything else matches Phoenix, including behavior the baseline deliberately ke
 | Differential parity | Decision 13 below; zero unsanctioned differences |
 | Contract | both transports field by field, including null presence; every envelope and status in Decision 7, in order; `Location`; `204` empty body; documents and `schema.ts` without drift; documented `PUT` and `PATCH` with distinct ids and split schemas; document schemas matching serialized responses; literal routes beating both fallbacks; the browser refusing bearer tokens and `/api/v1` refusing cookies |
 | IDOR | for every operation on both transports × {own, other owner's, absent, malformed}: the other-owner and absent responses are byte-equal apart from the trace id; the other owner's rows digest is unchanged; a scope-less token gets `403` before any read; `user_id` in a body is ignored; the statement-capture test finds the owner predicate on every collection statement |
-| Transactionality | fault points after each write statement leave the group unchanged; two concurrent updates of one group equal a sequential order; update racing delete; 50 parallel identical creates yield the exact copy total; create racing catalog replacement and update racing catalog replacement in every interleaving (Decision 10); one injected `40P01` retried exactly once, a second one the `409` collection conflict on both transports with nothing written; the replacement chosen as deadlock victim fails through the failed-import path with the group unchanged by the import; observer exception after commit leaves the mutation committed |
+| Transactionality | fault points after each write statement leave the group unchanged; two concurrent updates of one group equal a sequential order; update racing delete; 50 parallel identical creates yield the exact copy total; create racing catalog replacement and update racing catalog replacement in every interleaving (Decision 10); one injected `40P01` retried exactly once, a second one the `409` collection conflict on both transports with nothing written; a two-statement replacement chosen as deadlock victim fails with the group unchanged by it (the real finalize cannot deadlock, Decision 10); observer exception after commit leaves the mutation committed |
 | Catalog replacement | Decision 10 on the create and adopted paths |
 | Shape | create, verify on a Phoenix-migrated database, every refusal by object class, `ownership` for a foreign-owned `cards` and for a create without ownership of or `REFERENCES` on `users` or `catalog_prints`, an `index` refusal for `items_pkey` (its index is checked before its constraint) and a `constraint` refusal for `items_user_id_fkey`, step order 700 before 750, gating on both shape rows, grants and facts |
 | Owned-copy counts | `ICollectionOwnedCopyCounts` against Phoenix's `load_owned_quantities_by_oracle_id` on the same rows: every finish and condition counted, print-less copies excluded, zero for a requested id with no copies, the owner predicate captured, and `Unavailable` (never an exception) when the gate fails |
@@ -759,3 +760,66 @@ The first release e2e run of the new journeys failed 20 tests, from a mobile ove
 | Fix re-review | 2 | 0 | Closed. Minor, fixed: every qualifying row must be proven, a refusal must leave the target state unchanged, `readAsJson` checks every sent field and refuses an empty body, the digest ignores metadata only on scenarios and steps, and README and Decision 13 rows. Observation: the Phoenix digest comes from `reference.sh`, so a hand-run `reference.exs --corpus-digest` can record a wrong one |
 
 Gate: `pnpm target:validate` passed (363 unit, 2,303 integration with 3 skipped, 856 Vitest, 547 release e2e with 1 skipped, 301 script tests, 29 verify checks, 31 restart-gate checks); the external-mode e2e against the Compose stack passed 74 of 74; the replacement re-proofs pass 22 of 22 after the review; `test:target-scripts` passes 303; `check:openspec`, `check:docs`, and `openspec validate migrate-collection --strict` pass.
+
+## Verification Evidence
+
+### Task 5.1 Verification Evidence
+
+**Scenario verification (2026-11-23).** Three independent read-only reviewers mapped every in-scope scenario to a target test or harness row. The first pass found 109 proved, 24 partial, 1 gap, and 1 handoff. The handoff became a proof when its scenario text was corrected to the contract outcome. Three worktree lanes with disjoint files then wrote the missing proofs, and the implementation review's last fix proved the remaining valuation branch. The orchestrator applied each diff here and reran the touched tests. The per-scenario reports were working notes and are not kept; the counts after the fixes:
+
+| Scope | Scenarios | Proved | Partial | Gap | Handoff |
+| --- | --- | --- | --- | --- | --- |
+| `collection-management`: the 15 ADDED scenarios, the 11 of the MODIFIED browser-journey requirement, and the 33 unmodified baseline scenarios | 59 | 59 | 0 | 0 | 0 |
+| `public-api`: the 10 delta scenarios and the 25 baseline collection scenarios Decision 1 names | 35 | 35 | 0 | 0 | 0 |
+| `modern-dotnet-platform`, `delivery-and-operability`, and `vue-frontend-application` deltas | 41 | 41 | 0 | 0 | 0 |
+
+**Proved-or-handed-off list.** Every scenario is proved. Two notes:
+- **The no-multiplier valuation branch** of the baseline scenario "Value a group without an applicable catalog price" is proved at the rule (`CollectionRuleTests.ValuationStatuses`, a condition with no multiplier). Writes never store such a condition, because all six accepted conditions carry a multiplier (`EveryAcceptedConditionHasAMultiplier`); a stored row from outside the target could still carry one, and `ICollectionReader` values it `missing_price`.
+- **Handed off to `migrate-analytics`** (Decision 1), outside the counts above: the `analytics-and-operations` scenarios "Collection mutation refreshes today's snapshot" and "Post-mutation snapshot capture fails". This child publishes the `ICollectionMutationObserver` and `ICollectionReader` seams they use; observers run after commit, and an observer failure keeps the mutation (`ObserversRunAfterCommitAndTheirFailureKeepsTheMutation`).
+
+**New proofs.**
+- **Transport (lane T):**
+  - a missing `card` wrapper on another owner's card is the same `400` as on an owned or absent one, before ownership, with nothing called or written;
+  - a string quantity creates that many copies over HTTP;
+  - on all six card routes, the exact `invalid_token` and `insufficient_scope` envelopes and challenges, with stub and with real tokens, and for a session cookie;
+  - deleted-user, revoked, expired, forged, and malformed tokens refused with `invalid_token` on all six routes (`CollectionPublicBearerPostgreSqlTests`);
+  - the saved locale wins over `Accept-Language` in `*_display` fields, with raw members byte-equal (shown able to fail by inverting the rule);
+  - PATCH and PUT with only `notes` change only `notes`, and an empty `card` answers the summary before.
+- **Domain (lane D):**
+  - update racing delete in the delete-first order (`NotFound`, nothing left);
+  - both deadlock-victim branches of update racing a replacement, each made deterministic with per-session `deadlock_timeout`, on created and adopted databases, three runs in a row;
+  - quantity 5,001 refused on create and update with nothing written;
+  - the committed-update event 1710 and the validation-refusal event 1711 by counts and field keys only;
+  - an `unknown`-finish copy counted for a deck;
+  - the observer-failure create stays committed.
+- **Frontend (lane F):** each test was shown able to fail by breaking the behavior it guards.
+  - the add-print dialog resets the owned fields when its print changes, including a cached second switch; the unused `printChangedWhileCreating` helper was removed;
+  - every catalog filter except the search and page is kept after save and add another;
+  - a print-less group's edit route locks to the chosen print without a name field;
+  - all four collection routes redirect a signed-out visitor to sign-in with the return URL and make no collection request (the one gap);
+  - an unsupported `acquisition_context` shows the single-card context;
+  - the pack and re-identification context carries from the list to the print action;
+  - the delete dialog is closed before every refresh request.
+
+**Spec-text defects found and fixed.** No scenario contradicted the implementation; six were imprecise:
+- the `public-api` check order now names the availability check and the media type;
+- "Change the selected MTG print before saving" names the add-print dialog's `catalog_print_id` change as its trigger, the only creation path where a print can change;
+- "Update races catalog replacement" limits the replacement-victim branch to a multi-statement replacement, which the real finalize is not (Decisions 5 and 10 follow);
+- "Keep the re-identification context on the catalog" shows the banner on the list, as Decision 9 says, and adds the opened set the pack context needs;
+- the owned-count unavailable scenario states the contract outcome; showing ownership as unknown is `migrate-decks-and-import`'s;
+- the shape step's `REFERENCES` preflight notes that the catalog step refuses a migration role without `catalog_prints` ownership first.
+
+The implementation review also found that the `public-api` order claimed Phoenix's order for the scope check, which Phoenix runs after parsing the body. The requirement now states the difference, and Decision 11 gains the row: a malformed body with a missing, invalid, or under-scoped token answers `400` on Phoenix and `401` or `403` on the target. The differential cannot show it, because every step carries a valid token.
+
+One tension stays unmodified: the baseline "Collection Card Creation Contract" says the create transport "MUST require" integer `quantity` and `finish`. The target documents both as required and, like Phoenix, casts `"3"` and answers a missing `finish` with the `422` field error. Read as the documented schema, the baseline holds.
+
+**Archive (2026-11-23).** A rehearsal in a throwaway worktree archived with normal sync (8 requirements added, 3 modified) and passed strict validation of every change and main spec and the governance checks; the archive then ran here the same way.
+
+**Validation (2026-11-23).** `pnpm target:validate` exits `0` on the combined tree: 363 unit and 2,329 integration tests (3 skipped), 864 Vitest, 547 release e2e (1 skipped), 303 target-script tests, the image build, 29 verify checks, and 31 restart-gate checks. Before it, the Collection namespace passed 343 of 343 and `BearerPolicyTests` 11 of 11. After the implementation review's fixes, the Release build has no warnings, `dotnet format` is clean, `CollectionRuleTests` passes 125 of 125, and the replacement re-proofs 11 of 11 twice.
+
+**Implementation review (2026-11-23).**
+
+| Lane | Round | Material Findings | Outcome |
+| --- | --- | --- | --- |
+| Slice 5 implementation and evidence | 1 | 2: the G5 row credited the differential with `401` and `403` parity it never exercised; task 5.2 was ticked before its umbrella tick | Fixed: the row cites the bearer-envelope tests, and 5.2 will be ticked with the archive. Minor, fixed: the no-multiplier branch proved at the rule, Phoenix's parse-before-scope order stated with a Decision 11 row, the counts reconciled, a stale Decision 10 bullet, and a 5-second update-victim timeout |
+| Slice 5 fix re-review | 2 | 0 | Closed. Minor, fixed: Decision 7's Phoenix-order claim limited to the envelope onward, the Decision 11 row widened to invalid and under-scoped tokens, the public-api sentence names the checks Phoenix lacks, and the last failed-import wording |

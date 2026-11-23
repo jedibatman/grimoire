@@ -121,14 +121,6 @@ export function editValues(card: CollectionCardSummary, print: PrintSummary | nu
   }
 }
 
-/**
- * Applies a print change to values being created: one copy, the new default finish, near mint,
- * and no notes, as the baseline scenario asks.
- */
-export function printChangedWhileCreating(values: CardFormValues, print: PrintSummary): CardFormValues {
-  return { ...values, quantity: '1', finish: defaultFinish(print), condition: 'near_mint', notes: '' }
-}
-
 function text(value: string): string | null {
   return value.trim() === '' ? null : value
 }

@@ -141,6 +141,14 @@ internal sealed class PostgreSqlCollectionTransportWorld : CollectionTransportWo
         return (string)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
+    public override async Task<int> CopyCountAsync(Guid owner, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAdminAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("SELECT count(*)::int FROM public.cards WHERE user_id = @owner", connection);
+        command.Parameters.AddWithValue("owner", owner);
+        return (int)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
     /// <summary>Deletes <paramref name="owner"/>'s <c>users</c> row, as an owner deleted between authentication and a write.</summary>
     public async Task DeleteUserAsync(Guid owner, CancellationToken cancellationToken)
     {

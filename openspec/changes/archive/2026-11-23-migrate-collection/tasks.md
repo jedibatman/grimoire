@@ -92,6 +92,9 @@ Each lane works in a worktree reset to the Slice 2 commit and owns only the file
 
 ## 5. Verification And Archive
 
-- [ ] 5.1 Map every added and modified requirement and scenario, every baseline `collection-management` scenario, and the `public-api` collection scenarios listed in design Decision 1 to a passing test. Record the two analytics snapshot scenarios as handed to `migrate-analytics`.
-- [ ] 5.2 Record G5 implementation acceptance in the umbrella with this child's evidence, and tick umbrella task 5.3.
-- [ ] 5.3 Rehearse the archive in a throwaway worktree, archive with normal sync, validate every active change and main spec strictly, and commit the archive move with the generated main-spec changes.
+- [x] 5.1 Map every added and modified requirement and scenario, every baseline `collection-management` scenario, and the `public-api` collection scenarios listed in design Decision 1 to a passing test. Record the two analytics snapshot scenarios as handed to `migrate-analytics`.
+  Evidence (2026-11-23): three read-only reviewers mapped 135 scenarios (109 proved, 24 partial, 1 gap, 1 handoff); a scenario-text correction turned the handoff into a proof, three worktree lanes closed 23 partials and the gap, and the implementation review's fix proved the last valuation branch, so all 135 are proved. The two analytics snapshot scenarios are handed to `migrate-analytics`. Six imprecise scenario texts were corrected, and Decision 11 gained the malformed-body-before-scope row. Design "Task 5.1 Verification Evidence" has the counts, the new proofs, and the validation.
+- [x] 5.2 Record G5 implementation acceptance in the umbrella with this child's evidence, and tick umbrella task 5.3.
+  Evidence (2026-11-23): the umbrella's G5 row records implementation acceptance from this child's OpenAPI, partial-merge, casting, differential, and bearer-envelope evidence, and umbrella task 5.3 is ticked in the archive commit.
+- [x] 5.3 Rehearse the archive in a throwaway worktree, archive with normal sync, validate every active change and main spec strictly, and commit the archive move with the generated main-spec changes.
+  Evidence (2026-11-23): the rehearsal in a throwaway worktree archived with normal sync (8 added, 3 modified) and passed `openspec validate --all --strict` and `check:openspec`. The archive ran here with normal sync, and the archive move, the main-spec changes, the umbrella 5.3 tick, and the repointed links are one commit.

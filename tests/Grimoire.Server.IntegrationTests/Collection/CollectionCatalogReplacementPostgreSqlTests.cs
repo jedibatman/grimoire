@@ -104,29 +104,41 @@ public sealed class CollectionCatalogReplacementPostgreSqlTests(PostgreSqlFixtur
 
     /// <summary>
     /// The deadlock interleaving: the update holds P3's key share; the replacement deletes P2
-    /// (its cascade locking the group rows) and then waits on P3; the update then waits on the
-    /// rows. PostgreSQL aborts one side. Catalog finalize deletes every removed print in one
-    /// statement whose cascades fire at its end, so the replacement is emulated here by
-    /// deleting P2 and P3 in separate statements of one transaction.
+    /// (its cascade locking the group rows); the update then waits on the rows; and the
+    /// replacement then waits on P3. Catalog finalize deletes every removed print in one
+    /// statement whose cascades fire at its end, so it cannot form this cycle; the replacement
+    /// is emulated here by deleting P2 and P3 in separate statements of one transaction.
+    /// PostgreSQL runs the deadlock check in a waiting session once that session's own
+    /// <c>deadlock_timeout</c> elapses and aborts the session that finds the cycle, so each
+    /// case picks its victim by giving it the shorter timeout: the update's new web-role
+    /// connection reads a role setting, and the replacement session sets its own.
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task UpdateRacingAReplacementThatDeadlocksEndsInOneSerialOrder(bool adopted)
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task UpdateRacingAReplacementThatDeadlocksEndsInOneSerialOrder(bool adopted, bool updateIsTheVictim)
     {
         await using var database = adopted ? await CreateAdoptedAsync(fixture, Cancellation) : await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, collectorNumber: "162", printId: P2);
+        var (updateTimeout, replacementTimeout) = updateIsTheVictim ? ("5s", "30s") : ("30s", "50ms");
+        await database.Catalog.ExecuteAsync(
+            $"ALTER ROLE {PostgreSqlFixture.TargetWeb} IN DATABASE {PostgreSqlFixture.TargetDatabase} SET deadlock_timeout = '{updateTimeout}'",
+            Cancellation);
+        Assert.Equal(updateTimeout, await WebRoleDeadlockTimeoutAsync());
         var gate = database.Faults.Hold(CollectionFaultPoint.AfterPrintResolved);
 
         var update = Background(() => database.Mutations().UpdateAsync(
             owner, ids[0], CollectionTestDatabase.Json($$"""{"catalog_print_id":"{{P3}}","quantity":3,"finish":"etched"}"""), Transport, Locale, Cancellation));
         await gate.WaitReachedAsync(Cancellation);
         await using var replacement = await database.Catalog.OpenAdminAsync(Cancellation);
-        await Execute(replacement, $"BEGIN; DELETE FROM public.catalog_prints WHERE id = '{P2}'");
-        var deleteP3 = Execute(replacement, $"DELETE FROM public.catalog_prints WHERE id = '{P3}'");
-        await database.WaitForLockWaitersAsync(1, "public.catalog_prints", Cancellation);
+        await Execute(replacement, $"SET deadlock_timeout = '{replacementTimeout}'; BEGIN; DELETE FROM public.catalog_prints WHERE id = '{P2}'");
         gate.Open();
+        // The update waits on the rows the cascade locked; only then does the replacement wait on P3.
+        await database.WaitForLockWaitersAsync(1, "public.cards", Cancellation);
+        var deleteP3 = Execute(replacement, $"DELETE FROM public.catalog_prints WHERE id = '{P3}'");
 
         bool replacementWon;
         try
@@ -143,22 +155,29 @@ public sealed class CollectionCatalogReplacementPostgreSqlTests(PostgreSqlFixtur
 
         var outcome = await update;
         var copies = await database.CopiesAsync(Cancellation, owner);
-        if (replacementWon)
+        var remainingPrints = await database.Catalog.ScalarAsync<long>(
+            $"SELECT count(*) FROM public.catalog_prints WHERE id IN ('{P2}', '{P3}')", Cancellation);
+        Assert.Equal(updateIsTheVictim, replacementWon);
+        if (updateIsTheVictim)
         {
-            // The update was the victim: its retry sees P3 gone.
+            // The update was the victim: its one retry sees P3 gone and the group unlinked.
             var refused = Assert.IsType<CollectionMutationOutcome.Invalid>(outcome);
             Assert.Equal(["does not reference a known catalog print"], refused.Errors["catalog_print_id"]);
-            Assert.Equal(1, database.EventCount(1713));
+            Assert.Equal("deadlock", Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1713).Properties["reason"]);
             Assert.Equal(ids, copies.Select(static copy => copy.Id));
-            Assert.All(copies, static copy => Assert.Equal((null, "nonfoil"), (copy.CatalogPrintId, copy.Finish)));
+            Assert.All(copies, static copy => Assert.Equal((null, "nonfoil", "Lightning Bolt", "162"), (copy.CatalogPrintId, copy.Finish, copy.Name, copy.CollectorNumber)));
+            Assert.Equal(0L, remainingPrints);
         }
         else
         {
             // The replacement was the victim: the catalog keeps P2 and P3, and the group is as the update wrote it.
-            Assert.Equal(P3, Assert.IsType<CollectionMutationOutcome.Succeeded>(outcome).Card.CatalogPrintId);
+            var updated = Assert.IsType<CollectionMutationOutcome.Succeeded>(outcome).Card;
+            Assert.Equal((ids[0], P3, 3), (updated.Id, updated.CatalogPrintId!.Value, updated.CopyCount));
+            Assert.Equal(0, database.EventCount(1713));
             Assert.Equal(3, copies.Count);
-            Assert.All(copies, static copy => Assert.Equal((P3, "etched"), (copy.CatalogPrintId!.Value, copy.Finish)));
-            Assert.Equal(2L, await database.Catalog.ScalarAsync<long>($"SELECT count(*) FROM public.catalog_prints WHERE id IN ('{P2}', '{P3}')", Cancellation));
+            Assert.Contains(ids[0], copies.Select(static copy => copy.Id));
+            Assert.All(copies, static copy => Assert.Equal((P3, "etched", "Counterspell", "55"), (copy.CatalogPrintId!.Value, copy.Finish, copy.Name, copy.CollectorNumber)));
+            Assert.Equal(2L, remainingPrints);
         }
     }
 
@@ -229,6 +248,15 @@ public sealed class CollectionCatalogReplacementPostgreSqlTests(PostgreSqlFixtur
         var updated = Assert.IsType<CollectionMutationOutcome.Succeeded>(await update).Card;
         Assert.Equal((P1, "161", 2), (updated.CatalogPrintId!.Value, updated.CollectorNumber, updated.CopyCount));
         Assert.Equal(0, database.EventCount(1713));
+    }
+
+    /// <summary>The <c>deadlock_timeout</c> a new web-role connection, as the mutation opens, starts with.</summary>
+    private async Task<string> WebRoleDeadlockTimeoutAsync()
+    {
+        await using var connection = new NpgsqlConnection(fixture.TargetWebConnectionString);
+        await connection.OpenAsync(Cancellation);
+        await using var command = new NpgsqlCommand("SHOW deadlock_timeout", connection);
+        return (string)(await command.ExecuteScalarAsync(Cancellation))!;
     }
 
     private static async Task Execute(NpgsqlConnection connection, string sql)

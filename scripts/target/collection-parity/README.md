@@ -1,6 +1,6 @@
 # Collection Parity Harness
 
-TL;DR: this directory holds the `migrate-collection` differential against Phoenix (Task 4.1) and the collection performance budgets (Task 4.3), both under design Decision 13 in `openspec/changes/migrate-collection/design.md`, plus the Task 2.5 dispatch spike they grew from.
+TL;DR: this directory holds the `migrate-collection` differential against Phoenix (Task 4.1) and the collection performance budgets (Task 4.3), both under design Decision 13 in `openspec/changes/archive/2026-11-23-migrate-collection/design.md`, plus the Task 2.5 dispatch spike they grew from.
 
 - **Differential, 2026-11-23:** 423 steps in 36 scenarios. 395 identical, 28 sanctioned by Decision 11 or Decision 7, and 0 unsanctioned, with both sides' records made from the same corpus digest, so `compare-results.mjs` exits 0. See [Differential Result](#differential-result).
 - **Performance, 2026-11-23:** every workload passed its budget at every concurrency-1 repetition, with zero errors at concurrency 1 and 5, on containers limited to 2 CPUs and 2 GiB. The worst concurrency-1 p95 was 32.3 ms against a 500 ms list budget. See [Performance Result](#performance-result).

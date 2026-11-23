@@ -88,7 +88,21 @@ describe('collection URL state', () => {
 
   it('returns to the pack search without the typed query, page, or add-print keys', () => {
     expect(
-      packListQuery({ q: 'bolt', page: '2', 'sets[]': ['LEA'], add_print: 'true', catalog_print_id: 'p', acquisition_context: 'pack' }),
-    ).toEqual({ 'sets[]': ['LEA'], acquisition_context: 'pack' })
+      packListQuery({
+        q: 'bolt',
+        page: '2',
+        'sets[]': ['LEA'],
+        'colors[]': ['R', 'G'],
+        'rarities[]': 'rare',
+        add_print: 'true',
+        catalog_print_id: 'p',
+        acquisition_context: 'pack',
+        return_to: 'index',
+      }),
+    ).toEqual({ 'sets[]': ['LEA'], 'colors[]': ['R', 'G'], 'rarities[]': 'rare', acquisition_context: 'pack', return_to: 'index' })
+    expect(packListQuery({ 'sets[]': 'M10', acquisition_context: 'single_card' })).toEqual({
+      'sets[]': 'M10',
+      acquisition_context: 'pack',
+    })
   })
 })

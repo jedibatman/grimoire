@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.IntegrationTests.Catalog;
 using Grimoire.Server.IntegrationTests.OpenApi;
@@ -175,6 +176,110 @@ public abstract class CollectionRoundTripSuite
         {
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
+    }
+
+    /// <summary>
+    /// A <c>quantity</c> sent as a base-10 string casts to that integer ("String quantity"):
+    /// <c>201</c>, a summary whose <c>copy_count</c> and <c>quantity</c> are both 3, and three
+    /// stored copies.
+    /// </summary>
+    [Fact]
+    public async Task AStringQuantityCreatesThatManyCopies()
+    {
+        using var world = await CreateWorldAsync();
+
+        using var response = await SendPublicAsync(
+            world.Client,
+            "POST",
+            PublicCards,
+            WriteToken,
+            """{"card":{"game":"other","name":"Q","quantity":"3","finish":"nonfoil"}}""");
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+        Assert.Equal(["data"], body.RootElement.EnumerateObject().Select(static member => member.Name));
+        var data = body.RootElement.GetProperty("data");
+        AssertManualSummary(data, "Q", 3);
+        Assert.Equal(JsonValueKind.Number, data.GetProperty("quantity").ValueKind);
+        Assert.Equal($"{PublicCards}/{data.GetProperty("id").GetGuid():D}", response.Headers.Location?.OriginalString);
+        Assert.Equal(3, await world.CopyCountAsync(world.BearerOwner, Cancellation));
+    }
+
+    /// <summary>
+    /// PATCH and PUT with only <c>notes</c> are the same partial merge ("Partially update
+    /// with PATCH" and "with PUT"): <c>200</c>, the <c>data</c> envelope, <c>notes</c>
+    /// changed, every other summary member byte for byte as before, the same member list
+    /// from both verbs, and a later read that returns the last answer.
+    /// </summary>
+    [Fact]
+    public async Task PatchAndPutWithOnlyNotesChangeOnlyNotes()
+    {
+        using var world = await CreateWorldAsync();
+        var id = await world.SeedGroupAsync(world.BearerOwner, "Notes Group", 2, Cancellation);
+        var before = await ReadSummaryAsync(world, id);
+        var memberLists = new List<string[]>();
+        string last = before;
+
+        foreach (var (method, notes) in new[] { ("PATCH", "patched"), ("PUT", "put") })
+        {
+            using var response = await SendPublicAsync(world.Client, method, $"{PublicCards}/{id:D}", WriteToken, $$$"""{"card":{"notes":"{{{notes}}}"}}""");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(Json, response.Content.Headers.ContentType?.MediaType);
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+            Assert.Equal(["data"], body.RootElement.EnumerateObject().Select(static member => member.Name));
+            var data = body.RootElement.GetProperty("data");
+            Assert.Equal(notes, data.GetProperty("notes").GetString());
+            Assert.Equal(WithoutNotes(before), WithoutNotes(data.GetRawText()));
+            memberLists.Add([.. data.EnumerateObject().Select(static member => member.Name)]);
+            PublicOpenApiDocument.AssertConformsDeeply($"{PublicCards}/{{id}}", 200, Json, body.RootElement, method.ToLowerInvariant());
+            last = data.GetRawText();
+        }
+
+        Assert.Equal(CollectionSamples.SummaryMembers, memberLists[0]);
+        Assert.Equal(memberLists[0], memberLists[1]);
+        Assert.Equal(last, await ReadSummaryAsync(world, id));
+        Assert.Equal(2, await world.CopyCountAsync(world.BearerOwner, Cancellation));
+    }
+
+    /// <summary>
+    /// An empty <c>card</c> object on either verb is <c>200</c> with the existing summary
+    /// ("Submit an empty partial-update object"): <c>data</c> byte for byte as before.
+    /// </summary>
+    [Theory]
+    [InlineData("PATCH")]
+    [InlineData("PUT")]
+    public async Task AnEmptyCardAnswersTheSummaryBefore(string method)
+    {
+        using var world = await CreateWorldAsync();
+        var id = await world.SeedGroupAsync(world.BearerOwner, "Empty Update", 2, Cancellation);
+        var before = await ReadSummaryAsync(world, id);
+
+        using var response = await SendPublicAsync(world.Client, method, $"{PublicCards}/{id:D}", WriteToken, """{"card":{}}""");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+        Assert.Equal(["data"], body.RootElement.EnumerateObject().Select(static member => member.Name));
+        Assert.Equal(before, body.RootElement.GetProperty("data").GetRawText());
+        Assert.Equal(before, await ReadSummaryAsync(world, id));
+        Assert.Equal(2, await world.CopyCountAsync(world.BearerOwner, Cancellation));
+    }
+
+    /// <summary>The raw <c>data</c> of a public read of <paramref name="id"/>.</summary>
+    private static async Task<string> ReadSummaryAsync(CollectionTransportWorld world, Guid id)
+    {
+        using var response = await SendPublicAsync(world.Client, "GET", $"{PublicCards}/{id:D}", ReadToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+        return body.RootElement.GetProperty("data").GetRawText();
+    }
+
+    /// <summary>The summary with <c>notes</c> set to null, so every other member compares byte for byte.</summary>
+    private static string WithoutNotes(string summary)
+    {
+        var node = JsonNode.Parse(summary)!.AsObject();
+        Assert.True(node.ContainsKey("notes"));
+        node["notes"] = null;
+        return node.ToJsonString();
     }
 
     /// <summary>A manual group's summary: the sixteen members in order, the unset ones present as null.</summary>

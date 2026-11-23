@@ -125,8 +125,9 @@ public sealed class CollectionReadPostgreSqlTests(PostgreSqlFixture fixture)
 
     /// <summary>
     /// Phoenix <c>load_owned_quantities_by_oracle_id/2</c>: every owned copy of every print
-    /// of the Oracle card, across finishes, conditions, and notes; print-less copies and other
-    /// owners excluded; <c>0</c> for a requested card without copies.
+    /// of the Oracle card, across finishes (<c>unknown</c> and foil included), conditions, and
+    /// notes; print-less copies and other owners excluded; <c>0</c> for a requested card
+    /// without copies.
     /// </summary>
     [Fact]
     public async Task OwnedCopyCountsSumEveryPrintOfTheOracleCard()
@@ -137,6 +138,7 @@ public sealed class CollectionReadPostgreSqlTests(PostgreSqlFixture fixture)
         await database.InsertCopiesAsync(owner, 2, Cancellation, printId: P1);
         await database.InsertCopiesAsync(owner, 1, Cancellation, printId: P1, finish: "foil", notes: "x");
         await database.InsertCopiesAsync(owner, 3, Cancellation, printId: P2, condition: "damaged");
+        await database.InsertCopiesAsync(owner, 1, Cancellation, printId: P2, finish: "unknown");
         await database.InsertCopiesAsync(owner, 5, Cancellation, printId: null);
         await database.InsertCopiesAsync(other, 7, Cancellation, printId: P3);
         var missing = Guid.NewGuid();
@@ -148,7 +150,7 @@ public sealed class CollectionReadPostgreSqlTests(PostgreSqlFixture fixture)
         var empty = Assert.IsType<CollectionOwnedCopyCountsResult.Available>(await counts.GetOwnedCopyCountsAsync(owner, [], Cancellation));
         var unavailable = await database.Counts(new FixedStateProbe(CollectionState.Absent)).GetOwnedCopyCountsAsync(owner, [OracleA], Cancellation);
 
-        Assert.Equal(new Dictionary<Guid, int> { [OracleA] = 6, [OracleB] = 0, [missing] = 0 }, result.Counts);
+        Assert.Equal(new Dictionary<Guid, int> { [OracleA] = 7, [OracleB] = 0, [missing] = 0 }, result.Counts);
         Assert.Empty(empty.Counts);
         Assert.Empty(database.Statements);
         Assert.Equal(CollectionState.Absent, Assert.IsType<CollectionOwnedCopyCountsResult.Unavailable>(unavailable).State);

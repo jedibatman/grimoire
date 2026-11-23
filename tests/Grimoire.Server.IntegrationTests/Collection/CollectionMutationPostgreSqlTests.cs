@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Collection.Contracts;
@@ -90,6 +91,29 @@ public sealed class CollectionMutationPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(["does not reference a known catalog print"], unknown.Errors["catalog_print_id"]);
         Assert.Empty(await database.CopiesAsync(Cancellation));
         Assert.Equal(2, database.EventCount(1711));
+    }
+
+    /// <summary>More than 5,000 copies is refused on create and on update, writing nothing.</summary>
+    [Fact]
+    public async Task AnExcessiveQuantityIsRefusedAndWritesNothing()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, printId: P1);
+        var before = await database.CopiesAsync(Cancellation);
+        var service = database.Mutations();
+
+        var create = Assert.IsType<CollectionMutationOutcome.Invalid>(await service.CreateAsync(
+            owner, Json($$"""{"catalog_print_id":"{{P1}}","quantity":5001,"finish":"nonfoil"}"""), Transport, Locale, Cancellation));
+        var update = Assert.IsType<CollectionMutationOutcome.Invalid>(await service.UpdateAsync(
+            owner, ids[0], Json("""{"quantity":5001}"""), Transport, Locale, Cancellation));
+
+        Assert.Equal(["quantity"], create.Errors.Keys);
+        Assert.Equal(["must be less than or equal to 5000"], create.Errors["quantity"]);
+        Assert.Equal(["quantity"], update.Errors.Keys);
+        Assert.Equal(["must be less than or equal to 5000"], update.Errors["quantity"]);
+        Assert.Equal(before, await database.CopiesAsync(Cancellation));
+        Assert.Equal(0, database.EventCount(1710));
     }
 
     // Update.
@@ -324,6 +348,33 @@ public sealed class CollectionMutationPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Empty(await database.CopiesAsync(Cancellation, owner));
     }
 
+    /// <summary>
+    /// The delete locks first: the update waits on the owner lock, then finds the addressed
+    /// copy gone and answers not found, writing nothing.
+    /// </summary>
+    [Fact]
+    public async Task DeleteRacingUpdateEndsInOneSerialOrder()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, printId: P1);
+        var gate = database.Faults.Hold(CollectionFaultPoint.AfterRowsLocked);
+        var service = database.Mutations();
+
+        var delete = Background(() => service.DeleteAsync(owner, ids[1], Transport, Cancellation));
+        await gate.WaitReachedAsync(Cancellation);
+        var update = Background(() => service.UpdateAsync(owner, ids[1], Json("""{"quantity":4}"""), Transport, Locale, Cancellation));
+        await database.WaitForOwnerLockWaitersAsync(1, Cancellation);
+        Assert.False(update.IsCompleted);
+        gate.Open();
+
+        Assert.IsType<CollectionMutationOutcome.Deleted>(await delete);
+        Assert.IsType<CollectionMutationOutcome.NotFound>(await update);
+        Assert.Empty(await database.CopiesAsync(Cancellation, owner));
+        Assert.Equal(1, database.EventCount(1710));
+        Assert.Equal(1, database.EventCount(1715));
+    }
+
     // Fault injection and retry.
 
     [Theory]
@@ -440,6 +491,65 @@ public sealed class CollectionMutationPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Empty(await database.CopiesAsync(Cancellation));
     }
 
+    // Diagnostics.
+
+    /// <summary>
+    /// A committed update logs event <c>1710</c> by kind and counts only: no identifier,
+    /// card name, or note.
+    /// </summary>
+    [Fact]
+    public async Task ACommittedUpdateIsLoggedByCountsOnly()
+    {
+        const string Notes = "binder-note-sentinel";
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var ids = await database.InsertCopiesAsync(owner, 5, Cancellation, printId: P1, notes: Notes);
+
+        var updated = Assert.IsType<CollectionMutationOutcome.Succeeded>(await database.Mutations().UpdateAsync(
+            owner, ids[2], Json("""{"quantity":3}"""), Transport, Locale, Cancellation)).Card;
+
+        Assert.Equal(3, updated.CopyCount);
+        var entry = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1710);
+        Assert.Equal(
+            ("update", Transport, 0, 2, 3),
+            (entry.Properties["kind"] as string, entry.Properties["transport"] as string, (int)entry.Properties["copiesAdded"]!, (int)entry.Properties["copiesRemoved"]!, (int)entry.Properties["groupSize"]!));
+        Assert.InRange((double)entry.Properties["elapsedMs"]!, 0, double.MaxValue);
+        foreach (var secret in ids.Append(owner).Append(P1).Select(static id => id.ToString()).Concat(["Lightning Bolt", Notes]))
+        {
+            Assert.DoesNotContain(secret, entry.SearchableText, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>
+    /// A validation refusal logs exactly one event <c>1711</c> naming the refused field keys,
+    /// never the submitted values.
+    /// </summary>
+    [Fact]
+    public async Task AValidationRefusalIsLoggedByFieldKeysOnly()
+    {
+        const string Finish = "FOIL";
+        var notes = "note-value-sentinel" + string.Concat(Enumerable.Repeat("\U0001F600", 237));
+        Assert.Equal(256, notes.EnumerateRunes().Count());
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+
+        var refused = Assert.IsType<CollectionMutationOutcome.Invalid>(await database.Mutations().CreateAsync(
+            owner,
+            Json(JsonSerializer.Serialize(new { game = "pokemon", name = "Pika", quantity = 1, finish = Finish, notes })),
+            Transport,
+            Locale,
+            Cancellation));
+
+        Assert.Equal(["finish", "notes"], refused.Errors.Keys.Order(StringComparer.Ordinal));
+        Assert.Empty(await database.CopiesAsync(Cancellation));
+        var entry = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1711);
+        Assert.Equal(("create", "finish,notes"), (entry.Properties["kind"] as string, entry.Properties["fields"] as string));
+        Assert.DoesNotContain(Finish, entry.SearchableText, StringComparison.Ordinal);
+        Assert.DoesNotContain("note-value-sentinel", entry.SearchableText, StringComparison.Ordinal);
+        Assert.DoesNotContain("\U0001F600", entry.SearchableText, StringComparison.Ordinal);
+        Assert.Equal(0, database.EventCount(1710));
+    }
+
     // Observers and the gate.
 
     [Fact]
@@ -452,8 +562,12 @@ public sealed class CollectionMutationPostgreSqlTests(PostgreSqlFixture fixture)
         database.Observers.AddRange([throwing, recording]);
 
         var created = Assert.IsType<CollectionMutationOutcome.Succeeded>(await database.Mutations().CreateAsync(
-            owner, Json("""{"game":"pokemon","name":"Pika","quantity":1,"finish":"foil"}"""), Transport, Locale, Cancellation));
-        await database.Mutations().DeleteAsync(owner, created.Card.Id, Transport, Cancellation);
+            owner, Json("""{"game":"pokemon","name":"Pika","quantity":2,"finish":"foil"}"""), Transport, Locale, Cancellation));
+        // The create stands although the first observer threw.
+        var stored = await database.CopiesAsync(Cancellation, owner);
+        Assert.Equal(2, stored.Count);
+        Assert.Contains(created.Card.Id, stored.Select(static copy => copy.Id));
+        Assert.IsType<CollectionMutationOutcome.Deleted>(await database.Mutations().DeleteAsync(owner, created.Card.Id, Transport, Cancellation));
 
         Assert.Equal([(owner, CollectionMutationKind.Create), (owner, CollectionMutationKind.Delete)], recording.Calls);
         Assert.Equal(2, database.EventCount(1712));

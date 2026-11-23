@@ -335,8 +335,19 @@ describe('collection delete', () => {
     await fireEvent.click(await screen.findByRole('button', { name: 'Delete Lightning Bolt' }))
     const dialog = screen.getByRole('dialog', { name: 'Delete 1 copy of Lightning Bolt?' })
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Delete' }))
+    // Whether the dialog is still showing when each list refresh reaches the server.
+    const dialogOpenAtRefresh: boolean[] = []
+    server.use(
+      http.get(cardsUrl, async ({ request }) => {
+        dialogOpenAtRefresh.push(screen.queryByRole('dialog') !== null)
+        await record(request, cardsUrl)
+        return HttpResponse.json(listResponse(groups))
+      }),
+    )
 
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Lightning Bolt' })).toBeNull())
+    expect(dialogOpenAtRefresh.length).toBeGreaterThan(0)
+    expect(dialogOpenAtRefresh.every((open) => !open)).toBe(true)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(writes()).toEqual([{ method: 'DELETE', path: `${cardsUrl}/${boltGroupId}`, search: '', body: null }])
     // The fallback was the next row at confirm time.
@@ -577,6 +588,51 @@ describe('collection forms', () => {
     expect(await screen.findByText('Select the matching printing to continue editing that MTG collection entry.')).toBeTruthy()
     await waitFor(() => expect(announcement()).toBe('Select the matching print before editing that MTG entry.'))
   })
+
+  it('locks a print-less MTG group to the print chosen in the catalog, without a name field', async () => {
+    groups = [
+      collectionCard({
+        id: counterspellGroupId,
+        catalog_print_id: null,
+        name: 'Counterspell',
+        set_code: '7ED',
+        collector_number: '67',
+      }),
+    ]
+    const path = `/cards/${counterspellGroupId}/edit?catalog_print_id=${m10PrintId}&return_to=show`
+    await renderApp(path)
+
+    const printRegion = await screen.findByRole('region', { name: 'Catalog print' })
+    expect(within(printRegion).getAllByText('Magic 2010').length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { level: 1, name: 'Edit Card' })).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: 'Card name' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Set code' })).toBeNull()
+    expect(currentUrl()).toBe(path)
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save Card' }))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(writes()[0]?.body).toMatchObject({ card: { catalog_print_id: m10PrintId } })
+    expect(writes()[0]?.body).not.toHaveProperty('card.name')
+  })
+})
+
+describe('collection signed out', () => {
+  it.each([
+    '/cards?sort=value_desc',
+    '/cards/new?game=pokemon&acquisition_context=manual',
+    `/cards/${boltGroupId}`,
+    `/cards/${boltGroupId}/edit?return_to=show`,
+  ])('sends an anonymous visitor at %s to sign-in with the return path, without a collection request', async (path) => {
+    server.use(http.get(sessionUrl, () => HttpResponse.json({ authenticated: false, providers: [] })))
+    await renderApp(path)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign In Or Create Your Account' })).toBeTruthy()
+    const url = new URL(window.location.href)
+    expect(url.pathname).toBe('/users/log-in')
+    expect(url.searchParams.get('returnUrl')).toBe(path)
+    expect(url.searchParams.get('reason')).toBe('sign-in-required')
+    expect(calls.filter((call) => call.path.startsWith(cardsUrl))).toEqual([])
+  })
 })
 
 describe('collection controls in the catalog', () => {
@@ -685,6 +741,30 @@ describe('collection controls in the catalog', () => {
     await waitFor(() => expect(announcement()).toBe('Card created successfully'))
   })
 
+  it('keeps every other catalog filter after save and add another, dropping only the search and the page', async () => {
+    serveBoltDetail()
+    serveCatalogList()
+    await renderApp(
+      `/catalog/mtg/cards/${boltOracleId}?q=bolt&page=2&sets[]=LEA&rarities[]=common&colors[]=R&types[]=instant&acquisition_context=pack`,
+    )
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Add this pack card' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Lightning Bolt' })
+    await fireEvent.click(await within(dialog).findByRole('button', { name: 'Save and add another' }))
+
+    await waitFor(() => expect(window.location.pathname).toBe('/catalog/mtg/cards'))
+    await waitFor(() =>
+      expect([...new URLSearchParams(window.location.search)].sort()).toEqual([
+        ['acquisition_context', 'pack'],
+        ['colors[]', 'R'],
+        ['rarities[]', 'common'],
+        ['sets[]', 'LEA'],
+        ['types[]', 'instant'],
+      ]),
+    )
+    expect(writes()).toHaveLength(1)
+  })
+
   it('returns a re-identifying group to its edit form locked to the chosen print', async () => {
     serveBoltDetail()
     await renderApp(`/catalog/mtg/cards/${boltOracleId}?return_to_card_id=${counterspellGroupId}&return_to=show`)
@@ -692,6 +772,90 @@ describe('collection controls in the catalog', () => {
     const link = await screen.findByRole('link', { name: 'Add this print' })
     expect(link.getAttribute('href')).toBe(
       `/cards/${counterspellGroupId}/edit?catalog_print_id=${boltPrintId}&return_to=show`,
+    )
+  })
+
+  it('resets the owned fields when the address changes the dialog print before saving', async () => {
+    serveBoltDetail()
+    const router = await renderApp(`/catalog/mtg/cards/${boltOracleId}?add_print=true&catalog_print_id=${m10PrintId}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Lightning Bolt' })
+    const owned = () => ({
+      quantity: within(dialog).getByRole('spinbutton', { name: 'Quantity' }),
+      condition: within(dialog).getByRole('combobox', { name: 'Condition' }),
+      notes: within(dialog).getByRole('textbox', { name: 'Notes' }),
+    })
+    async function editOwned() {
+      const fields = owned()
+      await fireEvent.update(fields.quantity, '4')
+      await fireEvent.update(fields.condition, 'light_played')
+      await fireEvent.update(fields.notes, 'Binder')
+      expect(hasUnsavedWork()).toBe(true)
+    }
+    async function expectFresh(setLine: string) {
+      expect(await within(dialog).findByText(setLine)).toBeTruthy()
+      await within(dialog).findByRole('button', { name: 'Save Card' })
+      await waitFor(() => expect(owned().quantity).toHaveProperty('value', '1'))
+      expect(owned().condition).toHaveProperty('value', 'near_mint')
+      expect(owned().notes).toHaveProperty('value', '')
+      expect(hasUnsavedWork()).toBe(false)
+    }
+
+    // Magic 2010 (nonfoil only), edited, then Alpha, which loads fresh.
+    await expectFresh('Magic 2010 • M10 • #146')
+    await editOwned()
+    await router.replace({ query: { add_print: 'true', catalog_print_id: boltPrintId } })
+    await expectFresh('Limited Edition Alpha • LEA • #161')
+    expect(within(dialog).getByRole('radio', { name: 'Nonfoil' })).toHaveProperty('checked', true)
+
+    // Alpha, edited to foil, then back to Magic 2010, whose print read is already cached.
+    await fireEvent.click(within(dialog).getByRole('radio', { name: 'Foil' }))
+    await editOwned()
+    await router.replace({ query: { add_print: 'true', catalog_print_id: m10PrintId } })
+    await expectFresh('Magic 2010 • M10 • #146')
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Save Card' }))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(writes()[0]?.body).toEqual({
+      card: { catalog_print_id: m10PrintId, quantity: 1, finish: 'nonfoil', condition: 'near_mint', notes: null },
+    })
+  })
+
+  it('drops an unsupported add context and shows the single-card context', async () => {
+    serveCatalogList()
+    await renderApp('/catalog/mtg/cards?acquisition_context=PACK')
+
+    const context = await screen.findByRole('region', { name: 'Single-card add' })
+    await waitFor(() => expect(currentUrl()).toBe('/catalog/mtg/cards'))
+    expect(within(context).getByRole('radio', { name: 'Single-card add' })).toHaveProperty('checked', true)
+    expect(within(context).getByRole('radio', { name: 'Pack add' })).toHaveProperty('checked', false)
+    expect(screen.queryByRole('region', { name: 'Pack add' })).toBeNull()
+    expect(within(context).queryByRole('combobox', { name: 'Opened set' })).toBeNull()
+  })
+
+  it('keeps the pack and re-identification context from the list to the print action', async () => {
+    serveBoltDetail()
+    serveCatalogList()
+    const listUrl = `/catalog/mtg/cards?sets[]=LEA&acquisition_context=pack&return_to_card_id=${counterspellGroupId}`
+    await renderApp(listUrl)
+
+    await screen.findByRole('region', { name: 'Pack add' })
+    expect(screen.getByTestId('reidentify-banner').textContent?.trim()).toBe(
+      'Select the matching printing to continue editing that MTG collection entry.',
+    )
+    const result = await screen.findByRole('link', { name: 'Lightning Bolt' })
+    const resultUrl = new URL(result.getAttribute('href') ?? '', window.location.origin)
+    expect(resultUrl.pathname).toBe(`/catalog/mtg/cards/${boltOracleId}`)
+    expect(resultUrl.searchParams.get('acquisition_context')).toBe('pack')
+    expect(resultUrl.searchParams.get('return_to_card_id')).toBe(counterspellGroupId)
+
+    await fireEvent.click(result)
+    const action = await screen.findByRole('link', { name: 'Add this pack card' })
+    expect(window.location.pathname).toBe(`/catalog/mtg/cards/${boltOracleId}`)
+    const detailQuery = new URLSearchParams(window.location.search)
+    expect(detailQuery.get('acquisition_context')).toBe('pack')
+    expect(detailQuery.get('return_to_card_id')).toBe(counterspellGroupId)
+    expect(action.getAttribute('href')).toBe(
+      `/cards/${counterspellGroupId}/edit?catalog_print_id=${boltPrintId}&acquisition_context=pack`,
     )
   })
 })

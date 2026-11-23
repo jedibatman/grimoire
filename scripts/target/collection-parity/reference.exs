@@ -1,5 +1,5 @@
 # Phoenix reference side of the collection differential: the Task 2.5 spike for
-# `openspec/changes/migrate-collection/` design Decision 13.
+# `openspec/changes/archive/2026-11-23-migrate-collection/` design Decision 13.
 #
 # Run from the repository root (the Mix project root) with MIX_ENV=test and `mix run --no-start`,
 # against the disposable parity database only, connected as its non-superuser owner role:

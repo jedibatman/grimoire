@@ -162,6 +162,99 @@ public abstract class CollectionIdorSuite
     }
 
     /// <summary>
+    /// A body without a <c>card</c> member is refused before the identifier and ownership
+    /// (migrate-collection design Decision 7, "Missing card wrapper on update"): another
+    /// owner's copy, an absent copy, and an owned copy all answer the exact public <c>400</c>
+    /// on both verbs, and the browser <c>card</c> validation problem, without any service
+    /// call, so nothing anyone holds changes.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"cards":{}}""")]
+    [InlineData("""{"notes":"x"}""")]
+    public async Task AMissingCardWrapperOnUpdateIs400BeforeOwnership(string body)
+    {
+        using var world = await CreateWorldAsync();
+        var ownPublic = await world.SeedGroupAsync(world.BearerOwner, "Own Public", 2, Cancellation);
+        var ownBrowser = await world.SeedGroupAsync(world.SessionOwner, "Own Browser", 2, Cancellation);
+        var foreign = await world.SeedGroupAsync(world.ForeignOwner, "Foreign Group", 2, Cancellation);
+        var digests = await DigestsAsync(world);
+        var browser = await world.CreateBrowserAsync(Cancellation);
+        var calls = world.ServiceCalls;
+
+        foreach (var method in new[] { "PATCH", "PUT" })
+        {
+            var foreignAnswer = await PublicAnswerAsync(world, method, foreign.ToString("D"), WriteToken, body);
+            Assert.Equal(400, foreignAnswer.Status);
+            Assert.Contains($"content-type: {Json}", foreignAnswer.Headers, StringComparison.Ordinal);
+            Assert.Equal("""{"errors":{"detail":"Bad Request"}}""", foreignAnswer.Body);
+            Assert.Equal(await PublicAnswerAsync(world, method, Guid.NewGuid().ToString("D"), WriteToken, body), foreignAnswer);
+            Assert.Equal(await PublicAnswerAsync(world, method, ownPublic.ToString("D"), WriteToken, body), foreignAnswer);
+        }
+
+        foreach (var id in new[] { foreign, ownBrowser })
+        {
+            using var response = await SendBrowserAsync(browser, "PATCH", $"{BrowserCards}/{id:D}", body);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            using var problem = await ReadProblemAsync(response);
+            Assert.Equal("urn:grimoire:problem:validation", problem.RootElement.GetProperty("type").GetString());
+            var errors = problem.RootElement.GetProperty("errors");
+            Assert.Equal(["card"], errors.EnumerateObject().Select(static entry => entry.Name));
+            Assert.Equal(CollectionFailureText.InvalidCardMessage, Assert.Single(errors.GetProperty("card").EnumerateArray()).GetString());
+        }
+
+        Assert.Equal(calls, world.ServiceCalls);
+        Assert.Equal(digests, await DigestsAsync(world));
+    }
+
+    /// <summary>
+    /// Every public card route answers the bearer policies' exact envelopes before any
+    /// service call: no credential is <c>401</c> with the <c>invalid_token</c> challenge,
+    /// a token without the route's scope is <c>403</c> with the <c>insufficient_scope</c>
+    /// challenge and exactly that scope in <c>required_scopes</c>, and a signed-in browser's
+    /// session cookie is the same <c>401</c> as no credential.
+    /// </summary>
+    [Fact]
+    public async Task TheCardRoutesAnswerTheBearerPolicyEnvelopes()
+    {
+        using var world = await CreateWorldAsync();
+        var own = await world.SeedGroupAsync(world.BearerOwner, "Own Group", 2, Cancellation);
+        var digests = await DigestsAsync(world);
+        var browser = await world.CreateBrowserAsync(Cancellation);
+        var cookie = string.Join("; ", browser.Cookies.Select(static entry => $"{entry.Key}={entry.Value}"));
+        var calls = world.ServiceCalls;
+        const string CreateBody = """{"card":{"game":"other","name":"Refused","quantity":1,"finish":"nonfoil"}}""";
+
+        foreach (var (method, path, scope) in new[]
+                 {
+                     ("GET", PublicCards, ApiScopes.CardsRead), ("POST", PublicCards, ApiScopes.CardsWrite),
+                     ("GET", $"{PublicCards}/{own:D}", ApiScopes.CardsRead), ("PATCH", $"{PublicCards}/{own:D}", ApiScopes.CardsWrite),
+                     ("PUT", $"{PublicCards}/{own:D}", ApiScopes.CardsWrite), ("DELETE", $"{PublicCards}/{own:D}", ApiScopes.CardsWrite)
+                 })
+        {
+            var body = method == "POST" ? CreateBody : UpdateBody;
+            var other = scope == ApiScopes.CardsRead ? ApiScopes.CardsWrite : ApiScopes.CardsRead;
+
+            using (var anonymous = await SendPublicAsync(world.Client, method, path, token: null, body))
+            {
+                await AssertInvalidTokenAsync(anonymous, $"anonymous {method} {path}");
+            }
+
+            using (var wrongScope = await SendPublicAsync(world.Client, method, path, TestBearerHandler.Token(other, ApiScopes.CatalogRead), body))
+            {
+                await AssertInsufficientScopeAsync(wrongScope, scope, $"{other} {method} {path}");
+            }
+
+            using (var withCookie = await SendPublicAsync(world.Client, method, path, token: null, body, cookie: cookie))
+            {
+                await AssertInvalidTokenAsync(withCookie, $"cookie {method} {path}");
+            }
+        }
+
+        Assert.Equal(calls, world.ServiceCalls);
+        Assert.Equal(digests, await DigestsAsync(world));
+    }
+
+    /// <summary>
     /// The owner is the authenticated user alone: a <c>user_id</c>, <c>id</c>, or
     /// <c>copy_count</c> in the body, and owner-looking query parameters and headers, are
     /// ignored on both transports.

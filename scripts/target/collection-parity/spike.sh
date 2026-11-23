@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Task 2.5 spike driver for the collection differential's Phoenix reference side
-# (openspec/changes/migrate-collection/ design Decision 13).
+# (openspec/changes/archive/2026-11-23-migrate-collection/ design Decision 13).
 #
 # Creates a labelled disposable postgres:16.14-alpine container with a non-superuser role that
 # owns the parity database, migrates it with MIX_ENV=test, runs reference.exs, writes the JSON

@@ -254,8 +254,11 @@ public sealed class CollectionTransportContractTests
         using var client = host.CreateClient();
 
         using var response = await SendPublicAsync(client, "POST", PublicCards, TestBearerHandler.Token(ApiScopes.CardsWrite), body);
+        using var envelope = await ReadEnvelopeAsync(response);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["detail"], envelope.RootElement.GetProperty("errors").EnumerateObject().Select(static entry => entry.Name));
+        Assert.Equal("Bad Request", envelope.RootElement.GetProperty("errors").GetProperty("detail").GetString());
         Assert.Equal(0, host.Mutations.Calls);
     }
 

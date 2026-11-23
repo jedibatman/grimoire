@@ -33,8 +33,8 @@ The Vue application SHALL provide a lazily loaded `collection` feature at `/card
 
 #### Scenario: Keep the re-identification context on the catalog
 
-- **WHEN** an owner arrives at the catalog list with `return_to_card_id` and `acquisition_context=pack` and then opens a card's detail page
-- **THEN** the URL keeps both parameters, the re-identification banner stays visible, and the print action returns to the edit form for that group
+- **WHEN** an owner arrives at the catalog list with `return_to_card_id`, `acquisition_context=pack`, and an opened set, and then opens a card's detail page
+- **THEN** the list shows the re-identification banner, the detail page's URL keeps both parameters, and its print action returns to the edit form for that group
 
 #### Scenario: Confirm a delete
 

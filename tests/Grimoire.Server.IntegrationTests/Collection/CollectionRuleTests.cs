@@ -320,6 +320,18 @@ public sealed class CollectionRuleTests
         Assert.Equal(CollectionValuation.MissingPrice, CollectionValuationProductRule.Value(1, "unknown", "mint", null));
         Assert.Equal(CollectionValuation.MissingFinish, CollectionValuationProductRule.Value(1, "unknown", "mint", Prices(1m, null, null)));
         Assert.Equal(CollectionValuation.MissingPrice, CollectionValuationProductRule.Value(1, "nonfoil", "mint", Prices(null, null, null)));
+        // A condition with no multiplier, which only a stored row the writes never produce can carry.
+        Assert.Equal(CollectionValuation.MissingPrice, CollectionValuationProductRule.Value(1, "nonfoil", "unlisted", Prices(1m, null, null)));
+    }
+
+    /// <summary>
+    /// Every condition the changeset accepts has a configured multiplier, so a written group
+    /// never reaches the no-multiplier branch. A condition added without one fails here first.
+    /// </summary>
+    [Fact]
+    public void EveryAcceptedConditionHasAMultiplier()
+    {
+        Assert.All(CollectionTokens.Conditions, static condition => Assert.NotNull(CollectionValuationProductRule.ConditionMultiplier(condition)));
     }
 
     [Fact]

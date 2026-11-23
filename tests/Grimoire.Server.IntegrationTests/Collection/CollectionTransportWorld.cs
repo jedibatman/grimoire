@@ -1,7 +1,10 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.IntegrationTests.Accounts;
 using Grimoire.Server.IntegrationTests.Catalog;
 
@@ -55,11 +58,17 @@ internal abstract class CollectionTransportWorld : IDisposable
     /// <summary>A digest of every row <paramref name="owner"/> owns, ids and timestamps included.</summary>
     public abstract Task<string> DigestAsync(Guid owner, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// How many copies <paramref name="owner"/> holds: the stored <c>cards</c> rows on
+    /// PostgreSQL, the summed group sizes in memory. Reading it calls no collection service.
+    /// </summary>
+    public abstract Task<int> CopyCountAsync(Guid owner, CancellationToken cancellationToken);
+
     public abstract void Dispose();
 }
 
 /// <summary>The in-memory world: the transport test host over <see cref="InMemoryCollectionServices"/>.</summary>
-internal sealed class InMemoryCollectionTransportWorld : CollectionTransportWorld
+internal sealed partial class InMemoryCollectionTransportWorld : CollectionTransportWorld
 {
     private readonly CollectionTransportTestHost host;
     private readonly InMemoryCollectionServices services;
@@ -87,11 +96,20 @@ internal sealed class InMemoryCollectionTransportWorld : CollectionTransportWorl
     public override Task<string> DigestAsync(Guid owner, CancellationToken cancellationToken) =>
         Task.FromResult(services.Digest(owner));
 
+    /// <summary>Sums the <c>Copies</c> of each group line in the digest, which calls no service.</summary>
+    public override Task<int> CopyCountAsync(Guid owner, CancellationToken cancellationToken) =>
+        Task.FromResult(CopiesPattern()
+            .Matches(services.Digest(owner))
+            .Sum(static match => int.Parse(match.Groups[1].ValueSpan, CultureInfo.InvariantCulture)));
+
     public override void Dispose()
     {
         client.Dispose();
         host.Dispose();
     }
+
+    [GeneratedRegex(@"\bCopies = (\d+)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex CopiesPattern();
 }
 
 /// <summary>One response reduced to what must match byte for byte: status, headers, and body, without the trace identifier.</summary>
@@ -207,6 +225,45 @@ internal static class CollectionHttp
     {
         using var envelope = await ReadEnvelopeAsync(response);
         return envelope.RootElement.GetProperty("errors").GetProperty("detail").GetString();
+    }
+
+    /// <summary>
+    /// The bearer policies' exact <c>401</c>: <c>WWW-Authenticate: Bearer error="invalid_token"</c>,
+    /// no cookie, and <c>{"errors":{"detail":…}}</c> with the fixed string detail and nothing else.
+    /// </summary>
+    public static Task AssertInvalidTokenAsync(HttpResponseMessage response, string because) =>
+        AssertBearerRefusalAsync(
+            response,
+            401,
+            PublicApiFailures.InvalidTokenChallenge,
+            $$$"""{"errors":{"detail":{{{JsonSerializer.Serialize(PublicApiFailures.InvalidTokenDetail)}}}}}""",
+            because);
+
+    /// <summary>
+    /// The bearer policies' exact scope <c>403</c>: <c>WWW-Authenticate: Bearer error="insufficient_scope"</c>
+    /// and <c>{"errors":{"detail":…,"required_scopes":[scope]}}</c>.
+    /// </summary>
+    public static Task AssertInsufficientScopeAsync(HttpResponseMessage response, string scope, string because) =>
+        AssertBearerRefusalAsync(
+            response,
+            403,
+            PublicApiFailures.InsufficientScopeChallenge,
+            $$$"""{"errors":{"detail":{{{JsonSerializer.Serialize(PublicApiFailures.InsufficientScopeDetail)}}},"required_scopes":[{{{JsonSerializer.Serialize(scope)}}}]}}""",
+            because);
+
+    private static async Task AssertBearerRefusalAsync(
+        HttpResponseMessage response,
+        int status,
+        string challenge,
+        string body,
+        string because)
+    {
+        var actual = await response.Content.ReadAsStringAsync(Cancellation);
+        Assert.True((int)response.StatusCode == status, $"{because}: expected {status}, got {(int)response.StatusCode}: {actual}");
+        Assert.Equal(Json, response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(challenge, Assert.Single(response.Headers.GetValues("WWW-Authenticate")));
+        Assert.False(response.Headers.Contains("Set-Cookie"), because);
+        Assert.Equal(body, actual);
     }
 
     /// <summary>

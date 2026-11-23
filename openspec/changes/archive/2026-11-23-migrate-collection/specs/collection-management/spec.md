@@ -60,7 +60,7 @@ On the target application, every collection create, update, and delete SHALL run
 #### Scenario: Update races catalog replacement
 
 - **WHEN** an update moves a group to another print while a catalog replacement removes both the group's current print and the new one
-- **THEN** either the update commits and the replacement then unlinks the group; or the update fails with the catalog reference validation error; or the database chooses the replacement as the deadlock victim, the import fails through the failed-import path, and the group is left unchanged by the import. A single deadlock that aborts the update is retried once, and neither side reports a server error
+- **THEN** either the update commits and the replacement then unlinks the group; or the update fails with the catalog reference validation error; or, for a replacement that removes the prints in more than one statement, the database chooses the replacement as the deadlock victim, the replacement fails, and the group is left unchanged by it. The import finalize removes every print in one statement and cannot produce that deadlock. A single deadlock that aborts the update is retried once, and neither side reports a server error
 
 #### Scenario: Deadlock retry exhausted
 
@@ -109,7 +109,7 @@ The browser experience SHALL allow an authenticated owner to list, view, create,
 
 #### Scenario: Change the selected MTG print before saving
 
-- **WHEN** an owner replaces the selected catalog print while creating a collection entry
+- **WHEN** an owner changes the add-print dialog's print (its `catalog_print_id` URL value) while creating a collection entry
 - **THEN** the browser resets quantity to one, selects the new print's default compatible finish, resets condition to `near_mint`, and clears notes
 
 #### Scenario: Change the print of an existing group on the target
