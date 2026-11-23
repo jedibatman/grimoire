@@ -4,25 +4,18 @@ import { computed, ref, useTemplateRef, watch, watchEffect, type Ref } from 'vue
 import { RouterLink, useRoute, type RouteLocationRaw } from 'vue-router'
 
 import { printFlavorName, type ApiOutcome, type ApiProblem, type CatalogPrint } from '@/api'
+import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
+import { safeHttpsUrl } from '@/shared/cards/presentation'
+import SetBadge from '@/shared/cards/SetBadge.vue'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import CatalogImageDialog from './CatalogImageDialog.vue'
 import CatalogPrintRow from './CatalogPrintRow.vue'
 import CatalogProblem from './CatalogProblem.vue'
-import ManaSymbols from './ManaSymbols.vue'
 import OracleText from './OracleText.vue'
-import {
-  enlargedImage,
-  faceAt,
-  featuredImage,
-  oracleReleaseBadge,
-  printReleaseBadge,
-  priceRows,
-  safeHttpsUrl,
-} from './presentation'
+import { enlargedImage, faceAt, featuredImage, oracleReleaseBadge, printReleaseBadge, priceRows } from './presentation'
 import { hasReleasedGameplayPrint, oracleDisplayPrint, setPrintCounts, variationRootId } from './prints'
 import { catalogCardQuery, catalogPrintQuery, catalogPrintsQuery } from './queries'
-import SetBadge from './SetBadge.vue'
 import { parseCatalogQuery, toCatalogQuery } from './urlState'
 
 const route = useRoute()

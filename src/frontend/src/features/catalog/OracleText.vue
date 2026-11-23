@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { CatalogOracleTextLine } from '@/api'
-
-import ManaSymbols from './ManaSymbols.vue'
+import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 
 defineProps<{ lines: readonly CatalogOracleTextLine[] }>()
 </script>

@@ -3,12 +3,13 @@ import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
+import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
+import { safeHttpsUrl } from '@/shared/cards/presentation'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import CatalogFiltersDialog from './CatalogFiltersDialog.vue'
 import CatalogProblem from './CatalogProblem.vue'
-import ManaSymbols from './ManaSymbols.vue'
-import { colorLabel, formatLabel, resultImage, resultReleaseBadge, safeHttpsUrl, typeLabel } from './presentation'
+import { colorLabel, formatLabel, resultImage, resultReleaseBadge, typeLabel } from './presentation'
 import { catalogFilterOptionsQuery, catalogSearchQuery } from './queries'
 import {
   activeFilterCount,

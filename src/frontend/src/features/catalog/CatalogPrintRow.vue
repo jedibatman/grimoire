@@ -3,10 +3,10 @@ import { computed } from 'vue'
 import { RouterLink, type LocationQueryRaw } from 'vue-router'
 
 import type { CatalogPrint } from '@/api'
+import SetBadge from '@/shared/cards/SetBadge.vue'
 
 import { printRowTitle } from './presentation'
 import { variationRootId } from './prints'
-import SetBadge from './SetBadge.vue'
 
 const props = defineProps<{
   print: CatalogPrint
