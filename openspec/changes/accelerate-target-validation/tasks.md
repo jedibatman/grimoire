@@ -26,12 +26,13 @@
 
 ## 4. Slice 3: Playwright Workers And Concurrent Server Start
 
-- [ ] 4.1 Audit every e2e spec for state shared across workers or projects (known accounts, singleton jobs, rate limits, mail preview capacity, order inside a file), and record the hazards and their fixes in the design. Name every per-client limit the suite can reach (access requests, mails per email, password sessions, external starts, approval previews, token requests) with its peak use.
-- [ ] 4.2 Raise `AccessRequestsPerMinute` and `AccessRequestMailsPerEmail` on every server except `rate-limited`; add the cross-worker lock helper, lock `signInAsKnownUser` per server and address, and lock each audited shared-state group; set the worker counts (local, CI, external mode) and parallel mode for the accessibility matrix; lock the `admin-jobs` group, with the wait added to the test timeout; add the durability flags to the e2e container (design Decisions 3 and 5). Any spec other than `admin.e2e.ts` and `accessibility-matrix.e2e.ts` needs a recorded window extension first.
-- [ ] 4.3 Start the seven servers concurrently after the cluster SQL (design Decision 6).
-- [ ] 4.4 Evidence: three browser-suite runs with the baseline totals, no failures, and `retries: 0`; record the times, the final worker count, and the server start time. Run the suite once more with `CI=1` to exercise the two-worker path.
+- [x] 4.1 Audit every e2e spec for state shared across workers or projects (known accounts, singleton jobs, rate limits, mail preview capacity, order inside a file), and record the hazards and their fixes in the design. Name every per-client limit the suite can reach (access requests, mails per email, password sessions, external starts, approval previews, token requests) with its peak use.
+- [x] 4.2 Raise `AccessRequestsPerMinute` and `AccessRequestMailsPerEmail` on every server except `rate-limited`; add the cross-worker lock helper, lock `signInAsKnownUser` per server and address, and lock each audited shared-state group; set the worker counts (local, CI, external mode) and parallel mode for the accessibility matrix; lock the `admin-jobs` group, with the wait added to the test timeout; add the durability flags to the e2e container (design Decisions 3 and 5). Any spec other than `admin.e2e.ts` and `accessibility-matrix.e2e.ts` needs a recorded window extension first.
+- [x] 4.3 Start the seven servers concurrently after the cluster SQL (design Decision 6).
+- [x] 4.4 Evidence: three browser-suite runs with the baseline totals, no failures, and `retries: 0`; record the times, the final worker count, and the server start time. Run the suite once more with `CI=1` to exercise the two-worker path.
 - [ ] 4.5 Combined-load evidence: run the `dotnet` and `frontend` lanes and the image build (`accel-measure` tag) concurrently three times with the baseline totals, zero failures, and no new skips; choose the final local worker count from them.
-- [ ] 4.6 Independent implementation review of the slice until no material findings remain; record it. Commit the slice.
+  Moved after slice 4: two attempts ran out of ephemeral ports in the `dotnet` lane (design, "Combined Load Blocked by Port Exhaustion").
+- [x] 4.6 Independent implementation review of the slice until no material findings remain; record it. Commit the slice.
 
 ## 5. Whole-Gate Evidence And Archive
 

@@ -1424,6 +1424,9 @@ export function validatePrefix() {
     commandStep('dotnet', ['tool', 'restore']),
     commandStep('dotnet', ['format', SOLUTION, '--verify-no-changes']),
     commandStep('dotnet', ['build', SOLUTION, '-c', 'Release']),
+    // The frontend's unit and component tests wait on short timeouts, so they run here, before
+    // the lanes load the machine; under the parallel .NET collections they timed out.
+    commandStep('pnpm', ['run', 'frontend:check']),
     // Vite build, `dotnet publish`, and staging into .tmp/target-release. Publishing here, not
     // in the frontend lane, keeps it from rebuilding bin/Release while the dotnet lane reads it.
     commandStep('pnpm', ['--filter', '@grimoire/frontend', 'run', 'release:prepare']),
@@ -1467,7 +1470,6 @@ export function validateLanes() {
       ),
     ],
     frontend: [
-      commandStep('pnpm', ['run', 'frontend:check']),
       // Playwright only: the prefix staged the release from this tree.
       commandStep('pnpm', ['--filter', '@grimoire/frontend', 'run', 'e2e']),
     ],

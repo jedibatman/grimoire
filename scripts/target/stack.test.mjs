@@ -548,11 +548,12 @@ describe('validate environment', () => {
 describe('validate prefix and lanes', () => {
   const labels = (steps) => steps.map((step) => step.label)
 
-  test('the prefix restores, checks format, builds, and publishes the release before any lane', () => {
+  test('the prefix restores, checks format, builds, checks the frontend, and publishes the release before any lane', () => {
     assert.deepEqual(labels(validatePrefix()), [
       'dotnet tool restore',
       'dotnet format src/backend/Grimoire.slnx --verify-no-changes',
       'dotnet build src/backend/Grimoire.slnx -c Release',
+      'pnpm run frontend:check',
       'pnpm --filter @grimoire/frontend run release:prepare',
     ])
   })
@@ -562,7 +563,7 @@ describe('validate prefix and lanes', () => {
     const lanes = validateLanes()
     const all = [...labels(validatePrefix()), ...VALIDATE_LANES.flatMap((lane) => labels(lanes[lane]))]
     assert.equal(new Set(all).size, all.length)
-    assert.equal(all.length, 4 + 5 + 2 + 3)
+    assert.equal(all.length, 5 + 5 + 1 + 3)
   })
 
   test('the dotnet lane tests without building, with one fixed-name xUnit report per module, then checks every EF context', () => {
@@ -581,9 +582,8 @@ describe('validate prefix and lanes', () => {
     assert.deepEqual(TEST_PROJECTS, ['Grimoire.Server.Tests', 'Grimoire.Server.IntegrationTests'])
   })
 
-  test('the frontend lane runs the checks, then Playwright against the staged release without republishing', () => {
+  test('the frontend lane runs Playwright against the staged release without republishing', () => {
     assert.deepEqual(labels(validateLanes().frontend), [
-      'pnpm run frontend:check',
       'pnpm --filter @grimoire/frontend run e2e',
     ])
   })

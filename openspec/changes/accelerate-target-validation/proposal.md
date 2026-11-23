@@ -5,9 +5,9 @@
 ## What Changes
 
 - **Measure.** `validate()` prints each step's elapsed time and a summary table, and passes `--report-xunit` to the .NET tests so the slowest xUnit collections, with test, failure, and skip counts, are printed after the test step.
-- **Run independent lanes concurrently.** After a shared serial prefix (tool restore, format, Release build, and the release publish that browser tests use), three lanes run as separate processes, each with its own log:
+- **Run independent lanes concurrently.** After a shared serial prefix (tool restore, format, Release build, `frontend:check`, and the release publish that browser tests use), three lanes run as separate processes, each with its own log:
   - `dotnet`: .NET tests, then the four EF Core pending-model checks;
-  - `frontend`: `frontend:check`, then Playwright against the release staged by the prefix;
+  - `frontend`: Playwright against the release staged by the prefix;
   - `stack`: the stack-script tests, the image build, then the clean-volume Compose start, verify, restart gates, and stop.
 
   The gate fails when any lane fails, and it names the lane, its log, and the log's tail.

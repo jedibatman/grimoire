@@ -204,6 +204,7 @@ pnpm target:validate
 This is the single target gate ([Compact Target Validation Gate](../../openspec/specs/delivery-and-operability/spec.md#requirement-compact-target-validation-gate)). It first runs a serial prefix that builds everything the later steps read:
 
 - `dotnet tool restore`, .NET format, and the Release build with the OpenAPI drift check
+- `pnpm frontend:check` (contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets), before the lanes load the machine, because the unit tests wait on short timeouts
 - `release:prepare`: the Vite build and `dotnet publish`, staged into `.tmp/target-release` for the browser tests
 
 Then three lanes run at the same time, each in its own process, each stopping at its first failure:
@@ -211,7 +212,7 @@ Then three lanes run at the same time, each in its own process, each stopping at
 | Lane | Steps |
 | --- | --- |
 | `dotnet` | unit, architecture, and PostgreSQL integration tests, then the EF Core pending-model check for each context |
-| `frontend` | `pnpm frontend:check` (contract drift, lint, import boundaries, types, unit and component tests, build, and gzip budgets), then release-mode Playwright and axe at 390 px and 1440 px against the staged release, on its own disposable database container |
+| `frontend` | release-mode Playwright and axe at 390 px and 1440 px against the staged release, on its own disposable database container, on four workers (two when `CI` is set). Tests that share a known account or a singleton job take a cross-worker lock (`withLock` in `src/frontend/e2e/support/fixtures.ts`) |
 | `stack` | the stack-script, catalog-parity, operations-evidence, and collection-parity harness tests (`pnpm test:target-scripts`), the image build, then a clean-volume start, `verify`, the Compose restart gates (`stack.mjs restart-gates`), and stop |
 
 Each lane writes its output to `.tmp/validate/<lane>.log`, and the gate prints a line when each lane starts and finishes. The gate fails if any lane fails. It names the failed lane and prints the last 60 lines of its log, and the full log stays in that file. At the end, the gate prints:

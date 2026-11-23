@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto'
+import { mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 import AxeBuilder from '@axe-core/playwright'
@@ -13,7 +15,7 @@ import {
   type Request,
 } from '@playwright/test'
 
-import { administratorEmail, serverEnvironment, type ServerName } from './stack'
+import { administratorEmail, locksRoot, serverEnvironment, type ServerName } from './stack'
 
 export { expect }
 
@@ -109,12 +111,12 @@ export type StoredAccount = 'member' | 'administrator' | 'collection-owner' | 'c
 const storedSessions = new Map<string, StorageState>()
 
 /**
- * The signed-in storage state for `account` on `serverName`, signing in once per project, server,
- * and account and reusing it after that. A known address (the administrator and the collection
- * fixture users) collects one sign-in mail per sign-in, and the server mails each address only a
- * few times in its window (`Identity:RateLimits:AccessRequestMailsPerEmail`), so those accounts
- * must sign in once per project, not once per test. The cache lives in the worker, so a worker
- * restarted after a failure signs in again.
+ * The signed-in storage state for `account` on `serverName`, signing in once per worker, project,
+ * server, and account and reusing it after that. A known address (the administrator and the
+ * collection fixture users) collects one sign-in mail per sign-in, and the server caps mails per
+ * address in its window (`Identity:RateLimits:AccessRequestMailsPerEmail`, raised on every e2e
+ * server except `rate-limited`), so those accounts sign in once per worker and project, not once
+ * per test. The cache lives in the worker, so a worker restarted after a failure signs in again.
  */
 export async function storedSession(
   browser: Browser,
@@ -571,16 +573,69 @@ export async function signIn(
   await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
 }
 
+const lockPollMs = 100
+/** No locked section runs this long, so an older lock was left by a crashed worker. */
+const staleLockMs = 120_000
+
+/**
+ * Runs `action` while holding the cross-worker lock `name`: an atomic directory under
+ * `locksRoot`, which `startStack` empties. While it waits, the test's timeout grows by the time
+ * waited, so waiting never uses up its budget. Call it only inside a test or a test-scoped
+ * fixture.
+ */
+export async function withLock<T>(name: string, action: () => Promise<T>): Promise<T> {
+  const path = join(locksRoot, encodeURIComponent(name))
+  mkdirSync(locksRoot, { recursive: true })
+  const info = base.info()
+  // The timeout is raised before each wait, by the time since the last raise plus the wait.
+  let creditedUntil = Date.now()
+  for (;;) {
+    try {
+      mkdirSync(path)
+      break
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error
+      }
+    }
+    try {
+      if (Date.now() - statSync(path).mtimeMs > staleLockMs) {
+        // Renaming first lets only one waiter break a stale lock: a second rename finds nothing.
+        const stale = `${path}.stale-${randomBytes(4).toString('hex')}`
+        renameSync(path, stale)
+        rmSync(stale, { recursive: true, force: true })
+        continue
+      }
+    } catch {
+      // Released or broken by another waiter meanwhile; try again at once.
+      continue
+    }
+    if (info.timeout > 0) {
+      const now = Date.now()
+      info.setTimeout(info.timeout + (now - creditedUntil) + lockPollMs)
+      creditedUntil = now + lockPollMs
+    }
+    await delay(lockPollMs)
+  }
+  try {
+    return await action()
+  } finally {
+    rmSync(path, { recursive: true, force: true })
+  }
+}
+
 /**
  * Signs in as a user with a known address (the seeded administrator or a collection fixture
  * user). Unlike a unique address, a known one collects a sign-in message per sign-in across the
- * run, so the link used is the one after those already sent. The suite runs on one worker, so no
- * other sign-in to it can interleave. Prefer a stored session (`catalogAccount`): the server
- * mails one address only a few times in its window.
+ * run, so the link used is the one after those already sent. A lock per server and address keeps
+ * another worker's sign-in to it from interleaving between the count and the read. Prefer a
+ * stored session (`catalogAccount`): it signs in once per worker, project, and server.
  */
 export async function signInAsKnownUser(page: Page, baseUrl: string, email: string): Promise<void> {
-  const sent = (await mailFor(baseUrl, email)).filter((entry) => mailedLinkPatterns['sign-in'].test(entry.text))
-  await signIn(page, baseUrl, { email, message: sent.length + 1 })
+  await withLock(`sign-in ${new URL(baseUrl).host} ${email.toLowerCase()}`, async () => {
+    const sent = (await mailFor(baseUrl, email)).filter((entry) => mailedLinkPatterns['sign-in'].test(entry.text))
+    await signIn(page, baseUrl, { email, message: sent.length + 1 })
+  })
 }
 
 /** Signs in as the seeded administrator (see `signInAsKnownUser`). */

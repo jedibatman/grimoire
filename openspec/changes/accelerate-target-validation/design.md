@@ -45,19 +45,22 @@ The prefix runs in the parent process with inherited output, in order:
 1. `dotnet tool restore`
 2. `dotnet format … --verify-no-changes`
 3. `dotnet build src/backend/Grimoire.slnx -c Release`
-4. `pnpm --filter @grimoire/frontend run release:prepare` (`vite build`, `dotnet publish` of the server into `.tmp/target-release`, and staging)
+4. `pnpm run frontend:check`
+5. `pnpm --filter @grimoire/frontend run release:prepare` (`vite build`, `dotnet publish` of the server into `.tmp/target-release`, and staging)
 
 Then the parent starts three lanes. Each lane is a child process, `node scripts/target/stack.mjs validate-lane <name>`, whose standard output and error go to `.tmp/validate/<name>.log`. Each lane runs its steps in order with the existing synchronous helpers and stops at its first failure. It rewrites its step results to `.tmp/validate/<name>.json` after every step, so a lane killed mid-run still reports the steps it finished; the parent reads the file for the summary only. A lane's outcome comes from the child's exit code and signal alone: a non-zero code or any signal is a failure, and a missing or unreadable results file is reported as a failure too, never as a pass.
 
 | Lane | Steps | What it reads and writes |
 | --- | --- | --- |
 | `dotnet` | `dotnet test --solution … --no-build` with the report options; the four `has-pending-model-changes` checks with `--no-build` | Reads the Release build output; Testcontainers starts its own labelled containers on random ports |
-| `frontend` | `pnpm run frontend:check`; `pnpm --filter @grimoire/frontend run e2e` | Writes `src/frontend/dist` and `.tmp/target-e2e`; reads `.tmp/target-release`; one labelled e2e container and servers on free ports |
+| `frontend` | `pnpm --filter @grimoire/frontend run e2e` | Writes `.tmp/target-e2e`; reads `.tmp/target-release`; one labelled e2e container and servers on free ports |
 | `stack` | `pnpm run test:target-scripts`; the image build; the clean-volume Compose start, `verify`, restart gates, and stop | The script tests are mocked except one OpenAPI drift test, which runs `dotnet msbuild … -t:GrimoireCheckOpenApiDocument` on the server project; that target has no `DependsOn` and writes to a temporary directory, not `obj/`. The image build reads the build context, which `Dockerfile.target.dockerignore` limits to sources (no `bin`, `obj`, `dist`, `.tmp`, or `node_modules`). The lane owns the `grimoire-target` project and port 4100 |
 
 Two small cross-lane races remain and fail loudly rather than silently: the e2e harness's `freePort()` releases a port before a server binds it, while Testcontainers and Compose also bind ports, and two `dotnet` processes may both write to the shared NuGet HTTP cache. Neither changes what a passing run proves.
 
-Why the prefix holds the publish: `frontend:e2e` today runs `release:prepare`, whose `dotnet publish` rebuilds into the same `bin/Release` and `obj` trees that `dotnet test --no-build` and the EF checks read. Running it once before the lanes removes that race, and the browser tests still run against a release staged from the current tree in the same gate run. The `frontend` lane therefore calls the `e2e` script, not `e2e:release`. `frontend:check`'s own `vite build` writes only `src/frontend/dist`, which nothing reads after the prefix has staged it.
+Why the prefix holds the publish: `frontend:e2e` today runs `release:prepare`, whose `dotnet publish` rebuilds into the same `bin/Release` and `obj` trees that `dotnet test --no-build` and the EF checks read. Running it once before the lanes removes that race, and the browser tests still run against a release staged from the current tree in the same gate run. The `frontend` lane therefore calls the `e2e` script, not `e2e:release`.
+
+Why the prefix holds `frontend:check` (added in slice 3): its unit and component tests wait on short timeouts (Testing Library's one-second `findBy`), and the first combined-load run in task 4.5 timed one out while the parallel .NET collections loaded the machine. In the prefix it runs alone, for about 20 seconds of wall time.
 
 The parent prints one line when each lane starts and finishes. When a lane fails, it prints the lane name, its log path, and the last 60 log lines. All lanes run to completion, and the gate fails if any lane fails. Letting the other lanes finish reports every failure in one run. Stopping them early would mean killing the `stack` lane mid-Compose, leaving a running stack behind.
 
@@ -112,14 +115,14 @@ Classes that assert on wall-clock time stay in their collections unless the repe
 - **Singleton jobs.** The seed-refresh and pricing-refresh jobs are each one live job per server: a repeat queue returns the existing job, and no worker runs it. Tests that queue, inspect, or cancel them share a lock named `admin-jobs`, held for the whole test:
   - the first three tests in `admin.e2e.ts`: seed refresh and cancel, declined cancel, and pricing refresh;
   - the matrix rows "cancel confirmation open", "retry confirmation open", and "job ineligible".
-- **The lock helper.** A lock is an atomic `mkdir` under `.tmp/target-e2e/locks`, polled every 100 ms and released in `finally`. A waiting test adds its wait to its own timeout (`testInfo.setTimeout`), so waiting never uses up the 30-second budget. A lock older than 120 seconds is broken: no locked test runs that long, so only a crashed worker leaves one. `startStack` empties the lock directory before the servers start.
+- **The lock helper.** A lock is an atomic `mkdir` under `.tmp/target-e2e/locks`, polled every 100 ms and released in `finally`. Before each poll, a waiting test raises its own timeout (`testInfo.setTimeout`) by the time waited, so waiting never uses up the 30-second budget. A lock older than 120 seconds is broken by renaming it first, so only one waiter can break it: no locked test runs that long, so only a crashed worker leaves one. `startStack` empties the lock directory before the servers start.
 - **Stored sessions** stay cached per worker. The raised per-email cap covers the extra sign-ins.
 
 Four workers is the starting point. The final local count is the largest that passes the combined-load runs in Decision 7 without a flake, and the evidence records it.
 
 ### 6. Start the seven e2e servers concurrently
 
-After the cluster SQL, `startStack` prepares each server in its own async task: choose a port, `migrate`, load the catalog-state and collection fixture SQL, `promote-admin` where planned, spawn the web server, and wait for readiness. `Promise.all` waits for all seven. Each server already has a separate database, so the tasks share only the container. `startStack` uses new async variants of `runTarget` and `psql` (`spawn` with collected output) so the tasks overlap. The exported seeding helpers (`seedExternalIdentity`, `seedConfirmedUser`, `seedExternalApproval`, `seedAuthorizationClient`, `ageAuthentication`) keep the synchronous `psql`, because specs call them without `await`. One failure rejects the whole start, and the existing teardown stops every spawned server and removes the container.
+After the cluster SQL, `startStack` chooses all seven ports, then prepares each server in its own async task: `migrate`, load the catalog-state and collection fixture SQL, `promote-admin` where planned, spawn the web server, and wait for readiness. `Promise.allSettled` waits for all seven, so no task spawns a server after teardown, and every failure is reported. Each server already has a separate database, so the tasks share only the container. `startStack` uses new async variants of `runTarget` and `psql` (`spawn` with collected output) so the tasks overlap. The exported seeding helpers (`seedExternalIdentity`, `seedConfirmedUser`, `seedExternalApproval`, `seedAuthorizationClient`, `ageAuthentication`) keep the synchronous `psql`, because specs call them without `await`. One failure rejects the whole start, and the existing teardown stops every spawned server and removes the container.
 
 ### 7. Evidence and acceptance
 
@@ -260,6 +263,32 @@ All five minor findings were fixed:
 | 2 | `WorkerProcessTests` can now meet another listener on the port it checks is closed | Recorded as an accepted rare risk; fixing it would edit test code outside this slice |
 | 3 | Decision 4's child-process list was incomplete | It names all six |
 
+### Slice 3 (2026-11-23)
+
+**Lane:** one independent reviewer of the five `src/frontend` files, the guide row, and the evidence. **Result:** one material finding, now fixed. The reviewer confirmed these points:
+
+- only the five window files changed under `src/frontend`;
+- no assertion was weakened and no test was added, removed, or skipped;
+- every sign-in of a known address goes through the lock;
+- every queue or cancel of a singleton job holds `admin-jobs`;
+- test data is unique per call, and each per-client limit stays under its default;
+- each spawned server joins the teardown list at once;
+- the server URLs are set before the workers start, and the synchronous seed helpers still work;
+- the mail preview peaks at about 200 messages a server.
+
+| # | Finding | Change |
+| --- | --- | --- |
+| 1 (material) | `withLock` raised the timeout only after it got the lock, so a long wait could still time the test out | Before each poll, the timeout rises by the time waited |
+| 2 | Two waiters could both break one stale lock | Breaking renames the lock to a unique name first, so a second waiter's rename fails |
+| 3 | All seven ports are now held between choice and bind for longer | Accepted: a collision fails loudly, naming the server's log. Decision 6 says the ports are chosen first |
+| 4 | A broken pipe on psql's input could hide psql's error, and only the first of several server failures was reported | The input stream ignores write errors, so the exit status and stderr report the failure, and two or more failures raise one `AggregateError` naming each |
+| 5 | Decision 6 said `Promise.all` | It says `Promise.allSettled` |
+| 6 | External mode does not empty the lock directory | Accepted: external mode runs one worker, and its `@not_ready` specs take no lock |
+
+The first combined-load run (task 4.5) then found one more problem, outside the reviewed files: under the parallel .NET collections, a Vitest component test's one-second `findBy` timed out in `frontend:check`. `frontend:check` moved from the `frontend` lane to the serial prefix (Decision 2), and `stack.test.mjs` asserts the new prefix.
+
+**Rereview** of the fixes and the prefix move: no material findings. The lock's deadline now stays ahead of its wait. The prefix and lanes still run 14 distinct steps, each once, and no lane reads `src/frontend/dist`, so nothing writes it while the lanes run. One rare gap remains and is accepted: after a crash, a waiter that judged the lock stale could rename a lock another waiter had just taken. The slice 1 lane timings predate the prefix move and are history.
+
 ## Verification Evidence
 
 ### Baseline (2026-11-23, task 1.3)
@@ -359,3 +388,43 @@ The PostgreSQL collections, now running at once:
 | `catalog-read-postgresql` | 85 | 22s | 27s | 24s |
 
 The four split collections hold 466 tests, the same as the old `persistence-postgresql`. Each collection runs slower than it did alone, because ten containers and their servers share the Docker VM's CPUs. `operations-postgresql` sets the floor now, so the `dotnet` lane takes about 4.5 minutes, and the `frontend` lane's Playwright run (about 6 minutes) becomes the gate's longest lane. Slice 3 targets it.
+
+### Slice 3 Audit: Shared Browser-Test State (2026-11-23, task 4.1)
+
+All 15 spec files were read for state that two workers, or the two projects, could share.
+
+| Hazard | Where | Fix |
+| --- | --- | --- |
+| A known address's mailed link: a second sign-in between the count and the read takes the wrong link | `signInAsKnownUser` (the administrator on `accounts`; the two collection fixture users on `available`) | A lock per server and address around the count, the request, and the read |
+| The seed-refresh and pricing-refresh jobs are one live job per server | the first three tests in `admin.e2e.ts`; the matrix rows "cancel confirmation open", "retry confirmation open", and "job ineligible" | The `admin-jobs` lock for the whole test |
+| The per-address access-request limit (10 a minute) and the per-email mail cap (3 per 15 minutes) | every server but `rate-limited`: four workers sign in from 127.0.0.1, and each worker signs each known address in once per project | Both raised to 1000 |
+| The `rate-limited` server's low limit (2 a minute) | `rate-limit.e2e.ts` only, once per project | None: the test already expects the other project to have spent part of the limit, and stops at the first `429` |
+| Order inside a file | every file | `fullyParallel` stays `false`, so one file's tests still run in order on one worker. Only `accessibility-matrix.e2e.ts` runs in parallel mode; its rows share no variables and set up in a per-test `beforeEach` |
+| The mail preview keeps the last 500 messages per server, and a known-address sign-in counts that address's messages | `accounts` and `available` | None: the suite has 42 mail-sending call sites, and the extra sign-ins from more workers add fewer than 20 messages a server, well under 500 |
+| Stored sessions and fresh users | every file | None: stored sessions are cached per worker, and fresh users use `uniqueEmail`, which is random per call |
+| The email-change limit (3 per user per 15 minutes) and the password-failure limit (per address and email) | `settings.e2e.ts`, `accounts.e2e.ts` | None: each test uses its own `uniqueEmail` user |
+
+The other per-client limits keep their defaults, as Decision 5's table records.
+
+### Slice 3: Browser Suite on Workers (2026-11-23, task 4.4)
+
+Each run was `pnpm --filter @grimoire/frontend run e2e` against one release staged by `release:prepare`, at `f62009c` plus the slice 3 diff, with `retries: 0`. The orchestrator's `pnpm target:validate` shared the machine during part of runs 2 and 3.
+
+| Run | Workers | Wall | Setup until the first test | Passed | Skipped | Failed |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 4 | 1m51s | 8s | 547 | 1 | 0 |
+| 2 | 4 | 1m57s | 7s | 547 | 1 | 0 |
+| 3 | 4 | 2m05s | 7s | 547 | 1 | 0 |
+| `CI=1` | 2 | 3m16s | 8s | 547 | 1 | 0 |
+
+The baseline took 6m06s on one worker with the same totals. These four runs predate the review fixes to `withLock` and the stack helpers. The final code passed two more full Playwright runs, as the `frontend` lane of the two combined-load attempts below (155s and 157s), with the same totals. The setup column runs from the command's start to the first finished test. It covers the container, the cluster SQL, and the seven servers, which now migrate, load fixtures, and start at once.
+
+### Combined Load Blocked by Port Exhaustion (2026-11-23, task 4.5)
+
+Two combined-load attempts failed in the `dotnet` lane, and neither failure involved the slice 3 files. The prefix, the `frontend` lane (Playwright on four workers, 155s and 157s), and the image build passed in both. In the `dotnet` lane, hundreds of PostgreSQL tests failed with `SocketException: Can't assign requested address`: the Mac had run out of ephemeral ports.
+
+- **The budget:** macOS assigns outgoing connections local ports 49152–65535, which is 16,384 ports. A closed connection holds its port in TIME_WAIT for 30 seconds (`net.inet.tcp.msl` is 15,000 ms).
+- **The cause:** `PostgreSqlFixture.BuildConnectionString` sets `Pooling = false` on every connection string it hands out, including those the application under test uses. So every database call opens a new TCP connection.
+- **The measurement:** the integration tests alone, at the default thread count, peaked at 13,107 sockets in TIME_WAIT, sampled once a second. That run passed: 2,655 tests, 0 failed, 3 skipped, 262s. The 9 parallel PostgreSQL collections leave about 20% headroom, and in both failed attempts another session's PostgreSQL tests used it up.
+
+The owner chose to fix the churn rather than cap test parallelism: slice 4 pools the test connections. Task 4.5 runs after slice 4.

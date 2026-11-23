@@ -30,6 +30,8 @@ const catalogDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'catalog', 
 const collectionDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'collection', 'collection.v1.data.sql')
 const logsRoot = join(outputRoot, 'logs')
 const stateFile = join(outputRoot, 'stack.json')
+/** Cross-worker locks (`withLock` in fixtures.ts); `startStack` empties it before any test runs. */
+export const locksRoot = join(outputRoot, 'locks')
 
 const postgresImage = 'postgres:16.14-alpine'
 const containerLabel = 'grimoire.target-e2e=true'
@@ -69,7 +71,10 @@ export const incompatibleManifestVersion = 'v2'
 
 /** Access requests per minute per client address on the `rate-limited` server. */
 export const lowAccessRequestLimit = 2
+// Several workers sign in from 127.0.0.1, each worker signing in each known address once per
+// project, so every server but `rate-limited` raises the per-address and per-email limits.
 const raisedAccessRequestLimit = 1000
+const raisedAccessRequestMailLimit = 1000
 const raisedApprovalPreviewLimit = 1000
 
 /**
@@ -93,6 +98,7 @@ interface ServerPlan {
   targetDatabase: string
   administrator: boolean
   accessRequestsPerMinute: number | null
+  accessRequestMailsPerEmail: number | null
   approvalPreviewsPerMinute: number | null
   externalProvider: boolean
 }
@@ -103,7 +109,8 @@ const serverPlans: readonly ServerPlan[] = [
     catalog: 'absent',
     targetDatabase: 'grimoire_target_absent',
     administrator: false,
-    accessRequestsPerMinute: null,
+    accessRequestsPerMinute: raisedAccessRequestLimit,
+    accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
     approvalPreviewsPerMinute: null,
     externalProvider: false,
   },
@@ -112,7 +119,8 @@ const serverPlans: readonly ServerPlan[] = [
     catalog: 'available',
     targetDatabase: 'grimoire_target_available',
     administrator: false,
-    accessRequestsPerMinute: null,
+    accessRequestsPerMinute: raisedAccessRequestLimit,
+    accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
     approvalPreviewsPerMinute: null,
     externalProvider: false,
   },
@@ -121,7 +129,8 @@ const serverPlans: readonly ServerPlan[] = [
     catalog: 'incompatible',
     targetDatabase: 'grimoire_target_incompatible',
     administrator: false,
-    accessRequestsPerMinute: null,
+    accessRequestsPerMinute: raisedAccessRequestLimit,
+    accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
     approvalPreviewsPerMinute: null,
     externalProvider: false,
   },
@@ -130,7 +139,8 @@ const serverPlans: readonly ServerPlan[] = [
     catalog: 'not_ready',
     targetDatabase: 'grimoire_target_not_ready',
     administrator: false,
-    accessRequestsPerMinute: null,
+    accessRequestsPerMinute: raisedAccessRequestLimit,
+    accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
     approvalPreviewsPerMinute: null,
     externalProvider: false,
   },
@@ -140,6 +150,7 @@ const serverPlans: readonly ServerPlan[] = [
     targetDatabase: 'grimoire_target_accounts',
     administrator: true,
     accessRequestsPerMinute: raisedAccessRequestLimit,
+    accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
     approvalPreviewsPerMinute: null,
     externalProvider: false,
   },
@@ -149,6 +160,7 @@ const serverPlans: readonly ServerPlan[] = [
     targetDatabase: 'grimoire_target_rate_limited',
     administrator: false,
     accessRequestsPerMinute: lowAccessRequestLimit,
+    accessRequestMailsPerEmail: null,
     approvalPreviewsPerMinute: null,
     externalProvider: false,
   },
@@ -158,6 +170,7 @@ const serverPlans: readonly ServerPlan[] = [
     targetDatabase: 'grimoire_target_providers',
     administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
+    accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
     approvalPreviewsPerMinute: raisedApprovalPreviewLimit,
     externalProvider: true,
   },
@@ -226,6 +239,19 @@ function psqlQuoted(value: string): string {
   return value.replaceAll('\\', '\\\\').replaceAll("'", "''").replaceAll('\n', '\\n').replaceAll('\r', '\\r')
 }
 
+/** The `docker exec` arguments that run psql on stdin inside the container. */
+function psqlArgs(container: string, database: string): string[] {
+  return ['exec', '-i', container, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', database, '-f', '-']
+}
+
+/** The SQL psql reads, after one `\set` line per variable. */
+function psqlInput(sql: string, variables: Record<string, string>): string {
+  const preamble = Object.entries(variables)
+    .map(([name, value]) => `\\set ${name} '${psqlQuoted(value)}'\n`)
+    .join('')
+  return preamble + sql
+}
+
 /** Runs SQL through psql inside the container. Variables travel on stdin, not argv. */
 function psql(
   container: string,
@@ -233,28 +259,41 @@ function psql(
   sql: string,
   variables: Record<string, string> = {},
 ): void {
-  const preamble = Object.entries(variables)
-    .map(([name, value]) => `\\set ${name} '${psqlQuoted(value)}'\n`)
-    .join('')
-  docker(
-    [
-      'exec',
-      '-i',
-      container,
-      'psql',
-      '-X',
-      '-q',
-      '-v',
-      'ON_ERROR_STOP=1',
-      '-U',
-      'postgres',
-      '-d',
-      database,
-      '-f',
-      '-',
-    ],
-    preamble + sql,
-  )
+  docker(psqlArgs(container, database), psqlInput(sql, variables))
+}
+
+/** Runs a command and collects its output, so several can run at once. */
+function spawnCollected(
+  command: string,
+  args: readonly string[],
+  options: { cwd?: string; env?: NodeJS.ProcessEnv; input?: string } = {},
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolveRun, reject) => {
+    const child = spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ['pipe', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
+    child.once('error', reject)
+    // A command that exits before reading all its input breaks the pipe; its status and stderr
+    // report the failure, so the write error is not a second one.
+    child.stdin.on('error', () => undefined)
+    child.once('close', (status) => resolveRun({ status, stdout, stderr }))
+    child.stdin.end(options.input ?? '')
+  })
+}
+
+/** As `psql`, without blocking, for the concurrent server setup in `startStack`. */
+async function psqlAsync(
+  container: string,
+  database: string,
+  sql: string,
+  variables: Record<string, string> = {},
+): Promise<void> {
+  const result = await spawnCollected('docker', psqlArgs(container, database), { input: psqlInput(sql, variables) })
+  if (result.status !== 0) {
+    throw new Error(`docker exec failed (${String(result.status)}): ${result.stderr.trim()}`)
+  }
 }
 
 function fixture(name: string): string {
@@ -358,22 +397,15 @@ function targetEnvironment(settings: Record<string, string>): NodeJS.ProcessEnv 
   return { ...inherited, ASPNETCORE_ENVIRONMENT: 'Development', ...settings }
 }
 
-function runTarget(
+async function runTarget(
   mode: 'migrate' | 'promote-admin',
   logName: string,
   env: NodeJS.ProcessEnv,
   args: readonly string[] = [],
-) {
+): Promise<{ status: number | null; log: string }> {
   const log = join(logsRoot, `${logName}.log`)
-  const result = spawnSync('dotnet', [serverAssembly, mode, ...args], {
-    cwd: releaseRoot,
-    env,
-    encoding: 'utf8',
-  })
-  writeFileSync(log, `${result.stdout ?? ''}${result.stderr ?? ''}`)
-  if (result.error) {
-    throw result.error
-  }
+  const result = await spawnCollected('dotnet', [serverAssembly, mode, ...args], { cwd: releaseRoot, env })
+  writeFileSync(log, `${result.stdout}${result.stderr}`)
   return { status: result.status, log }
 }
 
@@ -609,6 +641,115 @@ export function seedExternalApproval(
   return token.toString('base64url')
 }
 
+/**
+ * Prepares one server on its own database and starts it: `migrate`, the catalog-state and
+ * collection fixture SQL, `promote-admin` where planned, then the web server, waiting for
+ * readiness. The spawned server joins `servers` at once, so teardown stops it on any failure.
+ */
+async function startServer(
+  plan: ServerPlan,
+  baseUrl: string,
+  container: string,
+  port: number,
+  credentials: Credentials,
+  servers: ChildProcess[],
+): Promise<void> {
+  const settings: Record<string, string> = {
+    ConnectionStrings__Platform: connectionString(
+      port,
+      plan.targetDatabase,
+      'target_web',
+      credentials.web,
+    ),
+    Identity__Issuer: baseUrl,
+  }
+  const migrate = await runTarget(
+    'migrate',
+    `migrate-${plan.name}`,
+    targetEnvironment({
+      ...settings,
+      ConnectionStrings__PlatformMigrations: connectionString(
+        port,
+        plan.targetDatabase,
+        'target_migrator',
+        credentials.migrator,
+      ),
+      // The real migrate-mode grant step gives the web role its least privileges.
+      Target__Platform__WebRole: 'target_web',
+    }),
+  )
+  if (migrate.status !== 0) {
+    throw new Error(`migrate for ${plan.name} exited with ${migrate.status}; see ${migrate.log}.`)
+  }
+
+  const catalogSql = catalogStateSql(plan.catalog)
+  if (catalogSql) {
+    await psqlAsync(container, plan.targetDatabase, catalogSql)
+  }
+
+  // The collection fixture's catalog-backed rows need the catalog fixture's prints, so it
+  // loads only where that fixture did, as the migration role in the same way.
+  if (plan.catalog === 'available') {
+    await psqlAsync(container, plan.targetDatabase, 'SET ROLE target_migrator;\n' + readFileSync(collectionDataFixture, 'utf8'))
+  }
+
+  if (plan.administrator) {
+    // A confirmed account, as a completed magic-link sign-in would leave it, promoted by the
+    // real one-shot mode as the web role behind the target-database guard.
+    await psqlAsync(
+      container,
+      plan.targetDatabase,
+      `SET ROLE target_migrator;
+       INSERT INTO public.users (id, email, confirmed_at, inserted_at, updated_at)
+       VALUES (gen_random_uuid(), :'email', timezone('utc', now()), timezone('utc', now()), timezone('utc', now()));\n`,
+      { email: administratorEmail },
+    )
+    const promote = await runTarget('promote-admin', `promote-admin-${plan.name}`, targetEnvironment(settings), [
+      '--email',
+      administratorEmail,
+    ])
+    if (promote.status !== 0) {
+      throw new Error(`promote-admin for ${plan.name} exited with ${promote.status}; see ${promote.log}.`)
+    }
+  }
+
+  const webSettings: Record<string, string> = {
+    ...settings,
+    // Tests read sign-in links from the Development mail preview.
+    Identity__MailPreview__Enabled: 'true',
+  }
+  if (plan.accessRequestsPerMinute !== null) {
+    webSettings['Identity__RateLimits__AccessRequestsPerMinute'] = String(plan.accessRequestsPerMinute)
+  }
+  if (plan.accessRequestMailsPerEmail !== null) {
+    webSettings['Identity__RateLimits__AccessRequestMailsPerEmail'] = String(plan.accessRequestMailsPerEmail)
+  }
+  if (plan.approvalPreviewsPerMinute !== null) {
+    webSettings['Identity__RateLimits__ExternalApprovalPreviewsPerMinute'] = String(plan.approvalPreviewsPerMinute)
+  }
+  if (plan.externalProvider) {
+    const provider = `Identity__ExternalProviders__${loopbackProvider.slug}__`
+    webSettings[`${provider}Authority`] = loopbackProvider.authority
+    webSettings[`${provider}ClientId`] = loopbackProvider.clientId
+    webSettings[`${provider}Label`] = loopbackProvider.label
+  }
+  const log = join(logsRoot, `web-${plan.name}.log`)
+  const output = openSync(log, 'w')
+  const child = spawn('dotnet', [serverAssembly, 'web', '--urls', baseUrl], {
+    cwd: releaseRoot,
+    env: targetEnvironment(webSettings),
+    stdio: ['ignore', output, output],
+  })
+  closeSync(output)
+  servers.push(child)
+
+  await waitForReadiness(baseUrl, plan.catalog, () =>
+    child.exitCode !== null || child.signalCode !== null
+      ? `The ${plan.name} server exited (${child.exitCode ?? child.signalCode}); see ${log}.`
+      : null,
+  )
+}
+
 /** Builds the full stack and returns the teardown. On any failure it cleans up and rethrows. */
 export async function startStack(): Promise<Teardown> {
   const assembly = join(releaseRoot, serverAssembly)
@@ -621,6 +762,7 @@ export async function startStack(): Promise<Teardown> {
   }
 
   mkdirSync(logsRoot, { recursive: true })
+  rmSync(locksRoot, { recursive: true, force: true })
   removeStaleContainer()
 
   const servers: ChildProcess[] = []
@@ -662,6 +804,14 @@ export async function startStack(): Promise<Teardown> {
       '--publish',
       '127.0.0.1::5432',
       postgresImage,
+      // A disposable container: durability only matters for crash recovery, which no test
+      // exercises (the integration-test containers run the same way).
+      '-c',
+      'fsync=off',
+      '-c',
+      'synchronous_commit=off',
+      '-c',
+      'full_page_writes=off',
     ])
     writeFileSync(stateFile, JSON.stringify({ container } satisfies StackState))
 
@@ -672,107 +822,37 @@ export async function startStack(): Promise<Teardown> {
       throw new Error(`Could not read the published PostgreSQL port from "${published}".`)
     }
 
-    psql(container, 'postgres', fixture('cluster.sql'), {
+    const running = container
+    psql(running, 'postgres', fixture('cluster.sql'), {
       migrator_password: credentials.migrator,
       web_password: credentials.web,
     })
 
+    // The ports are chosen first, one at a time, so every server has its own and every mode runs
+    // with that server's issuer origin, which is also the origin mailed links point at.
+    const baseUrls = new Map<ServerName, string>()
     for (const plan of serverPlans) {
-      // The port is chosen first so every mode runs with this server's own issuer origin, which
-      // is also the origin mailed links point at.
-      const baseUrl = `http://127.0.0.1:${await freePort()}`
-      const settings: Record<string, string> = {
-        ConnectionStrings__Platform: connectionString(
-          port,
-          plan.targetDatabase,
-          'target_web',
-          credentials.web,
-        ),
-        Identity__Issuer: baseUrl,
+      let baseUrl = `http://127.0.0.1:${String(await freePort())}`
+      while ([...baseUrls.values()].includes(baseUrl)) {
+        baseUrl = `http://127.0.0.1:${String(await freePort())}`
       }
-      const migrate = runTarget(
-        'migrate',
-        `migrate-${plan.name}`,
-        targetEnvironment({
-          ...settings,
-          ConnectionStrings__PlatformMigrations: connectionString(
-            port,
-            plan.targetDatabase,
-            'target_migrator',
-            credentials.migrator,
-          ),
-          // The real migrate-mode grant step gives the web role its least privileges.
-          Target__Platform__WebRole: 'target_web',
-        }),
-      )
-      if (migrate.status !== 0) {
-        throw new Error(`migrate for ${plan.name} exited with ${migrate.status}; see ${migrate.log}.`)
-      }
+      baseUrls.set(plan.name, baseUrl)
+    }
 
-      const catalogSql = catalogStateSql(plan.catalog)
-      if (catalogSql) {
-        psql(container, plan.targetDatabase, catalogSql)
-      }
-
-      // The collection fixture's catalog-backed rows need the catalog fixture's prints, so it
-      // loads only where that fixture did, as the migration role in the same way.
-      if (plan.catalog === 'available') {
-        psql(container, plan.targetDatabase, 'SET ROLE target_migrator;\n' + readFileSync(collectionDataFixture, 'utf8'))
-      }
-
-      if (plan.administrator) {
-        // A confirmed account, as a completed magic-link sign-in would leave it, promoted by the
-        // real one-shot mode as the web role behind the target-database guard.
-        psql(
-          container,
-          plan.targetDatabase,
-          `SET ROLE target_migrator;
-           INSERT INTO public.users (id, email, confirmed_at, inserted_at, updated_at)
-           VALUES (gen_random_uuid(), :'email', timezone('utc', now()), timezone('utc', now()), timezone('utc', now()));\n`,
-          { email: administratorEmail },
-        )
-        const promote = runTarget('promote-admin', `promote-admin-${plan.name}`, targetEnvironment(settings), [
-          '--email',
-          administratorEmail,
-        ])
-        if (promote.status !== 0) {
-          throw new Error(`promote-admin for ${plan.name} exited with ${promote.status}; see ${promote.log}.`)
-        }
-      }
-
-      const webSettings: Record<string, string> = {
-        ...settings,
-        // Tests read sign-in links from the Development mail preview.
-        Identity__MailPreview__Enabled: 'true',
-      }
-      if (plan.accessRequestsPerMinute !== null) {
-        webSettings['Identity__RateLimits__AccessRequestsPerMinute'] = String(plan.accessRequestsPerMinute)
-      }
-      if (plan.approvalPreviewsPerMinute !== null) {
-        webSettings['Identity__RateLimits__ExternalApprovalPreviewsPerMinute'] = String(plan.approvalPreviewsPerMinute)
-      }
-      if (plan.externalProvider) {
-        const provider = `Identity__ExternalProviders__${loopbackProvider.slug}__`
-        webSettings[`${provider}Authority`] = loopbackProvider.authority
-        webSettings[`${provider}ClientId`] = loopbackProvider.clientId
-        webSettings[`${provider}Label`] = loopbackProvider.label
-      }
-      const log = join(logsRoot, `web-${plan.name}.log`)
-      const output = openSync(log, 'w')
-      const child = spawn('dotnet', [serverAssembly, 'web', '--urls', baseUrl], {
-        cwd: releaseRoot,
-        env: targetEnvironment(webSettings),
-        stdio: ['ignore', output, output],
-      })
-      closeSync(output)
-      servers.push(child)
-
-      await waitForReadiness(baseUrl, plan.catalog, () =>
-        child.exitCode !== null || child.signalCode !== null
-          ? `The ${plan.name} server exited (${child.exitCode ?? child.signalCode}); see ${log}.`
-          : null,
-      )
-      process.env[serverEnvironment[plan.name]] = baseUrl
+    // Each server has its own database, so the seven set up and start at once. Every task runs
+    // to its end before the first failure is rethrown, so none spawns a server after teardown.
+    const started = await Promise.allSettled(
+      serverPlans.map((plan) => startServer(plan, baseUrls.get(plan.name) ?? '', running, port, credentials, servers)),
+    )
+    const failures = started.flatMap((outcome) => (outcome.status === 'rejected' ? [outcome.reason as unknown] : []))
+    if (failures.length === 1) {
+      throw failures[0]
+    }
+    if (failures.length > 1) {
+      throw new AggregateError(failures, failures.map((failure) => String(failure)).join('\n'))
+    }
+    for (const plan of serverPlans) {
+      process.env[serverEnvironment[plan.name]] = baseUrls.get(plan.name)
     }
   } catch (error) {
     // Report the setup failure even when cleanup also fails.

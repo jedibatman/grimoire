@@ -22,6 +22,7 @@ import {
   test,
   themeStorageKey,
   uniqueEmail,
+  withLock,
 } from './support/fixtures'
 import type { ServerName } from './support/stack'
 
@@ -108,7 +109,16 @@ interface Row {
   /** The page's level-one heading once the state is showing. */
   heading: string | RegExp
   open: (page: Page) => Promise<void>
+  /** A cross-worker lock the whole row holds (see `withLock`), for state one server holds once. */
+  lock?: string
 }
+
+/** Held by every row that queues a seed refresh, as the admin journeys are: it is one live job per server. */
+const adminJobsLock = 'admin-jobs'
+
+// Every row and check stands alone (a per-test `beforeEach`, no shared variables), so the rows of
+// this file spread across workers.
+test.describe.configure({ mode: 'parallel' })
 
 const unknownId = '2fffffff-ffff-4fff-8fff-ffffffffffff'
 
@@ -513,6 +523,7 @@ const adminRows: Row[] = [
   },
   {
     name: 'cancel confirmation open',
+    lock: adminJobsLock,
     heading: 'Operator Console',
     open: async (page) => {
       const id = await queuedSeedJob(page)
@@ -522,6 +533,7 @@ const adminRows: Row[] = [
   },
   {
     name: 'retry confirmation open',
+    lock: adminJobsLock,
     heading: 'Operator Console',
     open: async (page) => {
       const id = await queuedSeedJob(page)
@@ -555,6 +567,7 @@ const adminRows: Row[] = [
   },
   {
     name: 'job ineligible',
+    lock: adminJobsLock,
     heading: /^.+ Job #\d+$/u,
     open: async (page) => {
       const id = await queuedSeedJob(page)
@@ -708,8 +721,11 @@ for (const scheme of schemes) {
       test.use({ catalogServer: 'accounts', catalogAccount: 'administrator' })
       for (const row of adminRows) {
         test(row.name, async ({ page }) => {
-          await row.open(page)
-          await expectRow(page, row, scheme)
+          const check = async () => {
+            await row.open(page)
+            await expectRow(page, row, scheme)
+          }
+          await (row.lock === undefined ? check() : withLock(row.lock, check))
         })
       }
     })
