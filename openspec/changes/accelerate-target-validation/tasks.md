@@ -30,8 +30,9 @@
 - [x] 4.2 Raise `AccessRequestsPerMinute` and `AccessRequestMailsPerEmail` on every server except `rate-limited`; add the cross-worker lock helper, lock `signInAsKnownUser` per server and address, and lock each audited shared-state group; set the worker counts (local, CI, external mode) and parallel mode for the accessibility matrix; lock the `admin-jobs` group, with the wait added to the test timeout; add the durability flags to the e2e container (design Decisions 3 and 5). Any spec other than `admin.e2e.ts` and `accessibility-matrix.e2e.ts` needs a recorded window extension first.
 - [x] 4.3 Start the seven servers concurrently after the cluster SQL (design Decision 6).
 - [x] 4.4 Evidence: three browser-suite runs with the baseline totals, no failures, and `retries: 0`; record the times, the final worker count, and the server start time. Run the suite once more with `CI=1` to exercise the two-worker path.
-- [ ] 4.5 Combined-load evidence: run the `dotnet` and `frontend` lanes and the image build (`accel-measure` tag) concurrently three times with the baseline totals, zero failures, and no new skips; choose the final local worker count from them.
+- [x] 4.5 Combined-load evidence: run the `dotnet` and `frontend` lanes and the image build (`accel-measure` tag) concurrently three times with the baseline totals, zero failures, and no new skips; choose the final local worker count from them.
   Moved after slice 4: two attempts ran out of ephemeral ports in the `dotnet` lane (design, "Combined Load Blocked by Port Exhaustion").
+  Evidence (2026-11-23): after slice 4, three runs passed with the baseline totals (.NET 3,087 passed, 3 skipped; Playwright 547 passed, 1 skipped), no port errors, and a peak TIME_WAIT of at most 1,704; an earlier set found one URL race in `accounts.e2e.ts`, now fixed. Playwright stays on four local workers (design, "Combined Load After Pooling").
 - [x] 4.6 Independent implementation review of the slice until no material findings remain; record it. Commit the slice.
 
 ## 5. Slice 4: Pooled Test Connections

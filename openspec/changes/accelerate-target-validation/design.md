@@ -158,6 +158,8 @@ The umbrella's shared-file rule (`openspec/changes/modernize-grimoire-platform/d
 
 **Edit window extension (assigned by the orchestrator, 2026-11-23, for slice 4).** It covers `PostgreSqlFixture.cs` and `CrossRuntimeArtifacts.cs`, plus `TargetServices.cs` and `TargetWebReadinessPostgreSqlTests.cs`, which the plan review showed it needs, and `CollectionCatalogReplacementPostgreSqlTests.cs`, which the first pooled run showed it needs, plus `LegacyIdentityFixture.cs`, `Catalog/Ingestion/CatalogImportDatabase.cs`, and `Persistence/TargetDatabaseGuardPostgreSqlTests.cs` if review needs them. Two cleanup lanes that will touch these files, the database-model lane and the mechanical renames, start only after slice 4 lands, or rebase onto it.
 
+**Edit window extension (task 4.5, 2026-11-23).** `src/frontend/e2e/accounts.e2e.ts`, for the one-line race fix the first combined-load runs found. No other contributor was editing it; this record and the orchestrator notice came with the fix rather than before it.
+
 Editing any further shared file, such as another spec that turns out to need a lock, needs an extension of the window, recorded here, before the edit. `scripts/target/stack.test.mjs` and `docs/development/target-development.md` are not shared files, and this change's own artifacts are its own. Migration lanes may still add integration-test classes: a pure one uses no collection, and a database-backed one joins an existing collection by its current name. When this branch rebases, it moves any such class into the new layout. The orchestrator holds analytics Slice 3's edit to the e2e fixture loader until this branch merges, or coordinates it first. Slices 1 and 2 land first to keep the window short.
 
 **Base ref.** Each slice rebases onto `refs/heads/main`, which the orchestrator keeps equal to the migration branch tip after every commit. If a rebase brings in new tests, the baseline totals are measured again before comparing.
@@ -513,3 +515,24 @@ Each run ran the integration tests alone with `dotnet test --project tests/Grimo
 - **Totals:** every pooled run has the baseline totals, and the three skipped tests are the same in every run.
 - **Time:** the suite is 14–19% faster: 219–231s against 269s.
 - **The one further test:** the first pooled attempt failed the four cases of `UpdateRacingAReplacementThatDeadlocksEndsInOneSerialOrder`. A pooled web-role session kept the `deadlock_timeout` it started with (`1s`) instead of the test's `ALTER ROLE … SET` value. The test now clears the fixture's pools after the change; Decision 9 records why. The four cases then passed on their own, and in all three full runs.
+
+### Combined Load After Pooling (2026-11-23, task 4.5)
+
+Each run ran the serial prefix, then the `dotnet` lane, the `frontend` lane, and `docker build --file Dockerfile.target --tag grimoire-target:accel-measure .` at once, on main `89dc61f` (slice 4), with nothing else running PostgreSQL tests. A sampler under `/bin/bash` recorded the host's TIME_WAIT count once a second.
+
+**First three runs.** The `dotnet` lane passed in all three: 3,087 passed, 0 failed, 3 skipped, and no port errors. Lanes took 267–313s; runs took 294–347s. Run 1's `frontend` lane failed one test, `accounts.e2e.ts` "signs in with the keyboard alone…". It read the URL once, as soon as "Sign Out" appeared, and the router had not yet left `/users/log-in/confirm`. The check now retries with `toHaveURL`. Runs 2 and 3 passed it. These runs recorded no TIME_WAIT samples: Homebrew `bash`, which the runner used, gets empty output from `netstat`, while `/bin/bash` does not. The slice 4 samples above came from a script under `/bin/bash`, so they stand.
+
+**Three runs after the fix:**
+
+| Run | Prefix | `dotnet` lane | `frontend` lane | Image | Lanes wall | Total | .NET passed / failed / skipped | Playwright passed / skipped | Peak TIME_WAIT |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 28s | 291s | 156s | 1s | 291s | 319s | 3,087 / 0 / 3 | 547 / 1 | 1,637 |
+| 2 | 29s | 294s | 151s | 1s | 294s | 323s | 3,087 / 0 / 3 | 547 / 1 | 1,601 |
+| 3 | 31s | 325s | 174s | 1s | 325s | 356s | 3,087 / 0 / 3 | 547 / 1 | 1,704 |
+
+- **Totals:** the .NET totals match the orchestrator's whole-gate run on main after the Phoenix removal (3,087 tests), and Playwright matches the baseline (547 passed, 1 skipped). No run had a new skip or a port error.
+- **Ports:** the peak TIME_WAIT under the full combined load is at most 1,704 of 16,384.
+- **Opt-in timing (slice 4 review, minor 1):** no `DatabaseBusy` refusal appeared in six combined runs, so no wait was added.
+- **Worker count:** Playwright stays on four local workers. Beside the .NET lane it took 151–174s, well inside the `dotnet` lane, which sets the gate's length.
+- **Image build:** BuildKit's cache held every layer (1–2s), because no file the image copies had changed since its last build. A cold image build was not measured here; the whole-gate run in task 6.1 includes whatever the cache holds then.
+- **Prefix:** 28–31s here, with the build already current.

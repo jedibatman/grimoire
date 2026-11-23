@@ -202,7 +202,8 @@ test.describe('keyboard and recovery', () => {
     await page.keyboard.press('Enter')
 
     await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
-    expect(new URL(page.url()).pathname).toBe('/')
+    // The header shows the session before the router leaves the confirm page.
+    await expect(page).toHaveURL((url) => url.pathname === '/')
     await expectSessionCookies(page.context(), accounts(), 'signed-in')
   })
 
