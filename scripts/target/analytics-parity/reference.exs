@@ -116,40 +116,62 @@ defmodule AnalyticsParity.Reference do
   # -- position keys (Decision 7) --------------------------------------------------------------
 
   defp position_key_vectors do
-    cases = [
-      {"manual-minimal", summary(%{})},
-      {"catalog-print",
-       summary(%{
-         catalog_print_id: @print_a,
-         game: "mtg",
-         name: "Lightning Bolt",
-         set_code: "lea",
-         collector_number: "161"
-       })},
-      {"absent-optional-fields", summary(%{set_code: nil, collector_number: nil, notes: nil})},
-      {"empty-strings-equal-absent", summary(%{set_code: "", collector_number: "", notes: ""})},
-      {"ascii-whitespace-trimmed",
-       summary(%{
-         name: "  Pikachu \t\n",
-         set_code: " base1 ",
-         collector_number: "\r58\v",
-         notes: "\f note \n"
-       })},
-      {"unicode-whitespace-trimmed",
-       summary(%{
-         name: "\u00A0Pikachu\u2003",
-         set_code: "\u3000base1\u2029",
-         collector_number: "\u008558\u2028",
-         notes: "\u1680note\u205F"
-       })},
-      {"zero-width-not-trimmed", summary(%{name: "\u200BPikachu\uFEFF"})},
-      {"inner-whitespace-kept", summary(%{name: "Lightning  Bolt", notes: "first\nsecond"})},
-      {"non-ascii-name",
-       summary(%{game: "mtg", name: "Æther Vial — Jötun 火の玉 🃏", set_code: "dst"})},
-      {"foil-damaged", summary(%{finish: "foil", condition: "damaged"})},
-      {"print-and-manual-differ", summary(%{catalog_print_id: @print_b})},
-      {"notes-distinguish", summary(%{notes: "signed"})}
-    ]
+    cases =
+      [
+        {"manual-minimal", summary(%{})},
+        {"catalog-print",
+         summary(%{
+           catalog_print_id: @print_a,
+           game: "mtg",
+           name: "Lightning Bolt",
+           set_code: "lea",
+           collector_number: "161"
+         })},
+        {"absent-optional-fields", summary(%{set_code: nil, collector_number: nil, notes: nil})},
+        {"empty-strings-equal-absent", summary(%{set_code: "", collector_number: "", notes: ""})},
+        {"ascii-whitespace-trimmed",
+         summary(%{
+           name: "  Pikachu \t\n",
+           set_code: " base1 ",
+           collector_number: "\r58\v",
+           notes: "\f note \n"
+         })},
+        {"unicode-whitespace-trimmed",
+         summary(%{
+           name: "\u00A0Pikachu\u2003",
+           set_code: "\u3000base1\u2029",
+           collector_number: "\u008558\u2028",
+           notes: "\u1680note\u205F"
+         })},
+        {"zero-width-not-trimmed", summary(%{name: "\u200BPikachu\uFEFF"})},
+        {"inner-whitespace-kept", summary(%{name: "Lightning  Bolt", notes: "first\nsecond"})},
+        {"non-ascii-name",
+         summary(%{game: "mtg", name: "Æther Vial — Jötun 火の玉 🃏", set_code: "dst"})},
+        {"foil-damaged", summary(%{finish: "foil", condition: "damaged"})},
+        {"print-and-manual-differ", summary(%{catalog_print_id: @print_b})},
+        {"notes-distinguish", summary(%{notes: "signed"})},
+        {"whitespace-only-equals-absent",
+         summary(%{set_code: " \u3000\t", collector_number: "\u00A0", notes: "\n\u2029"})},
+        {"game-finish-condition-trimmed",
+         summary(%{game: " pokemon\t", finish: "\u2003nonfoil ", condition: "\nnear_mint\u00A0"})},
+        {"catalog-print-trimmed-fields",
+         summary(%{
+           catalog_print_id: @print_a,
+           game: "mtg",
+           name: "\u205FLightning Bolt\u3000",
+           set_code: "lea",
+           collector_number: "161"
+         })}
+      ] ++
+        for codepoint <-
+              [0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x85, 0xA0, 0x1680] ++
+                Enum.to_list(0x2000..0x200A) ++
+                [0x2028, 0x2029, 0x202F, 0x205F, 0x3000] ++
+                [0x1C, 0x1D, 0x1E, 0x1F, 0x180E, 0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF] do
+          hex = codepoint |> Integer.to_string(16) |> String.pad_leading(4, "0")
+          padding = <<codepoint::utf8>>
+          {"trim-u+#{hex}", summary(%{name: padding <> "Pikachu" <> padding})}
+        end
 
     %{
       "source" => "Grimoire.Analytics.position_key/1",
@@ -366,7 +388,18 @@ defmodule AnalyticsParity.Reference do
       {"tiny-share", "100000.00", [pos("big", "99999.99"), pos("tiny", "0.01")]},
       {"half-up-at-28-digits", "2", [pos("edge", "0.2469135780246913578024691357")]},
       {"zero-total", "0", [pos("zero", "0.00")]},
-      {"zero-total-scaled", "0.00", []}
+      {"zero-total-scaled", "0.00", []},
+      {"equal-estimates-keep-sql-order", "9.00",
+       [pos("q3", "3.00"), pos("q1", "3.00"), pos("q2", "3.00")]},
+      {"unpriced-with-estimate-skipped", "10.00",
+       [
+         pos("priced", "4.00"),
+         pos("stale-estimate", "6.00", :missing_price),
+         pos("finishless", "5.00", :missing_finish),
+         pos("priced-no-estimate", nil, :priced)
+       ]},
+      {"scaled-shares", "8.000", [pos("one", "1.00"), pos("seven", "7.000")]},
+      {"share-above-one", "1.00", [pos("over", "1.50")]}
     ]
 
     Enum.map(cases, fn {id, total, positions} ->
@@ -421,7 +454,33 @@ defmodule AnalyticsParity.Reference do
       {"4.9500", "1"},
       {"1", "1"},
       {"3", "0"},
-      {nil, "5"}
+      {nil, "5"},
+      {"5", "9"},
+      {"1", "6"},
+      {"2", "7"},
+      {"-1", "3"},
+      {"1", "-3"},
+      {"-2", "-3"},
+      {"0.00", "5"},
+      {"0", "0.5"},
+      {"0.000", "0.5"},
+      {"100", "4"},
+      {"1.0", "4"},
+      {"10", "4"},
+      {"1", "32"},
+      {"0.5", "0.5"},
+      {"79228162514264337593543950335", "1"},
+      {"79228162514264337593543950335", "3"},
+      {"1", "0.0000000000000000000000000001"},
+      {"0.0000000000000000000000000001", "3"},
+      {"1", "9999999999999999999999999999"},
+      {"9999999999999999999999999999", "9999999999999999999999999998"},
+      {"0.9999999999999999999999999999", "1"},
+      {"0.99999999999999999999999999995", "1"},
+      {"1", "0.3"},
+      {"1.00", "0.30"},
+      {"12.50", "100.00"},
+      {"0.01", "3.00"}
     ]
 
     Enum.map(pairs, fn {numerator, denominator} ->
@@ -452,7 +511,20 @@ defmodule AnalyticsParity.Reference do
       "0.0000001",
       "0.12345678901234567890123456785",
       "0.25",
-      "0.050"
+      "0.050",
+      "0.00045",
+      "0.0004999",
+      "0.99949",
+      "0.12345",
+      "0.10",
+      "1.000",
+      "0.0000000000000000000000000001",
+      "123.456",
+      "-0.125",
+      "-0.0006",
+      "0.3333333333333333333333333333",
+      "0.000001428571428571428571428571429",
+      "0.99999999999999999999999999995"
     ]
 
     Enum.map(values, fn value ->
@@ -472,7 +544,13 @@ defmodule AnalyticsParity.Reference do
       "-0.004",
       "0.005",
       "-1234.5",
-      "1000000"
+      "1000000",
+      "0.004",
+      "-0.005",
+      "999.995",
+      "-999.995",
+      "0.001",
+      "12345678901234567.89"
     ]
 
     for value <- values, locale <- ["en-US", "en-GB"] do
@@ -518,7 +596,13 @@ defmodule AnalyticsParity.Reference do
        summary.(snapshot_rows.([{"s1", t.(0)}]))},
       {"product-events-fail", {:error, :boom}, summary.(snapshot_rows.([{"s1", t.(1)}]))},
       {"snapshots-raise", summary.(event_rows.([{"e1", t.(1)}])), {:raise, "boom"}},
-      {"both-fail", {:error, :boom}, {:raise, "boom"}}
+      {"both-fail", {:error, :boom}, {:raise, "boom"}},
+      {"both-empty", summary.([]), summary.([])},
+      {"missing-times-tie-in-source-order", summary.(event_rows.([{"e1", nil}, {"e2", nil}])),
+       summary.(snapshot_rows.([{"s1", nil}, {"s2", t.(-1)}]))},
+      {"snapshots-only-more-than-eight", summary.([]),
+       summary.(snapshot_rows.(for n <- 1..10, do: {"s#{n}", t.(-n)}))},
+      {"product-events-fail-snapshots-empty", {:error, :boom}, summary.([])}
     ]
 
     Enum.map(cases, fn {id, events, snapshots} ->
@@ -638,6 +722,91 @@ defmodule AnalyticsParity.Reference do
          "surface" => "card_show",
          "valueIntent" => "card_detail",
          "acquisitionContext" => "manual",
+         "metadata" => %{"cardId" => @card_a}
+       }},
+      {"add-context-catalog-single-card",
+       %{
+         "eventName" => "collection_add_context_selected",
+         "surface" => "catalog_index",
+         "deviceClass" => "mobile",
+         "acquisitionContext" => "single_card",
+         "metadata" => %{"from" => "catalog_index"}
+       }},
+      {"add-context-device-omitted",
+       %{
+         "eventName" => "collection_add_context_selected",
+         "surface" => "collection_index",
+         "acquisitionContext" => "pack"
+       }},
+      {"add-context-device-uppercase",
+       %{
+         "eventName" => "collection_add_context_selected",
+         "surface" => "collection_index",
+         "deviceClass" => "MOBILE",
+         "acquisitionContext" => "single_card"
+       }},
+      {"pack-set-device-empty",
+       %{
+         "eventName" => "pack_set_selected",
+         "surface" => "catalog_index",
+         "deviceClass" => "",
+         "metadata" => %{"setCode" => "MH3"}
+       }},
+      {"card-created-catalog-show-context",
+       %{
+         "eventName" => "collection_card_created",
+         "surface" => "catalog_show",
+         "deviceClass" => "desktop",
+         "acquisitionContext" => "single_card",
+         "metadata" => %{
+           "cardId" => @card_a,
+           "catalogPrintId" => @print_b,
+           "quantity" => 12,
+           "saveMode" => "save"
+         }
+       }},
+      {"card-created-manual-context",
+       %{
+         "eventName" => "collection_card_created",
+         "surface" => "card_form",
+         "deviceClass" => "tablet",
+         "acquisitionContext" => "manual",
+         "metadata" => %{"cardId" => @card_a, "catalogPrintId" => nil, "quantity" => 1}
+       }},
+      {"card-created-unknown-context-dropped",
+       %{
+         "eventName" => "collection_card_created",
+         "surface" => "card_form",
+         "acquisitionContext" => "bulk",
+         "metadata" => %{
+           "cardId" => @card_a,
+           "catalogPrintId" => @print_a,
+           "quantity" => 3,
+           "saveMode" => "save_and_add_another"
+         }
+       }},
+      {"repeat-maintenance-pack",
+       %{
+         "eventName" => "repeat_maintenance_saved",
+         "surface" => "card_form",
+         "deviceClass" => "mobile",
+         "acquisitionContext" => "pack",
+         "metadata" => %{"cardId" => @card_a, "catalogPrintId" => @print_b, "quantity" => 1}
+       }},
+      {"value-overview-context",
+       %{
+         "eventName" => "value_surface_engaged",
+         "surface" => "collection_index",
+         "deviceClass" => "tablet",
+         "valueIntent" => "collection_overview",
+         "acquisitionContext" => "single_card"
+       }},
+      {"value-card-detail-desktop",
+       %{
+         "eventName" => "value_surface_engaged",
+         "surface" => "card_show",
+         "deviceClass" => "desktop",
+         "valueIntent" => "card_detail",
          "metadata" => %{"cardId" => @card_a}
        }}
     ]

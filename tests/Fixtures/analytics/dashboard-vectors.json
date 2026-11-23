@@ -1,0 +1,3150 @@
+{
+  "captureAssembly": [
+    {
+      "header": {
+        "missingFinishGroups": 0,
+        "missingPriceGroups": 0,
+        "pricedGroups": 0,
+        "totalCopies": 0,
+        "totalValueUsd": "0",
+        "uniqueCards": 0
+      },
+      "id": "empty-collection",
+      "positions": [],
+      "summaries": []
+    },
+    {
+      "header": {
+        "missingFinishGroups": 1,
+        "missingPriceGroups": 1,
+        "pricedGroups": 2,
+        "totalCopies": 11,
+        "totalValueUsd": "5.2000",
+        "uniqueCards": 5
+      },
+      "id": "mixed-statuses",
+      "positions": [
+        {
+          "copyCount": 3,
+          "estimatedValueUsd": "4.9500",
+          "positionKey": "c4910ce3a5529a798cba87cfd7e773d4a7cc123b217910a7d9509831cb513d89",
+          "unitPriceUsd": "1.50",
+          "valuationStatus": "priced"
+        },
+        {
+          "copyCount": 1,
+          "estimatedValueUsd": "0.25",
+          "positionKey": "560d3b925e129ddba2265ca7223f2adab85d6c2bf3426be364f44fa0de68fa61",
+          "unitPriceUsd": "0.25",
+          "valuationStatus": "priced"
+        },
+        {
+          "copyCount": 2,
+          "estimatedValueUsd": null,
+          "positionKey": "c6a32a378301d2b95808efbce61ef199054853ff558e18da38da2c1c6b21fff8",
+          "unitPriceUsd": null,
+          "valuationStatus": "missing_price"
+        },
+        {
+          "copyCount": 1,
+          "estimatedValueUsd": null,
+          "positionKey": "97b7478da4e60630edd0ee273559fb71ffc922dc2f27f2700f9633faa1d3f9c4",
+          "unitPriceUsd": null,
+          "valuationStatus": "missing_finish"
+        },
+        {
+          "copyCount": 4,
+          "estimatedValueUsd": null,
+          "positionKey": "2b6e8ec799d55b035bd67ac6b1ae8c157075d836ec0a19c8358ac1155f463d50",
+          "unitPriceUsd": null,
+          "valuationStatus": "missing_price"
+        }
+      ],
+      "summaries": [
+        {
+          "catalogPrintId": null,
+          "collectorNumber": "58",
+          "condition": "near_mint",
+          "copyCount": 3,
+          "estimatedValueUsd": "4.9500",
+          "finish": "nonfoil",
+          "game": "pokemon",
+          "name": "Priced",
+          "notes": null,
+          "setCode": "base1",
+          "unitPriceUsd": "1.50",
+          "valuationStatus": "priced"
+        },
+        {
+          "catalogPrintId": null,
+          "collectorNumber": "58",
+          "condition": "near_mint",
+          "copyCount": 1,
+          "estimatedValueUsd": "0.25",
+          "finish": "nonfoil",
+          "game": "pokemon",
+          "name": "Cheap",
+          "notes": null,
+          "setCode": "base1",
+          "unitPriceUsd": "0.25",
+          "valuationStatus": "priced"
+        },
+        {
+          "catalogPrintId": null,
+          "collectorNumber": "58",
+          "condition": "near_mint",
+          "copyCount": 2,
+          "estimatedValueUsd": null,
+          "finish": "nonfoil",
+          "game": "pokemon",
+          "name": "No price",
+          "notes": null,
+          "setCode": "base1",
+          "unitPriceUsd": null,
+          "valuationStatus": "missing_price"
+        },
+        {
+          "catalogPrintId": null,
+          "collectorNumber": "58",
+          "condition": "near_mint",
+          "copyCount": 1,
+          "estimatedValueUsd": null,
+          "finish": "etched",
+          "game": "pokemon",
+          "name": "No finish",
+          "notes": null,
+          "setCode": "base1",
+          "unitPriceUsd": null,
+          "valuationStatus": "missing_finish"
+        },
+        {
+          "catalogPrintId": null,
+          "collectorNumber": "58",
+          "condition": "near_mint",
+          "copyCount": 4,
+          "estimatedValueUsd": null,
+          "finish": "nonfoil",
+          "game": "pokemon",
+          "name": "No status",
+          "notes": null,
+          "setCode": "base1",
+          "unitPriceUsd": null,
+          "valuationStatus": null
+        }
+      ]
+    },
+    {
+      "header": {
+        "missingFinishGroups": 0,
+        "missingPriceGroups": 0,
+        "pricedGroups": 3,
+        "totalCopies": 9,
+        "totalValueUsd": "7000.355",
+        "uniqueCards": 3
+      },
+      "id": "scales-add-exactly",
+      "positions": [
+        {
+          "copyCount": 1,
+          "estimatedValueUsd": "0.1",
+          "positionKey": "8f3b7615d4fa4959d164d2203c1f00427036bf21e1a52ce2e99218473e099fd1",
+          "unitPriceUsd": "0.1",
+          "valuationStatus": "priced"
+        },
+        {
+          "copyCount": 1,
+          "estimatedValueUsd": "0.255",
+          "positionKey": "cb069619d3f94a1405e5c9aa480901387a6977e91cec596cdf922e5dffda2c6f",
+          "unitPriceUsd": "0.255",
+          "valuationStatus": "priced"
+        },
+        {
+          "copyCount": 7,
+          "estimatedValueUsd": "7000.000",
+          "positionKey": "cdf042a86d360b672d5c38189f12869d6799f9fbddecac550582936c5b75eeb0",
+          "unitPriceUsd": "1000.00",
+          "valuationStatus": "priced"
+        }
+      ],
+      "summaries": [
+        {
+          "catalogPrintId": null,
+          "collectorNumber": "58",
+          "condition": "near_mint",
+          "copyCount": 1,
+          "estimatedValueUsd": "0.1",
+          "finish": "nonfoil",
+          "game": "pokemon",
+          "name": "A",
+          "notes": null,
+          "setCode": "base1",
+          "unitPriceUsd": "0.1",
+          "valuationStatus": "priced"
+        },
+        {
+          "catalogPrintId": null,
+          "collectorNumber": "58",
+          "condition": "near_mint",
+          "copyCount": 1,
+          "estimatedValueUsd": "0.255",
+          "finish": "nonfoil",
+          "game": "pokemon",
+          "name": "B",
+          "notes": null,
+          "setCode": "base1",
+          "unitPriceUsd": "0.255",
+          "valuationStatus": "priced"
+        },
+        {
+          "catalogPrintId": null,
+          "collectorNumber": "58",
+          "condition": "near_mint",
+          "copyCount": 7,
+          "estimatedValueUsd": "7000.000",
+          "finish": "nonfoil",
+          "game": "pokemon",
+          "name": "C",
+          "notes": null,
+          "setCode": "base1",
+          "unitPriceUsd": "1000.00",
+          "valuationStatus": "priced"
+        }
+      ]
+    },
+    {
+      "header": {
+        "missingFinishGroups": 0,
+        "missingPriceGroups": 1,
+        "pricedGroups": 0,
+        "totalCopies": 9,
+        "totalValueUsd": "0",
+        "uniqueCards": 1
+      },
+      "id": "only-unpriced",
+      "positions": [
+        {
+          "copyCount": 9,
+          "estimatedValueUsd": null,
+          "positionKey": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9",
+          "unitPriceUsd": null,
+          "valuationStatus": "missing_price"
+        }
+      ],
+      "summaries": [
+        {
+          "catalogPrintId": null,
+          "collectorNumber": "58",
+          "condition": "near_mint",
+          "copyCount": 9,
+          "estimatedValueUsd": null,
+          "finish": "nonfoil",
+          "game": "pokemon",
+          "name": "Pikachu",
+          "notes": null,
+          "setCode": "base1",
+          "unitPriceUsd": null,
+          "valuationStatus": "missing_price"
+        }
+      ]
+    }
+  ],
+  "concentration": [
+    {
+      "id": "typical",
+      "positions": [
+        {
+          "estimatedValueUsd": null,
+          "label": "e",
+          "positionKey": "3f79bb7b435b05321651daefd374cdc681dc06faa65e374e38337b88ca046dea",
+          "valuationStatus": "missing_price"
+        },
+        {
+          "estimatedValueUsd": "10.00",
+          "label": "a",
+          "positionKey": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "b",
+          "positionKey": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "2.50",
+          "label": "d",
+          "positionKey": "18ac3e7343f016890c510e93f935261169d9e3f565436429830faf0934f4f8e4",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "2.50",
+          "label": "c",
+          "positionKey": "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6",
+          "valuationStatus": "priced"
+        }
+      ],
+      "rows": [
+        {
+          "estimatedValueUsd": "10.00",
+          "positionKey": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+          "shareDisplay": "50.0%",
+          "shareOfTotal": "0.5"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "positionKey": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+          "shareDisplay": "25.0%",
+          "shareOfTotal": "0.25"
+        },
+        {
+          "estimatedValueUsd": "2.50",
+          "positionKey": "18ac3e7343f016890c510e93f935261169d9e3f565436429830faf0934f4f8e4",
+          "shareDisplay": "12.5%",
+          "shareOfTotal": "0.125"
+        },
+        {
+          "estimatedValueUsd": "2.50",
+          "positionKey": "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6",
+          "shareDisplay": "12.5%",
+          "shareOfTotal": "0.125"
+        }
+      ],
+      "totalValueUsd": "20.00"
+    },
+    {
+      "id": "more-than-five",
+      "positions": [
+        {
+          "estimatedValueUsd": "6.00",
+          "label": "c6",
+          "positionKey": "6db53c9d5a2ca72a85ddf3a681c0d9567899f4c48632a2e9b0beeba0d6938485",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "c5",
+          "positionKey": "d0bf3e6ee1d668de18c9ca200a4f152062f345283ee68cadfe41204f215d75e9",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "c4",
+          "positionKey": "0012a3fa000c5dc26ee658c3c58e12cecd58d6455cec3d5621f0c787675b38aa",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "label": "c3",
+          "positionKey": "7c1c97df17c066924822b0af09a65251554962c61e23329aed04cd19020dc3b8",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "2.00",
+          "label": "c2",
+          "positionKey": "9c0abe51c6e6655d81de2d044d4fb194931f058c0426c67c7285d8f5657ed64a",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "1.00",
+          "label": "c1",
+          "positionKey": "d0f631ca1ddba8db3bcfcb9e057cdc98d0379f1bee00e75a545147a27dadd982",
+          "valuationStatus": "priced"
+        }
+      ],
+      "rows": [
+        {
+          "estimatedValueUsd": "6.00",
+          "positionKey": "6db53c9d5a2ca72a85ddf3a681c0d9567899f4c48632a2e9b0beeba0d6938485",
+          "shareDisplay": "28.6%",
+          "shareOfTotal": "0.2857142857142857142857142857"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "positionKey": "d0bf3e6ee1d668de18c9ca200a4f152062f345283ee68cadfe41204f215d75e9",
+          "shareDisplay": "23.8%",
+          "shareOfTotal": "0.2380952380952380952380952381"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "positionKey": "0012a3fa000c5dc26ee658c3c58e12cecd58d6455cec3d5621f0c787675b38aa",
+          "shareDisplay": "19.0%",
+          "shareOfTotal": "0.1904761904761904761904761905"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "positionKey": "7c1c97df17c066924822b0af09a65251554962c61e23329aed04cd19020dc3b8",
+          "shareDisplay": "14.3%",
+          "shareOfTotal": "0.1428571428571428571428571429"
+        },
+        {
+          "estimatedValueUsd": "2.00",
+          "positionKey": "9c0abe51c6e6655d81de2d044d4fb194931f058c0426c67c7285d8f5657ed64a",
+          "shareDisplay": "9.5%",
+          "shareOfTotal": "0.09523809523809523809523809524"
+        }
+      ],
+      "totalValueUsd": "21.00"
+    },
+    {
+      "id": "repeating-shares",
+      "positions": [
+        {
+          "estimatedValueUsd": "2.00",
+          "label": "two-thirds",
+          "positionKey": "f68bf75870b607fd125ea00ed035725a3ca199354f4b27d83ff7c2c001943ca4",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "1.00",
+          "label": "third",
+          "positionKey": "b1e99324505bd32da0e1f85dcf5e19a09db0481e8a15f62c41eb320304a8e927",
+          "valuationStatus": "priced"
+        }
+      ],
+      "rows": [
+        {
+          "estimatedValueUsd": "2.00",
+          "positionKey": "f68bf75870b607fd125ea00ed035725a3ca199354f4b27d83ff7c2c001943ca4",
+          "shareDisplay": "66.7%",
+          "shareOfTotal": "0.6666666666666666666666666667"
+        },
+        {
+          "estimatedValueUsd": "1.00",
+          "positionKey": "b1e99324505bd32da0e1f85dcf5e19a09db0481e8a15f62c41eb320304a8e927",
+          "shareDisplay": "33.3%",
+          "shareOfTotal": "0.3333333333333333333333333333"
+        }
+      ],
+      "totalValueUsd": "3.00"
+    },
+    {
+      "id": "tiny-share",
+      "positions": [
+        {
+          "estimatedValueUsd": "99999.99",
+          "label": "big",
+          "positionKey": "2a21fe6d592a19b7de898b50eb53c429608de1a66f3e9f62da19714a770553d1",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "0.01",
+          "label": "tiny",
+          "positionKey": "8950abfda7b727630760dd35bcf5c3daa7631aff223a90f7728c0d2521dde10c",
+          "valuationStatus": "priced"
+        }
+      ],
+      "rows": [
+        {
+          "estimatedValueUsd": "99999.99",
+          "positionKey": "2a21fe6d592a19b7de898b50eb53c429608de1a66f3e9f62da19714a770553d1",
+          "shareDisplay": "100.0%",
+          "shareOfTotal": "0.9999999"
+        },
+        {
+          "estimatedValueUsd": "0.01",
+          "positionKey": "8950abfda7b727630760dd35bcf5c3daa7631aff223a90f7728c0d2521dde10c",
+          "shareDisplay": "0.0%",
+          "shareOfTotal": "0.0000001"
+        }
+      ],
+      "totalValueUsd": "100000.00"
+    },
+    {
+      "id": "half-up-at-28-digits",
+      "positions": [
+        {
+          "estimatedValueUsd": "0.2469135780246913578024691357",
+          "label": "edge",
+          "positionKey": "a1cb100f57e971cacf269e7c26e4630a25a8e9d4bdd35e32df1a80b66b896254",
+          "valuationStatus": "priced"
+        }
+      ],
+      "rows": [
+        {
+          "estimatedValueUsd": "0.2469135780246913578024691357",
+          "positionKey": "a1cb100f57e971cacf269e7c26e4630a25a8e9d4bdd35e32df1a80b66b896254",
+          "shareDisplay": "12.3%",
+          "shareOfTotal": "0.1234567890123456789012345679"
+        }
+      ],
+      "totalValueUsd": "2"
+    },
+    {
+      "id": "zero-total",
+      "positions": [
+        {
+          "estimatedValueUsd": "0.00",
+          "label": "zero",
+          "positionKey": "f9194e73f9e9459e3450ea10a179cdf77aafa695beecd3b9344a98d111622243",
+          "valuationStatus": "priced"
+        }
+      ],
+      "rows": [],
+      "totalValueUsd": "0"
+    },
+    {
+      "id": "zero-total-scaled",
+      "positions": [],
+      "rows": [],
+      "totalValueUsd": "0.00"
+    },
+    {
+      "id": "equal-estimates-keep-sql-order",
+      "positions": [
+        {
+          "estimatedValueUsd": "3.00",
+          "label": "q3",
+          "positionKey": "58e2791934fdd9cfdd6d0e892cb6ca4894abc58559de0ec04d51bc2801bad291",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "label": "q2",
+          "positionKey": "bee98bf120e8906382754c6be52860ac5dbc65a1ca4dbee7576267d8fd3367e1",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "label": "q1",
+          "positionKey": "c75de8c1b7c3ae5252091267a736a9bf57001d80e82668b3cb3cd09e2f6a43cb",
+          "valuationStatus": "priced"
+        }
+      ],
+      "rows": [
+        {
+          "estimatedValueUsd": "3.00",
+          "positionKey": "58e2791934fdd9cfdd6d0e892cb6ca4894abc58559de0ec04d51bc2801bad291",
+          "shareDisplay": "33.3%",
+          "shareOfTotal": "0.3333333333333333333333333333"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "positionKey": "bee98bf120e8906382754c6be52860ac5dbc65a1ca4dbee7576267d8fd3367e1",
+          "shareDisplay": "33.3%",
+          "shareOfTotal": "0.3333333333333333333333333333"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "positionKey": "c75de8c1b7c3ae5252091267a736a9bf57001d80e82668b3cb3cd09e2f6a43cb",
+          "shareDisplay": "33.3%",
+          "shareOfTotal": "0.3333333333333333333333333333"
+        }
+      ],
+      "totalValueUsd": "9.00"
+    },
+    {
+      "id": "unpriced-with-estimate-skipped",
+      "positions": [
+        {
+          "estimatedValueUsd": null,
+          "label": "priced-no-estimate",
+          "positionKey": "0000b435d4820781132dab3fcc61c7fdefdae0695be0d804c6e01d81072f37d6",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "6.00",
+          "label": "stale-estimate",
+          "positionKey": "6167581cfd8b2673581c939656145be2d10d266fbd50d09e0cb36c94160e1e47",
+          "valuationStatus": "missing_price"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "finishless",
+          "positionKey": "db08149861238d6acfd7463a8c4fdd48a4bc899eeb02c68e802d0cc125145d4a",
+          "valuationStatus": "missing_finish"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "priced",
+          "positionKey": "51162e35471f3d41cb529273eb5bd32fa4e13dfe789790cf05a2d3f800836bd3",
+          "valuationStatus": "priced"
+        }
+      ],
+      "rows": [
+        {
+          "estimatedValueUsd": "4.00",
+          "positionKey": "51162e35471f3d41cb529273eb5bd32fa4e13dfe789790cf05a2d3f800836bd3",
+          "shareDisplay": "40.0%",
+          "shareOfTotal": "0.4"
+        }
+      ],
+      "totalValueUsd": "10.00"
+    },
+    {
+      "id": "scaled-shares",
+      "positions": [
+        {
+          "estimatedValueUsd": "7.000",
+          "label": "seven",
+          "positionKey": "3ba8d02b16fd2a01c1a8ba1a1f036d7ce386ed953696fa57331c2ac48a80b255",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "1.00",
+          "label": "one",
+          "positionKey": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+          "valuationStatus": "priced"
+        }
+      ],
+      "rows": [
+        {
+          "estimatedValueUsd": "7.000",
+          "positionKey": "3ba8d02b16fd2a01c1a8ba1a1f036d7ce386ed953696fa57331c2ac48a80b255",
+          "shareDisplay": "87.5%",
+          "shareOfTotal": "0.875"
+        },
+        {
+          "estimatedValueUsd": "1.00",
+          "positionKey": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+          "shareDisplay": "12.5%",
+          "shareOfTotal": "0.125"
+        }
+      ],
+      "totalValueUsd": "8.000"
+    },
+    {
+      "id": "share-above-one",
+      "positions": [
+        {
+          "estimatedValueUsd": "1.50",
+          "label": "over",
+          "positionKey": "5fb6a47e368e12e5d8b19280796e6a3d146fe391ed2e967d5f95c55bfb0f9c2f",
+          "valuationStatus": "priced"
+        }
+      ],
+      "rows": [
+        {
+          "estimatedValueUsd": "1.50",
+          "positionKey": "5fb6a47e368e12e5d8b19280796e6a3d146fe391ed2e967d5f95c55bfb0f9c2f",
+          "shareDisplay": "150.0%",
+          "shareOfTotal": "1.5"
+        }
+      ],
+      "totalValueUsd": "1.00"
+    }
+  ],
+  "delta": [
+    {
+      "delta": null,
+      "display": "—",
+      "locale": "en-US"
+    },
+    {
+      "delta": null,
+      "display": "—",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "1.50",
+      "display": "+$1.50",
+      "locale": "en-US"
+    },
+    {
+      "delta": "1.50",
+      "display": "+US$1.50",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "-2.25",
+      "display": "-$2.25",
+      "locale": "en-US"
+    },
+    {
+      "delta": "-2.25",
+      "display": "-US$2.25",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "0",
+      "display": "$0.00",
+      "locale": "en-US"
+    },
+    {
+      "delta": "0",
+      "display": "US$0.00",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "0.00",
+      "display": "$0.00",
+      "locale": "en-US"
+    },
+    {
+      "delta": "0.00",
+      "display": "US$0.00",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "-0.00",
+      "display": "$0.00",
+      "locale": "en-US"
+    },
+    {
+      "delta": "-0.00",
+      "display": "US$0.00",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "1234567.891",
+      "display": "+$1,234,567.89",
+      "locale": "en-US"
+    },
+    {
+      "delta": "1234567.891",
+      "display": "+US$1,234,567.89",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "-0.004",
+      "display": "-$0.00",
+      "locale": "en-US"
+    },
+    {
+      "delta": "-0.004",
+      "display": "-US$0.00",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "0.005",
+      "display": "+$0.01",
+      "locale": "en-US"
+    },
+    {
+      "delta": "0.005",
+      "display": "+US$0.01",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "-1234.5",
+      "display": "-$1,234.50",
+      "locale": "en-US"
+    },
+    {
+      "delta": "-1234.5",
+      "display": "-US$1,234.50",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "1000000",
+      "display": "+$1,000,000.00",
+      "locale": "en-US"
+    },
+    {
+      "delta": "1000000",
+      "display": "+US$1,000,000.00",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "0.004",
+      "display": "+$0.00",
+      "locale": "en-US"
+    },
+    {
+      "delta": "0.004",
+      "display": "+US$0.00",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "-0.005",
+      "display": "-$0.01",
+      "locale": "en-US"
+    },
+    {
+      "delta": "-0.005",
+      "display": "-US$0.01",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "999.995",
+      "display": "+$1,000.00",
+      "locale": "en-US"
+    },
+    {
+      "delta": "999.995",
+      "display": "+US$1,000.00",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "-999.995",
+      "display": "-$1,000.00",
+      "locale": "en-US"
+    },
+    {
+      "delta": "-999.995",
+      "display": "-US$1,000.00",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "0.001",
+      "display": "+$0.00",
+      "locale": "en-US"
+    },
+    {
+      "delta": "0.001",
+      "display": "+US$0.00",
+      "locale": "en-GB"
+    },
+    {
+      "delta": "12345678901234567.89",
+      "display": "+$12,345,678,901,234,567.89",
+      "locale": "en-US"
+    },
+    {
+      "delta": "12345678901234567.89",
+      "display": "+US$12,345,678,901,234,567.89",
+      "locale": "en-GB"
+    }
+  ],
+  "division": [
+    {
+      "denominator": "3",
+      "numerator": "1",
+      "quotient": "0.3333333333333333333333333333"
+    },
+    {
+      "denominator": "3",
+      "numerator": "2",
+      "quotient": "0.6666666666666666666666666667"
+    },
+    {
+      "denominator": "3",
+      "numerator": "10",
+      "quotient": "3.333333333333333333333333333"
+    },
+    {
+      "denominator": "8",
+      "numerator": "1",
+      "quotient": "0.125"
+    },
+    {
+      "denominator": "100000.00",
+      "numerator": "0.01",
+      "quotient": "0.0000001"
+    },
+    {
+      "denominator": "7000",
+      "numerator": "0.01",
+      "quotient": "0.000001428571428571428571428571429"
+    },
+    {
+      "denominator": "20.00",
+      "numerator": "5.00",
+      "quotient": "0.25"
+    },
+    {
+      "denominator": "2",
+      "numerator": "0.2469135780246913578024691357",
+      "quotient": "0.1234567890123456789012345679"
+    },
+    {
+      "denominator": "2",
+      "numerator": "0.2469135780246913578024691359",
+      "quotient": "0.1234567890123456789012345680"
+    },
+    {
+      "denominator": "100000.00",
+      "numerator": "99999.99",
+      "quotient": "0.9999999"
+    },
+    {
+      "denominator": "7",
+      "numerator": "1",
+      "quotient": "0.1428571428571428571428571429"
+    },
+    {
+      "denominator": "987654321.987654321",
+      "numerator": "123456789.123456789",
+      "quotient": "0.1249999988609375000142382812"
+    },
+    {
+      "denominator": "5",
+      "numerator": "0",
+      "quotient": "0"
+    },
+    {
+      "denominator": "1",
+      "numerator": "4.9500",
+      "quotient": "4.9500"
+    },
+    {
+      "denominator": "1",
+      "numerator": "1",
+      "quotient": "1"
+    },
+    {
+      "denominator": "0",
+      "numerator": "3",
+      "quotient": "0"
+    },
+    {
+      "denominator": "5",
+      "numerator": null,
+      "quotient": "0"
+    },
+    {
+      "denominator": "9",
+      "numerator": "5",
+      "quotient": "0.5555555555555555555555555556"
+    },
+    {
+      "denominator": "6",
+      "numerator": "1",
+      "quotient": "0.1666666666666666666666666667"
+    },
+    {
+      "denominator": "7",
+      "numerator": "2",
+      "quotient": "0.2857142857142857142857142857"
+    },
+    {
+      "denominator": "3",
+      "numerator": "-1",
+      "quotient": "-0.3333333333333333333333333333"
+    },
+    {
+      "denominator": "-3",
+      "numerator": "1",
+      "quotient": "-0.3333333333333333333333333333"
+    },
+    {
+      "denominator": "-3",
+      "numerator": "-2",
+      "quotient": "0.6666666666666666666666666667"
+    },
+    {
+      "denominator": "5",
+      "numerator": "0.00",
+      "quotient": "0.00"
+    },
+    {
+      "denominator": "0.5",
+      "numerator": "0",
+      "quotient": "00"
+    },
+    {
+      "denominator": "0.5",
+      "numerator": "0.000",
+      "quotient": "0.00"
+    },
+    {
+      "denominator": "4",
+      "numerator": "100",
+      "quotient": "25"
+    },
+    {
+      "denominator": "4",
+      "numerator": "1.0",
+      "quotient": "0.25"
+    },
+    {
+      "denominator": "4",
+      "numerator": "10",
+      "quotient": "2.5"
+    },
+    {
+      "denominator": "32",
+      "numerator": "1",
+      "quotient": "0.03125"
+    },
+    {
+      "denominator": "0.5",
+      "numerator": "0.5",
+      "quotient": "1"
+    },
+    {
+      "denominator": "1",
+      "numerator": "79228162514264337593543950335",
+      "quotient": "79228162514264337593543950340"
+    },
+    {
+      "denominator": "3",
+      "numerator": "79228162514264337593543950335",
+      "quotient": "26409387504754779197847983450"
+    },
+    {
+      "denominator": "0.0000000000000000000000000001",
+      "numerator": "1",
+      "quotient": "10000000000000000000000000000"
+    },
+    {
+      "denominator": "3",
+      "numerator": "0.0000000000000000000000000001",
+      "quotient": "0.00000000000000000000000000003333333333333333333333333333"
+    },
+    {
+      "denominator": "9999999999999999999999999999",
+      "numerator": "1",
+      "quotient": "0.0000000000000000000000000001000000000000000000000000000"
+    },
+    {
+      "denominator": "9999999999999999999999999998",
+      "numerator": "9999999999999999999999999999",
+      "quotient": "1.000000000000000000000000000"
+    },
+    {
+      "denominator": "1",
+      "numerator": "0.9999999999999999999999999999",
+      "quotient": "0.9999999999999999999999999999"
+    },
+    {
+      "denominator": "1",
+      "numerator": "0.99999999999999999999999999995",
+      "quotient": "1.0000000000000000000000000000"
+    },
+    {
+      "denominator": "0.3",
+      "numerator": "1",
+      "quotient": "3.333333333333333333333333333"
+    },
+    {
+      "denominator": "0.30",
+      "numerator": "1.00",
+      "quotient": "3.333333333333333333333333333"
+    },
+    {
+      "denominator": "100.00",
+      "numerator": "12.50",
+      "quotient": "0.125"
+    },
+    {
+      "denominator": "3.00",
+      "numerator": "0.01",
+      "quotient": "0.003333333333333333333333333333"
+    }
+  ],
+  "movement": [
+    {
+      "direction": "movers",
+      "hasPrior": false,
+      "id": "no-prior-snapshot-desc",
+      "latestPositions": [
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "a",
+          "positionKey": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "2.00",
+          "label": "b",
+          "positionKey": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+          "valuationStatus": "priced"
+        }
+      ],
+      "priorPositions": [],
+      "queried": [
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "5.00",
+          "label": "a",
+          "positionKey": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+          "previousSnapshotDate": null,
+          "previousValueUsd": null
+        },
+        {
+          "currentValueUsd": "2.00",
+          "deltaValueUsd": "2.00",
+          "label": "b",
+          "positionKey": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+          "previousSnapshotDate": null,
+          "previousValueUsd": null
+        }
+      ],
+      "shown": []
+    },
+    {
+      "direction": "losers",
+      "hasPrior": false,
+      "id": "no-prior-snapshot-asc",
+      "latestPositions": [
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "a",
+          "positionKey": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "2.00",
+          "label": "b",
+          "positionKey": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+          "valuationStatus": "priced"
+        }
+      ],
+      "priorPositions": [],
+      "queried": [
+        {
+          "currentValueUsd": "2.00",
+          "deltaValueUsd": "2.00",
+          "label": "b",
+          "positionKey": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+          "previousSnapshotDate": null,
+          "previousValueUsd": null
+        },
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "5.00",
+          "label": "a",
+          "positionKey": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+          "previousSnapshotDate": null,
+          "previousValueUsd": null
+        }
+      ],
+      "shown": []
+    },
+    {
+      "direction": "movers",
+      "hasPrior": true,
+      "id": "mixed-desc",
+      "latestPositions": [
+        {
+          "estimatedValueUsd": null,
+          "label": "priced-no-estimate",
+          "positionKey": "0000b435d4820781132dab3fcc61c7fdefdae0695be0d804c6e01d81072f37d6",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": null,
+          "label": "unpriced-now",
+          "positionKey": "612364a8f976dae0d303b747f5d45c63df4902cbb4cb9b9981acf245eb59272c",
+          "valuationStatus": "missing_price"
+        },
+        {
+          "estimatedValueUsd": null,
+          "label": "missing-finish",
+          "positionKey": "fbee0cacacef5925ecb586a181079aeb03e2dcec8983f06e860fd5800f971da5",
+          "valuationStatus": "missing_finish"
+        },
+        {
+          "estimatedValueUsd": "10.00",
+          "label": "up",
+          "positionKey": "75a288c0d6898c5f7b054590845978a82a3ad79fcce3d43ff68a7501e5a91ee9",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "8.00",
+          "label": "tie-high",
+          "positionKey": "3fb6d08c19634301d28950904b996b82ef9c0f0437a08d39027316303b17148d",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "7.00",
+          "label": "tie-low",
+          "positionKey": "d57f500e16954201e018dac9941b1ab046bca50b4debe432e769a6c33f3ec998",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "6.00",
+          "label": "same",
+          "positionKey": "0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "new",
+          "positionKey": "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "label": "down",
+          "positionKey": "908aec4512d80ff4fefb1970899091e9de8e734b36b8fdb7678e77dc092f6959",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "2.50",
+          "label": "prior-unpriced",
+          "positionKey": "608c47e379ed2c635a156d1915ba8af1a8dfb68127917be446d0265b875c0670",
+          "valuationStatus": "priced"
+        }
+      ],
+      "priorPositions": [
+        {
+          "estimatedValueUsd": null,
+          "label": "prior-unpriced",
+          "positionKey": "608c47e379ed2c635a156d1915ba8af1a8dfb68127917be446d0265b875c0670",
+          "valuationStatus": "missing_price"
+        },
+        {
+          "estimatedValueUsd": "100.00",
+          "label": "gone",
+          "positionKey": "283bb9deef02e6843abfb538efa1eca70801bd8a701c3f98191e123496339247",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "6.00",
+          "label": "same",
+          "positionKey": "0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "6.00",
+          "label": "tie-high",
+          "positionKey": "3fb6d08c19634301d28950904b996b82ef9c0f0437a08d39027316303b17148d",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.25",
+          "label": "down",
+          "positionKey": "908aec4512d80ff4fefb1970899091e9de8e734b36b8fdb7678e77dc092f6959",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "tie-low",
+          "positionKey": "d57f500e16954201e018dac9941b1ab046bca50b4debe432e769a6c33f3ec998",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "up",
+          "positionKey": "75a288c0d6898c5f7b054590845978a82a3ad79fcce3d43ff68a7501e5a91ee9",
+          "valuationStatus": "priced"
+        }
+      ],
+      "queried": [
+        {
+          "currentValueUsd": "10.00",
+          "deltaValueUsd": "6.00",
+          "label": "up",
+          "positionKey": "75a288c0d6898c5f7b054590845978a82a3ad79fcce3d43ff68a7501e5a91ee9",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        },
+        {
+          "currentValueUsd": "4.00",
+          "deltaValueUsd": "4.00",
+          "label": "new",
+          "positionKey": "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": null
+        },
+        {
+          "currentValueUsd": "2.50",
+          "deltaValueUsd": "2.50",
+          "label": "prior-unpriced",
+          "positionKey": "608c47e379ed2c635a156d1915ba8af1a8dfb68127917be446d0265b875c0670",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": null
+        },
+        {
+          "currentValueUsd": "8.00",
+          "deltaValueUsd": "2.00",
+          "label": "tie-high",
+          "positionKey": "3fb6d08c19634301d28950904b996b82ef9c0f0437a08d39027316303b17148d",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "6.00"
+        },
+        {
+          "currentValueUsd": "7.00",
+          "deltaValueUsd": "2.00",
+          "label": "tie-low",
+          "positionKey": "d57f500e16954201e018dac9941b1ab046bca50b4debe432e769a6c33f3ec998",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "5.00"
+        },
+        {
+          "currentValueUsd": "6.00",
+          "deltaValueUsd": "0.00",
+          "label": "same",
+          "positionKey": "0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "6.00"
+        },
+        {
+          "currentValueUsd": "3.00",
+          "deltaValueUsd": "-2.25",
+          "label": "down",
+          "positionKey": "908aec4512d80ff4fefb1970899091e9de8e734b36b8fdb7678e77dc092f6959",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "5.25"
+        }
+      ],
+      "shown": [
+        {
+          "currentValueUsd": "10.00",
+          "deltaValueUsd": "6.00",
+          "label": "up",
+          "positionKey": "75a288c0d6898c5f7b054590845978a82a3ad79fcce3d43ff68a7501e5a91ee9",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        },
+        {
+          "currentValueUsd": "4.00",
+          "deltaValueUsd": "4.00",
+          "label": "new",
+          "positionKey": "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": null
+        },
+        {
+          "currentValueUsd": "2.50",
+          "deltaValueUsd": "2.50",
+          "label": "prior-unpriced",
+          "positionKey": "608c47e379ed2c635a156d1915ba8af1a8dfb68127917be446d0265b875c0670",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": null
+        },
+        {
+          "currentValueUsd": "8.00",
+          "deltaValueUsd": "2.00",
+          "label": "tie-high",
+          "positionKey": "3fb6d08c19634301d28950904b996b82ef9c0f0437a08d39027316303b17148d",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "6.00"
+        },
+        {
+          "currentValueUsd": "7.00",
+          "deltaValueUsd": "2.00",
+          "label": "tie-low",
+          "positionKey": "d57f500e16954201e018dac9941b1ab046bca50b4debe432e769a6c33f3ec998",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "5.00"
+        }
+      ]
+    },
+    {
+      "direction": "losers",
+      "hasPrior": true,
+      "id": "mixed-asc",
+      "latestPositions": [
+        {
+          "estimatedValueUsd": null,
+          "label": "priced-no-estimate",
+          "positionKey": "0000b435d4820781132dab3fcc61c7fdefdae0695be0d804c6e01d81072f37d6",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": null,
+          "label": "unpriced-now",
+          "positionKey": "612364a8f976dae0d303b747f5d45c63df4902cbb4cb9b9981acf245eb59272c",
+          "valuationStatus": "missing_price"
+        },
+        {
+          "estimatedValueUsd": null,
+          "label": "missing-finish",
+          "positionKey": "fbee0cacacef5925ecb586a181079aeb03e2dcec8983f06e860fd5800f971da5",
+          "valuationStatus": "missing_finish"
+        },
+        {
+          "estimatedValueUsd": "10.00",
+          "label": "up",
+          "positionKey": "75a288c0d6898c5f7b054590845978a82a3ad79fcce3d43ff68a7501e5a91ee9",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "8.00",
+          "label": "tie-high",
+          "positionKey": "3fb6d08c19634301d28950904b996b82ef9c0f0437a08d39027316303b17148d",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "7.00",
+          "label": "tie-low",
+          "positionKey": "d57f500e16954201e018dac9941b1ab046bca50b4debe432e769a6c33f3ec998",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "6.00",
+          "label": "same",
+          "positionKey": "0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "new",
+          "positionKey": "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "label": "down",
+          "positionKey": "908aec4512d80ff4fefb1970899091e9de8e734b36b8fdb7678e77dc092f6959",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "2.50",
+          "label": "prior-unpriced",
+          "positionKey": "608c47e379ed2c635a156d1915ba8af1a8dfb68127917be446d0265b875c0670",
+          "valuationStatus": "priced"
+        }
+      ],
+      "priorPositions": [
+        {
+          "estimatedValueUsd": null,
+          "label": "prior-unpriced",
+          "positionKey": "608c47e379ed2c635a156d1915ba8af1a8dfb68127917be446d0265b875c0670",
+          "valuationStatus": "missing_price"
+        },
+        {
+          "estimatedValueUsd": "100.00",
+          "label": "gone",
+          "positionKey": "283bb9deef02e6843abfb538efa1eca70801bd8a701c3f98191e123496339247",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "6.00",
+          "label": "same",
+          "positionKey": "0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "6.00",
+          "label": "tie-high",
+          "positionKey": "3fb6d08c19634301d28950904b996b82ef9c0f0437a08d39027316303b17148d",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.25",
+          "label": "down",
+          "positionKey": "908aec4512d80ff4fefb1970899091e9de8e734b36b8fdb7678e77dc092f6959",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "tie-low",
+          "positionKey": "d57f500e16954201e018dac9941b1ab046bca50b4debe432e769a6c33f3ec998",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "up",
+          "positionKey": "75a288c0d6898c5f7b054590845978a82a3ad79fcce3d43ff68a7501e5a91ee9",
+          "valuationStatus": "priced"
+        }
+      ],
+      "queried": [
+        {
+          "currentValueUsd": "3.00",
+          "deltaValueUsd": "-2.25",
+          "label": "down",
+          "positionKey": "908aec4512d80ff4fefb1970899091e9de8e734b36b8fdb7678e77dc092f6959",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "5.25"
+        },
+        {
+          "currentValueUsd": "6.00",
+          "deltaValueUsd": "0.00",
+          "label": "same",
+          "positionKey": "0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "6.00"
+        },
+        {
+          "currentValueUsd": "7.00",
+          "deltaValueUsd": "2.00",
+          "label": "tie-low",
+          "positionKey": "d57f500e16954201e018dac9941b1ab046bca50b4debe432e769a6c33f3ec998",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "5.00"
+        },
+        {
+          "currentValueUsd": "8.00",
+          "deltaValueUsd": "2.00",
+          "label": "tie-high",
+          "positionKey": "3fb6d08c19634301d28950904b996b82ef9c0f0437a08d39027316303b17148d",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "6.00"
+        },
+        {
+          "currentValueUsd": "2.50",
+          "deltaValueUsd": "2.50",
+          "label": "prior-unpriced",
+          "positionKey": "608c47e379ed2c635a156d1915ba8af1a8dfb68127917be446d0265b875c0670",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": null
+        },
+        {
+          "currentValueUsd": "4.00",
+          "deltaValueUsd": "4.00",
+          "label": "new",
+          "positionKey": "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": null
+        },
+        {
+          "currentValueUsd": "10.00",
+          "deltaValueUsd": "6.00",
+          "label": "up",
+          "positionKey": "75a288c0d6898c5f7b054590845978a82a3ad79fcce3d43ff68a7501e5a91ee9",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        }
+      ],
+      "shown": [
+        {
+          "currentValueUsd": "3.00",
+          "deltaValueUsd": "-2.25",
+          "label": "down",
+          "positionKey": "908aec4512d80ff4fefb1970899091e9de8e734b36b8fdb7678e77dc092f6959",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "5.25"
+        }
+      ]
+    },
+    {
+      "direction": "movers",
+      "hasPrior": true,
+      "id": "equal-delta-and-value-keep-sql-order-desc",
+      "latestPositions": [
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "k2",
+          "positionKey": "015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "k3",
+          "positionKey": "2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "k1",
+          "positionKey": "6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0",
+          "valuationStatus": "priced"
+        }
+      ],
+      "priorPositions": [
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "k2",
+          "positionKey": "015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "k3",
+          "positionKey": "2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "k1",
+          "positionKey": "6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0",
+          "valuationStatus": "priced"
+        }
+      ],
+      "queried": [
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "1.00",
+          "label": "k2",
+          "positionKey": "015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        },
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "1.00",
+          "label": "k3",
+          "positionKey": "2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        },
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "1.00",
+          "label": "k1",
+          "positionKey": "6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        }
+      ],
+      "shown": [
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "1.00",
+          "label": "k2",
+          "positionKey": "015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        },
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "1.00",
+          "label": "k3",
+          "positionKey": "2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        },
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "1.00",
+          "label": "k1",
+          "positionKey": "6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        }
+      ]
+    },
+    {
+      "direction": "losers",
+      "hasPrior": true,
+      "id": "equal-delta-and-value-keep-sql-order-asc",
+      "latestPositions": [
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "k2",
+          "positionKey": "015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "k3",
+          "positionKey": "2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "k1",
+          "positionKey": "6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0",
+          "valuationStatus": "priced"
+        }
+      ],
+      "priorPositions": [
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "k2",
+          "positionKey": "015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "k3",
+          "positionKey": "2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "k1",
+          "positionKey": "6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0",
+          "valuationStatus": "priced"
+        }
+      ],
+      "queried": [
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "1.00",
+          "label": "k2",
+          "positionKey": "015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        },
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "1.00",
+          "label": "k3",
+          "positionKey": "2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        },
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "1.00",
+          "label": "k1",
+          "positionKey": "6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "4.00"
+        }
+      ],
+      "shown": []
+    },
+    {
+      "direction": "movers",
+      "hasPrior": true,
+      "id": "limit-fifteen-then-five-desc",
+      "latestPositions": [
+        {
+          "estimatedValueUsd": "18.00",
+          "label": "m18",
+          "positionKey": "46ed3fd080ad3849123b171805c100a9f1b223461571bf8e95bdd3366356be2a",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "17.00",
+          "label": "m17",
+          "positionKey": "60b0cfe62d69e0ed78f7ce7e443bb4b853f1233229e95ab8e9b2c4105998dfd6",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "16.00",
+          "label": "m16",
+          "positionKey": "dfa9bda3f5c403add708446d0d1a29abb87adb3f5e34d344437d006cc39de640",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "15.00",
+          "label": "m15",
+          "positionKey": "e3011a6950ece5ea44c0419cd907bf241224df0da3b4ad5d0129b9b09f18a429",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "14.00",
+          "label": "m14",
+          "positionKey": "ac3d1a916c1001ec24a7a3b6bdcd56b69181fcf97a8718fcbbc8df254067b0a2",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "13.00",
+          "label": "m13",
+          "positionKey": "eff39ccb2204a33ff345cb418a4ed45eb15a6bd24c90d09d7f37b68f6e958bf4",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "12.00",
+          "label": "m12",
+          "positionKey": "a8274014a4c678f4a2a235d286cfca12c105bec6223eb318a8876aac4f2e1683",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "11.00",
+          "label": "m11",
+          "positionKey": "bb85e451e092b31aedb250d1883a6dd8f7f8de1e302fa7167ab7f9044b0f8040",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "10.00",
+          "label": "m10",
+          "positionKey": "133e572155b4e767b73366d3b7bd7fbd8a7b061da07a5ab352673ff307bb11e8",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "9.00",
+          "label": "m9",
+          "positionKey": "b3af560ffaf071918d8d64d6201533061cc1f9a76c6a2264b670fc1f0032f0d6",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "8.00",
+          "label": "m8",
+          "positionKey": "59360be607459a4cd3efe15db65685824902e82ac0f7374d648f814d14f1541b",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "7.00",
+          "label": "m7",
+          "positionKey": "018c267d72f6381a2ec828ada8fb4995323745e5dce6222890ebac36f5323e68",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "6.00",
+          "label": "m6",
+          "positionKey": "e341fcc488934e2578956254b5b7de15bdcc07eca1ae5d9877aeaaae523e6e19",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "m5",
+          "positionKey": "b5f2031eb62e37c6d38287b38f83afeaed2665f0424eb3c29c1a38a596a13d57",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "m4",
+          "positionKey": "2396a1256ac4b1c6849c931ddb8018bdd984bb2383be21bb819a33b95d8d603f",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "label": "m3",
+          "positionKey": "153812ae5fea0b73a011bf28bd7cea93644437c3fe3260b7b2d7e1e2f9f46bde",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "2.00",
+          "label": "m2",
+          "positionKey": "29c1b289e7522195b362e44f54e05470b69ad20540ab60a18a05e5bf6951f13d",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "1.00",
+          "label": "m1",
+          "positionKey": "ca0df2c95aa144c1d0ff2ff3c8f967fdc1de9ef0c4120b3726416701b519d619",
+          "valuationStatus": "priced"
+        }
+      ],
+      "priorPositions": [
+        {
+          "estimatedValueUsd": "21.00",
+          "label": "m18",
+          "positionKey": "46ed3fd080ad3849123b171805c100a9f1b223461571bf8e95bdd3366356be2a",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "19.00",
+          "label": "m16",
+          "positionKey": "dfa9bda3f5c403add708446d0d1a29abb87adb3f5e34d344437d006cc39de640",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "17.00",
+          "label": "m14",
+          "positionKey": "ac3d1a916c1001ec24a7a3b6bdcd56b69181fcf97a8718fcbbc8df254067b0a2",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "15.00",
+          "label": "m12",
+          "positionKey": "a8274014a4c678f4a2a235d286cfca12c105bec6223eb318a8876aac4f2e1683",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "13.00",
+          "label": "m10",
+          "positionKey": "133e572155b4e767b73366d3b7bd7fbd8a7b061da07a5ab352673ff307bb11e8",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "13.00",
+          "label": "m17",
+          "positionKey": "60b0cfe62d69e0ed78f7ce7e443bb4b853f1233229e95ab8e9b2c4105998dfd6",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "11.00",
+          "label": "m8",
+          "positionKey": "59360be607459a4cd3efe15db65685824902e82ac0f7374d648f814d14f1541b",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "11.00",
+          "label": "m15",
+          "positionKey": "e3011a6950ece5ea44c0419cd907bf241224df0da3b4ad5d0129b9b09f18a429",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "9.00",
+          "label": "m6",
+          "positionKey": "e341fcc488934e2578956254b5b7de15bdcc07eca1ae5d9877aeaaae523e6e19",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "9.00",
+          "label": "m13",
+          "positionKey": "eff39ccb2204a33ff345cb418a4ed45eb15a6bd24c90d09d7f37b68f6e958bf4",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "7.00",
+          "label": "m4",
+          "positionKey": "2396a1256ac4b1c6849c931ddb8018bdd984bb2383be21bb819a33b95d8d603f",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "7.00",
+          "label": "m11",
+          "positionKey": "bb85e451e092b31aedb250d1883a6dd8f7f8de1e302fa7167ab7f9044b0f8040",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "m2",
+          "positionKey": "29c1b289e7522195b362e44f54e05470b69ad20540ab60a18a05e5bf6951f13d",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "m9",
+          "positionKey": "b3af560ffaf071918d8d64d6201533061cc1f9a76c6a2264b670fc1f0032f0d6",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "label": "m7",
+          "positionKey": "018c267d72f6381a2ec828ada8fb4995323745e5dce6222890ebac36f5323e68",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "1.00",
+          "label": "m5",
+          "positionKey": "b5f2031eb62e37c6d38287b38f83afeaed2665f0424eb3c29c1a38a596a13d57",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "0.00",
+          "label": "m3",
+          "positionKey": "153812ae5fea0b73a011bf28bd7cea93644437c3fe3260b7b2d7e1e2f9f46bde",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "0.00",
+          "label": "m1",
+          "positionKey": "ca0df2c95aa144c1d0ff2ff3c8f967fdc1de9ef0c4120b3726416701b519d619",
+          "valuationStatus": "priced"
+        }
+      ],
+      "queried": [
+        {
+          "currentValueUsd": "17.00",
+          "deltaValueUsd": "4.00",
+          "label": "m17",
+          "positionKey": "60b0cfe62d69e0ed78f7ce7e443bb4b853f1233229e95ab8e9b2c4105998dfd6",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "13.00"
+        },
+        {
+          "currentValueUsd": "15.00",
+          "deltaValueUsd": "4.00",
+          "label": "m15",
+          "positionKey": "e3011a6950ece5ea44c0419cd907bf241224df0da3b4ad5d0129b9b09f18a429",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "11.00"
+        },
+        {
+          "currentValueUsd": "13.00",
+          "deltaValueUsd": "4.00",
+          "label": "m13",
+          "positionKey": "eff39ccb2204a33ff345cb418a4ed45eb15a6bd24c90d09d7f37b68f6e958bf4",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "9.00"
+        },
+        {
+          "currentValueUsd": "11.00",
+          "deltaValueUsd": "4.00",
+          "label": "m11",
+          "positionKey": "bb85e451e092b31aedb250d1883a6dd8f7f8de1e302fa7167ab7f9044b0f8040",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "7.00"
+        },
+        {
+          "currentValueUsd": "9.00",
+          "deltaValueUsd": "4.00",
+          "label": "m9",
+          "positionKey": "b3af560ffaf071918d8d64d6201533061cc1f9a76c6a2264b670fc1f0032f0d6",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "5.00"
+        },
+        {
+          "currentValueUsd": "7.00",
+          "deltaValueUsd": "4.00",
+          "label": "m7",
+          "positionKey": "018c267d72f6381a2ec828ada8fb4995323745e5dce6222890ebac36f5323e68",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "3.00"
+        },
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "4.00",
+          "label": "m5",
+          "positionKey": "b5f2031eb62e37c6d38287b38f83afeaed2665f0424eb3c29c1a38a596a13d57",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "1.00"
+        },
+        {
+          "currentValueUsd": "3.00",
+          "deltaValueUsd": "3.00",
+          "label": "m3",
+          "positionKey": "153812ae5fea0b73a011bf28bd7cea93644437c3fe3260b7b2d7e1e2f9f46bde",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "0.00"
+        },
+        {
+          "currentValueUsd": "1.00",
+          "deltaValueUsd": "1.00",
+          "label": "m1",
+          "positionKey": "ca0df2c95aa144c1d0ff2ff3c8f967fdc1de9ef0c4120b3726416701b519d619",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "0.00"
+        },
+        {
+          "currentValueUsd": "18.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m18",
+          "positionKey": "46ed3fd080ad3849123b171805c100a9f1b223461571bf8e95bdd3366356be2a",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "21.00"
+        },
+        {
+          "currentValueUsd": "16.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m16",
+          "positionKey": "dfa9bda3f5c403add708446d0d1a29abb87adb3f5e34d344437d006cc39de640",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "19.00"
+        },
+        {
+          "currentValueUsd": "14.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m14",
+          "positionKey": "ac3d1a916c1001ec24a7a3b6bdcd56b69181fcf97a8718fcbbc8df254067b0a2",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "17.00"
+        },
+        {
+          "currentValueUsd": "12.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m12",
+          "positionKey": "a8274014a4c678f4a2a235d286cfca12c105bec6223eb318a8876aac4f2e1683",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "15.00"
+        },
+        {
+          "currentValueUsd": "10.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m10",
+          "positionKey": "133e572155b4e767b73366d3b7bd7fbd8a7b061da07a5ab352673ff307bb11e8",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "13.00"
+        },
+        {
+          "currentValueUsd": "8.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m8",
+          "positionKey": "59360be607459a4cd3efe15db65685824902e82ac0f7374d648f814d14f1541b",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "11.00"
+        }
+      ],
+      "shown": [
+        {
+          "currentValueUsd": "17.00",
+          "deltaValueUsd": "4.00",
+          "label": "m17",
+          "positionKey": "60b0cfe62d69e0ed78f7ce7e443bb4b853f1233229e95ab8e9b2c4105998dfd6",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "13.00"
+        },
+        {
+          "currentValueUsd": "15.00",
+          "deltaValueUsd": "4.00",
+          "label": "m15",
+          "positionKey": "e3011a6950ece5ea44c0419cd907bf241224df0da3b4ad5d0129b9b09f18a429",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "11.00"
+        },
+        {
+          "currentValueUsd": "13.00",
+          "deltaValueUsd": "4.00",
+          "label": "m13",
+          "positionKey": "eff39ccb2204a33ff345cb418a4ed45eb15a6bd24c90d09d7f37b68f6e958bf4",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "9.00"
+        },
+        {
+          "currentValueUsd": "11.00",
+          "deltaValueUsd": "4.00",
+          "label": "m11",
+          "positionKey": "bb85e451e092b31aedb250d1883a6dd8f7f8de1e302fa7167ab7f9044b0f8040",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "7.00"
+        },
+        {
+          "currentValueUsd": "9.00",
+          "deltaValueUsd": "4.00",
+          "label": "m9",
+          "positionKey": "b3af560ffaf071918d8d64d6201533061cc1f9a76c6a2264b670fc1f0032f0d6",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "5.00"
+        }
+      ]
+    },
+    {
+      "direction": "losers",
+      "hasPrior": true,
+      "id": "limit-fifteen-then-five-asc",
+      "latestPositions": [
+        {
+          "estimatedValueUsd": "18.00",
+          "label": "m18",
+          "positionKey": "46ed3fd080ad3849123b171805c100a9f1b223461571bf8e95bdd3366356be2a",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "17.00",
+          "label": "m17",
+          "positionKey": "60b0cfe62d69e0ed78f7ce7e443bb4b853f1233229e95ab8e9b2c4105998dfd6",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "16.00",
+          "label": "m16",
+          "positionKey": "dfa9bda3f5c403add708446d0d1a29abb87adb3f5e34d344437d006cc39de640",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "15.00",
+          "label": "m15",
+          "positionKey": "e3011a6950ece5ea44c0419cd907bf241224df0da3b4ad5d0129b9b09f18a429",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "14.00",
+          "label": "m14",
+          "positionKey": "ac3d1a916c1001ec24a7a3b6bdcd56b69181fcf97a8718fcbbc8df254067b0a2",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "13.00",
+          "label": "m13",
+          "positionKey": "eff39ccb2204a33ff345cb418a4ed45eb15a6bd24c90d09d7f37b68f6e958bf4",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "12.00",
+          "label": "m12",
+          "positionKey": "a8274014a4c678f4a2a235d286cfca12c105bec6223eb318a8876aac4f2e1683",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "11.00",
+          "label": "m11",
+          "positionKey": "bb85e451e092b31aedb250d1883a6dd8f7f8de1e302fa7167ab7f9044b0f8040",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "10.00",
+          "label": "m10",
+          "positionKey": "133e572155b4e767b73366d3b7bd7fbd8a7b061da07a5ab352673ff307bb11e8",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "9.00",
+          "label": "m9",
+          "positionKey": "b3af560ffaf071918d8d64d6201533061cc1f9a76c6a2264b670fc1f0032f0d6",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "8.00",
+          "label": "m8",
+          "positionKey": "59360be607459a4cd3efe15db65685824902e82ac0f7374d648f814d14f1541b",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "7.00",
+          "label": "m7",
+          "positionKey": "018c267d72f6381a2ec828ada8fb4995323745e5dce6222890ebac36f5323e68",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "6.00",
+          "label": "m6",
+          "positionKey": "e341fcc488934e2578956254b5b7de15bdcc07eca1ae5d9877aeaaae523e6e19",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "m5",
+          "positionKey": "b5f2031eb62e37c6d38287b38f83afeaed2665f0424eb3c29c1a38a596a13d57",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "4.00",
+          "label": "m4",
+          "positionKey": "2396a1256ac4b1c6849c931ddb8018bdd984bb2383be21bb819a33b95d8d603f",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "label": "m3",
+          "positionKey": "153812ae5fea0b73a011bf28bd7cea93644437c3fe3260b7b2d7e1e2f9f46bde",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "2.00",
+          "label": "m2",
+          "positionKey": "29c1b289e7522195b362e44f54e05470b69ad20540ab60a18a05e5bf6951f13d",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "1.00",
+          "label": "m1",
+          "positionKey": "ca0df2c95aa144c1d0ff2ff3c8f967fdc1de9ef0c4120b3726416701b519d619",
+          "valuationStatus": "priced"
+        }
+      ],
+      "priorPositions": [
+        {
+          "estimatedValueUsd": "21.00",
+          "label": "m18",
+          "positionKey": "46ed3fd080ad3849123b171805c100a9f1b223461571bf8e95bdd3366356be2a",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "19.00",
+          "label": "m16",
+          "positionKey": "dfa9bda3f5c403add708446d0d1a29abb87adb3f5e34d344437d006cc39de640",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "17.00",
+          "label": "m14",
+          "positionKey": "ac3d1a916c1001ec24a7a3b6bdcd56b69181fcf97a8718fcbbc8df254067b0a2",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "15.00",
+          "label": "m12",
+          "positionKey": "a8274014a4c678f4a2a235d286cfca12c105bec6223eb318a8876aac4f2e1683",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "13.00",
+          "label": "m10",
+          "positionKey": "133e572155b4e767b73366d3b7bd7fbd8a7b061da07a5ab352673ff307bb11e8",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "13.00",
+          "label": "m17",
+          "positionKey": "60b0cfe62d69e0ed78f7ce7e443bb4b853f1233229e95ab8e9b2c4105998dfd6",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "11.00",
+          "label": "m8",
+          "positionKey": "59360be607459a4cd3efe15db65685824902e82ac0f7374d648f814d14f1541b",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "11.00",
+          "label": "m15",
+          "positionKey": "e3011a6950ece5ea44c0419cd907bf241224df0da3b4ad5d0129b9b09f18a429",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "9.00",
+          "label": "m6",
+          "positionKey": "e341fcc488934e2578956254b5b7de15bdcc07eca1ae5d9877aeaaae523e6e19",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "9.00",
+          "label": "m13",
+          "positionKey": "eff39ccb2204a33ff345cb418a4ed45eb15a6bd24c90d09d7f37b68f6e958bf4",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "7.00",
+          "label": "m4",
+          "positionKey": "2396a1256ac4b1c6849c931ddb8018bdd984bb2383be21bb819a33b95d8d603f",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "7.00",
+          "label": "m11",
+          "positionKey": "bb85e451e092b31aedb250d1883a6dd8f7f8de1e302fa7167ab7f9044b0f8040",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "m2",
+          "positionKey": "29c1b289e7522195b362e44f54e05470b69ad20540ab60a18a05e5bf6951f13d",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "5.00",
+          "label": "m9",
+          "positionKey": "b3af560ffaf071918d8d64d6201533061cc1f9a76c6a2264b670fc1f0032f0d6",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "3.00",
+          "label": "m7",
+          "positionKey": "018c267d72f6381a2ec828ada8fb4995323745e5dce6222890ebac36f5323e68",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "1.00",
+          "label": "m5",
+          "positionKey": "b5f2031eb62e37c6d38287b38f83afeaed2665f0424eb3c29c1a38a596a13d57",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "0.00",
+          "label": "m3",
+          "positionKey": "153812ae5fea0b73a011bf28bd7cea93644437c3fe3260b7b2d7e1e2f9f46bde",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "0.00",
+          "label": "m1",
+          "positionKey": "ca0df2c95aa144c1d0ff2ff3c8f967fdc1de9ef0c4120b3726416701b519d619",
+          "valuationStatus": "priced"
+        }
+      ],
+      "queried": [
+        {
+          "currentValueUsd": "2.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m2",
+          "positionKey": "29c1b289e7522195b362e44f54e05470b69ad20540ab60a18a05e5bf6951f13d",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "5.00"
+        },
+        {
+          "currentValueUsd": "4.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m4",
+          "positionKey": "2396a1256ac4b1c6849c931ddb8018bdd984bb2383be21bb819a33b95d8d603f",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "7.00"
+        },
+        {
+          "currentValueUsd": "6.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m6",
+          "positionKey": "e341fcc488934e2578956254b5b7de15bdcc07eca1ae5d9877aeaaae523e6e19",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "9.00"
+        },
+        {
+          "currentValueUsd": "8.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m8",
+          "positionKey": "59360be607459a4cd3efe15db65685824902e82ac0f7374d648f814d14f1541b",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "11.00"
+        },
+        {
+          "currentValueUsd": "10.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m10",
+          "positionKey": "133e572155b4e767b73366d3b7bd7fbd8a7b061da07a5ab352673ff307bb11e8",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "13.00"
+        },
+        {
+          "currentValueUsd": "12.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m12",
+          "positionKey": "a8274014a4c678f4a2a235d286cfca12c105bec6223eb318a8876aac4f2e1683",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "15.00"
+        },
+        {
+          "currentValueUsd": "14.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m14",
+          "positionKey": "ac3d1a916c1001ec24a7a3b6bdcd56b69181fcf97a8718fcbbc8df254067b0a2",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "17.00"
+        },
+        {
+          "currentValueUsd": "16.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m16",
+          "positionKey": "dfa9bda3f5c403add708446d0d1a29abb87adb3f5e34d344437d006cc39de640",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "19.00"
+        },
+        {
+          "currentValueUsd": "18.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m18",
+          "positionKey": "46ed3fd080ad3849123b171805c100a9f1b223461571bf8e95bdd3366356be2a",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "21.00"
+        },
+        {
+          "currentValueUsd": "1.00",
+          "deltaValueUsd": "1.00",
+          "label": "m1",
+          "positionKey": "ca0df2c95aa144c1d0ff2ff3c8f967fdc1de9ef0c4120b3726416701b519d619",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "0.00"
+        },
+        {
+          "currentValueUsd": "3.00",
+          "deltaValueUsd": "3.00",
+          "label": "m3",
+          "positionKey": "153812ae5fea0b73a011bf28bd7cea93644437c3fe3260b7b2d7e1e2f9f46bde",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "0.00"
+        },
+        {
+          "currentValueUsd": "5.00",
+          "deltaValueUsd": "4.00",
+          "label": "m5",
+          "positionKey": "b5f2031eb62e37c6d38287b38f83afeaed2665f0424eb3c29c1a38a596a13d57",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "1.00"
+        },
+        {
+          "currentValueUsd": "7.00",
+          "deltaValueUsd": "4.00",
+          "label": "m7",
+          "positionKey": "018c267d72f6381a2ec828ada8fb4995323745e5dce6222890ebac36f5323e68",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "3.00"
+        },
+        {
+          "currentValueUsd": "9.00",
+          "deltaValueUsd": "4.00",
+          "label": "m9",
+          "positionKey": "b3af560ffaf071918d8d64d6201533061cc1f9a76c6a2264b670fc1f0032f0d6",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "5.00"
+        },
+        {
+          "currentValueUsd": "11.00",
+          "deltaValueUsd": "4.00",
+          "label": "m11",
+          "positionKey": "bb85e451e092b31aedb250d1883a6dd8f7f8de1e302fa7167ab7f9044b0f8040",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "7.00"
+        }
+      ],
+      "shown": [
+        {
+          "currentValueUsd": "2.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m2",
+          "positionKey": "29c1b289e7522195b362e44f54e05470b69ad20540ab60a18a05e5bf6951f13d",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "5.00"
+        },
+        {
+          "currentValueUsd": "4.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m4",
+          "positionKey": "2396a1256ac4b1c6849c931ddb8018bdd984bb2383be21bb819a33b95d8d603f",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "7.00"
+        },
+        {
+          "currentValueUsd": "6.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m6",
+          "positionKey": "e341fcc488934e2578956254b5b7de15bdcc07eca1ae5d9877aeaaae523e6e19",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "9.00"
+        },
+        {
+          "currentValueUsd": "8.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m8",
+          "positionKey": "59360be607459a4cd3efe15db65685824902e82ac0f7374d648f814d14f1541b",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "11.00"
+        },
+        {
+          "currentValueUsd": "10.00",
+          "deltaValueUsd": "-3.00",
+          "label": "m10",
+          "positionKey": "133e572155b4e767b73366d3b7bd7fbd8a7b061da07a5ab352673ff307bb11e8",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "13.00"
+        }
+      ]
+    },
+    {
+      "direction": "movers",
+      "hasPrior": true,
+      "id": "scale-differences-desc",
+      "latestPositions": [
+        {
+          "estimatedValueUsd": "1.1",
+          "label": "s2",
+          "positionKey": "ad328846aa18b32a335816374511cac1063c704b8c57999e51da9f908290a7a4",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "1.10",
+          "label": "s1",
+          "positionKey": "e8bc163c82eee18733288c7d4ac636db3a6deb013ef2d37b68322be20edc45cc",
+          "valuationStatus": "priced"
+        }
+      ],
+      "priorPositions": [
+        {
+          "estimatedValueUsd": "1.1",
+          "label": "s1",
+          "positionKey": "e8bc163c82eee18733288c7d4ac636db3a6deb013ef2d37b68322be20edc45cc",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "1.05",
+          "label": "s2",
+          "positionKey": "ad328846aa18b32a335816374511cac1063c704b8c57999e51da9f908290a7a4",
+          "valuationStatus": "priced"
+        }
+      ],
+      "queried": [
+        {
+          "currentValueUsd": "1.1",
+          "deltaValueUsd": "0.05",
+          "label": "s2",
+          "positionKey": "ad328846aa18b32a335816374511cac1063c704b8c57999e51da9f908290a7a4",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "1.05"
+        },
+        {
+          "currentValueUsd": "1.10",
+          "deltaValueUsd": "0.00",
+          "label": "s1",
+          "positionKey": "e8bc163c82eee18733288c7d4ac636db3a6deb013ef2d37b68322be20edc45cc",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "1.1"
+        }
+      ],
+      "shown": [
+        {
+          "currentValueUsd": "1.1",
+          "deltaValueUsd": "0.05",
+          "label": "s2",
+          "positionKey": "ad328846aa18b32a335816374511cac1063c704b8c57999e51da9f908290a7a4",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "1.05"
+        }
+      ]
+    },
+    {
+      "direction": "losers",
+      "hasPrior": true,
+      "id": "scale-differences-asc",
+      "latestPositions": [
+        {
+          "estimatedValueUsd": "1.1",
+          "label": "s2",
+          "positionKey": "ad328846aa18b32a335816374511cac1063c704b8c57999e51da9f908290a7a4",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "1.10",
+          "label": "s1",
+          "positionKey": "e8bc163c82eee18733288c7d4ac636db3a6deb013ef2d37b68322be20edc45cc",
+          "valuationStatus": "priced"
+        }
+      ],
+      "priorPositions": [
+        {
+          "estimatedValueUsd": "1.1",
+          "label": "s1",
+          "positionKey": "e8bc163c82eee18733288c7d4ac636db3a6deb013ef2d37b68322be20edc45cc",
+          "valuationStatus": "priced"
+        },
+        {
+          "estimatedValueUsd": "1.05",
+          "label": "s2",
+          "positionKey": "ad328846aa18b32a335816374511cac1063c704b8c57999e51da9f908290a7a4",
+          "valuationStatus": "priced"
+        }
+      ],
+      "queried": [
+        {
+          "currentValueUsd": "1.10",
+          "deltaValueUsd": "0.00",
+          "label": "s1",
+          "positionKey": "e8bc163c82eee18733288c7d4ac636db3a6deb013ef2d37b68322be20edc45cc",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "1.1"
+        },
+        {
+          "currentValueUsd": "1.1",
+          "deltaValueUsd": "0.05",
+          "label": "s2",
+          "positionKey": "ad328846aa18b32a335816374511cac1063c704b8c57999e51da9f908290a7a4",
+          "previousSnapshotDate": "2026-11-19",
+          "previousValueUsd": "1.05"
+        }
+      ],
+      "shown": []
+    }
+  ],
+  "percent": [
+    {
+      "display": "0%",
+      "share": null
+    },
+    {
+      "display": "0.0%",
+      "share": "0"
+    },
+    {
+      "display": "12.5%",
+      "share": "0.125"
+    },
+    {
+      "display": "10.0%",
+      "share": "0.1"
+    },
+    {
+      "display": "100.0%",
+      "share": "1"
+    },
+    {
+      "display": "0.0%",
+      "share": "0.00049"
+    },
+    {
+      "display": "0.1%",
+      "share": "0.0005"
+    },
+    {
+      "display": "0.2%",
+      "share": "0.0015"
+    },
+    {
+      "display": "100.0%",
+      "share": "0.9995"
+    },
+    {
+      "display": "33.3%",
+      "share": "0.33333333333333333333333333333"
+    },
+    {
+      "display": "66.7%",
+      "share": "0.6666666666666666666666666667"
+    },
+    {
+      "display": "0.0%",
+      "share": "0.0000001"
+    },
+    {
+      "display": "12.3%",
+      "share": "0.12345678901234567890123456785"
+    },
+    {
+      "display": "25.0%",
+      "share": "0.25"
+    },
+    {
+      "display": "5.0%",
+      "share": "0.050"
+    },
+    {
+      "display": "0.0%",
+      "share": "0.00045"
+    },
+    {
+      "display": "0.0%",
+      "share": "0.0004999"
+    },
+    {
+      "display": "99.9%",
+      "share": "0.99949"
+    },
+    {
+      "display": "12.3%",
+      "share": "0.12345"
+    },
+    {
+      "display": "10.0%",
+      "share": "0.10"
+    },
+    {
+      "display": "100.0%",
+      "share": "1.000"
+    },
+    {
+      "display": "0.0%",
+      "share": "0.0000000000000000000000000001"
+    },
+    {
+      "display": "12345.6%",
+      "share": "123.456"
+    },
+    {
+      "display": "-12.5%",
+      "share": "-0.125"
+    },
+    {
+      "display": "-0.1%",
+      "share": "-0.0006"
+    },
+    {
+      "display": "33.3%",
+      "share": "0.3333333333333333333333333333"
+    },
+    {
+      "display": "0.0%",
+      "share": "0.000001428571428571428571428571429"
+    },
+    {
+      "display": "100.0%",
+      "share": "0.99999999999999999999999999995"
+    }
+  ],
+  "usageMerge": [
+    {
+      "analyticsSnapshots": {
+        "recentActivity": [
+          {
+            "id": "s1",
+            "occurredAt": "2026-11-20T12:00:00.000004Z"
+          },
+          {
+            "id": "s2",
+            "occurredAt": "2026-11-20T12:00:00.000002Z"
+          }
+        ]
+      },
+      "degraded": false,
+      "errorSources": [],
+      "id": "interleaved",
+      "productEvents": {
+        "recentActivity": [
+          {
+            "id": "e1",
+            "occurredAt": "2026-11-20T12:00:00.000005Z"
+          },
+          {
+            "id": "e2",
+            "occurredAt": "2026-11-20T12:00:00.000003Z"
+          },
+          {
+            "id": "e3",
+            "occurredAt": "2026-11-20T12:00:00.000001Z"
+          }
+        ]
+      },
+      "recentActivity": [
+        {
+          "id": "e1",
+          "source": "product_event"
+        },
+        {
+          "id": "s1",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "e2",
+          "source": "product_event"
+        },
+        {
+          "id": "s2",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "e3",
+          "source": "product_event"
+        }
+      ]
+    },
+    {
+      "analyticsSnapshots": {
+        "recentActivity": [
+          {
+            "id": "s1",
+            "occurredAt": "2026-11-20T12:00:00.000010Z"
+          },
+          {
+            "id": "s2",
+            "occurredAt": "2026-11-20T12:00:00.000020Z"
+          }
+        ]
+      },
+      "degraded": false,
+      "errorSources": [],
+      "id": "equal-times-keep-source-order",
+      "productEvents": {
+        "recentActivity": [
+          {
+            "id": "e1",
+            "occurredAt": "2026-11-20T12:00:00.000010Z"
+          },
+          {
+            "id": "e2",
+            "occurredAt": "2026-11-20T12:00:00.000010Z"
+          }
+        ]
+      },
+      "recentActivity": [
+        {
+          "id": "s2",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "e1",
+          "source": "product_event"
+        },
+        {
+          "id": "e2",
+          "source": "product_event"
+        },
+        {
+          "id": "s1",
+          "source": "analytics_snapshot"
+        }
+      ]
+    },
+    {
+      "analyticsSnapshots": {
+        "recentActivity": [
+          {
+            "id": "s1",
+            "occurredAt": "2026-11-20T12:00:00.000003Z"
+          },
+          {
+            "id": "s2",
+            "occurredAt": "2026-11-20T12:00:00.000005Z"
+          },
+          {
+            "id": "s3",
+            "occurredAt": "2026-11-20T12:00:00.000007Z"
+          },
+          {
+            "id": "s4",
+            "occurredAt": "2026-11-20T12:00:00.000009Z"
+          },
+          {
+            "id": "s5",
+            "occurredAt": "2026-11-20T12:00:00.000011Z"
+          },
+          {
+            "id": "s6",
+            "occurredAt": "2026-11-20T12:00:00.000013Z"
+          }
+        ]
+      },
+      "degraded": false,
+      "errorSources": [],
+      "id": "more-than-eight",
+      "productEvents": {
+        "recentActivity": [
+          {
+            "id": "e1",
+            "occurredAt": "2026-11-20T12:00:00.000002Z"
+          },
+          {
+            "id": "e2",
+            "occurredAt": "2026-11-20T12:00:00.000004Z"
+          },
+          {
+            "id": "e3",
+            "occurredAt": "2026-11-20T12:00:00.000006Z"
+          },
+          {
+            "id": "e4",
+            "occurredAt": "2026-11-20T12:00:00.000008Z"
+          },
+          {
+            "id": "e5",
+            "occurredAt": "2026-11-20T12:00:00.000010Z"
+          },
+          {
+            "id": "e6",
+            "occurredAt": "2026-11-20T12:00:00.000012Z"
+          }
+        ]
+      },
+      "recentActivity": [
+        {
+          "id": "s6",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "e6",
+          "source": "product_event"
+        },
+        {
+          "id": "s5",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "e5",
+          "source": "product_event"
+        },
+        {
+          "id": "s4",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "e4",
+          "source": "product_event"
+        },
+        {
+          "id": "s3",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "e3",
+          "source": "product_event"
+        }
+      ]
+    },
+    {
+      "analyticsSnapshots": {
+        "recentActivity": [
+          {
+            "id": "s1",
+            "occurredAt": "2026-11-20T12:00:00.000002Z"
+          }
+        ]
+      },
+      "degraded": false,
+      "errorSources": [],
+      "id": "microsecond-order",
+      "productEvents": {
+        "recentActivity": [
+          {
+            "id": "e1",
+            "occurredAt": "2026-11-20T12:00:00.000001Z"
+          }
+        ]
+      },
+      "recentActivity": [
+        {
+          "id": "s1",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "e1",
+          "source": "product_event"
+        }
+      ]
+    },
+    {
+      "analyticsSnapshots": {
+        "recentActivity": [
+          {
+            "id": "s1",
+            "occurredAt": "2026-11-20T12:00:00.000000Z"
+          }
+        ]
+      },
+      "degraded": false,
+      "errorSources": [],
+      "id": "missing-time-sorts-last",
+      "productEvents": {
+        "recentActivity": [
+          {
+            "id": "e1",
+            "occurredAt": null
+          },
+          {
+            "id": "e2",
+            "occurredAt": "2026-11-20T12:00:00.000001Z"
+          }
+        ]
+      },
+      "recentActivity": [
+        {
+          "id": "e2",
+          "source": "product_event"
+        },
+        {
+          "id": "s1",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "e1",
+          "source": "product_event"
+        }
+      ]
+    },
+    {
+      "analyticsSnapshots": {
+        "recentActivity": [
+          {
+            "id": "s1",
+            "occurredAt": "2026-11-20T12:00:00.000001Z"
+          }
+        ]
+      },
+      "degraded": true,
+      "errorSources": [
+        "product_events"
+      ],
+      "id": "product-events-fail",
+      "productEvents": {
+        "fails": "error"
+      },
+      "recentActivity": [
+        {
+          "id": "s1",
+          "source": "analytics_snapshot"
+        }
+      ]
+    },
+    {
+      "analyticsSnapshots": {
+        "fails": "raise"
+      },
+      "degraded": true,
+      "errorSources": [
+        "analytics_snapshots"
+      ],
+      "id": "snapshots-raise",
+      "productEvents": {
+        "recentActivity": [
+          {
+            "id": "e1",
+            "occurredAt": "2026-11-20T12:00:00.000001Z"
+          }
+        ]
+      },
+      "recentActivity": [
+        {
+          "id": "e1",
+          "source": "product_event"
+        }
+      ]
+    },
+    {
+      "analyticsSnapshots": {
+        "fails": "raise"
+      },
+      "degraded": true,
+      "errorSources": [
+        "product_events",
+        "analytics_snapshots"
+      ],
+      "id": "both-fail",
+      "productEvents": {
+        "fails": "error"
+      },
+      "recentActivity": []
+    },
+    {
+      "analyticsSnapshots": {
+        "recentActivity": []
+      },
+      "degraded": false,
+      "errorSources": [],
+      "id": "both-empty",
+      "productEvents": {
+        "recentActivity": []
+      },
+      "recentActivity": []
+    },
+    {
+      "analyticsSnapshots": {
+        "recentActivity": [
+          {
+            "id": "s1",
+            "occurredAt": null
+          },
+          {
+            "id": "s2",
+            "occurredAt": "2026-11-20T11:59:59.999999Z"
+          }
+        ]
+      },
+      "degraded": false,
+      "errorSources": [],
+      "id": "missing-times-tie-in-source-order",
+      "productEvents": {
+        "recentActivity": [
+          {
+            "id": "e1",
+            "occurredAt": null
+          },
+          {
+            "id": "e2",
+            "occurredAt": null
+          }
+        ]
+      },
+      "recentActivity": [
+        {
+          "id": "s2",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "e1",
+          "source": "product_event"
+        },
+        {
+          "id": "e2",
+          "source": "product_event"
+        },
+        {
+          "id": "s1",
+          "source": "analytics_snapshot"
+        }
+      ]
+    },
+    {
+      "analyticsSnapshots": {
+        "recentActivity": [
+          {
+            "id": "s1",
+            "occurredAt": "2026-11-20T11:59:59.999999Z"
+          },
+          {
+            "id": "s2",
+            "occurredAt": "2026-11-20T11:59:59.999998Z"
+          },
+          {
+            "id": "s3",
+            "occurredAt": "2026-11-20T11:59:59.999997Z"
+          },
+          {
+            "id": "s4",
+            "occurredAt": "2026-11-20T11:59:59.999996Z"
+          },
+          {
+            "id": "s5",
+            "occurredAt": "2026-11-20T11:59:59.999995Z"
+          },
+          {
+            "id": "s6",
+            "occurredAt": "2026-11-20T11:59:59.999994Z"
+          },
+          {
+            "id": "s7",
+            "occurredAt": "2026-11-20T11:59:59.999993Z"
+          },
+          {
+            "id": "s8",
+            "occurredAt": "2026-11-20T11:59:59.999992Z"
+          },
+          {
+            "id": "s9",
+            "occurredAt": "2026-11-20T11:59:59.999991Z"
+          },
+          {
+            "id": "s10",
+            "occurredAt": "2026-11-20T11:59:59.999990Z"
+          }
+        ]
+      },
+      "degraded": false,
+      "errorSources": [],
+      "id": "snapshots-only-more-than-eight",
+      "productEvents": {
+        "recentActivity": []
+      },
+      "recentActivity": [
+        {
+          "id": "s1",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "s2",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "s3",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "s4",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "s5",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "s6",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "s7",
+          "source": "analytics_snapshot"
+        },
+        {
+          "id": "s8",
+          "source": "analytics_snapshot"
+        }
+      ]
+    },
+    {
+      "analyticsSnapshots": {
+        "recentActivity": []
+      },
+      "degraded": true,
+      "errorSources": [
+        "product_events"
+      ],
+      "id": "product-events-fail-snapshots-empty",
+      "productEvents": {
+        "fails": "error"
+      },
+      "recentActivity": []
+    }
+  ]
+}

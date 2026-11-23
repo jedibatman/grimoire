@@ -524,6 +524,7 @@ A failure rolls the whole step back, so the tables and the marker stay as they w
 | Snapshot update time | an unchanged recapture issues no `UPDATE`, so `updated_at` keeps the earlier time | every capture sets `updated_at`, so `valuation.capturedAt` is the last time prices were applied, the usage window counts any captured snapshot, and an unchanged recapture moves to the top of the feed (Decision 5) |
 | Capture outcome on an insert race | reports `captured` when `ON CONFLICT` updated another capture's row | `captured` only when the row was inserted (`xmax = 0`) |
 | Dashboard snapshot status | the dead render captures and the connected mount reports "Already current" | the single request reports its own outcome, so the capturing load shows "Captured now" (Decision 8) |
+| Absent print on an event | a `nil` `catalog_print_id` passes through `normalize_metadata_value/1`, which turns the atom into the text `"nil"` | stored as JSON `null`, as the vocabulary table says; the event vectors map Phoenix's `"nil"` to `null` for that member only |
 | Event source | server-side LiveView calls | browser submission with a closed per-event vocabulary, required context, and typed metadata; unknown metadata members dropped |
 | Load failure | redirect to `/cards` with a flash | the same redirect and message, from a `503` or unexpected error |
 | Dashboard capture transport | LiveView mount | `POST`, because a load may write |

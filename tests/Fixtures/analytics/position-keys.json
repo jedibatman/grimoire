@@ -1,0 +1,905 @@
+{
+  "cases": [
+    {
+      "id": "manual-minimal",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "Pikachu",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "catalog-print",
+      "input": {
+        "catalogPrintId": "0b0c8a3e-6f2d-4c47-9a3e-1d2f3a4b5c6d",
+        "collectorNumber": "161",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "mtg",
+        "name": "Lightning Bolt",
+        "notes": null,
+        "setCode": "lea",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "19772a0ae9113108f6d64cf43484fc34a43ebc5c0ea38608028d7f75d5bfb0f3"
+    },
+    {
+      "id": "absent-optional-fields",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": null,
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "Pikachu",
+        "notes": null,
+        "setCode": null,
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "7f32e786a06779e7a4dfec664549839fe6daeda9109fa2e9f38539aa19ac3a61"
+    },
+    {
+      "id": "empty-strings-equal-absent",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "Pikachu",
+        "notes": "",
+        "setCode": "",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "7f32e786a06779e7a4dfec664549839fe6daeda9109fa2e9f38539aa19ac3a61"
+    },
+    {
+      "id": "ascii-whitespace-trimmed",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "\r58\u000B",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "  Pikachu \t\n",
+        "notes": "\f note \n",
+        "setCode": " base1 ",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "574d5d9fa1e94354fb2a70eccc2bf58e857effd19b4f5da067f2839124815908"
+    },
+    {
+      "id": "unicode-whitespace-trimmed",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58 ",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": " note ",
+        "setCode": "　base1 ",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "574d5d9fa1e94354fb2a70eccc2bf58e857effd19b4f5da067f2839124815908"
+    },
+    {
+      "id": "zero-width-not-trimmed",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "​Pikachu﻿",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "f5713b3f8b7b509680858260d34c416bae21dcac0355739012448e48d6a4a417"
+    },
+    {
+      "id": "inner-whitespace-kept",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "Lightning  Bolt",
+        "notes": "first\nsecond",
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "6c598ec3cde3fd14234ab196775b822b634413f37cc192c6f7cf5aec549ac934"
+    },
+    {
+      "id": "non-ascii-name",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "mtg",
+        "name": "Æther Vial — Jötun 火の玉 🃏",
+        "notes": null,
+        "setCode": "dst",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "44b0b4c85ba91fb3e31f1759fb8bba7350e9b3bd862457902e7f1f46e4a8b48f"
+    },
+    {
+      "id": "foil-damaged",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "damaged",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "foil",
+        "game": "pokemon",
+        "name": "Pikachu",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "8c2dd2abe078d17b92534aaeb96b2ad7da68417593678c21cffe8ffadabe6b35"
+    },
+    {
+      "id": "print-and-manual-differ",
+      "input": {
+        "catalogPrintId": "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f",
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "Pikachu",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "8a064a3238de0272151ae71687534a89fb375aa63b854d32837708a8a994e979"
+    },
+    {
+      "id": "notes-distinguish",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "Pikachu",
+        "notes": "signed",
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "9f3da6ea87ad0eb6cc2d845b89177a40448701a6153d5f3c621cfa8b7470123b"
+    },
+    {
+      "id": "whitespace-only-equals-absent",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": " ",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "Pikachu",
+        "notes": "\n ",
+        "setCode": " 　\t",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "7f32e786a06779e7a4dfec664549839fe6daeda9109fa2e9f38539aa19ac3a61"
+    },
+    {
+      "id": "game-finish-condition-trimmed",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "\nnear_mint ",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": " nonfoil ",
+        "game": " pokemon\t",
+        "name": "Pikachu",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "catalog-print-trimmed-fields",
+      "input": {
+        "catalogPrintId": "0b0c8a3e-6f2d-4c47-9a3e-1d2f3a4b5c6d",
+        "collectorNumber": "161",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "mtg",
+        "name": " Lightning Bolt　",
+        "notes": null,
+        "setCode": "lea",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "19772a0ae9113108f6d64cf43484fc34a43ebc5c0ea38608028d7f75d5bfb0f3"
+    },
+    {
+      "id": "trim-u+0009",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "\tPikachu\t",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+000A",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "\nPikachu\n",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+000B",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "\u000BPikachu\u000B",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+000C",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "\fPikachu\f",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+000D",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "\rPikachu\r",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+0020",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+0085",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "Pikachu",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+00A0",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+1680",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2000",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2001",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2002",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2003",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2004",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2005",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2006",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2007",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2008",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2009",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+200A",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2028",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+2029",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+202F",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+205F",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": " Pikachu ",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+3000",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "　Pikachu　",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "385a62bc9a5b7d0c7a5f4ad1382a52259c820ce46aeca3024d10893a1ae0c1c9"
+    },
+    {
+      "id": "trim-u+001C",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "\u001CPikachu\u001C",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "03dd1e6bd6cf325643ba4db521294c157e1d30cf5e9e72b07f7b8e2a6a57aaa4"
+    },
+    {
+      "id": "trim-u+001D",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "\u001DPikachu\u001D",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "2c102aca35279cacd96cbf9bfe3cbdea0395c9316b306e7f11ef8ddf0ff7bd87"
+    },
+    {
+      "id": "trim-u+001E",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "\u001EPikachu\u001E",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "b795a1635ff745b1093d956cd7bd7a460abbe42ba660bbe5e7735fe44c528fd0"
+    },
+    {
+      "id": "trim-u+001F",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "\u001FPikachu\u001F",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "f930e1f962164d6122007d970ffc0675c9e854e1d6895691a716743b6276f569"
+    },
+    {
+      "id": "trim-u+180E",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "᠎Pikachu᠎",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "4005cbf6c60b7612f9d083f9e25c3d25b89fbf7ec741356574c19b4cb7fb2405"
+    },
+    {
+      "id": "trim-u+200B",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "​Pikachu​",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "86e7982e924a67dcb3b38230be9f79befc60dc0aff641042e228d0c24689d1c4"
+    },
+    {
+      "id": "trim-u+200C",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "‌Pikachu‌",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "cdc91ea70b512adabd4bfe6418496d4578d61621fa4dc9670276ed7394341d40"
+    },
+    {
+      "id": "trim-u+200D",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "‍Pikachu‍",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "d9de4dc6f8b2c9033aefb7b8bb37cc691d365906fe6a59d1236dde78f95eed93"
+    },
+    {
+      "id": "trim-u+2060",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "⁠Pikachu⁠",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "b37f9d698fa14bd0b617411e0ef6c714fbcefad8f9aad22a7fd53bfbe65b6ed4"
+    },
+    {
+      "id": "trim-u+FEFF",
+      "input": {
+        "catalogPrintId": null,
+        "collectorNumber": "58",
+        "condition": "near_mint",
+        "copyCount": 1,
+        "estimatedValueUsd": null,
+        "finish": "nonfoil",
+        "game": "pokemon",
+        "name": "﻿Pikachu﻿",
+        "notes": null,
+        "setCode": "base1",
+        "unitPriceUsd": null,
+        "valuationStatus": "missing_price"
+      },
+      "key": "70919a04ccbd1a4a988d8ecd6139fd78f57c9deecd122e9eac51c8d66fdcd0fc"
+    }
+  ],
+  "source": "Grimoire.Analytics.position_key/1"
+}

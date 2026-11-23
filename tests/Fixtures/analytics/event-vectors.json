@@ -1,0 +1,498 @@
+{
+  "cases": [
+    {
+      "body": {
+        "acquisitionContext": "single_card",
+        "deviceClass": "mobile",
+        "eventName": "collection_add_context_selected",
+        "surface": "collection_index"
+      },
+      "id": "add-context-collection",
+      "stored": {
+        "acquisitionContext": "single_card",
+        "deviceClass": "mobile",
+        "eventName": "collection_add_context_selected",
+        "metadata": {},
+        "surface": "collection_index",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "pack",
+        "deviceClass": "desktop",
+        "eventName": "collection_add_context_selected",
+        "metadata": {
+          "from": "catalog_index"
+        },
+        "surface": "catalog_index"
+      },
+      "id": "add-context-catalog-from",
+      "stored": {
+        "acquisitionContext": "pack",
+        "deviceClass": "desktop",
+        "eventName": "collection_add_context_selected",
+        "metadata": {
+          "from": "catalog_index"
+        },
+        "surface": "catalog_index",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "manual",
+        "deviceClass": "watch",
+        "eventName": "collection_add_context_selected",
+        "surface": "collection_index"
+      },
+      "id": "add-context-manual-unknown-device",
+      "stored": {
+        "acquisitionContext": "manual",
+        "deviceClass": "unknown",
+        "eventName": "collection_add_context_selected",
+        "metadata": {},
+        "surface": "collection_index",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "deviceClass": "tablet",
+        "eventName": "pack_set_selected",
+        "metadata": {
+          "setCode": "LEA"
+        },
+        "surface": "catalog_index"
+      },
+      "id": "pack-set",
+      "stored": {
+        "acquisitionContext": "pack",
+        "deviceClass": "tablet",
+        "eventName": "pack_set_selected",
+        "metadata": {
+          "set_code": "LEA"
+        },
+        "surface": "catalog_index",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "pack",
+        "deviceClass": "desktop",
+        "eventName": "collection_card_created",
+        "metadata": {
+          "cardId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalogPrintId": "0b0c8a3e-6f2d-4c47-9a3e-1d2f3a4b5c6d",
+          "quantity": 4,
+          "saveMode": "save_and_add_another"
+        },
+        "surface": "card_form"
+      },
+      "id": "card-created-full",
+      "stored": {
+        "acquisitionContext": "pack",
+        "deviceClass": "desktop",
+        "eventName": "collection_card_created",
+        "metadata": {
+          "card_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalog_print_id": "0b0c8a3e-6f2d-4c47-9a3e-1d2f3a4b5c6d",
+          "quantity": 4,
+          "save_mode": "save_and_add_another"
+        },
+        "surface": "card_form",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "eventName": "collection_card_created",
+        "metadata": {
+          "cardId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalogPrintId": null,
+          "quantity": 1
+        },
+        "surface": "catalog_show"
+      },
+      "id": "card-created-default-save",
+      "stored": {
+        "acquisitionContext": null,
+        "deviceClass": "unknown",
+        "eventName": "collection_card_created",
+        "metadata": {
+          "card_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalog_print_id": "nil",
+          "quantity": 1,
+          "save_mode": "save"
+        },
+        "surface": "catalog_show",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "",
+        "deviceClass": "mobile",
+        "eventName": "collection_card_created",
+        "metadata": {
+          "cardId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalogPrintId": "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f",
+          "quantity": 2147483647,
+          "saveMode": "save"
+        },
+        "surface": "card_form"
+      },
+      "id": "card-created-max-quantity",
+      "stored": {
+        "acquisitionContext": null,
+        "deviceClass": "mobile",
+        "eventName": "collection_card_created",
+        "metadata": {
+          "card_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalog_print_id": "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f",
+          "quantity": 2147483647,
+          "save_mode": "save"
+        },
+        "surface": "card_form",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "deviceClass": "tablet",
+        "eventName": "repeat_maintenance_saved",
+        "metadata": {
+          "cardId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalogPrintId": "0b0c8a3e-6f2d-4c47-9a3e-1d2f3a4b5c6d",
+          "quantity": 7
+        },
+        "surface": "card_form"
+      },
+      "id": "repeat-maintenance",
+      "stored": {
+        "acquisitionContext": null,
+        "deviceClass": "tablet",
+        "eventName": "repeat_maintenance_saved",
+        "metadata": {
+          "card_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalog_print_id": "0b0c8a3e-6f2d-4c47-9a3e-1d2f3a4b5c6d",
+          "quantity": 7
+        },
+        "surface": "card_form",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "single_card",
+        "eventName": "repeat_maintenance_saved",
+        "metadata": {
+          "cardId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalogPrintId": null,
+          "quantity": 2
+        },
+        "surface": "card_form"
+      },
+      "id": "repeat-maintenance-context",
+      "stored": {
+        "acquisitionContext": "single_card",
+        "deviceClass": "unknown",
+        "eventName": "repeat_maintenance_saved",
+        "metadata": {
+          "card_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalog_print_id": "nil",
+          "quantity": 2
+        },
+        "surface": "card_form",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "deviceClass": "desktop",
+        "eventName": "value_surface_engaged",
+        "surface": "collection_index",
+        "valueIntent": "collection_overview"
+      },
+      "id": "value-overview",
+      "stored": {
+        "acquisitionContext": null,
+        "deviceClass": "desktop",
+        "eventName": "value_surface_engaged",
+        "metadata": {},
+        "surface": "collection_index",
+        "valueIntent": "collection_overview"
+      }
+    },
+    {
+      "body": {
+        "deviceClass": "mobile",
+        "eventName": "value_surface_engaged",
+        "metadata": {
+          "sort": "value_desc"
+        },
+        "surface": "collection_index",
+        "valueIntent": "highest_value_sort"
+      },
+      "id": "value-sort",
+      "stored": {
+        "acquisitionContext": null,
+        "deviceClass": "mobile",
+        "eventName": "value_surface_engaged",
+        "metadata": {
+          "sort": "value_desc"
+        },
+        "surface": "collection_index",
+        "valueIntent": "highest_value_sort"
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "manual",
+        "eventName": "value_surface_engaged",
+        "metadata": {
+          "cardId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+        },
+        "surface": "card_show",
+        "valueIntent": "card_detail"
+      },
+      "id": "value-card-detail",
+      "stored": {
+        "acquisitionContext": "manual",
+        "deviceClass": "unknown",
+        "eventName": "value_surface_engaged",
+        "metadata": {
+          "card_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+        },
+        "surface": "card_show",
+        "valueIntent": "card_detail"
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "single_card",
+        "deviceClass": "mobile",
+        "eventName": "collection_add_context_selected",
+        "metadata": {
+          "from": "catalog_index"
+        },
+        "surface": "catalog_index"
+      },
+      "id": "add-context-catalog-single-card",
+      "stored": {
+        "acquisitionContext": "single_card",
+        "deviceClass": "mobile",
+        "eventName": "collection_add_context_selected",
+        "metadata": {
+          "from": "catalog_index"
+        },
+        "surface": "catalog_index",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "pack",
+        "eventName": "collection_add_context_selected",
+        "surface": "collection_index"
+      },
+      "id": "add-context-device-omitted",
+      "stored": {
+        "acquisitionContext": "pack",
+        "deviceClass": "unknown",
+        "eventName": "collection_add_context_selected",
+        "metadata": {},
+        "surface": "collection_index",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "single_card",
+        "deviceClass": "MOBILE",
+        "eventName": "collection_add_context_selected",
+        "surface": "collection_index"
+      },
+      "id": "add-context-device-uppercase",
+      "stored": {
+        "acquisitionContext": "single_card",
+        "deviceClass": "unknown",
+        "eventName": "collection_add_context_selected",
+        "metadata": {},
+        "surface": "collection_index",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "deviceClass": "",
+        "eventName": "pack_set_selected",
+        "metadata": {
+          "setCode": "MH3"
+        },
+        "surface": "catalog_index"
+      },
+      "id": "pack-set-device-empty",
+      "stored": {
+        "acquisitionContext": "pack",
+        "deviceClass": "unknown",
+        "eventName": "pack_set_selected",
+        "metadata": {
+          "set_code": "MH3"
+        },
+        "surface": "catalog_index",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "single_card",
+        "deviceClass": "desktop",
+        "eventName": "collection_card_created",
+        "metadata": {
+          "cardId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalogPrintId": "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f",
+          "quantity": 12,
+          "saveMode": "save"
+        },
+        "surface": "catalog_show"
+      },
+      "id": "card-created-catalog-show-context",
+      "stored": {
+        "acquisitionContext": "single_card",
+        "deviceClass": "desktop",
+        "eventName": "collection_card_created",
+        "metadata": {
+          "card_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalog_print_id": "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f",
+          "quantity": 12,
+          "save_mode": "save"
+        },
+        "surface": "catalog_show",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "manual",
+        "deviceClass": "tablet",
+        "eventName": "collection_card_created",
+        "metadata": {
+          "cardId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalogPrintId": null,
+          "quantity": 1
+        },
+        "surface": "card_form"
+      },
+      "id": "card-created-manual-context",
+      "stored": {
+        "acquisitionContext": "manual",
+        "deviceClass": "tablet",
+        "eventName": "collection_card_created",
+        "metadata": {
+          "card_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalog_print_id": "nil",
+          "quantity": 1,
+          "save_mode": "save"
+        },
+        "surface": "card_form",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "bulk",
+        "eventName": "collection_card_created",
+        "metadata": {
+          "cardId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalogPrintId": "0b0c8a3e-6f2d-4c47-9a3e-1d2f3a4b5c6d",
+          "quantity": 3,
+          "saveMode": "save_and_add_another"
+        },
+        "surface": "card_form"
+      },
+      "id": "card-created-unknown-context-dropped",
+      "stored": {
+        "acquisitionContext": null,
+        "deviceClass": "unknown",
+        "eventName": "collection_card_created",
+        "metadata": {
+          "card_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalog_print_id": "0b0c8a3e-6f2d-4c47-9a3e-1d2f3a4b5c6d",
+          "quantity": 3,
+          "save_mode": "save_and_add_another"
+        },
+        "surface": "card_form",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "pack",
+        "deviceClass": "mobile",
+        "eventName": "repeat_maintenance_saved",
+        "metadata": {
+          "cardId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalogPrintId": "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f",
+          "quantity": 1
+        },
+        "surface": "card_form"
+      },
+      "id": "repeat-maintenance-pack",
+      "stored": {
+        "acquisitionContext": "pack",
+        "deviceClass": "mobile",
+        "eventName": "repeat_maintenance_saved",
+        "metadata": {
+          "card_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "catalog_print_id": "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f",
+          "quantity": 1
+        },
+        "surface": "card_form",
+        "valueIntent": null
+      }
+    },
+    {
+      "body": {
+        "acquisitionContext": "single_card",
+        "deviceClass": "tablet",
+        "eventName": "value_surface_engaged",
+        "surface": "collection_index",
+        "valueIntent": "collection_overview"
+      },
+      "id": "value-overview-context",
+      "stored": {
+        "acquisitionContext": "single_card",
+        "deviceClass": "tablet",
+        "eventName": "value_surface_engaged",
+        "metadata": {},
+        "surface": "collection_index",
+        "valueIntent": "collection_overview"
+      }
+    },
+    {
+      "body": {
+        "deviceClass": "desktop",
+        "eventName": "value_surface_engaged",
+        "metadata": {
+          "cardId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+        },
+        "surface": "card_show",
+        "valueIntent": "card_detail"
+      },
+      "id": "value-card-detail-desktop",
+      "stored": {
+        "acquisitionContext": null,
+        "deviceClass": "desktop",
+        "eventName": "value_surface_engaged",
+        "metadata": {
+          "card_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+        },
+        "surface": "card_show",
+        "valueIntent": "card_detail"
+      }
+    }
+  ],
+  "source": "Grimoire.Instrumentation.track_* through ProductEvent.changeset/2"
+}
