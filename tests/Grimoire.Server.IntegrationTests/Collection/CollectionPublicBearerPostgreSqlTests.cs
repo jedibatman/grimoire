@@ -105,7 +105,7 @@ public sealed class CollectionPublicBearerPostgreSqlTests(PostgreSqlFixture fixt
             await AssertAcceptedAsync(host, token);
         }
 
-        await fixture.ExecuteTargetAdminAsync($"DELETE FROM public.users WHERE id = '{removed}'", Cancellation);
+        await fixture.ExecuteAdminAsync($"DELETE FROM public.users WHERE id = '{removed}'", Cancellation);
         using (var revocation = await ProviderFlowTestSupport.PostFormAsync(
                    host.Client,
                    ProviderDefaults.RevocationPath,
@@ -246,10 +246,10 @@ public sealed class CollectionPublicBearerPostgreSqlTests(PostgreSqlFixture fixt
     }
 
     private Task SaveLocaleAsync(Guid owner, string locale) =>
-        fixture.ExecuteTargetAdminAsync($"UPDATE public.users SET preferred_locale = '{locale}' WHERE id = '{owner}'", Cancellation);
+        fixture.ExecuteAdminAsync($"UPDATE public.users SET preferred_locale = '{locale}' WHERE id = '{owner}'", Cancellation);
 
     private Task<string> DigestAsync() =>
-        fixture.ScalarTargetAdminAsync<string>(
+        fixture.ScalarAdminAsync<string>(
             "SELECT coalesce(string_agg(c::text, E'\\n' ORDER BY c.id), '') FROM public.cards c",
             Cancellation);
 

@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util'
 
 import { loadCorpus } from './lib/corpus.mjs'
 import { recordSummary } from './lib/record.mjs'
-import { targetPath } from './lib/request.mjs'
+import { appPath } from './lib/request.mjs'
 import { acquireToken, catalogGet, ensureFresh } from './lib/target-client.mjs'
 
 const { values } = parseArgs({
@@ -45,7 +45,7 @@ for (const locale of locales) {
     token = await ensureFresh(baseUrl, token)
     let path
     try {
-      path = targetPath(entry, results)
+      path = appPath(entry, results)
     } catch (error) {
       results[entry.id] = { status: null, error: { harness: String(error.message) } }
       continue

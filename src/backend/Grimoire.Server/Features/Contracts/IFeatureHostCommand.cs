@@ -14,7 +14,7 @@ namespace Grimoire.Server.Features.Contracts;
 public interface IFeatureHostCommand
 {
     /// <summary>The runtime mode this command runs; at most one command claims a mode.</summary>
-    TargetRuntimeMode Mode { get; }
+    RuntimeMode Mode { get; }
 
     /// <summary>Runs the command with the mode's own arguments; returns the process exit code.</summary>
     Task<int> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken);
@@ -24,7 +24,7 @@ public interface IFeatureHostCommand
 public static class FeatureHostCommands
 {
     /// <summary>The command that claims <paramref name="mode"/>, or <see langword="null"/> when none does.</summary>
-    public static IFeatureHostCommand? Find(TargetRuntimeMode mode)
+    public static IFeatureHostCommand? Find(RuntimeMode mode)
     {
         var commands = typeof(IFeatureHostCommand)
             .Assembly

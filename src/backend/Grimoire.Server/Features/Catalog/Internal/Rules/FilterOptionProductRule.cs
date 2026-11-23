@@ -20,7 +20,7 @@ internal sealed partial class FilterOptionProductRule : IProductRule
         return [.. rarities
             .Distinct(StringComparer.Ordinal)
             .OrderBy(RarityBucket)
-            .ThenBy(static rarity => rarity, ElixirText.BinaryComparer)];
+            .ThenBy(static rarity => rarity, CatalogText.BinaryComparer)];
     }
 
     /// <summary>
@@ -34,7 +34,7 @@ internal sealed partial class FilterOptionProductRule : IProductRule
         return [.. typeLines
             .SelectMany(TypesOf)
             .Distinct(StringComparer.Ordinal)
-            .Order(ElixirText.BinaryComparer)];
+            .Order(CatalogText.BinaryComparer)];
     }
 
     /// <summary>The top-level types of one type line, in order.</summary>

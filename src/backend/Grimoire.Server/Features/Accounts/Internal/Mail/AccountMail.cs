@@ -46,11 +46,11 @@ internal sealed class DevelopmentMailbox : IAccountMailer
 /// <summary>Outside Development no adapter exists; the mail is dropped with a fixed event.</summary>
 internal sealed class UndeliveredAccountMailer(ILoggerFactory loggers) : IAccountMailer
 {
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     public Task SendAsync(AccountMessage message, CancellationToken cancellationToken)
     {
-        TargetDiagnosticEvents.AccountMailUndelivered(_events);
+        DiagnosticEvents.AccountMailUndelivered(_events);
         return Task.CompletedTask;
     }
 }

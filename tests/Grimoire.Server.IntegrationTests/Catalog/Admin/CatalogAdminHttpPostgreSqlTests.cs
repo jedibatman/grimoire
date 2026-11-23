@@ -47,7 +47,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
     /// snake_case summary under <c>data</c>, the new job row's id, and <c>force</c> false.
     /// </summary>
     [Fact]
-    public async Task AnAcceptedImportReturnsTheTargetJobSummary()
+    public async Task AnAcceptedImportReturnsTheNewJobSummary()
     {
         await using var admin = await AdminHost.StartAsync(fixture);
         var token = await admin.AdministratorTokenAsync("importer@example.test");
@@ -210,7 +210,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
             Assert.Equal(["errors"], document.RootElement.EnumerateObject().Select(static member => member.Name));
             Assert.Equal(["detail"], document.RootElement.GetProperty("errors").EnumerateObject().Select(static member => member.Name));
             Assert.Equal(detail, document.RootElement.GetProperty("errors").GetProperty("detail").GetString());
-            Assert.True(response.Headers.Contains(TargetProblemResultsTraceHeader));
+            Assert.True(response.Headers.Contains(ProblemResultsTraceHeader));
             PublicOpenApiDocument.AssertConformsDeeply(PublicPath, (int)status, Json, document.RootElement, "post");
         }
 
@@ -381,13 +381,13 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
         {
             Assert.True(member.RootElement.GetProperty("authenticated").GetBoolean());
             Assert.False(member.RootElement.GetProperty("isAdministrator").GetBoolean());
-            TargetOpenApiDocument.AssertConformsDeeply("/app-api/account/session", 200, Json, member.RootElement);
+            AppOpenApiDocument.AssertConformsDeeply("/app-api/account/session", 200, Json, member.RootElement);
         }
 
         await admin.ExecuteAsync($"UPDATE public.users SET is_admin = true WHERE id = '{user}'");
         using var promoted = await browser.SessionAsync(Cancellation);
         Assert.True(promoted.RootElement.GetProperty("isAdministrator").GetBoolean());
-        TargetOpenApiDocument.AssertConformsDeeply("/app-api/account/session", 200, Json, promoted.RootElement);
+        AppOpenApiDocument.AssertConformsDeeply("/app-api/account/session", 200, Json, promoted.RootElement);
     }
 
     /// <summary>
@@ -457,7 +457,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
         using (var accepted = await browser.PostJsonAsync(BrowserImportPath, new { source = "snapshot" }, Cancellation))
         using (var body = await ReadJsonAsync(accepted, HttpStatusCode.Accepted, Json))
         {
-            TargetOpenApiDocument.AssertConformsDeeply(BrowserImportPath, 202, Json, body.RootElement, "post");
+            AppOpenApiDocument.AssertConformsDeeply(BrowserImportPath, 202, Json, body.RootElement, "post");
             Assert.Equal(41, body.RootElement.EnumerateObject().Count());
             Assert.Equal(
                 await admin.ScalarAsync<long>("SELECT max(id) FROM grimoire_operations.jobs"),
@@ -493,7 +493,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
             var errors = problem.RootElement.GetProperty("errors");
             Assert.Equal([field], errors.EnumerateObject().Select(static member => member.Name));
             Assert.Equal([message], errors.GetProperty(field).EnumerateArray().Select(static entry => entry.GetString()));
-            TargetOpenApiDocument.AssertConformsDeeply(BrowserImportPath, 400, Problem, problem.RootElement, "post");
+            AppOpenApiDocument.AssertConformsDeeply(BrowserImportPath, 400, Problem, problem.RootElement, "post");
         }
 
         using (var unprotected = await browser.PostJsonAsync(BrowserImportPath, new { source = "seed" }, Cancellation, antiforgery: false))
@@ -514,7 +514,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
         using (var tooLarge = await SendBrowserAsync(browser, HttpMethod.Post, BrowserImportPath, oversized, Json))
         using (var problem = await AssertProblemAsync(tooLarge, HttpStatusCode.RequestEntityTooLarge, "urn:grimoire:problem:payload-too-large"))
         {
-            TargetOpenApiDocument.AssertConformsDeeply(BrowserImportPath, 413, Problem, problem.RootElement, "post");
+            AppOpenApiDocument.AssertConformsDeeply(BrowserImportPath, 413, Problem, problem.RootElement, "post");
         }
 
         // A demotion mid-session takes effect on the next request: the session reads is_admin each time.
@@ -541,7 +541,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
         {
             using var problem = await AssertProblemAsync(refused, HttpStatusCode.Conflict, CatalogAdminProblemTypes.CatalogNotReady);
             Assert.Equal("Complete a catalog refresh before queuing pricing-only work.", problem.RootElement.GetProperty("title").GetString());
-            TargetOpenApiDocument.AssertConformsDeeply(PricingPath, 409, Problem, problem.RootElement, "post");
+            AppOpenApiDocument.AssertConformsDeeply(PricingPath, 409, Problem, problem.RootElement, "post");
         }
 
         Assert.Equal(0L, await admin.ScalarAsync<long>($"SELECT count(*) FROM grimoire_operations.jobs WHERE kind = '{CatalogJobKinds.PricingRefreshKind}'"));
@@ -550,7 +550,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
         await admin.SeedAsync(RecurringWorkSeed.Import(Guid.NewGuid(), finishedAt: DateTimeOffset.UtcNow.AddDays(-1)));
         using var accepted = await browser.PostJsonAsync(PricingPath, new { }, Cancellation);
         using var body = await ReadJsonAsync(accepted, HttpStatusCode.Accepted, Json);
-        TargetOpenApiDocument.AssertConformsDeeply(PricingPath, 202, Json, body.RootElement, "post");
+        AppOpenApiDocument.AssertConformsDeeply(PricingPath, 202, Json, body.RootElement, "post");
         Assert.Equal(("pricing", "Pricing"), (body.RootElement.GetProperty("domain").GetString(), body.RootElement.GetProperty("domainLabel").GetString()));
         Assert.Equal(("pricing_refresh", "Pricing refresh"), (body.RootElement.GetProperty("operation").GetString(), body.RootElement.GetProperty("operationLabel").GetString()));
         Assert.Equal(CatalogJobKinds.PricingRefreshKind, body.RootElement.GetProperty("worker").GetString());
@@ -585,14 +585,14 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
             using (var detail = await SendBrowserAsync(browser, HttpMethod.Get, Job(prune)))
             using (var problem = await AssertProblemAsync(detail, HttpStatusCode.NotFound, CatalogAdminProblemTypes.JobNotFound))
             {
-                TargetOpenApiDocument.AssertConformsDeeply(JobPath, 404, Problem, problem.RootElement);
+                AppOpenApiDocument.AssertConformsDeeply(JobPath, 404, Problem, problem.RootElement);
             }
 
             foreach (var action in new[] { "retry", "cancel" })
             {
                 using var response = await browser.PostJsonAsync($"{Job(prune)}/{action}", new { }, Cancellation);
                 using var problem = await AssertProblemAsync(response, HttpStatusCode.NotFound, CatalogAdminProblemTypes.JobNotFound);
-                TargetOpenApiDocument.AssertConformsDeeply($"{JobPath}/{action}", 404, Problem, problem.RootElement, "post");
+                AppOpenApiDocument.AssertConformsDeeply($"{JobPath}/{action}", 404, Problem, problem.RootElement, "post");
             }
 
             Assert.Equal(prunes[prune], await admin.RowAsync(prune));
@@ -601,7 +601,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
         using (var read = await SendBrowserAsync(browser, HttpMethod.Get, Job(queued)))
         using (var body = await ReadJsonAsync(read, HttpStatusCode.OK, Json))
         {
-            TargetOpenApiDocument.AssertConformsDeeply(JobPath, 200, Json, body.RootElement);
+            AppOpenApiDocument.AssertConformsDeeply(JobPath, 200, Json, body.RootElement);
             Assert.Equal(queued, body.RootElement.GetProperty("id").GetInt64());
             Assert.Equal("Queued", body.RootElement.GetProperty("stateLabel").GetString());
         }
@@ -611,13 +611,13 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
             using var response = await SendBrowserAsync(browser, HttpMethod.Get, $"/app-api/admin/operations/jobs/{missing}");
             using var problem = await AssertProblemAsync(response, HttpStatusCode.NotFound, CatalogAdminProblemTypes.JobNotFound);
             Assert.Equal("The job was not found.", problem.RootElement.GetProperty("title").GetString());
-            TargetOpenApiDocument.AssertConformsDeeply(JobPath, 404, Problem, problem.RootElement);
+            AppOpenApiDocument.AssertConformsDeeply(JobPath, 404, Problem, problem.RootElement);
         }
 
         using (var cancelled = await browser.PostJsonAsync(Job(queued) + "/cancel", new { }, Cancellation))
         using (var body = await ReadJsonAsync(cancelled, HttpStatusCode.OK, Json))
         {
-            TargetOpenApiDocument.AssertConformsDeeply(JobPath + "/cancel", 200, Json, body.RootElement, "post");
+            AppOpenApiDocument.AssertConformsDeeply(JobPath + "/cancel", 200, Json, body.RootElement, "post");
             Assert.Equal(("cancelled", "Cancelled"), (body.RootElement.GetProperty("state").GetString(), body.RootElement.GetProperty("stateLabel").GetString()));
         }
 
@@ -633,13 +633,13 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
             var job = problem.RootElement.GetProperty("job");
             Assert.Equal(queued, job.GetProperty("id").GetInt64());
             Assert.Equal("cancelled", job.GetProperty("state").GetString());
-            TargetOpenApiDocument.AssertConformsDeeply($"{JobPath}/{action}", 409, Problem, problem.RootElement, "post");
+            AppOpenApiDocument.AssertConformsDeeply($"{JobPath}/{action}", 409, Problem, problem.RootElement, "post");
         }
 
         using (var retried = await browser.PostJsonAsync(Job(discarded) + "/retry", new { }, Cancellation))
         using (var body = await ReadJsonAsync(retried, HttpStatusCode.OK, Json))
         {
-            TargetOpenApiDocument.AssertConformsDeeply(JobPath + "/retry", 200, Json, body.RootElement, "post");
+            AppOpenApiDocument.AssertConformsDeeply(JobPath + "/retry", 200, Json, body.RootElement, "post");
             Assert.Equal(("available", "Queued"), (body.RootElement.GetProperty("state").GetString(), body.RootElement.GetProperty("stateLabel").GetString()));
             Assert.Equal("pricing", body.RootElement.GetProperty("domain").GetString());
         }
@@ -748,7 +748,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
         using var response = await browser.PostJsonAsync(ConsolePath, new { }, Cancellation);
         using var body = await ReadJsonAsync(response, HttpStatusCode.OK, Json);
 
-        TargetOpenApiDocument.AssertConformsDeeply(ConsolePath, 200, Json, body.RootElement, "post");
+        AppOpenApiDocument.AssertConformsDeeply(ConsolePath, 200, Json, body.RootElement, "post");
         Assert.Equal(["refreshHealth", "cardData", "pricing"], body.RootElement.EnumerateObject().Select(static member => member.Name));
         foreach (var section in body.RootElement.EnumerateObject())
         {
@@ -761,7 +761,7 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Contains("outcome=loaded", loaded.Message, StringComparison.Ordinal);
     }
 
-    private const string TargetProblemResultsTraceHeader = "X-Trace-Id";
+    private const string ProblemResultsTraceHeader = "X-Trace-Id";
 
     private static string Job(long id) => "/app-api/admin/operations/jobs/" + id.ToString(CultureInfo.InvariantCulture);
 
@@ -871,11 +871,11 @@ public sealed class CatalogAdminHttpPostgreSqlTests(PostgreSqlFixture fixture)
             return path;
         }
 
-        public Task ExecuteAsync(string sql) => _fixture.ExecuteTargetAdminAsync(sql, Cancellation);
+        public Task ExecuteAsync(string sql) => _fixture.ExecuteAdminAsync(sql, Cancellation);
 
-        public Task SeedAsync(string sql) => _fixture.ExecuteTargetMigratorAsync(sql, Cancellation);
+        public Task SeedAsync(string sql) => _fixture.ExecuteMigratorAsync(sql, Cancellation);
 
-        public Task<T> ScalarAsync<T>(string sql) => _fixture.ScalarTargetAdminAsync<T>(sql, Cancellation);
+        public Task<T> ScalarAsync<T>(string sql) => _fixture.ScalarAdminAsync<T>(sql, Cancellation);
 
         public Task<long> RefreshJobCountAsync() => CatalogAdminTestSupport.RefreshJobCountAsync(_fixture, Cancellation);
 

@@ -133,7 +133,7 @@ public sealed class JobLockHoldPostgreSqlTests(PostgreSqlFixture fixture, ITestO
     {
         await Task.Yield();
         CurrentFlow.Value = (guard, flow);
-        await using var connection = new NpgsqlConnection(fixture.TargetWebConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.WebConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         var options = new DbContextOptionsBuilder<DbContext>()
@@ -378,7 +378,7 @@ public sealed class JobLockHoldPostgreSqlTests(PostgreSqlFixture fixture, ITestO
             services.AddSingleton<IScryfallSource>(scryfall);
             services.ConfigureDbContext<CatalogDbContext>(options => options.AddInterceptors(guard));
         };
-        await fixture.ExecuteTargetMigratorAsync(RecurringWorkSeed.Import(BaselineId), cancellationToken);
+        await fixture.ExecuteMigratorAsync(RecurringWorkSeed.Import(BaselineId), cancellationToken);
         return harness;
     }
 
@@ -402,7 +402,7 @@ public sealed class JobLockHoldPostgreSqlTests(PostgreSqlFixture fixture, ITestO
         CancellationToken cancellationToken,
         DateTimeOffset? scheduledAt = null)
     {
-        await using var connection = new NpgsqlConnection(node.Services.GetRequiredService<TargetPlatformConnection>().ConnectionString);
+        await using var connection = new NpgsqlConnection(node.Services.GetRequiredService<PlatformConnection>().ConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         using var result = await node.Enqueuer.EnqueueAsync(
@@ -415,7 +415,7 @@ public sealed class JobLockHoldPostgreSqlTests(PostgreSqlFixture fixture, ITestO
 
     private async Task<IReadOnlyList<(Guid Id, string Decision, long? SnapshotJobId)>> EvaluationsAsync(CancellationToken cancellationToken)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(
             "SELECT id, decision, snapshot_job_id FROM public.catalog_refresh_signal_evaluations ORDER BY inserted_at, id",
@@ -461,7 +461,7 @@ public sealed class JobLockHoldPostgreSqlTests(PostgreSqlFixture fixture, ITestO
 
     private async Task<bool> TriggerAccessIsFreeAsync(CancellationToken cancellationToken)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await using (var timeout = new NpgsqlCommand("SET LOCAL lock_timeout = '2s'", connection, transaction))

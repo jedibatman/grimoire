@@ -21,11 +21,11 @@ internal sealed class CollectionModule : IFeatureModule
         {
             CollectionDbContextOptions.Configure(
                 options,
-                serviceProvider.GetRequiredService<TargetPlatformConnection>().ConnectionString);
+                serviceProvider.GetRequiredService<PlatformConnection>().ConnectionString);
             options.AddInterceptors(serviceProvider.GetRequiredService<ReadOnlyCommandInterceptor>());
         });
-        services.AddSingleton<ITargetMigrationStep, CollectionShapeStep>();
-        services.AddSingleton(new TargetAdoptedTable("public", "cards"));
+        services.AddSingleton<IMigrationStep, CollectionShapeStep>();
+        services.AddSingleton(new OwnedTable("public", "cards"));
         services.AddSingleton<ICollectionStateProbe, CollectionStateProbe>();
 
         // The published contracts and the services behind both transports.

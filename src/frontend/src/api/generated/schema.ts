@@ -515,7 +515,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["TargetLiveness"];
+        get: operations["Liveness"];
         put?: never;
         post?: never;
         delete?: never;
@@ -531,7 +531,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["TargetReadiness"];
+        get: operations["Readiness"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3257,7 +3257,7 @@ export interface operations {
             };
         };
     };
-    TargetLiveness: {
+    Liveness: {
         parameters: {
             query?: never;
             header?: never;
@@ -3277,7 +3277,7 @@ export interface operations {
             };
         };
     };
-    TargetReadiness: {
+    Readiness: {
         parameters: {
             query?: never;
             header?: never;

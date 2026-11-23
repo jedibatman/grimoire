@@ -292,7 +292,7 @@ internal sealed class CollectionCastingProductRule : IProductRule
                     return CollectionParam<long?>.Of(null);
                 }
 
-                return TryParseElixirInteger(text, out var parsed)
+                return TryParseSignedInteger(text, out var parsed)
                     ? CollectionParam<long?>.Of(parsed)
                     : CollectionParam<long?>.Invalid;
             default:
@@ -305,7 +305,7 @@ internal sealed class CollectionCastingProductRule : IProductRule
     /// consumes it whole: an optional <c>+</c> or <c>-</c> and one or more ASCII digits.
     /// Values beyond <see cref="long"/> clamp, which keeps every bound check's outcome.
     /// </summary>
-    public static bool TryParseElixirInteger(string text, out long value)
+    public static bool TryParseSignedInteger(string text, out long value)
     {
         value = 0;
         if (Encoding.UTF8.GetByteCount(text) >= 32)
@@ -394,7 +394,7 @@ internal sealed class CollectionCastingProductRule : IProductRule
 /// <summary>
 /// Phoenix's normalizers (<c>normalize_string/1</c>, <c>normalize_optional_string/1</c>,
 /// <c>normalize_set_code/1</c>) over Elixir's whitespace set and
-/// <see cref="ElixirCaseMapping"/>.
+/// <see cref="TextCaseMapping"/>.
 /// </summary>
 internal sealed class CollectionNormalizationProductRule : IProductRule
 {
@@ -424,5 +424,5 @@ internal sealed class CollectionNormalizationProductRule : IProductRule
 
     /// <summary><c>normalize_set_code/1</c>: trimmed, blank becoming no value, then <c>String.upcase/1</c>.</summary>
     public static string? SetCode(string value) =>
-        OptionalTrim(value) is { } trimmed ? ElixirCaseMapping.Upcase(trimmed) : null;
+        OptionalTrim(value) is { } trimmed ? TextCaseMapping.Upcase(trimmed) : null;
 }

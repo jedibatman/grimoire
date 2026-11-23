@@ -7,7 +7,7 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -16,17 +16,17 @@ namespace Grimoire.Server.IntegrationTests.Persistence;
 [Collection(PersistencePostgreSqlTestGroup.Name)]
 public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
 {
-    private static readonly string[] ExpectedTargetOwnershipAndSecurityFacts =
+    private static readonly string[] ExpectedOwnershipAndSecurityFacts =
     [
-        "database.owner=target_migrator",
+        "database.owner=grimoire_migrator",
         "migrator.schema_create=true",
-        "role.target_migrator=login:true,super:false,createdb:false,createrole:false,replication:false,bypassrls:false",
-        "role.target_web=login:true,super:false,createdb:false,createrole:false,replication:false,bypassrls:false",
-        "schema.owner=target_migrator",
-        "table.__ef_migrations_history.owner=target_migrator",
-        "table.data_protection_keys.owner=target_migrator",
-        "table.database_marker.owner=target_migrator",
-        "table.shape_versions.owner=target_migrator",
+        "role.grimoire_migrator=login:true,super:false,createdb:false,createrole:false,replication:false,bypassrls:false",
+        "role.grimoire_web=login:true,super:false,createdb:false,createrole:false,replication:false,bypassrls:false",
+        "schema.owner=grimoire_migrator",
+        "table.__ef_migrations_history.owner=grimoire_migrator",
+        "table.data_protection_keys.owner=grimoire_migrator",
+        "table.database_marker.owner=grimoire_migrator",
+        "table.shape_versions.owner=grimoire_migrator",
         "web.database_connect=true",
         "web.history_insert=false",
         "web.history_select=true",
@@ -39,9 +39,9 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         "web.shape_versions_update=false"
     ];
 
-    private static readonly string[] TargetDdlDeniedSqlStates = ["42501"];
+    private static readonly string[] DdlDeniedSqlStates = ["42501"];
 
-    private static readonly string[] TargetWebDeniedDdl =
+    private static readonly string[] WebDeniedDdl =
     [
         "CREATE TABLE grimoire_platform.forbidden_create (id integer);",
         "ALTER TABLE grimoire_platform.migrator_ddl_probe ADD COLUMN forbidden text;",
@@ -49,7 +49,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
     ];
 
     [Fact]
-    public async Task MigrationCreatesOnlyTargetObjectsAndIsIdempotent()
+    public async Task MigrationCreatesOnlyOwnedObjectsAndIsIdempotent()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
@@ -57,21 +57,21 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         // The one principal change migrate makes is the web role's TEMPORARY on the target
         // database (task 3.2), granted by the database owner, so the expected snapshot is
         // taken with that grant made the same way and then revoked.
-        var temporary = $"TEMPORARY ON DATABASE {PostgreSqlFixture.TargetDatabase}";
-        await fixture.ExecuteTargetMigratorAsync($"GRANT {temporary} TO {PostgreSqlFixture.TargetWeb};", cancellationToken);
-        var targetPrincipalsBefore = await fixture.CaptureTargetPrincipalSnapshotAsync(
+        var temporary = $"TEMPORARY ON DATABASE {PostgreSqlFixture.DatabaseName}";
+        await fixture.ExecuteMigratorAsync($"GRANT {temporary} TO {PostgreSqlFixture.WebRole};", cancellationToken);
+        var principalsBefore = await fixture.CapturePrincipalSnapshotAsync(
             cancellationToken);
-        await fixture.ExecuteTargetMigratorAsync($"REVOKE {temporary} FROM {PostgreSqlFixture.TargetWeb};", cancellationToken);
+        await fixture.ExecuteMigratorAsync($"REVOKE {temporary} FROM {PostgreSqlFixture.WebRole};", cancellationToken);
 
         await fixture.MigrateAsync(cancellationToken);
 
         Assert.Equal(
-            targetPrincipalsBefore,
-            await fixture.CaptureTargetPrincipalSnapshotAsync(cancellationToken));
-        var firstTargetShape = await CaptureTargetShapeAsync(cancellationToken);
-        var targetTables = await ReadTargetUserTablesAsync(cancellationToken);
-        Assert.NotEmpty(targetTables);
-        Assert.All(targetTables, static table => Assert.True(
+            principalsBefore,
+            await fixture.CapturePrincipalSnapshotAsync(cancellationToken));
+        var firstShape = await CaptureShapeAsync(cancellationToken);
+        var ownedTables = await ReadUserTablesAsync(cancellationToken);
+        Assert.NotEmpty(ownedTables);
+        Assert.All(ownedTables, static table => Assert.True(
             table.StartsWith("grimoire_platform.", StringComparison.Ordinal) ||
             table.StartsWith("grimoire_identity.", StringComparison.Ordinal) ||
             table.StartsWith("grimoire_operations.", StringComparison.Ordinal) ||
@@ -79,62 +79,62 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             table == CollectionShape.QualifiedTableName ||
             CatalogShape.QualifiedTableNames.Contains(table),
             table));
-        Assert.Contains("grimoire_platform.shape_versions", targetTables);
-        Assert.Contains("grimoire_platform.database_marker", targetTables);
-        Assert.Contains("grimoire_platform.data_protection_keys", targetTables);
-        Assert.Contains("grimoire_operations.jobs", targetTables);
-        Assert.Contains("grimoire_operations.qrtz_triggers", targetTables);
-        Assert.All(CatalogShape.QualifiedTableNames, table => Assert.Contains(table, targetTables));
-        Assert.Contains(CollectionShape.QualifiedTableName, targetTables);
+        Assert.Contains("grimoire_platform.shape_versions", ownedTables);
+        Assert.Contains("grimoire_platform.database_marker", ownedTables);
+        Assert.Contains("grimoire_platform.data_protection_keys", ownedTables);
+        Assert.Contains("grimoire_operations.jobs", ownedTables);
+        Assert.Contains("grimoire_operations.qrtz_triggers", ownedTables);
+        Assert.All(CatalogShape.QualifiedTableNames, table => Assert.Contains(table, ownedTables));
+        Assert.Contains(CollectionShape.QualifiedTableName, ownedTables);
         Assert.Equal(
             CollectionShape.ManifestVersion,
-            await fixture.ScalarTargetAdminAsync<string>(
+            await fixture.ScalarAdminAsync<string>(
                 "SELECT manifest_version FROM grimoire_platform.shape_versions WHERE shape = 'collection';",
                 cancellationToken));
-        Assert.Contains(targetTables, static table =>
+        Assert.Contains(ownedTables, static table =>
             table.Contains("migrations", StringComparison.OrdinalIgnoreCase));
 
         Assert.Equal(
-            ExpectedTargetOwnershipAndSecurityFacts.Order(StringComparer.Ordinal),
-            await fixture.ReadTargetOwnershipAndSecurityFactsAsync(cancellationToken));
-        var targetSecurityBefore = await fixture.CaptureTargetSecuritySnapshotAsync(
+            ExpectedOwnershipAndSecurityFacts.Order(StringComparer.Ordinal),
+            await fixture.ReadOwnershipAndSecurityFactsAsync(cancellationToken));
+        var securityBefore = await fixture.CaptureSecuritySnapshotAsync(
             cancellationToken);
-        await ExecuteTargetCommandAsync(
-            fixture.TargetMigratorConnectionString,
+        await ExecuteCommandAsync(
+            fixture.MigratorConnectionString,
             "CREATE TABLE grimoire_platform.migrator_ddl_probe (id integer PRIMARY KEY);",
             cancellationToken);
 
-        foreach (var sql in TargetWebDeniedDdl)
+        foreach (var sql in WebDeniedDdl)
         {
             var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-                ExecuteTargetCommandAsync(
-                    fixture.TargetWebConnectionString,
+                ExecuteCommandAsync(
+                    fixture.WebConnectionString,
                     sql,
                     cancellationToken));
-            Assert.Contains(exception.SqlState, TargetDdlDeniedSqlStates);
+            Assert.Contains(exception.SqlState, DdlDeniedSqlStates);
         }
 
-        await ExecuteTargetCommandAsync(
-            fixture.TargetMigratorConnectionString,
+        await ExecuteCommandAsync(
+            fixture.MigratorConnectionString,
             "DROP TABLE grimoire_platform.migrator_ddl_probe;",
             cancellationToken);
 
         await fixture.MigrateAsync(cancellationToken);
 
-        Assert.Equal(firstTargetShape, await CaptureTargetShapeAsync(cancellationToken));
+        Assert.Equal(firstShape, await CaptureShapeAsync(cancellationToken));
         Assert.Equal(
-            targetSecurityBefore,
-            await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken));
+            securityBefore,
+            await fixture.CaptureSecuritySnapshotAsync(cancellationToken));
     }
 
     [Fact]
-    public async Task CleanMigratedTargetReportsNotReady()
+    public async Task CleanMigratedDatabaseReportsNotReady()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        await using var services = await TargetServices.CreateGuardedAsync(
-            fixture.TargetSettings(),
+        await using var services = await ServerServices.CreateGuardedAsync(
+            fixture.ServerSettings(),
             cancellationToken);
 
         var state = await services
@@ -152,11 +152,11 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
-    public async Task ReadinessReportsMigrationsOutOfDateForReachableUnmigratedTarget()
+    public async Task ReadinessReportsMigrationsOutOfDateForReachableUnmigratedDatabase()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        await using var services = TargetServices.Create(TargetRuntimeMode.Web, fixture.TargetSettings());
+        await using var services = ServerServices.Create(RuntimeMode.Web, fixture.ServerSettings());
 
         var readiness = await services
             .GetRequiredService<IPlatformReadinessProbe>()
@@ -171,7 +171,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        await using var services = TargetServices.Create(TargetRuntimeMode.Web, fixture.TargetSettings());
+        await using var services = ServerServices.Create(RuntimeMode.Web, fixture.ServerSettings());
         await fixture.MigrateAsync(cancellationToken);
 
         var readiness = await services
@@ -183,7 +183,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
-    public async Task ReadinessReportsStableSanitizedReasonForUnreachableTarget()
+    public async Task ReadinessReportsStableSanitizedReasonForUnreachableDatabase()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
@@ -218,7 +218,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
             services
                 .GetRequiredService<IPlatformMigrationRunner>()
-                .RunAsync(TargetMigrationArguments.None, TestContext.Current.CancellationToken));
+                .RunAsync(MigrationArguments.None, TestContext.Current.CancellationToken));
 
         Assert.Contains(
             "ConnectionStrings:PlatformMigrations",
@@ -234,7 +234,7 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
             services
                 .GetRequiredService<IPlatformMigrationRunner>()
-                .RunAsync(TargetMigrationArguments.None, TestContext.Current.CancellationToken));
+                .RunAsync(MigrationArguments.None, TestContext.Current.CancellationToken));
 
         Assert.Equal(
             "ConnectionStrings:PlatformMigrations is required for migration mode.",
@@ -250,8 +250,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.LoadCatalogDataAsync(cancellationToken);
         await fixture.SetLatestImportReadyAsync(ready: false, cancellationToken);
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 17, 0, 0, 0, TimeSpan.Zero));
-        await using var services = await TargetServices.CreateGuardedAsync(
-            fixture.TargetSettings(),
+        await using var services = await ServerServices.CreateGuardedAsync(
+            fixture.ServerSettings(),
             cancellationToken,
             timeProvider: clock);
         var stateProbe = services.GetRequiredService<ICatalogStateProbe>();
@@ -285,8 +285,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.MigrateAsync(cancellationToken);
         await fixture.LoadCatalogDataAsync(cancellationToken);
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 17, 0, 0, 0, TimeSpan.Zero));
-        await using var services = await TargetServices.CreateGuardedAsync(
-            fixture.TargetSettings(),
+        await using var services = await ServerServices.CreateGuardedAsync(
+            fixture.ServerSettings(),
             cancellationToken,
             timeProvider: clock);
         var stateProbe = services.GetRequiredService<ICatalogStateProbe>();
@@ -326,14 +326,14 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.LoadCatalogDataAsync(cancellationToken);
-        await using var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, fixture.TargetSettings());
+        await using var services = ServerServices.Create(RuntimeMode.PromoteAdmin, fixture.ServerSettings());
         var readiness = services.GetRequiredService<CatalogReadiness>();
 
         var closed = await readiness.ObserveStateAsync(cancellationToken);
         Assert.Equal(CatalogState.Incompatible, closed.State);
         Assert.Equal(CatalogObservationProbe.MarkerUnverifiedReason, closed.Reason);
 
-        await services.GetRequiredService<TargetOneShotGuard>().RunAsync(cancellationToken);
+        await services.GetRequiredService<OneShotGuard>().RunAsync(cancellationToken);
         readiness.Invalidate();
 
         Assert.Equal(CatalogState.Available, (await readiness.ObserveStateAsync(cancellationToken)).State);
@@ -346,11 +346,11 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.LoadCatalogDataAsync(cancellationToken);
-        await fixture.ExecuteTargetMigratorAsync(
-            "REVOKE SELECT ON public.catalog_imports FROM target_web;",
+        await fixture.ExecuteMigratorAsync(
+            "REVOKE SELECT ON public.catalog_imports FROM grimoire_web;",
             cancellationToken);
-        await using var services = await TargetServices.CreateGuardedAsync(
-            fixture.TargetSettings(),
+        await using var services = await ServerServices.CreateGuardedAsync(
+            fixture.ServerSettings(),
             cancellationToken);
 
         var state = await services.GetRequiredService<ICatalogStateProbe>().ObserveAsync(cancellationToken);
@@ -367,8 +367,8 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await fixture.LoadCatalogDataAsync(cancellationToken);
-        await using var services = await TargetServices.CreateGuardedAsync(
-            fixture.TargetSettings(),
+        await using var services = await ServerServices.CreateGuardedAsync(
+            fixture.ServerSettings(),
             cancellationToken);
         await using (var lockConnection = await fixture.AcquireCatalogAccessExclusiveLockAsync(
                          cancellationToken))
@@ -392,30 +392,30 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
         string? migrationConnectionString = null,
         bool includeMigrationConnection = true)
     {
-        var values = fixture.TargetSettings();
+        var values = fixture.ServerSettings();
         values["ConnectionStrings:Platform"] =
-            platformConnectionString ?? fixture.TargetWebConnectionString;
+            platformConnectionString ?? fixture.WebConnectionString;
         if (includeMigrationConnection)
         {
             values["ConnectionStrings:PlatformMigrations"] =
-                migrationConnectionString ?? fixture.TargetMigratorConnectionString;
+                migrationConnectionString ?? fixture.MigratorConnectionString;
         }
         else
         {
             values.Remove("ConnectionStrings:PlatformMigrations");
         }
 
-        return TargetServices.Create(TargetRuntimeMode.PromoteAdmin, values);
+        return ServerServices.Create(RuntimeMode.PromoteAdmin, values);
     }
 
     private async Task<string> ReadCatalogShapeVersionAsync(CancellationToken cancellationToken)
     {
-        return await fixture.ScalarTargetAdminAsync<string>(
+        return await fixture.ScalarAdminAsync<string>(
             "SELECT manifest_version FROM grimoire_platform.shape_versions WHERE shape = 'catalog';",
             cancellationToken);
     }
 
-    private async Task<IReadOnlyList<string>> ReadTargetUserTablesAsync(
+    private async Task<IReadOnlyList<string>> ReadUserTablesAsync(
         CancellationToken cancellationToken)
     {
         const string sql = """
@@ -428,10 +428,10 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             ORDER BY namespace.nspname, relation.relname;
             """;
 
-        return await ReadLinesAsync(fixture.TargetAdminConnectionString, sql, cancellationToken);
+        return await ReadLinesAsync(fixture.AdminConnectionString, sql, cancellationToken);
     }
 
-    private async Task<string> CaptureTargetShapeAsync(CancellationToken cancellationToken)
+    private async Task<string> CaptureShapeAsync(CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT format(
@@ -456,12 +456,12 @@ public sealed class PersistencePostgreSqlTests(PostgreSqlFixture fixture)
             WHERE namespace.nspname IN ('grimoire_platform', 'public');
             """;
 
-        var lines = await ReadLinesAsync(fixture.TargetAdminConnectionString, sql, cancellationToken);
+        var lines = await ReadLinesAsync(fixture.AdminConnectionString, sql, cancellationToken);
         var canonical = string.Concat(lines.Order(StringComparer.Ordinal).Select(static line => line + "\n"));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    private static async Task ExecuteTargetCommandAsync(
+    private static async Task ExecuteCommandAsync(
         string connectionString,
         string sql,
         CancellationToken cancellationToken)

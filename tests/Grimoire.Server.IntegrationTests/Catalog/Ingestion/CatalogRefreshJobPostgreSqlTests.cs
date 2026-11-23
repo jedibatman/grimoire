@@ -158,7 +158,7 @@ public sealed class CatalogRefreshJobPostgreSqlTests(PostgreSqlFixture fixture, 
 
     private async Task<long> EnqueueAsync(OperationsNode node, CatalogRefreshJobArgs args)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetWebConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.WebConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, Cancellation);
         using var result = await node.Enqueuer.EnqueueAsync(
@@ -171,7 +171,7 @@ public sealed class CatalogRefreshJobPostgreSqlTests(PostgreSqlFixture fixture, 
 
     private async Task<T> ScalarAsync<T>(string sql)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(sql, connection);
         return (T)(await command.ExecuteScalarAsync(Cancellation))!;

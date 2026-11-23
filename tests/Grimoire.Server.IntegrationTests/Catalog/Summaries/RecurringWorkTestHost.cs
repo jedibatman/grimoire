@@ -7,7 +7,7 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Scryfall;
 using Grimoire.Server.Features.Operations.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -52,17 +52,17 @@ internal sealed class RecurringWorkTestHost : IAsyncDisposable
     public static async Task<RecurringWorkTestHost> CreateAsync(
         PostgreSqlFixture fixture,
         Action<IServiceCollection>? configure = null,
-        TargetRuntimeMode mode = TargetRuntimeMode.Web)
+        RuntimeMode mode = RuntimeMode.Web)
     {
         await fixture.ResetAsync(Cancellation);
         await fixture.MigrateAsync(Cancellation);
 
         var directory = System.IO.Directory.CreateTempSubdirectory("grimoire-recurring-").FullName;
         var host = new RecurringWorkTestHost(fixture, directory);
-        var settings = fixture.TargetSettings();
+        var settings = fixture.ServerSettings();
         settings["Catalog:ImportDirectory"] = directory;
         settings["Catalog:CacheDirectory"] = Path.Combine(directory, "cache");
-        host.Services = TargetServices.Create(mode, settings, host.Logs, host.Clock, services =>
+        host.Services = ServerServices.Create(mode, settings, host.Logs, host.Clock, services =>
         {
             // The production composition declares catalog.refresh (Lane I's real handler), so
             // a signal can enqueue its snapshot job. Web mode never runs it.
@@ -70,17 +70,17 @@ internal sealed class RecurringWorkTestHost : IAsyncDisposable
             configure?.Invoke(services);
         });
 
-        var readiness = await host.Services.GetRequiredService<TargetReadinessMonitor>().CheckNowAsync(Cancellation);
-        Assert.Equal(TargetReadinessState.Open, readiness.State);
+        var readiness = await host.Services.GetRequiredService<ReadinessMonitor>().CheckNowAsync(Cancellation);
+        Assert.Equal(ReadinessState.Open, readiness.State);
         return host;
     }
 
     public T Get<T>()
         where T : notnull => Services.GetRequiredService<T>();
 
-    public Task SeedAsync(string sql) => Fixture.ExecuteTargetMigratorAsync(sql, Cancellation);
+    public Task SeedAsync(string sql) => Fixture.ExecuteMigratorAsync(sql, Cancellation);
 
-    public Task<T> ScalarAsync<T>(string sql) => Fixture.ScalarTargetAdminAsync<T>(sql, Cancellation);
+    public Task<T> ScalarAsync<T>(string sql) => Fixture.ScalarAdminAsync<T>(sql, Cancellation);
 
     public async Task<CatalogDbContext> ContextAsync() =>
         await Get<IDbContextFactory<CatalogDbContext>>().CreateDbContextAsync(Cancellation);
@@ -109,7 +109,7 @@ internal sealed class RecurringWorkTestHost : IAsyncDisposable
     /// <summary>Enqueues on its own committed <c>READ COMMITTED</c> transaction.</summary>
     public async Task<JobSummary> EnqueueAsync<TArgs>(string kind, TArgs args, string? uniqueKey)
     {
-        await using var connection = new NpgsqlConnection(Get<TargetPlatformConnection>().ConnectionString);
+        await using var connection = new NpgsqlConnection(Get<PlatformConnection>().ConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, Cancellation);
         using var result = await Get<IJobEnqueuer>().EnqueueAsync(transaction, new JobRequest<TArgs>(kind, args, uniqueKey), Cancellation);
@@ -289,7 +289,7 @@ internal static class RecurringWorkSeed
         DateTimeOffset? sourceUpdatedAt = null,
         long? size = 1000,
         int? setCount = 1,
-        long? targetJobId = null,
+        long? jobId = null,
         string? errorSummary = null)
     {
         var inserted = insertedAt ?? finishedAt ?? RecurringWorkTestHost.Start.AddDays(-1);
@@ -301,7 +301,7 @@ internal static class RecurringWorkSeed
                     {Timestamp(sourceUpdatedAt ?? new DateTimeOffset(2026, 5, 31, 9, 0, 0, TimeSpan.Zero))}, {size?.ToString(CultureInfo.InvariantCulture) ?? "NULL"},
                     {Text(status)}, {Timestamp(inserted)}, {Timestamp(finishedAt)}, {Timestamp(inserted)}, {Timestamp(inserted)},
                     {Text(sourceKind)}, 'full_default_cards', {setCount?.ToString(CultureInfo.InvariantCulture) ?? "NULL"},
-                    {targetJobId?.ToString(CultureInfo.InvariantCulture) ?? "NULL"}, {Text(errorSummary)});
+                    {jobId?.ToString(CultureInfo.InvariantCulture) ?? "NULL"}, {Text(errorSummary)});
             """;
     }
 
@@ -362,7 +362,7 @@ internal static class RecurringWorkSeed
         string? downloadUri = "https://data.scryfall.io/default-cards/default-cards-1.json",
         DateTimeOffset? sourceUpdatedAt = null,
         long? size = 1000,
-        long? targetJobId = null,
+        long? jobId = null,
         string? errorSummary = null)
     {
         return $"""
@@ -373,7 +373,7 @@ internal static class RecurringWorkSeed
                     {Timestamp(sourceUpdatedAt ?? new DateTimeOffset(2026, 5, 31, 9, 0, 0, TimeSpan.Zero))},
                     {size?.ToString(CultureInfo.InvariantCulture) ?? "NULL"}, {Text(status)}, {Text(errorSummary)},
                     {Timestamp(startedAt)}, {Timestamp(finishedAt)}, {Timestamp(startedAt)}, {Timestamp(startedAt)},
-                    {targetJobId?.ToString(CultureInfo.InvariantCulture) ?? "NULL"});
+                    {jobId?.ToString(CultureInfo.InvariantCulture) ?? "NULL"});
             """;
     }
 

@@ -26,7 +26,7 @@ internal sealed class CollectionTransportTestHost : IDisposable
     public static readonly Guid SessionUserId = Guid.Parse("40000000-0000-0000-0000-000000000002");
 
     private CollectionTransportTestHost(
-        TargetWebApplicationFactory factory,
+        GrimoireWebApplicationFactory factory,
         FakeCollectionStateProbe probe,
         RecordingCollectionMutationService mutations,
         string sessionCookie)
@@ -37,7 +37,7 @@ internal sealed class CollectionTransportTestHost : IDisposable
         SessionCookie = sessionCookie;
     }
 
-    public TargetWebApplicationFactory Factory { get; }
+    public GrimoireWebApplicationFactory Factory { get; }
 
     public FakeCollectionStateProbe Probe { get; }
 
@@ -61,7 +61,7 @@ internal sealed class CollectionTransportTestHost : IDisposable
         var probe = new FakeCollectionStateProbe(state);
         var mutations = new RecordingCollectionMutationService();
         var holder = new SessionCookieHolder();
-        var factory = TargetWebApplicationFactory.Unreachable(configure: builder =>
+        var factory = GrimoireWebApplicationFactory.Unreachable(configure: builder =>
         {
             builder.UseEnvironment(Environments.Development);
             if (logs is not null)

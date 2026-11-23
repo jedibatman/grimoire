@@ -9,7 +9,7 @@ export const PROJECT_LABEL = 'com.docker.compose.project'
 export const SERVICE_LABEL = 'com.docker.compose.service'
 export const ONEOFF_LABEL = 'com.docker.compose.oneoff'
 /** The services of compose.target.yml. */
-export const TARGET_SERVICES = ['target-db', 'target-migrate', 'target-web', 'target-worker']
+export const APP_SERVICES = ['target-db', 'target-migrate', 'target-web', 'target-worker']
 /** Containers the harness refuses whatever their labels say. */
 export const DENIED_CONTAINER_NAMES = ['grimoire-db-1']
 export const DENIED_PROJECTS = ['grimoire']
@@ -25,7 +25,7 @@ export function containerName(inspect) {
  * harness: it must be a long-lived (not one-off) container of service `service` in the
  * grimoire-target project, named with the project prefix, and never a denied name or project.
  */
-export function checkTargetContainer(inspect, { service } = {}) {
+export function checkAppContainer(inspect, { service } = {}) {
   const problems = []
   if (!inspect || typeof inspect !== 'object') {
     return ['container inspect is empty']
@@ -44,7 +44,7 @@ export function checkTargetContainer(inspect, { service } = {}) {
   if (!name.startsWith(CONTAINER_PREFIX)) {
     problems.push(`container ${name} lacks the ${CONTAINER_PREFIX} prefix`)
   }
-  if (!TARGET_SERVICES.includes(labels[SERVICE_LABEL])) {
+  if (!APP_SERVICES.includes(labels[SERVICE_LABEL])) {
     problems.push(`container ${name} is service ${JSON.stringify(labels[SERVICE_LABEL])}, not a target service`)
   }
   if (service && labels[SERVICE_LABEL] !== service) {
@@ -58,7 +58,7 @@ export function checkTargetContainer(inspect, { service } = {}) {
 
 /** `docker ps` arguments listing a service's containers in the target project, stopped ones included. */
 export function serviceListArgs(service) {
-  if (!TARGET_SERVICES.includes(service)) {
+  if (!APP_SERVICES.includes(service)) {
     throw new Error(`unknown target service ${JSON.stringify(service)}`)
   }
   return [
@@ -126,7 +126,7 @@ export function createContainers({ exec }) {
     if (!Array.isArray(parsed) || parsed.length !== 1) {
       throw new Error(`docker inspect ${reference} returned ${Array.isArray(parsed) ? parsed.length : 'no'} containers`)
     }
-    const problems = checkTargetContainer(parsed[0], { service })
+    const problems = checkAppContainer(parsed[0], { service })
     if (problems.length > 0) {
       throw new Error(`refusing container ${reference}: ${problems.join('; ')}`)
     }

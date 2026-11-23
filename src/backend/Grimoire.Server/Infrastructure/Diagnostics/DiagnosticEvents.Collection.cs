@@ -1,0 +1,259 @@
+using System.Diagnostics;
+
+namespace Grimoire.Server.Infrastructure.Diagnostics;
+
+/// <summary>
+/// The collection event block, <c>1700</c>–<c>1799</c> (migrate-collection design
+/// Decision 12):
+/// <list type="bullet">
+/// <item><c>1700</c>–<c>1709</c>, the shape step: created, verified, refused by object
+/// class, and ownership refused.</item>
+/// <item><c>1710</c>–<c>1719</c>, mutations: committed, validation refused (field keys
+/// only), not found, observer failure <c>1712</c>, retry <c>1713</c>, retry exhausted
+/// <c>1714</c>, and the print-lock backstop.</item>
+/// <item><c>1720</c>–<c>1729</c>, unavailable outcomes by state.</item>
+/// </list>
+/// Events carry the transport, mutation kind, counts, elapsed time, and fixed outcome,
+/// reason, and field tokens: never a name, set code, collector number, note, card, print,
+/// or owner identifier, a validation value, or a request body.
+/// </summary>
+internal static partial class DiagnosticEvents
+{
+    /// <summary>The first event id of the collection block.</summary>
+    internal const int CollectionFirstEventId = 1700;
+
+    /// <summary>The last event id of the collection block.</summary>
+    internal const int CollectionLastEventId = 1799;
+
+    internal const int CollectionShapeFirstEventId = 1700;
+    internal const int CollectionShapeLastEventId = 1709;
+    internal const int CollectionMutationFirstEventId = 1710;
+    internal const int CollectionMutationLastEventId = 1719;
+    internal const int CollectionUnavailableFirstEventId = 1720;
+    internal const int CollectionUnavailableLastEventId = 1729;
+
+    /// <summary>The transport token of <c>/api/v1/cards/**</c>.</summary>
+    public const string CollectionPublicTransport = "api_v1";
+
+    /// <summary>The transport token of <c>/app-api/collection/cards/**</c>.</summary>
+    public const string CollectionBrowserTransport = "app_api";
+
+    private const string CollectionTraceIdFallback = "collection";
+
+    private static string CollectionTraceId => Activity.Current?.Id ?? CollectionTraceIdFallback;
+
+    public static void CollectionShapeCreated(ILogger logger, string manifestVersion)
+    {
+        var safeVersion = SafeToken(manifestVersion, "unknown");
+        LogCollectionShapeCreated(logger, LifecycleTraceId, "migrate", "created", safeVersion);
+    }
+
+    public static void CollectionShapeVerified(ILogger logger, string manifestVersion)
+    {
+        var safeVersion = SafeToken(manifestVersion, "unknown");
+        LogCollectionShapeVerified(logger, LifecycleTraceId, "migrate", "verified", safeVersion);
+    }
+
+    public static void CollectionShapeRefused(ILogger logger, string reason, string objectClass, string manifestVersion)
+    {
+        var safeReason = SafeToken(reason, "database_refused");
+        var safeObjectClass = SafeToken(objectClass, "unknown");
+        var safeVersion = SafeToken(manifestVersion, "unknown");
+        LogCollectionShapeRefused(logger, LifecycleTraceId, "migrate", "refused", safeReason, safeObjectClass, safeVersion);
+    }
+
+    public static void CollectionShapeOwnershipRefused(ILogger logger, string reason, string manifestVersion)
+    {
+        var safeReason = SafeToken(reason, "database_refused");
+        var safeVersion = SafeToken(manifestVersion, "unknown");
+        LogCollectionShapeOwnershipRefused(logger, LifecycleTraceId, "migrate", "refused", safeReason, safeVersion);
+    }
+
+    /// <summary>A committed create, update, or delete, by counts only.</summary>
+    public static void CollectionMutationCommitted(
+        ILogger logger,
+        string transport,
+        string kind,
+        int copiesAdded,
+        int copiesRemoved,
+        int groupSize,
+        double elapsedMs)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var traceId = CollectionTraceId;
+        var safeTransport = SafeCollectionTransport(transport);
+        var safeKind = SafeToken(kind, "unknown");
+        LogCollectionMutationCommitted(
+            logger,
+            traceId,
+            "collection_mutation",
+            "committed",
+            safeTransport,
+            safeKind,
+            copiesAdded,
+            copiesRemoved,
+            groupSize,
+            elapsedMs);
+    }
+
+    /// <summary>A mutation refused by validation, by its refused field keys only.</summary>
+    public static void CollectionMutationRejected(ILogger logger, string transport, string kind, IEnumerable<string> fields)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var traceId = CollectionTraceId;
+        var safeTransport = SafeCollectionTransport(transport);
+        var safeKind = SafeToken(kind, "unknown");
+        var safeFields = string.Join(
+            ',',
+            fields.Select(static field => SafeToken(field, "unknown")).Distinct().Order(StringComparer.Ordinal));
+        LogCollectionMutationRejected(logger, traceId, "collection_mutation", "rejected", safeTransport, safeKind, safeFields);
+    }
+
+    /// <summary>An observer threw after commit; the mutation stands. Only the exception type is kept.</summary>
+    public static void CollectionMutationObserverFailed(ILogger logger, string kind, Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+
+        var traceId = CollectionTraceId;
+        var safeKind = SafeToken(kind, "unknown");
+        var errorType = exception.GetType().Name;
+        LogCollectionMutationObserverFailed(logger, traceId, "collection_mutation", "observer_failed", safeKind, errorType);
+    }
+
+    /// <summary>A deadlock or re-verification failure that the mutation retries.</summary>
+    public static void CollectionMutationRetried(ILogger logger, string transport, string kind, int attempt, string reason)
+    {
+        var traceId = CollectionTraceId;
+        var safeTransport = SafeCollectionTransport(transport);
+        var safeKind = SafeToken(kind, "unknown");
+        var safeReason = SafeToken(reason, "unknown");
+        LogCollectionMutationRetried(logger, traceId, "collection_mutation", "retried", safeTransport, safeKind, attempt, safeReason);
+    }
+
+    /// <summary>The retries ran out; the transport answers the collection conflict.</summary>
+    public static void CollectionMutationRetryExhausted(ILogger logger, string transport, string kind, int attempts)
+    {
+        var traceId = CollectionTraceId;
+        var safeTransport = SafeCollectionTransport(transport);
+        var safeKind = SafeToken(kind, "unknown");
+        LogCollectionMutationRetryExhausted(logger, traceId, "collection_mutation", "conflict", safeTransport, safeKind, attempts);
+    }
+
+    /// <summary>The addressed copy is absent or another owner's.</summary>
+    public static void CollectionCardNotFound(ILogger logger, string transport, string kind)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var traceId = CollectionTraceId;
+        var safeTransport = SafeCollectionTransport(transport);
+        var safeKind = SafeToken(kind, "unknown");
+        LogCollectionCardNotFound(logger, traceId, "collection_mutation", "not_found", safeTransport, safeKind);
+    }
+
+    /// <summary>A referenced print vanished between resolution and commit, caught by the print lock.</summary>
+    public static void CollectionPrintLockBackstopHit(ILogger logger, string transport, string kind)
+    {
+        var traceId = CollectionTraceId;
+        var safeTransport = SafeCollectionTransport(transport);
+        var safeKind = SafeToken(kind, "unknown");
+        LogCollectionPrintLockBackstopHit(logger, traceId, "collection_mutation", "print_lock_backstop", safeTransport, safeKind);
+    }
+
+    /// <summary>A collection request refused because the collection is unavailable, by state.</summary>
+    public static void CollectionUnavailable(ILogger logger, string transport, string state, string reason)
+    {
+        var traceId = CollectionTraceId;
+        var safeTransport = SafeCollectionTransport(transport);
+        var safeReason = SafeToken(reason, "unknown");
+        if (state == "absent")
+        {
+            LogCollectionUnavailableAbsent(logger, traceId, "collection", "unavailable", safeTransport, safeReason);
+        }
+        else
+        {
+            LogCollectionUnavailableIncompatible(logger, traceId, "collection", "unavailable", safeTransport, safeReason);
+        }
+    }
+
+    private static string SafeCollectionTransport(string transport) =>
+        transport is CollectionPublicTransport or CollectionBrowserTransport ? transport : "unknown";
+
+    [LoggerMessage(EventId = 1700, EventName = "CollectionShapeCreated", Level = LogLevel.Information,
+        Message = "Collection shape created traceId={traceId} route={route} outcome={outcome} manifestVersion={manifestVersion}")]
+    private static partial void LogCollectionShapeCreated(
+        ILogger logger, string traceId, string route, string outcome, string manifestVersion);
+
+    [LoggerMessage(EventId = 1701, EventName = "CollectionShapeVerified", Level = LogLevel.Information,
+        Message = "Collection shape verified traceId={traceId} route={route} outcome={outcome} manifestVersion={manifestVersion}")]
+    private static partial void LogCollectionShapeVerified(
+        ILogger logger, string traceId, string route, string outcome, string manifestVersion);
+
+    [LoggerMessage(EventId = 1702, EventName = "CollectionShapeRefused", Level = LogLevel.Error,
+        Message = "Collection shape refused traceId={traceId} route={route} outcome={outcome} reason={reason} objectClass={objectClass} manifestVersion={manifestVersion}")]
+    private static partial void LogCollectionShapeRefused(
+        ILogger logger, string traceId, string route, string outcome, string reason, string objectClass, string manifestVersion);
+
+    [LoggerMessage(EventId = 1703, EventName = "CollectionShapeOwnershipRefused", Level = LogLevel.Error,
+        Message = "Collection shape ownership refused traceId={traceId} route={route} outcome={outcome} reason={reason} manifestVersion={manifestVersion}")]
+    private static partial void LogCollectionShapeOwnershipRefused(
+        ILogger logger, string traceId, string route, string outcome, string reason, string manifestVersion);
+
+    [LoggerMessage(EventId = 1710, EventName = "CollectionMutationCommitted", Level = LogLevel.Information,
+        Message = "Collection mutation traceId={traceId} route={route} outcome={outcome} transport={transport} kind={kind} copiesAdded={copiesAdded} copiesRemoved={copiesRemoved} groupSize={groupSize} elapsedMs={elapsedMs}")]
+    private static partial void LogCollectionMutationCommitted(
+        ILogger logger, string traceId, string route, string outcome, string transport, string kind,
+        int copiesAdded, int copiesRemoved, int groupSize, double elapsedMs);
+
+    [LoggerMessage(EventId = 1711, EventName = "CollectionMutationRejected", Level = LogLevel.Information,
+        Message = "Collection mutation traceId={traceId} route={route} outcome={outcome} transport={transport} kind={kind} fields={fields}")]
+    private static partial void LogCollectionMutationRejected(
+        ILogger logger, string traceId, string route, string outcome, string transport, string kind, string fields);
+
+    [LoggerMessage(EventId = 1712, EventName = "CollectionMutationObserverFailed", Level = LogLevel.Warning,
+        Message = "Collection mutation observer traceId={traceId} route={route} outcome={outcome} kind={kind} errorType={errorType}")]
+    private static partial void LogCollectionMutationObserverFailed(
+        ILogger logger, string traceId, string route, string outcome, string kind, string errorType);
+
+    [LoggerMessage(EventId = 1713, EventName = "CollectionMutationRetried", Level = LogLevel.Information,
+        Message = "Collection mutation traceId={traceId} route={route} outcome={outcome} transport={transport} kind={kind} attempt={attempt} reason={reason}")]
+    private static partial void LogCollectionMutationRetried(
+        ILogger logger, string traceId, string route, string outcome, string transport, string kind, int attempt, string reason);
+
+    [LoggerMessage(EventId = 1714, EventName = "CollectionMutationRetryExhausted", Level = LogLevel.Warning,
+        Message = "Collection mutation traceId={traceId} route={route} outcome={outcome} transport={transport} kind={kind} attempts={attempts}")]
+    private static partial void LogCollectionMutationRetryExhausted(
+        ILogger logger, string traceId, string route, string outcome, string transport, string kind, int attempts);
+
+    [LoggerMessage(EventId = 1715, EventName = "CollectionCardNotFound", Level = LogLevel.Information,
+        Message = "Collection mutation traceId={traceId} route={route} outcome={outcome} transport={transport} kind={kind}")]
+    private static partial void LogCollectionCardNotFound(
+        ILogger logger, string traceId, string route, string outcome, string transport, string kind);
+
+    [LoggerMessage(EventId = 1716, EventName = "CollectionPrintLockBackstopHit", Level = LogLevel.Warning,
+        Message = "Collection mutation traceId={traceId} route={route} outcome={outcome} transport={transport} kind={kind}")]
+    private static partial void LogCollectionPrintLockBackstopHit(
+        ILogger logger, string traceId, string route, string outcome, string transport, string kind);
+
+    [LoggerMessage(EventId = 1720, EventName = "CollectionUnavailableAbsent", Level = LogLevel.Warning,
+        Message = "Collection unavailable traceId={traceId} route={route} outcome={outcome} transport={transport} state=absent reason={reason}")]
+    private static partial void LogCollectionUnavailableAbsent(
+        ILogger logger, string traceId, string route, string outcome, string transport, string reason);
+
+    [LoggerMessage(EventId = 1721, EventName = "CollectionUnavailableIncompatible", Level = LogLevel.Warning,
+        Message = "Collection unavailable traceId={traceId} route={route} outcome={outcome} transport={transport} state=incompatible reason={reason}")]
+    private static partial void LogCollectionUnavailableIncompatible(
+        ILogger logger, string traceId, string route, string outcome, string transport, string reason);
+}

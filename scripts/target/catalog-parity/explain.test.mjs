@@ -52,21 +52,21 @@ const log = [
 
 describe('role settings', () => {
   it('loads auto_explain, then sets each setting on the web role in the target database', () => {
-    const lines = enableSql('grimoire_target').trim().split('\n')
+    const lines = enableSql('grimoire').trim().split('\n')
     assert.equal(lines[0], "LOAD 'auto_explain';")
     assert.deepEqual(lines.slice(1), [
-      `ALTER ROLE "grimoire_web" IN DATABASE "grimoire_target" SET session_preload_libraries = 'auto_explain';`,
-      `ALTER ROLE "grimoire_web" IN DATABASE "grimoire_target" SET auto_explain.log_min_duration = '0';`,
-      `ALTER ROLE "grimoire_web" IN DATABASE "grimoire_target" SET auto_explain.log_analyze = 'on';`,
-      `ALTER ROLE "grimoire_web" IN DATABASE "grimoire_target" SET auto_explain.log_buffers = 'on';`,
-      `ALTER ROLE "grimoire_web" IN DATABASE "grimoire_target" SET auto_explain.log_format = 'json';`,
+      `ALTER ROLE "grimoire_web" IN DATABASE "grimoire" SET session_preload_libraries = 'auto_explain';`,
+      `ALTER ROLE "grimoire_web" IN DATABASE "grimoire" SET auto_explain.log_min_duration = '0';`,
+      `ALTER ROLE "grimoire_web" IN DATABASE "grimoire" SET auto_explain.log_analyze = 'on';`,
+      `ALTER ROLE "grimoire_web" IN DATABASE "grimoire" SET auto_explain.log_buffers = 'on';`,
+      `ALTER ROLE "grimoire_web" IN DATABASE "grimoire" SET auto_explain.log_format = 'json';`,
     ])
   })
 
   it('resets every setting it set', () => {
-    const sql = resetSql('grimoire_target')
+    const sql = resetSql('grimoire')
     for (const name of ['session_preload_libraries', 'auto_explain.log_min_duration', 'auto_explain.log_analyze', 'auto_explain.log_buffers', 'auto_explain.log_format']) {
-      assert.ok(sql.includes(`IN DATABASE "grimoire_target" RESET ${name};`), name)
+      assert.ok(sql.includes(`IN DATABASE "grimoire" RESET ${name};`), name)
     }
     assert.ok(!sql.includes(' SET '))
   })
@@ -74,12 +74,12 @@ describe('role settings', () => {
   it('snapshots pg_db_role_setting and finds leftovers only for the web role in the target database', () => {
     assert.match(roleSettingsSnapshotSql(), /FROM pg_db_role_setting/u)
     const snapshot = [
-      ['grimoire_target', 'grimoire_web', ['search_path=public', 'auto_explain.log_analyze=on']],
-      ['grimoire_target', 'grimoire_migrator', ['session_preload_libraries=auto_explain']],
+      ['grimoire', 'grimoire_web', ['search_path=public', 'auto_explain.log_analyze=on']],
+      ['grimoire', 'grimoire_migrator', ['session_preload_libraries=auto_explain']],
       ['other', 'grimoire_web', ['auto_explain.log_format=json']],
     ]
-    assert.deepEqual(leftoverSettings(snapshot, 'grimoire_target'), ['auto_explain.log_analyze=on'])
-    assert.deepEqual(leftoverSettings([['grimoire_target', 'grimoire_web', ['search_path=public']]], 'grimoire_target'), [])
+    assert.deepEqual(leftoverSettings(snapshot, 'grimoire'), ['auto_explain.log_analyze=on'])
+    assert.deepEqual(leftoverSettings([['grimoire', 'grimoire_web', ['search_path=public']]], 'grimoire'), [])
     assert.ok(sameSnapshot(snapshot, structuredClone(snapshot)))
     assert.ok(!sameSnapshot(snapshot, snapshot.slice(1)))
   })

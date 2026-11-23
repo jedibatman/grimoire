@@ -69,7 +69,7 @@ internal sealed record ExternalCompletion(
             slug,
             intent,
             linkingUser,
-            Grimoire.Server.Http.TargetReturnPaths.Sanitize(Item(ExternalItems.ReturnPath)),
+            Grimoire.Server.Http.ReturnPaths.Sanitize(Item(ExternalItems.ReturnPath)),
             issuer,
             subject,
             claims);

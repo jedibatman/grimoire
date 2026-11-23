@@ -19,28 +19,28 @@ public sealed class FeatureContextConnectionPostgreSqlTests(PostgreSqlFixture fi
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
-    public static TheoryData<TargetRuntimeMode> PlatformModes() =>
+    public static TheoryData<RuntimeMode> PlatformModes() =>
     [
-        TargetRuntimeMode.Web,
-        TargetRuntimeMode.Migrate,
-        TargetRuntimeMode.PromoteAdmin,
-        TargetRuntimeMode.Worker,
-        TargetRuntimeMode.CatalogBootstrap,
-        TargetRuntimeMode.CatalogSync,
-        TargetRuntimeMode.Jobs
+        RuntimeMode.Web,
+        RuntimeMode.Migrate,
+        RuntimeMode.PromoteAdmin,
+        RuntimeMode.Worker,
+        RuntimeMode.CatalogBootstrap,
+        RuntimeMode.CatalogSync,
+        RuntimeMode.Jobs
     ];
 
     [Theory]
     [MemberData(nameof(PlatformModes))]
-    public async Task EveryFeatureContextResolvesTheModesConnection(TargetRuntimeMode mode)
+    public async Task EveryFeatureContextResolvesTheModesConnection(RuntimeMode mode)
     {
-        var settings = fixture.TargetSettings();
-        var (expected, role) = mode == TargetRuntimeMode.Migrate
-            ? (fixture.TargetMigratorConnectionString, PostgreSqlFixture.TargetMigrator)
-            : (fixture.TargetWebConnectionString, PostgreSqlFixture.TargetWeb);
-        await using var services = TargetServices.Create(mode, settings);
+        var settings = fixture.ServerSettings();
+        var (expected, role) = mode == RuntimeMode.Migrate
+            ? (fixture.MigratorConnectionString, PostgreSqlFixture.MigratorRole)
+            : (fixture.WebConnectionString, PostgreSqlFixture.WebRole);
+        await using var services = ServerServices.Create(mode, settings);
 
-        Assert.Equal(expected, services.GetRequiredService<TargetPlatformConnection>().ConnectionString);
+        Assert.Equal(expected, services.GetRequiredService<PlatformConnection>().ConnectionString);
         await AssertBindsAsync<AccountsDbContext>(services, expected, role);
         await AssertBindsAsync<CatalogDbContext>(services, expected, role);
         await AssertBindsAsync<OperationsDbContext>(services, expected, role);
@@ -60,7 +60,7 @@ public sealed class FeatureContextConnectionPostgreSqlTests(PostgreSqlFixture fi
         {
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT current_user || '@' || current_database()";
-            Assert.Equal($"{role}@{PostgreSqlFixture.TargetDatabase}", (string?)await command.ExecuteScalarAsync(Cancellation));
+            Assert.Equal($"{role}@{PostgreSqlFixture.DatabaseName}", (string?)await command.ExecuteScalarAsync(Cancellation));
         }
         finally
         {

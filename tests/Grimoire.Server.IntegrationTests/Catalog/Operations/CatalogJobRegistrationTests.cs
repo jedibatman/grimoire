@@ -19,20 +19,20 @@ public sealed class CatalogJobRegistrationTests
 {
     private static readonly Dictionary<string, string?> Settings = new()
     {
-        ["ConnectionStrings:Platform"] = "Host=127.0.0.1;Port=1;Database=grimoire_unreachable;Username=target_web;Password=unused",
-        ["ConnectionStrings:PlatformMigrations"] = "Host=127.0.0.1;Port=1;Database=grimoire_unreachable;Username=target_migrator;Password=unused",
-        ["Platform:WebRole"] = PostgreSqlFixture.TargetWeb
+        ["ConnectionStrings:Platform"] = "Host=127.0.0.1;Port=1;Database=grimoire_unreachable;Username=grimoire_web;Password=unused",
+        ["ConnectionStrings:PlatformMigrations"] = "Host=127.0.0.1;Port=1;Database=grimoire_unreachable;Username=grimoire_migrator;Password=unused",
+        ["Platform:WebRole"] = PostgreSqlFixture.WebRole
     };
 
     [Theory]
-    [InlineData(TargetRuntimeMode.Web)]
-    [InlineData(TargetRuntimeMode.Worker)]
-    [InlineData(TargetRuntimeMode.CatalogBootstrap)]
-    [InlineData(TargetRuntimeMode.CatalogSync)]
-    [InlineData(TargetRuntimeMode.Jobs)]
-    public async Task EachCatalogKindAndScheduleIsDeclaredOnce(TargetRuntimeMode mode)
+    [InlineData(RuntimeMode.Web)]
+    [InlineData(RuntimeMode.Worker)]
+    [InlineData(RuntimeMode.CatalogBootstrap)]
+    [InlineData(RuntimeMode.CatalogSync)]
+    [InlineData(RuntimeMode.Jobs)]
+    public async Task EachCatalogKindAndScheduleIsDeclaredOnce(RuntimeMode mode)
     {
-        await using var services = TargetServices.Create(mode, Settings);
+        await using var services = ServerServices.Create(mode, Settings);
 
         var kinds = services.GetServices<JobKindRegistration>().Select(static registration => registration.Kind.Kind).ToList();
         foreach (var kind in new[] { CatalogJobKinds.RefreshKind, CatalogJobKinds.PricingRefreshKind, CatalogJobKinds.SignalKind })

@@ -239,7 +239,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
             var body = await preview.Content.ReadAsStringAsync(cancellationToken);
             Assert.True(preview.StatusCode == HttpStatusCode.OK, body);
             using var json = JsonDocument.Parse(body);
-            TargetOpenApiDocument.AssertConformsToResponse(PreviewPath, 200, "application/json", json.RootElement, "post");
+            AppOpenApiDocument.AssertConformsToResponse(PreviewPath, 200, "application/json", json.RootElement, "post");
             Assert.Equal(Label, json.RootElement.GetProperty("label").GetString());
             Assert.Single(json.RootElement.EnumerateObject());
         }
@@ -254,7 +254,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
             var body = await consumed.Content.ReadAsStringAsync(cancellationToken);
             Assert.True(consumed.StatusCode == HttpStatusCode.OK, body);
             using var json = JsonDocument.Parse(body);
-            TargetOpenApiDocument.AssertConformsToResponse(ApprovalConsumePath, 200, "application/json", json.RootElement, "post");
+            AppOpenApiDocument.AssertConformsToResponse(ApprovalConsumePath, 200, "application/json", json.RootElement, "post");
             Assert.Equal(ownerId, json.RootElement.GetProperty("userId").GetGuid());
             Assert.Equal("/collection", json.RootElement.GetProperty("next").GetString());
         }
@@ -346,7 +346,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
         var body = await settings.Content.ReadAsStringAsync(cancellationToken);
         Assert.True(settings.StatusCode == HttpStatusCode.OK, body);
         using var json = JsonDocument.Parse(body);
-        TargetOpenApiDocument.AssertConformsToResponse(SettingsPath, 200, "application/json", json.RootElement, "get");
+        AppOpenApiDocument.AssertConformsToResponse(SettingsPath, 200, "application/json", json.RootElement, "get");
         var linked = Assert.Single(json.RootElement.GetProperty("identities").EnumerateArray());
         Assert.Equal(Slug, linked.GetProperty("provider").GetString());
         Assert.Equal(Label, linked.GetProperty("label").GetString());
@@ -1927,7 +1927,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
 
         using var problem = JsonDocument.Parse(body);
         Assert.Equal(type, problem.RootElement.GetProperty("type").GetString());
-        TargetOpenApiDocument.AssertConformsToResponse(documentedPath, (int)status, ProblemJson, problem.RootElement, method);
+        AppOpenApiDocument.AssertConformsToResponse(documentedPath, (int)status, ProblemJson, problem.RootElement, method);
     }
 
     private static void AssertAccountHeaders(HttpResponseMessage response)
@@ -1955,12 +1955,12 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
 
     private Task ExecuteAsync(string sql, CancellationToken cancellationToken)
     {
-        return fixture.ExecuteTargetAdminAsync(sql, cancellationToken);
+        return fixture.ExecuteAdminAsync(sql, cancellationToken);
     }
 
     private Task<T> ScalarAsync<T>(string sql, CancellationToken cancellationToken)
     {
-        return fixture.ScalarTargetAdminAsync<T>(sql, cancellationToken);
+        return fixture.ScalarAdminAsync<T>(sql, cancellationToken);
     }
 
     private Task<ExternalHost> StartAsync(
@@ -1999,8 +1999,8 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
             allSettings[key] = value;
         }
 
-        var factory = new TargetWebApplicationFactory(
-            fixture.TargetWebConnectionString,
+        var factory = new GrimoireWebApplicationFactory(
+            fixture.WebConnectionString,
             allSettings,
             builder =>
             {
@@ -2019,7 +2019,7 @@ public sealed class AccountExternalSignInPostgreSqlTests(PostgreSqlFixture fixtu
         return new ExternalHost(factory, client, provider);
     }
 
-    private sealed class ExternalHost(TargetWebApplicationFactory factory, HttpClient client, HttpClient provider) : IAsyncDisposable
+    private sealed class ExternalHost(GrimoireWebApplicationFactory factory, HttpClient client, HttpClient provider) : IAsyncDisposable
     {
         public HttpClient Provider => provider;
 

@@ -6,7 +6,7 @@ using Grimoire.Server.Features.Accounts.Internal;
 using Grimoire.Server.Features.Accounts.Internal.Mail;
 using Grimoire.Server.Features.Accounts.Internal.Sessions;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.OpenApi;
 using Grimoire.Server.IntegrationTests.Persistence;
@@ -119,7 +119,7 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
         Assert.Equal(HttpStatusCode.OK, consumed.StatusCode);
         AssertAccountHeaders(consumed);
         using var signIn = JsonDocument.Parse(body);
-        TargetOpenApiDocument.AssertConformsToResponse(ConsumePath, 200, "application/json", signIn.RootElement, "post");
+        AppOpenApiDocument.AssertConformsToResponse(ConsumePath, 200, "application/json", signIn.RootElement, "post");
         var userId = signIn.RootElement.GetProperty("userId").GetGuid();
         Assert.Equal("/cards?page=2", signIn.RootElement.GetProperty("next").GetString());
 
@@ -241,7 +241,7 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
         Assert.Null(SetCookies.Find(response, AccountTestHosts.SessionCookie));
         Assert.Equal(sessionsBefore, await ScalarAsync<long>($"SELECT count(*) FROM {Sessions}", cancellationToken));
         Assert.DoesNotContain("links@example.test", body, StringComparison.OrdinalIgnoreCase);
-        TargetOpenApiDocument.AssertConformsToResponse(ConsumePath, 400, "application/problem+json", problem.RootElement, "post");
+        AppOpenApiDocument.AssertConformsToResponse(ConsumePath, 400, "application/problem+json", problem.RootElement, "post");
     }
 
     [Fact]
@@ -340,7 +340,7 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             Assert.Equal("urn:grimoire:problem:validation", problem.RootElement.GetProperty("type").GetString());
             Assert.Equal(error, problem.RootElement.GetProperty("errors").GetProperty("email")[0].GetString());
-            TargetOpenApiDocument.AssertConformsToResponse(AccessPath, 400, "application/problem+json", problem.RootElement, "post");
+            AppOpenApiDocument.AssertConformsToResponse(AccessPath, 400, "application/problem+json", problem.RootElement, "post");
         }
 
         // 160 characters is accepted.
@@ -671,10 +671,10 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
         await ExecuteAsync($"DELETE FROM {History} WHERE \"MigrationId\" = '{latest}'", cancellationToken);
         var sessionRows = await ScalarAsync<long>($"SELECT count(*) FROM {Sessions}", cancellationToken);
         var keyRows = await ScalarAsync<long>("SELECT count(*) FROM grimoire_platform.data_protection_keys", cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        await using var factory = new TargetWebApplicationFactory(
-            fixture.TargetWebConnectionString,
+        await using var factory = new GrimoireWebApplicationFactory(
+            fixture.WebConnectionString,
             new Dictionary<string, string?> { ["Platform:ReadinessPollInterval"] = "00:00:00.100" },
             builder =>
             {
@@ -685,8 +685,8 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
         using var client = factory.CreateRawClient();
         Assert.Equal(
             AccountsReadinessCheck.IdentityMigrationsPendingReason,
-            factory.Services.GetRequiredService<TargetReadinessMonitor>().Current.Reason);
-        Assert.False(factory.Services.GetRequiredService<ITargetReadinessGate>().IsOpen);
+            factory.Services.GetRequiredService<ReadinessMonitor>().Current.Reason);
+        Assert.False(factory.Services.GetRequiredService<IReadinessGate>().IsOpen);
 
         var browser = new AccountBrowser(client);
         browser.Cookies[AccountTestHosts.SessionCookie] = sessionCookie;
@@ -716,7 +716,7 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
         }
 
         Assert.Equal(sessionCookie, browser.SessionCookie);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
         Assert.Equal(sessionRows, await ScalarAsync<long>($"SELECT count(*) FROM {Sessions}", cancellationToken));
         Assert.Equal(keyRows, await ScalarAsync<long>("SELECT count(*) FROM grimoire_platform.data_protection_keys", cancellationToken));
 
@@ -861,7 +861,7 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
             cancellationToken);
 
         // The reissue, as the store runs it, holding its locks and not yet committed.
-        await using var reissue = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var reissue = new NpgsqlConnection(fixture.AdminConnectionString);
         await reissue.OpenAsync(cancellationToken);
         await using var reissueTransaction = await reissue.BeginTransactionAsync(cancellationToken);
         foreach (var statement in new[]
@@ -998,7 +998,7 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
         AssertAccountHeaders(response);
         Assert.Equal("urn:grimoire:problem:payload-too-large", problem.RootElement.GetProperty("type").GetString());
-        TargetOpenApiDocument.AssertConformsToResponse(path, 413, "application/problem+json", problem.RootElement, "post");
+        AppOpenApiDocument.AssertConformsToResponse(path, 413, "application/problem+json", problem.RootElement, "post");
         Assert.Empty(_mailer.Messages);
         Assert.Equal(0L, await ScalarAsync<long>("SELECT count(*) FROM public.users", cancellationToken));
 
@@ -1126,7 +1126,7 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
             using var problem = JsonDocument.Parse(body);
             Assert.Equal("urn:grimoire:problem:rate-limited", problem.RootElement.GetProperty("type").GetString());
             Assert.Equal(429, problem.RootElement.GetProperty("status").GetInt32());
-            TargetOpenApiDocument.AssertConformsToResponse(AccessPath, 429, "application/problem+json", problem.RootElement, "post");
+            AppOpenApiDocument.AssertConformsToResponse(AccessPath, 429, "application/problem+json", problem.RootElement, "post");
         }
 
         Assert.Empty(_mailer.To("limit-forwarded@example.test"));
@@ -1303,12 +1303,12 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
 
     private Task ExecuteAsync(string sql, CancellationToken cancellationToken)
     {
-        return fixture.ExecuteTargetAdminAsync(sql, cancellationToken);
+        return fixture.ExecuteAdminAsync(sql, cancellationToken);
     }
 
     private Task<T> ScalarAsync<T>(string sql, CancellationToken cancellationToken)
     {
-        return fixture.ScalarTargetAdminAsync<T>(sql, cancellationToken);
+        return fixture.ScalarAdminAsync<T>(sql, cancellationToken);
     }
 
     private async Task<AccountHost> StartAsync(
@@ -1328,8 +1328,8 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
             allSettings[key] = value;
         }
 
-        var factory = new TargetWebApplicationFactory(
-            fixture.TargetWebConnectionString,
+        var factory = new GrimoireWebApplicationFactory(
+            fixture.WebConnectionString,
             allSettings,
             builder =>
             {
@@ -1350,9 +1350,9 @@ public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : I
         return new AccountHost(factory, client);
     }
 
-    private sealed class AccountHost(TargetWebApplicationFactory factory, HttpClient client) : IAsyncDisposable
+    private sealed class AccountHost(GrimoireWebApplicationFactory factory, HttpClient client) : IAsyncDisposable
     {
-        public TargetWebApplicationFactory Factory { get; } = factory;
+        public GrimoireWebApplicationFactory Factory { get; } = factory;
 
         /// <summary>A new browser with its own cookie jar and no Accept-Language header.</summary>
         public AccountBrowser Browser()

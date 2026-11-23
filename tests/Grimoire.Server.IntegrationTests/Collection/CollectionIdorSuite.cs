@@ -560,7 +560,7 @@ public sealed class CollectionIdorPostgreSqlTests(PostgreSqlFixture fixture) : C
             Assert.Null(response.Headers.Location);
             using var problem = await ReadProblemAsync(response);
             Assert.Equal(CollectionProblemTypes.CardNotFound, problem.RootElement.GetProperty("type").GetString());
-            TargetOpenApiDocument.AssertConformsDeeply(BrowserCards, 404, ProblemJson, problem.RootElement, "post");
+            AppOpenApiDocument.AssertConformsDeeply(BrowserCards, 404, ProblemJson, problem.RootElement, "post");
         }
 
         Assert.Equal(2, world.ServiceCalls);

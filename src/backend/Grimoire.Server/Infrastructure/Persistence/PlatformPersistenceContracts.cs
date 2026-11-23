@@ -1,16 +1,16 @@
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Npgsql;
 
 namespace Grimoire.Server.Infrastructure.Persistence;
 
 /// <summary>
 /// Runs <c>migrate</c>: the target-database guard, platform migrations, every
-/// <see cref="ITargetMigrationStep"/> in order, the web-role grants, and the
+/// <see cref="IMigrationStep"/> in order, the web-role grants, and the
 /// post-grant fact check, all under one session advisory lock.
 /// </summary>
 public interface IPlatformMigrationRunner
 {
-    Task RunAsync(TargetMigrationArguments arguments, CancellationToken cancellationToken);
+    Task RunAsync(MigrationArguments arguments, CancellationToken cancellationToken);
 }
 
 public interface IPlatformReadinessProbe
@@ -20,10 +20,10 @@ public interface IPlatformReadinessProbe
 
 public sealed record PlatformReadinessResult(bool IsReady, string? Reason)
 {
-    public const string DatabaseUnreachableReason = "target_database_unreachable";
-    public const string MigrationsOutOfDateReason = "target_migrations_out_of_date";
-    public const string ProbeFailedReason = "target_readiness_probe_failed";
-    public const string DatabaseRefusedReason = "target_database_refused";
+    public const string DatabaseUnreachableReason = "database_unreachable";
+    public const string MigrationsOutOfDateReason = "migrations_out_of_date";
+    public const string ProbeFailedReason = "readiness_probe_failed";
+    public const string DatabaseRefusedReason = "database_refused";
 
     public static PlatformReadinessResult Ready { get; } = new(true, null);
 }
@@ -31,11 +31,11 @@ public sealed record PlatformReadinessResult(bool IsReady, string? Reason)
 /// <summary>
 /// The process's readiness gate. It starts closed. In <c>web</c> it opens once the
 /// database guard, the identity-shape check, and every
-/// <see cref="ITargetReadinessCheck"/> pass; in a one-shot mode that runs the guard it
+/// <see cref="IReadinessCheck"/> pass; in a one-shot mode that runs the guard it
 /// opens once the guard passes. While it is closed the gate-aware read-only command
 /// interceptor refuses every write, and <c>web</c> skips authentication.
 /// </summary>
-public interface ITargetReadinessGate
+public interface IReadinessGate
 {
     bool IsOpen { get; }
 
@@ -46,12 +46,12 @@ public interface ITargetReadinessGate
 /// <summary>
 /// A <c>migrate</c> step a feature contributes. Steps run in <see cref="Order"/> after
 /// the guard and platform migrations and before the grants. A step's raw SQL runs on
-/// <see cref="TargetMigrationRun.LockConnection"/>; its EF contexts open their own
+/// <see cref="MigrationRun.LockConnection"/>; its EF contexts open their own
 /// connections, because EF Core refuses to migrate inside a user transaction.
 /// </summary>
-public interface ITargetMigrationStep
+public interface IMigrationStep
 {
-    /// <summary>One of the <see cref="TargetMigrationStepOrder"/> positions.</summary>
+    /// <summary>One of the <see cref="MigrationStepOrder"/> positions.</summary>
     int Order { get; }
 
     /// <summary>
@@ -59,9 +59,9 @@ public interface ITargetMigrationStep
     /// migrations, Data Protection key creation, or any step's DDL, so a run this step
     /// would refuse refuses before anything changes. It must not write.
     /// </summary>
-    Task PreflightAsync(TargetMigrationRun run, CancellationToken cancellationToken);
+    Task PreflightAsync(MigrationRun run, CancellationToken cancellationToken);
 
-    Task RunAsync(TargetMigrationRun run, CancellationToken cancellationToken);
+    Task RunAsync(MigrationRun run, CancellationToken cancellationToken);
 
     /// <summary>
     /// Statements that grant the web role what this step's objects need. They run, in
@@ -71,14 +71,14 @@ public interface ITargetMigrationStep
     IReadOnlyList<string> GrantStatements(string quotedWebRole);
 
     /// <summary>Facts the post-grant check asserts about the web role.</summary>
-    IReadOnlyList<TargetPrivilegeFact> PrivilegeFacts { get; }
+    IReadOnlyList<PrivilegeFact> PrivilegeFacts { get; }
 }
 
 /// <summary>
 /// The fixed <c>migrate</c> positions after the guard (step 1) and platform migrations
 /// (step 2), and before the grants (step 7) and fact check (step 8).
 /// </summary>
-public static class TargetMigrationStepOrder
+public static class MigrationStepOrder
 {
     /// <summary>Step 3: create the identity shape, or verify it, and stamp the marker.</summary>
     public const int IdentityShape = 300;
@@ -123,7 +123,7 @@ public static class TargetMigrationStepOrder
 /// as the text parameter <c>@role</c>. <see cref="Violation"/> is a fixed phrase naming
 /// the object class, never a value.
 /// </summary>
-public sealed record TargetPrivilegeFact(string Violation, string ViolationSql)
+public sealed record PrivilegeFact(string Violation, string ViolationSql)
 {
     /// <summary>
     /// A violation expression for "the web role holds a forbidden privilege on
@@ -148,7 +148,7 @@ public sealed record TargetPrivilegeFact(string Violation, string ViolationSql)
 /// A table a feature owns in <c>public</c>. The fact check forbids the web role every
 /// <c>public</c> table no feature lists here.
 /// </summary>
-public sealed record TargetAdoptedTable(string Schema, string Name)
+public sealed record OwnedTable(string Schema, string Name)
 {
     public string QualifiedName => $"{Schema}.{Name}";
 }
@@ -160,13 +160,13 @@ public sealed record TargetAdoptedTable(string Schema, string Name)
 /// and <c>ConnectionStrings:Platform</c> (the web role) in every other mode that opens
 /// the database.
 /// </summary>
-public sealed record TargetPlatformConnection(
-    TargetRuntimeMode Mode,
+public sealed record PlatformConnection(
+    RuntimeMode Mode,
     string ConnectionName,
     string ConnectionString);
 
-/// <summary>The outcome of one <see cref="ITargetReadinessCheck"/>.</summary>
-public enum TargetReadinessState
+/// <summary>The outcome of one <see cref="IReadinessCheck"/>.</summary>
+public enum ReadinessState
 {
     Open,
     Pending,
@@ -176,19 +176,19 @@ public enum TargetReadinessState
 /// <param name="State">Whether this check lets the gate open.</param>
 /// <param name="Reason">A fixed reason token for a pending or refused result.</param>
 /// <param name="ObjectClass">A fixed object-class token for a refused result.</param>
-public sealed record TargetReadinessCheckResult(
-    TargetReadinessState State,
+public sealed record ReadinessCheckResult(
+    ReadinessState State,
     string? Reason,
     string? ObjectClass)
 {
-    public static TargetReadinessCheckResult Open { get; } =
-        new(TargetReadinessState.Open, null, null);
+    public static ReadinessCheckResult Open { get; } =
+        new(ReadinessState.Open, null, null);
 
-    public static TargetReadinessCheckResult Pending(string reason) =>
-        new(TargetReadinessState.Pending, reason, null);
+    public static ReadinessCheckResult Pending(string reason) =>
+        new(ReadinessState.Pending, reason, null);
 
-    public static TargetReadinessCheckResult Refused(string reason, string objectClass) =>
-        new(TargetReadinessState.Refused, reason, objectClass);
+    public static ReadinessCheckResult Refused(string reason, string objectClass) =>
+        new(ReadinessState.Refused, reason, objectClass);
 }
 
 /// <summary>
@@ -196,20 +196,20 @@ public sealed record TargetReadinessCheckResult(
 /// transaction holds the shared <c>migrate</c> advisory lock, so no migration runs
 /// while a check reads, and it is never committed.
 /// </summary>
-public sealed record TargetReadinessCheckContext(
+public sealed record ReadinessCheckContext(
     NpgsqlConnection Connection,
     NpgsqlTransaction Transaction,
-    TargetDatabaseMarkerState Marker);
+    DatabaseMarkerState Marker);
 
 /// <summary>
 /// A feature check the web readiness gate runs after the guard and the platform
 /// migration check pass. A <c>42501</c> or <c>42P01</c> it lets escape counts as pending.
 /// </summary>
-public interface ITargetReadinessCheck
+public interface IReadinessCheck
 {
     int Order { get; }
 
-    Task<TargetReadinessCheckResult> CheckAsync(
-        TargetReadinessCheckContext context,
+    Task<ReadinessCheckResult> CheckAsync(
+        ReadinessCheckContext context,
         CancellationToken cancellationToken);
 }

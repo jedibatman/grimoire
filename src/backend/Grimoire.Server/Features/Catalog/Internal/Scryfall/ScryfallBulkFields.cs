@@ -36,5 +36,5 @@ internal static class ScryfallBulkFields
     private static bool IsPresentString(JsonElement row, string name) =>
         row.TryGetProperty(name, out var value) &&
         value.ValueKind == JsonValueKind.String &&
-        !ElixirText.IsBlank(value.GetString()!);
+        !CatalogText.IsBlank(value.GetString()!);
 }

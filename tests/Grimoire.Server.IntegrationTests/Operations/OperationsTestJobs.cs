@@ -75,7 +75,7 @@ internal sealed class TestJobScript
 internal sealed record TestNode(string InstanceId);
 
 /// <summary>Writes the effect and completes the job on the same business transaction.</summary>
-internal sealed class TestEffectHandler(TestJobScript script, TestNode node, TargetPlatformConnection platform)
+internal sealed class TestEffectHandler(TestJobScript script, TestNode node, PlatformConnection platform)
     : IJobHandler<TestArgs>
 {
     public async Task HandleAsync(JobExecution<TestArgs> execution, CancellationToken cancellationToken)
@@ -112,7 +112,7 @@ internal sealed class TestEffectHandler(TestJobScript script, TestNode node, Tar
 }
 
 /// <summary>Commits the effect on its own; the runner records completion afterwards.</summary>
-internal sealed class TestStandaloneHandler(TestJobScript script, TestNode node, TargetPlatformConnection platform)
+internal sealed class TestStandaloneHandler(TestJobScript script, TestNode node, PlatformConnection platform)
     : IJobHandler<TestArgs>
 {
     public async Task HandleAsync(JobExecution<TestArgs> execution, CancellationToken cancellationToken)

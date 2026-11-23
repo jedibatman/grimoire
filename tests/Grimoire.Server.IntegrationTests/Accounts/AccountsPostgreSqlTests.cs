@@ -2,7 +2,7 @@ using Grimoire.Server.Features.Accounts.Internal;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -56,7 +56,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
                     inner.Message.Contains("must be UTC", StringComparison.Ordinal));
         }
 
-        Assert.Equal(1, await fixture.ScalarTargetAdminAsync<long>("SELECT count(*) FROM public.users", cancellationToken));
+        Assert.Equal(1, await fixture.ScalarAdminAsync<long>("SELECT count(*) FROM public.users", cancellationToken));
     }
 
     /// <summary>
@@ -65,17 +65,17 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     /// <c>catalog-sync</c>, and <c>jobs</c>.
     /// </summary>
     [Theory]
-    [InlineData(TargetRuntimeMode.Migrate, PostgreSqlFixture.TargetMigrator)]
-    [InlineData(TargetRuntimeMode.Web, PostgreSqlFixture.TargetWeb)]
-    [InlineData(TargetRuntimeMode.PromoteAdmin, PostgreSqlFixture.TargetWeb)]
-    [InlineData(TargetRuntimeMode.CatalogBootstrap, PostgreSqlFixture.TargetWeb)]
-    [InlineData(TargetRuntimeMode.CatalogSync, PostgreSqlFixture.TargetWeb)]
-    [InlineData(TargetRuntimeMode.Jobs, PostgreSqlFixture.TargetWeb)]
-    public async Task EveryTargetContextConnectsAsItsModesRole(TargetRuntimeMode mode, string role)
+    [InlineData(RuntimeMode.Migrate, PostgreSqlFixture.MigratorRole)]
+    [InlineData(RuntimeMode.Web, PostgreSqlFixture.WebRole)]
+    [InlineData(RuntimeMode.PromoteAdmin, PostgreSqlFixture.WebRole)]
+    [InlineData(RuntimeMode.CatalogBootstrap, PostgreSqlFixture.WebRole)]
+    [InlineData(RuntimeMode.CatalogSync, PostgreSqlFixture.WebRole)]
+    [InlineData(RuntimeMode.Jobs, PostgreSqlFixture.WebRole)]
+    public async Task EveryContextConnectsAsItsModesRole(RuntimeMode mode, string role)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        await using var services = TargetServices.Create(mode, fixture.TargetSettings());
+        await using var services = ServerServices.Create(mode, fixture.ServerSettings());
 
         await using (var platform = await services
             .GetRequiredService<IDbContextFactory<PlatformDbContext>>()
@@ -110,12 +110,12 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        await using var web = TargetServices.Create(TargetRuntimeMode.Web, fixture.TargetSettings());
-        var monitor = web.GetRequiredService<TargetReadinessMonitor>();
-        Assert.Equal(TargetReadinessState.Pending, (await monitor.CheckNowAsync(cancellationToken)).State);
+        await using var web = ServerServices.Create(RuntimeMode.Web, fixture.ServerSettings());
+        var monitor = web.GetRequiredService<ReadinessMonitor>();
+        Assert.Equal(ReadinessState.Pending, (await monitor.CheckNowAsync(cancellationToken)).State);
 
         await fixture.MigrateAsync(cancellationToken);
-        Assert.Equal(TargetReadinessState.Open, (await monitor.CheckNowAsync(cancellationToken)).State);
+        Assert.Equal(ReadinessState.Open, (await monitor.CheckNowAsync(cancellationToken)).State);
 
         var contexts = web.GetRequiredService<IDbContextFactory<AccountsDbContext>>();
         var userId = Guid.NewGuid();
@@ -153,7 +153,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
             await context.SaveChangesAsync(cancellationToken);
         }
 
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"""
             INSERT INTO public.external_identities (id, provider, issuer, subject, last_used_at, user_id, inserted_at, updated_at)
             VALUES (gen_random_uuid(), 'oidc', 'https://issuer.example.test', 'cascade', now(), '{userId}', now(), now());
@@ -185,7 +185,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
             await context.SaveChangesAsync(cancellationToken);
         }
 
-        await fixture.ExecuteTargetAdminAsync($"DELETE FROM public.users WHERE id = '{userId}';", cancellationToken);
+        await fixture.ExecuteAdminAsync($"DELETE FROM public.users WHERE id = '{userId}';", cancellationToken);
 
         foreach (var table in new[]
         {
@@ -196,7 +196,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
         {
             Assert.Equal(
                 0,
-                await fixture.ScalarTargetAdminAsync<long>(
+                await fixture.ScalarAdminAsync<long>(
                     $"SELECT count(*) FROM {table} WHERE user_id = '{userId}'",
                     cancellationToken));
         }
@@ -249,10 +249,10 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
             ["encryption|active|A256", "signing|active|RS512"],
             first.Select(static credential => credential.Split('|', 4)[0..3]).Select(static parts => string.Join('|', parts)));
         Assert.Equal(first, await ReadCredentialsAsync(cancellationToken));
-        Assert.Equal(1, await fixture.ScalarTargetAdminAsync<long>(
+        Assert.Equal(1, await fixture.ScalarAdminAsync<long>(
             "SELECT count(*) FROM grimoire_platform.database_marker",
             cancellationToken));
-        Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(cancellationToken)).State);
+        Assert.Equal(ReadinessState.Open, (await CheckWebReadinessAsync(cancellationToken)).State);
     }
 
     [Fact]
@@ -261,16 +261,16 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             "DELETE FROM grimoire_identity.credentials WHERE purpose = 'encryption';",
             cancellationToken);
 
         var pending = await CheckWebReadinessAsync(cancellationToken);
-        Assert.Equal(TargetReadinessState.Pending, pending.State);
+        Assert.Equal(ReadinessState.Pending, pending.State);
         Assert.Equal(AccountsReadinessCheck.CredentialsMissingReason, pending.Reason);
 
         await fixture.MigrateAsync(cancellationToken);
-        Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(cancellationToken)).State);
+        Assert.Equal(ReadinessState.Open, (await CheckWebReadinessAsync(cancellationToken)).State);
     }
 
     [Theory]
@@ -283,12 +283,12 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(tamperSql, cancellationToken);
+        await fixture.ExecuteAdminAsync(tamperSql, cancellationToken);
 
         var snapshot = await CheckWebReadinessAsync(cancellationToken);
 
-        Assert.Equal(TargetReadinessState.Refused, snapshot.State);
-        Assert.Equal(TargetDatabaseRefusalReasons.CredentialAuditFailed, snapshot.Reason);
+        Assert.Equal(ReadinessState.Refused, snapshot.State);
+        Assert.Equal(DatabaseRefusalReasons.CredentialAuditFailed, snapshot.Reason);
         Assert.Equal(failureToken, snapshot.Refusal!.ObjectClass);
     }
 
@@ -299,7 +299,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     /// </summary>
     private async Task OpenWebGateAsync(CancellationToken cancellationToken)
     {
-        Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(cancellationToken)).State);
+        Assert.Equal(ReadinessState.Open, (await CheckWebReadinessAsync(cancellationToken)).State);
     }
 
     private static async Task<string> CurrentUserAsync(DbContext context, CancellationToken cancellationToken)
@@ -312,15 +312,15 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
     private AccountsDbContext CreateWebContext()
     {
         var options = new DbContextOptionsBuilder<AccountsDbContext>();
-        AccountsDbContextOptions.Configure(options, fixture.TargetWebConnectionString);
+        AccountsDbContextOptions.Configure(options, fixture.WebConnectionString);
         return new AccountsDbContext(options.Options);
     }
 
-    private async Task<TargetReadinessSnapshot> CheckWebReadinessAsync(CancellationToken cancellationToken)
+    private async Task<ReadinessSnapshot> CheckWebReadinessAsync(CancellationToken cancellationToken)
     {
-        await using var services = TargetServices.Create(TargetRuntimeMode.Web, fixture.TargetSettings());
+        await using var services = ServerServices.Create(RuntimeMode.Web, fixture.ServerSettings());
         return await services
-            .GetRequiredService<TargetReadinessMonitor>()
+            .GetRequiredService<ReadinessMonitor>()
             .CheckNowAsync(cancellationToken);
     }
 
@@ -338,7 +338,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
 
     private async Task<IReadOnlyList<string>> ReadCredentialsAsync(CancellationToken cancellationToken)
     {
-        var rows = await fixture.ScalarTargetAdminAsync<string>(
+        var rows = await fixture.ScalarAdminAsync<string>(
             """
             SELECT string_agg(purpose || '|' || status || '|' || algorithm || '|' || key_id, E'\n' ORDER BY purpose, key_id)
             FROM grimoire_identity.credentials

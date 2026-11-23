@@ -167,13 +167,13 @@ internal sealed class DisplayPrintProductRule : IProductRule
             return compared;
         }
 
-        compared = ElixirText.CompareBinary(left.StandardReleaseRootCode ?? string.Empty, right.StandardReleaseRootCode ?? string.Empty);
+        compared = CatalogText.CompareBinary(left.StandardReleaseRootCode ?? string.Empty, right.StandardReleaseRootCode ?? string.Empty);
         if (compared != 0)
         {
             return compared;
         }
 
-        compared = ElixirText.CompareBinary(left.SetCode, right.SetCode);
+        compared = CatalogText.CompareBinary(left.SetCode, right.SetCode);
         if (compared != 0)
         {
             return compared;
@@ -207,7 +207,7 @@ internal sealed class DisplayPrintProductRule : IProductRule
             {
                 compared = leftIsNumber
                     ? CompareDigitRuns(leftText, rightText)
-                    : ElixirText.CompareBinary(leftText, rightText);
+                    : CatalogText.CompareBinary(leftText, rightText);
             }
 
             if (compared != 0)

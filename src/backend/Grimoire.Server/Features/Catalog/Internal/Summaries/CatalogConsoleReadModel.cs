@@ -146,7 +146,7 @@ internal sealed class CatalogConsoleReadModel(
         }
         catch (Exception exception) when (!IsCancellation(exception, cancellationToken))
         {
-            TargetDiagnosticEvents.CatalogStaleScanFailed(_logger, exception.GetType().Name);
+            DiagnosticEvents.CatalogStaleScanFailed(_logger, exception.GetType().Name);
         }
     }
 
@@ -162,7 +162,7 @@ internal sealed class CatalogConsoleReadModel(
         }
         catch (Exception exception) when (!IsCancellation(exception, cancellationToken))
         {
-            TargetDiagnosticEvents.CatalogConsoleSectionDegraded(_logger, section, exception.GetType().Name);
+            DiagnosticEvents.CatalogConsoleSectionDegraded(_logger, section, exception.GetType().Name);
             return CatalogConsoleSection<T>.Failed();
         }
     }
@@ -256,12 +256,12 @@ internal sealed class CatalogConsoleReadModel(
         catch (TimeoutException)
         {
             await abandon.CancelAsync();
-            TargetDiagnosticEvents.CatalogConsoleSectionDegraded(_logger, SignalEvidenceSection, "timeout");
+            DiagnosticEvents.CatalogConsoleSectionDegraded(_logger, SignalEvidenceSection, "timeout");
             return new CatalogSignalEvidenceSection([], true);
         }
         catch (Exception exception) when (!IsCancellation(exception, cancellationToken))
         {
-            TargetDiagnosticEvents.CatalogConsoleSectionDegraded(_logger, SignalEvidenceSection, exception.GetType().Name);
+            DiagnosticEvents.CatalogConsoleSectionDegraded(_logger, SignalEvidenceSection, exception.GetType().Name);
             return new CatalogSignalEvidenceSection([], true);
         }
     }

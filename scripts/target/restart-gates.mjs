@@ -288,7 +288,7 @@ export function expect(condition, message) {
 // HTTP client: one cookie jar per simulated browser, never printing a value
 // ---------------------------------------------------------------------------
 
-export class TargetClient {
+export class AppClient {
   constructor(baseUrl, jar = new CookieJar()) {
     this.baseUrl = baseUrl
     this.jar = jar
@@ -383,7 +383,7 @@ export async function runRestartGates(ops, { baseUrl, log = console.log, readyTi
   const ownerEmail = `restart-owner-${run}@example.test`
   const ownerPassword = `Rg-${base64Url(randomBytes(18))}`
 
-  const anonymous = () => new TargetClient(baseUrl)
+  const anonymous = () => new AppClient(baseUrl)
   const provisioning = () => parseProvisioning(ops.sql(PROVISIONING_SQL))
 
   const waitReady = async () => {
@@ -691,7 +691,7 @@ export async function runRestartGates(ops, { baseUrl, log = console.log, readyTi
 
     if (name === 'reset') {
       await phase('reset: target:reset --no-build', async () => {
-        const old = { ...owner, client: new TargetClient(baseUrl, owner.client.jar.clone()) }
+        const old = { ...owner, client: new AppClient(baseUrl, owner.client.jar.clone()) }
         // Prove the old artifacts work right before the reset, so the checks after it show
         // the reset invalidated them. No refresh here: the old refresh token stays unredeemed.
         await check('before reset: the old session is the owner and the old access token works', async () => {

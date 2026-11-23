@@ -171,7 +171,7 @@ internal static class AccountSessionContext
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        return TargetClaimTypes.UserId(context.User) is { } userId &&
+        return GrimoireClaimTypes.UserId(context.User) is { } userId &&
                context.Features.Get<AccountSessionFeature>() is { } feature &&
                feature.Session.UserId == userId
             ? feature.Session

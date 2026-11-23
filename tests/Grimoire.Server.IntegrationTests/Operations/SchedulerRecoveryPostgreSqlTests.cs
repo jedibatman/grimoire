@@ -31,8 +31,8 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
         var cancellationToken = TestContext.Current.CancellationToken;
         await OperationsSpikeDatabase.ResetAndMigrateAsync(fixture, cancellationToken);
         var probe = new SpikeProbe();
-        var jobId = await OperationsSpikeDatabase.InsertJobAsync(fixture.TargetWebConnectionString, "spike.killed", cancellationToken);
-        await using (var webFactory = SpikeSchedulers.Build(fixture.TargetWebConnectionString, "web-recovery", probe))
+        var jobId = await OperationsSpikeDatabase.InsertJobAsync(fixture.WebConnectionString, "spike.killed", cancellationToken);
+        await using (var webFactory = SpikeSchedulers.Build(fixture.WebConnectionString, "web-recovery", probe))
         {
             var web = await webFactory.GetScheduler(cancellationToken);
             var job = OperationsSpikeDatabase.QueueJob("queue-killed");
@@ -44,7 +44,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
 
         using var child = StartChildScheduler("node-killed");
         var claimed = await OperationsSpikeDatabase.WaitForJobAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             jobId,
             static row => row is { State: "executing", AttemptedBy: "node-killed" },
             TimeSpan.FromSeconds(60),
@@ -52,7 +52,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
             child.Describe);
         Assert.Equal(1, claimed.Attempt);
         Assert.Equal(1, await OperationsSpikeDatabase.ScalarAsync<long>(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             """
             SELECT count(*) FROM grimoire_operations.qrtz_fired_triggers
             WHERE sched_name = 'grimoire' AND instance_name = 'node-killed'
@@ -65,7 +65,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
         // stored context.FireInstanceId, which is that row's entry_id.
         Assert.NotNull(claimed.FireInstanceId);
         Assert.Equal(claimed.FireInstanceId, await OperationsSpikeDatabase.ScalarAsync<string>(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             """
             SELECT entry_id FROM grimoire_operations.qrtz_fired_triggers
             WHERE sched_name = 'grimoire' AND instance_name = 'node-killed'
@@ -81,7 +81,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
         output.WriteLine($"child killed, exit code {child.Process.ExitCode}");
 
         await using var survivorFactory = SpikeSchedulers.Build(
-            fixture.TargetWebConnectionString,
+            fixture.WebConnectionString,
             "node-survivor",
             probe,
             static clustering =>
@@ -102,13 +102,13 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
         Assert.Equal("node-survivor", recovered.InstanceId);
         Assert.Equal($"job-{jobId}-1", recovered.RecoveringTriggerName);
 
-        var row = await OperationsSpikeDatabase.ReadJobAsync(fixture.TargetAdminConnectionString, jobId, cancellationToken);
+        var row = await OperationsSpikeDatabase.ReadJobAsync(fixture.AdminConnectionString, jobId, cancellationToken);
         Assert.NotNull(row);
         Assert.Equal("retryable", row.State);
         Assert.Equal(1, row.Attempt);
         Assert.Equal([StoppedAttemptOne], row.Errors);
         Assert.Equal(0, await OperationsSpikeDatabase.ScalarAsync<long>(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             "SELECT count(*) FROM grimoire_operations.qrtz_fired_triggers WHERE instance_name = 'node-killed'",
             cancellationToken));
 
@@ -121,9 +121,9 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
         var cancellationToken = TestContext.Current.CancellationToken;
         await OperationsSpikeDatabase.ResetAndMigrateAsync(fixture, cancellationToken);
         var probe = new SpikeProbe();
-        var jobId = await OperationsSpikeDatabase.InsertJobAsync(fixture.TargetWebConnectionString, "spike.stopped", cancellationToken);
+        var jobId = await OperationsSpikeDatabase.InsertJobAsync(fixture.WebConnectionString, "spike.stopped", cancellationToken);
 
-        await using (var stoppingFactory = SpikeSchedulers.Build(fixture.TargetWebConnectionString, "node-stopping", probe))
+        await using (var stoppingFactory = SpikeSchedulers.Build(fixture.WebConnectionString, "node-stopping", probe))
         {
             var stopping = await stoppingFactory.GetScheduler(cancellationToken);
             await stopping.Start(cancellationToken);
@@ -143,7 +143,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
         }
 
         Assert.Contains(probe.Events, static item => item.Kind == "shutdown_rethrown");
-        var stopped = await OperationsSpikeDatabase.ReadJobAsync(fixture.TargetAdminConnectionString, jobId, cancellationToken);
+        var stopped = await OperationsSpikeDatabase.ReadJobAsync(fixture.AdminConnectionString, jobId, cancellationToken);
         Assert.NotNull(stopped);
         Assert.Equal("executing", stopped.State);
         Assert.Equal(1, stopped.Attempt);
@@ -151,7 +151,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
         Assert.Equal("node-stopping", stopped.AttemptedBy);
         Assert.Equal(1, await RecoveryTriggerCountAsync(cancellationToken));
 
-        await using var restartedFactory = SpikeSchedulers.Build(fixture.TargetWebConnectionString, "node-restarted", probe);
+        await using var restartedFactory = SpikeSchedulers.Build(fixture.WebConnectionString, "node-restarted", probe);
         var restarted = await restartedFactory.GetScheduler(cancellationToken);
         await restarted.Start(cancellationToken);
         var events = await probe.WaitForAsync(
@@ -165,7 +165,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
         Assert.Equal($"job-{jobId}-1", recovered.RecoveringTriggerName);
         Assert.Single(probe.Events, static item => item.Kind == "claimed");
 
-        var row = await OperationsSpikeDatabase.ReadJobAsync(fixture.TargetAdminConnectionString, jobId, cancellationToken);
+        var row = await OperationsSpikeDatabase.ReadJobAsync(fixture.AdminConnectionString, jobId, cancellationToken);
         Assert.NotNull(row);
         Assert.Equal("retryable", row.State);
         Assert.Equal(1, row.Attempt);
@@ -181,9 +181,9 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
         var cancellationToken = TestContext.Current.CancellationToken;
         await OperationsSpikeDatabase.ResetAndMigrateAsync(fixture, cancellationToken);
         var probe = new SpikeProbe();
-        var jobId = await OperationsSpikeDatabase.InsertJobAsync(fixture.TargetWebConnectionString, "spike.timeout", cancellationToken);
+        var jobId = await OperationsSpikeDatabase.InsertJobAsync(fixture.WebConnectionString, "spike.timeout", cancellationToken);
 
-        await using var factory = SpikeSchedulers.Build(fixture.TargetWebConnectionString, "node-timeout", probe);
+        await using var factory = SpikeSchedulers.Build(fixture.WebConnectionString, "node-timeout", probe);
         var scheduler = await factory.GetScheduler(cancellationToken);
         await scheduler.Start(cancellationToken);
         var job = OperationsSpikeDatabase.QueueJob("queue-timeout");
@@ -201,7 +201,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
 
         Assert.Single(probe.Events, static item => item.Kind == "timed_out");
         Assert.DoesNotContain(probe.Events, static item => item.Kind == "shutdown_rethrown" || item.Recovering);
-        var row = await OperationsSpikeDatabase.ReadJobAsync(fixture.TargetAdminConnectionString, jobId, cancellationToken);
+        var row = await OperationsSpikeDatabase.ReadJobAsync(fixture.AdminConnectionString, jobId, cancellationToken);
         Assert.NotNull(row);
         Assert.Equal("retryable", row.State);
         Assert.Equal(1, row.Attempt);
@@ -212,7 +212,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
     private Task<long> RecoveryTriggerCountAsync(CancellationToken cancellationToken)
     {
         return OperationsSpikeDatabase.ScalarAsync<long>(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             $"SELECT count(*) FROM grimoire_operations.qrtz_triggers WHERE sched_name = 'grimoire' AND trigger_group = '{SchedulerConstants.DefaultRecoveryGroup}'",
             cancellationToken);
     }
@@ -237,7 +237,7 @@ public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, 
             UseShellExecute = false
         };
         startInfo.ArgumentList.Add(typeof(SpikeHostProgram).Assembly.Location);
-        startInfo.Environment["GRIMOIRE_SPIKE_CONNECTION"] = fixture.TargetWebConnectionString;
+        startInfo.Environment["GRIMOIRE_SPIKE_CONNECTION"] = fixture.WebConnectionString;
         startInfo.Environment["GRIMOIRE_SPIKE_INSTANCE"] = instanceId;
 
         var process = Process.Start(startInfo)

@@ -345,8 +345,8 @@ public sealed class CatalogImportPostgreSqlTests(PostgreSqlFixture fixture)
         await Assert.ThrowsAnyAsync<Exception>(() => database.SnapshotAsync(Cancellation));
         var started = Assert.Single(await database.AuditsAsync(Cancellation));
 
-        await CatalogImportAudits.MarkFailedAsync(fixture.TargetWebConnectionString, started.Id, new string('x', 5000), new DateTime(2026, 11, 20, 13, 0, 0));
-        await CatalogImportAudits.MarkFailedAsync(fixture.TargetWebConnectionString, started.Id, "second", new DateTime(2026, 11, 20, 14, 0, 0));
+        await CatalogImportAudits.MarkFailedAsync(fixture.WebConnectionString, started.Id, new string('x', 5000), new DateTime(2026, 11, 20, 13, 0, 0));
+        await CatalogImportAudits.MarkFailedAsync(fixture.WebConnectionString, started.Id, "second", new DateTime(2026, 11, 20, 14, 0, 0));
 
         var failed = Assert.Single(await database.AuditsAsync(Cancellation));
         Assert.Equal(("failed", CatalogAuditText.MaxErrorSummaryLength, (DateTime?)new DateTime(2026, 11, 20, 13, 0, 0)), (failed.Status, failed.ErrorSummary!.Length, failed.FinishedAt));

@@ -15,7 +15,7 @@ namespace Grimoire.Server.Features.Accounts.Internal.Http;
 /// 13). The group is identity-gated (a closed readiness gate answers <c>503</c>
 /// <c>identity-unavailable</c>), and its unsafe endpoints run the expected-user and
 /// antiforgery filters. Every response is <c>no-store</c> with
-/// <c>frame-ancestors 'none'</c> and <c>nosniff</c> (see <see cref="TargetResponseSecurity"/>).
+/// <c>frame-ancestors 'none'</c> and <c>nosniff</c> (see <see cref="ResponseSecurity"/>).
 /// A JSON body above <see cref="MaxBodyBytes"/> is refused with <c>413</c>: the server
 /// limit stops reading it, and the bounded read below enforces the same limit where no
 /// server limit applies.
@@ -38,7 +38,7 @@ internal static class AccountEndpoints
 
         var group = endpoints
             .MapGroup(RoutePrefix)
-            .WithTags(TargetOpenApi.AccountTag)
+            .WithTags(OpenApiDocuments.AccountTag)
             .RequireIdentityGate()
             .RequireAppApiRequestProtection()
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxBodyBytes));
@@ -194,20 +194,20 @@ internal static class AccountEndpoints
 
     public static IResult InvalidLink()
     {
-        return TargetProblemResults.Problem(
+        return ProblemResults.Problem(
             StatusCodes.Status400BadRequest,
             "This link is invalid or it has expired.",
             ProblemTypes.InvalidLink,
-            ProblemDetailsInstances.TargetApi);
+            ProblemDetailsInstances.AppApi);
     }
 
     internal static IResult PayloadTooLarge()
     {
-        return TargetProblemResults.Problem(
+        return ProblemResults.Problem(
             StatusCodes.Status413PayloadTooLarge,
             "The request body is too large.",
             ProblemTypes.PayloadTooLarge,
-            ProblemDetailsInstances.TargetApi);
+            ProblemDetailsInstances.AppApi);
     }
 
     internal static IResult Invalid(string field, string message)
@@ -217,11 +217,11 @@ internal static class AccountEndpoints
 
     internal static IResult Invalid(IReadOnlyDictionary<string, string[]> errors)
     {
-        return TargetProblemResults.ValidationProblem(
+        return ProblemResults.ValidationProblem(
             new Dictionary<string, string[]>(errors, StringComparer.Ordinal),
             "The account request is invalid.",
             ProblemTypes.Validation,
-            ProblemDetailsInstances.TargetApi);
+            ProblemDetailsInstances.AppApi);
     }
 
     /// <summary>

@@ -74,11 +74,11 @@ public sealed class ProviderConfigurationTests
     [InlineData("SecretVariable", SecretVariable)]
     public void InvalidClientEntriesRefuseWithTheManifestReason(string key, string? value)
     {
-        var refusal = Assert.Throws<TargetConfigurationRefusedException>(() => ProviderClientManifest.Read(
+        var refusal = Assert.Throws<ConfigurationRefusedException>(() => ProviderClientManifest.Read(
             Manifest(new() { [key] = value }),
             static name => name == SecretVariable ? SecretValue : null));
 
-        Assert.Equal("target_client_manifest_invalid", refusal.Reason);
+        Assert.Equal("client_manifest_invalid", refusal.Reason);
         Assert.DoesNotContain("evil", refusal.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(SecretValue, refusal.Message, StringComparison.Ordinal);
     }
@@ -89,11 +89,11 @@ public sealed class ProviderConfigurationTests
     [InlineData("   ")]
     public void AConfidentialClientWhoseSecretVariableIsUnsetRefuses(string? secret)
     {
-        var refusal = Assert.Throws<TargetConfigurationRefusedException>(() => ProviderClientManifest.Read(
+        var refusal = Assert.Throws<ConfigurationRefusedException>(() => ProviderClientManifest.Read(
             Manifest(new() { ["Type"] = "confidential", ["SecretVariable"] = SecretVariable }),
             _ => secret));
 
-        Assert.Equal("target_client_manifest_invalid", refusal.Reason);
+        Assert.Equal("client_manifest_invalid", refusal.Reason);
     }
 
     [Theory]
@@ -106,9 +106,9 @@ public sealed class ProviderConfigurationTests
         var configuration = Manifest(new() { ["Type"] = "public" });
         configuration["Identity:Issuer"] = issuer;
 
-        var refusal = Assert.Throws<TargetConfigurationRefusedException>(() =>
+        var refusal = Assert.Throws<ConfigurationRefusedException>(() =>
             ProviderClientManifest.Read(configuration, static _ => null));
-        Assert.Equal("target_client_manifest_invalid", refusal.Reason);
+        Assert.Equal("client_manifest_invalid", refusal.Reason);
     }
 
     [Fact]
@@ -126,8 +126,8 @@ public sealed class ProviderConfigurationTests
             .Build();
 
         Assert.Equal(
-            "target_client_manifest_invalid",
-            Assert.Throws<TargetConfigurationRefusedException>(() => ProviderClientManifest.Read(configuration, static _ => null)).Reason);
+            "client_manifest_invalid",
+            Assert.Throws<ConfigurationRefusedException>(() => ProviderClientManifest.Read(configuration, static _ => null)).Reason);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public sealed class ProviderConfigurationTests
     public async Task AClosedGateAnswers503BeforeTheTokenLimitCounts()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var factory = TargetWebApplicationFactory.Unreachable(
+        await using var factory = GrimoireWebApplicationFactory.Unreachable(
             new Dictionary<string, string?> { ["Identity:RateLimits:TokenRequestsPerMinute"] = "1" });
         using var client = factory.CreateClient();
 

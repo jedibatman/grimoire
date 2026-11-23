@@ -1,11 +1,11 @@
 // Corpus entries and the requests they stand for. Pure; unit-tested in parity.test.mjs.
 //
 // An entry is one of:
-//   { id, kind: 'index', params: [[key, value], ...], targetParams?: [[key, value], ...] }
+//   { id, kind: 'index', params: [[key, value], ...], appParams?: [[key, value], ...] }
 //   { id, kind: 'show' | 'prints', cardId }   or   { id, kind: 'print', printId }
 // `cardId` and `printId` may instead be `{ from: <entry id>, index, field }`, resolved from an
 // earlier index result (the canonical corpus uses this, because it runs against an unknown
-// database). `targetParams` lets a target-only binding form (plain repeated keys) be sent to the
+// database). `appParams` lets a target-only binding form (plain repeated keys) be sent to the
 // target while Phoenix receives its own equivalent form.
 
 export const PUBLIC_PREFIX = '/api/v1/catalog/mtg'
@@ -45,10 +45,10 @@ export function resolveIdentifier(reference, results) {
 }
 
 /** Path and query the target is asked for. */
-export function targetPath(entry, results = {}) {
+export function appPath(entry, results = {}) {
   switch (entry.kind) {
     case 'index': {
-      const query = buildQuery(entry.targetParams ?? entry.params ?? [])
+      const query = buildQuery(entry.appParams ?? entry.params ?? [])
       return `${PUBLIC_PREFIX}/cards${query === '' ? '' : `?${query}`}`
     }
     case 'show':

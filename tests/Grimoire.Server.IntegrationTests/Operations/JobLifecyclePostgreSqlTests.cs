@@ -80,8 +80,8 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
             Assert.DoesNotContain("Password", entry.SearchableText, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Host=", entry.SearchableText, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Username=", entry.SearchableText, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain(PostgreSqlFixture.TargetDatabase, entry.SearchableText, StringComparison.Ordinal);
-            Assert.DoesNotContain(PostgreSqlFixture.TargetWeb, entry.SearchableText, StringComparison.Ordinal);
+            Assert.DoesNotContain(PostgreSqlFixture.DatabaseName, entry.SearchableText, StringComparison.Ordinal);
+            Assert.DoesNotContain(PostgreSqlFixture.WebRole, entry.SearchableText, StringComparison.Ordinal);
         });
     }
 
@@ -311,7 +311,7 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
         foreach (var jobId in old.Values.Append(recent))
         {
             await OperationsTestDatabase.ExecuteAsync(
-                fixture.TargetAdminConnectionString,
+                fixture.AdminConnectionString,
                 "INSERT INTO ops_test.audits (job_id, label) VALUES (@id, 'audit')",
                 cancellationToken,
                 ("id", jobId));
@@ -319,10 +319,10 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
 
         var prunedImport = Guid.Parse("11000000-0000-0000-0000-0000000000a1");
         var boundaryImport = Guid.Parse("11000000-0000-0000-0000-0000000000a2");
-        await fixture.ExecuteTargetMigratorAsync(
-            RecurringWorkSeed.Import(prunedImport, targetJobId: old["completed_at"]), cancellationToken);
-        await fixture.ExecuteTargetMigratorAsync(
-            RecurringWorkSeed.Import(boundaryImport, targetJobId: boundary), cancellationToken);
+        await fixture.ExecuteMigratorAsync(
+            RecurringWorkSeed.Import(prunedImport, jobId: old["completed_at"]), cancellationToken);
+        await fixture.ExecuteMigratorAsync(
+            RecurringWorkSeed.Import(boundaryImport, jobId: boundary), cancellationToken);
 
         var worker = await harness.StartWorkerAsync("worker-1", cancellationToken);
         long pruneId = 0;
@@ -337,7 +337,7 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
             }
         });
 
-        await using var connection = new Npgsql.NpgsqlConnection(fixture.TargetWebConnectionString);
+        await using var connection = new Npgsql.NpgsqlConnection(fixture.WebConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using (var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken))
         {
@@ -546,7 +546,7 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
 
     private Task SetFinalAtAsync(long jobId, string column, DateTimeOffset at, CancellationToken cancellationToken) =>
         OperationsTestDatabase.ExecuteAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             $"UPDATE grimoire_operations.jobs SET {column} = @at WHERE id = @id",
             cancellationToken,
             ("at", at),

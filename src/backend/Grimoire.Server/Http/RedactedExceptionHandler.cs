@@ -9,7 +9,7 @@ namespace Grimoire.Server.Http;
 /// Phoenix <c>errors</c> envelope on <c>/api/v1/**</c> (design Decision 6), and the
 /// Problem Details <c>500</c> with <c>traceId</c> on every other path. The request
 /// completion event records the failure, and <c>/api/v1</c> responses carry the same
-/// trace identifier in <see cref="TargetProblemResults.TraceIdHeader"/>.
+/// trace identifier in <see cref="ProblemResults.TraceIdHeader"/>.
 /// </summary>
 public sealed class RedactedExceptionHandler : IExceptionHandler
 {
@@ -22,7 +22,7 @@ public sealed class RedactedExceptionHandler : IExceptionHandler
     {
         _ = exception;
 
-        if (TargetProblemResults.IsPublicApiPath(httpContext.Request.Path))
+        if (ProblemResults.IsPublicApiPath(httpContext.Request.Path))
         {
             await PublicApiFailures.WriteInternalServerErrorAsync(httpContext);
             return true;
@@ -37,7 +37,7 @@ public sealed class RedactedExceptionHandler : IExceptionHandler
         };
         // Never throws for an unacceptable Accept header (for example text/html), so the
         // handler never fails over to the developer exception page.
-        await TargetProblemResults.WriteAsync(httpContext, problemDetails);
+        await ProblemResults.WriteAsync(httpContext, problemDetails);
 
         return true;
     }

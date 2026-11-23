@@ -2,8 +2,8 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.Infrastructure.Persistence.Schema;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,7 +51,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
         Assert.True(comparison.Matches, comparison.MismatchedObjectClass);
         Assert.Equal(
             "fuzzystrmatch:public,pg_trgm:public",
-            await fixture.ScalarTargetAdminAsync<string>(
+            await fixture.ScalarAdminAsync<string>(
                 """
                 SELECT string_agg(e.extname || ':' || n.nspname, ',' ORDER BY e.extname)
                 FROM pg_catalog.pg_extension AS e
@@ -61,7 +61,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
                 Cancellation));
         Assert.Equal(
             "catalog_imports.job_id,catalog_pricing_refreshes.job_id,catalog_refresh_signal_evaluations.snapshot_job_id",
-            await fixture.ScalarTargetAdminAsync<string>(
+            await fixture.ScalarAdminAsync<string>(
                 """
                 SELECT string_agg(c.relname || '.' || a.attname, ',' ORDER BY c.relname)
                 FROM pg_catalog.pg_constraint AS k
@@ -100,17 +100,17 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(Cancellation);
         await fixture.MigrateAsync(Cancellation);
         await DropCatalogAsync();
-        await fixture.ExecuteTargetMigratorAsync($"CREATE SEQUENCE public.{name};", Cancellation);
-        var before = await fixture.DumpTargetAsync(Cancellation);
+        await fixture.ExecuteMigratorAsync($"CREATE SEQUENCE public.{name};", Cancellation);
+        var before = await fixture.DumpDatabaseAsync(Cancellation);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
 
         Assert.Equal(
             (CatalogShapeStep.NameCollisionReason, CatalogShapeStep.NameCollisionObjectClass),
             (refusal.Reason, refusal.ObjectClass));
-        Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(Cancellation));
 
-        await fixture.ExecuteTargetMigratorAsync($"DROP SEQUENCE public.{name};", Cancellation);
+        await fixture.ExecuteMigratorAsync($"DROP SEQUENCE public.{name};", Cancellation);
         await fixture.MigrateAsync(Cancellation);
         Assert.True((await CompareAsync()).Matches);
         Assert.Equal("v1", (await ReadShapeRowAsync())!.Value.Version);
@@ -126,18 +126,18 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     public async Task ATypeNamedLikeACatalogTableIsRefusedBeforeAnyChange(string typeSql)
     {
         await fixture.ResetAsync(Cancellation);
-        await fixture.ExecuteTargetMigratorAsync(typeSql, Cancellation);
-        var before = await fixture.DumpTargetAsync(Cancellation);
+        await fixture.ExecuteMigratorAsync(typeSql, Cancellation);
+        var before = await fixture.DumpDatabaseAsync(Cancellation);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
 
         Assert.Equal(
             (CatalogShapeStep.NameCollisionReason, CatalogShapeStep.TypeCollisionObjectClass),
             (refusal.Reason, refusal.ObjectClass));
-        Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(Cancellation));
         Assert.Equal(
             0L,
-            await fixture.ScalarTargetAdminAsync<long>(
+            await fixture.ScalarAdminAsync<long>(
                 "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname = 'grimoire_platform'",
                 Cancellation));
     }
@@ -151,25 +151,25 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     public async Task AMissingExtensionTheMigrationRoleCannotInstallIsRefusedBeforeAnyChange()
     {
         await fixture.ResetAsync(Cancellation);
-        await fixture.ExecuteTargetAdminAsync(
-            $"REVOKE CREATE ON DATABASE {PostgreSqlFixture.TargetDatabase} FROM {PostgreSqlFixture.TargetMigrator};",
+        await fixture.ExecuteAdminAsync(
+            $"REVOKE CREATE ON DATABASE {PostgreSqlFixture.DatabaseName} FROM {PostgreSqlFixture.MigratorRole};",
             Cancellation);
         Assert.Equal(
             0L,
-            await fixture.ScalarTargetAdminAsync<long>(
+            await fixture.ScalarAdminAsync<long>(
                 "SELECT count(*) FROM pg_catalog.pg_extension WHERE extname IN ('pg_trgm', 'fuzzystrmatch')",
                 Cancellation));
-        var before = await fixture.DumpTargetAsync(Cancellation);
+        var before = await fixture.DumpDatabaseAsync(Cancellation);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
 
         Assert.Equal(
             (CatalogShapeStep.ExtensionPrivilegeReason, CatalogShapeStep.ExtensionObjectClass),
             (refusal.Reason, refusal.ObjectClass));
-        Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(Cancellation));
         Assert.Equal(
             0L,
-            await fixture.ScalarTargetAdminAsync<long>(
+            await fixture.ScalarAdminAsync<long>(
                 "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname = 'grimoire_platform'",
                 Cancellation));
     }
@@ -180,13 +180,13 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     {
         await fixture.ResetAsync(Cancellation);
         await fixture.MigrateAsync(Cancellation);
-        await fixture.ExecuteTargetMigratorAsync("DROP EXTENSION fuzzystrmatch;", Cancellation);
+        await fixture.ExecuteMigratorAsync("DROP EXTENSION fuzzystrmatch;", Cancellation);
 
         await fixture.MigrateAsync(Cancellation);
 
         Assert.Equal(
             1L,
-            await fixture.ScalarTargetAdminAsync<long>(
+            await fixture.ScalarAdminAsync<long>(
                 "SELECT count(*) FROM pg_catalog.pg_extension WHERE extname = 'fuzzystrmatch'",
                 Cancellation));
         Assert.True((await CompareAsync()).Matches);
@@ -243,23 +243,23 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     {
         await fixture.ResetAsync(Cancellation);
         await fixture.MigrateAsync(Cancellation);
-        await fixture.ExecuteTargetMigratorAsync(SentinelSetSql, Cancellation);
+        await fixture.ExecuteMigratorAsync(SentinelSetSql, Cancellation);
         if (tamperSql.StartsWith(AsAdministrator, StringComparison.Ordinal))
         {
-            await fixture.ExecuteTargetAdminAsync(tamperSql, Cancellation);
+            await fixture.ExecuteAdminAsync(tamperSql, Cancellation);
         }
         else
         {
-            await fixture.ExecuteTargetMigratorAsync(tamperSql, Cancellation);
+            await fixture.ExecuteMigratorAsync(tamperSql, Cancellation);
         }
 
-        var before = await fixture.DumpTargetAsync(Cancellation);
+        var before = await fixture.DumpDatabaseAsync(Cancellation);
         using var logs = new TestLogCollectorProvider();
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation, logs: logs));
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation, logs: logs));
 
         Assert.Equal((CatalogShapeStep.ShapeMismatchReason, objectClass), (refusal.Reason, refusal.ObjectClass));
-        Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(Cancellation));
 
         // Diagnose a catalog shape refusal: one structured event names the differing object
         // class and the expected manifest version, and no event carries row data or a
@@ -269,7 +269,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
             ("CatalogShapeRefused", CatalogShapeStep.ShapeMismatchReason, objectClass, CatalogShape.ManifestVersion),
             (diagnosed.EventId.Name, diagnosed.Properties["reason"] as string, diagnosed.Properties["objectClass"] as string, diagnosed.Properties["manifestVersion"] as string));
         Assert.Equal("v1", diagnosed.Properties["manifestVersion"] as string);
-        var connection = new NpgsqlConnectionStringBuilder(fixture.TargetMigratorConnectionString);
+        var connection = new NpgsqlConnectionStringBuilder(fixture.MigratorConnectionString);
         string[] forbidden =
         [
             SentinelSetName, SentinelSetCode, connection.Password!, connection.Username!, connection.Database!,
@@ -295,13 +295,13 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     public async Task ACatalogTableOnAnUnmarkedDatabaseIsRefusedBeforeAnyChange()
     {
         await fixture.ResetAsync(Cancellation);
-        await fixture.ExecuteTargetMigratorAsync("CREATE TABLE public.catalog_sets (code text PRIMARY KEY);", Cancellation);
-        var before = await fixture.DumpTargetAsync(Cancellation);
+        await fixture.ExecuteMigratorAsync("CREATE TABLE public.catalog_sets (code text PRIMARY KEY);", Cancellation);
+        var before = await fixture.DumpDatabaseAsync(Cancellation);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
 
-        Assert.Equal(TargetDatabaseRefusalReasons.UnmarkedPublicSchema, refusal.Reason);
-        Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
+        Assert.Equal(DatabaseRefusalReasons.UnmarkedPublicSchema, refusal.Reason);
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(Cancellation));
     }
 
     [Fact]
@@ -309,30 +309,30 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     {
         await fixture.ResetAsync(Cancellation);
         await fixture.MigrateAsync(Cancellation);
-        await fixture.ExecuteTargetAdminAsync("ALTER TABLE public.catalog_prints OWNER TO CURRENT_USER;", Cancellation);
-        var before = await fixture.DumpTargetAsync(Cancellation);
+        await fixture.ExecuteAdminAsync("ALTER TABLE public.catalog_prints OWNER TO CURRENT_USER;", Cancellation);
+        var before = await fixture.DumpDatabaseAsync(Cancellation);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() => fixture.MigrateAsync(Cancellation));
 
         Assert.Equal(
             (CatalogShapeStep.OwnershipReason, CatalogShapeStep.OwnershipObjectClass),
             (refusal.Reason, refusal.ObjectClass));
-        Assert.Equal(before, await fixture.DumpTargetAsync(Cancellation));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(Cancellation));
     }
 
     [Fact]
     public async Task TheCatalogStepRunsAfterTheOperationsStep()
     {
-        await using var services = TargetServices.Create(TargetRuntimeMode.Migrate, fixture.TargetSettings());
-        var steps = services.GetServices<ITargetMigrationStep>().OrderBy(static step => step.Order).ToList();
+        await using var services = ServerServices.Create(RuntimeMode.Migrate, fixture.ServerSettings());
+        var steps = services.GetServices<IMigrationStep>().OrderBy(static step => step.Order).ToList();
 
         // The collection shape step (750) follows it, because cards references catalog_prints.
         var catalog = Assert.Single(steps, static step => step is CatalogShapeStep);
         var index = steps.IndexOf(catalog);
-        Assert.Equal(TargetMigrationStepOrder.CatalogShape, catalog.Order);
-        Assert.Equal(700, TargetMigrationStepOrder.CatalogShape);
-        Assert.Equal(TargetMigrationStepOrder.OperationsMigrations, steps[index - 1].Order);
-        Assert.Equal(TargetMigrationStepOrder.CollectionShape, steps[index + 1].Order);
+        Assert.Equal(MigrationStepOrder.CatalogShape, catalog.Order);
+        Assert.Equal(700, MigrationStepOrder.CatalogShape);
+        Assert.Equal(MigrationStepOrder.OperationsMigrations, steps[index - 1].Order);
+        Assert.Equal(MigrationStepOrder.CollectionShape, steps[index + 1].Order);
     }
 
     // Grants and facts.
@@ -348,7 +348,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(Cancellation);
         await fixture.MigrateAsync(Cancellation);
 
-        await using var connection = new NpgsqlConnection(fixture.TargetWebConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.WebConnectionString);
         await connection.OpenAsync(Cancellation);
         await ExecuteAsync(
             connection,
@@ -392,17 +392,17 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
         { "GRANT DELETE ON TABLE grimoire_platform.shape_versions TO PUBLIC;", "it can write the shape-version record" },
         { "GRANT TRUNCATE ON TABLE grimoire_platform.shape_versions TO PUBLIC;", "it can write the shape-version record" },
         { "GRANT CREATE ON SCHEMA public TO PUBLIC;", "it can create objects in the public schema" },
-        { $"GRANT CREATE ON DATABASE {PostgreSqlFixture.TargetDatabase} TO PUBLIC;", "it can create schemas in the target database" },
+        { $"GRANT CREATE ON DATABASE {PostgreSqlFixture.DatabaseName} TO PUBLIC;", "it can create schemas in the target database" },
         {
-            $"DROP ROLE IF EXISTS catalog_fact_group; CREATE ROLE catalog_fact_group NOLOGIN; GRANT catalog_fact_group TO {PostgreSqlFixture.TargetWeb};",
+            $"DROP ROLE IF EXISTS catalog_fact_group; CREATE ROLE catalog_fact_group NOLOGIN; GRANT catalog_fact_group TO {PostgreSqlFixture.WebRole};",
             "it is a member of a role"
         },
         {
-            $"CREATE TABLE public.web_owned (id integer); ALTER TABLE public.web_owned OWNER TO {PostgreSqlFixture.TargetWeb};",
+            $"CREATE TABLE public.web_owned (id integer); ALTER TABLE public.web_owned OWNER TO {PostgreSqlFixture.WebRole};",
             "it owns the public schema or an object in it"
         },
         {
-            $"CREATE FUNCTION public.web_owned() RETURNS integer LANGUAGE sql AS 'SELECT 1'; ALTER FUNCTION public.web_owned() OWNER TO {PostgreSqlFixture.TargetWeb};",
+            $"CREATE FUNCTION public.web_owned() RETURNS integer LANGUAGE sql AS 'SELECT 1'; ALTER FUNCTION public.web_owned() OWNER TO {PostgreSqlFixture.WebRole};",
             "it owns the public schema or an object in it"
         }
     };
@@ -420,19 +420,19 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     {
         await fixture.ResetAsync(Cancellation);
         await fixture.MigrateAsync(Cancellation);
-        Assert.Empty(await ViolationsAsync(PostgreSqlFixture.TargetWeb));
-        await fixture.ExecuteTargetAdminAsync(
-            $"REVOKE DELETE ON TABLE public.catalog_oracle_cards FROM {PostgreSqlFixture.TargetWeb};",
+        Assert.Empty(await ViolationsAsync(PostgreSqlFixture.WebRole));
+        await fixture.ExecuteAdminAsync(
+            $"REVOKE DELETE ON TABLE public.catalog_oracle_cards FROM {PostgreSqlFixture.WebRole};",
             Cancellation);
-        await fixture.ExecuteTargetAdminAsync(tamperSql, Cancellation);
-        var before = await fixture.CaptureTargetSecuritySnapshotAsync(Cancellation);
+        await fixture.ExecuteAdminAsync(tamperSql, Cancellation);
+        var before = await fixture.CaptureSecuritySnapshotAsync(Cancellation);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.MigrateAsync(Cancellation));
 
         Assert.Contains(violation, exception.Message, StringComparison.Ordinal);
-        Assert.Equal(before, await fixture.CaptureTargetSecuritySnapshotAsync(Cancellation));
-        Assert.False(await fixture.ScalarTargetAdminAsync<bool>(
-            $"SELECT has_table_privilege('{PostgreSqlFixture.TargetWeb}', 'public.catalog_oracle_cards', 'DELETE')",
+        Assert.Equal(before, await fixture.CaptureSecuritySnapshotAsync(Cancellation));
+        Assert.False(await fixture.ScalarAdminAsync<bool>(
+            $"SELECT has_table_privilege('{PostgreSqlFixture.WebRole}', 'public.catalog_oracle_cards', 'DELETE')",
             Cancellation));
     }
 
@@ -446,15 +446,15 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     {
         await fixture.ResetAsync(Cancellation);
         await fixture.MigrateAsync(Cancellation);
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"""
-            REVOKE TEMPORARY ON DATABASE {PostgreSqlFixture.TargetDatabase} FROM {PostgreSqlFixture.TargetWeb};
-            REVOKE DELETE ON TABLE public.catalog_oracle_cards FROM {PostgreSqlFixture.TargetWeb};
-            REVOKE SELECT ON TABLE grimoire_platform.shape_versions FROM {PostgreSqlFixture.TargetWeb};
+            REVOKE TEMPORARY ON DATABASE {PostgreSqlFixture.DatabaseName} FROM {PostgreSqlFixture.WebRole};
+            REVOKE DELETE ON TABLE public.catalog_oracle_cards FROM {PostgreSqlFixture.WebRole};
+            REVOKE SELECT ON TABLE grimoire_platform.shape_versions FROM {PostgreSqlFixture.WebRole};
             """,
             Cancellation);
 
-        var violations = await ViolationsAsync(PostgreSqlFixture.TargetWeb);
+        var violations = await ViolationsAsync(PostgreSqlFixture.WebRole);
 
         Assert.Equal(
             [
@@ -466,7 +466,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
 
         // The next migrate restores every grant.
         await fixture.MigrateAsync(Cancellation);
-        Assert.Empty(await ViolationsAsync(PostgreSqlFixture.TargetWeb));
+        Assert.Empty(await ViolationsAsync(PostgreSqlFixture.WebRole));
     }
 
     // Manifest.
@@ -534,7 +534,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     /// </summary>
     private Task DropCatalogAsync()
     {
-        return fixture.ExecuteTargetMigratorAsync(
+        return fixture.ExecuteMigratorAsync(
             $"DROP TABLE public.cards, {string.Join(", ", CatalogShape.QualifiedTableNames)} CASCADE; " +
             "DELETE FROM grimoire_platform.shape_versions WHERE shape IN ('catalog', 'collection');",
             Cancellation);
@@ -542,7 +542,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
 
     private async Task<(string Version, DateTime StampedAt)?> ReadShapeRowAsync()
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(
             "SELECT manifest_version, stamped_at FROM grimoire_platform.shape_versions WHERE shape = 'catalog'",
@@ -558,7 +558,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
 
     private async Task<SchemaComparison> CompareAsync()
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(Cancellation);
         return await CatalogShape.CompareAsync(new ReadOnlyStatementExecutor(connection, null), assumeExtensionsInstalled: false, Cancellation);
     }
@@ -566,7 +566,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     /// <summary>The catalog tables' projected shape lines, for a no-change comparison.</summary>
     private async Task<string> DumpCatalogAsync()
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(Cancellation);
         var snapshot = await SchemaProjection.ReadAsync(
             new ReadOnlyStatementExecutor(connection, null),
@@ -581,7 +581,7 @@ public sealed class CatalogShapePostgreSqlTests(PostgreSqlFixture fixture)
     {
         var facts = PlatformMigrationRunner.PlatformFacts([.. CatalogShape.QualifiedTableNames, "public.cards", "public.users", "public.external_identities"])
             .Concat(new CatalogShapeStep(NullLogger<CatalogShapeStep>.Instance).PrivilegeFacts);
-        await using var connection = new NpgsqlConnection(fixture.TargetMigratorConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.MigratorConnectionString);
         await connection.OpenAsync(Cancellation);
         var violations = new List<string>();
         foreach (var fact in facts)

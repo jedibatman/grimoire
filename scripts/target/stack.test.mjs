@@ -19,8 +19,8 @@ import {
   PASSWORD_VARIABLES,
   PHOENIX_VOLUME,
   PROJECT,
-  TARGET_VOLUME,
-  TARGET_VOLUMES,
+  DATA_VOLUME,
+  STACK_VOLUMES,
   EF_CONTEXTS,
   TEST_PROJECTS,
   VALIDATE_LANES,
@@ -39,7 +39,7 @@ import {
   checkComposeConfig as checkComposeConfigAt,
   checkDockerEndpoint,
   checkPasswordEnvironment,
-  checkTargetConnectionString,
+  checkConnectionString,
   checkVolumeInspect,
   checkVolumeUsers,
   collectLaneResults,
@@ -82,7 +82,7 @@ describe('volume denylist', () => {
   })
 
   test('allows only the target volume name shape', () => {
-    assert.equal(isDeniedVolumeName(TARGET_VOLUME), false)
+    assert.equal(isDeniedVolumeName(DATA_VOLUME), false)
     assert.equal(isDeniedVolumeName(CACHE_VOLUME), false)
   })
 })
@@ -151,8 +151,8 @@ describe('compose config guard', () => {
 describe('compose config guard: target volumes and mounts', () => {
   test('the committed topology declares exactly the two disposable target volumes', () => {
     const { volumes } = composeConfig()
-    assert.deepEqual(Object.keys(volumes).sort(), Object.keys(TARGET_VOLUMES).sort())
-    for (const [key, name] of Object.entries(TARGET_VOLUMES)) {
+    assert.deepEqual(Object.keys(volumes).sort(), Object.keys(STACK_VOLUMES).sort())
+    for (const [key, name] of Object.entries(STACK_VOLUMES)) {
       assert.equal(volumes[key].name, name)
       assert.equal(volumes[key].labels['grimoire.target'], 'disposable')
     }
@@ -241,7 +241,7 @@ describe('compose config guard: target volumes and mounts', () => {
     `${FIXTURE_ROOT}/.tmp/catalog-imports-other`,
     FIXTURE_ROOT,
     '/',
-    `/var/lib/docker/volumes/${TARGET_VOLUME}/_data`,
+    `/var/lib/docker/volumes/${DATA_VOLUME}/_data`,
   ]) {
     test(`refuses a bind that resolves outside .tmp/catalog-imports: ${source}`, () => {
       const config = composeConfig()
@@ -355,14 +355,14 @@ describe('connection string guard', () => {
     for (const [service, variables] of Object.entries(EXPECTED_CONNECTIONS)) {
       for (const [variable, username] of Object.entries(variables)) {
         const text = composeConfig().services[service].environment[variable]
-        assert.deepEqual(checkTargetConnectionString(text, username), [], `${service} ${variable}`)
+        assert.deepEqual(checkConnectionString(text, username), [], `${service} ${variable}`)
       }
     }
   })
 
   test('refuses a password that smuggles another host and database', () => {
     const smuggled =
-      'Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=x;Host=host.docker.internal;Database=grimoire_dev'
+      'Host=target-db;Port=5432;Database=grimoire;Username=grimoire_web;Password=x;Host=host.docker.internal;Database=grimoire_dev'
     const problems = checkComposeConfig(
       setEnv(composeConfig(), 'target-web', 'ConnectionStrings__Platform', smuggled),
     ).join('\n')
@@ -372,7 +372,7 @@ describe('connection string guard', () => {
 
   test('refuses Npgsql aliases that would override a checked key', () => {
     const aliased =
-      'Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_migrator;Password=x;Server=elsewhere;DB=grimoire_dev'
+      'Host=target-db;Port=5432;Database=grimoire;Username=grimoire_migrator;Password=x;Server=elsewhere;DB=grimoire_dev'
     const problems = checkComposeConfig(
       setEnv(composeConfig(), 'target-migrate', 'ConnectionStrings__PlatformMigrations', aliased),
     ).join('\n')
@@ -382,15 +382,15 @@ describe('connection string guard', () => {
 
   test('refuses the wrong host, database, port, or username', () => {
     assert.deepEqual(
-      checkTargetConnectionString(
+      checkConnectionString(
         'Host=db;Port=5432;Database=grimoire_dev;Username=postgres;Password=x',
         'grimoire_web',
       ),
-      ['host is not target-db', 'database is not grimoire_target', 'username is not grimoire_web'],
+      ['host is not target-db', 'database is not grimoire', 'username is not grimoire_web'],
     )
     assert.deepEqual(
-      checkTargetConnectionString(
-        'Host=target-db;Port=5433;Database=grimoire_target;Username=grimoire_web;Password=x',
+      checkConnectionString(
+        'Host=target-db;Port=5433;Database=grimoire;Username=grimoire_web;Password=x',
         'grimoire_web',
       ),
       ['port is not 5432'],
@@ -475,15 +475,15 @@ describe('connection string guard', () => {
 
   test('refuses quoting, missing values, and bare segments', () => {
     assert.match(
-      checkTargetConnectionString(
-        'Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password="a;Host=x"',
+      checkConnectionString(
+        'Host=target-db;Port=5432;Database=grimoire;Username=grimoire_web;Password="a;Host=x"',
         'grimoire_web',
       ).join('\n'),
       /quoting/,
     )
-    assert.deepEqual(checkTargetConnectionString(undefined, 'grimoire_web'), ['is missing'])
+    assert.deepEqual(checkConnectionString(undefined, 'grimoire_web'), ['is missing'])
     assert.match(
-      checkTargetConnectionString('Host=target-db;garbage', 'grimoire_web').join('\n'),
+      checkConnectionString('Host=target-db;garbage', 'grimoire_web').join('\n'),
       /without key=value/,
     )
     const missing = composeConfig()
@@ -492,8 +492,8 @@ describe('connection string guard', () => {
   })
 
   test('never echoes connection values in problems', () => {
-    const problems = checkTargetConnectionString(
-      'Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=s3cret;Password=s3cret2',
+    const problems = checkConnectionString(
+      'Host=target-db;Port=5432;Database=grimoire;Username=grimoire_web;Password=s3cret;Password=s3cret2',
       'grimoire_web',
     ).join('\n')
     assert.doesNotMatch(problems, /s3cret/)
@@ -579,7 +579,7 @@ describe('validate prefix and lanes', () => {
     for (const label of efSteps) {
       assert.match(label, /has-pending-model-changes .* --configuration Release --no-build$/)
     }
-    assert.deepEqual(TEST_PROJECTS, ['Grimoire.Server.Tests', 'Grimoire.Server.IntegrationTests'])
+    assert.deepEqual(TEST_PROJECTS, ['Grimoire.GameRules.Tests', 'Grimoire.Server.Tests', 'Grimoire.Server.IntegrationTests'])
   })
 
   test('the frontend lane runs Playwright against the staged release without republishing', () => {
@@ -748,17 +748,17 @@ describe('volume label guard', () => {
 
 describe('volume user guard', () => {
   test('allows target containers before down but refuses foreign ones', () => {
-    assert.deepEqual(checkVolumeUsers(volumeUsers(), { allowTarget: true }), [
+    assert.deepEqual(checkVolumeUsers(volumeUsers(), { allowOwnProject: true }), [
       'volume is used by container someone-else',
     ])
   })
 
   test('refuses every remaining container after down', () => {
-    assert.equal(checkVolumeUsers(volumeUsers(), { allowTarget: false }).length, 2)
+    assert.equal(checkVolumeUsers(volumeUsers(), { allowOwnProject: false }).length, 2)
   })
 
   test('passes when nothing uses the volume', () => {
-    assert.deepEqual(checkVolumeUsers([], { allowTarget: false }), [])
+    assert.deepEqual(checkVolumeUsers([], { allowOwnProject: false }), [])
   })
 })
 
@@ -777,7 +777,7 @@ describe('parsing helpers', () => {
 
   test('volume identity keeps only fields that change on recreation', () => {
     assert.deepEqual(volumeIdentity(volumeInspect()), {
-      Name: TARGET_VOLUME,
+      Name: DATA_VOLUME,
       CreatedAt: '2026-11-13T18:00:00Z',
       Mountpoint: '/var/lib/docker/volumes/grimoire-target-pgdata/_data',
     })
@@ -868,7 +868,7 @@ describe('restart gates wiring', () => {
   test('usage says restart-gates resets the target volumes', () => {
     assert.match(usage, /restart-gates/)
     assert.match(usage, /restart-gates resets the target volume/)
-    assert.match(usage, new RegExp(TARGET_VOLUME))
+    assert.match(usage, new RegExp(DATA_VOLUME))
     assert.match(usage, new RegExp(CACHE_VOLUME))
   })
 
@@ -882,7 +882,7 @@ describe('restart gates wiring', () => {
 
   test('validate runs restart-gates after a passing verify and stops the stack afterwards', () => {
     const gate = body('stackGate')
-    const wipe = gate.indexOf('wipeTargetVolumes()')
+    const wipe = gate.indexOf('wipeStackVolumes()')
     const verify = gate.indexOf('await verify()')
     const gates = gate.indexOf('await restartGates()')
     assert.ok(wipe > -1 && verify > wipe && gates > verify)
@@ -935,11 +935,11 @@ describe('restart gates wiring', () => {
   })
 
   test('reset deletes both target volumes through the guarded wipe, never the import directory', () => {
-    assert.match(body('reset'), /wipeTargetVolumes\(\)/)
-    const wipeStart = source.indexOf('function wipeTargetVolumes(')
+    assert.match(body('reset'), /wipeStackVolumes\(\)/)
+    const wipeStart = source.indexOf('function wipeStackVolumes(')
     const wipe = source.slice(wipeStart, source.indexOf('\n}\n', wipeStart))
     assert.match(wipe, /guardDestructive\(\)/)
-    assert.match(wipe, /Object\.entries\(TARGET_VOLUMES\)/)
+    assert.match(wipe, /Object\.entries\(STACK_VOLUMES\)/)
     assert.doesNotMatch(wipe, /IMPORT_DIRECTORY|catalog-imports|rmSync/)
   })
 
@@ -1303,10 +1303,10 @@ describe('seed bundle comparison', () => {
 describe('generated contract drift', () => {
   const frontend = join(repositoryRoot, 'src', 'frontend')
   const openapiDirectory = join(repositoryRoot, 'src', 'backend', 'Grimoire.Server', 'openapi')
-  const targetDocument = join(openapiDirectory, 'grimoire-target.json')
+  const appDocument = join(openapiDirectory, 'grimoire.json')
   const publicDocument = join(openapiDirectory, 'grimoire-public.json')
   const browserContract = join(frontend, 'src', 'api', 'generated', 'schema.ts')
-  const snapshot = () => [targetDocument, publicDocument, browserContract].map((path) => readFileSync(path))
+  const snapshot = () => [appDocument, publicDocument, browserContract].map((path) => readFileSync(path))
   /** A copy of `buffer` with the byte at `marker`'s first occurrence plus `offset` set to `byte`. */
   const changeOneByte = (buffer, marker, offset, byte) => {
     const at = buffer.indexOf(marker)
@@ -1337,9 +1337,9 @@ describe('generated contract drift', () => {
         mkdirSync(join(root, 'src', 'api', 'generated'), { recursive: true })
         writeFileSync(join(root, 'src', 'api', 'generated', 'schema.ts'), schema ?? readFileSync(browserContract))
         symlinkSync(join(frontend, 'node_modules'), join(root, 'node_modules'), 'dir')
-        let documentPath = targetDocument
+        let documentPath = appDocument
         if (document) {
-          documentPath = join(root, 'grimoire-target.json')
+          documentPath = join(root, 'grimoire.json')
           writeFileSync(documentPath, document)
         }
         return spawnSync(process.execPath, [join(root, 'scripts', 'contract.mjs'), 'check'], {
@@ -1370,9 +1370,9 @@ describe('generated contract drift', () => {
     })
 
     test('one changed byte in the OpenAPI document makes the committed schema.ts stale and names it', () => {
-      const result = runCheck({ document: changeOneByte(readFileSync(targetDocument), '"/health/', 4, '1') })
+      const result = runCheck({ document: changeOneByte(readFileSync(appDocument), '"/health/', 4, '1') })
       assert.equal(result.status, 1, result.stdout)
-      assert.match(result.stderr, /^Browser contract drift: src\/api\/generated\/schema\.ts does not match \S*grimoire-target\.json\. /)
+      assert.match(result.stderr, /^Browser contract drift: src\/api\/generated\/schema\.ts does not match \S*grimoire\.json\. /)
     })
   })
 
@@ -1384,12 +1384,12 @@ describe('generated contract drift', () => {
     // Runs only the drift target. The generated directory holds byte copies of the checked-in
     // documents (what a clean build generates), and the checked-in paths point at scratch
     // copies, so neither the real documents nor obj/ is written.
-    const runTarget = ({ target, publicCopy } = {}) =>
+    const runServer = ({ target, publicCopy } = {}) =>
       withScratch('grimoire-openapi-check-', (root) => {
         mkdirSync(join(root, 'generated'))
-        writeFileSync(join(root, 'generated', 'grimoire-target.json'), readFileSync(targetDocument))
-        writeFileSync(join(root, 'generated', 'grimoire-target_public.json'), readFileSync(publicDocument))
-        writeFileSync(join(root, 'grimoire-target.json'), target ?? readFileSync(targetDocument))
+        writeFileSync(join(root, 'generated', 'grimoire.json'), readFileSync(appDocument))
+        writeFileSync(join(root, 'generated', 'grimoire_public.json'), readFileSync(publicDocument))
+        writeFileSync(join(root, 'grimoire.json'), target ?? readFileSync(appDocument))
         writeFileSync(join(root, 'grimoire-public.json'), publicCopy ?? readFileSync(publicDocument))
         return spawnSync(
           'dotnet',
@@ -1402,7 +1402,7 @@ describe('generated contract drift', () => {
             '-p:OpenApiGenerateDocuments=true',
             '-p:UpdateOpenApiDocument=false',
             `-p:OpenApiDocumentsDirectory=${join(root, 'generated')}`,
-            `-p:GrimoireCheckedInOpenApiDocument=${join(root, 'grimoire-target.json')}`,
+            `-p:GrimoireCheckedInOpenApiDocument=${join(root, 'grimoire.json')}`,
             `-p:GrimoireCheckedInPublicOpenApiDocument=${join(root, 'grimoire-public.json')}`,
           ],
           { cwd: repositoryRoot, encoding: 'utf8' },
@@ -1410,22 +1410,22 @@ describe('generated contract drift', () => {
       })
 
     test('identical documents pass', { skip }, () => {
-      const result = runTarget()
+      const result = runServer()
       assert.equal(result.status, 0, result.stdout + result.stderr)
     })
 
-    test('one changed byte in grimoire-target.json fails and names it', { skip }, () => {
-      const result = runTarget({ target: changeOneByte(readFileSync(targetDocument), '"/health/', 4, '1') })
+    test('one changed byte in grimoire.json fails and names it', { skip }, () => {
+      const result = runServer({ target: changeOneByte(readFileSync(appDocument), '"/health/', 4, '1') })
       assert.equal(result.status, 1, result.stdout + result.stderr)
-      assert.match(result.stdout, /error : OpenAPI drift: openapi\/grimoire-target\.json differs from the generated target document/)
+      assert.match(result.stdout, /error : OpenAPI drift: openapi\/grimoire\.json differs from the generated target document/)
       assert.doesNotMatch(result.stdout, /grimoire-public\.json differs/)
     })
 
     test('one changed byte in grimoire-public.json fails and names it', { skip }, () => {
-      const result = runTarget({ publicCopy: changeOneByte(readFileSync(publicDocument), '"/api/', 2, 'q') })
+      const result = runServer({ publicCopy: changeOneByte(readFileSync(publicDocument), '"/api/', 2, 'q') })
       assert.equal(result.status, 1, result.stdout + result.stderr)
       assert.match(result.stdout, /error : OpenAPI drift: openapi\/grimoire-public\.json differs from the generated public document/)
-      assert.doesNotMatch(result.stdout, /grimoire-target\.json differs/)
+      assert.doesNotMatch(result.stdout, /grimoire\.json differs/)
     })
   })
 })
@@ -1456,7 +1456,7 @@ describe('verify collection checks', () => {
     assert.deepEqual(templates(COLLECTION_PUBLIC_PROBES), documented(openApi('grimoire-public.json'), '/api/v1/cards'))
     assert.deepEqual(
       templates(COLLECTION_BROWSER_PROBES),
-      documented(openApi('grimoire-target.json'), '/app-api/collection/cards'),
+      documented(openApi('grimoire.json'), '/app-api/collection/cards'),
     )
     assert.equal(templates(COLLECTION_PUBLIC_PROBES).length, 6)
     assert.equal(templates(COLLECTION_BROWSER_PROBES).length, 5)

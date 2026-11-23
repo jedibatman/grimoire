@@ -31,7 +31,7 @@ internal sealed class CatalogTransportTestHost : IDisposable
     public static readonly Guid SessionUserId = Guid.Parse("40000000-0000-0000-0000-000000000001");
 
     private CatalogTransportTestHost(
-        TargetWebApplicationFactory factory,
+        GrimoireWebApplicationFactory factory,
         FakeCatalogReadiness readiness,
         RecordingReadinessInvalidation invalidations,
         RecordingCatalogReadService reads,
@@ -44,7 +44,7 @@ internal sealed class CatalogTransportTestHost : IDisposable
         Locales = locales;
     }
 
-    public TargetWebApplicationFactory Factory { get; }
+    public GrimoireWebApplicationFactory Factory { get; }
 
     public FakeCatalogReadiness Readiness { get; }
 
@@ -74,7 +74,7 @@ internal sealed class CatalogTransportTestHost : IDisposable
         reads ??= new RecordingCatalogReadService();
         var locales = new RecordingDisplayLocaleResolver { UseProductRule = productLocaleRule };
         var invalidations = new RecordingReadinessInvalidation();
-        var factory = TargetWebApplicationFactory.Unreachable(configure: builder =>
+        var factory = GrimoireWebApplicationFactory.Unreachable(configure: builder =>
         {
             builder.UseEnvironment(Environments.Development);
             if (logs is not null)

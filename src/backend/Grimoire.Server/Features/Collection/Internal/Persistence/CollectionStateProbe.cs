@@ -20,7 +20,7 @@ internal interface ICollectionStateProbe
 
 internal sealed class CollectionStateProbe(
     IDbContextFactory<PlatformDbContext> platformContexts,
-    ITargetReadinessGate gate) : ICollectionStateProbe
+    IReadinessGate gate) : ICollectionStateProbe
 {
     public const string AvailableReason = "collection_available";
     public const string ShapeAbsentReason = "collection_shape_absent";

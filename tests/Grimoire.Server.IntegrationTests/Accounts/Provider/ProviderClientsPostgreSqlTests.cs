@@ -59,18 +59,18 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal([Requirements.Features.ProofKeyForCodeExchange], descriptor.Requirements);
         Assert.Equal(ApplicationTypes.Web, descriptor.ApplicationType);
         Assert.Empty(descriptor.Settings);
-        Assert.Equal(0L, await fixture.ScalarTargetAdminAsync<long>(
+        Assert.Equal(0L, await fixture.ScalarAdminAsync<long>(
             "SELECT count(*) FROM grimoire_identity.openiddict_scopes;",
             cancellationToken));
 
         using var logs = new TestLogCollectorProvider();
-        await TargetServices.MigrateAsync(fixture.TargetSettings(), cancellationToken, logs: logs);
+        await ServerServices.MigrateAsync(fixture.ServerSettings(), cancellationToken, logs: logs);
         var reconciled = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1419);
         Assert.Equal("unchanged", reconciled.Properties["outcome"]);
         Assert.Equal(1, reconciled.Properties["unchanged"]);
 
         // On a clean database the rerun leaves exactly the one declared client.
-        Assert.Equal(1L, await fixture.ScalarTargetAdminAsync<long>(
+        Assert.Equal(1L, await fixture.ScalarAdminAsync<long>(
             "SELECT count(*) FROM grimoire_identity.openiddict_applications;",
             cancellationToken));
     }
@@ -81,7 +81,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"""
             UPDATE grimoire_identity.openiddict_applications
             SET "DisplayName" = 'drifted', "RedirectUris" = '["https://evil.example.test/callback"]'
@@ -101,7 +101,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         }
 
         using var logs = new TestLogCollectorProvider();
-        await TargetServices.MigrateAsync(fixture.TargetSettings(), cancellationToken, logs: logs);
+        await ServerServices.MigrateAsync(fixture.ServerSettings(), cancellationToken, logs: logs);
 
         var repaired = await ReadClientAsync(ProviderFlowTestSupport.DocumentationClientId, cancellationToken);
         Assert.Equal("Grimoire API documentation", repaired!.DisplayName);
@@ -122,21 +122,21 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        var settings = fixture.TargetSettings();
+        var settings = fixture.ServerSettings();
         settings["Identity:Clients:bad:DisplayName"] = "Bad";
         settings["Identity:Clients:bad:Type"] = "public";
         settings["Identity:Clients:bad:RedirectUris:0"] = "/callback";
         settings["Identity:Clients:bad:Scopes:0"] = "openid";
         settings[key] = value;
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        var refusal = await Assert.ThrowsAsync<TargetConfigurationRefusedException>(() =>
-            TargetServices.MigrateAsync(settings, cancellationToken));
+        var refusal = await Assert.ThrowsAsync<ConfigurationRefusedException>(() =>
+            ServerServices.MigrateAsync(settings, cancellationToken));
 
         Assert.Equal(ProviderClientManifest.RefusalReason, refusal.Reason);
         Assert.DoesNotContain("evil", refusal.Message, StringComparison.Ordinal);
 
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
     /// <summary>The process reports the manifest's own reason and never echoes a value.</summary>
@@ -151,9 +151,9 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
             new Dictionary<string, string?>
             {
                 ["DOTNET_ENVIRONMENT"] = "Development",
-                ["ConnectionStrings__Platform"] = fixture.TargetWebConnectionString,
-                ["ConnectionStrings__PlatformMigrations"] = fixture.TargetMigratorConnectionString,
-                ["Platform__WebRole"] = PostgreSqlFixture.TargetWeb,
+                ["ConnectionStrings__Platform"] = fixture.WebConnectionString,
+                ["ConnectionStrings__PlatformMigrations"] = fixture.MigratorConnectionString,
+                ["Platform__WebRole"] = PostgreSqlFixture.WebRole,
                 ["Identity__Clients__probe__DisplayName"] = "Probe",
                 ["Identity__Clients__probe__Type"] = "confidential",
                 ["Identity__Clients__probe__SecretVariable"] = "GRIMOIRE_UNSET_" + Guid.NewGuid().ToString("N"),
@@ -170,7 +170,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(static line => JsonElement.Parse(line))
             .Single(static line => line.GetProperty("EventId").GetInt32() == 1900);
-        Assert.Equal("target_client_manifest_invalid", boundary.GetProperty("State").GetProperty("reason").GetString());
+        Assert.Equal("client_manifest_invalid", boundary.GetProperty("State").GetProperty("reason").GetString());
     }
 
     /// <summary>
@@ -189,8 +189,8 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         try
         {
             await fixture.ResetAsync(cancellationToken);
-            await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken);
-            var stored = await fixture.ScalarTargetAdminAsync<string>(
+            await ServerServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken);
+            var stored = await fixture.ScalarAdminAsync<string>(
                 $"SELECT \"ClientSecret\" FROM grimoire_identity.openiddict_applications WHERE \"ClientId\" = '{ConfidentialClientId}';",
                 cancellationToken);
             Assert.DoesNotContain(oldSecret, stored, StringComparison.Ordinal);
@@ -233,7 +233,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
 
             Environment.SetEnvironmentVariable(variable, newSecret);
             using var logs = new TestLogCollectorProvider();
-            await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken, logs: logs);
+            await ServerServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken, logs: logs);
             var reconciled = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1419);
             Assert.Equal(1, reconciled.Properties["rotated"]);
 
@@ -277,7 +277,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         try
         {
             await fixture.ResetAsync(cancellationToken);
-            await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken);
+            await ServerServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken);
             await using var host = await ProviderTestHost.StartAsync(fixture, cancellationToken, reset: false);
             host.Session.UserId = await ProviderFlowTestSupport.CreateUserAsync(fixture, "secret.post@example.test", cancellationToken);
             var request = ProviderAuthorizationRequest.ForDocumentationClient() with
@@ -361,7 +361,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
             [Settings.TokenLifetimes.RefreshToken] = "365.00:00:00",
             [Settings.TokenLifetimes.AccessToken] = "30.00:00:00"
         });
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"""
             UPDATE grimoire_identity.openiddict_applications
             SET "Settings" = '{planted}', "ApplicationType" = '{ApplicationTypes.Native}'
@@ -372,7 +372,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(2, drifted!.Settings.Count);
 
         using var logs = new TestLogCollectorProvider();
-        await TargetServices.MigrateAsync(fixture.TargetSettings(), cancellationToken, logs: logs);
+        await ServerServices.MigrateAsync(fixture.ServerSettings(), cancellationToken, logs: logs);
 
         var repaired = await ReadClientAsync(ProviderFlowTestSupport.DocumentationClientId, cancellationToken);
         Assert.Empty(repaired!.Settings);
@@ -402,13 +402,13 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         try
         {
             await fixture.ResetAsync(cancellationToken);
-            await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken);
+            await ServerServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken);
             await using var host = await ProviderTestHost.StartAsync(fixture, cancellationToken, reset: false);
             host.Session.UserId = await ProviderFlowTestSupport.CreateUserAsync(fixture, "failed.rotation@example.test", cancellationToken);
             var tokens = await RunConfidentialFlowAsync(host, oldSecret, cancellationToken);
             Assert.Equal(0L, await RevokedCountAsync(cancellationToken));
 
-            await fixture.ExecuteTargetAdminAsync(
+            await fixture.ExecuteAdminAsync(
                 $"""
                 CREATE FUNCTION grimoire_identity.test_refuse_rotation() RETURNS trigger
                 LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected rotation failure'; END $$;
@@ -419,24 +419,24 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
                 """,
                 cancellationToken);
             Environment.SetEnvironmentVariable(variable, newSecret);
-            await Assert.ThrowsAnyAsync<Exception>(() => TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken));
+            await Assert.ThrowsAnyAsync<Exception>(() => ServerServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken));
 
             // Nothing was revoked and the old secret still authenticates.
             Assert.Equal(0L, await RevokedCountAsync(cancellationToken));
             Assert.Equal(HttpStatusCode.OK, await host.UserInfoStatusAsync(tokens.AccessToken, cancellationToken));
             Assert.True((await IntrospectAsync(host, oldSecret, tokens.AccessToken, cancellationToken)).GetProperty("active").GetBoolean());
 
-            await fixture.ExecuteTargetAdminAsync(
+            await fixture.ExecuteAdminAsync(
                 $"""
                 DROP TRIGGER test_refuse_rotation ON grimoire_identity.{table};
                 DROP FUNCTION grimoire_identity.test_refuse_rotation();
                 """,
                 cancellationToken);
             using var logs = new TestLogCollectorProvider();
-            await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken, logs: logs);
+            await ServerServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken, logs: logs);
 
             Assert.Equal(1, Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1419).Properties["rotated"]);
-            Assert.Equal(0L, await fixture.ScalarTargetAdminAsync<long>(
+            Assert.Equal(0L, await fixture.ScalarAdminAsync<long>(
                 ClientTokensSql("t.\"Status\" <> 'revoked'"),
                 cancellationToken));
             Assert.Equal(HttpStatusCode.Unauthorized, await host.UserInfoStatusAsync(tokens.AccessToken, cancellationToken));
@@ -449,7 +449,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         }
 
         Task<long> RevokedCountAsync(CancellationToken cancellationToken) =>
-            fixture.ScalarTargetAdminAsync<long>(ClientTokensSql("t.\"Status\" = 'revoked'"), cancellationToken);
+            fixture.ScalarAdminAsync<long>(ClientTokensSql("t.\"Status\" = 'revoked'"), cancellationToken);
 
         static string ClientTokensSql(string condition) =>
             $"""
@@ -479,7 +479,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         {
             using var migrateLogs = new TestLogCollectorProvider();
             await fixture.ResetAsync(cancellationToken);
-            await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken, logs: migrateLogs);
+            await ServerServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken, logs: migrateLogs);
             await using var host = await ProviderTestHost.StartAsync(fixture, cancellationToken, reset: false, stubAuthorization: false);
             var request = ProviderAuthorizationRequest.ForDocumentationClient() with
             {
@@ -537,7 +537,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
             }
 
             Environment.SetEnvironmentVariable(variable, newSecret);
-            await TargetServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken, logs: migrateLogs);
+            await ServerServices.MigrateAsync(ConfidentialSettings(variable), cancellationToken, logs: migrateLogs);
             Assert.Contains(migrateLogs.Entries, static entry => entry.EventId.Id == 1419 && Equals(entry.Properties["rotated"], 1));
 
             var emitted = string.Join(
@@ -599,7 +599,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(setupSql, cancellationToken);
+        await fixture.ExecuteAdminAsync(setupSql, cancellationToken);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.MigrateAsync(cancellationToken));
 
@@ -611,7 +611,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
 
     private Dictionary<string, string?> ConfidentialSettings(string variable)
     {
-        var settings = fixture.TargetSettings();
+        var settings = fixture.ServerSettings();
         settings[$"Identity:Clients:{ConfidentialClientId}:DisplayName"] = "Confidential test client";
         settings[$"Identity:Clients:{ConfidentialClientId}:Type"] = "confidential";
         settings[$"Identity:Clients:{ConfidentialClientId}:SecretVariable"] = variable;
@@ -707,7 +707,7 @@ public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddDbContext<AccountsDbContext>(options =>
-            AccountsDbContextOptions.Configure(options, fixture.TargetMigratorConnectionString));
+            AccountsDbContextOptions.Configure(options, fixture.MigratorConnectionString));
         services.AddOpenIddict().AddCore(static options =>
             options.UseEntityFrameworkCore().UseDbContext<AccountsDbContext>());
         return services.BuildServiceProvider();

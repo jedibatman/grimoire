@@ -51,10 +51,10 @@ public sealed class ApiDocumentationPopupChainPostgreSqlTests(PostgreSqlFixture 
             stubAuthorization: false);
         var browser = new AccountBrowser(host.Client);
         var request = ProviderAuthorizationRequest.ForDocumentationClient(ApiScopesUnderTest);
-        Assert.Equal(ProviderFlowTestSupport.Issuer + TargetApiDocumentation.CallbackPath, request.RedirectUri);
+        Assert.Equal(ProviderFlowTestSupport.Issuer + ApiDocumentation.CallbackPath, request.RedirectUri);
 
         // 1. The documentation page.
-        using (var page = await GetAsync(browser, TargetApiDocumentation.IndexPath, cancellationToken))
+        using (var page = await GetAsync(browser, ApiDocumentation.IndexPath, cancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, page.StatusCode);
             AssertNoOpenerPolicy(page);
@@ -119,7 +119,7 @@ public sealed class ApiDocumentationPopupChainPostgreSqlTests(PostgreSqlFixture 
             var body = await page.Content.ReadAsStringAsync(cancellationToken);
             Assert.Equal(HttpStatusCode.OK, page.StatusCode);
             Assert.DoesNotContain(ShellMarker, body, StringComparison.Ordinal);
-            Assert.Contains(TargetApiDocumentation.GuardScriptPath, body, StringComparison.Ordinal);
+            Assert.Contains(ApiDocumentation.GuardScriptPath, body, StringComparison.Ordinal);
             Assert.DoesNotContain(code, body, StringComparison.Ordinal);
             AssertNoOpenerPolicy(page);
         }

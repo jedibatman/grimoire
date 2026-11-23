@@ -41,7 +41,7 @@ internal sealed class JobReconciler(
     OperationsScheduler scheduler,
     JobAttemptWriter writer,
     ActiveFires activeFires,
-    ITargetReadinessGate gate,
+    IReadinessGate gate,
     TimeProvider time,
     ILoggerFactory loggers) : BackgroundService
 {
@@ -59,7 +59,7 @@ internal sealed class JobReconciler(
 
     private const string ErrorState = "ERROR";
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.JobsCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.JobsCategory);
     private readonly ConcurrentDictionary<(long JobId, string FireInstanceId), DateTimeOffset> _unseen = new();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -83,7 +83,7 @@ internal sealed class JobReconciler(
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                TargetDiagnosticEvents.JobReconcilerFailed(_events, "scheduler");
+                DiagnosticEvents.JobReconcilerFailed(_events, "scheduler");
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -117,7 +117,7 @@ internal sealed class JobReconciler(
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                TargetDiagnosticEvents.JobReconcilerFailed(_events, phase);
+                DiagnosticEvents.JobReconcilerFailed(_events, phase);
                 (failures ??= []).Add(exception);
             }
         }
@@ -157,7 +157,7 @@ internal sealed class JobReconciler(
         {
             if (await RemoveErroredTriggerAsync(quartz, key, jobId, cancellationToken))
             {
-                TargetDiagnosticEvents.JobErroredTriggerRemoved(_events, jobId ?? 0, attempt, kind);
+                DiagnosticEvents.JobErroredTriggerRemoved(_events, jobId ?? 0, attempt, kind);
             }
         }
     }
@@ -271,7 +271,7 @@ internal sealed class JobReconciler(
             await transaction.CommitAsync(cancellationToken);
         }
 
-        TargetDiagnosticEvents.JobTriggerReconciled(_events, row.Id, row.Kind, row.Queue, row.Attempt + 1);
+        DiagnosticEvents.JobTriggerReconciled(_events, row.Id, row.Kind, row.Queue, row.Attempt + 1);
     }
 
     private async Task RescueStuckAttemptsAsync(IScheduler quartz, CancellationToken cancellationToken)
@@ -367,8 +367,8 @@ internal sealed class JobReconciler(
 
         if (outcome != FailureOutcome.Lost)
         {
-            TargetDiagnosticEvents.JobStoppedAttemptRecorded(_events, row.Id, row.Kind, row.Queue, attempt, "reconciler");
-            TargetDiagnosticEvents.JobAttemptFailed(
+            DiagnosticEvents.JobStoppedAttemptRecorded(_events, row.Id, row.Kind, row.Queue, attempt, "reconciler");
+            DiagnosticEvents.JobAttemptFailed(
                 _events, row.Id, row.Kind, row.Queue, attempt, "stopped", outcome == FailureOutcome.Discarded, 0);
         }
     }

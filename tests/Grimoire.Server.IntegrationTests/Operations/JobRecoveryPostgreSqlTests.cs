@@ -152,7 +152,7 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
         if (path == ReconcilerRescue)
         {
             await OperationsTestDatabase.ExecuteAsync(
-                fixture.TargetAdminConnectionString,
+                fixture.AdminConnectionString,
                 "DELETE FROM grimoire_operations.qrtz_triggers WHERE trigger_group = 'RECOVERING_JOBS'",
                 cancellationToken);
         }
@@ -523,7 +523,7 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
         }
 
         await OperationsTestDatabase.ExecuteAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             "UPDATE grimoire_operations.qrtz_triggers SET trigger_state = 'ERROR' WHERE trigger_group = @group",
             cancellationToken,
             ("group", group));
@@ -548,7 +548,7 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
         await using var harness = await OperationsHarness.CreateAsync(fixture, output, cancellationToken);
         var web = await harness.StartWebAsync("web-1", cancellationToken);
         await OperationsTestDatabase.ExecuteAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             """
             INSERT INTO grimoire_operations.jobs
                 (kind, queue, args, args_version, state, attempt, max_attempts, errors, inserted_at, scheduled_at)
@@ -716,7 +716,7 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
 
     private Task DeleteAttemptTriggersAsync(long jobId, CancellationToken cancellationToken) =>
         OperationsTestDatabase.ExecuteAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             "DELETE FROM grimoire_operations.qrtz_triggers WHERE trigger_group = 'jobs' AND trigger_name LIKE @pattern",
             cancellationToken,
             ("pattern", $"job-{jobId}-%"));
@@ -756,7 +756,7 @@ public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestO
     /// </summary>
     private Task MimicLostQuartzRecoveryAsync(string instanceId, CancellationToken cancellationToken) =>
         OperationsTestDatabase.ExecuteAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             """
             DELETE FROM grimoire_operations.qrtz_triggers t
             USING grimoire_operations.qrtz_fired_triggers f

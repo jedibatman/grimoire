@@ -39,7 +39,7 @@ internal sealed class SpecialPrintProductRule : IProductRule
 
         return (setType is not null && SpecialSetTypes.Contains(setType, StringComparer.Ordinal)) ||
                layout == "art_series" ||
-               ElixirText.Downcase(setName).Contains("art series", StringComparison.Ordinal) ||
+               CatalogText.Downcase(setName).Contains("art series", StringComparison.Ordinal) ||
                (GameplayMetadataMissing(payload) &&
                 layout is not null &&
                 BlankSpecialLayouts.Contains(layout, StringComparer.Ordinal));
@@ -59,7 +59,7 @@ internal sealed class SpecialPrintProductRule : IProductRule
         {
             null => true,
             { ValueKind: JsonValueKind.Null } => true,
-            { ValueKind: JsonValueKind.String } text => ElixirText.IsBlank(text.GetString()!),
+            { ValueKind: JsonValueKind.String } text => CatalogText.IsBlank(text.GetString()!),
             _ => false
         };
     }

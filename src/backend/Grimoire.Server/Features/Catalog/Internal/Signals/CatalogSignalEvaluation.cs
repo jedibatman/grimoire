@@ -56,7 +56,7 @@ internal sealed record CatalogSignalEvaluation(
             return "decision must be queue, skip, or failed";
         }
 
-        if (ReasonSummary is null || ElixirText.IsBlank(ReasonSummary))
+        if (ReasonSummary is null || CatalogText.IsBlank(ReasonSummary))
         {
             return "reason_summary must be a non-empty string";
         }

@@ -1,13 +1,13 @@
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Npgsql;
 using NpgsqlTypes;
 
 namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 
 /// <summary>
-/// The <c>migrate</c> step at <see cref="TargetMigrationStepOrder.CatalogShape"/>
+/// The <c>migrate</c> step at <see cref="MigrationStepOrder.CatalogShape"/>
 /// In one transaction on the lock connection it creates the v1 catalog shape on a
 /// database with none of the six tables, or verifies v1 exactly when all six exist; then
 /// it compares the result with the manifest and stamps the <c>catalog</c> row of
@@ -17,13 +17,13 @@ namespace Grimoire.Server.Features.Catalog.Internal.Persistence;
 /// it rather than being refused. It also owns the web-role grants and facts for the six
 /// tables.
 /// </summary>
-internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITargetMigrationStep
+internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : IMigrationStep
 {
     /// <summary>The six tables are partial or mismatched.</summary>
-    public const string ShapeMismatchReason = "target_catalog_shape_mismatch";
+    public const string ShapeMismatchReason = "catalog_shape_mismatch";
 
     /// <summary>The migration role does not own the tables.</summary>
-    public const string OwnershipReason = "target_catalog_ownership";
+    public const string OwnershipReason = "catalog_ownership";
 
     public const string OwnershipObjectClass = "ownership";
 
@@ -31,7 +31,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
     /// Another relation already has the name of an index the create would add,
     /// or a standalone type has a table's name, so the step's DDL would fail part way.
     /// </summary>
-    public const string NameCollisionReason = "target_catalog_name_collision";
+    public const string NameCollisionReason = "catalog_name_collision";
 
     public const string NameCollisionObjectClass = "index";
 
@@ -42,7 +42,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
     /// A catalog extension is missing and the migration role lacks <c>CREATE</c> on the
     /// database, so the step could not install it.
     /// </summary>
-    public const string ExtensionPrivilegeReason = "target_catalog_extension_privilege";
+    public const string ExtensionPrivilegeReason = "catalog_extension_privilege";
 
     public const string ExtensionObjectClass = "extension";
 
@@ -117,9 +117,9 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
             stamped_at = excluded.stamped_at
         """;
 
-    public int Order => TargetMigrationStepOrder.CatalogShape;
+    public int Order => MigrationStepOrder.CatalogShape;
 
-    public async Task PreflightAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    public async Task PreflightAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
 
@@ -127,14 +127,14 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
         {
             await PlanAsync(new ReadOnlyStatementExecutor(run.LockConnection, null), cancellationToken);
         }
-        catch (TargetDatabaseRefusedException refusal)
+        catch (DatabaseRefusedException refusal)
         {
-            TargetDiagnosticEvents.CatalogShapeRefused(logger, refusal.Reason, refusal.ObjectClass, CatalogShape.ManifestVersion);
+            DiagnosticEvents.CatalogShapeRefused(logger, refusal.Reason, refusal.ObjectClass, CatalogShape.ManifestVersion);
             throw;
         }
     }
 
-    public async Task RunAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    public async Task RunAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
 
@@ -142,14 +142,14 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
         {
             await ApplyAsync(run, cancellationToken);
         }
-        catch (TargetDatabaseRefusedException refusal)
+        catch (DatabaseRefusedException refusal)
         {
-            TargetDiagnosticEvents.CatalogShapeRefused(logger, refusal.Reason, refusal.ObjectClass, CatalogShape.ManifestVersion);
+            DiagnosticEvents.CatalogShapeRefused(logger, refusal.Reason, refusal.ObjectClass, CatalogShape.ManifestVersion);
             throw;
         }
     }
 
-    private static async Task ApplyAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    private static async Task ApplyAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         await using var transaction = await run.LockConnection.BeginTransactionAsync(cancellationToken);
         var reader = new ReadOnlyStatementExecutor(run.LockConnection, transaction);
@@ -165,7 +165,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
         var comparison = await CatalogShape.CompareAsync(reader, assumeExtensionsInstalled: false, cancellationToken);
         if (!comparison.Matches)
         {
-            throw new TargetDatabaseRefusedException(ShapeMismatchReason, comparison.MismatchedObjectClass!);
+            throw new DatabaseRefusedException(ShapeMismatchReason, comparison.MismatchedObjectClass!);
         }
 
         var stamped = await reader.QueryAsync(
@@ -206,12 +206,12 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
             cancellationToken);
         if (existing is > 0 and < 6)
         {
-            throw new TargetDatabaseRefusedException(ShapeMismatchReason, "table");
+            throw new DatabaseRefusedException(ShapeMismatchReason, "table");
         }
 
         if (notOwned > 0)
         {
-            throw new TargetDatabaseRefusedException(OwnershipReason, OwnershipObjectClass);
+            throw new DatabaseRefusedException(OwnershipReason, OwnershipObjectClass);
         }
 
         var misplacedExtensions = await reader.QuerySingleAsync(
@@ -220,7 +220,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
             cancellationToken);
         if (misplacedExtensions > 0)
         {
-            throw new TargetDatabaseRefusedException(ShapeMismatchReason, "extension");
+            throw new DatabaseRefusedException(ShapeMismatchReason, "extension");
         }
 
         // Both paths install a missing extension, so a role that cannot is refused here
@@ -231,7 +231,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
             cancellationToken);
         if (missingExtensions > 0 && !canCreate)
         {
-            throw new TargetDatabaseRefusedException(ExtensionPrivilegeReason, ExtensionObjectClass);
+            throw new DatabaseRefusedException(ExtensionPrivilegeReason, ExtensionObjectClass);
         }
 
         if (existing == 0)
@@ -242,7 +242,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
                 cancellationToken);
             if (typeCollisions > 0)
             {
-                throw new TargetDatabaseRefusedException(NameCollisionReason, TypeCollisionObjectClass);
+                throw new DatabaseRefusedException(NameCollisionReason, TypeCollisionObjectClass);
             }
 
             await RefuseNameCollisionsAsync(
@@ -261,7 +261,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
             return CatalogShapeAction.Verify;
         }
 
-        throw new TargetDatabaseRefusedException(ShapeMismatchReason, comparison.MismatchedObjectClass!);
+        throw new DatabaseRefusedException(ShapeMismatchReason, comparison.MismatchedObjectClass!);
     }
 
     /// <summary>
@@ -288,11 +288,11 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
         ];
     }
 
-    public IReadOnlyList<TargetPrivilegeFact> PrivilegeFacts { get; } = BuildFacts();
+    public IReadOnlyList<PrivilegeFact> PrivilegeFacts { get; } = BuildFacts();
 
-    private static List<TargetPrivilegeFact> BuildFacts()
+    private static List<PrivilegeFact> BuildFacts()
     {
-        var facts = new List<TargetPrivilegeFact>
+        var facts = new List<PrivilegeFact>
         {
             new("it lacks TEMPORARY on the target database",
                 "NOT has_database_privilege(@role, pg_catalog.current_database(), 'TEMPORARY')"),
@@ -346,7 +346,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
             // attach behavior to them with a trigger.
             facts.Add(new(
                 "it can truncate, reference, or add a trigger to a catalog table",
-                TargetPrivilegeFact.CanWrite(table, "TRUNCATE,REFERENCES,TRIGGER", "REFERENCES")));
+                PrivilegeFact.CanWrite(table, "TRUNCATE,REFERENCES,TRIGGER", "REFERENCES")));
         }
 
         return facts;
@@ -370,7 +370,7 @@ internal sealed class CatalogShapeStep(ILogger<CatalogShapeStep> logger) : ITarg
             cancellationToken);
         if (collisions.Single() > 0)
         {
-            throw new TargetDatabaseRefusedException(NameCollisionReason, NameCollisionObjectClass);
+            throw new DatabaseRefusedException(NameCollisionReason, NameCollisionObjectClass);
         }
     }
 

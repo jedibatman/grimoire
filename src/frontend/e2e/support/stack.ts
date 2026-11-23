@@ -2,7 +2,7 @@
 // labelled PostgreSQL container seeded from e2e/fixtures/cluster.sql, the published target
 // (`pnpm run release:prepare`) migrated (including its catalog shape and web-role grant steps),
 // each catalog state set up from the target database alone by fixture SQL run as the migration
-// role (the shared data-only read fixture tests/Fixtures/catalog/catalog.v3.data.sql for
+// role (the shared data-only read fixture tests/Fixtures/catalog/catalog.v1.data.sql for
 // `available`, followed there by the collection fixture tests/Fixtures/collection/collection.v1.data.sql
 // with its two harness users), then seven web servers: one per catalog state (absent, available, incompatible,
 // not_ready) for read-only catalog checks, one for account journeys with raised rate limits and a
@@ -22,7 +22,7 @@ const releaseRoot = join(repositoryRoot, '.tmp', 'target-release')
 const serverAssembly = 'Grimoire.Server.dll'
 const fixturesRoot = resolve(import.meta.dirname, '..', 'fixtures')
 /** The data-only catalog read fixture shared with the .NET PostgreSQL fixture, loaded after `migrate`. */
-const catalogDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'catalog', 'catalog.v3.data.sql')
+const catalogDataFixture = join(repositoryRoot, 'tests', 'Fixtures', 'catalog', 'catalog.v1.data.sql')
 /**
  * The data-only collection fixture (its harness users and their groups), loaded after `migrate`
  * and the catalog fixture, whose prints its catalog-backed rows reference.
@@ -95,7 +95,7 @@ export const loopbackProvider = {
 interface ServerPlan {
   name: ServerName
   catalog: CatalogState
-  targetDatabase: string
+  database: string
   administrator: boolean
   accessRequestsPerMinute: number | null
   accessRequestMailsPerEmail: number | null
@@ -107,7 +107,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'absent',
     catalog: 'absent',
-    targetDatabase: 'grimoire_target_absent',
+    database: 'grimoire_target_absent',
     administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -117,7 +117,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'available',
     catalog: 'available',
-    targetDatabase: 'grimoire_target_available',
+    database: 'grimoire_target_available',
     administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -127,7 +127,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'incompatible',
     catalog: 'incompatible',
-    targetDatabase: 'grimoire_target_incompatible',
+    database: 'grimoire_target_incompatible',
     administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -137,7 +137,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'not_ready',
     catalog: 'not_ready',
-    targetDatabase: 'grimoire_target_not_ready',
+    database: 'grimoire_target_not_ready',
     administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -147,7 +147,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'accounts',
     catalog: 'available',
-    targetDatabase: 'grimoire_target_accounts',
+    database: 'grimoire_target_accounts',
     administrator: true,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -157,7 +157,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'rate-limited',
     catalog: 'not_ready',
-    targetDatabase: 'grimoire_target_rate_limited',
+    database: 'grimoire_target_rate_limited',
     administrator: false,
     accessRequestsPerMinute: lowAccessRequestLimit,
     accessRequestMailsPerEmail: null,
@@ -167,7 +167,7 @@ const serverPlans: readonly ServerPlan[] = [
   {
     name: 'providers',
     catalog: 'not_ready',
-    targetDatabase: 'grimoire_target_providers',
+    database: 'grimoire_target_providers',
     administrator: false,
     accessRequestsPerMinute: raisedAccessRequestLimit,
     accessRequestMailsPerEmail: raisedAccessRequestMailLimit,
@@ -388,7 +388,7 @@ function connectionString(
  * `Catalog__` keys, `Identity__` keys (each server gets its own issuer), or hosting
  * environment.
  */
-function targetEnvironment(settings: Record<string, string>): NodeJS.ProcessEnv {
+function processEnvironment(settings: Record<string, string>): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(
     Object.entries(process.env).filter(
       ([name]) => !/^(ConnectionStrings__|Platform__|Catalog__|Identity__|ASPNETCORE_|DOTNET_ENVIRONMENT$)/i.test(name),
@@ -398,7 +398,7 @@ function targetEnvironment(settings: Record<string, string>): NodeJS.ProcessEnv 
   return { ...inherited, ASPNETCORE_ENVIRONMENT: 'Development', ...settings }
 }
 
-async function runTarget(
+async function runServer(
   mode: 'migrate' | 'promote-admin',
   logName: string,
   env: NodeJS.ProcessEnv,
@@ -447,7 +447,7 @@ function suiteDatabase(server: ServerName, helper: string): { container: string;
     throw new Error(`No disposable e2e database for the ${server} server; ${helper} needs the suite's own stack.`)
   }
   const { container } = JSON.parse(readFileSync(stateFile, 'utf8')) as StackState
-  return { container, database: plan.targetDatabase }
+  return { container, database: plan.database }
 }
 
 /**
@@ -658,20 +658,20 @@ async function startServer(
   const settings: Record<string, string> = {
     ConnectionStrings__Platform: connectionString(
       port,
-      plan.targetDatabase,
+      plan.database,
       'target_web',
       credentials.web,
     ),
     Identity__Issuer: baseUrl,
   }
-  const migrate = await runTarget(
+  const migrate = await runServer(
     'migrate',
     `migrate-${plan.name}`,
-    targetEnvironment({
+    processEnvironment({
       ...settings,
       ConnectionStrings__PlatformMigrations: connectionString(
         port,
-        plan.targetDatabase,
+        plan.database,
         'target_migrator',
         credentials.migrator,
       ),
@@ -685,13 +685,13 @@ async function startServer(
 
   const catalogSql = catalogStateSql(plan.catalog)
   if (catalogSql) {
-    await psqlAsync(container, plan.targetDatabase, catalogSql)
+    await psqlAsync(container, plan.database, catalogSql)
   }
 
   // The collection fixture's catalog-backed rows need the catalog fixture's prints, so it
   // loads only where that fixture did, as the migration role in the same way.
   if (plan.catalog === 'available') {
-    await psqlAsync(container, plan.targetDatabase, 'SET ROLE target_migrator;\n' + readFileSync(collectionDataFixture, 'utf8'))
+    await psqlAsync(container, plan.database, 'SET ROLE target_migrator;\n' + readFileSync(collectionDataFixture, 'utf8'))
   }
 
   if (plan.administrator) {
@@ -699,13 +699,13 @@ async function startServer(
     // real one-shot mode as the web role behind the target-database guard.
     await psqlAsync(
       container,
-      plan.targetDatabase,
+      plan.database,
       `SET ROLE target_migrator;
        INSERT INTO public.users (id, email, confirmed_at, inserted_at, updated_at)
        VALUES (gen_random_uuid(), :'email', timezone('utc', now()), timezone('utc', now()), timezone('utc', now()));\n`,
       { email: administratorEmail },
     )
-    const promote = await runTarget('promote-admin', `promote-admin-${plan.name}`, targetEnvironment(settings), [
+    const promote = await runServer('promote-admin', `promote-admin-${plan.name}`, processEnvironment(settings), [
       '--email',
       administratorEmail,
     ])
@@ -738,7 +738,7 @@ async function startServer(
   const output = openSync(log, 'w')
   const child = spawn('dotnet', [serverAssembly, 'web', '--urls', baseUrl], {
     cwd: releaseRoot,
-    env: targetEnvironment(webSettings),
+    env: processEnvironment(webSettings),
     stdio: ['ignore', output, output],
   })
   closeSync(output)

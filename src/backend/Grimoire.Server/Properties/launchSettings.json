@@ -8,7 +8,7 @@
       "applicationUrl": "http://localhost:4100",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "ConnectionStrings__Platform": "Host=127.0.0.1;Port=55433;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only"
+        "ConnectionStrings__Platform": "Host=127.0.0.1;Port=55433;Database=grimoire;Username=grimoire_web;Password=grimoire_web_local_only"
       }
     },
     "migrate": {
@@ -18,8 +18,8 @@
       "launchBrowser": false,
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "ConnectionStrings__Platform": "Host=127.0.0.1;Port=55433;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only",
-        "ConnectionStrings__PlatformMigrations": "Host=127.0.0.1;Port=55433;Database=grimoire_target;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
+        "ConnectionStrings__Platform": "Host=127.0.0.1;Port=55433;Database=grimoire;Username=grimoire_web;Password=grimoire_web_local_only",
+        "ConnectionStrings__PlatformMigrations": "Host=127.0.0.1;Port=55433;Database=grimoire;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
         "Platform__WebRole": "grimoire_web"
       }
     }

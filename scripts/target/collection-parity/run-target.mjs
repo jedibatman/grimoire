@@ -18,7 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { psql, quoteLiteral, requireContainer, TARGET_DATABASE, TARGET_DB_CONTAINER } from '../catalog-parity/lib/docker.mjs'
+import { psql, quoteLiteral, requireContainer, DATABASE_NAME, DB_CONTAINER } from '../catalog-parity/lib/docker.mjs'
 import { buildRequest, COLLECTION_PARITY_DIRECTORY, corpusDigest, isHyphenatedUuid, loadCorpus, resolveSql, responseId } from './lib/corpus.mjs'
 import { ensureFreshToken, send, signIn } from './lib/target-session.mjs'
 
@@ -27,7 +27,7 @@ const { values } = parseArgs({
     corpus: { type: 'string' },
     out: { type: 'string' },
     'base-url': { type: 'string', default: 'http://localhost:4100' },
-    'db-container': { type: 'string', default: TARGET_DB_CONTAINER },
+    'db-container': { type: 'string', default: DB_CONTAINER },
   },
 })
 if (!values.out) {
@@ -41,7 +41,7 @@ requireContainer(container, { allowParity: false })
 const stateSql = readFileSync(join(COLLECTION_PARITY_DIRECTORY, 'state.sql'), 'utf8')
 
 function sql(script, { readOnly }) {
-  return psql({ container, database: TARGET_DATABASE, script, readOnly })
+  return psql({ container, database: DATABASE_NAME, script, readOnly })
 }
 
 function readState(userId) {

@@ -8,7 +8,7 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Scryfall;
 using Grimoire.Server.Features.Catalog.Internal.Seed;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,7 +44,7 @@ internal sealed record CatalogAuditRow(
     DateTime? FinishedAt,
     DateTime InsertedAt,
     DateTime UpdatedAt,
-    long? TargetJobId);
+    long? JobId);
 
 /// <summary>A clock a test moves.</summary>
 internal sealed class MutableClock(DateTimeOffset now) : TimeProvider
@@ -119,19 +119,19 @@ internal sealed class CatalogImportDatabase : IAsyncDisposable
         Directory.CreateDirectory(scratch.Combine("seed"));
         var scryfall = new StubScryfallHandler();
         var clock = new MutableClock(IngestionTestSupport.FixedNow);
-        var settings = fixture.TargetSettings();
+        var settings = fixture.ServerSettings();
         settings["Catalog:SeedDirectory"] = seedDirectory ?? scratch.Combine("seed");
         settings["Catalog:ImportDirectory"] = scratch.Combine("imports");
         settings["Catalog:CacheDirectory"] = scratch.Combine("cache");
 
         var logs = new TestLogCollectorProvider();
-        var services = TargetServices.Create(TargetRuntimeMode.CatalogBootstrap, settings, logs, clock, services => AddCatalogSeams(services, scryfall));
+        var services = ServerServices.Create(RuntimeMode.CatalogBootstrap, settings, logs, clock, services => AddCatalogSeams(services, scryfall));
         var database = new CatalogImportDatabase(fixture, services, scratch, scryfall, clock, logs);
         try
         {
             if (runGuard)
             {
-                await services.GetRequiredService<TargetOneShotGuard>().RunAsync(cancellationToken);
+                await services.GetRequiredService<OneShotGuard>().RunAsync(cancellationToken);
             }
 
             return database;
@@ -352,7 +352,7 @@ internal sealed class CatalogImportDatabase : IAsyncDisposable
 
     public async Task<NpgsqlConnection> OpenAdminAsync(CancellationToken cancellationToken)
     {
-        var builder = new NpgsqlConnectionStringBuilder(Fixture.TargetAdminConnectionString) { Pooling = false };
+        var builder = new NpgsqlConnectionStringBuilder(Fixture.AdminConnectionString) { Pooling = false };
         var connection = new NpgsqlConnection(builder.ConnectionString);
         await connection.OpenAsync(cancellationToken);
         return connection;

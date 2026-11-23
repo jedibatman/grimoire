@@ -22,7 +22,7 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
 public sealed class CollectionMutationPostgreSqlTests(PostgreSqlFixture fixture)
 {
-    private const string Transport = TargetDiagnosticEvents.CollectionBrowserTransport;
+    private const string Transport = DiagnosticEvents.CollectionBrowserTransport;
     private const string Locale = DisplayLocales.EnglishUnitedStates;
 
     private static readonly DateTime Now = new(2026, 11, 20, 12, 34, 56);
@@ -580,7 +580,7 @@ public sealed class CollectionMutationPostgreSqlTests(PostgreSqlFixture fixture)
         await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var builder = new DbContextOptionsBuilder<CollectionDbContext>();
-        CollectionDbContextOptions.Configure(builder, fixture.TargetWebConnectionString);
+        CollectionDbContextOptions.Configure(builder, fixture.WebConnectionString);
         builder.AddInterceptors(ReadOnlyCommandInterceptor.ForGate(new ClosedReadinessGate()));
         var closed = new FixedFactory(builder.Options);
 

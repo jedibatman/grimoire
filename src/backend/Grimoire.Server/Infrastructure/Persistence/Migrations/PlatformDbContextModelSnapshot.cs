@@ -47,7 +47,7 @@ namespace Grimoire.Server.Infrastructure.Persistence.Migrations
                     b.ToTable("data_protection_keys", "grimoire_platform");
                 });
 
-            modelBuilder.Entity("Grimoire.Server.Infrastructure.Persistence.TargetDatabase.TargetDatabaseMarker", b =>
+            modelBuilder.Entity("Grimoire.Server.Infrastructure.Persistence.Database.DatabaseMarker", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("integer")
@@ -93,7 +93,7 @@ namespace Grimoire.Server.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Grimoire.Server.Infrastructure.Persistence.TargetShapeVersion", b =>
+            modelBuilder.Entity("Grimoire.Server.Infrastructure.Persistence.ShapeVersion", b =>
                 {
                     b.Property<string>("Shape")
                         .HasColumnType("text")

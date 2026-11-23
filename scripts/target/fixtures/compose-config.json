@@ -45,7 +45,7 @@
           "-U",
           "postgres",
           "-d",
-          "grimoire_target"
+          "grimoire"
         ],
         "timeout": "5s",
         "interval": "2s",
@@ -70,8 +70,8 @@
       "entrypoint": null,
       "environment": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only",
-        "ConnectionStrings__PlatformMigrations": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
+        "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire;Username=grimoire_web;Password=grimoire_web_local_only",
+        "ConnectionStrings__PlatformMigrations": "Host=target-db;Port=5432;Database=grimoire;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
         "Identity__Issuer": "http://localhost:4100",
         "Platform__WebRole": "grimoire_web"
       },
@@ -95,7 +95,7 @@
       "environment": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "Catalog__ImportDirectory": "/imports",
-        "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only",
+        "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire;Username=grimoire_web;Password=grimoire_web_local_only",
         "Identity__Issuer": "http://localhost:4100",
         "Identity__MailPreview__Enabled": "true"
       },
@@ -161,7 +161,7 @@
         "ASPNETCORE_ENVIRONMENT": "Development",
         "Catalog__CacheDirectory": "/var/cache/grimoire/catalog",
         "Catalog__ImportDirectory": "/imports",
-        "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only",
+        "ConnectionStrings__Platform": "Host=target-db;Port=5432;Database=grimoire;Username=grimoire_web;Password=grimoire_web_local_only",
         "Identity__Issuer": "http://localhost:4100"
       },
       "image": "grimoire-target:local",
@@ -223,8 +223,8 @@
     }
   },
   "x-target-connections": {
-    "migrations": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
-    "platform": "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=grimoire_web_local_only"
+    "migrations": "Host=target-db;Port=5432;Database=grimoire;Username=grimoire_migrator;Password=grimoire_migrator_local_only",
+    "platform": "Host=target-db;Port=5432;Database=grimoire;Username=grimoire_web;Password=grimoire_web_local_only"
   },
   "x-target-image": "grimoire-target:local",
   "x-target-imports": {

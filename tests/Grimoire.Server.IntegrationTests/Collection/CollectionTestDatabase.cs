@@ -10,7 +10,7 @@ using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Reading;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -72,7 +72,7 @@ internal sealed class CollectionTestDatabase : IAsyncDisposable
         Fixture = fixture;
         Catalog = catalog;
         Contexts = new RecordingContextFactory(
-            fixture.TargetWebConnectionString,
+            fixture.WebConnectionString,
             catalog.Services.GetRequiredService<ReadOnlyCommandInterceptor>(),
             _statements);
     }
@@ -428,7 +428,7 @@ internal sealed class FixedStateProbe(CollectionState state) : ICollectionStateP
         Task.FromResult(new CollectionStateResult(state, "test"));
 }
 
-internal sealed class ClosedReadinessGate : ITargetReadinessGate
+internal sealed class ClosedReadinessGate : IReadinessGate
 {
     public bool IsOpen => false;
 

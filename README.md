@@ -49,7 +49,7 @@ Each kind of information has one owner:
 | --- | --- |
 | Normative current behavior | [`openspec/specs/`](openspec/specs/) (synced main specs) |
 | Active scope, design, tasks, status | [`openspec/changes/`](openspec/changes/) |
-| Wire syntax | Phoenix: the generated `/api/openapi` document; target: [`grimoire-target.json`](src/backend/Grimoire.Server/openapi/grimoire-target.json) for the application routes and [`grimoire-public.json`](src/backend/Grimoire.Server/openapi/grimoire-public.json), served at `/api/openapi`, for `/api/health` and `/api/v1` |
+| Wire syntax | Phoenix: the generated `/api/openapi` document; target: [`grimoire.json`](src/backend/Grimoire.Server/openapi/grimoire.json) for the application routes and [`grimoire-public.json`](src/backend/Grimoire.Server/openapi/grimoire-public.json), served at `/api/openapi`, for `/api/health` and `/api/v1` |
 | Implemented architecture and current local topology | [Architecture Overview](docs/architecture.md) |
 | Local development and validation | `docs/development/`: [Target Development](docs/development/target-development.md) |
 | Health, diagnostics, operator tasks, reset, recovery | `docs/operations/`: [Target Operations](docs/operations/target-operations.md) |

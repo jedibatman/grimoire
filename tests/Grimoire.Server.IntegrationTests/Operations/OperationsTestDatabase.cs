@@ -30,7 +30,7 @@ internal static class OperationsTestDatabase
     public static Task CreateAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken)
     {
         return ExecuteAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             $"""
             CREATE SCHEMA ops_test;
             CREATE TABLE ops_test.effects (
@@ -43,8 +43,8 @@ internal static class OperationsTestDatabase
                 id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                 job_id bigint REFERENCES grimoire_operations.jobs (id) ON DELETE SET NULL,
                 label text NOT NULL);
-            GRANT USAGE ON SCHEMA ops_test TO {PostgreSqlFixture.TargetWeb};
-            GRANT SELECT, INSERT ON ops_test.effects, ops_test.audits TO {PostgreSqlFixture.TargetWeb};
+            GRANT USAGE ON SCHEMA ops_test TO {PostgreSqlFixture.WebRole};
+            GRANT SELECT, INSERT ON ops_test.effects, ops_test.audits TO {PostgreSqlFixture.WebRole};
             """,
             cancellationToken);
     }
@@ -75,7 +75,7 @@ internal static class OperationsTestDatabase
 
     public static async Task<IReadOnlyList<string>> EffectNodesAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand("SELECT DISTINCT node FROM ops_test.effects ORDER BY node", connection);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -95,7 +95,7 @@ internal static class OperationsTestDatabase
 
     public static async Task<IReadOnlyList<long>> JobIdsAsync(PostgreSqlFixture fixture, string kind, CancellationToken cancellationToken)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand("SELECT id FROM grimoire_operations.jobs WHERE kind = @kind ORDER BY id", connection);
         command.Parameters.AddWithValue("kind", kind);
@@ -111,7 +111,7 @@ internal static class OperationsTestDatabase
 
     public static async Task<TestJobRow?> ReadJobAsync(PostgreSqlFixture fixture, long jobId, CancellationToken cancellationToken)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(
             """
@@ -146,7 +146,7 @@ internal static class OperationsTestDatabase
     /// <summary>The job's attempt triggers and fired entries, by name.</summary>
     public static async Task<IReadOnlyList<string>> AttemptTriggersAsync(PostgreSqlFixture fixture, long jobId, CancellationToken cancellationToken)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(
             """
@@ -187,7 +187,7 @@ internal static class OperationsTestDatabase
         CancellationToken cancellationToken,
         params (string Name, object Value)[] parameters)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(sql, connection);
         foreach (var (name, value) in parameters)

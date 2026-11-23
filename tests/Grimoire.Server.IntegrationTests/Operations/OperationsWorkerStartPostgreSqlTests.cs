@@ -2,7 +2,7 @@ using Grimoire.Server.Features.Operations.Contracts;
 using Grimoire.Server.Features.Operations.Internal.Faults;
 using Grimoire.Server.Features.Operations.Internal.Worker;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -56,14 +56,14 @@ public sealed class OperationsWorkerStartPostgreSqlTests(PostgreSqlFixture fixtu
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var harness = await OperationsHarness.CreateAsync(fixture, output, cancellationToken, migrate: false);
         var worker = await harness.StartWorkerAsync("worker-1", cancellationToken, waitForStart: false, requireOpen: false);
-        var gate = worker.Services.GetRequiredService<ITargetReadinessGate>();
-        var monitor = worker.Services.GetRequiredService<TargetReadinessMonitor>();
+        var gate = worker.Services.GetRequiredService<IReadinessGate>();
+        var monitor = worker.Services.GetRequiredService<ReadinessMonitor>();
 
         // Pending on the empty database, across several readiness passes.
         await harness.PumpForAsync(TimeSpan.FromSeconds(30), cancellationToken);
         Assert.False(gate.IsOpen);
-        Assert.Equal(TargetReadinessState.Pending, monitor.Current.State);
-        Assert.Equal(TargetDatabaseGuard.MarkerMissingPendingReason, monitor.Current.Reason);
+        Assert.Equal(ReadinessState.Pending, monitor.Current.State);
+        Assert.Equal(DatabaseGuard.MarkerMissingPendingReason, monitor.Current.Reason);
         Assert.False(worker.Scheduler.IsStarted);
         Assert.Null(worker.Scheduler.InstanceId);
         Assert.DoesNotContain(harness.Logs.Entries, static entry => entry.EventId.Id == 1614);
@@ -158,7 +158,7 @@ public sealed class OperationsWorkerStartPostgreSqlTests(PostgreSqlFixture fixtu
         await second.Scheduler.GetAsync(cancellationToken);
 
         await OperationsTestDatabase.ExecuteAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             "UPDATE grimoire_operations.qrtz_job_details SET requests_recovery = false WHERE job_group = 'queues' AND job_name = @queue",
             cancellationToken,
             ("queue", OperationsTestKinds.Effect.Queue));
@@ -176,7 +176,7 @@ public sealed class OperationsWorkerStartPostgreSqlTests(PostgreSqlFixture fixtu
 
     private async Task<IReadOnlyList<string>> ScheduleTriggerNamesAsync(CancellationToken cancellationToken)
     {
-        await using var connection = new Npgsql.NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new Npgsql.NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new Npgsql.NpgsqlCommand(
             """

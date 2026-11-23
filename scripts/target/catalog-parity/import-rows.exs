@@ -1,7 +1,7 @@
 # Phoenix side of the import row comparison (migrate-catalog-ingestion-operations tasks 4.2
 # and 4.3). Runs Phoenix's own import normalization (print_row/4, SetFamily, the skip summary,
 # normalize_variation_rows/1, and featured_family_print/1) over a card file and a sets file,
-# with no database, and writes the canonical rows that CatalogSeedImportComparisonTests and
+# with no database, and writes the canonical rows that CatalogSeedImportTests and
 # CatalogImportEdgeComparisonPostgreSqlTests compare with the target.
 #
 # Run from the repository root (the Mix project root) with a compiled dev build:

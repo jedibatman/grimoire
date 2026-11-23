@@ -8,7 +8,7 @@ import { afterEach, describe, test } from 'node:test'
 import { gunzipSync } from 'node:zlib'
 
 import {
-  checkTargetContainer,
+  checkAppContainer,
   containerFacts,
   createContainers,
   parseMemoryEvents,
@@ -100,21 +100,21 @@ function dockerExec({ rows, inspects, onOther = () => ok() }) {
 
 describe('container guard', () => {
   test('accepts the target worker', () => {
-    assert.deepEqual(checkTargetContainer(containerInspect(), { service: 'target-worker' }), [])
+    assert.deepEqual(checkAppContainer(containerInspect(), { service: 'target-worker' }), [])
   })
 
   test('refuses the Phoenix database container and project', () => {
-    const problems = checkTargetContainer(containerInspect({ name: 'grimoire-db-1', project: 'grimoire', service: 'db' }))
+    const problems = checkAppContainer(containerInspect({ name: 'grimoire-db-1', project: 'grimoire', service: 'db' }))
     assert.ok(problems.some((problem) => problem.includes('grimoire-db-1 is denied')))
     assert.ok(problems.some((problem) => problem.includes('denied project grimoire')))
   })
 
   test('refuses another project, a one-off run, a wrong service, and a missing prefix', () => {
-    assert.notDeepEqual(checkTargetContainer(containerInspect({ project: 'other' })), [])
-    assert.notDeepEqual(checkTargetContainer(containerInspect({ oneoff: 'True' })), [])
-    assert.notDeepEqual(checkTargetContainer(containerInspect(), { service: 'target-db' }), [])
-    assert.notDeepEqual(checkTargetContainer(containerInspect({ name: 'worker' })), [])
-    assert.deepEqual(checkTargetContainer(null), ['container inspect is empty'])
+    assert.notDeepEqual(checkAppContainer(containerInspect({ project: 'other' })), [])
+    assert.notDeepEqual(checkAppContainer(containerInspect({ oneoff: 'True' })), [])
+    assert.notDeepEqual(checkAppContainer(containerInspect(), { service: 'target-db' }), [])
+    assert.notDeepEqual(checkAppContainer(containerInspect({ name: 'worker' })), [])
+    assert.deepEqual(checkAppContainer(null), ['container inspect is empty'])
   })
 
   test('lists only target project containers of a known service', () => {
@@ -246,7 +246,7 @@ describe('database queries', () => {
     const args = psqlArgs('db1')
     assert.deepEqual(args.slice(0, 5), ['exec', '-i', '-e', 'PGOPTIONS=-c default_transaction_read_only=on', 'db1'])
     assert.deepEqual(args.slice(-2), ['-f', '-'])
-    assert.ok(args.includes('grimoire_target'))
+    assert.ok(args.includes('grimoire'))
   })
 
   test('parses the last psql line as JSON', () => {

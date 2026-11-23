@@ -33,7 +33,7 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
         await OperationsSpikeDatabase.ResetAndMigrateAsync(fixture, cancellationToken);
 
         var tables = await OperationsSpikeDatabase.ReadLinesAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             """
             SELECT relation.relname || '|' || pg_catalog.pg_get_userbyid(relation.relowner)
             FROM pg_catalog.pg_class AS relation
@@ -47,23 +47,23 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
         [
             .. WebTables.Append(OperationsDbContext.MigrationsHistoryTableName)
                 .Order(StringComparer.Ordinal)
-                .Select(static table => $"{table}|{PostgreSqlFixture.TargetMigrator}")
+                .Select(static table => $"{table}|{PostgreSqlFixture.MigratorRole}")
         ];
         Assert.Equal(expected, tables);
         Assert.Equal(
-            PostgreSqlFixture.TargetMigrator,
+            PostgreSqlFixture.MigratorRole,
             await OperationsSpikeDatabase.ScalarAsync<string>(
-                fixture.TargetAdminConnectionString,
+                fixture.AdminConnectionString,
                 "SELECT pg_catalog.pg_get_userbyid(nspowner)::text FROM pg_catalog.pg_namespace WHERE nspname = 'grimoire_operations'",
                 cancellationToken));
         Assert.False(await OperationsSpikeDatabase.ScalarAsync<bool>(
-            fixture.TargetAdminConnectionString,
-            "SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = 'target_migrator'",
+            fixture.AdminConnectionString,
+            "SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = 'grimoire_migrator'",
             cancellationToken));
         Assert.Equal(
             ["20261118220913_InitialOperations", "20261118220943_QuartzStore"],
             await OperationsSpikeDatabase.ReadLinesAsync(
-                fixture.TargetAdminConnectionString,
+                fixture.AdminConnectionString,
                 "SELECT \"MigrationId\" FROM grimoire_operations.__ef_migrations_history ORDER BY 1",
                 cancellationToken));
     }
@@ -87,11 +87,11 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
 
         // The granted privileges themselves, as information_schema reports them.
         var grants = await OperationsSpikeDatabase.ReadLinesAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             """
             SELECT table_name || '|' || string_agg(privilege_type, ',' ORDER BY privilege_type)
             FROM information_schema.role_table_grants
-            WHERE grantee = 'target_web' AND table_schema = 'grimoire_operations'
+            WHERE grantee = 'grimoire_web' AND table_schema = 'grimoire_operations'
             GROUP BY table_name
             ORDER BY table_name
             """,
@@ -107,12 +107,12 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(
             "usage=true,create=false,sequence_usage=true",
             await OperationsSpikeDatabase.ScalarAsync<string>(
-                fixture.TargetAdminConnectionString,
+                fixture.AdminConnectionString,
                 """
-                SELECT 'usage=' || has_schema_privilege('target_web', 'grimoire_operations', 'USAGE')
-                    || ',create=' || has_schema_privilege('target_web', 'grimoire_operations', 'CREATE')
+                SELECT 'usage=' || has_schema_privilege('grimoire_web', 'grimoire_operations', 'USAGE')
+                    || ',create=' || has_schema_privilege('grimoire_web', 'grimoire_operations', 'CREATE')
                     || ',sequence_usage=' || has_sequence_privilege(
-                        'target_web',
+                        'grimoire_web',
                         pg_catalog.pg_get_serial_sequence('grimoire_operations.jobs', 'id'),
                         'USAGE')
                 """,
@@ -127,13 +127,13 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
                  })
         {
             var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-                OperationsSpikeDatabase.ScalarAsync<object>(fixture.TargetWebConnectionString, sql, cancellationToken));
+                OperationsSpikeDatabase.ScalarAsync<object>(fixture.WebConnectionString, sql, cancellationToken));
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, exception.SqlState);
         }
 
         // The identity column needs nothing beyond the grants: web inserts a job row.
         Assert.True(await OperationsSpikeDatabase.InsertJobAsync(
-            fixture.TargetWebConnectionString,
+            fixture.WebConnectionString,
             "spike.schema",
             cancellationToken) > 0);
     }
@@ -145,14 +145,14 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
         await OperationsSpikeDatabase.ResetAndMigrateAsync(fixture, cancellationToken);
         var before = await SchemaObjectsAsync(cancellationToken);
 
-        await using var factory = SpikeSchedulers.Build(fixture.TargetWebConnectionString, "web-validate", new SpikeProbe());
+        await using var factory = SpikeSchedulers.Build(fixture.WebConnectionString, "web-validate", new SpikeProbe());
         var scheduler = await factory.GetScheduler(cancellationToken);
         await scheduler.Start(cancellationToken);
 
         Assert.Equal(SchedulerStatus.Running, scheduler.Status);
         Assert.Equal("grimoire", scheduler.SchedulerName);
         Assert.Equal(1, await OperationsSpikeDatabase.ScalarAsync<long>(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             "SELECT count(*) FROM grimoire_operations.qrtz_scheduler_state WHERE sched_name = 'grimoire' AND instance_name = 'web-validate'",
             cancellationToken));
 
@@ -173,7 +173,7 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
 
         long defaultedId;
         long threeId;
-        await using (var context = OperationsSpikeDatabase.CreateContext(fixture.TargetWebConnectionString))
+        await using (var context = OperationsSpikeDatabase.CreateContext(fixture.WebConnectionString))
         {
             var defaulted = OperationsSpikeDatabase.NewJob("spike.max-default");
             var three = OperationsSpikeDatabase.NewJob("spike.max-three");
@@ -185,12 +185,12 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
         }
 
         var rawId = await OperationsSpikeDatabase.InsertJobAsync(
-            fixture.TargetWebConnectionString, "spike.max-raw", cancellationToken);
+            fixture.WebConnectionString, "spike.max-raw", cancellationToken);
         Assert.Equal(5, await MaxAttemptsAsync(defaultedId, cancellationToken));
         Assert.Equal(3, await MaxAttemptsAsync(threeId, cancellationToken));
         Assert.Equal(5, await MaxAttemptsAsync(rawId, cancellationToken));
 
-        await using var zeroContext = OperationsSpikeDatabase.CreateContext(fixture.TargetWebConnectionString);
+        await using var zeroContext = OperationsSpikeDatabase.CreateContext(fixture.WebConnectionString);
         var zero = OperationsSpikeDatabase.NewJob("spike.max-zero");
         zero.MaxAttempts = 0;
         zeroContext.Jobs.Add(zero);
@@ -199,7 +199,7 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(PostgresErrorCodes.CheckViolation, postgres.SqlState);
         Assert.Equal("ck_jobs_max_attempts", postgres.ConstraintName);
         Assert.Equal(0, await OperationsSpikeDatabase.ScalarAsync<long>(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             "SELECT count(*) FROM grimoire_operations.jobs WHERE kind = 'spike.max-zero'",
             cancellationToken));
     }
@@ -207,7 +207,7 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
     private Task<int> MaxAttemptsAsync(long jobId, CancellationToken cancellationToken)
     {
         return OperationsSpikeDatabase.ScalarAsync<int>(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             "SELECT max_attempts FROM grimoire_operations.jobs WHERE id = @id",
             cancellationToken,
             ("id", jobId));
@@ -223,9 +223,9 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await OperationsSpikeDatabase.ResetAndMigrateAsync(fixture, cancellationToken);
-        await fixture.ExecuteTargetAdminAsync("DROP TABLE grimoire_operations.qrtz_locks;", cancellationToken);
+        await fixture.ExecuteAdminAsync("DROP TABLE grimoire_operations.qrtz_locks;", cancellationToken);
 
-        await using var factory = SpikeSchedulers.Build(fixture.TargetWebConnectionString, "web-refused", new SpikeProbe());
+        await using var factory = SpikeSchedulers.Build(fixture.WebConnectionString, "web-refused", new SpikeProbe());
         var exception = await Record.ExceptionAsync(async () =>
         {
             var scheduler = await factory.GetScheduler(cancellationToken);
@@ -235,7 +235,7 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.NotNull(exception);
         Assert.Contains("locks", exception.ToString(), StringComparison.OrdinalIgnoreCase);
         Assert.False(await OperationsSpikeDatabase.ScalarAsync<bool>(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             "SELECT to_regclass('grimoire_operations.qrtz_locks') IS NOT NULL",
             cancellationToken));
     }
@@ -252,19 +252,19 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
     [InlineData("GRANT TRUNCATE ON TABLE grimoire_operations.jobs TO PUBLIC;", "it can truncate, reference, or add a trigger to the job record or a Quartz table")]
     [InlineData("GRANT CREATE ON SCHEMA grimoire_operations TO PUBLIC;", "it can create objects in the operations schema")]
     [InlineData("GRANT INSERT ON TABLE grimoire_operations.__ef_migrations_history TO PUBLIC;", "it can write the operations migration history")]
-    [InlineData("CREATE TYPE grimoire_operations.web_owned_row AS (id integer); ALTER TYPE grimoire_operations.web_owned_row OWNER TO target_web;", "it owns the operations schema or an object in it")]
+    [InlineData("CREATE TYPE grimoire_operations.web_owned_row AS (id integer); ALTER TYPE grimoire_operations.web_owned_row OWNER TO grimoire_web;", "it owns the operations schema or an object in it")]
     public async Task EachForbiddenOperationsPrivilegeTripsTheFactCheck(string setupSql, string violation)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await OperationsSpikeDatabase.ResetAndMigrateAsync(fixture, cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(setupSql, cancellationToken);
-        var beforeRerun = await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken);
+        await fixture.ExecuteAdminAsync(setupSql, cancellationToken);
+        var beforeRerun = await fixture.CaptureSecuritySnapshotAsync(cancellationToken);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             fixture.MigrateAsync(cancellationToken));
 
         Assert.Contains(violation, exception.Message, StringComparison.Ordinal);
-        Assert.Equal(beforeRerun, await fixture.CaptureTargetSecuritySnapshotAsync(cancellationToken));
+        Assert.Equal(beforeRerun, await fixture.CaptureSecuritySnapshotAsync(cancellationToken));
     }
 
     /// <summary>
@@ -277,9 +277,9 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        await fixture.ExecuteTargetAdminAsync("REVOKE ALL ON SCHEMA public FROM PUBLIC;", cancellationToken);
+        await fixture.ExecuteAdminAsync("REVOKE ALL ON SCHEMA public FROM PUBLIC;", cancellationToken);
 
-        await using (var connection = new NpgsqlConnection(fixture.TargetMigratorConnectionString))
+        await using (var connection = new NpgsqlConnection(fixture.MigratorConnectionString))
         {
             await connection.OpenAsync(cancellationToken);
             Assert.False(await OperationsSpikeDatabase.ScalarAsync<bool>(
@@ -297,9 +297,9 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
         }
 
         Assert.Equal(
-            ["fuzzystrmatch|public|target_migrator", "pg_trgm|public|target_migrator"],
+            ["fuzzystrmatch|public|grimoire_migrator", "pg_trgm|public|grimoire_migrator"],
             await OperationsSpikeDatabase.ReadLinesAsync(
-                fixture.TargetAdminConnectionString,
+                fixture.AdminConnectionString,
                 """
                 SELECT extension.extname || '|' || namespace.nspname || '|' || pg_catalog.pg_get_userbyid(extension.extowner)
                 FROM pg_catalog.pg_extension AS extension
@@ -311,7 +311,7 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(
             "1|1",
             await OperationsSpikeDatabase.ScalarAsync<string>(
-                fixture.TargetMigratorConnectionString,
+                fixture.MigratorConnectionString,
                 "SELECT public.similarity('grimoire', 'grimoire')::text || '|' || public.levenshtein('grimoire', 'grimoir')::text",
                 cancellationToken));
     }
@@ -319,10 +319,10 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
     private async Task<string> EffectivePrivilegesAsync(string table, CancellationToken cancellationToken)
     {
         return await OperationsSpikeDatabase.ScalarAsync<string>(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             $"""
             SELECT @table || '|' || string_agg(
-                privilege || '=' || has_table_privilege('target_web', 'grimoire_operations.' || @table, privilege),
+                privilege || '=' || has_table_privilege('grimoire_web', 'grimoire_operations.' || @table, privilege),
                 ',' ORDER BY ordinal)
             FROM unnest(string_to_array('{AllPrivileges}', ',')) WITH ORDINALITY AS item(privilege, ordinal)
             """,
@@ -333,7 +333,7 @@ public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
     private Task<List<string>> SchemaObjectsAsync(CancellationToken cancellationToken)
     {
         return OperationsSpikeDatabase.ReadLinesAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             """
             SELECT relation.relname || '|' || relation.relkind::text
             FROM pg_catalog.pg_class AS relation

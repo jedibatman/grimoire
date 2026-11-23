@@ -131,7 +131,7 @@ public sealed class CatalogTransportPostgreSqlTests(PostgreSqlFixture fixture)
     }
 
     private Task<string> JobsDigestAsync(CancellationToken cancellationToken) =>
-        fixture.ScalarTargetAdminAsync<string>(
+        fixture.ScalarAdminAsync<string>(
             "SELECT count(*) || ':' || pg_catalog.md5(COALESCE(pg_catalog.string_agg(j::text, '|' ORDER BY j.id), '')) FROM grimoire_operations.jobs AS j",
             cancellationToken);
 }

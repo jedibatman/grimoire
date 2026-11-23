@@ -68,7 +68,7 @@ internal sealed class CatalogStaleRefreshScan(
         var pricing = await FailAsync(context, FailPricingRefreshesSql, stale, CatalogJobKinds.PricingRefreshKind, now, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        TargetDiagnosticEvents.CatalogStaleAuditsFailed(_logger, discarded.Count, imports, pricing);
+        DiagnosticEvents.CatalogStaleAuditsFailed(_logger, discarded.Count, imports, pricing);
         return new CatalogStaleScanResult(discarded, imports, pricing);
     }
 

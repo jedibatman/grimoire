@@ -88,7 +88,7 @@ internal sealed class CollectionMutationNotifier(
             }
             catch (Exception exception)
             {
-                TargetDiagnosticEvents.CollectionMutationObserverFailed(logger, KindToken(kind), exception);
+                DiagnosticEvents.CollectionMutationObserverFailed(logger, KindToken(kind), exception);
             }
         }
     }

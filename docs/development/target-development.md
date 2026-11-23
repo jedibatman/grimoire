@@ -178,7 +178,7 @@ No external provider is configured by default, and none ships with the repositor
 
 ### Configuring Local Clients
 
-`migrate` registers the provider's clients from `Identity:Clients:<clientId>` ([Target Identity Provider](../architecture.md#target-identity-provider)); the checked-in `appsettings.json` declares only the public API documentation client. Each client is a section keyed by its client ID, never an array entry, and the ID is 1 to 100 letters, digits, `.`, `_`, `~`, or `-`. `migrate` needs `Identity:Issuer`, and refuses a missing issuer, an unknown setting, or a broken rule with `target_client_manifest_invalid` before it changes anything.
+`migrate` registers the provider's clients from `Identity:Clients:<clientId>` ([Target Identity Provider](../architecture.md#target-identity-provider)); the checked-in `appsettings.json` declares only the public API documentation client. Each client is a section keyed by its client ID, never an array entry, and the ID is 1 to 100 letters, digits, `.`, `_`, `~`, or `-`. `migrate` needs `Identity:Issuer`, and refuses a missing issuer, an unknown setting, or a broken rule with `client_manifest_invalid` before it changes anything.
 
 | Setting | Rule |
 | --- | --- |
@@ -241,7 +241,7 @@ While iterating, run one part of the gate: `pnpm frontend:check`, `pnpm frontend
 
 ## Contract Regeneration
 
-The target has two checked-in wire contracts in `src/backend/Grimoire.Server/openapi/`: `grimoire-target.json` for the application routes, from which `src/frontend/src/api/generated/schema.ts` is generated, and `grimoire-public.json` for `/api/health` and `/api/v1`, which `/api/openapi` serves. After changing a target endpoint, regenerate them:
+The target has two checked-in wire contracts in `src/backend/Grimoire.Server/openapi/`: `grimoire.json` for the application routes, from which `src/frontend/src/api/generated/schema.ts` is generated, and `grimoire-public.json` for `/api/health` and `/api/v1`, which `/api/openapi` serves. After changing a target endpoint, regenerate them:
 
 ```bash
 dotnet build src/backend/Grimoire.Server -p:UpdateOpenApiDocument=true

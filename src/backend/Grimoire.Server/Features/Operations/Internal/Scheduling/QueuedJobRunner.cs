@@ -40,7 +40,7 @@ internal sealed class QueuedJobRunner(
 
     public const string TimedOutError = "attempt timed out";
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.JobsCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.JobsCategory);
 
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
@@ -66,7 +66,7 @@ internal sealed class QueuedJobRunner(
         }
 
         var claimed = new JobAttemptIdentity(row.Id, row.Kind, row.Queue, row.Attempt, row.MaxAttempts);
-        TargetDiagnosticEvents.JobClaimed(_events, row.Id, row.Kind, row.Queue, row.Attempt, context.Recovering);
+        DiagnosticEvents.JobClaimed(_events, row.Id, row.Kind, row.Queue, row.Attempt, context.Recovering);
         var started = time.GetTimestamp();
         await faults.AtAsync(OperationsFaultPoint.AfterClaim, jobId, cancellationToken);
 
@@ -102,12 +102,12 @@ internal sealed class QueuedJobRunner(
                 await faults.AtAsync(OperationsFaultPoint.BeforeStandaloneCompletion, jobId, cancellationToken);
                 if (!await writer.CompleteStandaloneAsync(claimed, CancellationToken.None))
                 {
-                    TargetDiagnosticEvents.JobAttemptLost(_events, row.Id, row.Kind, row.Queue, row.Attempt);
+                    DiagnosticEvents.JobAttemptLost(_events, row.Id, row.Kind, row.Queue, row.Attempt);
                     return;
                 }
             }
 
-            TargetDiagnosticEvents.JobCompleted(
+            DiagnosticEvents.JobCompleted(
                 _events, row.Id, row.Kind, row.Queue, row.Attempt, time.GetElapsedTime(started).TotalMilliseconds);
         }
         catch (Exception exception) when (cancellationToken.IsCancellationRequested && exception is not OutOfMemoryException)
@@ -115,7 +115,7 @@ internal sealed class QueuedJobRunner(
             // The scheduler's shutdown, decided by its token rather than the exception type: a
             // handler may surface the cancellation as a database or HTTP error. No write at all,
             // and Quartz sees a cancellation, so it recovers the firing.
-            TargetDiagnosticEvents.JobAttemptInterrupted(_events, row.Id, row.Kind, row.Queue, row.Attempt);
+            DiagnosticEvents.JobAttemptInterrupted(_events, row.Id, row.Kind, row.Queue, row.Attempt);
             if (exception is OperationCanceledException)
             {
                 throw;
@@ -125,7 +125,7 @@ internal sealed class QueuedJobRunner(
         }
         catch (JobAttemptLostException)
         {
-            TargetDiagnosticEvents.JobAttemptLost(_events, row.Id, row.Kind, row.Queue, row.Attempt);
+            DiagnosticEvents.JobAttemptLost(_events, row.Id, row.Kind, row.Queue, row.Attempt);
         }
         catch (InvalidJobArgumentsException exception)
         {
@@ -153,19 +153,19 @@ internal sealed class QueuedJobRunner(
                 var outcome = await writer.FailStandaloneAsync(identity, JobRows.StoppedAttempt(attempt), CancellationToken.None);
                 if (outcome != FailureOutcome.Lost)
                 {
-                    TargetDiagnosticEvents.JobStoppedAttemptRecorded(
+                    DiagnosticEvents.JobStoppedAttemptRecorded(
                         _events, current.Id, current.Kind, current.Queue, attempt, "recovering_fire");
-                    TargetDiagnosticEvents.JobAttemptFailed(
+                    DiagnosticEvents.JobAttemptFailed(
                         _events, current.Id, current.Kind, current.Queue, attempt, "stopped", outcome == FailureOutcome.Discarded, 0);
                     return;
                 }
             }
 
-            TargetDiagnosticEvents.JobFireSkipped(_events, jobId, attempt, SkipOutcome(current, attempt));
+            DiagnosticEvents.JobFireSkipped(_events, jobId, attempt, SkipOutcome(current, attempt));
             return;
         }
 
-        TargetDiagnosticEvents.JobFireSkipped(_events, jobId, attempt, "duplicate");
+        DiagnosticEvents.JobFireSkipped(_events, jobId, attempt, "duplicate");
     }
 
     /// <summary>
@@ -186,11 +186,11 @@ internal sealed class QueuedJobRunner(
     {
         if (await writer.CancelForArgumentsStandaloneAsync(attempt, error, CancellationToken.None))
         {
-            TargetDiagnosticEvents.JobCancelled(_events, attempt.JobId, attempt.Kind, attempt.Queue, attempt.Attempt, "bad_arguments");
+            DiagnosticEvents.JobCancelled(_events, attempt.JobId, attempt.Kind, attempt.Queue, attempt.Attempt, "bad_arguments");
         }
         else
         {
-            TargetDiagnosticEvents.JobAttemptLost(_events, attempt.JobId, attempt.Kind, attempt.Queue, attempt.Attempt);
+            DiagnosticEvents.JobAttemptLost(_events, attempt.JobId, attempt.Kind, attempt.Queue, attempt.Attempt);
         }
     }
 
@@ -199,11 +199,11 @@ internal sealed class QueuedJobRunner(
         var outcome = await writer.FailStandaloneAsync(attempt, error, CancellationToken.None);
         if (outcome == FailureOutcome.Lost)
         {
-            TargetDiagnosticEvents.JobAttemptLost(_events, attempt.JobId, attempt.Kind, attempt.Queue, attempt.Attempt);
+            DiagnosticEvents.JobAttemptLost(_events, attempt.JobId, attempt.Kind, attempt.Queue, attempt.Attempt);
             return;
         }
 
-        TargetDiagnosticEvents.JobAttemptFailed(
+        DiagnosticEvents.JobAttemptFailed(
             _events,
             attempt.JobId,
             attempt.Kind,

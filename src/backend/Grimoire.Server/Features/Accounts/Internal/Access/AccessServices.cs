@@ -22,7 +22,7 @@ internal sealed class AccessRequestService(
     TimeProvider time,
     ILoggerFactory loggers)
 {
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     /// <returns>The field error that refused the email, or <c>null</c> when accepted.</returns>
     public async Task<string?> RequestAsync(string? email, string? returnUrl, CancellationToken cancellationToken)
@@ -35,12 +35,12 @@ internal sealed class AccessRequestService(
 
         if (!mailCap.TryAcquire(normalized))
         {
-            TargetDiagnosticEvents.AccessRequested(_events, "suppressed", null);
+            DiagnosticEvents.AccessRequested(_events, "suppressed", null);
             return null;
         }
 
         var now = time.GetUtcNow();
-        var payload = new MagicLinkPayload(TargetReturnPaths.Sanitize(returnUrl)).ToJson();
+        var payload = new MagicLinkPayload(ReturnPaths.Sanitize(returnUrl)).ToJson();
         var (encoded, digest) = OneTimeTokens.Create();
 
         await using var db = await contexts.CreateDbContextAsync(cancellationToken);
@@ -63,7 +63,7 @@ internal sealed class AccessRequestService(
         await mailer.SendAsync(
             AccountMessages.MagicLink(user.Email, user.ConfirmedAt is not null, url, now),
             cancellationToken);
-        TargetDiagnosticEvents.AccessRequested(_events, "sent", user.Id);
+        DiagnosticEvents.AccessRequested(_events, "sent", user.Id);
         return null;
     }
 
@@ -115,7 +115,7 @@ internal sealed class MagicLinkService(
     TimeProvider time,
     ILoggerFactory loggers)
 {
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     /// <returns>The signed-in user and validated next path, or <c>null</c> for the uniform invalid-link answer.</returns>
     public async Task<MagicLinkSignIn?> ConsumeAsync(
@@ -127,7 +127,7 @@ internal sealed class MagicLinkService(
         var digest = OneTimeTokens.DigestOf(token);
         if (digest is null)
         {
-            TargetDiagnosticEvents.MagicLinkConsumed(_events, "invalid", null);
+            DiagnosticEvents.MagicLinkConsumed(_events, "invalid", null);
             return null;
         }
 
@@ -149,13 +149,13 @@ internal sealed class MagicLinkService(
         if (row is null || user is null ||
             !string.Equals(row.BoundEmail, user.Email, StringComparison.OrdinalIgnoreCase))
         {
-            TargetDiagnosticEvents.MagicLinkConsumed(_events, "invalid", null);
+            DiagnosticEvents.MagicLinkConsumed(_events, "invalid", null);
             return null;
         }
 
         if (user.ConfirmedAt is null && user.HashedPassword is not null)
         {
-            TargetDiagnosticEvents.MagicLinkConsumed(_events, "refused_mixed_state", user.Id);
+            DiagnosticEvents.MagicLinkConsumed(_events, "refused_mixed_state", user.Id);
             return null;
         }
 
@@ -165,7 +165,7 @@ internal sealed class MagicLinkService(
             .ExecuteUpdateAsync(setters => setters.SetProperty(candidate => candidate.ConsumedAt, now), cancellationToken);
         if (consumed != 1)
         {
-            TargetDiagnosticEvents.MagicLinkConsumed(_events, "invalid", null);
+            DiagnosticEvents.MagicLinkConsumed(_events, "invalid", null);
             return null;
         }
 
@@ -192,10 +192,10 @@ internal sealed class MagicLinkService(
         await transaction.CommitAsync(cancellationToken);
 
         issuer.WriteCookie(context, issued);
-        TargetDiagnosticEvents.MagicLinkConsumed(_events, confirming ? "confirmed" : "signed_in", user.Id);
-        TargetDiagnosticEvents.SessionIssued(_events, user.Id, AuthenticationMethods.MagicLink);
+        DiagnosticEvents.MagicLinkConsumed(_events, confirming ? "confirmed" : "signed_in", user.Id);
+        DiagnosticEvents.SessionIssued(_events, user.Id, AuthenticationMethods.MagicLink);
 
-        var next = TargetReturnPaths.Sanitize(MagicLinkPayload.FromJson(row.Payload)?.ReturnUrl);
+        var next = ReturnPaths.Sanitize(MagicLinkPayload.FromJson(row.Payload)?.ReturnUrl);
         return new MagicLinkSignIn(user.Id, next);
     }
 }
@@ -291,7 +291,7 @@ internal sealed class SessionEndService(
     BrowserSessionIssuer issuer,
     ILoggerFactory loggers)
 {
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     public async Task EndAsync(HttpContext context, CancellationToken cancellationToken)
     {
@@ -315,6 +315,6 @@ internal sealed class SessionEndService(
         }
 
         BrowserSessionIssuer.ClearCookie(context);
-        TargetDiagnosticEvents.SessionEnded(_events, AccountSessionContext.Current(context)?.UserId);
+        DiagnosticEvents.SessionEnded(_events, AccountSessionContext.Current(context)?.UserId);
     }
 }

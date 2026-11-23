@@ -2,7 +2,7 @@ using Grimoire.Server.Features.Accounts.Internal.Credentials;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
 using Grimoire.Server.Features.Accounts.Internal.Provider;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,10 +25,10 @@ namespace Grimoire.Server.Features.Accounts.Internal;
 internal sealed class AccountsReadinessCheck(
     IDbContextFactory<AccountsDbContext> contexts,
     IDataProtectionProvider dataProtection,
-    ProviderCredentialStore providerCredentials) : ITargetReadinessCheck
+    ProviderCredentialStore providerCredentials) : IReadinessCheck
 {
-    public const string IdentityMigrationsPendingReason = "target_identity_migrations_pending";
-    public const string CredentialsMissingReason = "target_credentials_missing";
+    public const string IdentityMigrationsPendingReason = "identity_migrations_pending";
+    public const string CredentialsMissingReason = "credentials_missing";
 
     private const string HistorySql =
         $"SELECT \"MigrationId\" FROM {AccountsDbContext.SchemaName}.\"{AccountsDbContext.MigrationsHistoryTableName}\"";
@@ -40,8 +40,8 @@ internal sealed class AccountsReadinessCheck(
 
     public int Order => 100;
 
-    public async Task<TargetReadinessCheckResult> CheckAsync(
-        TargetReadinessCheckContext context,
+    public async Task<ReadinessCheckResult> CheckAsync(
+        ReadinessCheckContext context,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -50,21 +50,21 @@ internal sealed class AccountsReadinessCheck(
 
         if (!await IdentityMigrationsAppliedAsync(reader, cancellationToken))
         {
-            return TargetReadinessCheckResult.Pending(IdentityMigrationsPendingReason);
+            return ReadinessCheckResult.Pending(IdentityMigrationsPendingReason);
         }
 
         if (context.Marker.ManifestVersion != IdentityShape.ManifestVersion)
         {
-            return TargetReadinessCheckResult.Refused(
-                TargetDatabaseRefusalReasons.MarkerVersionUnsupported,
+            return ReadinessCheckResult.Refused(
+                DatabaseRefusalReasons.MarkerVersionUnsupported,
                 "marker");
         }
 
         var shape = await IdentityShape.CompareAsync(reader, cancellationToken);
         if (!shape.Matches)
         {
-            return TargetReadinessCheckResult.Refused(
-                TargetDatabaseRefusalReasons.IdentityShapeMismatch,
+            return ReadinessCheckResult.Refused(
+                DatabaseRefusalReasons.IdentityShapeMismatch,
                 shape.MismatchedObjectClass ?? "unknown");
         }
 
@@ -86,7 +86,7 @@ internal sealed class AccountsReadinessCheck(
         if (!active.Any(static credential => credential.Purpose == ProviderCredential.SigningPurpose) ||
             !active.Any(static credential => credential.Purpose == ProviderCredential.EncryptionPurpose))
         {
-            return TargetReadinessCheckResult.Pending(CredentialsMissingReason);
+            return ReadinessCheckResult.Pending(CredentialsMissingReason);
         }
 
         // The audit's fixed failure token (for example signing_unprotect) is the object
@@ -95,7 +95,7 @@ internal sealed class AccountsReadinessCheck(
         var failure = CredentialMaterial.Audit(protector, credentials);
         if (failure is not null)
         {
-            return TargetReadinessCheckResult.Refused(TargetDatabaseRefusalReasons.CredentialAuditFailed, failure);
+            return ReadinessCheckResult.Refused(DatabaseRefusalReasons.CredentialAuditFailed, failure);
         }
 
         // The JWKS checks run OpenIddict's own JWKS handler over the keys about to be
@@ -108,11 +108,11 @@ internal sealed class AccountsReadinessCheck(
             active.Single(static credential => credential.Purpose == ProviderCredential.EncryptionPurpose).KeyId);
         if (jwksFailure is not null)
         {
-            return TargetReadinessCheckResult.Refused(TargetDatabaseRefusalReasons.CredentialAuditFailed, jwksFailure);
+            return ReadinessCheckResult.Refused(DatabaseRefusalReasons.CredentialAuditFailed, jwksFailure);
         }
 
         providerCredentials.Publish(keys);
-        return TargetReadinessCheckResult.Open;
+        return ReadinessCheckResult.Open;
     }
 
     private async Task<bool> IdentityMigrationsAppliedAsync(

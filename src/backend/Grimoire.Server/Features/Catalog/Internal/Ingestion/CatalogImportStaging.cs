@@ -273,7 +273,7 @@ internal static class CatalogImportStaging
 
 /// <summary>
 /// Binary-copies each streamed print into <c>catalog_stage_prints</c> with its source
-/// ordinal, the payload in Phoenix's stored form (<see cref="PhoenixPayloadJson"/>).
+/// ordinal, the payload in Phoenix's stored form (<see cref="CatalogPayloadJson"/>).
 /// </summary>
 internal sealed class CatalogStagingPrintSink(NpgsqlBinaryImporter importer) : ICatalogPrintSink, IAsyncDisposable
 {
@@ -318,7 +318,7 @@ internal sealed class CatalogStagingPrintSink(NpgsqlBinaryImporter importer) : I
         await CatalogImportStaging.WriteNullableAsync(importer, row.VariationOfPrintId, NpgsqlDbType.Uuid, cancellationToken);
         await importer.WriteAsync(row.VariationRootPrintId, NpgsqlDbType.Uuid, cancellationToken);
         await importer.WriteAsync(
-            Encoding.UTF8.GetString(PhoenixPayloadJson.Canonicalize(row.Payload).Span),
+            Encoding.UTF8.GetString(CatalogPayloadJson.Canonicalize(row.Payload).Span),
             NpgsqlDbType.Jsonb,
             cancellationToken);
     }

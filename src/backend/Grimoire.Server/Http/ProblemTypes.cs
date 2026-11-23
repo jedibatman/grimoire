@@ -23,7 +23,7 @@ internal static class ProblemTypes
     public const string RateLimited = "urn:grimoire:problem:rate-limited";
 
     /// <summary><c>503</c>: the identity readiness gate is closed.</summary>
-    public const string IdentityUnavailable = TargetIdentityGate.IdentityUnavailableType;
+    public const string IdentityUnavailable = IdentityGate.IdentityUnavailableType;
 
     /// <summary><c>403</c>: the session's authentication is older than the endpoint allows.</summary>
     public const string ReauthenticationRequired = "urn:grimoire:problem:reauthentication-required";

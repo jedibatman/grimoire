@@ -16,7 +16,7 @@ namespace Grimoire.Server.Features.Accounts.Internal.Sessions;
 /// single-process cleanup, not a durable job.
 /// </summary>
 internal sealed class AccountsPruningService(
-    ITargetReadinessGate gate,
+    IReadinessGate gate,
     IDbContextFactory<AccountsDbContext> contexts,
     IServiceScopeFactory scopes,
     TimeProvider time,
@@ -24,7 +24,7 @@ internal sealed class AccountsPruningService(
 {
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -61,14 +61,14 @@ internal sealed class AccountsPruningService(
             var tokens = await db.OneTimeTokens
                 .Where(token => token.ExpiresAt <= now)
                 .ExecuteDeleteAsync(cancellationToken);
-            TargetDiagnosticEvents.SessionsPruned(_events, sessions, tokens);
+            DiagnosticEvents.SessionsPruned(_events, sessions, tokens);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // A transient database failure skips this run; the next tick retries. The
             // warning carries a fixed outcome, never the exception or its message.
             _ = exception;
-            TargetDiagnosticEvents.SessionsPruneFailed(_events);
+            DiagnosticEvents.SessionsPruneFailed(_events);
         }
     }
 
@@ -88,12 +88,12 @@ internal sealed class AccountsPruningService(
             var authorizations = await scope.ServiceProvider
                 .GetRequiredService<IOpenIddictAuthorizationManager>()
                 .PruneAsync(threshold, cancellationToken);
-            TargetDiagnosticEvents.ProviderEntriesPruned(_events, tokens, authorizations);
+            DiagnosticEvents.ProviderEntriesPruned(_events, tokens, authorizations);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _ = exception;
-            TargetDiagnosticEvents.ProviderEntriesPruneFailed(_events);
+            DiagnosticEvents.ProviderEntriesPruneFailed(_events);
         }
     }
 }

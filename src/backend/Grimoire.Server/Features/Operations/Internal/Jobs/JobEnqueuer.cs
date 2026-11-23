@@ -31,7 +31,7 @@ internal sealed class JobEnqueuer(
 
     private const string NotReadCommitted = "A job is enqueued only on a transaction the server runs at READ COMMITTED.";
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.JobsCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.JobsCategory);
 
     public Task<JobEnqueueResult> EnqueueAsync<TArgs>(
         DbTransaction transaction,
@@ -154,7 +154,7 @@ internal sealed class JobEnqueuer(
                     throw;
                 }
 
-                TargetDiagnosticEvents.JobEnqueued(_events, job.Id, job.Kind, job.Queue, conflict: false);
+                DiagnosticEvents.JobEnqueued(_events, job.Id, job.Kind, job.Queue, conflict: false);
                 return new JobEnqueueResult(JobRows.ToSummary(job), conflict: false, enlistment);
             }
 
@@ -175,7 +175,7 @@ internal sealed class JobEnqueuer(
                     await beforeSchedule(JobRows.ToSummary(job), true, cancellationToken);
                 }
 
-                TargetDiagnosticEvents.JobEnqueued(_events, job.Id, job.Kind, job.Queue, conflict: true);
+                DiagnosticEvents.JobEnqueued(_events, job.Id, job.Kind, job.Queue, conflict: true);
                 return new JobEnqueueResult(JobRows.ToSummary(job), conflict: true, enlistment: null);
             }
         }

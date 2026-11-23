@@ -14,7 +14,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Ingestion;
 /// </summary>
 internal sealed class CatalogBootstrapCommand(
     CatalogImportService imports,
-    ITargetReadinessGate gate,
+    IReadinessGate gate,
     ILogger<CatalogBootstrapCommand> logger) : ICatalogBootstrapCommand
 {
     /// <summary>The longest wait for the write lock; tests shorten it.</summary>
@@ -41,7 +41,7 @@ internal sealed class CatalogBootstrapCommand(
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // The import has already logged its phase and marked any audit; this names the exit.
-            TargetDiagnosticEvents.CatalogBootstrapFailed(logger, exception.GetType().Name);
+            DiagnosticEvents.CatalogBootstrapFailed(logger, exception.GetType().Name);
             return 1;
         }
     }

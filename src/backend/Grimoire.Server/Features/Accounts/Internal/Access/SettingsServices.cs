@@ -56,7 +56,7 @@ internal sealed class AccountSettingsService(
     public const string EmailTakenMessage = "has already been taken";
     public const string LocaleInvalidMessage = "is invalid";
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     /// <returns>The settings, or <c>null</c> when the user no longer exists.</returns>
     public async Task<AccountSettingsView?> ReadAsync(
@@ -104,7 +104,7 @@ internal sealed class AccountSettingsService(
                     .SetProperty(user => user.PreferredLocale, locale)
                     .SetProperty(user => user.UpdatedAt, timestamp),
                 cancellationToken);
-        TargetDiagnosticEvents.LocaleChanged(_events, userId);
+        DiagnosticEvents.LocaleChanged(_events, userId);
         return null;
     }
 
@@ -117,7 +117,7 @@ internal sealed class AccountSettingsService(
         // Counted before any check, so refused requests use up the limit as sent ones do.
         if (requestLimits.TryAcquire(userId) is { } retryAfter)
         {
-            TargetDiagnosticEvents.IdentityRateLimited(_events, EmailChangeRequestPolicy);
+            DiagnosticEvents.IdentityRateLimited(_events, EmailChangeRequestPolicy);
             return new EmailChangeRequestResult(RetryAfter: retryAfter);
         }
 
@@ -162,7 +162,7 @@ internal sealed class AccountSettingsService(
 
         var url = $"{options.CurrentValue.IssuerOrigin}/users/settings/confirm-email/{encoded}";
         await mailer.SendAsync(AccountMessages.EmailChange(normalized, url, now), cancellationToken);
-        TargetDiagnosticEvents.EmailChange(_events, "requested", user.Id);
+        DiagnosticEvents.EmailChange(_events, "requested", user.Id);
         return new EmailChangeRequestResult();
     }
 
@@ -177,7 +177,7 @@ internal sealed class AccountSettingsService(
         var digest = OneTimeTokens.DigestOf(token);
         if (digest is null)
         {
-            TargetDiagnosticEvents.EmailChange(_events, "invalid", userId);
+            DiagnosticEvents.EmailChange(_events, "invalid", userId);
             return EmailChangeConsumption.Invalid;
         }
 
@@ -200,7 +200,7 @@ internal sealed class AccountSettingsService(
         if (user is not null && !await PasswordSessionService.SessionStillExistsAsync(db, session, cancellationToken))
         {
             // A revocation committed while this request waited for the lock: change nothing.
-            TargetDiagnosticEvents.EmailChange(_events, "session_gone", userId);
+            DiagnosticEvents.EmailChange(_events, "session_gone", userId);
             return EmailChangeConsumption.SessionGone;
         }
 
@@ -209,7 +209,7 @@ internal sealed class AccountSettingsService(
             !string.Equals(row.BoundEmail, user.Email, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(proposed, user.Email, StringComparison.OrdinalIgnoreCase))
         {
-            TargetDiagnosticEvents.EmailChange(_events, "invalid", userId);
+            DiagnosticEvents.EmailChange(_events, "invalid", userId);
             return EmailChangeConsumption.Invalid;
         }
 
@@ -219,7 +219,7 @@ internal sealed class AccountSettingsService(
             .ExecuteDeleteAsync(cancellationToken);
         if (claimed != 1)
         {
-            TargetDiagnosticEvents.EmailChange(_events, "invalid", userId);
+            DiagnosticEvents.EmailChange(_events, "invalid", userId);
             return EmailChangeConsumption.Invalid;
         }
 
@@ -236,7 +236,7 @@ internal sealed class AccountSettingsService(
         })
         {
             // The address was taken after the link was sent; the rollback consumes nothing.
-            TargetDiagnosticEvents.EmailChange(_events, "invalid", userId);
+            DiagnosticEvents.EmailChange(_events, "invalid", userId);
             return EmailChangeConsumption.Invalid;
         }
 
@@ -248,7 +248,7 @@ internal sealed class AccountSettingsService(
             .ExecuteDeleteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        TargetDiagnosticEvents.EmailChange(_events, "confirmed", userId);
+        DiagnosticEvents.EmailChange(_events, "confirmed", userId);
         return EmailChangeConsumption.Changed;
     }
 }

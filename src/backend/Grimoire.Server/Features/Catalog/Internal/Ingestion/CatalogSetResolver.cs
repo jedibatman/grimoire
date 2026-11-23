@@ -48,7 +48,7 @@ internal sealed class CatalogResolvedSets
     public IReadOnlyList<ResolvedCatalogSet> Rows =>
     [
         .. _withoutCode is null ? [] : new[] { _withoutCode },
-        .. _byCode.Values.OrderBy(static set => set.Code!, ElixirText.BinaryComparer)
+        .. _byCode.Values.OrderBy(static set => set.Code!, CatalogText.BinaryComparer)
     ];
 
     public ResolvedCatalogSet? Find(string? code)
@@ -175,7 +175,7 @@ internal static class CatalogSetResolver
     /// <summary><c>normalize_code/1</c>: a string is uppercased; anything else is <see langword="null"/>.</summary>
     public static string? NormalizeCode(JsonElement? value)
     {
-        return value is { ValueKind: JsonValueKind.String } text ? ElixirText.Upcase(text.GetString()!) : null;
+        return value is { ValueKind: JsonValueKind.String } text ? CatalogText.Upcase(text.GetString()!) : null;
     }
 
     private static string? StandardReleaseRootCode(string? code, Dictionary<string, NormalizedCatalogSet> rowsByCode)
@@ -234,7 +234,7 @@ internal static class CatalogSetResolver
         return value switch
         {
             null or { ValueKind: JsonValueKind.Null } => null,
-            { ValueKind: JsonValueKind.String } text => ElixirDateTime.ParseDate(text.GetString()),
+            { ValueKind: JsonValueKind.String } text => CatalogDateTimeText.ParseDate(text.GetString()),
             _ => throw new CatalogSourceFormatException($"Set row {index} field {field} is not a date string.")
         };
     }

@@ -101,7 +101,7 @@ internal static class CatalogPrintNormalizer
         var oracleCardId = context.Uuid(payload.Get("oracle_id"), "oracle_id")!.Value;
         var name = payload.GetString("name")!;
         var faceNames = FaceNames(payload, context);
-        var setCode = ElixirText.Upcase(payload.GetString("set")!);
+        var setCode = CatalogText.Upcase(payload.GetString("set")!);
         var set = sets.Find(setCode);
 
         var isVariation = payload.IsTrue("variation");
@@ -149,7 +149,7 @@ internal static class CatalogPrintNormalizer
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(faceNames);
 
-        return PhoenixWhitespace.Trim(ElixirText.Downcase(string.Join(' ', [name, .. faceNames])));
+        return UnicodeWhitespace.Trim(CatalogText.Downcase(string.Join(' ', [name, .. faceNames])));
     }
 
     /// <summary><c>face_names/1</c>: each face's non-null <c>name</c>, without repeats, in order.</summary>
@@ -335,7 +335,7 @@ internal static class CatalogPrintNormalizer
             return value switch
             {
                 null or { ValueKind: JsonValueKind.Null } => null,
-                { ValueKind: JsonValueKind.String } text => ElixirDateTime.ParseDate(text.GetString()),
+                { ValueKind: JsonValueKind.String } text => CatalogDateTimeText.ParseDate(text.GetString()),
                 _ => throw Error(field, "is not a date string")
             };
         }

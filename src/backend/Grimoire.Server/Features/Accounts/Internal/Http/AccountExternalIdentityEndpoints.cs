@@ -134,11 +134,11 @@ internal static class AccountExternalIdentityEndpoints
         {
             ExternalApprovalConsumption.SignedIn when result.UserId is { } userId && result.Next is { } next =>
                 TypedResults.Ok(new AccountSignIn(userId, next)),
-            ExternalApprovalConsumption.IdentityUnavailable => TargetProblemResults.Problem(
+            ExternalApprovalConsumption.IdentityUnavailable => ProblemResults.Problem(
                 StatusCodes.Status409Conflict,
                 "This external identity can no longer be linked to the account.",
                 ProblemTypes.ExternalIdentityUnavailable,
-                ProblemDetailsInstances.TargetApi),
+                ProblemDetailsInstances.AppApi),
             _ => AccountEndpoints.InvalidLink()
         };
     }
@@ -155,16 +155,16 @@ internal static class AccountExternalIdentityEndpoints
         {
             ExternalUnlinkOutcome.Unlinked => TypedResults.NoContent(),
             ExternalUnlinkOutcome.SessionGone => AccountPasswordEndpoints.AccountsAuthenticationProblem(),
-            ExternalUnlinkOutcome.LastSignInMethod => TargetProblemResults.Problem(
+            ExternalUnlinkOutcome.LastSignInMethod => ProblemResults.Problem(
                 StatusCodes.Status409Conflict,
                 "Add another way to sign in before removing this one.",
                 ProblemTypes.LastSignInMethod,
-                ProblemDetailsInstances.TargetApi),
-            _ => TargetProblemResults.Problem(
+                ProblemDetailsInstances.AppApi),
+            _ => ProblemResults.Problem(
                 StatusCodes.Status404NotFound,
                 "The external identity was not found.",
                 ProblemTypes.ExternalIdentityNotFound,
-                ProblemDetailsInstances.TargetApi)
+                ProblemDetailsInstances.AppApi)
         };
     }
 }

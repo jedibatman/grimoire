@@ -23,7 +23,7 @@ internal static class CatalogAdminTestSupport
         var available = state == "available";
         var attempted = available ? "NULL" : "now() - interval '1 hour'";
         var discardedAt = state == "discarded" ? "now() - interval '30 minutes'" : "NULL";
-        return fixture.ScalarTargetAdminAsync<long>(
+        return fixture.ScalarAdminAsync<long>(
             $"""
             INSERT INTO grimoire_operations.jobs
                 (kind, queue, args, args_version, state, attempt, max_attempts, errors, inserted_at, scheduled_at,
@@ -36,21 +36,21 @@ internal static class CatalogAdminTestSupport
     }
 
     public static Task<long> RefreshJobCountAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken) =>
-        fixture.ScalarTargetAdminAsync<long>(
+        fixture.ScalarAdminAsync<long>(
             $"SELECT count(*) FROM grimoire_operations.jobs WHERE kind = '{CatalogJobKinds.RefreshKind}'",
             cancellationToken);
 
     /// <summary>The whole job row as JSON, so a test can prove an action left it unchanged.</summary>
     public static Task<string> RowAsync(PostgreSqlFixture fixture, long id, CancellationToken cancellationToken) =>
-        fixture.ScalarTargetAdminAsync<string>(
+        fixture.ScalarAdminAsync<string>(
             $"SELECT row_to_json(job)::text FROM grimoire_operations.jobs AS job WHERE id = {id}",
             cancellationToken);
 
     public static Task<long> PricingJobCountAsync(PostgreSqlFixture fixture, CancellationToken cancellationToken) =>
-        fixture.ScalarTargetAdminAsync<long>(
+        fixture.ScalarAdminAsync<long>(
             $"SELECT count(*) FROM grimoire_operations.jobs WHERE kind = '{CatalogJobKinds.PricingRefreshKind}'",
             cancellationToken);
 
     public static Task<string> ArgsAsync(PostgreSqlFixture fixture, long id, CancellationToken cancellationToken) =>
-        fixture.ScalarTargetAdminAsync<string>($"SELECT args::text FROM grimoire_operations.jobs WHERE id = {id}", cancellationToken);
+        fixture.ScalarAdminAsync<string>($"SELECT args::text FROM grimoire_operations.jobs WHERE id = {id}", cancellationToken);
 }

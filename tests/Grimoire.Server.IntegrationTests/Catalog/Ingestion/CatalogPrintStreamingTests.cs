@@ -9,7 +9,7 @@ namespace Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 /// The single streaming pass (design Decision 7): the validity rule and skip summary,
 /// print normalization as Phoenix <c>print_row/4</c>, last-occurrence deduplication, and
 /// decode failures. Expectations come from the Phoenix code; the full-seed comparison in
-/// <see cref="CatalogSeedImportComparisonTests"/> checks them against Phoenix itself.
+/// <see cref="CatalogSeedImportTests"/> checks them against Phoenix itself.
 /// </summary>
 public sealed class CatalogPrintStreamingTests
 {

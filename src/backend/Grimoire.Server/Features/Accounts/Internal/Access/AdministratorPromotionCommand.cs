@@ -3,32 +3,32 @@ using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Npgsql;
 
 namespace Grimoire.Server.Features.Accounts.Internal.Access;
 
 /// <summary>
 /// The <c>promote-admin</c> one-shot mode (design Decision 17). It runs only after
-/// <see cref="TargetOneShotGuard"/> has refused a missing or mismatched marker and
+/// <see cref="OneShotGuard"/> has refused a missing or mismatched marker and
 /// opened the write gate. Before writing <c>public.users</c> it verifies, in a read-only
 /// transaction, that the marker records the current manifest version and the identity
 /// shape matches it exactly, as web readiness does; a refusal writes nothing.
 /// </summary>
 internal sealed class AdministratorPromotionCommand(
     IAccountAccessService access,
-    ITargetReadinessGate gate,
-    TargetPlatformConnection platform,
+    IReadinessGate gate,
+    PlatformConnection platform,
     ILogger<AdministratorPromotionCommand> logger) : IAdministratorPromotionCommand
 {
     private const string ManifestVersionSql =
-        $"SELECT manifest_version FROM grimoire_platform.{TargetDatabaseMarker.TableName}";
+        $"SELECT manifest_version FROM grimoire_platform.{DatabaseMarker.TableName}";
 
     public async Task<AdministratorPromotionResult> RunAsync(string email, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(email);
 
-        if (platform.Mode != TargetRuntimeMode.PromoteAdmin || !gate.IsOpen)
+        if (platform.Mode != RuntimeMode.PromoteAdmin || !gate.IsOpen)
         {
             throw new InvalidOperationException(
                 "promote-admin runs only in its own mode, after the target-database guard opens the write gate.");
@@ -38,11 +38,11 @@ internal sealed class AdministratorPromotionCommand(
         {
             await VerifyIdentityShapeAsync(cancellationToken);
         }
-        catch (TargetDatabaseRefusedException refusal)
+        catch (DatabaseRefusedException refusal)
         {
-            TargetDiagnosticEvents.TargetDatabaseRefused(
+            DiagnosticEvents.DatabaseRefused(
                 logger,
-                TargetDiagnosticEvents.RouteFor(platform.Mode),
+                DiagnosticEvents.RouteFor(platform.Mode),
                 refusal.Reason,
                 refusal.ObjectClass);
             throw;
@@ -72,14 +72,14 @@ internal sealed class AdministratorPromotionCommand(
                 cancellationToken);
             if (!string.Equals(manifestVersion, IdentityShape.ManifestVersion, StringComparison.Ordinal))
             {
-                throw new TargetDatabaseRefusedException(TargetDatabaseRefusalReasons.MarkerVersionUnsupported, "marker");
+                throw new DatabaseRefusedException(DatabaseRefusalReasons.MarkerVersionUnsupported, "marker");
             }
 
             var shape = await IdentityShape.CompareAsync(reader, cancellationToken);
             if (!shape.Matches)
             {
-                throw new TargetDatabaseRefusedException(
-                    TargetDatabaseRefusalReasons.IdentityShapeMismatch,
+                throw new DatabaseRefusedException(
+                    DatabaseRefusalReasons.IdentityShapeMismatch,
                     shape.MismatchedObjectClass ?? "unknown");
             }
 

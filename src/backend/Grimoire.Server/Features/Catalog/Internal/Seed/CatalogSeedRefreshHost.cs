@@ -14,7 +14,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Seed;
 /// </summary>
 internal sealed class CatalogSeedRefreshHost : IFeatureHostCommand
 {
-    public TargetRuntimeMode Mode => TargetRuntimeMode.CatalogSeedRefresh;
+    public RuntimeMode Mode => RuntimeMode.CatalogSeedRefresh;
 
     Task<int> IFeatureHostCommand.RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
         RunAsync(arguments, cancellationToken);
@@ -53,7 +53,7 @@ internal sealed class CatalogSeedRefreshHost : IFeatureHostCommand
         // The command's own arguments never become configuration values.
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = [], EnvironmentName = environmentName });
         builder.Logging.ClearProviders();
-        builder.Logging.AddTargetJsonConsole();
+        builder.Logging.AddGrimoireJsonConsole();
         builder.Services.AddCatalogSeedRefresh();
         return builder;
     }

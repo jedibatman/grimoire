@@ -1,4 +1,4 @@
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 
 namespace Grimoire.Server.Infrastructure.Persistence;
 
@@ -9,7 +9,7 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// a restart. Every pending reason other than an unreachable database reports the
 /// platform as reachable but out of date.
 /// </summary>
-public sealed class PlatformReadinessProbe(TargetReadinessMonitor monitor) : IPlatformReadinessProbe
+public sealed class PlatformReadinessProbe(ReadinessMonitor monitor) : IPlatformReadinessProbe
 {
     public async Task<PlatformReadinessResult> CheckAsync(CancellationToken cancellationToken)
     {
@@ -17,8 +17,8 @@ public sealed class PlatformReadinessProbe(TargetReadinessMonitor monitor) : IPl
 
         return snapshot.State switch
         {
-            TargetReadinessState.Open => PlatformReadinessResult.Ready,
-            TargetReadinessState.Refused => new PlatformReadinessResult(
+            ReadinessState.Open => PlatformReadinessResult.Ready,
+            ReadinessState.Refused => new PlatformReadinessResult(
                 false,
                 PlatformReadinessResult.DatabaseRefusedReason),
             _ => new PlatformReadinessResult(

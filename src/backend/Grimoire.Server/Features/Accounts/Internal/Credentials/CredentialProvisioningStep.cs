@@ -16,13 +16,13 @@ internal sealed class CredentialProvisioningStep(
     IDbContextFactory<AccountsDbContext> contexts,
     IDataProtectionProvider dataProtection,
     TimeProvider timeProvider,
-    ILogger<CredentialProvisioningStep> logger) : ITargetMigrationStep
+    ILogger<CredentialProvisioningStep> logger) : IMigrationStep
 {
-    public int Order => TargetMigrationStepOrder.Credentials;
+    public int Order => MigrationStepOrder.Credentials;
 
-    public Task PreflightAsync(TargetMigrationRun run, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task PreflightAsync(MigrationRun run, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public async Task RunAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    public async Task RunAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
         var activePurposes = await context.Credentials
@@ -52,10 +52,10 @@ internal sealed class CredentialProvisioningStep(
             await context.SaveChangesAsync(cancellationToken);
         }
 
-        TargetDiagnosticEvents.TargetCredentialsProvisioned(logger, provisioned);
+        DiagnosticEvents.CredentialsProvisioned(logger, provisioned);
     }
 
     public IReadOnlyList<string> GrantStatements(string quotedWebRole) => [];
 
-    public IReadOnlyList<TargetPrivilegeFact> PrivilegeFacts => [];
+    public IReadOnlyList<PrivilegeFact> PrivilegeFacts => [];
 }

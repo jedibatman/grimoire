@@ -107,7 +107,7 @@ internal static class CatalogFreshness
         }
 
         var staleAt = refreshed + window;
-        return (ElixirDateTime.TruncateToSeconds(now) > staleAt ? CatalogFreshnessStatuses.Stale : CatalogFreshnessStatuses.Fresh, staleAt);
+        return (CatalogDateTimeText.TruncateToSeconds(now) > staleAt ? CatalogFreshnessStatuses.Stale : CatalogFreshnessStatuses.Fresh, staleAt);
     }
 }
 

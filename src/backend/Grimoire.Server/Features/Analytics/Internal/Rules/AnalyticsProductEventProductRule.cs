@@ -268,7 +268,7 @@ internal sealed class AnalyticsProductEventProductRule : IProductRule
             }
 
             var setCode = value.ValueKind == JsonValueKind.String
-                ? ElixirCaseMapping.Upcase(AnalyticsText.Trim(value.GetString()!))
+                ? TextCaseMapping.Upcase(AnalyticsText.Trim(value.GetString()!))
                 : null;
             var length = setCode?.EnumerateRunes().Count() ?? 0;
             Store(member, key, length is >= 1 and <= MaxSetCodeLength ? setCode : null);

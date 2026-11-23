@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Grimoire.Server.Configuration;
 using Grimoire.Server.Infrastructure.Diagnostics;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NpgsqlTypes;
@@ -16,10 +16,10 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// concurrent runs serialize. On that connection it runs, in order:
 /// <list type="number">
 /// <item>the database guard, plus the re-stamp session check, then each step's
-/// read-only <see cref="ITargetMigrationStep.PreflightAsync"/>;</item>
+/// read-only <see cref="IMigrationStep.PreflightAsync"/>;</item>
 /// <item>platform migrations (on the platform context's own connection), then ensures a
 /// Data Protection key exists;</item>
-/// <item>every <see cref="ITargetMigrationStep"/> in <see cref="TargetMigrationStepOrder"/>
+/// <item>every <see cref="IMigrationStep"/> in <see cref="MigrationStepOrder"/>
 /// order: the identity shape, identity migrations, credentials, clients, the
 /// Operations migrations, and the catalog shape;</item>
 /// <item>the web-role grants, platform first and then each step's;</item>
@@ -28,11 +28,11 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// </summary>
 public sealed partial class PlatformMigrationRunner(
     IConfiguration configuration,
-    IEnumerable<TargetAdoptedTable> ownedTables,
-    TargetReadinessGate gate,
+    IEnumerable<OwnedTable> ownedTables,
+    ReadinessGate gate,
     IDbContextFactory<PlatformDbContext> platformContexts,
     PlatformDataProtectionKeyRing keyRing,
-    IEnumerable<ITargetMigrationStep> steps,
+    IEnumerable<IMigrationStep> steps,
     ILogger<PlatformMigrationRunner> logger) : IPlatformMigrationRunner
 {
     /// <summary>
@@ -44,14 +44,14 @@ public sealed partial class PlatformMigrationRunner(
 
     public const string ApplicationName = "grimoire-migrate";
 
-    private readonly ITargetMigrationStep[] _steps = [.. steps.OrderBy(static step => step.Order)];
+    private readonly IMigrationStep[] _steps = [.. steps.OrderBy(static step => step.Order)];
 
     private readonly string[] _ownedTables = [.. ownedTables
         .Select(static table => table.QualifiedName)
         .Distinct(StringComparer.Ordinal)
         .Order(StringComparer.Ordinal)];
 
-    public async Task RunAsync(TargetMigrationArguments arguments, CancellationToken cancellationToken)
+    public async Task RunAsync(MigrationArguments arguments, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(arguments);
 
@@ -81,22 +81,22 @@ public sealed partial class PlatformMigrationRunner(
             },
             cancellationToken);
 
-        TargetMigrationRun run;
+        MigrationRun run;
         try
         {
             // Step 1: the guard, then the re-stamp session check, before any DDL or DML.
-            var outcome = await TargetDatabaseGuard.EvaluateAsync(
+            var outcome = await DatabaseGuard.EvaluateAsync(
                 lockConnection,
                 null,
-                TargetGuardPolicy.Migrate,
+                GuardPolicy.Migrate,
                 arguments,
                 cancellationToken);
             if (arguments.RestampDatabaseMarker is not null)
             {
-                await TargetDatabaseGuard.RequireNoOtherSessionsAsync(lockConnection, cancellationToken);
+                await DatabaseGuard.RequireNoOtherSessionsAsync(lockConnection, cancellationToken);
             }
 
-            run = new TargetMigrationRun(lockConnection, outcome.Identity, outcome.Marker, outcome.Intent);
+            run = new MigrationRun(lockConnection, outcome.Identity, outcome.Marker, outcome.Intent);
 
             // Each step's read-only preflight (the marker's manifest version and the
             // identity shape), so a run a step would refuse changes nothing.
@@ -105,9 +105,9 @@ public sealed partial class PlatformMigrationRunner(
                 await step.PreflightAsync(run, cancellationToken);
             }
         }
-        catch (TargetDatabaseRefusedException refusal)
+        catch (DatabaseRefusedException refusal)
         {
-            TargetDiagnosticEvents.TargetDatabaseRefused(logger, "migrate", refusal.Reason, refusal.ObjectClass);
+            DiagnosticEvents.DatabaseRefused(logger, "migrate", refusal.Reason, refusal.ObjectClass);
             throw;
         }
 
@@ -119,7 +119,7 @@ public sealed partial class PlatformMigrationRunner(
             await context.Database.MigrateAsync(cancellationToken);
         }
 
-        TargetDiagnosticEvents.PlatformMigrationCompleted(logger);
+        DiagnosticEvents.PlatformMigrationCompleted(logger);
         keyRing.EnsureActiveKey();
 
         // Steps 3 to 6, contributed by features.
@@ -130,26 +130,26 @@ public sealed partial class PlatformMigrationRunner(
                 await step.RunAsync(run, cancellationToken);
             }
         }
-        catch (TargetDatabaseRefusedException refusal)
+        catch (DatabaseRefusedException refusal)
         {
-            TargetDiagnosticEvents.TargetDatabaseRefused(logger, "migrate", refusal.Reason, refusal.ObjectClass);
+            DiagnosticEvents.DatabaseRefused(logger, "migrate", refusal.Reason, refusal.ObjectClass);
             throw;
         }
 
-        if (run.Intent != TargetMigrationIntent.Verify && !run.MarkerStamped)
+        if (run.Intent != MigrationIntent.Verify && !run.MarkerStamped)
         {
             throw new InvalidOperationException("No migration step stamped the database marker.");
         }
 
-        if (run.MarkerStamped && run.Intent != TargetMigrationIntent.Verify)
+        if (run.MarkerStamped && run.Intent != MigrationIntent.Verify)
         {
-            TargetDiagnosticEvents.TargetMarkerStamped(logger, run.Intent);
+            DiagnosticEvents.MarkerStamped(logger, run.Intent);
         }
 
         // Steps 7 and 8.
         var stopwatch = Stopwatch.StartNew();
         await GrantWebPrivilegesAsync(lockConnection, webRole, _steps, cancellationToken);
-        TargetDiagnosticEvents.PlatformWebPrivilegesGranted(
+        DiagnosticEvents.PlatformWebPrivilegesGranted(
             logger,
             webRole,
             stopwatch.Elapsed.TotalMilliseconds);
@@ -167,9 +167,9 @@ public sealed partial class PlatformMigrationRunner(
     {
         const string schema = $"\"{PlatformDbContext.SchemaName}\"";
         const string history = $"{schema}.\"{PlatformDbContext.MigrationsHistoryTableName}\"";
-        const string marker = $"{schema}.\"{TargetDatabaseMarker.TableName}\"";
+        const string marker = $"{schema}.\"{DatabaseMarker.TableName}\"";
         const string keys = $"{schema}.\"{PlatformDataProtectionKey.TableName}\"";
-        const string shapeVersions = $"{schema}.\"{TargetShapeVersion.TableName}\"";
+        const string shapeVersions = $"{schema}.\"{ShapeVersion.TableName}\"";
 
         return
         [
@@ -196,13 +196,13 @@ public sealed partial class PlatformMigrationRunner(
     /// <c>public</c> table no feature owns. It must hold every platform privilege the
     /// grants give.
     /// </summary>
-    internal static IReadOnlyList<TargetPrivilegeFact> PlatformFacts(IReadOnlyList<string> ownedTables)
+    internal static IReadOnlyList<PrivilegeFact> PlatformFacts(IReadOnlyList<string> ownedTables)
     {
         const string schema = PlatformDbContext.SchemaName;
         const string history = $"{schema}.{PlatformDbContext.MigrationsHistoryTableName}";
-        const string marker = $"{schema}.{TargetDatabaseMarker.TableName}";
+        const string marker = $"{schema}.{DatabaseMarker.TableName}";
         const string keys = $"{schema}.{PlatformDataProtectionKey.TableName}";
-        const string shapeVersions = $"{schema}.{TargetShapeVersion.TableName}";
+        const string shapeVersions = $"{schema}.{ShapeVersion.TableName}";
         var owned = ownedTables.Count == 0
             ? "ARRAY[]::text[]"
             : "ARRAY[" + string.Join(", ", ownedTables.Select(static name => $"'{name}'")) + "]";
@@ -242,13 +242,13 @@ public sealed partial class PlatformMigrationRunner(
                                 AND routine.proowner = role_value.oid)))
                 """),
             new("it can write the migration history",
-                TargetPrivilegeFact.CanWrite(history, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
+                PrivilegeFact.CanWrite(history, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
             new("it can write the database marker",
-                TargetPrivilegeFact.CanWrite(marker, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
+                PrivilegeFact.CanWrite(marker, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
             new("it can update or delete Data Protection keys",
-                TargetPrivilegeFact.CanWrite(keys, "UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "UPDATE,REFERENCES")),
+                PrivilegeFact.CanWrite(keys, "UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "UPDATE,REFERENCES")),
             new("it can write the shape-version record",
-                TargetPrivilegeFact.CanWrite(shapeVersions, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
+                PrivilegeFact.CanWrite(shapeVersions, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")),
             new("it can truncate a table",
                 """
                 EXISTS (
@@ -297,7 +297,7 @@ public sealed partial class PlatformMigrationRunner(
     internal async Task GrantWebPrivilegesAsync(
         NpgsqlConnection connection,
         string webRole,
-        IReadOnlyList<ITargetMigrationStep> grantSteps,
+        IReadOnlyList<IMigrationStep> grantSteps,
         CancellationToken cancellationToken)
     {
         // The role name passed validation as a lower-case PostgreSQL identifier,
@@ -363,7 +363,7 @@ public sealed partial class PlatformMigrationRunner(
         NpgsqlConnection connection,
         NpgsqlTransaction? transaction,
         string webRole,
-        IReadOnlyList<ITargetMigrationStep> factSteps,
+        IReadOnlyList<IMigrationStep> factSteps,
         CancellationToken cancellationToken)
     {
         var facts = PlatformFacts(_ownedTables)
@@ -389,7 +389,7 @@ public sealed partial class PlatformMigrationRunner(
         return violations;
     }
 
-    internal IReadOnlyList<ITargetMigrationStep> Steps => _steps;
+    internal IReadOnlyList<IMigrationStep> Steps => _steps;
 
     /// <summary>
     /// The lock connection stays outside the pool: a pooled connection would lose the

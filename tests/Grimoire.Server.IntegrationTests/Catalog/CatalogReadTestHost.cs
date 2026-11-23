@@ -66,7 +66,7 @@ internal sealed class CatalogReadTestHost : IAsyncDisposable
 
         await fixture.EnsureCatalogDataAsync(TestContext.Current.CancellationToken);
         return new CatalogReadTestHost(
-            NpgsqlDataSource.Create(fixture.TargetWebConnectionString),
+            NpgsqlDataSource.Create(fixture.WebConnectionString),
             new ManualTimeProvider(now ?? FixedNow));
     }
 

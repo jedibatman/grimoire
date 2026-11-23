@@ -3,7 +3,7 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 
-import { BASE_URL, IMPORT_DIRECTORY, IMPORT_MOUNT_TARGET, SEED_DIRECTORY, ensureImportDirectory, repositoryRoot } from '../../stack.mjs'
+import { BASE_URL, IMPORT_DIRECTORY, IMPORT_MOUNT_PATH, SEED_DIRECTORY, ensureImportDirectory, repositoryRoot } from '../../stack.mjs'
 import { createContainers } from './containers.mjs'
 import { createDb } from './db.mjs'
 import { assertion, createEvidence, defaultRunId } from './evidence.mjs'
@@ -109,7 +109,7 @@ export function containerImportPath(hostPath, { root = repositoryRoot } = {}) {
   if (offset === '' || offset.startsWith('..') || isAbsolute(offset)) {
     throw new Error(`${hostPath} must be a file inside ${IMPORT_DIRECTORY}`)
   }
-  return posix.join(IMPORT_MOUNT_TARGET, ...offset.split(sep))
+  return posix.join(IMPORT_MOUNT_PATH, ...offset.split(sep))
 }
 
 function copyIfChanged(source, destination) {
@@ -175,7 +175,7 @@ export function replaceInputFile(name, source, { root = repositoryRoot } = {}) {
 // The documented commands
 // ---------------------------------------------------------------------------
 
-export const TARGET_SCRIPTS = [
+export const STACK_SCRIPTS = [
   'target:start',
   'target:stop',
   'target:reset',
@@ -220,7 +220,7 @@ export function createContext({
      * result. Only the exit code is judged; output is kept in commands.jsonl.
      */
     async target(scenarioId, name, args = [], { timeoutMs = 60 * 60 * 1000 } = {}) {
-      if (!TARGET_SCRIPTS.includes(name)) throw new Error(`not a documented target command: ${name}`)
+      if (!STACK_SCRIPTS.includes(name)) throw new Error(`not a documented target command: ${name}`)
       log(`-- ${scenarioId} pnpm ${[name, ...args].join(' ')}`)
       const result = await exec('pnpm', [name, ...args], { timeoutMs })
       evidence.command(scenarioId, 'pnpm', [name, ...args], result)

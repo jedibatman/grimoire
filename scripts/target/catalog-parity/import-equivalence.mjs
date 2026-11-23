@@ -5,11 +5,11 @@
 //
 //   node scripts/target/catalog-parity/import-equivalence.mjs \
 //     --phoenix grimoire-catalog-parity-db [--phoenix-db grimoire_parity] \
-//     [--target grimoire-target-target-db-1] [--target-db grimoire_target] \
+//     [--target grimoire-target-target-db-1] [--target-db grimoire] \
 //     --out .tmp/catalog-parity/run/import-equivalence.json [--cap 50] [--detail 5]
 //
 //   node scripts/target/catalog-parity/import-equivalence.mjs --fingerprint \
-//     [--target grimoire-target-target-db-1] [--target-db grimoire_target] \
+//     [--target grimoire-target-target-db-1] [--target-db grimoire] \
 //     --out .tmp/catalog-parity/run/fingerprint.json [--against <earlier fingerprint.json>]
 //
 // Every query runs through `docker exec <container> psql` in a REPEATABLE READ READ ONLY
@@ -49,14 +49,14 @@ import {
   readOnlyScript,
   setDigest,
 } from './lib/digest.mjs'
-import { parseJsonLines, psql, requireContainer, TARGET_DATABASE, TARGET_DB_CONTAINER } from './lib/docker.mjs'
+import { parseJsonLines, psql, requireContainer, DATABASE_NAME, DB_CONTAINER } from './lib/docker.mjs'
 
 const { values } = parseArgs({
   options: {
     phoenix: { type: 'string' },
     'phoenix-db': { type: 'string', default: 'grimoire_parity' },
-    target: { type: 'string', default: TARGET_DB_CONTAINER },
-    'target-db': { type: 'string', default: TARGET_DATABASE },
+    target: { type: 'string', default: DB_CONTAINER },
+    'target-db': { type: 'string', default: DATABASE_NAME },
     user: { type: 'string', default: 'postgres' },
     out: { type: 'string' },
     cap: { type: 'string', default: '50' },
@@ -69,8 +69,8 @@ const cap = Number(values.cap)
 const detail = Number(values.detail)
 if (!values.out || (!values.fingerprint && !values.phoenix) || !(cap >= 0) || !(detail >= 0) || (values.against && !values.fingerprint)) {
   console.error(
-    'usage: import-equivalence.mjs --phoenix <container> --out <file> [--phoenix-db grimoire_parity] [--target <container>] [--target-db grimoire_target] [--cap 50] [--detail 5]\n' +
-      '       import-equivalence.mjs --fingerprint --out <file> [--target <container>] [--target-db grimoire_target] [--against <fingerprint.json>]',
+    'usage: import-equivalence.mjs --phoenix <container> --out <file> [--phoenix-db grimoire_parity] [--target <container>] [--target-db grimoire] [--cap 50] [--detail 5]\n' +
+      '       import-equivalence.mjs --fingerprint --out <file> [--target <container>] [--target-db grimoire] [--against <fingerprint.json>]',
   )
   process.exit(64)
 }

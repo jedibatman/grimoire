@@ -1,7 +1,7 @@
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.Infrastructure.Persistence.Schema;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -36,15 +36,15 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
 
         await fixture.MigrateAsync(cancellationToken, logs: logs);
 
-        var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
-        var marker = await ReadMarkerAsync(fixture.TargetAdminConnectionString, cancellationToken);
+        var identity = await fixture.ReadDatabaseIdentityAsync(cancellationToken);
+        var marker = await ReadMarkerAsync(fixture.AdminConnectionString, cancellationToken);
         Assert.NotNull(marker);
         Assert.Equal(identity, marker.Identity);
         Assert.Equal(IdentityShape.ManifestVersion, marker.ManifestVersion);
         Assert.Equal("v1", marker.ManifestVersion);
         Assert.Equal(
             0L,
-            await fixture.ScalarTargetAdminAsync<long>(
+            await fixture.ScalarAdminAsync<long>(
                 """
                 SELECT count(*) FROM information_schema.columns
                 WHERE table_schema = 'grimoire_platform'
@@ -53,22 +53,22 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
                 """,
                 cancellationToken));
 
-        var comparison = await CompareShapeAsync(fixture.TargetAdminConnectionString, cancellationToken);
+        var comparison = await CompareShapeAsync(fixture.AdminConnectionString, cancellationToken);
         Assert.True(comparison.Matches, comparison.MismatchedObjectClass);
         Assert.Equal(IdentityShape.ExpectedFingerprint, comparison.ObservedFingerprint);
         Assert.Contains(logs.Entries, static entry =>
             entry.EventId.Id == 1208 && entry.SearchableText.Contains("outcome=created", StringComparison.Ordinal));
 
         // A matching rerun verifies: no DDL, no new marker, no change at all.
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
         var rerunLogs = new TestLogCollectorProvider();
         await fixture.MigrateAsync(cancellationToken, logs: rerunLogs);
 
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
         Assert.DoesNotContain(rerunLogs.Entries, static entry => entry.EventId.Id == 1208);
         var credentials = Assert.Single(rerunLogs.Entries, static entry => entry.EventId.Id == 1209);
         Assert.Equal(0, credentials.Properties["provisioned"]);
-        Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken)).State);
+        Assert.Equal(ReadinessState.Open, (await CheckWebReadinessAsync(fixture.ServerSettings(), cancellationToken)).State);
     }
 
     /// <summary>
@@ -93,30 +93,30 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        await fixture.ExecuteTargetMigratorAsync(relationSql, cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        await fixture.ExecuteMigratorAsync(relationSql, cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        var migrate = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        var migrate = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             fixture.MigrateAsync(cancellationToken));
-        Assert.Equal(TargetDatabaseRefusalReasons.UnmarkedPublicSchema, migrate.Reason);
+        Assert.Equal(DatabaseRefusalReasons.UnmarkedPublicSchema, migrate.Reason);
         Assert.Equal("unmarked_public_schema", migrate.Reason);
         Assert.Equal("public_schema", migrate.ObjectClass);
 
-        var promote = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            TargetServices.CreateGuardedAsync(fixture.TargetSettings(), cancellationToken));
-        Assert.Equal(TargetDatabaseRefusalReasons.UnmarkedPublicSchema, promote.Reason);
+        var promote = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
+            ServerServices.CreateGuardedAsync(fixture.ServerSettings(), cancellationToken));
+        Assert.Equal(DatabaseRefusalReasons.UnmarkedPublicSchema, promote.Reason);
 
-        var web = await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken);
-        Assert.Equal(TargetReadinessState.Refused, web.State);
-        Assert.Equal(TargetDatabaseRefusalReasons.UnmarkedPublicSchema, web.Reason);
+        var web = await CheckWebReadinessAsync(fixture.ServerSettings(), cancellationToken);
+        Assert.Equal(ReadinessState.Refused, web.State);
+        Assert.Equal(DatabaseRefusalReasons.UnmarkedPublicSchema, web.Reason);
 
-        var restamp = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(async () =>
+        var restamp = await Assert.ThrowsAsync<DatabaseRefusedException>(async () =>
             await fixture.MigrateAsync(
                 cancellationToken,
-                Restamp(await fixture.ReadTargetIdentityAsync(cancellationToken))));
-        Assert.Equal(TargetDatabaseRefusalReasons.RestampMarkerMissing, restamp.Reason);
+                Restamp(await fixture.ReadDatabaseIdentityAsync(cancellationToken))));
+        Assert.Equal(DatabaseRefusalReasons.RestampMarkerMissing, restamp.Reason);
 
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
     /// <summary>
@@ -131,24 +131,24 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        var settings = fixture.TargetSettings();
-        var admin = new NpgsqlConnectionStringBuilder(fixture.TargetAdminConnectionString);
+        var settings = fixture.ServerSettings();
+        var admin = new NpgsqlConnectionStringBuilder(fixture.AdminConnectionString);
         if (assumesTheMigrationRole)
         {
-            admin.Options = $"-c role={PostgreSqlFixture.TargetMigrator}";
+            admin.Options = $"-c role={PostgreSqlFixture.MigratorRole}";
         }
 
         settings["ConnectionStrings:PlatformMigrations"] = admin.ConnectionString;
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            TargetServices.MigrateAsync(settings, cancellationToken));
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
+            ServerServices.MigrateAsync(settings, cancellationToken));
 
-        Assert.Equal(TargetDatabaseRefusalReasons.MigrationRoleSuperuser, refusal.Reason);
+        Assert.Equal(DatabaseRefusalReasons.MigrationRoleSuperuser, refusal.Reason);
         Assert.Equal("migration_role_superuser", refusal.Reason);
         Assert.Equal("role", refusal.ObjectClass);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
-        Assert.Equal(0L, await fixture.ScalarTargetAdminAsync<long>(
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
+        Assert.Equal(0L, await fixture.ScalarAdminAsync<long>(
             "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname LIKE 'grimoire_%'",
             cancellationToken));
     }
@@ -164,22 +164,22 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        await fixture.ExecuteTargetMigratorAsync("CREATE TYPE public.users AS ENUM ('placeholder');", cancellationToken);
+        await fixture.ExecuteMigratorAsync("CREATE TYPE public.users AS ENUM ('placeholder');", cancellationToken);
 
         await Assert.ThrowsAnyAsync<PostgresException>(() => fixture.MigrateAsync(cancellationToken));
 
-        Assert.Equal(0L, await fixture.ScalarTargetAdminAsync<long>(PublicRelationsSql, cancellationToken));
-        Assert.Null(await ReadMarkerAsync(fixture.TargetAdminConnectionString, cancellationToken));
-        var web = await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken);
+        Assert.Equal(0L, await fixture.ScalarAdminAsync<long>(PublicRelationsSql, cancellationToken));
+        Assert.Null(await ReadMarkerAsync(fixture.AdminConnectionString, cancellationToken));
+        var web = await CheckWebReadinessAsync(fixture.ServerSettings(), cancellationToken);
         // The platform migrations committed on their own, but the web role holds no grant yet.
-        Assert.Equal(TargetReadinessState.Pending, web.State);
-        Assert.Equal(TargetReadinessMonitor.ObjectsPendingReason, web.Reason);
+        Assert.Equal(ReadinessState.Pending, web.State);
+        Assert.Equal(ReadinessMonitor.ObjectsPendingReason, web.Reason);
 
-        await fixture.ExecuteTargetMigratorAsync("DROP TYPE public.users;", cancellationToken);
+        await fixture.ExecuteMigratorAsync("DROP TYPE public.users;", cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
 
-        Assert.NotNull(await ReadMarkerAsync(fixture.TargetAdminConnectionString, cancellationToken));
-        Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken)).State);
+        Assert.NotNull(await ReadMarkerAsync(fixture.AdminConnectionString, cancellationToken));
+        Assert.Equal(ReadinessState.Open, (await CheckWebReadinessAsync(fixture.ServerSettings(), cancellationToken)).State);
     }
 
     /// <summary>
@@ -192,23 +192,23 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        await fixture.ExecuteTargetMigratorAsync("CREATE SEQUENCE public.late_arrival;", cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        await fixture.ExecuteMigratorAsync("CREATE SEQUENCE public.late_arrival;", cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
         await using var connection = new NpgsqlConnection(
-            new NpgsqlConnectionStringBuilder(fixture.TargetMigratorConnectionString) { Pooling = false }.ConnectionString);
+            new NpgsqlConnectionStringBuilder(fixture.MigratorConnectionString) { Pooling = false }.ConnectionString);
         await connection.OpenAsync(cancellationToken);
-        var identity = await TargetDatabaseIdentity.TryReadAsync(connection, null, cancellationToken);
-        var run = new TargetMigrationRun(connection, identity!, null, TargetMigrationIntent.Create);
+        var identity = await DatabaseIdentity.TryReadAsync(connection, null, cancellationToken);
+        var run = new MigrationRun(connection, identity!, null, MigrationIntent.Create);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             new IdentityShapeStep().RunAsync(run, cancellationToken));
 
         Assert.Equal(
-            (TargetDatabaseRefusalReasons.UnmarkedPublicSchema, "public_schema"),
+            (DatabaseRefusalReasons.UnmarkedPublicSchema, "public_schema"),
             (refusal.Reason, refusal.ObjectClass));
         Assert.False(run.MarkerStamped);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
     /// <summary>
@@ -239,22 +239,22 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(driftSql, cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        await fixture.ExecuteAdminAsync(driftSql, cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             fixture.MigrateAsync(cancellationToken));
 
-        Assert.Equal(TargetDatabaseRefusalReasons.IdentityShapeMismatch, refusal.Reason);
+        Assert.Equal(DatabaseRefusalReasons.IdentityShapeMismatch, refusal.Reason);
         Assert.Equal(objectClass, refusal.ObjectClass);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
 
         // Web refuses the same database at startup; it does not wait as pending.
         await AssertWebStartupRefusedAsync(
-            fixture.TargetSettings(),
-            TargetDatabaseRefusalReasons.IdentityShapeMismatch,
+            fixture.ServerSettings(),
+            DatabaseRefusalReasons.IdentityShapeMismatch,
             cancellationToken);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
     /// <summary>
@@ -267,27 +267,27 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             """
             UPDATE grimoire_platform.database_marker SET manifest_version = 'v0';
             DELETE FROM grimoire_platform.data_protection_keys;
             """,
             cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             fixture.MigrateAsync(cancellationToken));
 
-        Assert.Equal(TargetDatabaseRefusalReasons.MarkerVersionUnsupported, refusal.Reason);
+        Assert.Equal(DatabaseRefusalReasons.MarkerVersionUnsupported, refusal.Reason);
         Assert.Equal("marker", refusal.ObjectClass);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
 
         var web = await AssertWebStartupRefusedAsync(
-            fixture.TargetSettings(),
-            TargetDatabaseRefusalReasons.MarkerVersionUnsupported,
+            fixture.ServerSettings(),
+            DatabaseRefusalReasons.MarkerVersionUnsupported,
             cancellationToken);
         Assert.Equal("marker", web.ObjectClass);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
     /// <summary>
@@ -313,14 +313,14 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"DROP ROLE IF EXISTS {group}; CREATE ROLE {group} NOLOGIN;",
             cancellationToken);
         try
         {
-            await fixture.ExecuteTargetAdminAsync(
+            await fixture.ExecuteAdminAsync(
                 grantSql.Replace("{group}", group, StringComparison.Ordinal)
-                    .Replace("{web}", PostgreSqlFixture.TargetWeb, StringComparison.Ordinal),
+                    .Replace("{web}", PostgreSqlFixture.WebRole, StringComparison.Ordinal),
                 cancellationToken);
 
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -330,7 +330,7 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
         }
         finally
         {
-            await fixture.ExecuteTargetAdminAsync(
+            await fixture.ExecuteAdminAsync(
                 $"DROP OWNED BY {group}; DROP ROLE IF EXISTS {group};",
                 cancellationToken);
         }
@@ -346,7 +346,7 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             "CREATE TABLE public.notes (id integer); GRANT SELECT ON TABLE public.notes TO PUBLIC;",
             cancellationToken);
 
@@ -366,23 +366,23 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        var original = await fixture.ReadTargetIdentityAsync(cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(
+        var original = await fixture.ReadDatabaseIdentityAsync(cancellationToken);
+        await fixture.ExecuteAdminAsync(
             """
             ALTER TABLE public.users ADD COLUMN nickname text;
             DELETE FROM grimoire_platform.data_protection_keys;
             """,
             cancellationToken);
-        var settings = await fixture.RestoreTargetCopyAsync(cancellationToken);
-        var restored = new TargetDatabaseIdentity(original.SystemIdentifier, PostgreSqlFixture.RestoredTargetDatabase);
-        var before = await fixture.DumpRestoredTargetAsync(cancellationToken);
+        var settings = await fixture.RestoreDatabaseCopyAsync(cancellationToken);
+        var restored = new DatabaseIdentity(original.SystemIdentifier, PostgreSqlFixture.RestoredDatabaseName);
+        var before = await fixture.DumpRestoredDatabaseAsync(cancellationToken);
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            TargetServices.MigrateAsync(settings, cancellationToken, Restamp(restored)));
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
+            ServerServices.MigrateAsync(settings, cancellationToken, Restamp(restored)));
 
-        Assert.Equal(TargetDatabaseRefusalReasons.IdentityShapeMismatch, refusal.Reason);
+        Assert.Equal(DatabaseRefusalReasons.IdentityShapeMismatch, refusal.Reason);
         Assert.Equal("column", refusal.ObjectClass);
-        Assert.Equal(before, await fixture.DumpRestoredTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpRestoredDatabaseAsync(cancellationToken));
     }
 
     /// <summary>
@@ -395,27 +395,27 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        var original = await fixture.ReadTargetIdentityAsync(cancellationToken);
-        var settings = await fixture.RestoreTargetCopyAsync(cancellationToken);
+        var original = await fixture.ReadDatabaseIdentityAsync(cancellationToken);
+        var settings = await fixture.RestoreDatabaseCopyAsync(cancellationToken);
         var migratorConnection = settings["ConnectionStrings:PlatformMigrations"]!;
-        var restored = new TargetDatabaseIdentity(original.SystemIdentifier, PostgreSqlFixture.RestoredTargetDatabase);
-        var before = await fixture.DumpRestoredTargetAsync(cancellationToken);
+        var restored = new DatabaseIdentity(original.SystemIdentifier, PostgreSqlFixture.RestoredDatabaseName);
+        var before = await fixture.DumpRestoredDatabaseAsync(cancellationToken);
 
-        var mismatch = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            TargetServices.MigrateAsync(settings, cancellationToken));
-        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, mismatch.Reason);
+        var mismatch = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
+            ServerServices.MigrateAsync(settings, cancellationToken));
+        Assert.Equal(DatabaseRefusalReasons.MarkerMismatch, mismatch.Reason);
 
         var web = await CheckWebReadinessAsync(settings, cancellationToken);
-        Assert.Equal(TargetReadinessState.Refused, web.State);
-        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, web.Reason);
+        Assert.Equal(ReadinessState.Refused, web.State);
+        Assert.Equal(DatabaseRefusalReasons.MarkerMismatch, web.Reason);
 
-        var wrongName = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            TargetServices.MigrateAsync(settings, cancellationToken, Restamp(original)));
-        Assert.Equal(TargetDatabaseRefusalReasons.RestampIdentityMismatch, wrongName.Reason);
-        Assert.Equal(before, await fixture.DumpRestoredTargetAsync(cancellationToken));
+        var wrongName = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
+            ServerServices.MigrateAsync(settings, cancellationToken, Restamp(original)));
+        Assert.Equal(DatabaseRefusalReasons.RestampIdentityMismatch, wrongName.Reason);
+        Assert.Equal(before, await fixture.DumpRestoredDatabaseAsync(cancellationToken));
 
         var logs = new TestLogCollectorProvider();
-        await TargetServices.MigrateAsync(settings, cancellationToken, Restamp(restored), logs);
+        await ServerServices.MigrateAsync(settings, cancellationToken, Restamp(restored), logs);
 
         var marker = await ReadMarkerAsync(migratorConnection, cancellationToken);
         Assert.NotNull(marker);
@@ -428,8 +428,8 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
             entry.EventId.Id == 1208 && entry.SearchableText.Contains("outcome=restamped", StringComparison.Ordinal));
 
         // The re-stamped copy now verifies and opens.
-        await TargetServices.MigrateAsync(settings, cancellationToken);
-        Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(settings, cancellationToken)).State);
+        await ServerServices.MigrateAsync(settings, cancellationToken);
+        Assert.Equal(ReadinessState.Open, (await CheckWebReadinessAsync(settings, cancellationToken)).State);
 
         // The original keeps its own marker and still verifies.
         await fixture.MigrateAsync(cancellationToken);
@@ -445,10 +445,10 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        var original = await fixture.ReadTargetIdentityAsync(cancellationToken);
-        var settings = await fixture.RestoreTargetCopyAsync(cancellationToken);
-        var restored = new TargetDatabaseIdentity(original.SystemIdentifier, PostgreSqlFixture.RestoredTargetDatabase);
-        var before = await fixture.DumpRestoredTargetAsync(cancellationToken);
+        var original = await fixture.ReadDatabaseIdentityAsync(cancellationToken);
+        var settings = await fixture.RestoreDatabaseCopyAsync(cancellationToken);
+        var restored = new DatabaseIdentity(original.SystemIdentifier, PostgreSqlFixture.RestoredDatabaseName);
+        var before = await fixture.DumpRestoredDatabaseAsync(cancellationToken);
 
         // A web process still connected to the copy, as the web role, unpooled so that
         // closing it ends the session.
@@ -457,16 +457,16 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
         {
             await web.OpenAsync(cancellationToken);
 
-            var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-                TargetServices.MigrateAsync(settings, cancellationToken, Restamp(restored)));
+            var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
+                ServerServices.MigrateAsync(settings, cancellationToken, Restamp(restored)));
 
-            Assert.Equal(TargetDatabaseRefusalReasons.DatabaseBusy, refusal.Reason);
+            Assert.Equal(DatabaseRefusalReasons.DatabaseBusy, refusal.Reason);
             Assert.Equal("session", refusal.ObjectClass);
         }
 
-        Assert.Equal(before, await fixture.DumpRestoredTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpRestoredDatabaseAsync(cancellationToken));
 
-        await TargetServices.MigrateAsync(settings, cancellationToken, Restamp(restored));
+        await ServerServices.MigrateAsync(settings, cancellationToken, Restamp(restored));
         var marker = await ReadMarkerAsync(settings["ConnectionStrings:PlatformMigrations"]!, cancellationToken);
         Assert.NotNull(marker);
         Assert.Equal(restored, marker.Identity);
@@ -482,40 +482,40 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
+        var identity = await fixture.ReadDatabaseIdentityAsync(cancellationToken);
 
         // An unrelated role whose backend the migration role cannot inspect.
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"""
             DROP ROLE IF EXISTS {Bystander};
             CREATE ROLE {Bystander} LOGIN PASSWORD '{BystanderPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-            GRANT CONNECT ON DATABASE {PostgreSqlFixture.TargetDatabase} TO {Bystander};
+            GRANT CONNECT ON DATABASE {PostgreSqlFixture.DatabaseName} TO {Bystander};
             """,
             cancellationToken);
         try
         {
-            var before = await fixture.DumpTargetAsync(cancellationToken);
+            var before = await fixture.DumpDatabaseAsync(cancellationToken);
             await using (var bystander = new NpgsqlConnection(
-                fixture.BuildTargetConnectionString(Bystander, BystanderPassword)))
+                fixture.BuildConnectionString(Bystander, BystanderPassword)))
             {
                 await bystander.OpenAsync(cancellationToken);
 
-                var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+                var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
                     fixture.MigrateAsync(cancellationToken, Restamp(identity)));
 
-                Assert.Equal(TargetDatabaseRefusalReasons.DatabaseBusy, refusal.Reason);
+                Assert.Equal(DatabaseRefusalReasons.DatabaseBusy, refusal.Reason);
             }
 
-            Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+            Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
         }
         finally
         {
-            await fixture.ExecuteTargetAdminAsync(
-                $"REVOKE ALL ON DATABASE {PostgreSqlFixture.TargetDatabase} FROM {Bystander}; DROP ROLE IF EXISTS {Bystander};",
+            await fixture.ExecuteAdminAsync(
+                $"REVOKE ALL ON DATABASE {PostgreSqlFixture.DatabaseName} FROM {Bystander}; DROP ROLE IF EXISTS {Bystander};",
                 cancellationToken);
         }
 
-        await using (await fixture.ConnectTargetWalSenderAsync(cancellationToken))
+        await using (await fixture.ConnectWalSenderAsync(cancellationToken))
         {
             await fixture.MigrateAsync(cancellationToken, Restamp(identity));
         }
@@ -533,43 +533,43 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
-        var current = await fixture.ReadTargetIdentityAsync(cancellationToken);
-        var dumped = new TargetDatabaseIdentity("1" + current.SystemIdentifier, current.Database);
-        await fixture.ExecuteTargetAdminAsync(
+        var current = await fixture.ReadDatabaseIdentityAsync(cancellationToken);
+        var dumped = new DatabaseIdentity("1" + current.SystemIdentifier, current.Database);
+        await fixture.ExecuteAdminAsync(
             $"UPDATE grimoire_platform.database_marker SET server_identity = '{dumped.SystemIdentifier}';",
             cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        var plain = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        var plain = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             fixture.MigrateAsync(cancellationToken));
-        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, plain.Reason);
+        Assert.Equal(DatabaseRefusalReasons.MarkerMismatch, plain.Reason);
         Assert.Equal("marker_mismatch", plain.Reason);
 
-        var web = await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken);
-        Assert.Equal(TargetReadinessState.Refused, web.State);
-        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, web.Reason);
+        var web = await CheckWebReadinessAsync(fixture.ServerSettings(), cancellationToken);
+        Assert.Equal(ReadinessState.Refused, web.State);
+        Assert.Equal(DatabaseRefusalReasons.MarkerMismatch, web.Reason);
 
-        var promote = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(async () =>
+        var promote = await Assert.ThrowsAsync<DatabaseRefusedException>(async () =>
         {
-            await using var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, fixture.TargetSettings());
-            await services.GetRequiredService<TargetOneShotGuard>().RunAsync(cancellationToken);
+            await using var services = ServerServices.Create(RuntimeMode.PromoteAdmin, fixture.ServerSettings());
+            await services.GetRequiredService<OneShotGuard>().RunAsync(cancellationToken);
         });
-        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, promote.Reason);
+        Assert.Equal(DatabaseRefusalReasons.MarkerMismatch, promote.Reason);
 
-        var wrongServer = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        var wrongServer = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             fixture.MigrateAsync(cancellationToken, Restamp(dumped)));
-        Assert.Equal(TargetDatabaseRefusalReasons.RestampIdentityMismatch, wrongServer.Reason);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(DatabaseRefusalReasons.RestampIdentityMismatch, wrongServer.Reason);
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
 
         await fixture.MigrateAsync(cancellationToken, Restamp(current));
 
-        var marker = await ReadMarkerAsync(fixture.TargetMigratorConnectionString, cancellationToken);
+        var marker = await ReadMarkerAsync(fixture.MigratorConnectionString, cancellationToken);
         Assert.NotNull(marker);
         Assert.Equal(current, marker.Identity);
         Assert.Equal(
             [dumped.SystemIdentifier, dumped.Database],
-            await ReadPreviousIdentityAsync(fixture.TargetMigratorConnectionString, cancellationToken));
-        Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken)).State);
+            await ReadPreviousIdentityAsync(fixture.MigratorConnectionString, cancellationToken));
+        Assert.Equal(ReadinessState.Open, (await CheckWebReadinessAsync(fixture.ServerSettings(), cancellationToken)).State);
     }
 
     /// <summary>
@@ -581,34 +581,34 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
     public async Task WorkerFollowsTheWebPolicyAgainstTheMarker()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        Assert.Equal(TargetGuardPolicy.Web, TargetDatabaseGuardModes.PolicyFor(TargetRuntimeMode.Worker));
+        Assert.Equal(GuardPolicy.Web, DatabaseGuardModes.PolicyFor(RuntimeMode.Worker));
         await fixture.ResetAsync(cancellationToken);
-        var unmarked = await fixture.DumpTargetAsync(cancellationToken);
+        var unmarked = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        await using (var services = TargetServices.Create(TargetRuntimeMode.Worker, fixture.TargetSettings()))
+        await using (var services = ServerServices.Create(RuntimeMode.Worker, fixture.ServerSettings()))
         {
-            var pending = await services.GetRequiredService<TargetReadinessMonitor>().CheckNowAsync(cancellationToken);
-            Assert.Equal(TargetReadinessState.Pending, pending.State);
-            Assert.Equal(TargetDatabaseGuard.MarkerMissingPendingReason, pending.Reason);
-            Assert.False(services.GetRequiredService<ITargetReadinessGate>().IsOpen);
+            var pending = await services.GetRequiredService<ReadinessMonitor>().CheckNowAsync(cancellationToken);
+            Assert.Equal(ReadinessState.Pending, pending.State);
+            Assert.Equal(DatabaseGuard.MarkerMissingPendingReason, pending.Reason);
+            Assert.False(services.GetRequiredService<IReadinessGate>().IsOpen);
         }
 
-        Assert.Equal(unmarked, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(unmarked, await fixture.DumpDatabaseAsync(cancellationToken));
 
         await fixture.MigrateAsync(cancellationToken);
-        Assert.Equal(TargetReadinessState.Open, (await CheckReadinessAsync(TargetRuntimeMode.Worker, cancellationToken)).State);
+        Assert.Equal(ReadinessState.Open, (await CheckReadinessAsync(RuntimeMode.Worker, cancellationToken)).State);
 
-        var current = await fixture.ReadTargetIdentityAsync(cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(
+        var current = await fixture.ReadDatabaseIdentityAsync(cancellationToken);
+        await fixture.ExecuteAdminAsync(
             $"UPDATE grimoire_platform.database_marker SET server_identity = '1{current.SystemIdentifier}';",
             cancellationToken);
-        var mismatched = await fixture.DumpTargetAsync(cancellationToken);
+        var mismatched = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        var refused = await CheckReadinessAsync(TargetRuntimeMode.Worker, cancellationToken);
+        var refused = await CheckReadinessAsync(RuntimeMode.Worker, cancellationToken);
 
-        Assert.Equal(TargetReadinessState.Refused, refused.State);
-        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, refused.Reason);
-        Assert.Equal(mismatched, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(ReadinessState.Refused, refused.State);
+        Assert.Equal(DatabaseRefusalReasons.MarkerMismatch, refused.Reason);
+        Assert.Equal(mismatched, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
     [Fact]
@@ -616,36 +616,36 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var identity = await fixture.ReadDatabaseIdentityAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        var missing = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        var missing = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             fixture.MigrateAsync(cancellationToken, Restamp(identity)));
 
-        Assert.Equal(TargetDatabaseRefusalReasons.RestampMarkerMissing, missing.Reason);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(DatabaseRefusalReasons.RestampMarkerMissing, missing.Reason);
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
     /// <summary>Each marked-writer one-shot mode refuses an unmarked database before writing.</summary>
     [Theory]
-    [InlineData(TargetRuntimeMode.PromoteAdmin)]
-    [InlineData(TargetRuntimeMode.CatalogBootstrap)]
-    [InlineData(TargetRuntimeMode.CatalogSync)]
-    [InlineData(TargetRuntimeMode.Jobs)]
-    public async Task WritingOneShotModeIsRefusedWithoutAMarker(TargetRuntimeMode mode)
+    [InlineData(RuntimeMode.PromoteAdmin)]
+    [InlineData(RuntimeMode.CatalogBootstrap)]
+    [InlineData(RuntimeMode.CatalogSync)]
+    [InlineData(RuntimeMode.Jobs)]
+    public async Task WritingOneShotModeIsRefusedWithoutAMarker(RuntimeMode mode)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
-        Assert.Equal(TargetGuardPolicy.MarkedWriter, TargetDatabaseGuardModes.PolicyFor(mode));
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
+        Assert.Equal(GuardPolicy.MarkedWriter, DatabaseGuardModes.PolicyFor(mode));
 
-        await using var services = TargetServices.Create(mode, fixture.TargetSettings());
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            services.GetRequiredService<TargetOneShotGuard>().RunAsync(cancellationToken));
+        await using var services = ServerServices.Create(mode, fixture.ServerSettings());
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
+            services.GetRequiredService<OneShotGuard>().RunAsync(cancellationToken));
 
-        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMissing, refusal.Reason);
+        Assert.Equal(DatabaseRefusalReasons.MarkerMissing, refusal.Reason);
         Assert.Equal("marker_missing", refusal.Reason);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
     /// <summary>
@@ -657,13 +657,13 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        var identity = await fixture.ReadTargetIdentityAsync(cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var identity = await fixture.ReadDatabaseIdentityAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
         using (var output = new StringWriter())
         {
-            var printed = await TargetIdentityPreflight.RunAsync(
-                fixture.TargetMigratorConnectionString,
+            var printed = await DatabaseIdentityPreflight.RunAsync(
+                fixture.MigratorConnectionString,
                 output,
                 cancellationToken);
 
@@ -671,24 +671,24 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
             Assert.Equal(identity.Value + output.NewLine, output.ToString());
         }
 
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
 
         await fixture.MigrateAsync(cancellationToken);
-        var settings = await fixture.RestoreTargetCopyAsync(cancellationToken);
-        var restoredBefore = await fixture.DumpRestoredTargetAsync(cancellationToken);
+        var settings = await fixture.RestoreDatabaseCopyAsync(cancellationToken);
+        var restoredBefore = await fixture.DumpRestoredDatabaseAsync(cancellationToken);
         using (var output = new StringWriter())
         {
-            await TargetIdentityPreflight.RunAsync(
+            await DatabaseIdentityPreflight.RunAsync(
                 settings["ConnectionStrings:PlatformMigrations"]!,
                 output,
                 cancellationToken);
 
             Assert.Equal(
-                $"{identity.SystemIdentifier}:{PostgreSqlFixture.RestoredTargetDatabase}{output.NewLine}",
+                $"{identity.SystemIdentifier}:{PostgreSqlFixture.RestoredDatabaseName}{output.NewLine}",
                 output.ToString());
         }
 
-        Assert.Equal(restoredBefore, await fixture.DumpRestoredTargetAsync(cancellationToken));
+        Assert.Equal(restoredBefore, await fixture.DumpRestoredDatabaseAsync(cancellationToken));
     }
 
     [Fact]
@@ -699,51 +699,51 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
 
         // Function privileges live in the database's own catalog, so the per-test reset
         // restores the default.
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_control_system() FROM PUBLIC;",
             cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        var migrate = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        var migrate = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             fixture.MigrateAsync(cancellationToken));
-        var preflight = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
-            TargetIdentityPreflight.RunAsync(
-                fixture.TargetMigratorConnectionString,
+        var preflight = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
+            DatabaseIdentityPreflight.RunAsync(
+                fixture.MigratorConnectionString,
                 TextWriter.Null,
                 cancellationToken));
-        var web = await CheckWebReadinessAsync(fixture.TargetSettings(), cancellationToken);
+        var web = await CheckWebReadinessAsync(fixture.ServerSettings(), cancellationToken);
 
-        Assert.Equal(TargetDatabaseRefusalReasons.IdentityUnreadable, migrate.Reason);
-        Assert.Equal(TargetDatabaseRefusalReasons.IdentityUnreadable, preflight.Reason);
-        Assert.Equal(TargetReadinessState.Refused, web.State);
-        Assert.Equal(TargetDatabaseRefusalReasons.IdentityUnreadable, web.Reason);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(DatabaseRefusalReasons.IdentityUnreadable, migrate.Reason);
+        Assert.Equal(DatabaseRefusalReasons.IdentityUnreadable, preflight.Reason);
+        Assert.Equal(ReadinessState.Refused, web.State);
+        Assert.Equal(DatabaseRefusalReasons.IdentityUnreadable, web.Reason);
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
-    private static TargetMigrationArguments Restamp(TargetDatabaseIdentity identity)
+    private static MigrationArguments Restamp(DatabaseIdentity identity)
     {
-        return new TargetMigrationArguments(false, identity);
+        return new MigrationArguments(false, identity);
     }
 
     /// <summary>One web readiness pass, as the web process's monitor runs it.</summary>
-    private static async Task<TargetReadinessSnapshot> CheckWebReadinessAsync(
+    private static async Task<ReadinessSnapshot> CheckWebReadinessAsync(
         IReadOnlyDictionary<string, string?> settings,
         CancellationToken cancellationToken)
     {
-        await using var services = TargetServices.Create(TargetRuntimeMode.Web, settings);
+        await using var services = ServerServices.Create(RuntimeMode.Web, settings);
         return await services
-            .GetRequiredService<TargetReadinessMonitor>()
+            .GetRequiredService<ReadinessMonitor>()
             .CheckNowAsync(cancellationToken);
     }
 
     /// <summary>One readiness pass of <paramref name="mode"/>, as its process's monitor runs it.</summary>
-    private async Task<TargetReadinessSnapshot> CheckReadinessAsync(
-        TargetRuntimeMode mode,
+    private async Task<ReadinessSnapshot> CheckReadinessAsync(
+        RuntimeMode mode,
         CancellationToken cancellationToken)
     {
-        await using var services = TargetServices.Create(mode, fixture.TargetSettings());
+        await using var services = ServerServices.Create(mode, fixture.ServerSettings());
         return await services
-            .GetRequiredService<TargetReadinessMonitor>()
+            .GetRequiredService<ReadinessMonitor>()
             .CheckNowAsync(cancellationToken);
     }
 
@@ -751,30 +751,30 @@ public sealed class DatabaseGuardPostgreSqlTests(PostgreSqlFixture fixture)
     /// Web startup as the host runs it: the monitor's first pass throws a refusal, which
     /// fails host start and exits non-zero, instead of starting not-ready.
     /// </summary>
-    private static async Task<TargetDatabaseRefusedException> AssertWebStartupRefusedAsync(
+    private static async Task<DatabaseRefusedException> AssertWebStartupRefusedAsync(
         IReadOnlyDictionary<string, string?> settings,
         string reason,
         CancellationToken cancellationToken)
     {
-        await using var services = TargetServices.Create(TargetRuntimeMode.Web, settings);
-        var monitor = services.GetRequiredService<TargetReadinessMonitor>();
+        await using var services = ServerServices.Create(RuntimeMode.Web, settings);
+        var monitor = services.GetRequiredService<ReadinessMonitor>();
 
-        var refusal = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        var refusal = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             monitor.StartAsync(cancellationToken));
 
         Assert.Equal(reason, refusal.Reason);
-        Assert.Equal(TargetReadinessState.Refused, monitor.Current.State);
-        Assert.False(services.GetRequiredService<ITargetReadinessGate>().IsOpen);
+        Assert.Equal(ReadinessState.Refused, monitor.Current.State);
+        Assert.False(services.GetRequiredService<IReadinessGate>().IsOpen);
         return refusal;
     }
 
-    private static async Task<TargetDatabaseMarkerState?> ReadMarkerAsync(
+    private static async Task<DatabaseMarkerState?> ReadMarkerAsync(
         string connectionString,
         CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
-        return await TargetDatabaseMarkerStore.ReadAsync(connection, null, cancellationToken);
+        return await DatabaseMarkerStore.ReadAsync(connection, null, cancellationToken);
     }
 
     private static async Task<string[]> ReadPreviousIdentityAsync(

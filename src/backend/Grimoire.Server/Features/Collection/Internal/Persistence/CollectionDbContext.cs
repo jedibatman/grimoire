@@ -92,7 +92,7 @@ internal static class CollectionDbContextOptions
 internal sealed class CollectionDbContextDesignTimeFactory : IDesignTimeDbContextFactory<CollectionDbContext>
 {
     private const string DesignTimeConnectionString =
-        "Host=localhost;Port=55433;Database=grimoire_target;Username=grimoire";
+        "Host=localhost;Port=55433;Database=grimoire;Username=grimoire";
 
     public CollectionDbContext CreateDbContext(string[] args)
     {

@@ -1,5 +1,5 @@
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Npgsql;
 
 namespace Grimoire.Server.Features.Accounts.Internal.Persistence;
@@ -12,7 +12,7 @@ namespace Grimoire.Server.Features.Accounts.Internal.Persistence;
 /// records another manifest version, refuses the run with a fixed object class before
 /// anything is committed.
 /// </summary>
-internal sealed class IdentityShapeStep : ITargetMigrationStep
+internal sealed class IdentityShapeStep : IMigrationStep
 {
     public const string UsersTable = "public.users";
     public const string ExternalIdentitiesTable = "public.external_identities";
@@ -25,7 +25,7 @@ internal sealed class IdentityShapeStep : ITargetMigrationStep
           AND relation.relname IN ('users', 'external_identities')
         """;
 
-    public int Order => TargetMigrationStepOrder.IdentityShape;
+    public int Order => MigrationStepOrder.IdentityShape;
 
     /// <summary>
     /// The read-only half of this step, run in step 1 before platform migrations or any
@@ -34,7 +34,7 @@ internal sealed class IdentityShapeStep : ITargetMigrationStep
     /// therefore changes nothing. <see cref="RunAsync"/> repeats every check inside its
     /// own transaction, which stays the authority.
     /// </summary>
-    public async Task PreflightAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    public async Task PreflightAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
 
@@ -46,7 +46,7 @@ internal sealed class IdentityShapeStep : ITargetMigrationStep
         }
     }
 
-    public async Task RunAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    public async Task RunAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
 
@@ -59,12 +59,12 @@ internal sealed class IdentityShapeStep : ITargetMigrationStep
             // The guard saw an empty public schema; a relation created since then must not
             // end up under the marker this transaction stamps.
             if (await reader.QuerySingleAsync(
-                TargetDatabaseGuard.PublicRelationsSql,
+                DatabaseGuard.PublicRelationsSql,
                 static row => row.GetBoolean(0),
                 cancellationToken))
             {
-                throw new TargetDatabaseRefusedException(
-                    TargetDatabaseRefusalReasons.UnmarkedPublicSchema,
+                throw new DatabaseRefusedException(
+                    DatabaseRefusalReasons.UnmarkedPublicSchema,
                     "public_schema");
             }
 
@@ -80,12 +80,12 @@ internal sealed class IdentityShapeStep : ITargetMigrationStep
         await transaction.CommitAsync(cancellationToken);
     }
 
-    private static void RequireSupportedMarkerVersion(TargetMigrationRun run)
+    private static void RequireSupportedMarkerVersion(MigrationRun run)
     {
         if (run.Marker is { } marker && marker.ManifestVersion != IdentityShape.ManifestVersion)
         {
-            throw new TargetDatabaseRefusedException(
-                TargetDatabaseRefusalReasons.MarkerVersionUnsupported,
+            throw new DatabaseRefusedException(
+                DatabaseRefusalReasons.MarkerVersionUnsupported,
                 "marker");
         }
     }
@@ -96,7 +96,7 @@ internal sealed class IdentityShapeStep : ITargetMigrationStep
     /// </summary>
     private static async Task<bool> RequireExpectedTablesAsync(
         ReadOnlyStatementExecutor reader,
-        TargetMigrationIntent intent,
+        MigrationIntent intent,
         CancellationToken cancellationToken)
     {
         var existing = await reader.QuerySingleAsync(
@@ -106,12 +106,12 @@ internal sealed class IdentityShapeStep : ITargetMigrationStep
 
         return existing switch
         {
-            0 when intent == TargetMigrationIntent.Create => false,
-            2 when intent != TargetMigrationIntent.Create => true,
+            0 when intent == MigrationIntent.Create => false,
+            2 when intent != MigrationIntent.Create => true,
             // One table without the other, tables a marker says exist but do not, or
             // tables a create run did not expect: never create over a partial shape.
-            _ => throw new TargetDatabaseRefusedException(
-                TargetDatabaseRefusalReasons.IdentityShapeMismatch,
+            _ => throw new DatabaseRefusedException(
+                DatabaseRefusalReasons.IdentityShapeMismatch,
                 "table")
         };
     }
@@ -123,8 +123,8 @@ internal sealed class IdentityShapeStep : ITargetMigrationStep
         var comparison = await IdentityShape.CompareAsync(reader, cancellationToken);
         if (!comparison.Matches)
         {
-            throw new TargetDatabaseRefusedException(
-                TargetDatabaseRefusalReasons.IdentityShapeMismatch,
+            throw new DatabaseRefusedException(
+                DatabaseRefusalReasons.IdentityShapeMismatch,
                 comparison.MismatchedObjectClass ?? "unknown");
         }
     }
@@ -147,7 +147,7 @@ internal sealed class IdentityShapeStep : ITargetMigrationStep
         ];
     }
 
-    public IReadOnlyList<TargetPrivilegeFact> PrivilegeFacts { get; } =
+    public IReadOnlyList<PrivilegeFact> PrivilegeFacts { get; } =
     [
         new("it can delete users",
             $"has_table_privilege(@role, '{UsersTable}', 'DELETE,TRUNCATE')"),

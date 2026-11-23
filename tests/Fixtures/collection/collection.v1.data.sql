@@ -2,7 +2,7 @@
 --
 -- Two harness users and the first user's collection groups, loaded into a database that `migrate`
 -- has already given the v1 collection shape (public.cards, Phoenix's exact columns) and that the
--- catalog read fixture (tests/Fixtures/catalog/catalog.v3.data.sql) has already filled: the
+-- catalog read fixture (tests/Fixtures/catalog/catalog.v1.data.sql) has already filled: the
 -- catalog-backed rows reference that fixture's prints. It creates, alters, and drops no persistent
 -- object, and holds no psql meta-commands, roles, or grants. src/frontend/e2e/support/stack.ts
 -- loads it through psql as the target migration role, after `migrate` and the catalog fixture.

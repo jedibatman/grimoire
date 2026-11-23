@@ -77,7 +77,7 @@ public sealed class ProviderTokenPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(Normalize(ExpectedDiscovery), Normalize(body));
 
         // The seven scopes live in server options only (design Decision 12).
-        Assert.Equal(0L, await fixture.ScalarTargetAdminAsync<long>(
+        Assert.Equal(0L, await fixture.ScalarAdminAsync<long>(
             "SELECT count(*) FROM grimoire_identity.openiddict_scopes;",
             cancellationToken));
     }
@@ -270,7 +270,7 @@ public sealed class ProviderTokenPostgreSqlTests(PostgreSqlFixture fixture)
         var userId = await ProviderFlowTestSupport.CreateUserAsync(fixture, "deleted@example.test", cancellationToken);
         var tokens = await host.SignInAsync(userId, cancellationToken);
 
-        await fixture.ExecuteTargetAdminAsync($"DELETE FROM public.users WHERE id = '{userId}';", cancellationToken);
+        await fixture.ExecuteAdminAsync($"DELETE FROM public.users WHERE id = '{userId}';", cancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, await host.UserInfoStatusAsync(tokens.AccessToken, cancellationToken));
         using var refresh = await host.RefreshAsync(tokens.RefreshToken!, cancellationToken);
@@ -338,7 +338,7 @@ public sealed class ProviderTokenPostgreSqlTests(PostgreSqlFixture fixture)
         var tokens = await host.SignInAsync(userId, cancellationToken, "openid cards:read catalog:admin");
         Assert.Contains(ApiScopes.CatalogAdmin, tokens.Scope!.Split(' '));
 
-        await fixture.ExecuteTargetAdminAsync($"UPDATE public.users SET is_admin = false WHERE id = '{userId}';", cancellationToken);
+        await fixture.ExecuteAdminAsync($"UPDATE public.users SET is_admin = false WHERE id = '{userId}';", cancellationToken);
 
         using var refreshed = await host.RefreshAsync(tokens.RefreshToken!, cancellationToken);
         var rotated = await ProviderFlowTestSupport.ReadTokensAsync(refreshed, cancellationToken);
@@ -410,13 +410,13 @@ public sealed class ProviderTokenPostgreSqlTests(PostgreSqlFixture fixture)
         host.Clock.Offset += TimeSpan.FromDays(2);
         await pruning.PruneOnceAsync(cancellationToken);
         Assert.Equal(0L, await CountAsync("true"));
-        Assert.Equal(0L, await fixture.ScalarTargetAdminAsync<long>(
+        Assert.Equal(0L, await fixture.ScalarAdminAsync<long>(
             $"SELECT count(*) FROM grimoire_identity.openiddict_authorizations WHERE \"Subject\" = '{userId}';",
             cancellationToken));
         var pruned = host.Logs.Entries.Last(static entry => entry.EventId.Id == 1420);
         Assert.True(Convert.ToInt64(pruned.Properties["tokens"], System.Globalization.CultureInfo.InvariantCulture) > 0);
 
-        Task<long> CountAsync(string condition) => fixture.ScalarTargetAdminAsync<long>(
+        Task<long> CountAsync(string condition) => fixture.ScalarAdminAsync<long>(
             $"SELECT count(*) FROM grimoire_identity.openiddict_tokens WHERE \"Subject\" = '{userId}' AND {condition};",
             cancellationToken);
     }
@@ -500,7 +500,7 @@ public sealed class ProviderTokenPostgreSqlTests(PostgreSqlFixture fixture)
             kid = Assert.Single((await ReadJsonWebKeysAsync(before, cancellationToken)).Keys).Kid;
         }
 
-        await fixture.ExecuteTargetAdminAsync("DELETE FROM grimoire_identity.credentials;", cancellationToken);
+        await fixture.ExecuteAdminAsync("DELETE FROM grimoire_identity.credentials;", cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
 
         await using var after = await ProviderTestHost.StartAsync(fixture, cancellationToken, reset: false);

@@ -14,7 +14,7 @@ internal sealed class TreatmentLabelProductRule : IProductRule
 
     /// <summary>
     /// Splits on underscores and ASCII whitespace, capitalizes each word with
-    /// <see cref="ElixirText.Capitalize"/>, and joins the words with spaces.
+    /// <see cref="CatalogText.Capitalize"/>, and joins the words with spaces.
     /// </summary>
     public static string Humanize(string value)
     {
@@ -25,7 +25,7 @@ internal sealed class TreatmentLabelProductRule : IProductRule
             value
                 .Replace('_', ' ')
                 .Split(AsciiWhitespace, StringSplitOptions.RemoveEmptyEntries)
-                .Select(ElixirText.Capitalize));
+                .Select(CatalogText.Capitalize));
     }
 
     /// <summary>

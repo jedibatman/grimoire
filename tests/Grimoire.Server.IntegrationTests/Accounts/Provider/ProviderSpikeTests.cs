@@ -383,8 +383,8 @@ public sealed class ProviderSpikeTests(PostgreSqlFixture fixture)
             allSettings[name] = value;
         }
 
-        var factory = new TargetWebApplicationFactory(
-            fixture.TargetWebConnectionString,
+        var factory = new GrimoireWebApplicationFactory(
+            fixture.WebConnectionString,
             allSettings,
             builder =>
             {
@@ -400,7 +400,7 @@ public sealed class ProviderSpikeTests(PostgreSqlFixture fixture)
         return new ProviderHost(factory, client);
     }
 
-    private sealed class ProviderHost(TargetWebApplicationFactory factory, HttpClient client) : IAsyncDisposable
+    private sealed class ProviderHost(GrimoireWebApplicationFactory factory, HttpClient client) : IAsyncDisposable
     {
         public HttpClient Client { get; } = client;
 

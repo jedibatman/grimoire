@@ -82,11 +82,11 @@ internal static class AuthorizationEndpoints
             ?? throw new InvalidOperationException("The authorization endpoint was reached without an OpenIddict request.");
         var clientId = request.ClientId
             ?? throw new InvalidOperationException("OpenIddict accepted an authorization request without a client.");
-        var events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+        var events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
         if (!TryReadMaxAge(request, out var maxAge))
         {
             // The client and redirect URI are validated by now, so this is an OAuth error redirect.
-            TargetDiagnosticEvents.AuthorizationRefused(events, "openid_authorize", "invalid_max_age");
+            DiagnosticEvents.AuthorizationRefused(events, "openid_authorize", "invalid_max_age");
             return OAuthError(Errors.InvalidRequest, "The max_age parameter must be a non-negative integer.");
         }
 
@@ -103,7 +103,7 @@ internal static class AuthorizationEndpoints
         {
             if (promptNone)
             {
-                TargetDiagnosticEvents.AuthorizationLoginRequired(events, clientId, userId: null);
+                DiagnosticEvents.AuthorizationLoginRequired(events, clientId, userId: null);
                 return LoginRequired("The user is not signed in.");
             }
 
@@ -115,7 +115,7 @@ internal static class AuthorizationEndpoints
             (seconds == 0 || time.GetUtcNow() - session.AuthenticatedAt > TimeSpan.FromSeconds(seconds));
         if (promptNone && maxAgeExpired)
         {
-            TargetDiagnosticEvents.AuthorizationLoginRequired(events, clientId, session.UserId);
+            DiagnosticEvents.AuthorizationLoginRequired(events, clientId, session.UserId);
             return LoginRequired("The user must sign in again.");
         }
 
@@ -130,7 +130,7 @@ internal static class AuthorizationEndpoints
 
             await sessionEnd.EndAsync(http, cancellationToken);
             continuation.Write(http, stored!);
-            TargetDiagnosticEvents.AuthorizationContinuationStored(
+            DiagnosticEvents.AuthorizationContinuationStored(
                 events,
                 maxAgeExpired ? "max_age_expired" : "prompt_login",
                 clientId,
@@ -144,7 +144,7 @@ internal static class AuthorizationEndpoints
             ProviderPrincipals.FilterScopes(request.GetScopes(), subject.IsAdministrator),
             session.AuthenticatedAt,
             mayRefresh);
-        TargetDiagnosticEvents.AuthorizationGranted(events, clientId, subject.UserId);
+        DiagnosticEvents.AuthorizationGranted(events, clientId, subject.UserId);
         return Results.SignIn(principal, authenticationScheme: ProviderDefaults.ServerScheme);
     }
 
@@ -158,15 +158,15 @@ internal static class AuthorizationEndpoints
         AuthorizationContinuationCookie continuation,
         ILoggerFactory loggers)
     {
-        var events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+        var events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
         var refusal = continuation.TryTake(http, out var stored);
         if (refusal != ContinuationRefusal.None)
         {
-            TargetDiagnosticEvents.AuthorizationRefused(events, "openid_authorize_continue", ContinuationRefusals.Code(refusal));
+            DiagnosticEvents.AuthorizationRefused(events, "openid_authorize_continue", ContinuationRefusals.Code(refusal));
             return AuthorizationErrorPage.Result(AuthorizationErrorPage.KindOf(refusal));
         }
 
-        TargetDiagnosticEvents.AuthorizationResumed(events);
+        DiagnosticEvents.AuthorizationResumed(events);
         return new SeeOtherResult(stored!.Location);
     }
 
@@ -186,13 +186,13 @@ internal static class AuthorizationEndpoints
         }
 
         continuation.Write(http, stored!);
-        TargetDiagnosticEvents.AuthorizationContinuationStored(events, outcome, clientId, userId);
+        DiagnosticEvents.AuthorizationContinuationStored(events, outcome, clientId, userId);
         return Results.Redirect(SignInLocation);
     }
 
     private static IResult Refuse(ILogger events, ContinuationRefusal refusal)
     {
-        TargetDiagnosticEvents.AuthorizationRefused(events, "openid_authorize", ContinuationRefusals.Code(refusal));
+        DiagnosticEvents.AuthorizationRefused(events, "openid_authorize", ContinuationRefusals.Code(refusal));
         return AuthorizationErrorPage.Result(AuthorizationErrorPage.KindOf(refusal));
     }
 

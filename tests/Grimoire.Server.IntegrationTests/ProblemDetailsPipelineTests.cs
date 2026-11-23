@@ -28,8 +28,8 @@ public sealed class ProblemDetailsPipelineTests
         });
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
-        builder.Services.AddTargetProblemDetails();
-        builder.Services.AddTargetDiagnostics();
+        builder.Services.AddGrimoireProblemDetails();
+        builder.Services.AddDiagnostics();
 
         await using var application = builder.Build();
         application.UseExceptionHandler();
@@ -76,14 +76,14 @@ public sealed class ProblemDetailsPipelineTests
             EnvironmentName = Environments.Production
         });
         builder.WebHost.UseTestServer();
-        builder.Logging.AddTargetJsonConsole();
+        builder.Logging.AddGrimoireJsonConsole();
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(logs);
-        builder.Services.AddTargetProblemDetails();
-        builder.Services.AddTargetDiagnostics();
+        builder.Services.AddGrimoireProblemDetails();
+        builder.Services.AddDiagnostics();
 
         await using var application = builder.Build();
-        application.UseTargetRequestDiagnostics();
+        application.UseRequestDiagnostics();
         application.UseExceptionHandler();
         application.MapGet(
             "/generic/{id}",
@@ -110,7 +110,7 @@ public sealed class ProblemDetailsPipelineTests
 
         var completion = Assert.Single(
             logs.Entries,
-            TargetLogEvents.IsRequestCompleted);
+            LogEvents.IsRequestCompleted);
         Assert.Equal("/generic/{id}", completion.Properties["route"]);
 
         var emitted = string.Join('\n', logs.Entries.Select(static entry => entry.SearchableText));

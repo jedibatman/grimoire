@@ -85,11 +85,11 @@ internal abstract class CatalogTransport
     private sealed class BrowserTransport : CatalogTransport
     {
         public override IResult Unavailable(CatalogState state, string reason) =>
-            TargetProblemResults.Problem(
+            ProblemResults.Problem(
                 StatusCodes.Status503ServiceUnavailable,
                 CatalogFailureText.UnavailableTitle,
                 CatalogProblemTypes.Unavailable,
-                ProblemDetailsInstances.TargetApi,
+                ProblemDetailsInstances.AppApi,
                 new Dictionary<string, object?>(StringComparer.Ordinal)
                 {
                     [CatalogProblemTypes.StateMember] = CatalogStateTokens.ToToken(state),
@@ -97,18 +97,18 @@ internal abstract class CatalogTransport
                 });
 
         public override IResult CardNotFound() =>
-            TargetProblemResults.Problem(
+            ProblemResults.Problem(
                 StatusCodes.Status404NotFound,
                 CatalogFailureText.CardNotFoundTitle,
                 CatalogProblemTypes.CardNotFound,
-                ProblemDetailsInstances.TargetApi);
+                ProblemDetailsInstances.AppApi);
 
         public override IResult PrintNotFound() =>
-            TargetProblemResults.Problem(
+            ProblemResults.Problem(
                 StatusCodes.Status404NotFound,
                 CatalogFailureText.PrintNotFoundTitle,
                 CatalogProblemTypes.PrintNotFound,
-                ProblemDetailsInstances.TargetApi);
+                ProblemDetailsInstances.AppApi);
 
         public override IResult MalformedIdentifier() =>
             Validation(CatalogEndpoints.IdentifierRouteValue, CatalogFailureText.MalformedIdentifier);
@@ -117,11 +117,11 @@ internal abstract class CatalogTransport
             Validation(CatalogParameterBinder.QueryKey, CatalogFailureText.QueryTooLong);
 
         private static IResult Validation(string key, string message) =>
-            TargetProblemResults.ValidationProblem(
+            ProblemResults.ValidationProblem(
                 new Dictionary<string, string[]>(StringComparer.Ordinal) { [key] = [message] },
                 CatalogFailureText.InvalidRequestTitle,
                 ProblemTypes.Validation,
-                ProblemDetailsInstances.TargetApi);
+                ProblemDetailsInstances.AppApi);
     }
 
     private sealed class EnvelopeResult(Func<HttpContext, Task> write) : IResult

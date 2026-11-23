@@ -180,7 +180,7 @@ public sealed class AppApiRequestProtectionTests : IAsyncDisposable
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseTestServer();
             builder.Logging.ClearProviders();
-            builder.Services.AddTargetProblemDetails();
+            builder.Services.AddGrimoireProblemDetails();
             builder.Services.AddAppApiAntiforgery();
             builder.Services
                 .AddAuthentication(TestUserHandler.SchemeName)
@@ -296,9 +296,9 @@ public sealed class AppApiRequestProtectionTests : IAsyncDisposable
             }
 
             var identity = new ClaimsIdentity(
-                [new Claim(TargetClaimTypes.Subject, value.ToString())],
+                [new Claim(GrimoireClaimTypes.Subject, value.ToString())],
                 SchemeName,
-                TargetClaimTypes.Subject,
+                GrimoireClaimTypes.Subject,
                 roleType: null);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
         }

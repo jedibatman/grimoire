@@ -71,7 +71,7 @@ public sealed class CatalogJobKindsPostgreSqlTests(PostgreSqlFixture fixture, IT
 
         // The job and its first trigger as the enqueue committed them, then a version this build does not know.
         await OperationsTestDatabase.ExecuteAsync(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             "UPDATE grimoire_operations.jobs SET args_version = 2 WHERE id = @id",
             cancellationToken,
             ("id", job.Id));

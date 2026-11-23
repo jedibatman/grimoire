@@ -243,7 +243,7 @@ internal sealed class CollectionMutationService(
             }
             catch (Exception exception) when (SqlState(exception) is { SqlState: ForeignKeySqlState, ConstraintName: PrintForeignKey })
             {
-                TargetDiagnosticEvents.CollectionPrintLockBackstopHit(logger, transport, token);
+                DiagnosticEvents.CollectionPrintLockBackstopHit(logger, transport, token);
                 return Refused(
                     new CollectionMutationOutcome.Invalid(new Dictionary<string, IReadOnlyList<string>>
                     {
@@ -270,11 +270,11 @@ internal sealed class CollectionMutationService(
 
             if (attempt >= MaximumAttempts)
             {
-                TargetDiagnosticEvents.CollectionMutationRetryExhausted(logger, transport, token, attempt);
+                DiagnosticEvents.CollectionMutationRetryExhausted(logger, transport, token, attempt);
                 return new CollectionMutationOutcome.Conflict();
             }
 
-            TargetDiagnosticEvents.CollectionMutationRetried(logger, transport, token, attempt, retryReason);
+            DiagnosticEvents.CollectionMutationRetried(logger, transport, token, attempt, retryReason);
         }
     }
 
@@ -301,7 +301,7 @@ internal sealed class CollectionMutationService(
             outcome = new CollectionMutationOutcome.Deleted();
         }
 
-        TargetDiagnosticEvents.CollectionMutationCommitted(
+        DiagnosticEvents.CollectionMutationCommitted(
             logger,
             transport,
             token,
@@ -318,13 +318,13 @@ internal sealed class CollectionMutationService(
         switch (outcome)
         {
             case CollectionMutationOutcome.NotFound:
-                TargetDiagnosticEvents.CollectionCardNotFound(logger, transport, token);
+                DiagnosticEvents.CollectionCardNotFound(logger, transport, token);
                 break;
             case CollectionMutationOutcome.Invalid invalid:
-                TargetDiagnosticEvents.CollectionMutationRejected(logger, transport, token, invalid.Errors.Keys);
+                DiagnosticEvents.CollectionMutationRejected(logger, transport, token, invalid.Errors.Keys);
                 break;
             case CollectionMutationOutcome.MalformedCard:
-                TargetDiagnosticEvents.CollectionMutationRejected(logger, transport, token, [CardField]);
+                DiagnosticEvents.CollectionMutationRejected(logger, transport, token, [CardField]);
                 break;
         }
 

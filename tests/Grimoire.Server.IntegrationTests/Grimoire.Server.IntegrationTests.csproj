@@ -22,8 +22,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="../../src/backend/Grimoire.Server/openapi/grimoire-target.json"
-        Link="OpenApi/grimoire-target.json"
+    <None Include="../../src/backend/Grimoire.Server/openapi/grimoire.json"
+        Link="OpenApi/grimoire.json"
         CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

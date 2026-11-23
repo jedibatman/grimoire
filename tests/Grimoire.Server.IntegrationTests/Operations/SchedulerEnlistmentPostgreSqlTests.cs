@@ -39,11 +39,11 @@ public sealed class SchedulerEnlistmentPostgreSqlTests(PostgreSqlFixture fixture
         await OperationsSpikeDatabase.ResetAndMigrateAsync(fixture, cancellationToken);
 
         // The web role's unstarted scheduler, as web and command modes hold it.
-        await using var factory = SpikeSchedulers.Build(fixture.TargetWebConnectionString, "web-enlist", new SpikeProbe());
+        await using var factory = SpikeSchedulers.Build(fixture.WebConnectionString, "web-enlist", new SpikeProbe());
         var scheduler = await factory.GetScheduler(cancellationToken);
         Assert.Equal(SchedulerStatus.Created, scheduler.Status);
 
-        await using var context = OperationsSpikeDatabase.CreateContext(fixture.TargetWebConnectionString);
+        await using var context = OperationsSpikeDatabase.CreateContext(fixture.WebConnectionString);
 
         // SaveChanges in a user transaction otherwise wraps its writes in a savepoint, whose
         // subtransaction id would be the business row's xmin. Off, every row this check
@@ -92,7 +92,7 @@ public sealed class SchedulerEnlistmentPostgreSqlTests(PostgreSqlFixture fixture
             Assert.Equal(
                 transactionId,
                 await OperationsSpikeDatabase.ScalarAsync<string>(
-                    fixture.TargetAdminConnectionString,
+                    fixture.AdminConnectionString,
                     "SELECT backend_xid::text FROM pg_catalog.pg_stat_activity WHERE pid = @pid",
                     cancellationToken,
                     ("pid", backendPid)));
@@ -128,8 +128,8 @@ public sealed class SchedulerEnlistmentPostgreSqlTests(PostgreSqlFixture fixture
         var cancellationToken = TestContext.Current.CancellationToken;
         await OperationsSpikeDatabase.ResetAndMigrateAsync(fixture, cancellationToken);
         var probe = new SpikeProbe();
-        await using var webFactory = SpikeSchedulers.Build(fixture.TargetWebConnectionString, "web-lock", probe);
-        await using var workerFactory = SpikeSchedulers.Build(fixture.TargetWebConnectionString, "worker-lock", probe);
+        await using var webFactory = SpikeSchedulers.Build(fixture.WebConnectionString, "web-lock", probe);
+        await using var workerFactory = SpikeSchedulers.Build(fixture.WebConnectionString, "worker-lock", probe);
         var web = await webFactory.GetScheduler(cancellationToken);
         var worker = await workerFactory.GetScheduler(cancellationToken);
         await worker.Start(cancellationToken);
@@ -151,7 +151,7 @@ public sealed class SchedulerEnlistmentPostgreSqlTests(PostgreSqlFixture fixture
         DateTimeOffset lockedAt;
         DateTimeOffset commitRequestedAt;
         DateTimeOffset committedAt;
-        await using (var context = OperationsSpikeDatabase.CreateContext(fixture.TargetWebConnectionString))
+        await using (var context = OperationsSpikeDatabase.CreateContext(fixture.WebConnectionString))
         {
             await using var efTransaction = await context.Database.BeginTransactionAsync(cancellationToken);
             var business = OperationsSpikeDatabase.NewJob("spike.lock");
@@ -212,7 +212,7 @@ public sealed class SchedulerEnlistmentPostgreSqlTests(PostgreSqlFixture fixture
     private async Task<long> CountStoredAsync(string triggerName, long jobId, CancellationToken cancellationToken)
     {
         return await OperationsSpikeDatabase.ScalarAsync<long>(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             """
             SELECT (SELECT count(*) FROM grimoire_operations.qrtz_triggers
                     WHERE sched_name = 'grimoire' AND trigger_name = @trigger)

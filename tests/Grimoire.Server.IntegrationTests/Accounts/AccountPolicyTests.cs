@@ -134,8 +134,8 @@ public sealed class AccountPolicyPostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
 
-        var factory = new TargetWebApplicationFactory(
-            fixture.TargetWebConnectionString,
+        var factory = new GrimoireWebApplicationFactory(
+            fixture.WebConnectionString,
             new Dictionary<string, string?> { ["Platform:ReadinessPollInterval"] = "00:00:00.100" },
             builder =>
             {
@@ -151,7 +151,7 @@ public sealed class AccountPolicyPostgreSqlTests(PostgreSqlFixture fixture)
         return new PolicyHost(factory, client);
     }
 
-    private sealed class PolicyHost(TargetWebApplicationFactory factory, HttpClient client) : IAsyncDisposable
+    private sealed class PolicyHost(GrimoireWebApplicationFactory factory, HttpClient client) : IAsyncDisposable
     {
         public HttpClient Client { get; } = client;
 
@@ -213,13 +213,13 @@ public sealed class AccountPolicyClaimTests
     [InlineData(AccountsPolicies.AnalyticsCapability)]
     public async Task ClaimsNeverGrantOrDenyWhatThePersistedUserDecides(string policy)
     {
-        using var factory = TargetWebApplicationFactory.Unreachable();
+        using var factory = GrimoireWebApplicationFactory.Unreachable();
         var authorization = factory.Services.GetRequiredService<IAuthorizationService>();
         var userId = Guid.Parse("50000000-0000-0000-0000-000000000005");
 
         Claim[] forgedClaims =
         [
-            new(TargetClaimTypes.Subject, userId.ToString("D")),
+            new(GrimoireClaimTypes.Subject, userId.ToString("D")),
             new(ClaimTypes.Role, "administrator"),
             new("role", "admin"),
             new("is_admin", "true"),
@@ -229,11 +229,11 @@ public sealed class AccountPolicyClaimTests
         var forged = await AuthorizeAsync(authorization, Principal(forgedClaims), Request(userId, isAdministrator: false, ProductTiers.Free), policy);
         Assert.False(forged.Succeeded);
 
-        var persisted = await AuthorizeAsync(authorization, Principal([new Claim(TargetClaimTypes.Subject, userId.ToString("D"))]), Request(userId, isAdministrator: true, ProductTiers.Premium), policy);
+        var persisted = await AuthorizeAsync(authorization, Principal([new Claim(GrimoireClaimTypes.Subject, userId.ToString("D"))]), Request(userId, isAdministrator: true, ProductTiers.Premium), policy);
         Assert.True(persisted.Succeeded);
 
         // A session for another user than the principal's subject resolves no persisted user.
-        var mismatched = await AuthorizeAsync(authorization, Principal([new Claim(TargetClaimTypes.Subject, Guid.NewGuid().ToString("D"))]), Request(userId, isAdministrator: true, ProductTiers.Premium), policy);
+        var mismatched = await AuthorizeAsync(authorization, Principal([new Claim(GrimoireClaimTypes.Subject, Guid.NewGuid().ToString("D"))]), Request(userId, isAdministrator: true, ProductTiers.Premium), policy);
         Assert.False(mismatched.Succeeded);
     }
 
@@ -253,7 +253,7 @@ public sealed class AccountPolicyClaimTests
 
     private static ClaimsPrincipal Principal(IEnumerable<Claim> claims)
     {
-        return new ClaimsPrincipal(new ClaimsIdentity(claims, AccountSessionDefaults.Scheme, TargetClaimTypes.Subject, ClaimTypes.Role));
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, AccountSessionDefaults.Scheme, GrimoireClaimTypes.Subject, ClaimTypes.Role));
     }
 
     private static DefaultHttpContext Request(Guid userId, bool isAdministrator, string tier)

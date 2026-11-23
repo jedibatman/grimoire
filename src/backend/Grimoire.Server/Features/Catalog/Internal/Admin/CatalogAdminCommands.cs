@@ -15,7 +15,7 @@ namespace Grimoire.Server.Features.Catalog.Internal.Admin;
 /// job summary, and exits <c>0</c> after an enqueue or a partition reuse and <c>2</c> on a
 /// validation failure. The worker runs the import; this never does.
 /// </summary>
-internal sealed class CatalogSyncCommand(CatalogAdminOperations operations, ITargetReadinessGate gate) : ICatalogSyncCommand
+internal sealed class CatalogSyncCommand(CatalogAdminOperations operations, IReadinessGate gate) : ICatalogSyncCommand
 {
     public async Task<int> RunAsync(
         CatalogSyncArguments arguments,
@@ -39,7 +39,7 @@ internal sealed class CatalogSyncCommand(CatalogAdminOperations operations, ITar
                 arguments.Force,
                 arguments.FromFile,
                 arguments.SetsFromFile),
-            TargetDiagnosticEvents.CatalogAdminCommandTransport,
+            DiagnosticEvents.CatalogAdminCommandTransport,
             cancellationToken);
         if (outcome.Job is not { } job)
         {
@@ -72,7 +72,7 @@ internal sealed class CatalogJobsCommand(
     CatalogAdminOperations operations,
     IJobReader jobs,
     IJobScheduleRunner scheduleRunner,
-    ITargetReadinessGate gate) : ICatalogJobsCommand
+    IReadinessGate gate) : ICatalogJobsCommand
 {
     /// <summary>The actor every command recovery records.</summary>
     public const string Actor = "cli";

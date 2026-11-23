@@ -45,7 +45,7 @@ internal sealed class CatalogAdminOperations(
     public async Task<CatalogConsoleState> LoadConsoleAsync(CancellationToken cancellationToken)
     {
         var state = await console.LoadAsync(cancellationToken);
-        TargetDiagnosticEvents.CatalogAdminConsoleLoaded(
+        DiagnosticEvents.CatalogAdminConsoleLoaded(
             _logger,
             state.RefreshHealth.Degraded,
             state.CardData.Degraded,
@@ -64,14 +64,14 @@ internal sealed class CatalogAdminOperations(
         var validation = CatalogImportRequestNormalizer.Validate(input, options.Value.ImportDirectory, _logger);
         if (validation.Args is not { } args)
         {
-            TargetDiagnosticEvents.CatalogAdminImportRejected(_logger, transport, validation.Errors.Keys);
+            DiagnosticEvents.CatalogAdminImportRejected(_logger, transport, validation.Errors.Keys);
             return new CatalogImportOutcome(null, validation.Errors);
         }
 
         var summary = await EnqueueAsync(
             new JobRequest<CatalogRefreshJobArgs>(CatalogJobKinds.RefreshKind, args, CatalogJobKinds.RefreshUniqueKey(args)),
             cancellationToken);
-        TargetDiagnosticEvents.CatalogAdminImportEnqueued(
+        DiagnosticEvents.CatalogAdminImportEnqueued(
             _logger,
             transport,
             summary.Id,
@@ -92,7 +92,7 @@ internal sealed class CatalogAdminOperations(
         var observation = await observations.ObserveAsync(cancellationToken);
         if (!observation.GeneralReady)
         {
-            TargetDiagnosticEvents.CatalogAdminPricingRefused(_logger, transport);
+            DiagnosticEvents.CatalogAdminPricingRefused(_logger, transport);
             return null;
         }
 
@@ -103,7 +103,7 @@ internal sealed class CatalogAdminOperations(
                 args,
                 CatalogJobKinds.PricingRefreshUniqueKey(args)),
             cancellationToken);
-        TargetDiagnosticEvents.CatalogAdminPricingEnqueued(_logger, transport, summary.Id, summary.Conflict);
+        DiagnosticEvents.CatalogAdminPricingEnqueued(_logger, transport, summary.Id, summary.Conflict);
         return summary;
     }
 

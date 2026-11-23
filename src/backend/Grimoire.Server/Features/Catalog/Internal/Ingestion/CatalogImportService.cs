@@ -55,7 +55,7 @@ internal sealed class CatalogImportRefusedException : Exception
             return;
         }
 
-        TargetDiagnosticEvents.CatalogImportRefused(logger, route, observation.State.State.ToString(), observation.State.Reason);
+        DiagnosticEvents.CatalogImportRefused(logger, route, observation.State.State.ToString(), observation.State.Reason);
         throw new CatalogImportRefusedException($"The catalog cannot take writes: {observation.State.Reason}.");
     }
 
@@ -90,7 +90,7 @@ internal sealed class CatalogImportRefusedException : Exception
 /// a download failure or a cancellation leaves it <c>started</c>, as Phoenix does.
 /// </summary>
 internal sealed class CatalogImportService(
-    TargetPlatformConnection platform,
+    PlatformConnection platform,
     CatalogSourcePreparer preparer,
     ICatalogObservationProbe probe,
     ICatalogReadinessInvalidation readiness,
@@ -119,7 +119,7 @@ internal sealed class CatalogImportService(
         var decision = await DecideAsync(connection, null, source, cancellationToken);
         if (decision == CatalogImportDecision.SeedNoOp)
         {
-            TargetDiagnosticEvents.CatalogImportNoOp(logger, run.Route, PreLock, run.JobId);
+            DiagnosticEvents.CatalogImportNoOp(logger, run.Route, PreLock, run.JobId);
             return new CatalogImportResult(CatalogImportOutcome.NoOp, null, null);
         }
 
@@ -135,7 +135,7 @@ internal sealed class CatalogImportService(
         }
 
         var importId = await CatalogImportAudits.InsertStartedAsync(connection, source.Provenance, startedAt, run.JobId, cancellationToken);
-        TargetDiagnosticEvents.CatalogImportStarted(logger, run.Route, source.Provenance.SourceKind, importId, run.JobId);
+        DiagnosticEvents.CatalogImportStarted(logger, run.Route, source.Provenance.SourceKind, importId, run.JobId);
 
         // A download failure leaves the started audit unfinished, as ensure_bulk_file!/1 does.
         var cardFile = await preparer.MaterializeCardFileAsync(source, cancellationToken);
@@ -166,10 +166,10 @@ internal sealed class CatalogImportService(
         {
             if (exception is CatalogWriteLockTimeoutException timeout)
             {
-                TargetDiagnosticEvents.CatalogWriteLockWaitExpired(logger, run.Route, (timeout.MaxWait ?? TimeSpan.Zero).TotalSeconds);
+                DiagnosticEvents.CatalogWriteLockWaitExpired(logger, run.Route, (timeout.MaxWait ?? TimeSpan.Zero).TotalSeconds);
             }
 
-            TargetDiagnosticEvents.CatalogImportFailed(logger, run.Route, phase, exception.GetType().Name, importId, run.JobId);
+            DiagnosticEvents.CatalogImportFailed(logger, run.Route, phase, exception.GetType().Name, importId, run.JobId);
             try
             {
                 await CatalogImportAudits.MarkFailedAsync(platform.ConnectionString, importId, exception.Message, CatalogAuditClock.UtcSeconds(timeProvider));
@@ -177,7 +177,7 @@ internal sealed class CatalogImportService(
             catch (Exception markFailure) when (markFailure is NpgsqlException or OperationCanceledException or InvalidOperationException)
             {
                 // The import's own failure is the one to report; the audit stays started.
-                TargetDiagnosticEvents.CatalogImportFailed(logger, run.Route, "mark_failed", markFailure.GetType().Name, importId, run.JobId);
+                DiagnosticEvents.CatalogImportFailed(logger, run.Route, "mark_failed", markFailure.GetType().Name, importId, run.JobId);
             }
 
             throw;
@@ -216,7 +216,7 @@ internal sealed class CatalogImportService(
         }
 
         await transaction.CommitAsync(cancellationToken);
-        TargetDiagnosticEvents.CatalogImportSkipped(logger, run.Route, PreLock, importId, run.JobId);
+        DiagnosticEvents.CatalogImportSkipped(logger, run.Route, PreLock, importId, run.JobId);
         return new CatalogImportResult(CatalogImportOutcome.Skipped, importId, null);
     }
 
@@ -265,7 +265,7 @@ internal sealed class CatalogImportService(
             await CatalogWriteLock.AcquireAsync(transaction, cancellationToken);
         }
 
-        TargetDiagnosticEvents.CatalogWriteLockAcquired(logger, run.Route, Stopwatch.GetElapsedTime(waitStarted).TotalMilliseconds);
+        DiagnosticEvents.CatalogWriteLockAcquired(logger, run.Route, Stopwatch.GetElapsedTime(waitStarted).TotalMilliseconds);
 
         // Another writer may have completed an import while this one streamed.
         switch (await DecideAsync(connection, transaction, source, cancellationToken))
@@ -273,13 +273,13 @@ internal sealed class CatalogImportService(
             case CatalogImportDecision.SeedNoOp:
                 await CatalogImportAudits.DeleteAsync(connection, transaction, importId, cancellationToken);
                 await CompleteJobAndCommitAsync(transaction, run, cancellationToken);
-                TargetDiagnosticEvents.CatalogImportNoOp(logger, run.Route, UnderLock, run.JobId);
+                DiagnosticEvents.CatalogImportNoOp(logger, run.Route, UnderLock, run.JobId);
                 return new CatalogImportResult(CatalogImportOutcome.NoOp, null, null);
 
             case CatalogImportDecision.SkipUnchangedSource:
                 await CatalogImportAudits.ConvertToSkippedAsync(connection, transaction, importId, CatalogAuditClock.UtcSeconds(timeProvider), cancellationToken);
                 await CompleteJobAndCommitAsync(transaction, run, cancellationToken);
-                TargetDiagnosticEvents.CatalogImportSkipped(logger, run.Route, UnderLock, importId, run.JobId);
+                DiagnosticEvents.CatalogImportSkipped(logger, run.Route, UnderLock, importId, run.JobId);
                 return new CatalogImportResult(CatalogImportOutcome.Skipped, importId, null);
         }
 
@@ -300,7 +300,7 @@ internal sealed class CatalogImportService(
         await CompleteJobAndCommitAsync(transaction, run, cancellationToken);
 
         readiness.Invalidate();
-        TargetDiagnosticEvents.CatalogImportCompleted(
+        DiagnosticEvents.CatalogImportCompleted(
             logger,
             run.Route,
             importId,
@@ -328,7 +328,7 @@ internal sealed class CatalogImportService(
         }
         catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException)
         {
-            TargetDiagnosticEvents.CatalogImportFailed(logger, "catalog_import_staging", "drop", exception.GetType().Name, null, null);
+            DiagnosticEvents.CatalogImportFailed(logger, "catalog_import_staging", "drop", exception.GetType().Name, null, null);
         }
     }
 

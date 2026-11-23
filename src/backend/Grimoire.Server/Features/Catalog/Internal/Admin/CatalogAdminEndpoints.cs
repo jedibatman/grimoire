@@ -41,7 +41,7 @@ internal static class CatalogAdminEndpoints
 {
     public const string PublicImportPath = "/api/v1/admin/catalog/mtg/import";
     public const string BrowserPrefix = "/app-api/admin";
-    public const string AdminTag = TargetOpenApi.AdminTag;
+    public const string AdminTag = OpenApiDocuments.AdminTag;
 
     /// <summary>The largest accepted import body: 16 KiB, as the account routes.</summary>
     public const int MaxBodyBytes = 16 * 1024;
@@ -68,7 +68,7 @@ internal static class CatalogAdminEndpoints
         endpoints
             .MapPost(PublicImportPath, ImportPublicAsync)
             .RequireAuthorization(AccountsPolicies.ForApiScope(ApiScopes.CatalogAdmin), AccountsPolicies.InternalAdministrator)
-            .WithGroupName(TargetOpenApi.PublicDocumentName)
+            .WithGroupName(OpenApiDocuments.PublicDocumentName)
             .WithTags(AdminTag)
             .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
             .WithSummary("Run a privileged MTG catalog import")
@@ -163,26 +163,26 @@ internal static class CatalogAdminEndpoints
         ILogger<CatalogAdminOperations> logger,
         CancellationToken cancellationToken)
     {
-        const string transport = TargetDiagnosticEvents.CatalogAdminPublicTransport;
+        const string transport = DiagnosticEvents.CatalogAdminPublicTransport;
 
         // A request with no Content-Type is read as JSON; any other media type is refused,
         // where Phoenix also parsed form bodies (design Decision 10).
         if (!string.IsNullOrEmpty(context.Request.ContentType) && !context.Request.HasJsonContentType())
         {
-            TargetDiagnosticEvents.CatalogAdminImportBodyRefused(logger, transport, "unsupported_media_type");
+            DiagnosticEvents.CatalogAdminImportBodyRefused(logger, transport, "unsupported_media_type");
             return PublicError(StatusCodes.Status415UnsupportedMediaType, UnsupportedMediaTypeDetail);
         }
 
         var body = await ReadBodyAsync(context, cancellationToken);
         if (body.TooLarge)
         {
-            TargetDiagnosticEvents.CatalogAdminImportBodyRefused(logger, transport, "too_large");
+            DiagnosticEvents.CatalogAdminImportBodyRefused(logger, transport, "too_large");
             return PublicError(StatusCodes.Status413PayloadTooLarge, BodyTooLargeDetail);
         }
 
         if (body.Malformed)
         {
-            TargetDiagnosticEvents.CatalogAdminImportBodyRefused(logger, transport, "malformed");
+            DiagnosticEvents.CatalogAdminImportBodyRefused(logger, transport, "malformed");
             return PublicError(StatusCodes.Status400BadRequest, MalformedBodyDetail);
         }
 
@@ -217,7 +217,7 @@ internal static class CatalogAdminEndpoints
         ILogger<CatalogAdminOperations> logger,
         CancellationToken cancellationToken)
     {
-        const string transport = TargetDiagnosticEvents.CatalogAdminBrowserTransport;
+        const string transport = DiagnosticEvents.CatalogAdminBrowserTransport;
 
         // The account routes' convention: a missing, malformed, or non-JSON body binds as an
         // empty request, so it fails validation under sourceKind.
@@ -226,12 +226,12 @@ internal static class CatalogAdminEndpoints
             : default;
         if (body.TooLarge)
         {
-            TargetDiagnosticEvents.CatalogAdminImportBodyRefused(logger, transport, "too_large");
-            return TargetProblemResults.Problem(
+            DiagnosticEvents.CatalogAdminImportBodyRefused(logger, transport, "too_large");
+            return ProblemResults.Problem(
                 StatusCodes.Status413PayloadTooLarge,
                 "The request body is too large.",
                 ProblemTypes.PayloadTooLarge,
-                ProblemDetailsInstances.TargetApi);
+                ProblemDetailsInstances.AppApi);
         }
 
         var outcome = await operations.EnqueueImportAsync(
@@ -243,25 +243,25 @@ internal static class CatalogAdminEndpoints
             return TypedResults.Json(AdminCatalogJobSummary.From(job), statusCode: StatusCodes.Status202Accepted);
         }
 
-        return TargetProblemResults.ValidationProblem(
+        return ProblemResults.ValidationProblem(
             outcome.Errors.ToDictionary(
                 static entry => BrowserField(entry.Key),
                 static entry => entry.Value.ToArray(),
                 StringComparer.Ordinal),
             "The import request is invalid.",
             ProblemTypes.Validation,
-            ProblemDetailsInstances.TargetApi);
+            ProblemDetailsInstances.AppApi);
     }
 
     private static async Task<IResult> RefreshPricingAsync(CatalogAdminOperations operations, CancellationToken cancellationToken)
     {
-        return await operations.EnqueuePricingAsync(TargetDiagnosticEvents.CatalogAdminBrowserTransport, cancellationToken) is { } job
+        return await operations.EnqueuePricingAsync(DiagnosticEvents.CatalogAdminBrowserTransport, cancellationToken) is { } job
             ? TypedResults.Json(AdminCatalogJobSummary.From(job), statusCode: StatusCodes.Status202Accepted)
-            : TargetProblemResults.Problem(
+            : ProblemResults.Problem(
                 StatusCodes.Status409Conflict,
                 "Complete a catalog refresh before queuing pricing-only work.",
                 CatalogAdminProblemTypes.CatalogNotReady,
-                ProblemDetailsInstances.TargetApi);
+                ProblemDetailsInstances.AppApi);
     }
 
     private static async Task<IResult> ActAsync(
@@ -281,11 +281,11 @@ internal static class CatalogAdminEndpoints
         return outcome switch
         {
             { Outcome: JobRecoveryOutcome.Succeeded, Job: { } job } => TypedResults.Ok(AdminCatalogJobSummary.From(job)),
-            { Outcome: JobRecoveryOutcome.Ineligible, Job: { } job } => TargetProblemResults.Problem(
+            { Outcome: JobRecoveryOutcome.Ineligible, Job: { } job } => ProblemResults.Problem(
                 StatusCodes.Status409Conflict,
                 ineligibleTitle,
                 CatalogAdminProblemTypes.JobIneligible,
-                ProblemDetailsInstances.TargetApi,
+                ProblemDetailsInstances.AppApi,
                 new Dictionary<string, object?>(StringComparer.Ordinal)
                 {
                     [CatalogAdminProblemTypes.JobMember] = AdminCatalogJobSummary.From(job)
@@ -302,11 +302,11 @@ internal static class CatalogAdminEndpoints
 
     private static IResult JobNotFound()
     {
-        return TargetProblemResults.Problem(
+        return ProblemResults.Problem(
             StatusCodes.Status404NotFound,
             "The job was not found.",
             CatalogAdminProblemTypes.JobNotFound,
-            ProblemDetailsInstances.TargetApi);
+            ProblemDetailsInstances.AppApi);
     }
 
     private static Microsoft.AspNetCore.Http.HttpResults.JsonHttpResult<PublicApiErrorResponse> PublicError(int status, string detail)

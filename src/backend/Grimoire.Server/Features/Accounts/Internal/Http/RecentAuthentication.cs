@@ -42,10 +42,10 @@ internal static class RecentAuthentication
 
     public static IResult ReauthenticationRequired()
     {
-        return TargetProblemResults.Problem(
+        return ProblemResults.Problem(
             StatusCodes.Status403Forbidden,
             "Sign in again to continue.",
             ProblemTypes.ReauthenticationRequired,
-            ProblemDetailsInstances.TargetApi);
+            ProblemDetailsInstances.AppApi);
     }
 }

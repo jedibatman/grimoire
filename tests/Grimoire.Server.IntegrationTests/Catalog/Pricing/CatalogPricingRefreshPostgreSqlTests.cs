@@ -401,7 +401,7 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
         await SeedReadyCatalogAsync(host, Print(PrintA, usd: 1.00m, nonfoil: true, payload: Card(PrintA, usd: "1.00").ToJsonString()));
         host.Scryfall.BulkFilePath = host.WriteCardFile("cards.json", Card(PrintA, usd: "7.00"));
 
-        await using var finalize = new NpgsqlConnection(fixture.TargetWebConnectionString);
+        await using var finalize = new NpgsqlConnection(fixture.WebConnectionString);
         await finalize.OpenAsync(Cancellation);
         await using var finalizing = await finalize.BeginTransactionAsync(IsolationLevel.ReadCommitted, Cancellation);
         await CatalogWriteLock.AcquireAsync(finalizing, Cancellation);
@@ -429,7 +429,7 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
         await SeedReadyCatalogAsync(host, Print(PrintA, usd: 1.00m, nonfoil: true, payload: Card(PrintA, usd: "1.00").ToJsonString()));
         host.Scryfall.BulkFilePath = host.WriteCardFile("cards.json", Card(PrintA, usd: "7.00"));
 
-        await using var finalize = new NpgsqlConnection(fixture.TargetWebConnectionString);
+        await using var finalize = new NpgsqlConnection(fixture.WebConnectionString);
         await finalize.OpenAsync(Cancellation);
         await using var finalizing = await finalize.BeginTransactionAsync(IsolationLevel.ReadCommitted, Cancellation);
         await CatalogWriteLock.AcquireAsync(finalizing, Cancellation);
@@ -520,7 +520,7 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
         await SeedReadyCatalogAsync(host, Print(PrintA, usd: 1.00m));
         host.Scryfall.BulkFilePath = host.WriteCardFile("cards.json", Card(PrintA, usd: "3.00"));
 
-        await using var finalize = new NpgsqlConnection(fixture.TargetWebConnectionString);
+        await using var finalize = new NpgsqlConnection(fixture.WebConnectionString);
         await finalize.OpenAsync(Cancellation);
         await using var finalizing = await finalize.BeginTransactionAsync(IsolationLevel.ReadCommitted, Cancellation);
         await CatalogWriteLock.AcquireAsync(finalizing, Cancellation);
@@ -541,7 +541,7 @@ public sealed class CatalogPricingRefreshPostgreSqlTests(PostgreSqlFixture fixtu
     /// </summary>
     private async Task WaitForWriteLockWaiterAsync(Task run)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(
             """

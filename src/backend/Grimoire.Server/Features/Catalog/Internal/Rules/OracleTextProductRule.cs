@@ -28,17 +28,17 @@ internal sealed class OracleTextProductRule : IProductRule
         var lines = (oracleText ?? string.Empty).Split('\n');
         var start = 0;
         var end = lines.Length;
-        while (start < end && ElixirText.IsBlank(lines[start]))
+        while (start < end && CatalogText.IsBlank(lines[start]))
         {
             start++;
         }
 
-        while (end > start && ElixirText.IsBlank(lines[end - 1]))
+        while (end > start && CatalogText.IsBlank(lines[end - 1]))
         {
             end--;
         }
 
-        return [.. lines[start..end].Select(static line => ElixirText.IsBlank(line)
+        return [.. lines[start..end].Select(static line => CatalogText.IsBlank(line)
             ? new CatalogOracleTextLine(true, line, [])
             : new CatalogOracleTextLine(false, line, SymbolProductRule.InlineSegments(line)))];
     }

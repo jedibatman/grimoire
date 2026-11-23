@@ -12,22 +12,22 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// <see cref="Instance"/> refuses every write for the life of the process, as the
 /// legacy catalog context needs. <see cref="ForGate"/> builds the gate-aware variant
 /// the platform and Accounts contexts use: it refuses writes only until the
-/// <see cref="ITargetReadinessGate"/> opens, so nothing is written to a database the
+/// <see cref="IReadinessGate"/> opens, so nothing is written to a database the
 /// target-database guard has not accepted.
 /// </para>
 /// </summary>
 public sealed class ReadOnlyCommandInterceptor : DbCommandInterceptor
 {
-    private readonly ITargetReadinessGate? _gate;
+    private readonly IReadinessGate? _gate;
 
-    private ReadOnlyCommandInterceptor(ITargetReadinessGate? gate)
+    private ReadOnlyCommandInterceptor(IReadinessGate? gate)
     {
         _gate = gate;
     }
 
     public static ReadOnlyCommandInterceptor Instance { get; } = new(null);
 
-    public static ReadOnlyCommandInterceptor ForGate(ITargetReadinessGate gate)
+    public static ReadOnlyCommandInterceptor ForGate(IReadinessGate gate)
     {
         ArgumentNullException.ThrowIfNull(gate);
         return new ReadOnlyCommandInterceptor(gate);

@@ -36,7 +36,7 @@ internal sealed class PostgreSqlCollectionTransportWorld : CollectionTransportWo
 {
     private readonly PostgreSqlFixture fixture;
     private readonly CollectionServiceRecorder recorder = new();
-    private readonly TargetWebApplicationFactory factory;
+    private readonly GrimoireWebApplicationFactory factory;
     private readonly InMemoryBrowserSessionStore sessions = new();
     private string? sessionCookie;
     private HttpClient? client;
@@ -44,8 +44,8 @@ internal sealed class PostgreSqlCollectionTransportWorld : CollectionTransportWo
     private PostgreSqlCollectionTransportWorld(PostgreSqlFixture fixture)
     {
         this.fixture = fixture;
-        factory = new TargetWebApplicationFactory(
-            fixture.TargetWebConnectionString,
+        factory = new GrimoireWebApplicationFactory(
+            fixture.WebConnectionString,
             new Dictionary<string, string?> { ["Platform:ReadinessPollInterval"] = "00:00:00.100" },
             builder =>
             {
@@ -183,7 +183,7 @@ internal sealed class PostgreSqlCollectionTransportWorld : CollectionTransportWo
 
     private async Task<NpgsqlConnection> OpenAdminAsync(CancellationToken cancellationToken)
     {
-        var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         return connection;
     }

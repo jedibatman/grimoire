@@ -47,7 +47,7 @@ internal sealed class CatalogSignalEvaluator(
 
     public async Task<CatalogSignalEvaluation> EvaluateAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var evaluatedAt = ElixirDateTime.TruncateToSeconds(now);
+        var evaluatedAt = CatalogDateTimeText.TruncateToSeconds(now);
         var today = DateOnly.FromDateTime(evaluatedAt.UtcDateTime);
 
         CatalogImportRow? baseline;
@@ -100,7 +100,7 @@ internal sealed class CatalogSignalEvaluator(
         }
 
         // fetch_sets! records the response Date, or the clock when there is none.
-        var setsUpdatedAt = ElixirDateTime.TruncateToSeconds(document.ResponseDate ?? now);
+        var setsUpdatedAt = CatalogDateTimeText.TruncateToSeconds(document.ResponseDate ?? now);
         var deltaCodes = ReleasedSetDeltaCodes(remoteSets, localSets, today);
 
         var signalKeys = new List<string?>();
@@ -186,9 +186,9 @@ internal sealed class CatalogSignalEvaluator(
                 }
 
                 if (payload.Get("updated_at") is { ValueKind: JsonValueKind.String } stamp &&
-                    ElixirDateTime.TryParseIso8601(stamp.GetString()!, out var parsed))
+                    CatalogDateTimeText.TryParseIso8601(stamp.GetString()!, out var parsed))
                 {
-                    updatedAt = ElixirDateTime.TruncateToSeconds(parsed);
+                    updatedAt = CatalogDateTimeText.TruncateToSeconds(parsed);
                 }
 
                 if (payload.Get(sizeField) is { ValueKind: JsonValueKind.Number } number &&
@@ -265,7 +265,7 @@ internal sealed class CatalogSignalEvaluator(
         DateOnly? releasedAt = payload.Get("released_at") switch
         {
             null or { ValueKind: JsonValueKind.Null } => null,
-            { ValueKind: JsonValueKind.String } text => ElixirDateTime.ParseDate(text.GetString()),
+            { ValueKind: JsonValueKind.String } text => CatalogDateTimeText.ParseDate(text.GetString()),
             _ => throw new InvalidOperationException("A Scryfall /sets row has a released_at that is not a string.")
         };
 
@@ -293,7 +293,7 @@ internal sealed class CatalogSignalEvaluator(
         {
             if (IsPresent(local.Code))
             {
-                localByCode[ElixirText.Upcase(local.Code)] = local;
+                localByCode[CatalogText.Upcase(local.Code)] = local;
             }
         }
 
@@ -304,7 +304,7 @@ internal sealed class CatalogSignalEvaluator(
                 .Where(remote => IsDelta(remote, localByCode.GetValueOrDefault(remote.Code!)))
                 .Select(static remote => remote.Code!)
                 .Distinct(StringComparer.Ordinal)
-                .Order(ElixirText.BinaryComparer)
+                .Order(CatalogText.BinaryComparer)
         ];
     }
 
@@ -356,9 +356,9 @@ internal sealed class CatalogSignalEvaluator(
         return CatalogSignalText.BoundReason(text)!;
     }
 
-    private static string? UpcaseOrNull(string? code) => code is null ? null : ElixirText.Upcase(code);
+    private static string? UpcaseOrNull(string? code) => code is null ? null : CatalogText.Upcase(code);
 
-    private static bool IsPresent(string? value) => value is not null && !ElixirText.IsBlank(value);
+    private static bool IsPresent(string? value) => value is not null && !CatalogText.IsBlank(value);
 
     private static bool IsCancellation(Exception exception, CancellationToken cancellationToken) =>
         exception is OperationCanceledException && cancellationToken.IsCancellationRequested;

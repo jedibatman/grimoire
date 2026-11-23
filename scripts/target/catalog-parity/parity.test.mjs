@@ -15,7 +15,7 @@ import {
   isTokenlessSearch,
   queryTokens,
   resolveIdentifier,
-  targetPath,
+  appPath,
 } from './lib/request.mjs'
 import { median, percentile, relativeBudget, summarizeLatencies } from './lib/stats.mjs'
 
@@ -47,9 +47,9 @@ describe('request helpers', () => {
   })
 
   it('builds target paths and resolves derived identifiers', () => {
-    assert.equal(targetPath({ kind: 'index', params: [['q', 'x']], targetParams: [['sets', 'A'], ['sets', 'B']] }), '/api/v1/catalog/mtg/cards?sets=A&sets=B')
+    assert.equal(appPath({ kind: 'index', params: [['q', 'x']], appParams: [['sets', 'A'], ['sets', 'B']] }), '/api/v1/catalog/mtg/cards?sets=A&sets=B')
     const results = { browse: ok({ data: [{ id: 'c1', display_print_id: 'p1' }] }) }
-    assert.equal(targetPath({ kind: 'prints', cardId: { from: 'browse', index: 0 } }, results), '/api/v1/catalog/mtg/cards/c1/prints')
+    assert.equal(appPath({ kind: 'prints', cardId: { from: 'browse', index: 0 } }, results), '/api/v1/catalog/mtg/cards/c1/prints')
     assert.equal(resolveIdentifier({ from: 'browse', index: 0, field: 'display_print_id' }, results), 'p1')
     assert.throws(() => resolveIdentifier({ from: 'browse', index: 4 }, results))
   })

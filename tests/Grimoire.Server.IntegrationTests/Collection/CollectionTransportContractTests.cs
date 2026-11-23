@@ -143,7 +143,7 @@ public sealed class CollectionTransportContractTests
             Assert.Equal(CollectionProblemTypes.Unavailable, problem.RootElement.GetProperty("type").GetString());
             Assert.Equal(token, problem.RootElement.GetProperty(CollectionProblemTypes.StateMember).GetString());
             Assert.Equal(503, problem.RootElement.GetProperty("status").GetInt32());
-            TargetOpenApiDocument.AssertConformsToResponse("/app-api/collection/cards/{id}", 503, ProblemJson, problem.RootElement, "patch");
+            AppOpenApiDocument.AssertConformsToResponse("/app-api/collection/cards/{id}", 503, ProblemJson, problem.RootElement, "patch");
         }
 
         using (var browserList = await browser.SendAsync(new HttpRequestMessage(HttpMethod.Get, BrowserCards), Cancellation))

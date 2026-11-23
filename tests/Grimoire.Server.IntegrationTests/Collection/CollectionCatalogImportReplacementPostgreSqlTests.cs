@@ -18,7 +18,7 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
 public sealed class CollectionCatalogImportReplacementPostgreSqlTests(PostgreSqlFixture fixture)
 {
-    private const string Transport = TargetDiagnosticEvents.CollectionPublicTransport;
+    private const string Transport = DiagnosticEvents.CollectionPublicTransport;
     private const string Locale = DisplayLocales.EnglishUnitedStates;
     private const string Prints = "public.catalog_prints";
     private const string Cards = "public.cards";

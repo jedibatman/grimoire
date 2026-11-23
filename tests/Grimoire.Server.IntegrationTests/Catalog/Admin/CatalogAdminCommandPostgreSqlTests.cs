@@ -3,7 +3,7 @@ using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Jobs;
 using Grimoire.Server.Features.Operations.Internal.Retention;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Catalog.Operations;
 using Grimoire.Server.IntegrationTests.Catalog.Summaries;
 using Grimoire.Server.IntegrationTests.Diagnostics;
@@ -27,14 +27,14 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
     [Fact]
     public async Task CatalogSyncQueuesOneSnapshotRefreshAndReportsReuse()
     {
-        await using var host = await CommandHost.StartAsync(fixture, TargetRuntimeMode.CatalogSync);
+        await using var host = await CommandHost.StartAsync(fixture, RuntimeMode.CatalogSync);
 
         var (code, output, error) = await host.SyncAsync([]);
 
         Assert.Equal((0, string.Empty), (code, error));
         var lines = Lines(output);
         Assert.Equal(2, lines.Length);
-        var id = await fixture.ScalarTargetAdminAsync<long>(
+        var id = await fixture.ScalarAdminAsync<long>(
             $"SELECT max(id) FROM grimoire_operations.jobs WHERE kind = '{CatalogJobKinds.RefreshKind}'",
             Cancellation);
         Assert.Equal($"Queued catalog refresh job #{id} in catalog_refresh (state: Queued, source: snapshot).", lines[0]);
@@ -64,7 +64,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
     [Fact]
     public async Task CatalogSyncValidatesItsFilesLikeTheOtherSeams()
     {
-        await using var host = await CommandHost.StartAsync(fixture, TargetRuntimeMode.CatalogSync);
+        await using var host = await CommandHost.StartAsync(fixture, RuntimeMode.CatalogSync);
 
         var (code, output, error) = await host.SyncAsync(new CatalogSyncArguments(false, "", "relative.json"));
 
@@ -79,7 +79,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
         (code, _, error) = await host.SyncAsync(new CatalogSyncArguments(false, cards, null));
 
         Assert.Equal((0, string.Empty), (code, error));
-        var id = await fixture.ScalarTargetAdminAsync<long>("SELECT max(id) FROM grimoire_operations.jobs", Cancellation);
+        var id = await fixture.ScalarAdminAsync<long>("SELECT max(id) FROM grimoire_operations.jobs", Cancellation);
         using var args = JsonDocument.Parse(await CatalogAdminTestSupport.ArgsAsync(fixture, id, Cancellation));
         Assert.EndsWith("/cards.json", args.RootElement.GetProperty("from_file").GetString(), StringComparison.Ordinal);
         Assert.All(host.Logs.Entries, entry => Assert.DoesNotContain(host.Directory, entry.Message, StringComparison.Ordinal));
@@ -93,7 +93,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
     [Fact]
     public async Task CatalogSyncRefusesAFileOutsideTheImportDirectory()
     {
-        await using var host = await CommandHost.StartAsync(fixture, TargetRuntimeMode.CatalogSync);
+        await using var host = await CommandHost.StartAsync(fixture, RuntimeMode.CatalogSync);
         var outside = System.IO.Directory.CreateTempSubdirectory("grimoire-outside-").FullName;
         try
         {
@@ -105,7 +105,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
 
             Assert.Equal((2, string.Empty), (code, output));
             Assert.Equal("MTG catalog refresh enqueue failed: from_file must be inside the import directory", error.TrimEnd());
-            Assert.Equal(0L, await fixture.ScalarTargetAdminAsync<long>("SELECT count(*) FROM grimoire_operations.jobs", Cancellation));
+            Assert.Equal(0L, await fixture.ScalarAdminAsync<long>("SELECT count(*) FROM grimoire_operations.jobs", Cancellation));
             Assert.DoesNotContain(outside, error, StringComparison.Ordinal);
             Assert.All(host.Logs.Entries, entry => Assert.DoesNotContain(outside, entry.Message, StringComparison.Ordinal));
         }
@@ -125,7 +125,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
     [Fact]
     public async Task NoSyncOrJobsRecoveryCommandEnqueuesPricing()
     {
-        await using (var sync = await CommandHost.StartAsync(fixture, TargetRuntimeMode.CatalogSync))
+        await using (var sync = await CommandHost.StartAsync(fixture, RuntimeMode.CatalogSync))
         {
             await SeedReadyCatalogAsync();
             var cards = Path.Combine(sync.Directory, "cards.json");
@@ -133,7 +133,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
 
             Assert.Equal(0, (await sync.SyncAsync([])).Code);
             Assert.Equal(0, (await sync.SyncAsync(new CatalogSyncArguments(true, null, null))).Code);
-            await fixture.ExecuteTargetAdminAsync(
+            await fixture.ExecuteAdminAsync(
                 "UPDATE grimoire_operations.jobs SET state = 'cancelled', cancelled_at = now()", Cancellation);
             Assert.Equal(0, (await sync.SyncAsync(new CatalogSyncArguments(true, cards, null))).Code);
 
@@ -141,7 +141,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
             Assert.Equal(0L, await CatalogAdminTestSupport.PricingJobCountAsync(fixture, Cancellation));
         }
 
-        await using var jobs = await CommandHost.StartAsync(fixture, TargetRuntimeMode.Jobs);
+        await using var jobs = await CommandHost.StartAsync(fixture, RuntimeMode.Jobs);
         await SeedReadyCatalogAsync();
         var discarded = await CatalogAdminTestSupport.InsertJobAsync(fixture, CatalogJobKinds.RefreshKind, "discarded", Cancellation);
         var queued = await CatalogAdminTestSupport.InsertJobAsync(fixture, CatalogJobKinds.RefreshKind, "available", Cancellation);
@@ -154,16 +154,16 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
         Assert.Equal(2, (await jobs.JobsAsync("cancel", "999999")).Code);
 
         Assert.Equal(0L, await CatalogAdminTestSupport.PricingJobCountAsync(fixture, Cancellation));
-        Assert.Equal(2L, await fixture.ScalarTargetAdminAsync<long>("SELECT count(*) FROM grimoire_operations.jobs", Cancellation));
+        Assert.Equal(2L, await fixture.ScalarAdminAsync<long>("SELECT count(*) FROM grimoire_operations.jobs", Cancellation));
     }
 
     [Fact]
     public async Task CommandsRefuseToRunBeforeTheGuardOpensTheGate()
     {
-        await using var sync = await CommandHost.StartAsync(fixture, TargetRuntimeMode.CatalogSync, runGuard: false);
+        await using var sync = await CommandHost.StartAsync(fixture, RuntimeMode.CatalogSync, runGuard: false);
         await Assert.ThrowsAsync<InvalidOperationException>(() => sync.SyncAsync([]));
 
-        await using var jobs = await CommandHost.StartAsync(fixture, TargetRuntimeMode.Jobs, runGuard: false);
+        await using var jobs = await CommandHost.StartAsync(fixture, RuntimeMode.Jobs, runGuard: false);
         await Assert.ThrowsAsync<InvalidOperationException>(() => jobs.JobsAsync("list"));
         Assert.Equal(0L, await CatalogAdminTestSupport.RefreshJobCountAsync(fixture, Cancellation));
     }
@@ -171,7 +171,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
     [Fact]
     public async Task JobsListsRecentJobsWithFilters()
     {
-        await using var host = await CommandHost.StartAsync(fixture, TargetRuntimeMode.Jobs);
+        await using var host = await CommandHost.StartAsync(fixture, RuntimeMode.Jobs);
 
         var (code, output, _) = await host.JobsAsync("list");
         Assert.Equal((0, "No jobs found."), (code, output.TrimEnd()));
@@ -199,7 +199,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
     [Fact]
     public async Task JobsRetriesAndCancelsRefreshJobsAsTheCliActor()
     {
-        await using var host = await CommandHost.StartAsync(fixture, TargetRuntimeMode.Jobs);
+        await using var host = await CommandHost.StartAsync(fixture, RuntimeMode.Jobs);
         var queued = await CatalogAdminTestSupport.InsertJobAsync(fixture, CatalogJobKinds.RefreshKind, "available", Cancellation);
         var discarded = await CatalogAdminTestSupport.InsertJobAsync(fixture, CatalogJobKinds.PricingRefreshKind, "discarded", Cancellation);
         var signal = await CatalogAdminTestSupport.InsertJobAsync(fixture, CatalogJobKinds.SignalKind, "discarded", Cancellation);
@@ -221,7 +221,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
         (code, output, error) = await host.JobsAsync("cancel", $"{running}");
         Assert.Equal((2, string.Empty), (code, output));
         Assert.Equal($"Job #{running} cannot be cancelled in its current state (state: Running).", error.TrimEnd());
-        Assert.Equal("executing", await fixture.ScalarTargetAdminAsync<string>(
+        Assert.Equal("executing", await fixture.ScalarAdminAsync<string>(
             $"SELECT state FROM grimoire_operations.jobs WHERE id = {running}", Cancellation));
 
         (code, output, error) = await host.JobsAsync("retry", $"{discarded}");
@@ -238,7 +238,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
             }
         }
 
-        Assert.Equal("discarded", await fixture.ScalarTargetAdminAsync<string>(
+        Assert.Equal("discarded", await fixture.ScalarAdminAsync<string>(
             $"SELECT state FROM grimoire_operations.jobs WHERE id = {signal}", Cancellation));
         var actions = host.Logs.Entries.Where(static entry => entry.EventId.Id == 1610).ToList();
         Assert.Equal(9, actions.Count);
@@ -253,7 +253,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
     [Fact]
     public async Task JobsRecoveryTreatsAPruneJobAsMissingButListsIt()
     {
-        await using var host = await CommandHost.StartAsync(fixture, TargetRuntimeMode.Jobs);
+        await using var host = await CommandHost.StartAsync(fixture, RuntimeMode.Jobs);
         var discarded = await CatalogAdminTestSupport.InsertJobAsync(fixture, JobPruneHandler.Kind, "discarded", Cancellation);
         var available = await CatalogAdminTestSupport.InsertJobAsync(fixture, JobPruneHandler.Kind, "available", Cancellation);
         var before = (
@@ -280,7 +280,7 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
     }
 
     private Task SeedReadyCatalogAsync() =>
-        fixture.ExecuteTargetMigratorAsync(
+        fixture.ExecuteMigratorAsync(
             RecurringWorkSeed.Import(Guid.NewGuid(), finishedAt: DateTimeOffset.UtcNow.AddDays(-1)),
             Cancellation);
 
@@ -303,22 +303,22 @@ public sealed class CatalogAdminCommandPostgreSqlTests(PostgreSqlFixture fixture
 
         public TestLogCollectorProvider Logs { get; }
 
-        public static async Task<CommandHost> StartAsync(PostgreSqlFixture fixture, TargetRuntimeMode mode, bool runGuard = true)
+        public static async Task<CommandHost> StartAsync(PostgreSqlFixture fixture, RuntimeMode mode, bool runGuard = true)
         {
             await fixture.ResetAsync(Cancellation);
             await fixture.MigrateAsync(Cancellation);
             var directory = System.IO.Directory.CreateTempSubdirectory("grimoire-command-").FullName;
-            var settings = fixture.TargetSettings();
+            var settings = fixture.ServerSettings();
             settings["Catalog:ImportDirectory"] = directory;
             settings["Catalog:CacheDirectory"] = Path.Combine(directory, "cache");
             var logs = new TestLogCollectorProvider();
-            var services = TargetServices.Create(mode, settings, logs);
+            var services = ServerServices.Create(mode, settings, logs);
             var host = new CommandHost(services, directory, logs);
             if (runGuard)
             {
                 try
                 {
-                    await services.GetRequiredService<TargetOneShotGuard>().RunAsync(Cancellation);
+                    await services.GetRequiredService<OneShotGuard>().RunAsync(Cancellation);
                 }
                 catch
                 {

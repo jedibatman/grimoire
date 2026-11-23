@@ -65,7 +65,7 @@ public sealed class ForeignTokenRejectionTests(PostgreSqlFixture fixture)
             await using var issuer = await TestOidcIssuer.StartAsync(cancellationToken);
             using var provider = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
             await fixture.ResetAsync(cancellationToken);
-            await TargetServices.MigrateAsync(MigrateSettings(secretVariable), cancellationToken);
+            await ServerServices.MigrateAsync(MigrateSettings(secretVariable), cancellationToken);
 
             var flows = new FlowContext(confidentialSecret, issuer, provider);
             var hostSettings = issuer.Settings(ExternalSlug, ExternalLabel)
@@ -100,19 +100,19 @@ public sealed class ForeignTokenRejectionTests(PostgreSqlFixture fixture)
         ForeignTokens artifacts,
         CancellationToken cancellationToken)
     {
-        var foreignSession = CrossRuntimeArtifacts.PlugSigned(CrossRuntimeArtifacts.SessionTerm(artifacts.SessionToken));
-        var foreignRememberMe = CrossRuntimeArtifacts.PlugSigned(CrossRuntimeArtifacts.BinaryTerm(artifacts.SessionToken));
-        var targetNamed = CrossRuntimeArtifacts.Base64Url(artifacts.SessionToken);
+        var foreignSession = ForeignArtifacts.PlugSigned(ForeignArtifacts.SessionTerm(artifacts.SessionToken));
+        var foreignRememberMe = ForeignArtifacts.PlugSigned(ForeignArtifacts.BinaryTerm(artifacts.SessionToken));
+        var ownCookieValue = ForeignArtifacts.Base64Url(artifacts.SessionToken);
         Dictionary<string, string>[] cookieSets =
         [
-            new() { [CrossRuntimeArtifacts.PhoenixSessionCookie] = foreignSession },
-            new() { [CrossRuntimeArtifacts.PhoenixRememberMeCookie] = foreignRememberMe },
-            new() { [AccountSessionDefaults.CookieName] = targetNamed },
+            new() { [ForeignArtifacts.PhoenixSessionCookie] = foreignSession },
+            new() { [ForeignArtifacts.PhoenixRememberMeCookie] = foreignRememberMe },
+            new() { [AccountSessionDefaults.CookieName] = ownCookieValue },
             new()
             {
-                [CrossRuntimeArtifacts.PhoenixSessionCookie] = foreignSession,
-                [CrossRuntimeArtifacts.PhoenixRememberMeCookie] = foreignRememberMe,
-                [AccountSessionDefaults.CookieName] = targetNamed
+                [ForeignArtifacts.PhoenixSessionCookie] = foreignSession,
+                [ForeignArtifacts.PhoenixRememberMeCookie] = foreignRememberMe,
+                [AccountSessionDefaults.CookieName] = ownCookieValue
             }
         ];
 
@@ -133,7 +133,7 @@ public sealed class ForeignTokenRejectionTests(PostgreSqlFixture fixture)
             var names = string.Join(", ", cookies.Keys);
             var status = Browser();
             Assert.Null(await status.SessionUserAsync(cancellationToken));
-            Assert.True(status.SessionCookie is null || status.SessionCookie == targetNamed, names);
+            Assert.True(status.SessionCookie is null || status.SessionCookie == ownCookieValue, names);
             foreach (var path in new[] { BearerPolicyProbes.AppApiAuthenticated, SettingsPath })
             {
                 using var response = await GetAsync(Browser(), path, cancellationToken);
@@ -350,7 +350,7 @@ public sealed class ForeignTokenRejectionTests(PostgreSqlFixture fixture)
         await byPassword.FetchAntiforgeryAsync(cancellationToken);
         using (var signIn = await byPassword.PostJsonAsync(
             PasswordSessionPath,
-            new { email = PasswordEmail, password = PhoenixBcryptVectors.Password, remember = false },
+            new { email = PasswordEmail, password = BcryptVectors.Password, remember = false },
             cancellationToken))
         {
             var body = await signIn.Content.ReadAsStringAsync(cancellationToken);
@@ -413,7 +413,7 @@ public sealed class ForeignTokenRejectionTests(PostgreSqlFixture fixture)
         }
 
         using var foreignKey = RSA.Create(3072);
-        var forged = CrossRuntimeArtifacts.SignRs512(foreignKey, header, payload);
+        var forged = ForeignArtifacts.SignRs512(foreignKey, header, payload);
         Assert.NotEqual(genuineIdToken, forged);
 
         // Required by the scenario, but no proof about the signature: the target refuses
@@ -463,31 +463,31 @@ public sealed class ForeignTokenRejectionTests(PostgreSqlFixture fixture)
 
     private async Task<ForeignTokens> SeedAsync(CancellationToken cancellationToken)
     {
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"""
             INSERT INTO public.users
                 (id, email, hashed_password, confirmed_at, is_admin, product_tier, preferred_locale, inserted_at, updated_at)
             VALUES
                 ('{LinkUserId}', '{LinkEmail}', NULL, '2026-01-01 00:00:00', false, 'free', 'en-US', '2026-01-01 00:00:00', '2026-01-01 00:00:00'),
-                ('{PasswordUserId}', '{PasswordEmail}', '{PhoenixBcryptVectors.PhoenixCost4}', '2026-01-01 00:00:00', false, 'free', 'en-US', '2026-01-01 00:00:00', '2026-01-01 00:00:00'),
+                ('{PasswordUserId}', '{PasswordEmail}', '{BcryptVectors.Cost4}', '2026-01-01 00:00:00', false, 'free', 'en-US', '2026-01-01 00:00:00', '2026-01-01 00:00:00'),
                 ('{ApprovalUserId}', '{ApprovalEmail}', NULL, '2026-01-01 00:00:00', false, 'free', 'en-US', '2026-01-01 00:00:00', '2026-01-01 00:00:00');
             """,
             cancellationToken);
         return new ForeignTokens(
-            CrossRuntimeArtifacts.RandomToken(),
-            CrossRuntimeArtifacts.Base64Url(CrossRuntimeArtifacts.RandomToken()),
-            CrossRuntimeArtifacts.Base64Url(CrossRuntimeArtifacts.RandomToken()),
-            CrossRuntimeArtifacts.Base64Url(CrossRuntimeArtifacts.RandomToken()));
+            ForeignArtifacts.RandomToken(),
+            ForeignArtifacts.Base64Url(ForeignArtifacts.RandomToken()),
+            ForeignArtifacts.Base64Url(ForeignArtifacts.RandomToken()),
+            ForeignArtifacts.Base64Url(ForeignArtifacts.RandomToken()));
     }
 
     private Task<long> CountAsync(string table, CancellationToken cancellationToken)
     {
-        return fixture.ScalarTargetAdminAsync<long>($"SELECT count(*) FROM {table}", cancellationToken);
+        return fixture.ScalarAdminAsync<long>($"SELECT count(*) FROM {table}", cancellationToken);
     }
 
     private Dictionary<string, string?> MigrateSettings(string secretVariable)
     {
-        var settings = fixture.TargetSettings();
+        var settings = fixture.ServerSettings();
         var prefix = $"Identity:Clients:{ConfidentialClientId}:";
         settings[prefix + "DisplayName"] = "Foreign-token confidential client";
         settings[prefix + "Type"] = "confidential";

@@ -83,7 +83,7 @@ public sealed class CollectionContractTests
     }
 
     /// <summary>
-    /// The promoted case mapping is the catalog's own: <c>ElixirText</c> delegates to it, so
+    /// The promoted case mapping is the catalog's own: <c>CatalogText</c> delegates to it, so
     /// both answer identically, including where .NET's invariant mapping differs.
     /// </summary>
     [Theory]
@@ -95,10 +95,10 @@ public sealed class CollectionContractTests
     [InlineData("")]
     public void TheCaseMappingContractIsTheCatalogsMapping(string value)
     {
-        Assert.Equal(ElixirText.Downcase(value), ElixirCaseMapping.Downcase(value));
-        Assert.Equal(ElixirText.Upcase(value), ElixirCaseMapping.Upcase(value));
-        Assert.Equal(ElixirText.Capitalize(value), ElixirCaseMapping.Capitalize(value));
-        Assert.Equal("STRASSE", ElixirCaseMapping.Upcase("Straße"));
+        Assert.Equal(CatalogText.Downcase(value), TextCaseMapping.Downcase(value));
+        Assert.Equal(CatalogText.Upcase(value), TextCaseMapping.Upcase(value));
+        Assert.Equal(CatalogText.Capitalize(value), TextCaseMapping.Capitalize(value));
+        Assert.Equal("STRASSE", TextCaseMapping.Upcase("Straße"));
     }
 
     [Fact]
@@ -106,11 +106,11 @@ public sealed class CollectionContractTests
     {
         string[] values = ["b", "B", "a", "é", "z", "Z"];
 
-        Assert.Equal(["B", "Z", "a", "b", "z", "é"], values.Order(ElixirCaseMapping.BinaryComparer));
-        Assert.Equal(values.Order(ElixirText.BinaryComparer), values.Order(ElixirCaseMapping.BinaryComparer));
-        Assert.True(ElixirCaseMapping.CompareBinary("a", "b") < 0);
-        Assert.True(ElixirCaseMapping.CompareBinary(null, "a") < 0);
-        Assert.Equal(0, ElixirCaseMapping.CompareBinary("é", "é"));
+        Assert.Equal(["B", "Z", "a", "b", "z", "é"], values.Order(TextCaseMapping.BinaryComparer));
+        Assert.Equal(values.Order(CatalogText.BinaryComparer), values.Order(TextCaseMapping.BinaryComparer));
+        Assert.True(TextCaseMapping.CompareBinary("a", "b") < 0);
+        Assert.True(TextCaseMapping.CompareBinary(null, "a") < 0);
+        Assert.Equal(0, TextCaseMapping.CompareBinary("é", "é"));
     }
 
     [Fact]

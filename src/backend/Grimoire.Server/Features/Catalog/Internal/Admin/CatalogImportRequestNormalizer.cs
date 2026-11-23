@@ -81,7 +81,7 @@ internal sealed record CatalogImportInput(
     private static string? OptionalString(JsonElement? value)
     {
         return value is { ValueKind: JsonValueKind.String } text &&
-               PhoenixWhitespace.Trim(text.GetString()!) is { Length: > 0 } trimmed
+               UnicodeWhitespace.Trim(text.GetString()!) is { Length: > 0 } trimmed
             ? trimmed
             : null;
     }
@@ -125,7 +125,7 @@ internal static class CatalogImportRequestNormalizer
 
         var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
-        var sourceKind = input.Source is { } source ? PhoenixWhitespace.Trim(source).ToLowerInvariant() : null;
+        var sourceKind = input.Source is { } source ? UnicodeWhitespace.Trim(source).ToLowerInvariant() : null;
         if (input.SourceInvalid)
         {
             Add(errors, SourceKindField, InvalidMessage);
@@ -182,7 +182,7 @@ internal static class CatalogImportRequestNormalizer
             return null;
         }
 
-        var trimmed = PhoenixWhitespace.Trim(requested);
+        var trimmed = UnicodeWhitespace.Trim(requested);
         if (trimmed.Length == 0)
         {
             Add(errors, field, BlankMessage);
@@ -195,7 +195,7 @@ internal static class CatalogImportRequestNormalizer
             return result.CanonicalPath;
         }
 
-        TargetDiagnosticEvents.CatalogImportPathRefused(logger, field, result.Refusal!.Value.ToString(), Path.GetFileName(trimmed));
+        DiagnosticEvents.CatalogImportPathRefused(logger, field, result.Refusal!.Value.ToString(), Path.GetFileName(trimmed));
         Add(errors, field, result.Message!);
         return null;
     }

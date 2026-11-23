@@ -156,18 +156,18 @@ public sealed class CatalogTransportContractTests
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
             Assert.Equal("urn:grimoire:problem:catalog-unavailable", root.GetProperty("type").GetString());
             Assert.Equal(503, root.GetProperty("status").GetInt32());
-            Assert.Equal("urn:grimoire:problem:target-api", root.GetProperty("instance").GetString());
+            Assert.Equal("urn:grimoire:problem:app-api", root.GetProperty("instance").GetString());
             Assert.Equal(token, root.GetProperty("catalogState").GetString());
             Assert.Equal(reason, root.GetProperty("catalogReason").GetString());
-            TargetOpenApiDocument.AssertConformsDeeply("/app-api/catalog/mtg/cards", 503, ProblemJson, root);
+            AppOpenApiDocument.AssertConformsDeeply("/app-api/catalog/mtg/cards", 503, ProblemJson, root);
         }
 
         Assert.Equal(paths.Length, host.Readiness.Calls);
         Assert.Equal(0, host.Reads.Calls);
         Assert.All(
-            logs.Entries.Where(TargetLogEvents.IsRequestFailed),
+            logs.Entries.Where(LogEvents.IsRequestFailed),
             entry => Assert.Equal(token, entry.Properties["catalogState"]));
-        Assert.Equal(paths.Length, logs.Entries.Count(TargetLogEvents.IsRequestFailed));
+        Assert.Equal(paths.Length, logs.Entries.Count(LogEvents.IsRequestFailed));
     }
 
     [Theory]
@@ -230,7 +230,7 @@ public sealed class CatalogTransportContractTests
             Assert.Equal(
                 [CatalogFailureText.MalformedIdentifier],
                 problem.RootElement.GetProperty("errors").GetProperty("id").EnumerateArray().Select(static message => message.GetString()));
-            TargetOpenApiDocument.AssertConformsDeeply("/app-api/catalog/mtg/cards/{id}", 400, ProblemJson, problem.RootElement);
+            AppOpenApiDocument.AssertConformsDeeply("/app-api/catalog/mtg/cards/{id}", 400, ProblemJson, problem.RootElement);
 
             using var bearer = await SendBearerAsync(client, $"/api/v1/catalog/mtg/{suffix}");
             using var envelope = await ReadEnvelopeAsync(bearer);
@@ -292,7 +292,7 @@ public sealed class CatalogTransportContractTests
             using var problem = await ReadProblemAsync(browser);
             Assert.Equal(HttpStatusCode.NotFound, browser.StatusCode);
             Assert.Equal(type, problem.RootElement.GetProperty("type").GetString());
-            TargetOpenApiDocument.AssertConformsDeeply(documentedPath, 404, ProblemJson, problem.RootElement);
+            AppOpenApiDocument.AssertConformsDeeply(documentedPath, 404, ProblemJson, problem.RootElement);
 
             using var bearer = await SendBearerAsync(client, $"/api/v1/catalog/mtg/{suffix}");
             Assert.Equal(HttpStatusCode.NotFound, bearer.StatusCode);
@@ -388,7 +388,7 @@ public sealed class CatalogTransportContractTests
             Assert.Equal(Json, browser.Content.Headers.ContentType?.MediaType);
             var browserText = await browser.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
             using var browserBody = JsonDocument.Parse(browserText);
-            TargetOpenApiDocument.AssertConformsDeeply($"/app-api/catalog/mtg/{documentedSuffix}", 200, Json, browserBody.RootElement);
+            AppOpenApiDocument.AssertConformsDeeply($"/app-api/catalog/mtg/{documentedSuffix}", 200, Json, browserBody.RootElement);
 
             using var bearer = await SendBearerAsync(client, $"/api/v1/catalog/mtg/{suffix}");
             Assert.Equal(HttpStatusCode.OK, bearer.StatusCode);
@@ -402,7 +402,7 @@ public sealed class CatalogTransportContractTests
 
         using var options = await client.GetAsync("/app-api/catalog/mtg/filter-options", TestContext.Current.CancellationToken);
         using var optionsBody = JsonDocument.Parse(await options.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        TargetOpenApiDocument.AssertConformsDeeply("/app-api/catalog/mtg/filter-options", 200, Json, optionsBody.RootElement);
+        AppOpenApiDocument.AssertConformsDeeply("/app-api/catalog/mtg/filter-options", 200, Json, optionsBody.RootElement);
         Assert.Equal("2022-02-18", optionsBody.RootElement.GetProperty("data").GetProperty("sets")[0].GetProperty("released_at").GetString());
     }
 
@@ -573,7 +573,7 @@ public sealed class CatalogTransportContractTests
         }
 
         static bool IsCompletion(CapturedLogEntry entry) =>
-            TargetLogEvents.IsRequestCompleted(entry) || TargetLogEvents.IsRequestFailed(entry);
+            LogEvents.IsRequestCompleted(entry) || LogEvents.IsRequestFailed(entry);
 
         async Task<HttpResponseMessage> SendWithAsync(HttpClient http, string path, string? token)
         {
@@ -673,7 +673,7 @@ public sealed class CatalogTransportContractTests
         Assert.Equal(CatalogFailureText.UnavailableDetail, envelope.RootElement.GetProperty("errors").GetProperty("detail").GetString());
 
         Assert.All(
-            logs.Entries.Where(TargetLogEvents.IsRequestFailed),
+            logs.Entries.Where(LogEvents.IsRequestFailed),
             static entry => Assert.Equal("incompatible", entry.Properties["catalogState"]));
         Assert.Equal(2, host.Invalidations.Calls);
     }
@@ -706,7 +706,7 @@ public sealed class CatalogTransportContractTests
             Assert.Equal("urn:grimoire:problem:catalog-unavailable", root.GetProperty("type").GetString());
             Assert.Equal("incompatible", root.GetProperty("catalogState").GetString());
             Assert.Equal("catalog_privilege_denied", root.GetProperty("catalogReason").GetString());
-            TargetOpenApiDocument.AssertConformsDeeply("/app-api/catalog/mtg/cards", 503, ProblemJson, root);
+            AppOpenApiDocument.AssertConformsDeeply("/app-api/catalog/mtg/cards", 503, ProblemJson, root);
         }
 
         foreach (var path in PublicPathList)
@@ -746,7 +746,7 @@ public sealed class CatalogTransportContractTests
 
         foreach (var path in PublicPathList)
         {
-            var before = logs.Entries.Count(TargetLogEvents.IsRequestFailed);
+            var before = logs.Entries.Count(LogEvents.IsRequestFailed);
             using var response = await SendBearerAsync(client, path);
             var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
             bodies.Add(text);
@@ -754,7 +754,7 @@ public sealed class CatalogTransportContractTests
             Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
             Assert.Equal(Json, response.Content.Headers.ContentType?.MediaType);
             Assert.Equal("""{"errors":{"detail":"Internal Server Error"}}""", text);
-            var failure = Assert.Single(logs.Entries.Where(TargetLogEvents.IsRequestFailed).Skip(before));
+            var failure = Assert.Single(logs.Entries.Where(LogEvents.IsRequestFailed).Skip(before));
             Assert.Equal("server_error", failure.Properties["outcome"]);
             Assert.Equal("available", failure.Properties["catalogState"]);
             Assert.Equal(Assert.Single(response.Headers.GetValues(TraceIdHeader)), failure.Properties["traceId"]);
@@ -762,7 +762,7 @@ public sealed class CatalogTransportContractTests
 
         foreach (var path in BrowserPathList)
         {
-            var before = logs.Entries.Count(TargetLogEvents.IsRequestFailed);
+            var before = logs.Entries.Count(LogEvents.IsRequestFailed);
             using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
             using var problem = await ReadProblemAsync(response);
             bodies.Add(problem.RootElement.GetRawText());
@@ -771,7 +771,7 @@ public sealed class CatalogTransportContractTests
             Assert.Equal(500, problem.RootElement.GetProperty("status").GetInt32());
             Assert.False(problem.RootElement.TryGetProperty("errors", out _));
             Assert.False(response.Headers.Contains(TraceIdHeader));
-            var failure = Assert.Single(logs.Entries.Where(TargetLogEvents.IsRequestFailed).Skip(before));
+            var failure = Assert.Single(logs.Entries.Where(LogEvents.IsRequestFailed).Skip(before));
             Assert.Equal("server_error", failure.Properties["outcome"]);
             Assert.Equal(problem.RootElement.GetProperty("traceId").GetString(), failure.Properties["traceId"]);
         }
@@ -854,7 +854,7 @@ public sealed class CatalogTransportContractTests
         }
 
         static bool IsCompletion(CapturedLogEntry entry) =>
-            TargetLogEvents.IsRequestCompleted(entry) || TargetLogEvents.IsRequestFailed(entry);
+            LogEvents.IsRequestCompleted(entry) || LogEvents.IsRequestFailed(entry);
     }
 
     /// <summary>No search text, filter value, identifier, or payload reaches the logs.</summary>
@@ -879,7 +879,7 @@ public sealed class CatalogTransportContractTests
         Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
         Assert.DoesNotContain(QuerySecret, await malformed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
-        var completions = logs.Entries.Where(TargetLogEvents.IsRequestCompleted).ToArray();
+        var completions = logs.Entries.Where(LogEvents.IsRequestCompleted).ToArray();
         Assert.Equal(3, completions.Length);
         Assert.All(completions, static entry => Assert.Equal("available", entry.Properties["catalogState"]));
         Assert.Contains(completions, static entry => Equals(entry.Properties["route"], "/app-api/catalog/mtg/cards"));

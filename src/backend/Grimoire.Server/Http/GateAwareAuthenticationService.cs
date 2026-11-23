@@ -14,7 +14,7 @@ namespace Grimoire.Server.Http;
 /// </summary>
 internal sealed class GateAwareAuthenticationService(
     IAuthenticationService inner,
-    ITargetReadinessGate gate) : IAuthenticationService
+    IReadinessGate gate) : IAuthenticationService
 {
     public Task<AuthenticateResult> AuthenticateAsync(HttpContext context, string? scheme)
     {
@@ -27,14 +27,14 @@ internal sealed class GateAwareAuthenticationService(
     {
         return gate.IsOpen
             ? inner.ChallengeAsync(context, scheme, properties)
-            : TargetIdentityGate.WriteProblemUnavailableAsync(context);
+            : IdentityGate.WriteProblemUnavailableAsync(context);
     }
 
     public Task ForbidAsync(HttpContext context, string? scheme, AuthenticationProperties? properties)
     {
         return gate.IsOpen
             ? inner.ForbidAsync(context, scheme, properties)
-            : TargetIdentityGate.WriteProblemUnavailableAsync(context);
+            : IdentityGate.WriteProblemUnavailableAsync(context);
     }
 
     public Task SignInAsync(

@@ -75,7 +75,7 @@ internal static class ExternalSignInEndpoints
 
         var group = endpoints
             .MapGroup(RoutePrefix)
-            .WithTags(TargetOpenApi.ExternalSignInTag)
+            .WithTags(OpenApiDocuments.ExternalSignInTag)
             .RequireIdentityGate()
             .AllowAnonymous();
 
@@ -136,7 +136,7 @@ internal static class ExternalSignInEndpoints
                 "Reached only by the redirect from the provider callback. Takes the single-use external cookie " +
                 "and redirects: after a sign-in to the validated return path from the start; otherwise to a " +
                 "fixed page. While the identity gate is closed it redirects with 303 to the unavailable page.")
-            .WithMetadata(new TargetIdentityGateRedirectMetadata(ExternalRedirects.ProviderUnavailable))
+            .WithMetadata(new IdentityGateRedirectMetadata(ExternalRedirects.ProviderUnavailable))
             .Produces(StatusCodes.Status302Found)
             .Produces(StatusCodes.Status303SeeOther)
             .WithRedirectLocations(
@@ -169,7 +169,7 @@ internal static class ExternalSignInEndpoints
             .RequireRateLimiting(StartRateLimit)
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxFormBytes))
             .WithMetadata(refusals)
-            .WithMetadata(new TargetIdentityGateRedirectMetadata(refusals.Unavailable)
+            .WithMetadata(new IdentityGateRedirectMetadata(refusals.Unavailable)
             {
                 Select = request => refusals.For(request, refusals.Unavailable)
             })
@@ -207,23 +207,23 @@ internal static class ExternalSignInEndpoints
         ExternalRequestSession sessions,
         ILoggerFactory loggers)
     {
-        var events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+        var events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
         if (!providers.IsConfigured(slug))
         {
-            TargetDiagnosticEvents.ExternalStart(events, "unknown", intent, "unknown_provider", null);
+            DiagnosticEvents.ExternalStart(events, "unknown", intent, "unknown_provider", null);
             return new SeeOtherResult(await RefusalLocationAsync(context, refusals, refusals.Failed));
         }
 
         if (context.Request.ContentLength > MaxFormBytes)
         {
-            TargetDiagnosticEvents.ExternalStart(events, slug, intent, "payload_too_large", null);
+            DiagnosticEvents.ExternalStart(events, slug, intent, "payload_too_large", null);
             return new SeeOtherResult(refusals.Failed);
         }
 
         var session = await sessions.ReadAsync(context, context.RequestAborted);
         if (!await ExternalRequestSession.ValidateAntiforgeryAsync(context, session))
         {
-            TargetDiagnosticEvents.ExternalStart(events, slug, intent, "antiforgery", session?.UserId);
+            DiagnosticEvents.ExternalStart(events, slug, intent, "antiforgery", session?.UserId);
             return new SeeOtherResult(await RefusalLocationAsync(context, refusals, refusals.Failed));
         }
 
@@ -235,14 +235,14 @@ internal static class ExternalSignInEndpoints
         {
             if (session is null)
             {
-                TargetDiagnosticEvents.ExternalStart(events, slug, intent, "unauthenticated", null);
+                DiagnosticEvents.ExternalStart(events, slug, intent, "unauthenticated", null);
                 return new SeeOtherResult(refusals.SignInRequired);
             }
 
             var now = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
             if (now - session.AuthenticatedAt > AccountSessionDefaults.RecentAuthentication)
             {
-                TargetDiagnosticEvents.ExternalStart(events, slug, intent, "reauthentication_required", session.UserId);
+                DiagnosticEvents.ExternalStart(events, slug, intent, "reauthentication_required", session.UserId);
                 return new SeeOtherResult(refusals.ReauthenticationRequired);
             }
 
@@ -253,7 +253,7 @@ internal static class ExternalSignInEndpoints
         {
             // The antiforgery check has already read and buffered the form.
             var form = await context.Request.ReadFormAsync(context.RequestAborted);
-            properties.Items[ExternalItems.ReturnPath] = TargetReturnPaths.Sanitize(form[ReturnUrlField].ToString());
+            properties.Items[ExternalItems.ReturnPath] = ReturnPaths.Sanitize(form[ReturnUrlField].ToString());
         }
 
         try
@@ -263,11 +263,11 @@ internal static class ExternalSignInEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException or IOException or TaskCanceledException)
         {
             // The provider's discovery document could not be read: no redirect, no state.
-            TargetDiagnosticEvents.ExternalStart(events, slug, intent, "provider_unreachable", session?.UserId);
+            DiagnosticEvents.ExternalStart(events, slug, intent, "provider_unreachable", session?.UserId);
             return new SeeOtherResult(await RefusalLocationAsync(context, refusals, refusals.Unavailable));
         }
 
-        TargetDiagnosticEvents.ExternalStart(events, slug, intent, "redirected", session?.UserId);
+        DiagnosticEvents.ExternalStart(events, slug, intent, "redirected", session?.UserId);
         return Results.Empty;
     }
 
@@ -304,7 +304,7 @@ internal static class ExternalSignInEndpoints
         try
         {
             var form = await context.Request.ReadFormAsync(context.RequestAborted);
-            return ExternalRedirects.ForSignIn(location, TargetReturnPaths.Sanitize(form[ReturnUrlField].ToString()));
+            return ExternalRedirects.ForSignIn(location, ReturnPaths.Sanitize(form[ReturnUrlField].ToString()));
         }
         catch (Exception exception) when (exception is InvalidDataException or BadHttpRequestException or IOException or OperationCanceledException)
         {
@@ -325,8 +325,8 @@ internal static class ExternalSignInEndpoints
         if (completion is null)
         {
             // The route value is the browser's; only a configured slug is recorded.
-            TargetDiagnosticEvents.ExternalCompleted(
-                loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory),
+            DiagnosticEvents.ExternalCompleted(
+                loggers.CreateLogger(DiagnosticEvents.IdentityCategory),
                 providers.IsConfigured(slug) ? slug : "unknown",
                 "ticket_missing",
                 null);

@@ -224,7 +224,7 @@ internal static class OperationsDbContextOptions
 internal sealed class OperationsDbContextDesignTimeFactory : IDesignTimeDbContextFactory<OperationsDbContext>
 {
     private const string DesignTimeConnectionString =
-        "Host=localhost;Port=55433;Database=grimoire_target;Username=grimoire";
+        "Host=localhost;Port=55433;Database=grimoire;Username=grimoire";
 
     public OperationsDbContext CreateDbContext(string[] args)
     {

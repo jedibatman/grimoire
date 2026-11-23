@@ -113,7 +113,7 @@ public abstract class CollectionRoundTripSuite
             AssertManualSummary(body.RootElement, "Round Trip", 2);
             id = body.RootElement.GetProperty("id").GetGuid();
             Assert.Equal($"{BrowserCards}/{id:D}", response.Headers.Location?.OriginalString);
-            TargetOpenApiDocument.AssertConformsDeeply(BrowserCards, 201, Json, body.RootElement, "post");
+            AppOpenApiDocument.AssertConformsDeeply(BrowserCards, 201, Json, body.RootElement, "post");
             created = body.RootElement.GetRawText();
         }
 
@@ -126,7 +126,7 @@ public abstract class CollectionRoundTripSuite
 
             // A manual group has no print, and the member is present as null.
             Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("print").ValueKind);
-            TargetOpenApiDocument.AssertConformsDeeply($"{BrowserCards}/{{id}}", 200, Json, body.RootElement);
+            AppOpenApiDocument.AssertConformsDeeply($"{BrowserCards}/{{id}}", 200, Json, body.RootElement);
         }
 
         foreach (var (query, sort) in new[]
@@ -154,7 +154,7 @@ public abstract class CollectionRoundTripSuite
             var pricing = meta.GetProperty("pricing");
             Assert.Equal(["status", "refreshed_at", "refreshed_at_display"], pricing.EnumerateObject().Select(static member => member.Name));
             Assert.Contains(pricing.GetProperty("status").GetString(), PricingStatuses);
-            TargetOpenApiDocument.AssertConformsDeeply(BrowserCards, 200, Json, body.RootElement);
+            AppOpenApiDocument.AssertConformsDeeply(BrowserCards, 200, Json, body.RootElement);
         }
 
         using (var response = await SendBrowserAsync(browser, "PATCH", $"{BrowserCards}/{id:D}", """{"card":{"quantity":3}}"""))
@@ -163,7 +163,7 @@ public abstract class CollectionRoundTripSuite
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
             AssertManualSummary(body.RootElement, "Round Trip", 3);
             Assert.Equal(id, body.RootElement.GetProperty("id").GetGuid());
-            TargetOpenApiDocument.AssertConformsDeeply($"{BrowserCards}/{{id}}", 200, Json, body.RootElement, "patch");
+            AppOpenApiDocument.AssertConformsDeeply($"{BrowserCards}/{{id}}", 200, Json, body.RootElement, "patch");
         }
 
         using (var response = await SendBrowserAsync(browser, "DELETE", $"{BrowserCards}/{id:D}"))

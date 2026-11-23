@@ -43,7 +43,7 @@ internal sealed class JobAttemptWriter(
     public static readonly TimeSpan[] TransientRetryDelays =
         [TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)];
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.JobsCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.JobsCategory);
 
     /// <summary>
     /// Claims attempt <paramref name="attempt"/>: only from <c>available</c>, <c>scheduled</c>, or
@@ -249,7 +249,7 @@ internal sealed class JobAttemptWriter(
             }
             catch (Exception exception) when (OperationsTransientErrors.IsTransient(exception))
             {
-                TargetDiagnosticEvents.JobFinalWriteFailed(_events, jobId, attempt, retry);
+                DiagnosticEvents.JobFinalWriteFailed(_events, jobId, attempt, retry);
                 throw;
             }
         }

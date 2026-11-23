@@ -103,7 +103,7 @@ internal static class CatalogCardStreamProcessor
             skipped.Count,
             skipped.Summary());
         var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        TargetDiagnosticEvents.CatalogCardSourceStreamed(
+        DiagnosticEvents.CatalogCardSourceStreamed(
             logger,
             result.ElementCount,
             result.Prints.Count,
@@ -179,7 +179,7 @@ internal sealed class CatalogSkipSummary
             "; ",
             _reasons
                 .OrderByDescending(static pair => pair.Value)
-                .ThenBy(static pair => pair.Key, ElixirText.BinaryComparer)
+                .ThenBy(static pair => pair.Key, CatalogText.BinaryComparer)
                 .Select(static pair => $"{pair.Value} {pair.Key}"));
     }
 }

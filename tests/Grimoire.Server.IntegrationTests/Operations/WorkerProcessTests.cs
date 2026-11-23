@@ -29,7 +29,7 @@ public sealed class WorkerProcessTests(PostgreSqlFixture fixture, ITestOutputHel
 
         // Every schedule the worker mode declares, so a lane that adds one needs no edit here.
         int declaredSchedules;
-        await using (var declared = TargetServices.Create(TargetRuntimeMode.Worker, fixture.TargetSettings()))
+        await using (var declared = ServerServices.Create(RuntimeMode.Worker, fixture.ServerSettings()))
         {
             declaredSchedules = declared.GetServices<JobSchedule>().Count();
         }
@@ -50,7 +50,7 @@ public sealed class WorkerProcessTests(PostgreSqlFixture fixture, ITestOutputHel
         startInfo.Environment["DOTNET_ENVIRONMENT"] = "Production";
         startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
         startInfo.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{port}";
-        startInfo.Environment["ConnectionStrings__Platform"] = fixture.TargetWebConnectionString;
+        startInfo.Environment["ConnectionStrings__Platform"] = fixture.WebConnectionString;
         startInfo.Environment["ConnectionStrings__PlatformMigrations"] = string.Empty;
 
         var lines = new ConcurrentQueue<string>();

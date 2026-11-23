@@ -69,16 +69,16 @@ export const repositoryRoot = resolve(scriptDirectory, '..', '..')
 export const PROJECT = 'grimoire-target'
 export const COMPOSE_FILE = join(repositoryRoot, 'compose.target.yml')
 export const EMPTY_ENV_FILE = join(scriptDirectory, 'compose.env')
-export const TARGET_VOLUME_KEY = 'target-pgdata'
-export const TARGET_VOLUME = 'grimoire-target-pgdata'
+export const DATA_VOLUME_KEY = 'target-pgdata'
+export const DATA_VOLUME = 'grimoire-target-pgdata'
 export const CACHE_VOLUME_KEY = 'target-catalog-cache'
 export const CACHE_VOLUME = 'grimoire-target-catalog-cache'
 /** Every volume the target project may declare, by Compose key; reset deletes exactly these. */
-export const TARGET_VOLUMES = { [TARGET_VOLUME_KEY]: TARGET_VOLUME, [CACHE_VOLUME_KEY]: CACHE_VOLUME }
-export const TARGET_VOLUME_LABEL = ['grimoire.target', 'disposable']
+export const STACK_VOLUMES = { [DATA_VOLUME_KEY]: DATA_VOLUME, [CACHE_VOLUME_KEY]: CACHE_VOLUME }
+export const DISPOSABLE_VOLUME_LABEL = ['grimoire.target', 'disposable']
 /** Host directory, relative to the repository, that web and worker mount read-only. */
 export const IMPORT_DIRECTORY = join('.tmp', 'catalog-imports')
-export const IMPORT_MOUNT_TARGET = '/imports'
+export const IMPORT_MOUNT_PATH = '/imports'
 export const PHOENIX_VOLUME = 'grimoire_postgres-data'
 export const DEFAULT_IMAGE = 'grimoire-target:local'
 export const BASE_URL = 'http://127.0.0.1:4100'
@@ -179,7 +179,7 @@ export function findComposeEnvironment(env) {
  */
 export const ALLOWED_MOUNTS = {
   'target-db': {
-    volumes: [TARGET_VOLUME_KEY],
+    volumes: [DATA_VOLUME_KEY],
     binds: [{ source: join('scripts', 'target', 'postgres-init'), exact: true, readOnly: true }],
   },
   'target-web': { volumes: [], binds: [{ source: IMPORT_DIRECTORY, exact: false, readOnly: true }] },
@@ -231,14 +231,14 @@ export function checkComposeConfig(config, { root = repositoryRoot } = {}) {
     problems.push(`project name is ${JSON.stringify(config?.name)}, expected ${PROJECT}`)
   }
 
-  const expectedKeys = Object.keys(TARGET_VOLUMES).sort()
+  const expectedKeys = Object.keys(STACK_VOLUMES).sort()
   const volumes = Object.entries(config?.volumes ?? {})
   const keys = volumes.map(([key]) => key).sort()
   if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) {
     problems.push(`volumes are ${JSON.stringify(keys)}, expected only ${expectedKeys.join(' and ')}`)
   }
   for (const [key, volume] of volumes) {
-    const expected = TARGET_VOLUMES[key]
+    const expected = STACK_VOLUMES[key]
     if (expected && volume?.name !== expected) {
       problems.push(`volume ${key} resolves to ${JSON.stringify(volume?.name)}, expected ${expected}`)
     }
@@ -248,8 +248,8 @@ export function checkComposeConfig(config, { root = repositoryRoot } = {}) {
     if (isDeniedVolumeName(volume?.name)) {
       problems.push(`volume ${key} resolves to denied name ${JSON.stringify(volume?.name)}`)
     }
-    if (volume?.labels?.[TARGET_VOLUME_LABEL[0]] !== TARGET_VOLUME_LABEL[1]) {
-      problems.push(`volume ${key} lacks label ${TARGET_VOLUME_LABEL[0]}=${TARGET_VOLUME_LABEL[1]}`)
+    if (volume?.labels?.[DISPOSABLE_VOLUME_LABEL[0]] !== DISPOSABLE_VOLUME_LABEL[1]) {
+      problems.push(`volume ${key} lacks label ${DISPOSABLE_VOLUME_LABEL[0]}=${DISPOSABLE_VOLUME_LABEL[1]}`)
     }
   }
 
@@ -270,7 +270,7 @@ export function checkComposeConfig(config, { root = repositoryRoot } = {}) {
   for (const [serviceName, variables] of Object.entries(EXPECTED_CONNECTIONS)) {
     const environment = config?.services?.[serviceName]?.environment ?? {}
     for (const [variable, username] of Object.entries(variables)) {
-      for (const problem of checkTargetConnectionString(environment[variable], username)) {
+      for (const problem of checkConnectionString(environment[variable], username)) {
         problems.push(`${serviceName} ${variable}: ${problem}`)
       }
     }
@@ -318,7 +318,7 @@ const ALLOWED_CONNECTION_KEYS = new Set(['host', 'port', 'database', 'username',
  * (so Npgsql aliases such as Server or DB cannot override them), no repeated keys, and
  * no quoting. Never includes values in problems.
  */
-export function parseTargetConnectionString(text) {
+export function parseConnectionString(text) {
   const values = {}
   const problems = []
   if (typeof text !== 'string' || text.trim() === '') {
@@ -350,9 +350,9 @@ export function parseTargetConnectionString(text) {
   return { values, problems }
 }
 
-export function checkTargetConnectionString(text, expectedUsername) {
-  const { values, problems } = parseTargetConnectionString(text)
-  const expected = { host: 'target-db', port: '5432', database: 'grimoire_target', username: expectedUsername }
+export function checkConnectionString(text, expectedUsername) {
+  const { values, problems } = parseConnectionString(text)
+  const expected = { host: 'target-db', port: '5432', database: 'grimoire', username: expectedUsername }
   for (const [key, value] of Object.entries(expected)) {
     if (Object.hasOwn(values, key) && values[key] !== value) {
       problems.push(`${key} is not ${value}`)
@@ -395,7 +395,7 @@ export function checkDockerEndpoint(env, activeContext) {
 }
 
 /** Checks `docker volume inspect` output for a target volume reset is about to delete. */
-export function checkVolumeInspect(inspect, key = TARGET_VOLUME_KEY) {
+export function checkVolumeInspect(inspect, key = DATA_VOLUME_KEY) {
   const problems = []
   if (!Array.isArray(inspect) || inspect.length !== 1) {
     return ['volume inspect did not return exactly one volume']
@@ -403,7 +403,7 @@ export function checkVolumeInspect(inspect, key = TARGET_VOLUME_KEY) {
 
   const [volume] = inspect
   const labels = volume.Labels ?? {}
-  const expected = TARGET_VOLUMES[key]
+  const expected = STACK_VOLUMES[key]
   if (!expected) {
     return [`${JSON.stringify(key)} is not a target volume key`]
   }
@@ -421,8 +421,8 @@ export function checkVolumeInspect(inspect, key = TARGET_VOLUME_KEY) {
   if (labels['com.docker.compose.volume'] !== key) {
     problems.push(`volume key label is ${JSON.stringify(labels['com.docker.compose.volume'])}, expected ${key}`)
   }
-  if (labels[TARGET_VOLUME_LABEL[0]] !== TARGET_VOLUME_LABEL[1]) {
-    problems.push(`volume lacks label ${TARGET_VOLUME_LABEL[0]}=${TARGET_VOLUME_LABEL[1]}`)
+  if (labels[DISPOSABLE_VOLUME_LABEL[0]] !== DISPOSABLE_VOLUME_LABEL[1]) {
+    problems.push(`volume lacks label ${DISPOSABLE_VOLUME_LABEL[0]}=${DISPOSABLE_VOLUME_LABEL[1]}`)
   }
 
   return problems
@@ -431,11 +431,11 @@ export function checkVolumeInspect(inspect, key = TARGET_VOLUME_KEY) {
 /**
  * Checks containers (`docker ps -a --filter volume=… --format '{{json .}}'`) that use
  * the volume. Any container outside the target project is a reason to refuse; with
- * `allowTarget: false` (after `down`) any remaining container is.
+ * `allowOwnProject: false` (after `down`) any remaining container is.
  */
-export function checkVolumeUsers(containers, { allowTarget }) {
+export function checkVolumeUsers(containers, { allowOwnProject }) {
   return containers
-    .filter((container) => !allowTarget || parseLabels(container.Labels)['com.docker.compose.project'] !== PROJECT)
+    .filter((container) => !allowOwnProject || parseLabels(container.Labels)['com.docker.compose.project'] !== PROJECT)
     .map((container) => `volume is used by container ${container.Names ?? container.ID}`)
 }
 
@@ -564,7 +564,7 @@ function docker(args, options) {
   return run('docker', args, options)
 }
 
-function targetImage() {
+function imageTag() {
   return process.env.GRIMOIRE_TARGET_IMAGE || DEFAULT_IMAGE
 }
 
@@ -749,15 +749,15 @@ function guardDestructive() {
  * and the catalog cache. The host import directory is a bind, not a volume, and is never
  * touched.
  */
-function wipeTargetVolumes() {
+function wipeStackVolumes() {
   guardDestructive()
 
   const existing = {}
   const before = []
-  for (const [key, name] of Object.entries(TARGET_VOLUMES)) {
+  for (const [key, name] of Object.entries(STACK_VOLUMES)) {
     existing[key] = inspectVolume(name)
     if (existing[key]) {
-      before.push(...checkVolumeInspect(existing[key], key), ...checkVolumeUsers(listVolumeUsers(name), { allowTarget: true }))
+      before.push(...checkVolumeInspect(existing[key], key), ...checkVolumeUsers(listVolumeUsers(name), { allowOwnProject: true }))
     }
   }
   if (before.length > 0) {
@@ -769,7 +769,7 @@ function wipeTargetVolumes() {
   // Re-check after `down`: the same volumes, still labelled as ours, and nothing using them.
   const after = []
   const removable = []
-  for (const [key, name] of Object.entries(TARGET_VOLUMES)) {
+  for (const [key, name] of Object.entries(STACK_VOLUMES)) {
     if (!existing[key]) {
       console.log(`${name} does not exist; nothing to delete.`)
       continue
@@ -778,7 +778,7 @@ function wipeTargetVolumes() {
     if (!current) {
       continue
     }
-    after.push(...checkVolumeInspect(current, key), ...checkVolumeUsers(listVolumeUsers(name), { allowTarget: false }))
+    after.push(...checkVolumeInspect(current, key), ...checkVolumeUsers(listVolumeUsers(name), { allowOwnProject: false }))
     if (JSON.stringify(volumeIdentity(current)) !== JSON.stringify(volumeIdentity(existing[key]))) {
       after.push(`${name} changed identity while stopping`)
     }
@@ -794,7 +794,7 @@ function wipeTargetVolumes() {
 }
 
 export async function reset({ noBuild }) {
-  wipeTargetVolumes()
+  wipeStackVolumes()
   await start({ noBuild })
 }
 
@@ -916,7 +916,7 @@ export async function verify() {
 
   guardConfiguration()
   const phoenixBefore = volumeIdentity(inspectVolume(PHOENIX_VOLUME))
-  const image = targetImage()
+  const image = imageTag()
   const web = containerId('target-web')
   const worker = containerId('target-worker')
   const migrate = containerId('target-migrate', { all: true })
@@ -1110,7 +1110,7 @@ export async function verify() {
 
   await check('the migrated stack stamps the catalog and collection shape versions the collection gate requires (the marker is proven by the readiness check)', () => {
     const rows = compose(
-      ['exec', '-T', 'target-db', 'psql', '-U', 'postgres', '-d', 'grimoire_target', '-tAX', '-v', 'ON_ERROR_STOP=1', '-c', COLLECTION_GATE_SQL],
+      ['exec', '-T', 'target-db', 'psql', '-U', 'postgres', '-d', 'grimoire', '-tAX', '-v', 'ON_ERROR_STOP=1', '-c', COLLECTION_GATE_SQL],
       { capture: true },
     ).stdout
     const problems = checkCollectionGateShapes(rows)
@@ -1220,7 +1220,7 @@ export async function verify() {
     for (;;) {
       const current = Number(
         compose(
-          ['exec', '-T', 'target-db', 'psql', '-U', 'postgres', '-d', 'grimoire_target', '-tAX', '-v', 'ON_ERROR_STOP=1', '-c', WORKER_CHECKIN_SQL],
+          ['exec', '-T', 'target-db', 'psql', '-U', 'postgres', '-d', 'grimoire', '-tAX', '-v', 'ON_ERROR_STOP=1', '-c', WORKER_CHECKIN_SQL],
           { capture: true },
         ).stdout.trim(),
       )
@@ -1242,7 +1242,7 @@ export async function verify() {
       ['target-worker', worker, true],
     ]) {
       const list = mounts(container)
-      const imports = list.find((mount) => mount.Destination === IMPORT_MOUNT_TARGET)
+      const imports = list.find((mount) => mount.Destination === IMPORT_MOUNT_PATH)
       expect(imports?.Type === 'bind' && imports.RW === false, `${service} /imports is ${JSON.stringify(imports ?? null)}`)
       const hasCache = list.some((mount) => mount.Type === 'volume' && mount.Name === CACHE_VOLUME)
       expect(hasCache === cache, `${service} ${cache ? 'lacks' : 'mounts'} ${CACHE_VOLUME}`)
@@ -1327,13 +1327,13 @@ export async function restartGates() {
     throw new Error('The target stack is not running; run `pnpm target:start` first.')
   }
   console.log(
-    `restart-gates restarts target-web, stops and starts the stack, and finishes with a reset that deletes ${Object.values(TARGET_VOLUMES).join(' and ')}.`,
+    `restart-gates restarts target-web, stops and starts the stack, and finishes with a reset that deletes ${Object.values(STACK_VOLUMES).join(' and ')}.`,
   )
   await runRestartGates(
     {
       sql: (query) =>
         compose(
-          ['exec', '-T', 'target-db', 'psql', '-U', 'postgres', '-d', 'grimoire_target', '-tAX', '-v', 'ON_ERROR_STOP=1', '-c', query],
+          ['exec', '-T', 'target-db', 'psql', '-U', 'postgres', '-d', 'grimoire', '-tAX', '-v', 'ON_ERROR_STOP=1', '-c', query],
           { capture: true },
         ).stdout,
       rerunMigrate: () => compose(['run', '--rm', '--no-deps', 'target-migrate'], { capture: true, allowFailure: true }).status,
@@ -1355,7 +1355,7 @@ const validateOutput = join(repositoryRoot, VALIDATE_OUTPUT_DIRECTORY)
 const testResultsDirectory = join(VALIDATE_OUTPUT_DIRECTORY, 'test-results')
 export const XUNIT_REPORT_FILE = 'xunit.xml'
 /** The test projects `dotnet test --solution` runs; each must leave one xUnit report. */
-export const TEST_PROJECTS = ['Grimoire.Server.Tests', 'Grimoire.Server.IntegrationTests']
+export const TEST_PROJECTS = ['Grimoire.GameRules.Tests', 'Grimoire.Server.Tests', 'Grimoire.Server.IntegrationTests']
 export const EF_CONTEXTS = ['PlatformDbContext', 'AccountsDbContext', 'OperationsDbContext', 'CatalogDbContext']
 const SOLUTION = 'src/backend/Grimoire.slnx'
 /** Log lines a failed lane shows in the gate's own output. */
@@ -1475,7 +1475,7 @@ export function validateLanes() {
     ],
     stack: [
       commandStep('pnpm', ['run', 'test:target-scripts']),
-      commandStep('docker', ['build', '--file', 'Dockerfile.target', '--tag', targetImage(), '.']),
+      commandStep('docker', ['build', '--file', 'Dockerfile.target', '--tag', imageTag(), '.']),
       { label: 'compose stack: clean volume, start, verify, restart gates, stop', action: () => stackGate() },
     ],
   }
@@ -1486,7 +1486,7 @@ export const VALIDATE_LANES = Object.keys(validateLanes())
 /** The Compose phase of the gate, on clean volumes. */
 export async function stackGate() {
   try {
-    wipeTargetVolumes()
+    wipeStackVolumes()
     await start({ noBuild: true })
     await verify()
     if (process.exitCode) {

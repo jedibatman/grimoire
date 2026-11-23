@@ -3,7 +3,7 @@ using Grimoire.Server.Features.Operations.Internal;
 using Grimoire.Server.Features.Operations.Internal.Scheduling;
 using Grimoire.Server.Features.Operations.Internal.Worker;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,21 +22,21 @@ public sealed class OperationsModeRegistrationTests
 {
     private static readonly Dictionary<string, string?> Settings = new()
     {
-        ["ConnectionStrings:Platform"] = "Host=127.0.0.1;Port=1;Database=grimoire_unreachable;Username=target_web;Password=unused",
-        ["ConnectionStrings:PlatformMigrations"] = "Host=127.0.0.1;Port=1;Database=grimoire_unreachable;Username=target_migrator;Password=unused",
-        ["Platform:WebRole"] = PostgreSqlFixture.TargetWeb
+        ["ConnectionStrings:Platform"] = "Host=127.0.0.1;Port=1;Database=grimoire_unreachable;Username=grimoire_web;Password=unused",
+        ["ConnectionStrings:PlatformMigrations"] = "Host=127.0.0.1;Port=1;Database=grimoire_unreachable;Username=grimoire_migrator;Password=unused",
+        ["Platform:WebRole"] = PostgreSqlFixture.WebRole
     };
 
     [Fact]
     public async Task WorkerRunsOnlyReadinessAndOperationsHostedServicesWithA25SecondShutdown()
     {
-        await using var services = TargetServices.Create(TargetRuntimeMode.Worker, Settings);
+        await using var services = ServerServices.Create(RuntimeMode.Worker, Settings);
 
         // Besides the framework's Data Protection key-ring warm-up, only the readiness monitor
         // and the Operations services: no Accounts pruning or other web-side work.
         var hosted = HostedTypes(services);
         Assert.Equal(
-            [typeof(TargetReadinessMonitor), typeof(OperationsWorkerService), typeof(JobReconciler)],
+            [typeof(ReadinessMonitor), typeof(OperationsWorkerService), typeof(JobReconciler)],
             hosted.Where(static type => type.Namespace?.StartsWith("Grimoire.", StringComparison.Ordinal) == true));
         Assert.All(
             hosted.Where(static type => type.Namespace?.StartsWith("Grimoire.", StringComparison.Ordinal) != true),
@@ -48,7 +48,7 @@ public sealed class OperationsModeRegistrationTests
     [Fact]
     public async Task WebRegistersNoOperationsHostedWorkAndCannotStartTheScheduler()
     {
-        await using var services = TargetServices.Create(TargetRuntimeMode.Web, Settings);
+        await using var services = ServerServices.Create(RuntimeMode.Web, Settings);
 
         var hosted = HostedTypes(services);
         Assert.Contains(hosted, static type => type.Name == "AccountsPruningService");
@@ -66,14 +66,14 @@ public sealed class OperationsModeRegistrationTests
     /// pruning. Their host never runs, and none of them can start the scheduler.
     /// </summary>
     [Theory]
-    [InlineData(TargetRuntimeMode.Migrate)]
-    [InlineData(TargetRuntimeMode.PromoteAdmin)]
-    [InlineData(TargetRuntimeMode.CatalogBootstrap)]
-    [InlineData(TargetRuntimeMode.CatalogSync)]
-    [InlineData(TargetRuntimeMode.Jobs)]
-    public async Task CommandModesRegisterNoHostedWorkAndCannotStartTheScheduler(TargetRuntimeMode mode)
+    [InlineData(RuntimeMode.Migrate)]
+    [InlineData(RuntimeMode.PromoteAdmin)]
+    [InlineData(RuntimeMode.CatalogBootstrap)]
+    [InlineData(RuntimeMode.CatalogSync)]
+    [InlineData(RuntimeMode.Jobs)]
+    public async Task CommandModesRegisterNoHostedWorkAndCannotStartTheScheduler(RuntimeMode mode)
     {
-        await using var services = TargetServices.Create(mode, Settings);
+        await using var services = ServerServices.Create(mode, Settings);
 
         var hosted = HostedTypes(services);
         Assert.DoesNotContain(typeof(OperationsWorkerService), hosted);
@@ -88,7 +88,7 @@ public sealed class OperationsModeRegistrationTests
     [Fact]
     public async Task MigrateNeverResolvesTheScheduler()
     {
-        await using var services = TargetServices.Create(TargetRuntimeMode.Migrate, Settings);
+        await using var services = ServerServices.Create(RuntimeMode.Migrate, Settings);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             async () => await services.GetRequiredService<OperationsScheduler>().GetAsync(TestContext.Current.CancellationToken));
@@ -101,14 +101,14 @@ public sealed class OperationsModeRegistrationTests
         var collection = new ServiceCollection();
         collection.AddLogging();
         collection.AddSingleton<IConfiguration>(configuration);
-        collection.AddTargetPersistence(configuration, TargetRuntimeMode.Worker, documentGeneration: true);
+        collection.AddPersistence(configuration, RuntimeMode.Worker, documentGeneration: true);
         collection.AddFeatureModules();
         await using var services = collection.BuildServiceProvider();
 
         var hosted = HostedTypes(services);
         Assert.DoesNotContain(typeof(OperationsWorkerService), hosted);
         Assert.DoesNotContain(typeof(JobReconciler), hosted);
-        Assert.DoesNotContain(typeof(TargetReadinessMonitor), hosted);
+        Assert.DoesNotContain(typeof(ReadinessMonitor), hosted);
     }
 
     private static Type[] HostedTypes(IServiceProvider services) =>

@@ -48,7 +48,7 @@ internal sealed class DisplayLocaleProductRule : IProductRule
             return null;
         }
 
-        var parts = PhoenixWhitespace.Trim(locale)
+        var parts = UnicodeWhitespace.Trim(locale)
             .Replace('_', '-')
             .ToLowerInvariant()
             .Split('-', 2);
@@ -75,7 +75,7 @@ internal sealed class DisplayLocaleProductRule : IProductRule
 
         var ranges = header
             .Split(',')
-            .Select(static range => ParseLanguageRange(PhoenixWhitespace.Trim(range)));
+            .Select(static range => ParseLanguageRange(UnicodeWhitespace.Trim(range)));
 
         // OrderByDescending is stable, like Enum.sort_by(..., :desc).
         foreach (var (tag, _) in ranges.OrderByDescending(static range => range.Quality))
@@ -179,7 +179,7 @@ internal sealed class DisplayLocaleProductRule : IProductRule
                 : DisplayLocales.EnglishUnitedStates;
         }
 
-        return PhoenixWhitespace.Trim(tag).Equals("en", StringComparison.OrdinalIgnoreCase)
+        return UnicodeWhitespace.Trim(tag).Equals("en", StringComparison.OrdinalIgnoreCase)
             ? DisplayLocales.EnglishUnitedStates
             : null;
     }

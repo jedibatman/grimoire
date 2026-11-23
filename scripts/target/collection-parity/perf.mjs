@@ -20,7 +20,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { parsePositiveIntegers, selectWorkloads } from '../catalog-parity/lib/cli.mjs'
-import { psql, quoteLiteral, requireContainer, TARGET_DATABASE, TARGET_DB_CONTAINER, TARGET_WEB_CONTAINER } from '../catalog-parity/lib/docker.mjs'
+import { psql, quoteLiteral, requireContainer, DATABASE_NAME, DB_CONTAINER, WEB_CONTAINER } from '../catalog-parity/lib/docker.mjs'
 import { round3, summarizeLatencies } from '../catalog-parity/lib/stats.mjs'
 import { COLLECTION_PARITY_DIRECTORY, loadJson } from './lib/corpus.mjs'
 import { judge, limitProblems, requestSource } from './lib/perf.mjs'
@@ -65,21 +65,21 @@ function containerLimits(names) {
   })
 }
 
-const containers = containerLimits([TARGET_WEB_CONTAINER, TARGET_DB_CONTAINER])
+const containers = containerLimits([WEB_CONTAINER, DB_CONTAINER])
 const problems = limitProblems(containers)
 if (problems.length > 0 && !values['allow-unlimited']) {
   console.error(`Refusing: the containers are not limited as Decision 13 requires:\n  - ${problems.join('\n  - ')}`)
   process.exit(1)
 }
-requireContainer(TARGET_DB_CONTAINER, { allowParity: false })
+requireContainer(DB_CONTAINER, { allowParity: false })
 
 const baseUrl = values['base-url']
 const session = await signIn({ baseUrl, label: 'collection-perf' })
 const owner = quoteLiteral(session.userId)
 const fixture = readFileSync(join(COLLECTION_PARITY_DIRECTORY, 'fixture.sql'), 'utf8').replaceAll(":'owner'", owner)
 const seeded = psql({
-  container: TARGET_DB_CONTAINER,
-  database: TARGET_DATABASE,
+  container: DB_CONTAINER,
+  database: DATABASE_NAME,
   readOnly: false,
   script: `${fixture}\nANALYZE cards;\nSELECT count(*) FROM cards WHERE user_id = ${owner};\n`,
 }).trim()
@@ -171,7 +171,7 @@ for (const workload of workloads) {
 }
 
 if (!values['keep-fixture']) {
-  psql({ container: TARGET_DB_CONTAINER, database: TARGET_DATABASE, readOnly: false, script: `DELETE FROM cards WHERE user_id = ${owner};\n` })
+  psql({ container: DB_CONTAINER, database: DATABASE_NAME, readOnly: false, script: `DELETE FROM cards WHERE user_id = ${owner};\n` })
 }
 report.pass = report.limited && report.workloads.every((workload) => workload.pass)
 writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`)

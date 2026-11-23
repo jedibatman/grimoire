@@ -20,7 +20,7 @@ public sealed class SchedulerRolesPostgreSqlTests(PostgreSqlFixture fixture, ITe
         var cancellationToken = TestContext.Current.CancellationToken;
         await OperationsSpikeDatabase.ResetAndMigrateAsync(fixture, cancellationToken);
         var probe = new SpikeProbe();
-        await using var webFactory = SpikeSchedulers.Build(fixture.TargetWebConnectionString, "web-roles", probe);
+        await using var webFactory = SpikeSchedulers.Build(fixture.WebConnectionString, "web-roles", probe);
         var web = await webFactory.GetScheduler(cancellationToken);
 
         var job = OperationsSpikeDatabase.CountingJob("roles");
@@ -38,9 +38,9 @@ public sealed class SchedulerRolesPostgreSqlTests(PostgreSqlFixture fixture, ITe
         Assert.Empty(probe.Events);
         Assert.Equal(SchedulerStatus.Created, web.Status);
         Assert.Equal(TriggerCount, await OperationsSpikeDatabase.CountTriggersAsync(
-            fixture.TargetAdminConnectionString, "roles-%", cancellationToken));
+            fixture.AdminConnectionString, "roles-%", cancellationToken));
 
-        await using var workerFactory = SpikeSchedulers.Build(fixture.TargetWebConnectionString, "worker-roles", probe);
+        await using var workerFactory = SpikeSchedulers.Build(fixture.WebConnectionString, "worker-roles", probe);
         var worker = await workerFactory.GetScheduler(cancellationToken);
         await worker.Start(cancellationToken);
 
@@ -59,7 +59,7 @@ public sealed class SchedulerRolesPostgreSqlTests(PostgreSqlFixture fixture, ITe
         Assert.All(executions, static item => Assert.Equal("worker-roles", item.InstanceId));
         Assert.Equal(SchedulerStatus.Created, web.Status);
         Assert.Equal(0, await OperationsSpikeDatabase.CountTriggersAsync(
-            fixture.TargetAdminConnectionString, "roles-%", cancellationToken));
+            fixture.AdminConnectionString, "roles-%", cancellationToken));
 
         await worker.Shutdown(true, cancellationToken);
     }

@@ -53,7 +53,7 @@ internal sealed class CollectionOrderingProductRule : IProductRule
     /// </summary>
     public static int CompareIdentity(CollectionOrderKey left, CollectionOrderKey right)
     {
-        var compared = Binary(ElixirCaseMapping.Downcase(left.Name), ElixirCaseMapping.Downcase(right.Name));
+        var compared = Binary(TextCaseMapping.Downcase(left.Name), TextCaseMapping.Downcase(right.Name));
         if (compared == 0)
         {
             compared = Binary(left.SetCode ?? string.Empty, right.SetCode ?? string.Empty);
@@ -81,13 +81,13 @@ internal sealed class CollectionOrderingProductRule : IProductRule
 
         if (compared == 0 && left.Notes is not null)
         {
-            compared = Binary(ElixirCaseMapping.Downcase(left.Notes), ElixirCaseMapping.Downcase(right.Notes!));
+            compared = Binary(TextCaseMapping.Downcase(left.Notes), TextCaseMapping.Downcase(right.Notes!));
         }
 
         return compared;
     }
 
-    private static int Binary(string left, string right) => ElixirCaseMapping.CompareBinary(left, right);
+    private static int Binary(string left, string right) => TextCaseMapping.CompareBinary(left, right);
 }
 
 /// <summary>One copy of a group as the resize reads it.</summary>
@@ -120,15 +120,15 @@ internal sealed class CollectionResizingProductRule : IProductRule
     }
 
     /// <summary>
-    /// Keeps the addressed copy plus the oldest others up to <paramref name="targetCount"/>,
+    /// Keeps the addressed copy plus the oldest others up to <paramref name="keepCount"/>,
     /// deletes the rest, and adds copies for any increase.
     /// </summary>
-    public static CollectionResizePlan Plan(IReadOnlyList<CollectionCopy> copies, Guid addressedId, int targetCount)
+    public static CollectionResizePlan Plan(IReadOnlyList<CollectionCopy> copies, Guid addressedId, int keepCount)
     {
         ArgumentNullException.ThrowIfNull(copies);
 
         var ordered = Order(copies);
-        var target = Math.Max(targetCount, 1);
+        var target = Math.Max(keepCount, 1);
         IEnumerable<CollectionCopy> keep;
         if (!ordered.Any(copy => copy.Id == addressedId))
         {

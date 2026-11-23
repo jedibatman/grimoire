@@ -16,7 +16,7 @@ namespace Grimoire.Server.Features.Operations.Internal.Worker;
 internal sealed class OperationsWorkerService(
     OperationsScheduler scheduler,
     ScheduleRegistrar schedules,
-    ITargetReadinessGate gate,
+    IReadinessGate gate,
     IOperationsFaults faults,
     TimeProvider time,
     ILoggerFactory loggers) : BackgroundService
@@ -25,7 +25,7 @@ internal sealed class OperationsWorkerService(
     public static readonly TimeSpan[] StartRetryDelays =
         [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30)];
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.JobsCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.JobsCategory);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -38,7 +38,7 @@ internal sealed class OperationsWorkerService(
                 var quartz = await scheduler.GetAsync(stoppingToken);
                 var registered = await schedules.RegisterAsync(quartz, stoppingToken);
                 await scheduler.StartAsync(stoppingToken);
-                TargetDiagnosticEvents.OperationsWorkerStarted(_events, registered);
+                DiagnosticEvents.OperationsWorkerStarted(_events, registered);
                 return;
             }
             catch (Exception exception) when (retry < StartRetryDelays.Length
@@ -46,7 +46,7 @@ internal sealed class OperationsWorkerService(
                 && OperationsTransientErrors.IsTransient(exception))
             {
                 var delay = StartRetryDelays[retry];
-                TargetDiagnosticEvents.OperationsWorkerStartRetried(_events, retry + 1, delay.TotalMilliseconds);
+                DiagnosticEvents.OperationsWorkerStartRetried(_events, retry + 1, delay.TotalMilliseconds);
                 await Task.Delay(delay, time, stoppingToken);
             }
         }

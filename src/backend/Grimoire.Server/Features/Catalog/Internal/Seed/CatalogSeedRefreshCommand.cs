@@ -123,7 +123,7 @@ internal sealed partial class CatalogSeedRefreshCommand(
         {
             var result = await RunCoreAsync(arguments, cancellationToken);
             var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            TargetDiagnosticEvents.CatalogSeedRefreshCompleted(
+            DiagnosticEvents.CatalogSeedRefreshCompleted(
                 logger,
                 result.PrintCount,
                 result.OracleCount,
@@ -136,7 +136,7 @@ internal sealed partial class CatalogSeedRefreshCommand(
         {
             var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             var errorType = exception.GetType().Name;
-            TargetDiagnosticEvents.CatalogSeedRefreshFailed(logger, errorType, elapsedMs);
+            DiagnosticEvents.CatalogSeedRefreshFailed(logger, errorType, elapsedMs);
             throw;
         }
     }
@@ -152,8 +152,8 @@ internal sealed partial class CatalogSeedRefreshCommand(
         var symbology = await scryfall.FetchSymbologyAsync(cancellationToken);
         var sourcePath = fromFile ?? (await scryfall.EnsureBulkFileAsync(liveDataset!, cancellationToken)).Path;
         var setsUpdatedAt = sets.ResponseDate is { } date
-            ? ElixirDateTime.FormatSeconds(date)
-            : ElixirDateTime.FormatMicroseconds(timeProvider.GetUtcNow());
+            ? CatalogDateTimeText.FormatSeconds(date)
+            : CatalogDateTimeText.FormatMicroseconds(timeProvider.GetUtcNow());
         var resolvedSets = CatalogSetResolver.Load(sets.Body);
 
         var outputDirectory = Path.GetFullPath(arguments.OutputDirectory);
@@ -213,7 +213,7 @@ internal sealed partial class CatalogSeedRefreshCommand(
         {
             var bytes = await File.ReadAllBytesAsync(bundle.SymbologyPath, cancellationToken);
             await WriteAndPromoteAsync(symbologyCopyPath, stream => stream.WriteAsync(bytes, cancellationToken).AsTask(), cancellationToken);
-            TargetDiagnosticEvents.CatalogSymbologyCopyUpdated(logger, bytes.Length);
+            DiagnosticEvents.CatalogSymbologyCopyUpdated(logger, bytes.Length);
         }
 
         return result;
@@ -250,7 +250,7 @@ internal sealed partial class CatalogSeedRefreshCommand(
             : match.Success
                 ? $"https://data.scryfall.io/default-cards/default-cards-{match.Groups[1].Value}.json"
                 : "local://" + file.Name;
-        return (downloadUri, ElixirDateTime.FormatSeconds(new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero)), null);
+        return (downloadUri, CatalogDateTimeText.FormatSeconds(new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero)), null);
     }
 
     private static async Task<CardSelection> SelectCardsAsync(
@@ -353,7 +353,7 @@ internal sealed partial class CatalogSeedRefreshCommand(
         writer.WriteStartObject();
         writer.WriteString("dataset_type", CatalogImportConstants.DatasetType);
         writer.WriteString("game", CatalogImportConstants.Game);
-        writer.WriteString("generated_at", ElixirDateTime.FormatSeconds(generatedAt));
+        writer.WriteString("generated_at", CatalogDateTimeText.FormatSeconds(generatedAt));
         writer.WriteNumber("oracle_count", result.OracleCount);
         writer.WriteNumber("print_count", result.PrintCount);
         writer.WriteString("provider", CatalogImportConstants.Provider);

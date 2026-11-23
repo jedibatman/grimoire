@@ -40,7 +40,7 @@ public sealed class AccountPasswordVerifierTests
     private static readonly AccountUser Owner = new() { Id = Guid.NewGuid(), Email = "owner@example.test" };
 
     [Theory]
-    [MemberData(nameof(PhoenixBcryptVectors.All), MemberType = typeof(PhoenixBcryptVectors))]
+    [MemberData(nameof(BcryptVectors.All), MemberType = typeof(BcryptVectors))]
     public void BcryptVectorsVerifyAndRehashToV3AndWrongPasswordsFail(string hash, string prefix, int cost)
     {
         Assert.StartsWith(prefix + cost.ToString("00", System.Globalization.CultureInfo.InvariantCulture) + "$", hash, StringComparison.Ordinal);
@@ -48,15 +48,15 @@ public sealed class AccountPasswordVerifierTests
         var verifier = new AccountPasswordVerifier(hasher);
         var user = UserWith(hash);
 
-        var verified = verifier.Verify(user, PhoenixBcryptVectors.Password);
-        var wrong = verifier.Verify(user, PhoenixBcryptVectors.Password + "x");
+        var verified = verifier.Verify(user, BcryptVectors.Password);
+        var wrong = verifier.Verify(user, BcryptVectors.Password + "x");
 
         Assert.True(verified.Verified);
         Assert.NotNull(verified.Rehash);
         Assert.Equal(0x01, Convert.FromBase64String(verified.Rehash)[0]);
         Assert.Equal(
             PasswordVerificationResult.Success,
-            new PasswordHasher<AccountUser>().VerifyHashedPassword(user, verified.Rehash, PhoenixBcryptVectors.Password));
+            new PasswordHasher<AccountUser>().VerifyHashedPassword(user, verified.Rehash, BcryptVectors.Password));
         Assert.Equal(PasswordCheck.Failed, wrong);
         // bcrypt hashes never touch the V3 hasher, so no dummy verification runs.
         Assert.Empty(hasher.Verifications);
@@ -78,7 +78,7 @@ public sealed class AccountPasswordVerifierTests
         var hasher = new CountingPasswordHasher();
         var verifier = new AccountPasswordVerifier(hasher);
 
-        var result = verifier.Verify(UserWith(stored), PhoenixBcryptVectors.Password);
+        var result = verifier.Verify(UserWith(stored), BcryptVectors.Password);
 
         Assert.Equal(PasswordCheck.Failed, result);
         Assert.Equal(1, hasher.DummyVerifications);
@@ -151,7 +151,7 @@ public sealed class AccountPasswordVerifierTests
     public void BcryptCostsAboveTheCapAreUnusable(int cost, bool usable)
     {
         var stored = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"$2b${cost:00}$") +
-                     PhoenixBcryptVectors.PhoenixCost12[7..];
+                     BcryptVectors.Cost12[7..];
 
         Assert.Equal(
             usable ? StoredHashKind.Bcrypt : StoredHashKind.Unusable,

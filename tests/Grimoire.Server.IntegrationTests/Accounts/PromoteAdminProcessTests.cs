@@ -26,14 +26,14 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
         await fixture.MigrateAsync(cancellationToken);
         await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken);
 
-        var result = await RunAsync(fixture.TargetWebConnectionString, cancellationToken, "--email", Email.ToUpperInvariant());
+        var result = await RunAsync(fixture.WebConnectionString, cancellationToken, "--email", Email.ToUpperInvariant());
 
         Assert.Equal(0, result.ExitCode);
-        AssertRedacted(result, fixture.TargetWebConnectionString);
+        AssertRedacted(result, fixture.WebConnectionString);
         var state = AssertPromotionEvent(result, "Information");
         Assert.Equal("promoted", state.GetProperty("outcome").GetString());
         Assert.Equal(UserId, state.GetProperty("userId").GetGuid());
-        Assert.True(await fixture.ScalarTargetAdminAsync<bool>(
+        Assert.True(await fixture.ScalarAdminAsync<bool>(
             $"SELECT is_admin FROM public.users WHERE id = '{UserId}'",
             cancellationToken));
     }
@@ -47,16 +47,16 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken, confirmed: confirmed);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        var result = await RunAsync(fixture.TargetWebConnectionString, cancellationToken, $"--email={email}");
+        var result = await RunAsync(fixture.WebConnectionString, cancellationToken, $"--email={email}");
 
         Assert.Equal(2, result.ExitCode);
-        AssertRedacted(result, fixture.TargetWebConnectionString, email);
+        AssertRedacted(result, fixture.WebConnectionString, email);
         var state = AssertPromotionEvent(result, "Warning");
         Assert.Equal("user_not_found", state.GetProperty("outcome").GetString());
         Assert.Equal(JsonValueKind.Null, state.GetProperty("userId").ValueKind);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
     /// <summary>A database without a marker is refused before anything is written.</summary>
@@ -65,12 +65,12 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        var result = await RunAsync(fixture.TargetWebConnectionString, cancellationToken, "--email", Email);
+        var result = await RunAsync(fixture.WebConnectionString, cancellationToken, "--email", Email);
 
-        AssertFailure(result, "target_database_refused", fixture.TargetWebConnectionString);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        AssertFailure(result, "database_refused", fixture.WebConnectionString);
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
 
         var result = await RunAsync(unreachable, TestContext.Current.CancellationToken, "--email", Email);
 
-        AssertFailure(result, "target_promotion_failed", unreachable);
+        AssertFailure(result, "promotion_failed", unreachable);
     }
 
     [Theory]
@@ -95,7 +95,7 @@ public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
 
         var result = await RunAsync(unreachable, TestContext.Current.CancellationToken, arguments);
 
-        AssertFailure(result, "target_configuration_invalid", unreachable);
+        AssertFailure(result, "configuration_invalid", unreachable);
     }
 
     private static JsonElement AssertPromotionEvent(ProcessResult result, string level)

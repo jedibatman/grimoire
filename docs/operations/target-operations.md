@@ -9,10 +9,10 @@ This guide covers only the .NET 11 and Vue 3 target on `http://localhost:4100`. 
 
 | Reason Code | Meaning |
 | --- | --- |
-| `target_database_unreachable` | The platform database cannot be reached. |
-| `target_migrations_out_of_date` | The database is reachable but pending: migrations not applied, no target-database marker, a missing credential, or `migrate` holding its lock. Run `migrate`, or let a running one finish; readiness recovers without a restart. |
-| `target_readiness_probe_failed` | The readiness probe failed for another reason. |
-| `target_database_refused` | The target-database guard, the adopted identity shape, or the credential audit refused a reachable database. The `1205` event names the reason. |
+| `database_unreachable` | The platform database cannot be reached. |
+| `migrations_out_of_date` | The database is reachable but pending: migrations not applied, no target-database marker, a missing credential, or `migrate` holding its lock. Run `migrate`, or let a running one finish; readiness recovers without a restart. |
+| `readiness_probe_failed` | The readiness probe failed for another reason. |
+| `database_refused` | The target-database guard, the adopted identity shape, or the credential audit refused a reachable database. The `1205` event names the reason. |
 
 The readiness body also carries `status`, `platform` (database and migration state), `catalog.state`, and `traceId`. `pnpm target:status` prints it.
 
@@ -31,7 +31,7 @@ The catalog state comes from the target database alone. Catalog reads reuse one 
 | --- | --- | --- | --- |
 | `available` | `catalog_available` | The catalog shape is current and the latest completed `mtg`/`scryfall`/`default_cards` import recorded sets. | None. Once you sign in, the catalog page shows results. |
 | `not_ready` | `catalog_import_not_ready` | The shape is current, but no completed import with sets is recorded. This is the normal clean-start state. | Run `pnpm target:catalog-bootstrap` to import the committed seed ([Catalog Bootstrap](#catalog-bootstrap)), or `pnpm target:catalog-sync` to queue a snapshot that the worker imports ([Catalog Sync](#catalog-sync)). A failed or stalled import leaves the state unchanged ([Job And Import Recovery](#job-and-import-recovery)). |
-| `absent` | `catalog_shape_absent` | `grimoire_platform.target_shape_versions` has no `catalog` row: `migrate` has not run its catalog shape step on this database. | Run `migrate` (`pnpm target:start` runs it), or `pnpm target:reset` to start over with a clean database. |
+| `absent` | `catalog_shape_absent` | `grimoire_platform.shape_versions` has no `catalog` row: `migrate` has not run its catalog shape step on this database. | Run `migrate` (`pnpm target:start` runs it), or `pnpm target:reset` to start over with a clean database. |
 | `incompatible` | `catalog_shape_incompatible` | The `catalog` row names a manifest version other than the one this build expects (`CatalogShape.v3.json`). | Run `migrate` to upgrade the shape, or `pnpm target:reset`. |
 | `incompatible` | `catalog_marker_unverified`, `catalog_privilege_denied`, `catalog_probe_failed` | The target-database marker has not been verified for this server, the web role was refused a catalog read (`42501`), or the observation failed. | Run `migrate`, which reapplies the web-role grants, then check `/health/ready`. `pnpm target:reset` starts over. |
 
@@ -49,7 +49,7 @@ The reason is in the log: event `1720` (`absent`) or `1721` (`incompatible`) car
 | State | Reason | Meaning | Remedy |
 | --- | --- | --- | --- |
 | `available` | `collection_available` | The target-database marker matches, the `collection` row names `v1`, and the `catalog` row names the catalog manifest this build expects. | None. |
-| `absent` | `collection_shape_absent` | `grimoire_platform.target_shape_versions` has no `collection` row: `migrate` has not run the collection shape step on this database. | Run `migrate` (`pnpm target:start` runs it), or `pnpm target:reset` to start over with a clean database. |
+| `absent` | `collection_shape_absent` | `grimoire_platform.shape_versions` has no `collection` row: `migrate` has not run the collection shape step on this database. | Run `migrate` (`pnpm target:start` runs it), or `pnpm target:reset` to start over with a clean database. |
 | `incompatible` | `collection_shape_incompatible` | The `collection` row names a version other than `v1`. | Run `migrate`. It restamps the row when `cards` matches v1 and refuses otherwise ([Collection Shape Refusals](#collection-shape-refusals)). `pnpm target:reset` starts over. |
 | `incompatible` | `collection_catalog_shape_incompatible` | The `catalog` row is missing or names a manifest other than `CatalogShape.v3.json`, so the catalog state is `absent` or `incompatible` as well. | Recover the catalog as [Catalog States](#catalog-states) describes; the collection recovers with it. |
 | `incompatible` | `collection_marker_unverified`, `collection_probe_failed` | The target-database marker has not been verified for this server and database, or the shape rows could not be read. | Run `migrate`, then check `/health/ready`. `pnpm target:reset` starts over. |
@@ -58,13 +58,13 @@ A write that finds the readiness gate shut partway through logs reason `collecti
 
 ## Collection Shape Refusals
 
-`migrate`'s collection shape step creates `public.cards` on a database without it, or verifies an existing one exactly against `CollectionShape.v1.json`, then stamps the `collection` row ([Target Persistence And Database Roles](../architecture.md#target-persistence-and-database-roles)). It never alters an existing `cards`. Its checks also run in the read-only preflight, so a refusal comes before any step writes, and on an adoption run before the marker is stamped. Each refusal logs `1702` or `1703`, then `1205` with the same `reason` and `objectClass`, then `1900` `target_database_refused`, and `migrate` exits `1`.
+`migrate`'s collection shape step creates `public.cards` on a database without it, or verifies an existing one exactly against `CollectionShape.v1.json`, then stamps the `collection` row ([Target Persistence And Database Roles](../architecture.md#target-persistence-and-database-roles)). It never alters an existing `cards`. Its checks also run in the read-only preflight, so a refusal comes before any step writes, and on an adoption run before the marker is stamped. Each refusal logs `1702` or `1703`, then `1205` with the same `reason` and `objectClass`, then `1900` `database_refused`, and `migrate` exits `1`.
 
 | Event | Reason | Object Class | Cause |
 | --- | --- | --- | --- |
-| `1702` | `target_collection_shape_mismatch` | The first of `table`, `column`, `index`, `constraint`, `trigger`, `rule`, or `policy` that differs | An existing `cards` differs from v1, such as a `catalog_print_id` key that does not `SET NULL`, an extra index or trigger, or names left from a table renamed from `items`: `items_pkey` reports `index`, because its index differs first, and `items_user_id_fkey` reports `constraint`. |
-| `1702` | `target_collection_name_collision` | `index` or `type` | Before a create, another relation in `public` already holds the name of an index the create would add, or a standalone type is named `cards`. |
-| `1703` | `target_collection_ownership` | `ownership` | The migration role does not own an existing `cards`, or, before a create, it neither owns nor holds `REFERENCES` on `users` or `catalog_prints`. A `catalog_prints` it can neither own nor reference is usually refused first by the catalog step's own ownership check. |
+| `1702` | `collection_shape_mismatch` | The first of `table`, `column`, `index`, `constraint`, `trigger`, `rule`, or `policy` that differs | An existing `cards` differs from v1, such as a `catalog_print_id` key that does not `SET NULL`, an extra index or trigger, or names left from a table renamed from `items`: `items_pkey` reports `index`, because its index differs first, and `items_user_id_fkey` reports `constraint`. |
+| `1702` | `collection_name_collision` | `index` or `type` | Before a create, another relation in `public` already holds the name of an index the create would add, or a standalone type is named `cards`. |
+| `1703` | `collection_ownership` | `ownership` | The migration role does not own an existing `cards`, or, before a create, it neither owns nor holds `REFERENCES` on `users` or `catalog_prints`. A `catalog_prints` it can neither own nor reference is usually refused first by the catalog step's own ownership check. |
 
 To recover:
 
@@ -156,12 +156,12 @@ Logs are single-line JSON on the console with UTC timestamps and fixed event IDs
 - Request events carry `traceId`, the route template, an outcome (`success`, `client_error`, `server_error`, or `cancelled`), `elapsedMs`, `catalogState`, and `collectionState`. A catalog read on either transport, refused or not, logs only this one event, with the catalog state it saw; nothing logs the search text, filter values, identifiers, or catalog payloads. A collection request records the collection state once its gate has been consulted, so a request refused for its credentials carries none.
 - Collection events never carry a card name, set code, collector number, note, card, print, or owner identifier, a submitted value, or a request body.
 - Every `/api/v1/**` and `/api/health` response carries an `X-Trace-Id` header holding the request event's `traceId`, so a public client can quote it while the `errors` envelope stays free of diagnostics.
-- A process failure (`1900`) carries a fixed reason: `target_migration_connection_missing`, `target_migration_web_role_missing` (`migrate` without `Platform:WebRole`), `target_database_refused` (the target-database guard, the identity shape, or the credential audit refused the database, at startup or after it), `target_migration_failed`, `target_promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `target_configuration_invalid` (including a `migrate` flag such as `--restamp-database-marker` passed to another mode, and any `migrate` argument that is neither one of its flags nor a configuration key, such as a retired flag), `target_client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `target_startup_failed`.
-- A credential-audit refusal (`1205` with reason `target_credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect`, `encryption_key_size`, or `jwks_key_id`, never key material.
+- A process failure (`1900`) carries a fixed reason: `migration_connection_missing`, `migration_web_role_missing` (`migrate` without `Platform:WebRole`), `database_refused` (the target-database guard, the identity shape, or the credential audit refused the database, at startup or after it), `migration_failed`, `promotion_failed` (any other `promote-admin` failure, such as an unreachable database), `configuration_invalid` (including a `migrate` flag such as `--restamp-database-marker` passed to another mode, and any `migrate` argument that is neither one of its flags nor a configuration key, such as a retired flag), `client_manifest_invalid` (`migrate` found no usable `Identity:Issuer`, a malformed client, or an unset secret variable, before any change, or a stored confidential client declared public, before writing any client), or `startup_failed`.
+- A credential-audit refusal (`1205` with reason `credential_audit_failed`) names the failed check as its object class, for example `signing_unprotect`, `encryption_key_size`, or `jwks_key_id`, never key material.
 - EF Core, Npgsql, static-file, and exception-middleware logging is silenced. When the Data Protection key ring cannot load (for example before the first `migrate`), its warning carries only a fixed message and SQLSTATE, not the Npgsql exception. Logs never include request bodies, cookies, tokens, connection strings, or catalog rows; the legacy identity inspection connection appears only as its identity hash (a SHA-256 of host, port, database, and username).
 - Every target failure response outside `/api/v1`, except the OAuth and OpenID Connect protocol errors and the local authorization error page, is RFC 9457 Problem Details with a `traceId` that matches the log, a fixed `type`, and a fixed `instance` URN. Unhandled exceptions become a redacted `500`. The writer falls back to `application/problem+json` even for an `Accept: text/html` request.
 - `/api/v1` failures use the `errors` envelope. An unhandled exception there returns `500` `{"errors":{"detail":"Internal Server Error"}}`, still logged as `1001` with the `traceId` from `X-Trace-Id`.
-- The generated OpenAPI documents are the wire authority for these responses: `src/backend/Grimoire.Server/openapi/grimoire-target.json` for the application routes and `src/backend/Grimoire.Server/openapi/grimoire-public.json` for `/api/health` and `/api/v1`.
+- The generated OpenAPI documents are the wire authority for these responses: `src/backend/Grimoire.Server/openapi/grimoire.json` for the application routes and `src/backend/Grimoire.Server/openapi/grimoire-public.json` for `/api/health` and `/api/v1`.
 
 ## Reset And Rollback
 
@@ -190,20 +190,20 @@ No rotation command ships. To replace both keys, which rejects every access and 
      --env-file scripts/target/compose.env up --detach --wait target-db
    docker compose --project-name grimoire-target --file compose.target.yml \
      --env-file scripts/target/compose.env exec target-db \
-     psql -U postgres -d grimoire_target -c 'DELETE FROM grimoire_identity.credentials;'
+     psql -U postgres -d grimoire -c 'DELETE FROM grimoire_identity.credentials;'
    ```
 
 3. Run `migrate`, then start web: `pnpm target:start` does both (add `--no-build` to reuse the existing image), or run the `migrate` and then the `http` launch profile.
 
 Browser sessions survive the reset. `pnpm target:reset` also produces new keys, along with everything else in the volume.
 
-- **Client secrets.** A confidential client names the environment variable that holds its secret ([Configuring Local Clients](../development/target-development.md#configuring-local-clients)), and the client store keeps only a hash. To rotate it, stop web, change the variable, rerun `migrate`, and start web again. A web left running can issue a token under the old secret while `migrate`'s transaction is open, and that token survives. In one transaction, `migrate` revokes that client's authorizations and tokens first and replaces the hash last, so the old secret and everything issued under it stop working at once; a failed rotation leaves that client unchanged, and the next run repeats it. `migrate` fails with `target_client_manifest_invalid` while the variable is unset, and Compose passes no such variable to `target-migrate`.
+- **Client secrets.** A confidential client names the environment variable that holds its secret ([Configuring Local Clients](../development/target-development.md#configuring-local-clients)), and the client store keeps only a hash. To rotate it, stop web, change the variable, rerun `migrate`, and start web again. A web left running can issue a token under the old secret while `migrate`'s transaction is open, and that token survives. In one transaction, `migrate` revokes that client's authorizations and tokens first and replaces the hash last, so the old secret and everything issued under it stop working at once; a failed rotation leaves that client unchanged, and the next run repeats it. `migrate` fails with `client_manifest_invalid` while the variable is unset, and Compose passes no such variable to `target-migrate`.
 - **Issuer.** Registered redirect URIs resolve against the `Identity:Issuer` that `migrate` reads, so after changing the issuer, rerun `migrate` with the value web uses. Compose sets `Identity__Issuer` to `http://localhost:4100` on both `target-migrate` and `target-web`.
-- **Expired key ring.** Web reads the credentials before its readiness gate opens, while nothing may write. If Data Protection wants a new key at that moment (there is no usable default key, or the default key has about 72 hours or less left with no successor), the write is refused, and web refuses the database with `1205` `target_credential_audit_failed` (object class `signing_unprotect` or `encryption_unprotect`) and exits. A web that uses Data Protection in that period adds the successor itself, so this follows a long stop or an idle web, about 87 days after the newest key was created. To recover, stop web, run `migrate`, which loads the key ring with write access so Data Protection adds the key it wants, then start web soon after. `pnpm target:start` runs `migrate` before web; in the native loop, run the `migrate` and then the `http` launch profile. Nothing is deleted, and the credentials and their key identifiers stay the same.
+- **Expired key ring.** Web reads the credentials before its readiness gate opens, while nothing may write. If Data Protection wants a new key at that moment (there is no usable default key, or the default key has about 72 hours or less left with no successor), the write is refused, and web refuses the database with `1205` `credential_audit_failed` (object class `signing_unprotect` or `encryption_unprotect`) and exits. A web that uses Data Protection in that period adds the successor itself, so this follows a long stop or an idle web, about 87 days after the newest key was created. To recover, stop web, run `migrate`, which loads the key ring with write access so Data Protection adds the key it wants, then start web soon after. `pnpm target:start` runs `migrate` before web; in the native loop, run the `migrate` and then the `http` launch profile. Nothing is deleted, and the credentials and their key identifiers stay the same.
 
 ### Target Database Identity
 
-Every runtime mode that writes to the target database runs the target-database guard first; the read-only preflight below does not. The guard identifies a database by the server's `system_identifier` and the database name so another host alias for the same database does not hide it, and compares it with the identity stamped on the `grimoire_platform.database_marker` row ([Target Persistence And Database Roles](../architecture.md#target-persistence-and-database-roles)). Each refusal logs `1205` with a fixed reason, then `1900` `target_database_refused`, and changes nothing:
+Every runtime mode that writes to the target database runs the target-database guard first; the read-only preflight below does not. The guard identifies a database by the server's `system_identifier` and the database name so another host alias for the same database does not hide it, and compares it with the identity stamped on the `grimoire_platform.database_marker` row ([Target Persistence And Database Roles](../architecture.md#target-persistence-and-database-roles)). Each refusal logs `1205` with a fixed reason, then `1900` `database_refused`, and changes nothing:
 
 - `identity_unreadable`: the server identity cannot be read.
 - `migration_role_superuser`: `migrate` connected as a superuser, or as a session whose login role is one.
@@ -260,7 +260,7 @@ dotnet run --project src/backend/Grimoire.Server --launch-profile http -- promot
 | --- | --- |
 | `0` | The user was promoted or was already an administrator (event `1412`). |
 | `2` | No confirmed user has that email; nothing changed. Sign in once with a magic link to confirm the account, then rerun. |
-| `1` | A process failure (`1900`): `target_configuration_invalid` for a missing or repeated `--email`, `target_database_refused` when the guard, marker version, or identity shape refuses the database, or `target_promotion_failed` otherwise. Nothing changed. |
+| `1` | A process failure (`1900`): `configuration_invalid` for a missing or repeated `--email`, `database_refused` when the guard, marker version, or identity shape refuses the database, or `promotion_failed` otherwise. Nothing changed. |
 
 Logs never include the email. There is no demotion command.
 
@@ -285,7 +285,7 @@ dotnet run --project src/backend/Grimoire.Server --launch-profile http -- catalo
 | Exit Code | Meaning |
 | --- | --- |
 | `0` | The seed was imported (event `1560`), or the run was a no-op (`1559`). |
-| `1` | The import failed (`1561`, then `1565`), including a catalog write-lock wait that expired (`1562`), or a process failure (`1900`), such as `target_database_refused` when the guard refuses the database. |
+| `1` | The import failed (`1561`, then `1565`), including a catalog write-lock wait that expired (`1562`), or a process failure (`1900`), such as `database_refused` when the guard refuses the database. |
 | `2` | An argument other than `--force`; nothing ran. `pnpm target:catalog-bootstrap` also exits `2`, without calling Docker, for an argument other than `--force` or `--no-build`. |
 
 ## Catalog Sync
@@ -307,7 +307,7 @@ In the native loop, run `dotnet run --project src/backend/Grimoire.Server --laun
 | --- | --- |
 | `0` | A job was queued (event `1600`), or the incomplete snapshot refresh was reused (`1601`). |
 | `2` | Nothing was queued: an argument other than the three options, an option without its value, or a value that failed validation, such as a path outside `/imports`. The field errors go to standard error. |
-| `1` | A process failure (`1900`), such as `target_database_refused` when the guard refuses the database. |
+| `1` | A process failure (`1900`), such as `database_refused` when the guard refuses the database. |
 
 ## Job Commands
 
@@ -346,4 +346,4 @@ Retry and cancel work the same from a console job page (`/admin/jobs/:id`) and f
 - Every target port binds to loopback: Compose publishes `target-db` on `127.0.0.1:55433` and `target-web` on `127.0.0.1:4100`. The native `http` profile listens on `localhost:4100`, and Vite on `127.0.0.1:5173`.
 - The default database passwords in `compose.target.yml` are local-only and protect nothing beyond this machine. Override them with the `GRIMOIRE_TARGET_*_PASSWORD` variables; the stack script never reads the repository `.env`.
 - Compose runs the target in the Development environment, which turns on the `/dev/mailbox` mail preview. The preview shows every sign-in link, so anyone who can reach port 4100 can sign in as any account; that is why the ports stay on loopback. Host filtering accepts only `localhost`, `127.0.0.1`, and the `Identity:Issuer` host, so a DNS-rebinding page in your browser gets `400` instead of reaching `/dev/mailbox` or `/app-api/**`. Startup refuses the preview in any other environment.
-- The target has no legacy catalog connection. Any `ConnectionStrings:LegacyCatalog` setting, even an empty one, stops every runtime mode at startup with `target_configuration_invalid`, and the stack script refuses a Compose service that sets it. The only legacy connection left is the optional `ConnectionStrings:LegacyIdentityInspection` of the one-shot `inspect-legacy-identity` mode, which opens read-only sessions. A read-only session is a default, not a permission: for a database-enforced guarantee, connect with a role that can only read.
+- The target has no legacy catalog connection. Any `ConnectionStrings:LegacyCatalog` setting, even an empty one, stops every runtime mode at startup with `configuration_invalid`, and the stack script refuses a Compose service that sets it. The only legacy connection left is the optional `ConnectionStrings:LegacyIdentityInspection` of the one-shot `inspect-legacy-identity` mode, which opens read-only sessions. A read-only session is a default, not a permission: for a database-enforced guarantee, connect with a role that can only read.

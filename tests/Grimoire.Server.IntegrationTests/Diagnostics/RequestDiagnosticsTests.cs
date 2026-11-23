@@ -32,7 +32,7 @@ public sealed class RequestDiagnosticsTests
     public void JsonConsoleIsCompactAndUsesUtcTimestamps()
     {
         var services = new ServiceCollection();
-        services.AddLogging(static logging => logging.AddTargetJsonConsole());
+        services.AddLogging(static logging => logging.AddGrimoireJsonConsole());
 
         using var provider = services.BuildServiceProvider();
         var options = provider
@@ -61,7 +61,7 @@ public sealed class RequestDiagnosticsTests
             TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var entry = Assert.Single(logs.Entries, TargetLogEvents.IsRequestCompleted);
+        var entry = Assert.Single(logs.Entries, LogEvents.IsRequestCompleted);
         Assert.Equal("RequestCompleted", entry.EventId.Name);
         Assert.Equal(LogLevel.Information, entry.Level);
         Assert.Equal("/diagnostics/{id}", entry.Properties["route"]);
@@ -109,7 +109,7 @@ public sealed class RequestDiagnosticsTests
         var traceId = problem.RootElement.GetProperty("traceId").GetString();
         var completion = Assert.Single(
             logs.Entries,
-            TargetLogEvents.IsRequestFailed);
+            LogEvents.IsRequestFailed);
 
         Assert.False(string.IsNullOrWhiteSpace(traceId));
         Assert.Equal(traceId, completion.Properties["traceId"]);
@@ -165,7 +165,7 @@ public sealed class RequestDiagnosticsTests
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal("""{"errors":{"detail":"Internal Server Error"}}""", responseBody);
 
-        var completion = Assert.Single(logs.Entries, TargetLogEvents.IsRequestFailed);
+        var completion = Assert.Single(logs.Entries, LogEvents.IsRequestFailed);
         var traceId = Assert.Single(response.Headers.GetValues("X-Trace-Id"));
         Assert.False(string.IsNullOrWhiteSpace(traceId));
         Assert.Equal(traceId, completion.Properties["traceId"]);
@@ -205,7 +205,7 @@ public sealed class RequestDiagnosticsTests
         Assert.Equal(carries, response.Headers.Contains("X-Trace-Id"));
         if (carries)
         {
-            var completion = Assert.Single(logs.Entries, TargetLogEvents.IsRequestCompleted);
+            var completion = Assert.Single(logs.Entries, LogEvents.IsRequestCompleted);
             Assert.Equal(Assert.Single(response.Headers.GetValues("X-Trace-Id")), completion.Properties["traceId"]);
         }
     }
@@ -222,11 +222,11 @@ public sealed class RequestDiagnosticsTests
         builder.Logging.ClearProviders();
         builder.Logging.SetMinimumLevel(LogLevel.Trace);
         builder.Logging.AddProvider(logs);
-        builder.Services.AddTargetProblemDetails();
-        builder.Services.AddTargetDiagnostics();
+        builder.Services.AddGrimoireProblemDetails();
+        builder.Services.AddDiagnostics();
 
         await using var application = builder.Build();
-        application.UseTargetRequestDiagnostics();
+        application.UseRequestDiagnostics();
         application.UseExceptionHandler();
         application.MapGet("/throws", static () => ThrowFrameworkDiagnosticSentinel());
 
@@ -252,14 +252,14 @@ public sealed class RequestDiagnosticsTests
             EnvironmentName = Environments.Production
         });
         builder.WebHost.UseTestServer();
-        builder.Logging.AddTargetJsonConsole();
+        builder.Logging.AddGrimoireJsonConsole();
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(logs);
-        builder.Services.AddTargetProblemDetails();
-        builder.Services.AddTargetDiagnostics();
+        builder.Services.AddGrimoireProblemDetails();
+        builder.Services.AddDiagnostics();
 
         var application = builder.Build();
-        application.UseTargetRequestDiagnostics();
+        application.UseRequestDiagnostics();
         application.UseExceptionHandler();
         mapEndpoints(application);
 

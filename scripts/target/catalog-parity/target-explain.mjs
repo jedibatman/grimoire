@@ -9,7 +9,7 @@
 //   node scripts/target/catalog-parity/target-explain.mjs --reset-only
 //
 // Steps: snapshot pg_db_role_setting; `LOAD 'auto_explain'`; `ALTER ROLE grimoire_web IN DATABASE
-// grimoire_target SET` session_preload_libraries, log_min_duration 0, log_analyze, log_buffers,
+// grimoire SET` session_preload_libraries, log_min_duration 0, log_analyze, log_buffers,
 // and log_format json; restart grimoire-target-target-web-1 so every pooled connection loads it;
 // sign a parity user in; record an idle window (health checks and the worker run there, and any
 // finding also seen idle is marked `background`); request every workload entry --runs times
@@ -28,7 +28,7 @@ import { parseArgs } from 'node:util'
 
 import { selectWorkloads } from './lib/cli.mjs'
 import { expandWorkloadEntries, loadCorpus, loadJson, PARITY_DIRECTORY } from './lib/corpus.mjs'
-import { parseJsonLines, psql, requireContainer, TARGET_DATABASE, TARGET_DB_CONTAINER, TARGET_WEB_CONTAINER } from './lib/docker.mjs'
+import { parseJsonLines, psql, requireContainer, DATABASE_NAME, DB_CONTAINER, WEB_CONTAINER } from './lib/docker.mjs'
 import {
   AUTO_EXPLAIN_SETTINGS,
   enableSql,
@@ -40,7 +40,7 @@ import {
   summarizeCapture,
   WEB_ROLE,
 } from './lib/explain.mjs'
-import { targetPath } from './lib/request.mjs'
+import { appPath } from './lib/request.mjs'
 import { acquireToken, catalogGet, ensureFresh } from './lib/target-client.mjs'
 
 const { values } = parseArgs({
@@ -50,9 +50,9 @@ const { values } = parseArgs({
     runs: { type: 'string', default: '1' },
     out: { type: 'string' },
     'base-url': { type: 'string', default: 'http://localhost:4100' },
-    'db-container': { type: 'string', default: TARGET_DB_CONTAINER },
-    'web-container': { type: 'string', default: TARGET_WEB_CONTAINER },
-    database: { type: 'string', default: TARGET_DATABASE },
+    'db-container': { type: 'string', default: DB_CONTAINER },
+    'web-container': { type: 'string', default: WEB_CONTAINER },
+    database: { type: 'string', default: DATABASE_NAME },
     'gap-ms': { type: 'string', default: '1500' },
     'idle-ms': { type: 'string', default: '7000' },
     'ready-timeout-ms': { type: 'string', default: '180000' },
@@ -184,7 +184,7 @@ try {
   windows.push({ id: 'idle', start: idleStart, end: new Date().toISOString() })
 
   for (const workload of selected) {
-    const paths = expandWorkloadEntries(workload.entries, corpus.entries).map((entry) => targetPath(entry))
+    const paths = expandWorkloadEntries(workload.entries, corpus.entries).map((entry) => appPath(entry))
     token = await ensureFresh(baseUrl, token)
     await sleep(gapMs)
     const start = new Date().toISOString()

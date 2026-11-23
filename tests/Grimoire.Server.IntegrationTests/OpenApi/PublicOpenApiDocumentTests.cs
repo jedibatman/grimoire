@@ -46,7 +46,7 @@ public sealed class PublicOpenApiDocumentTests
     public void DocumentsAreSeparate()
     {
         using var publicDocument = PublicOpenApiDocument.Load();
-        using var applicationDocument = TargetOpenApiDocument.Load();
+        using var applicationDocument = AppOpenApiDocument.Load();
         string[] publicPaths = [.. publicDocument.RootElement.GetProperty("paths").EnumerateObject().Select(static path => path.Name)];
         string[] applicationPaths = [.. applicationDocument.RootElement.GetProperty("paths").EnumerateObject().Select(static path => path.Name)];
 
@@ -407,7 +407,7 @@ public sealed class PublicOpenApiDocumentTests
     [Fact]
     public void PathsAndSchemasAreInOrdinalOrder()
     {
-        foreach (var load in new Func<JsonDocument>[] { PublicOpenApiDocument.Load, TargetOpenApiDocument.Load })
+        foreach (var load in new Func<JsonDocument>[] { PublicOpenApiDocument.Load, AppOpenApiDocument.Load })
         {
             using var document = load();
             string[] paths = [.. document.RootElement.GetProperty("paths").EnumerateObject().Select(static path => path.Name)];
@@ -422,7 +422,7 @@ public sealed class PublicOpenApiDocumentTests
     [Fact]
     public async Task ServedDocumentIsTheCommittedFile()
     {
-        using var factory = TargetWebApplicationFactory.Unreachable(configure: static builder =>
+        using var factory = GrimoireWebApplicationFactory.Unreachable(configure: static builder =>
             builder.UseEnvironment(Environments.Production));
         using var client = factory.CreateClient();
 

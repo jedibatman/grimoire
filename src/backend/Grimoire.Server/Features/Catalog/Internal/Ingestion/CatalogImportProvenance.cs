@@ -172,7 +172,7 @@ internal static class CatalogImportDecisionRule
             : CatalogImportConstants.FullCatalogSelection;
 
         return string.Equals(latest.DownloadUri, candidate.DownloadUri, StringComparison.Ordinal) &&
-               ElixirDateTime.TruncateToSeconds(latestUpdatedAt) == ElixirDateTime.TruncateToSeconds(candidateUpdatedAt) &&
+               CatalogDateTimeText.TruncateToSeconds(latestUpdatedAt) == CatalogDateTimeText.TruncateToSeconds(candidateUpdatedAt) &&
                latest.Size == candidate.Size &&
                string.Equals(latest.SetsSourceUri, candidate.SetsSourceUri, StringComparison.Ordinal) &&
                string.Equals(latest.SetsDigest, candidate.SetsDigest, StringComparison.Ordinal) &&

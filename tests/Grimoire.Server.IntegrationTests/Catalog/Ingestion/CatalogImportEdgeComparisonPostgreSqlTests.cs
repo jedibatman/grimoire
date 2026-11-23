@@ -25,7 +25,7 @@ public sealed class CatalogImportEdgeComparisonPostgreSqlTests(PostgreSqlFixture
     public async Task StoredRowsMatchTheRowsPhoenixProducedFromTheSameFiles()
     {
         var expected = (await File.ReadAllLinesAsync(FixturePath("phoenix-edge-rows.tsv"), Cancellation)).ToList();
-        // The designed variation-cycle difference, as in CatalogSeedImportComparisonTests.
+        // The designed variation-cycle difference, as in CatalogSeedImportTests.
         foreach (var cycleMember in new[] { "c0000000-0000-4000-8000-000000000007", "c0000000-0000-4000-8000-000000000008" })
         {
             var index = expected.FindIndex(line => line.StartsWith($"P\t{cycleMember}\t", StringComparison.Ordinal));

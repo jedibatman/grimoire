@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Antiforgery;
 namespace Grimoire.Server.Http;
 
 /// <summary>Claim types the target's own authentication issues.</summary>
-public static class TargetClaimTypes
+public static class GrimoireClaimTypes
 {
     /// <summary>The internal user identifier.</summary>
     public const string Subject = "sub";
@@ -143,20 +143,20 @@ public static class AppApiRequestProtection
 
     public static IResult PrincipalChanged()
     {
-        return TargetProblemResults.Problem(
+        return ProblemResults.Problem(
             StatusCodes.Status409Conflict,
             "The signed-in account changed.",
             ProblemTypes.PrincipalChanged,
-            ProblemDetailsInstances.TargetApi);
+            ProblemDetailsInstances.AppApi);
     }
 
     public static IResult AntiforgeryRejected()
     {
-        return TargetProblemResults.Problem(
+        return ProblemResults.Problem(
             StatusCodes.Status400BadRequest,
             "The request could not be verified.",
             ProblemTypes.Antiforgery,
-            ProblemDetailsInstances.TargetApi);
+            ProblemDetailsInstances.AppApi);
     }
 
     private static async ValueTask<object?> ExpectedUserFilterAsync(
@@ -170,7 +170,7 @@ public static class AppApiRequestProtection
             return await next(context);
         }
 
-        var sessionUser = TargetClaimTypes.UserId(http.User);
+        var sessionUser = GrimoireClaimTypes.UserId(http.User);
         var values = http.Request.Headers[ExpectedUserHeader];
         if (sessionUser is null ||
             values.Count != 1 ||

@@ -99,7 +99,7 @@ public sealed class AuthorizationEndpointTests(PostgreSqlFixture fixture) : IDis
         await using var host = await StartAsync(cancellationToken);
         var browser = host.Browser();
         var userId = await browser.SignInAsync(_mailer, "admin@example.test", cancellationToken);
-        await fixture.ExecuteTargetAdminAsync($"UPDATE public.users SET is_admin = true WHERE id = '{userId}'", cancellationToken);
+        await fixture.ExecuteAdminAsync($"UPDATE public.users SET is_admin = true WHERE id = '{userId}'", cancellationToken);
 
         var request = ProviderAuthorizationRequest.ForDocumentationClient("openid catalog:admin");
         string code;
@@ -199,9 +199,9 @@ public sealed class AuthorizationEndpointTests(PostgreSqlFixture fixture) : IDis
         await using var host = await StartAsync(cancellationToken);
         const string Email = "password.reader@example.test";
         var userId = Guid.NewGuid();
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             "INSERT INTO public.users (id, email, hashed_password, confirmed_at, is_admin, product_tier, preferred_locale, inserted_at, updated_at) " +
-            $"VALUES ('{userId}', '{Email}', '{PhoenixBcryptVectors.PhoenixCost4}', '2026-01-01 00:00:00', false, 'free', 'en-US', " +
+            $"VALUES ('{userId}', '{Email}', '{BcryptVectors.Cost4}', '2026-01-01 00:00:00', false, 'free', 'en-US', " +
             "'2026-01-01 00:00:00', '2026-01-01 00:00:00')",
             cancellationToken);
         var browser = host.Browser();
@@ -220,7 +220,7 @@ public sealed class AuthorizationEndpointTests(PostgreSqlFixture fixture) : IDis
             new Dictionary<string, object?>
             {
                 ["email"] = Email,
-                ["password"] = PhoenixBcryptVectors.Password,
+                ["password"] = BcryptVectors.Password,
                 ["remember"] = false,
                 ["returnUrl"] = ContinuePath
             },
@@ -982,7 +982,7 @@ public sealed class AuthorizationEndpointTests(PostgreSqlFixture fixture) : IDis
 
     private Task<T> ScalarAsync<T>(string sql, CancellationToken cancellationToken)
     {
-        return fixture.ScalarTargetAdminAsync<T>(sql, cancellationToken);
+        return fixture.ScalarAdminAsync<T>(sql, cancellationToken);
     }
 
     private async Task<AuthorizationHost> StartAsync(CancellationToken cancellationToken, TestOidcIssuer? issuer = null)
@@ -1003,8 +1003,8 @@ public sealed class AuthorizationEndpointTests(PostgreSqlFixture fixture) : IDis
             }
         }
 
-        var factory = new TargetWebApplicationFactory(
-            fixture.TargetWebConnectionString,
+        var factory = new GrimoireWebApplicationFactory(
+            fixture.WebConnectionString,
             settings,
             builder =>
             {
@@ -1022,7 +1022,7 @@ public sealed class AuthorizationEndpointTests(PostgreSqlFixture fixture) : IDis
         return new AuthorizationHost(factory, client, upstream);
     }
 
-    private sealed class AuthorizationHost(TargetWebApplicationFactory factory, HttpClient client, HttpClient upstream) : IAsyncDisposable
+    private sealed class AuthorizationHost(GrimoireWebApplicationFactory factory, HttpClient client, HttpClient upstream) : IAsyncDisposable
     {
         public HttpClient Client => client;
 

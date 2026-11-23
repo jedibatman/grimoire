@@ -23,7 +23,7 @@ internal sealed class JobRecovery(
 {
     public const string StaleError = JobRecoveryErrors.Stale;
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.JobsCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.JobsCategory);
 
     public Task<JobRecoveryResult> RetryAsync(long jobId, string actor, CancellationToken cancellationToken)
     {
@@ -102,7 +102,7 @@ internal sealed class JobRecovery(
                 """)
             .AsNoTracking()
             .ToListAsync(cancellationToken);
-        TargetDiagnosticEvents.StaleJobsDiscarded(_events, rows.Count);
+        DiagnosticEvents.StaleJobsDiscarded(_events, rows.Count);
         return [.. rows.Select(JobRows.ToSummary)];
     }
 
@@ -121,7 +121,7 @@ internal sealed class JobRecovery(
         if (row is null || !kinds.AdministratorRecoverableKinds.Contains(row.Kind, StringComparer.Ordinal))
         {
             await transaction.RollbackAsync(cancellationToken);
-            TargetDiagnosticEvents.JobAdministratorAction(_events, jobId, action, actor, "not_found");
+            DiagnosticEvents.JobAdministratorAction(_events, jobId, action, actor, "not_found");
             return new JobRecoveryResult(JobRecoveryOutcome.NotFound, null);
         }
 
@@ -129,7 +129,7 @@ internal sealed class JobRecovery(
         if (!changed)
         {
             await transaction.RollbackAsync(cancellationToken);
-            TargetDiagnosticEvents.JobAdministratorAction(_events, jobId, action, actor, "ineligible");
+            DiagnosticEvents.JobAdministratorAction(_events, jobId, action, actor, "ineligible");
             return new JobRecoveryResult(JobRecoveryOutcome.Ineligible, JobRows.ToSummary(row));
         }
 
@@ -138,7 +138,7 @@ internal sealed class JobRecovery(
             await transaction.CommitAsync(cancellationToken);
         }
 
-        TargetDiagnosticEvents.JobAdministratorAction(_events, jobId, action, actor, "succeeded");
+        DiagnosticEvents.JobAdministratorAction(_events, jobId, action, actor, "succeeded");
         var current = await context.Jobs.AsNoTracking().SingleAsync(job => job.Id == jobId, cancellationToken);
         return new JobRecoveryResult(JobRecoveryOutcome.Succeeded, JobRows.ToSummary(current));
     }

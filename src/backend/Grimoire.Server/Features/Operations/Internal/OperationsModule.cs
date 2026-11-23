@@ -34,11 +34,11 @@ internal sealed class OperationsModule : IFeatureModule
         {
             OperationsDbContextOptions.Configure(
                 options,
-                serviceProvider.GetRequiredService<TargetPlatformConnection>().ConnectionString);
+                serviceProvider.GetRequiredService<PlatformConnection>().ConnectionString);
             options.AddInterceptors(serviceProvider.GetRequiredService<ReadOnlyCommandInterceptor>());
         });
 
-        services.AddSingleton<ITargetMigrationStep, OperationsMigrationsStep>();
+        services.AddSingleton<IMigrationStep, OperationsMigrationsStep>();
 
         services.TryAddSingleton<IOperationsFaults, NoOperationsFaults>();
         services.TryAddSingleton(OperationsSchedulerSettings.Default);
@@ -63,7 +63,7 @@ internal sealed class OperationsModule : IFeatureModule
             new JobPruneArgs(),
             JobPruneHandler.UniqueKey));
 
-        if (TargetRuntimeModeRegistration.Find(services) is { Mode: TargetRuntimeMode.Worker, DocumentGeneration: false })
+        if (RuntimeModeRegistration.Find(services) is { Mode: RuntimeMode.Worker, DocumentGeneration: false })
         {
             services.AddHostedService<OperationsWorkerService>();
             services.AddSingleton<JobReconciler>();

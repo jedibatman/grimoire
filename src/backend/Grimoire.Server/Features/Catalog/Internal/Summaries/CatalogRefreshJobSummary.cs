@@ -171,7 +171,7 @@ internal sealed record CatalogRefreshJobSummary
 
     /// <summary>Phoenix <c>error_summary/1</c>: the trimmed last error, or <see langword="null"/> when blank.</summary>
     public string? ErrorSummary =>
-        LastError is { } error && PhoenixWhitespace.Trim(error) is { Length: > 0 } trimmed ? trimmed : null;
+        LastError is { } error && UnicodeWhitespace.Trim(error) is { Length: > 0 } trimmed ? trimmed : null;
 
     /// <summary>Phoenix <c>Map.get(job.args, "source_kind")</c>, when it is a string.</summary>
     private static string? SourceKindOf(string argsJson)
@@ -219,7 +219,7 @@ internal sealed record CatalogRefreshJobSummary
             JobStates.Completed => "Completed",
             JobStates.Cancelled => "Cancelled",
             JobStates.Discarded => "Discarded",
-            _ => ElixirText.Capitalize(state)
+            _ => CatalogText.Capitalize(state)
         };
     }
 

@@ -9,7 +9,7 @@ import { requireSuccess } from './exec.mjs'
 
 export const DB_CONTAINER = 'grimoire-target-target-db-1'
 export const DB_SERVICE = 'target-db'
-export const DATABASE = 'grimoire_target'
+export const DATABASE = 'grimoire'
 export const SCHEDULER = 'grimoire'
 export const OPERATIONS_SCHEMA = 'grimoire_operations'
 export const ATTEMPT_TRIGGER_GROUP = 'jobs'

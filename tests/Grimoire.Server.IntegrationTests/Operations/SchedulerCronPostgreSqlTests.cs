@@ -47,7 +47,7 @@ public sealed class SchedulerCronPostgreSqlTests(PostgreSqlFixture fixture, ITes
         }
 
         Assert.Equal("UTC", await OperationsSpikeDatabase.ScalarAsync<string>(
-            fixture.TargetAdminConnectionString,
+            fixture.AdminConnectionString,
             $"SELECT time_zone_id FROM grimoire_operations.qrtz_cron_triggers WHERE trigger_name = '{TriggerName}'",
             cancellationToken));
         var firesBeforeDown = probe.Events.Count;
@@ -58,7 +58,7 @@ public sealed class SchedulerCronPostgreSqlTests(PostgreSqlFixture fixture, ITes
         // Quartz.NET stores times as UTC ticks.
         var storedNextFire = new DateTimeOffset(
             await OperationsSpikeDatabase.ScalarAsync<long>(
-                fixture.TargetAdminConnectionString,
+                fixture.AdminConnectionString,
                 $"SELECT next_fire_time FROM grimoire_operations.qrtz_triggers WHERE trigger_name = '{TriggerName}'",
                 cancellationToken),
             TimeSpan.Zero);
@@ -98,7 +98,7 @@ public sealed class SchedulerCronPostgreSqlTests(PostgreSqlFixture fixture, ITes
     private StandaloneSchedulerFactory BuildNode(string instanceId, SpikeProbe probe)
     {
         return SpikeSchedulers.Build(
-            fixture.TargetWebConnectionString,
+            fixture.WebConnectionString,
             instanceId,
             probe,
             store: static options => options.MisfireThreshold = TimeSpan.FromSeconds(1));

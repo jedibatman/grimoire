@@ -20,7 +20,7 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
 public sealed class CollectionCatalogReplacementPostgreSqlTests(PostgreSqlFixture fixture)
 {
-    private const string Transport = TargetDiagnosticEvents.CollectionPublicTransport;
+    private const string Transport = DiagnosticEvents.CollectionPublicTransport;
     private const string Locale = DisplayLocales.EnglishUnitedStates;
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -123,7 +123,7 @@ public sealed class CollectionCatalogReplacementPostgreSqlTests(PostgreSqlFixtur
         var ids = await database.InsertCopiesAsync(owner, 2, Cancellation, collectorNumber: "162", printId: P2);
         var (updateTimeout, replacementTimeout) = updateIsTheVictim ? ("5s", "30s") : ("30s", "50ms");
         await database.Catalog.ExecuteAsync(
-            $"ALTER ROLE {PostgreSqlFixture.TargetWeb} IN DATABASE {PostgreSqlFixture.TargetDatabase} SET deadlock_timeout = '{updateTimeout}'",
+            $"ALTER ROLE {PostgreSqlFixture.WebRole} IN DATABASE {PostgreSqlFixture.DatabaseName} SET deadlock_timeout = '{updateTimeout}'",
             Cancellation);
         // A role setting applies only to new sessions; close the pooled ones so the mutation opens one.
         fixture.ClearPools();
@@ -251,7 +251,7 @@ public sealed class CollectionCatalogReplacementPostgreSqlTests(PostgreSqlFixtur
     /// <summary>The <c>deadlock_timeout</c> a new web-role connection, as the mutation opens, starts with.</summary>
     private async Task<string> WebRoleDeadlockTimeoutAsync()
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetWebConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.WebConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand("SHOW deadlock_timeout", connection);
         return (string)(await command.ExecuteScalarAsync(Cancellation))!;

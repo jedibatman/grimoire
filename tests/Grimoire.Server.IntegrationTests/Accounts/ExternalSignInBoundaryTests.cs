@@ -55,8 +55,8 @@ public sealed class ExternalSignInBoundaryTests
                 static data => data.Policy is not null);
             if (name != "* /auth/{**path}")
             {
-                Assert.NotNull(endpoint.Metadata.GetMetadata<TargetIdentityGateMetadata>());
-                Assert.NotNull(endpoint.Metadata.GetMetadata<TargetIdentityGateRedirectMetadata>());
+                Assert.NotNull(endpoint.Metadata.GetMetadata<IdentityGateMetadata>());
+                Assert.NotNull(endpoint.Metadata.GetMetadata<IdentityGateRedirectMetadata>());
             }
         }
 
@@ -104,7 +104,7 @@ public sealed class ExternalSignInBoundaryTests
         {
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
             using var problem = JsonDocument.Parse(body);
-            Assert.Equal(TargetIdentityGate.IdentityUnavailableType, problem.RootElement.GetProperty("type").GetString());
+            Assert.Equal(IdentityGate.IdentityUnavailableType, problem.RootElement.GetProperty("type").GetString());
         }
         else
         {
@@ -235,7 +235,7 @@ public sealed class ExternalSignInBoundaryTests
         Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
     }
 
-    private static TargetWebApplicationFactory CreateFactory(
+    private static GrimoireWebApplicationFactory CreateFactory(
         bool open,
         bool providers = false,
         IReadOnlyDictionary<string, string?>? settings = null)
@@ -254,7 +254,7 @@ public sealed class ExternalSignInBoundaryTests
             all["Identity:ExternalProviders:okta-dev:Label"] = "Okta";
         }
 
-        return TargetWebApplicationFactory.Unreachable(all, builder =>
+        return GrimoireWebApplicationFactory.Unreachable(all, builder =>
         {
             builder.UseEnvironment(Environments.Development);
             builder.ConfigureTestServices(services =>

@@ -70,11 +70,11 @@ internal static class CatalogSignalText
         [
             .. values
                 .OfType<string>()
-                .Select(PhoenixWhitespace.Trim)
+                .Select(UnicodeWhitespace.Trim)
                 .Where(static value => value.Length != 0)
-                .Select(value => upcase ? ElixirText.Upcase(value) : value)
+                .Select(value => upcase ? CatalogText.Upcase(value) : value)
                 .Distinct(StringComparer.Ordinal)
-                .Order(ElixirText.BinaryComparer)
+                .Order(CatalogText.BinaryComparer)
                 .Take(max)
         ];
     }

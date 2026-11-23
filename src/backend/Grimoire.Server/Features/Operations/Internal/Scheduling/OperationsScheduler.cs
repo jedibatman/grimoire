@@ -26,8 +26,8 @@ internal sealed record OperationsSchedulerSettings(
 /// <see cref="StartAsync"/>. <c>migrate</c> never resolves it.
 /// </summary>
 internal sealed class OperationsScheduler(
-    TargetPlatformConnection platform,
-    ITargetReadinessGate gate,
+    PlatformConnection platform,
+    IReadinessGate gate,
     TimeProvider time,
     IServiceProvider services,
     JobKindCatalog kinds,
@@ -55,7 +55,7 @@ internal sealed class OperationsScheduler(
             return built;
         }
 
-        if (platform.Mode == TargetRuntimeMode.Migrate)
+        if (platform.Mode == RuntimeMode.Migrate)
         {
             throw new InvalidOperationException("migrate never resolves the job scheduler.");
         }
@@ -104,7 +104,7 @@ internal sealed class OperationsScheduler(
     /// <summary>Starts the scheduler. Only the worker calls this.</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        if (platform.Mode != TargetRuntimeMode.Worker)
+        if (platform.Mode != RuntimeMode.Worker)
         {
             throw new InvalidOperationException("Only the worker starts the job scheduler.");
         }

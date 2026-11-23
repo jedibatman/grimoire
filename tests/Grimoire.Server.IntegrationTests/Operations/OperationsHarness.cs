@@ -4,7 +4,7 @@ using Grimoire.Server.Features.Operations.Internal.Faults;
 using Grimoire.Server.Features.Operations.Internal.Scheduling;
 using Grimoire.Server.Features.Operations.Internal.Worker;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -103,13 +103,13 @@ internal sealed class OperationsHarness : IAsyncDisposable
         Action<TestOperationsFaults>? configureFaults = null,
         bool waitForStart = true,
         bool requireOpen = true) =>
-        StartNodeAsync(TargetRuntimeMode.Worker, instanceId, cancellationToken, configureFaults, waitForStart, requireOpen);
+        StartNodeAsync(RuntimeMode.Worker, instanceId, cancellationToken, configureFaults, waitForStart, requireOpen);
 
     public Task<OperationsNode> StartWebAsync(string instanceId, CancellationToken cancellationToken) =>
-        StartNodeAsync(TargetRuntimeMode.Web, instanceId, cancellationToken);
+        StartNodeAsync(RuntimeMode.Web, instanceId, cancellationToken);
 
     private async Task<OperationsNode> StartNodeAsync(
-        TargetRuntimeMode mode,
+        RuntimeMode mode,
         string instanceId,
         CancellationToken cancellationToken,
         Action<TestOperationsFaults>? configureFaults = null,
@@ -118,7 +118,7 @@ internal sealed class OperationsHarness : IAsyncDisposable
     {
         var faults = new TestOperationsFaults();
         configureFaults?.Invoke(faults);
-        var services = TargetServices.Create(mode, Fixture.TargetSettings(), Logs, Time, services =>
+        var services = ServerServices.Create(mode, Fixture.ServerSettings(), Logs, Time, services =>
         {
             services.AddSingleton<IOperationsFaults>(faults);
             services.AddSingleton(new OperationsSchedulerSettings(
@@ -142,11 +142,11 @@ internal sealed class OperationsHarness : IAsyncDisposable
         _nodes.Add(node);
         if (requireOpen)
         {
-            var readiness = await services.GetRequiredService<TargetReadinessMonitor>().CheckNowAsync(cancellationToken);
-            Assert.Equal(TargetReadinessState.Open, readiness.State);
+            var readiness = await services.GetRequiredService<ReadinessMonitor>().CheckNowAsync(cancellationToken);
+            Assert.Equal(ReadinessState.Open, readiness.State);
         }
 
-        if (mode == TargetRuntimeMode.Worker)
+        if (mode == RuntimeMode.Worker)
         {
             await node.StartHostedAsync(cancellationToken);
             if (waitForStart)
@@ -282,7 +282,7 @@ internal sealed class OperationsNode : IAsyncDisposable
         ServiceProvider services,
         TestOperationsFaults faults,
         string instanceId,
-        TargetRuntimeMode mode)
+        RuntimeMode mode)
     {
         _harness = harness;
         Services = services;
@@ -297,7 +297,7 @@ internal sealed class OperationsNode : IAsyncDisposable
 
     public string InstanceId { get; }
 
-    public TargetRuntimeMode Mode { get; }
+    public RuntimeMode Mode { get; }
 
     internal OperationsScheduler Scheduler => Services.GetRequiredService<OperationsScheduler>();
 
@@ -343,7 +343,7 @@ internal sealed class OperationsNode : IAsyncDisposable
         CancellationToken cancellationToken,
         DateTimeOffset? scheduledAt = null)
     {
-        var connection = Services.GetRequiredService<TargetPlatformConnection>().ConnectionString;
+        var connection = Services.GetRequiredService<PlatformConnection>().ConnectionString;
         await using var npgsql = new NpgsqlConnection(connection);
         await npgsql.OpenAsync(cancellationToken);
         await using var transaction = await npgsql.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);

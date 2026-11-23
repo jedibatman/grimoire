@@ -1,6 +1,6 @@
 using System.Xml;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.Server.IntegrationTests.Persistence;
@@ -26,7 +26,7 @@ public sealed class PlatformDataProtectionRotationPostgreSqlTests(PostgreSqlFixt
 
         // Shorten the only key's life; the credentials stay protected by it.
         var expiration = XmlConvert.ToString(DateTimeOffset.UtcNow + TimeSpan.FromHours(hoursLeft));
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"""
             UPDATE grimoire_platform.data_protection_keys
             SET xml = regexp_replace(
@@ -37,27 +37,27 @@ public sealed class PlatformDataProtectionRotationPostgreSqlTests(PostgreSqlFixt
             cancellationToken);
 
         var refused = await CheckWebReadinessAsync(cancellationToken);
-        Assert.Equal(TargetReadinessState.Refused, refused.State);
-        Assert.Equal(TargetDatabaseRefusalReasons.CredentialAuditFailed, refused.Reason);
+        Assert.Equal(ReadinessState.Refused, refused.State);
+        Assert.Equal(DatabaseRefusalReasons.CredentialAuditFailed, refused.Reason);
         Assert.EndsWith("_unprotect", refused.Refusal!.ObjectClass, StringComparison.Ordinal);
 
         await fixture.MigrateAsync(cancellationToken);
 
         Assert.Equal(2, await CountKeysAsync(cancellationToken));
-        Assert.Equal(TargetReadinessState.Open, (await CheckWebReadinessAsync(cancellationToken)).State);
+        Assert.Equal(ReadinessState.Open, (await CheckWebReadinessAsync(cancellationToken)).State);
         Assert.Equal(2, await CountKeysAsync(cancellationToken));
     }
 
     private Task<long> CountKeysAsync(CancellationToken cancellationToken) =>
-        fixture.ScalarTargetAdminAsync<long>(
+        fixture.ScalarAdminAsync<long>(
             "SELECT count(*) FROM grimoire_platform.data_protection_keys",
             cancellationToken);
 
-    private async Task<TargetReadinessSnapshot> CheckWebReadinessAsync(CancellationToken cancellationToken)
+    private async Task<ReadinessSnapshot> CheckWebReadinessAsync(CancellationToken cancellationToken)
     {
-        await using var services = TargetServices.Create(TargetRuntimeMode.Web, fixture.TargetSettings());
+        await using var services = ServerServices.Create(RuntimeMode.Web, fixture.ServerSettings());
         return await services
-            .GetRequiredService<TargetReadinessMonitor>()
+            .GetRequiredService<ReadinessMonitor>()
             .CheckNowAsync(cancellationToken);
     }
 }

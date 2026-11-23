@@ -113,7 +113,7 @@ public sealed class CatalogWriteLockPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task LeaseHoldsTheLockAcrossChunkCommitsAndReleasesOnDispose()
     {
-        var contexts = new WebCatalogContexts(fixture.TargetWebConnectionString);
+        var contexts = new WebCatalogContexts(fixture.WebConnectionString);
         await using var writer = await OpenWebAsync();
 
         var lease = await CatalogWriteLockLease.AcquireAsync(contexts, Cancellation);
@@ -149,11 +149,11 @@ public sealed class CatalogWriteLockPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task LeaseReportsALostHoldingConnection()
     {
-        var contexts = new WebCatalogContexts(fixture.TargetWebConnectionString);
+        var contexts = new WebCatalogContexts(fixture.WebConnectionString);
         await using var lease = await CatalogWriteLockLease.AcquireAsync(contexts, Cancellation);
         await lease.EnsureHeldAsync(Cancellation);
 
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"""
             SELECT pg_terminate_backend(pid)
             FROM pg_locks
@@ -170,14 +170,14 @@ public sealed class CatalogWriteLockPostgreSqlTests(PostgreSqlFixture fixture)
 
     private async Task<NpgsqlConnection> OpenWebAsync()
     {
-        var connection = new NpgsqlConnection(fixture.TargetWebConnectionString);
+        var connection = new NpgsqlConnection(fixture.WebConnectionString);
         await connection.OpenAsync(Cancellation);
         return connection;
     }
 
     private async Task<long> CountHoldersAsync()
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(
             """

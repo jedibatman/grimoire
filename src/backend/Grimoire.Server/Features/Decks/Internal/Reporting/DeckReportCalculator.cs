@@ -85,7 +85,7 @@ internal static class DeckReportCalculator
         var groups = input.Entries
             .GroupBy(static entry => entry.OracleCardId)
             .Select(group => (OracleCardId: group.Key, Name: SortName(Facts(input, group.Key)), Entries: group.ToList()))
-            .OrderBy(static group => group.Name, ElixirCaseMapping.BinaryComparer)
+            .OrderBy(static group => group.Name, TextCaseMapping.BinaryComparer)
             .ThenBy(static group => UuidText(group.OracleCardId), StringComparer.Ordinal);
 
         foreach (var (oracleCardId, _, entries) in groups)
@@ -226,7 +226,7 @@ internal static class DeckReportCalculator
 
         return format == "oathbreaker"
             ? "Oathbreaker"
-            : ElixirCaseMapping.Capitalize(format.Replace('_', ' '));
+            : TextCaseMapping.Capitalize(format.Replace('_', ' '));
     }
 
     /// <summary>
@@ -350,7 +350,7 @@ internal static class DeckReportCalculator
             ? facts
             : throw new ArgumentException($"The report input has no card facts for Oracle card {oracleCardId}.", nameof(input));
 
-    private static string SortName(DeckCardFacts facts) => ElixirCaseMapping.Downcase(facts.Name ?? string.Empty);
+    private static string SortName(DeckCardFacts facts) => TextCaseMapping.Downcase(facts.Name ?? string.Empty);
 
     private static string UuidText(Guid id) => id.ToString("D", CultureInfo.InvariantCulture);
 
@@ -392,7 +392,7 @@ internal static class DeckReportCalculator
             var compared = SectionPriority(x.Report.Entry.Section).CompareTo(SectionPriority(y.Report.Entry.Section));
             if (compared == 0)
             {
-                compared = ElixirCaseMapping.CompareBinary(x.Name, y.Name);
+                compared = TextCaseMapping.CompareBinary(x.Name, y.Name);
             }
 
             if (compared == 0)

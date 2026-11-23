@@ -1,5 +1,5 @@
 using Grimoire.Server.Configuration;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Grimoire.Server.Infrastructure.Persistence;
@@ -22,60 +22,60 @@ public static class PersistenceServiceCollectionExtensions
     /// hosted service and no key-ring access reaches a database: the readiness monitor
     /// is not hosted and the Data Protection key ring stays in memory.
     /// </remarks>
-    public static IServiceCollection AddTargetPersistence(
+    public static IServiceCollection AddPersistence(
         this IServiceCollection services,
         IConfiguration configuration,
-        TargetRuntimeMode mode,
+        RuntimeMode mode,
         bool documentGeneration = false)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        if (mode == TargetRuntimeMode.Migrate)
+        if (mode == RuntimeMode.Migrate)
         {
-            services.AddSingleton(_ => new TargetPlatformConnection(
+            services.AddSingleton(_ => new PlatformConnection(
                 mode,
                 PersistenceConfiguration.PlatformMigrationsConnectionName,
                 PersistenceConfiguration.GetRequiredPlatformMigrationsConnectionString(configuration)));
         }
         else
         {
-            var platformConnection = new TargetPlatformConnection(
+            var platformConnection = new PlatformConnection(
                 mode,
                 PersistenceConfiguration.PlatformConnectionName,
                 PersistenceConfiguration.GetRequiredPlatformConnectionString(configuration));
             services.AddSingleton(platformConnection);
         }
 
-        services.AddSingleton<TargetReadinessGate>();
-        services.AddSingleton<ITargetReadinessGate>(serviceProvider =>
-            serviceProvider.GetRequiredService<TargetReadinessGate>());
+        services.AddSingleton<ReadinessGate>();
+        services.AddSingleton<IReadinessGate>(serviceProvider =>
+            serviceProvider.GetRequiredService<ReadinessGate>());
         services.AddSingleton(serviceProvider => ReadOnlyCommandInterceptor.ForGate(
-            serviceProvider.GetRequiredService<ITargetReadinessGate>()));
+            serviceProvider.GetRequiredService<IReadinessGate>()));
 
         services.AddDbContextFactory<PlatformDbContext>((serviceProvider, options) =>
         {
             PlatformDbContextOptions.Configure(
                 options,
-                serviceProvider.GetRequiredService<TargetPlatformConnection>().ConnectionString);
+                serviceProvider.GetRequiredService<PlatformConnection>().ConnectionString);
             options.AddInterceptors(serviceProvider.GetRequiredService<ReadOnlyCommandInterceptor>());
         });
         services.AddPlatformDataProtection(documentGeneration);
 
-        services.AddSingleton(new TargetRuntimeModeRegistration(mode, documentGeneration));
+        services.AddSingleton(new RuntimeModeRegistration(mode, documentGeneration));
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<TargetOneShotGuard>();
+        services.AddSingleton<OneShotGuard>();
         services.AddSingleton<IPlatformMigrationRunner, PlatformMigrationRunner>();
-        services.AddSingleton<TargetReadinessMonitor>();
+        services.AddSingleton<ReadinessMonitor>();
         services.AddSingleton<IPlatformReadinessProbe, PlatformReadinessProbe>();
 
-        if (mode is TargetRuntimeMode.Web or TargetRuntimeMode.Worker && !documentGeneration)
+        if (mode is RuntimeMode.Web or RuntimeMode.Worker && !documentGeneration)
         {
             // The first readiness pass runs at host start: a refused database fails
             // startup; an unreachable or pending one starts not-ready and keeps polling.
             // The worker runs the same monitor, because its gate opens the same way.
             services.AddHostedService(serviceProvider =>
-                serviceProvider.GetRequiredService<TargetReadinessMonitor>());
+                serviceProvider.GetRequiredService<ReadinessMonitor>());
         }
 
         return services;

@@ -12,9 +12,9 @@ import { parseLabels, PHOENIX_VOLUME, PROJECT } from '../../stack.mjs'
 export const PARITY_LANE_LABEL = ['grimoire.lane', 'catalog-parity']
 export const PHOENIX_CONTAINER = 'grimoire-db-1'
 export const PHOENIX_PROJECT = 'grimoire'
-export const TARGET_DB_CONTAINER = `${PROJECT}-target-db-1`
-export const TARGET_WEB_CONTAINER = `${PROJECT}-target-web-1`
-export const TARGET_DATABASE = 'grimoire_target'
+export const DB_CONTAINER = `${PROJECT}-target-db-1`
+export const WEB_CONTAINER = `${PROJECT}-target-web-1`
+export const DATABASE_NAME = 'grimoire'
 
 /** A requested name that must never reach `docker`. */
 export function isDeniedContainerName(name) {
@@ -41,9 +41,9 @@ export function checkContainer(inspect, { allowParity = true } = {}) {
       problems.push(`container ${name} mounts the Phoenix volume ${PHOENIX_VOLUME}`)
     }
   }
-  const targetLabelled = project === PROJECT
+  const projectLabelled = project === PROJECT
   const parityLabelled = labels[PARITY_LANE_LABEL[0]] === PARITY_LANE_LABEL[1]
-  if (!targetLabelled && !(allowParity && parityLabelled)) {
+  if (!projectLabelled && !(allowParity && parityLabelled)) {
     problems.push(
       allowParity
         ? `container ${name} has neither com.docker.compose.project=${PROJECT} nor ${PARITY_LANE_LABEL.join('=')}`

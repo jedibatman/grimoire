@@ -1,4 +1,4 @@
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Microsoft.EntityFrameworkCore;
 
 namespace Grimoire.Server.Infrastructure.Persistence;
@@ -8,12 +8,12 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public const string SchemaName = "grimoire_platform";
     public const string MigrationsHistoryTableName = "__ef_migrations_history";
 
-    public DbSet<TargetShapeVersion> ShapeVersions => Set<TargetShapeVersion>();
+    public DbSet<ShapeVersion> ShapeVersions => Set<ShapeVersion>();
 
     public DbSet<PlatformDataProtectionKey> DataProtectionKeys =>
         Set<PlatformDataProtectionKey>();
 
-    public DbSet<TargetDatabaseMarker> DatabaseMarkers => Set<TargetDatabaseMarker>();
+    public DbSet<DatabaseMarker> DatabaseMarkers => Set<DatabaseMarker>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -21,9 +21,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
         modelBuilder.HasDefaultSchema(SchemaName);
 
-        modelBuilder.Entity<TargetShapeVersion>(entity =>
+        modelBuilder.Entity<ShapeVersion>(entity =>
         {
-            entity.ToTable(TargetShapeVersion.TableName);
+            entity.ToTable(ShapeVersion.TableName);
             entity.HasKey(version => version.Shape);
             entity.Property(version => version.Shape)
                 .HasColumnName("shape")
@@ -54,13 +54,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
                 .IsRequired();
         });
 
-        modelBuilder.Entity<TargetDatabaseMarker>(entity =>
+        modelBuilder.Entity<DatabaseMarker>(entity =>
         {
-            entity.ToTable(TargetDatabaseMarker.TableName, table =>
+            entity.ToTable(DatabaseMarker.TableName, table =>
             {
                 table.HasCheckConstraint(
                     "ck_database_marker_singleton",
-                    $"id = {TargetDatabaseMarker.SingletonId}");
+                    $"id = {DatabaseMarker.SingletonId}");
             });
             entity.HasKey(marker => marker.Id);
             entity.Property(marker => marker.Id)
@@ -117,7 +117,7 @@ public sealed class PlatformDataProtectionKey
 /// the migration role writes it, from the shape's <c>migrate</c> step; the web role may
 /// only read it. The <c>catalog</c> row gates every catalog read and write.
 /// </summary>
-public sealed class TargetShapeVersion
+public sealed class ShapeVersion
 {
     public const string TableName = "shape_versions";
 

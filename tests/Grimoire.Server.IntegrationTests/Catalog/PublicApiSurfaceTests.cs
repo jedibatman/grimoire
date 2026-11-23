@@ -55,7 +55,7 @@ public sealed class PublicApiSurfaceTests
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         using var problem = JsonDocument.Parse(text);
         Assert.Equal("API endpoint not found", problem.RootElement.GetProperty("title").GetString());
-        Assert.Equal("urn:grimoire:problem:target-api", problem.RootElement.GetProperty("instance").GetString());
+        Assert.Equal("urn:grimoire:problem:app-api", problem.RootElement.GetProperty("instance").GetString());
         Assert.DoesNotContain("<html", text, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -89,9 +89,9 @@ public sealed class PublicApiSurfaceTests
     }
 
     /// <summary>The host starts not-ready with the identity gate closed.</summary>
-    private static TargetWebApplicationFactory CreateFactory()
+    private static GrimoireWebApplicationFactory CreateFactory()
     {
-        return TargetWebApplicationFactory.Unreachable(configure: static builder =>
+        return GrimoireWebApplicationFactory.Unreachable(configure: static builder =>
             builder.UseEnvironment(Environments.Development));
     }
 }

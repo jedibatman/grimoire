@@ -47,7 +47,7 @@ public sealed class CatalogBootstrapPostgreSqlTests(PostgreSqlFixture fixture)
             ("seed", "completed", "full_default_cards", "https://data.scryfall.io/default-cards/default-cards-20260601213601.json",
                 (DateTime?)new DateTime(2026, 6, 1, 21, 36, 1), "https://api.scryfall.com/sets", (DateTime?)new DateTime(2026, 6, 1, 23, 44, 22), (long?)null, 1, 1, 1),
             (audit.SourceKind, audit.Status, audit.Selection, audit.DownloadUri, audit.SourceUpdatedAt, audit.SetsSourceUri, audit.SetsUpdatedAt,
-                audit.TargetJobId, audit.PrintCount!.Value, audit.OracleCount!.Value, audit.SetCount!.Value));
+                audit.JobId, audit.PrintCount!.Value, audit.OracleCount!.Value, audit.SetCount!.Value));
         Assert.Equal(new FileInfo(Path.Combine(database.SeedDirectory, "default_cards_seed.json.gz")).Length, audit.Size);
         Assert.Equal(0L, await database.CountAsync("grimoire_operations.jobs", Cancellation));
         Assert.Equal([Print], await database.PrintIdsAsync(Cancellation));

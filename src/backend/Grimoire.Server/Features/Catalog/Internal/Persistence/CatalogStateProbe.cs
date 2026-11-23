@@ -29,7 +29,7 @@ internal sealed record CatalogObservation(
 internal sealed class CatalogObservationProbe(
     IDbContextFactory<CatalogDbContext> catalogContexts,
     IDbContextFactory<PlatformDbContext> platformContexts,
-    ITargetReadinessGate gate) : ICatalogObservationProbe
+    IReadinessGate gate) : ICatalogObservationProbe
 {
     /// <summary>The import selection Phoenix treats as a full catalog.</summary>
     public const string FullCatalogSelection = "full_default_cards";

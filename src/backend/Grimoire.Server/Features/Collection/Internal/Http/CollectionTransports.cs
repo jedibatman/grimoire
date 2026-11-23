@@ -72,7 +72,7 @@ internal abstract class CollectionTransport
 
     private sealed class PublicTransport : CollectionTransport
     {
-        public override string Token => TargetDiagnosticEvents.CollectionPublicTransport;
+        public override string Token => DiagnosticEvents.CollectionPublicTransport;
 
         public override IResult Unavailable(CollectionState state) =>
             new EnvelopeResult(static context =>
@@ -100,14 +100,14 @@ internal abstract class CollectionTransport
 
     private sealed class BrowserTransport : CollectionTransport
     {
-        public override string Token => TargetDiagnosticEvents.CollectionBrowserTransport;
+        public override string Token => DiagnosticEvents.CollectionBrowserTransport;
 
         public override IResult Unavailable(CollectionState state) =>
-            TargetProblemResults.Problem(
+            ProblemResults.Problem(
                 StatusCodes.Status503ServiceUnavailable,
                 CollectionFailureText.UnavailableTitle,
                 CollectionProblemTypes.Unavailable,
-                ProblemDetailsInstances.TargetApi,
+                ProblemDetailsInstances.AppApi,
                 new Dictionary<string, object?>(StringComparer.Ordinal)
                 {
                     [CollectionProblemTypes.StateMember] = CollectionStateTokens.ToToken(state)
@@ -126,25 +126,25 @@ internal abstract class CollectionTransport
         public override IResult MalformedIdentifier() => CardNotFound();
 
         public override IResult CardNotFound() =>
-            TargetProblemResults.Problem(
+            ProblemResults.Problem(
                 StatusCodes.Status404NotFound,
                 CollectionFailureText.CardNotFoundTitle,
                 CollectionProblemTypes.CardNotFound,
-                ProblemDetailsInstances.TargetApi);
+                ProblemDetailsInstances.AppApi);
 
         public override IResult Conflict() =>
-            TargetProblemResults.Problem(
+            ProblemResults.Problem(
                 StatusCodes.Status409Conflict,
                 CollectionFailureText.ConflictTitle,
                 CollectionProblemTypes.Conflict,
-                ProblemDetailsInstances.TargetApi);
+                ProblemDetailsInstances.AppApi);
 
         public override IResult Invalid(IReadOnlyDictionary<string, IReadOnlyList<string>> errors) =>
-            TargetProblemResults.ValidationProblem(
+            ProblemResults.ValidationProblem(
                 errors.ToDictionary(static entry => entry.Key, static entry => entry.Value.ToArray(), StringComparer.Ordinal),
                 CollectionFailureText.InvalidRequestTitle,
                 ProblemTypes.Validation,
-                ProblemDetailsInstances.TargetApi);
+                ProblemDetailsInstances.AppApi);
     }
 
     private sealed class EnvelopeResult(Func<HttpContext, Task> write) : IResult

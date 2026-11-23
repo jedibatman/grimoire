@@ -4,14 +4,14 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Server.Features.Operations.Internal.Persistence;
 
 /// <summary>
-/// The <c>migrate</c> step at <see cref="TargetMigrationStepOrder.OperationsMigrations"/>:
+/// The <c>migrate</c> step at <see cref="MigrationStepOrder.OperationsMigrations"/>:
 /// the <c>grimoire_operations</c> EF Core migrations, on the Operations context's own
 /// migration-role connection, with their own history table. They create the
 /// <c>jobs</c> table and the Quartz.NET store from its pinned script, so no scheduler
 /// ever provisions its own schema. It also owns the web-role grants and facts for the
 /// schema.
 /// </summary>
-internal sealed class OperationsMigrationsStep(IDbContextFactory<OperationsDbContext> contexts) : ITargetMigrationStep
+internal sealed class OperationsMigrationsStep(IDbContextFactory<OperationsDbContext> contexts) : IMigrationStep
 {
     private const string Schema = OperationsDbContext.SchemaName;
     private const string History = $"{Schema}.{OperationsDbContext.MigrationsHistoryTableName}";
@@ -23,11 +23,11 @@ internal sealed class OperationsMigrationsStep(IDbContextFactory<OperationsDbCon
         .. OperationsDbContext.QuartzTables.Select(static table => $"{OperationsDbContext.QuartzTablePrefix}{table}")
     ];
 
-    public int Order => TargetMigrationStepOrder.OperationsMigrations;
+    public int Order => MigrationStepOrder.OperationsMigrations;
 
-    public Task PreflightAsync(TargetMigrationRun run, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task PreflightAsync(MigrationRun run, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public async Task RunAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    public async Task RunAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
         await context.Database.MigrateAsync(cancellationToken);
@@ -55,11 +55,11 @@ internal sealed class OperationsMigrationsStep(IDbContextFactory<OperationsDbCon
         ];
     }
 
-    public IReadOnlyList<TargetPrivilegeFact> PrivilegeFacts { get; } = BuildFacts();
+    public IReadOnlyList<PrivilegeFact> PrivilegeFacts { get; } = BuildFacts();
 
-    private static List<TargetPrivilegeFact> BuildFacts()
+    private static List<PrivilegeFact> BuildFacts()
     {
-        var facts = new List<TargetPrivilegeFact>
+        var facts = new List<PrivilegeFact>
         {
             new("it lacks USAGE on the operations schema",
                 $"NOT has_schema_privilege(@role, '{Schema}', 'USAGE')"),
@@ -106,7 +106,7 @@ internal sealed class OperationsMigrationsStep(IDbContextFactory<OperationsDbCon
             new("it lacks SELECT on the operations migration history",
                 $"NOT has_table_privilege(@role, '{History}', 'SELECT')"),
             new("it can write the operations migration history",
-                TargetPrivilegeFact.CanWrite(History, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES"))
+                PrivilegeFact.CanWrite(History, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES"))
         };
 
         foreach (var table in WebWritableTables)
@@ -120,7 +120,7 @@ internal sealed class OperationsMigrationsStep(IDbContextFactory<OperationsDbCon
             // constraint, or attach behavior to them with a trigger.
             facts.Add(new(
                 "it can truncate, reference, or add a trigger to the job record or a Quartz table",
-                TargetPrivilegeFact.CanWrite(table, "TRUNCATE,REFERENCES,TRIGGER", "REFERENCES")));
+                PrivilegeFact.CanWrite(table, "TRUNCATE,REFERENCES,TRIGGER", "REFERENCES")));
         }
 
         return facts;

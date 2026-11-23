@@ -128,12 +128,12 @@ async function confirmDelete(): Promise<void> {
 
 const listRegion = useTemplateRef<HTMLElement>('list-region')
 
-function fallbackTarget(): HTMLElement | null {
+function fallbackFocus(): HTMLElement | null {
   const row = focusFallback === null ? null : document.getElementById(rowLinkId(focusFallback))
   return row ?? listRegion.value?.querySelector<HTMLElement>('h2[tabindex="-1"]') ?? listRegion.value
 }
 
-useFocusRecovery(() => [result.value, showProblem.value], listRegion, fallbackTarget)
+useFocusRecovery(() => [result.value, showProblem.value], listRegion, fallbackFocus)
 
 function rowLinkId(id: string): string {
   return `collection-card-${id}`

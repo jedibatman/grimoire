@@ -136,7 +136,7 @@ The session pins `TimeZone`, `DateStyle`, `IntervalStyle`, and `extra_float_digi
      --out .tmp/catalog-parity/run/import-equivalence.json
    ```
 
-   `--phoenix-db` (default `grimoire_parity`), `--target` (default `grimoire-target-target-db-1`), and `--target-db` (default `grimoire_target`) name the databases. Per table, the report has:
+   `--phoenix-db` (default `grimoire_parity`), `--target` (default `grimoire-target-target-db-1`), and `--target-db` (default `grimoire`) name the databases. Per table, the report has:
 
    - both row counts, and both set digests (SHA-256 over the sorted `pk<TAB>digest` lines);
    - any column or type present on one side only;
@@ -166,7 +166,7 @@ node scripts/target/catalog-parity/target-explain.mjs --out .tmp/catalog-parity/
 The tool:
 
 1. snapshots `pg_db_role_setting` and runs `LOAD 'auto_explain'`;
-2. sets `session_preload_libraries=auto_explain`, `auto_explain.log_min_duration=0`, `log_analyze`, `log_buffers`, and `log_format=json` with `ALTER ROLE grimoire_web IN DATABASE grimoire_target SET`;
+2. sets `session_preload_libraries=auto_explain`, `auto_explain.log_min_duration=0`, `log_analyze`, `log_buffers`, and `log_format=json` with `ALTER ROLE grimoire_web IN DATABASE grimoire SET`;
 3. restarts `grimoire-target-target-web-1`, so every new connection loads them;
 4. signs a parity user in and records an idle window (`--idle-ms`, default 7000);
 5. requests every entry of each workload `--runs` times inside the workload's own time window, `--gap-ms` (default 1500) apart;
@@ -226,13 +226,13 @@ export MIX_DEPS_PATH="$PWD/deps" MIX_BUILD_PATH="$SCRATCH/build"
 
 A checkout without its own compiled `_build/dev` and `deps` can point `MIX_DEPS_PATH` and `MIX_BUILD_PATH` at compiled ones from another checkout instead.
 
-**Import rows** (`CatalogSeedImportComparisonTests`). Dump Phoenix's rows for the committed seed, then point `GRIMOIRE_PHOENIX_IMPORT_ROWS` at the dump. The test imports the same files with the target's streaming reader, set resolution, print normalization, and finalize passes, using the dump's UTC date, and requires every set, Oracle, and print line to match:
+**Import rows** (`CatalogSeedImportTests`). Dump Phoenix's rows for the committed seed, then point `GRIMOIRE_PHOENIX_IMPORT_ROWS` at the dump. The test imports the same files with the target's streaming reader, set resolution, print normalization, and finalize passes, using the dump's UTC date, and requires every set, Oracle, and print line to match:
 
 ```sh
 mix run --no-start --no-compile scripts/target/catalog-parity/import-rows.exs \
   src/catalog-seed/mtg/default_cards_seed.json.gz src/catalog-seed/mtg/sets_seed.json "$SCRATCH/seed-rows.tsv"
 GRIMOIRE_PHOENIX_IMPORT_ROWS="$SCRATCH/seed-rows.tsv" dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release \
-  --filter-class Grimoire.Server.IntegrationTests.Catalog.Ingestion.CatalogSeedImportComparisonTests
+  --filter-class Grimoire.Server.IntegrationTests.Catalog.Ingestion.CatalogSeedImportTests
 ```
 
 Regenerate the committed edge fixture the same way, from `Fixtures/phoenix-edge-cards.json` and `Fixtures/phoenix-edge-sets.json` into `Fixtures/phoenix-edge-rows.tsv`. Its first line is the UTC date of the featured-print pick, which the edge tests reuse, so only that line changes on a later day.

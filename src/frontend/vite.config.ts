@@ -8,7 +8,7 @@ import { themeBootAssetName, themeBootSource } from './src/shared/themeBoot'
 
 // The ASP.NET Core origin the development server proxies to. GRIMOIRE_DEV_PROXY_TARGET exists for
 // scripts/check-dev-proxy.mjs, which points it at a stub; developers keep the default.
-const targetServer = {
+const backendServer = {
   target: process.env['GRIMOIRE_DEV_PROXY_TARGET'] || 'http://localhost:4100',
   changeOrigin: false,
 }
@@ -82,15 +82,15 @@ export default defineConfig(({ command }) => ({
     // anchored patterns so SPA routes that merely contain those words stay with Vite. Mailed
     // links point at the Identity:Issuer origin (port 4100), so they open on ASP.NET Core.
     proxy: {
-      '/app-api': targetServer,
+      '/app-api': backendServer,
       // The server-hosted API documentation page and its OAuth callback.
-      '^/api/': targetServer,
-      '/health': targetServer,
-      '^/auth/': targetServer,
-      '^/openid/': targetServer,
-      '^/oauth/': targetServer,
-      '^/\\.well-known/': targetServer,
-      '^/dev/mailbox': targetServer,
+      '^/api/': backendServer,
+      '/health': backendServer,
+      '^/auth/': backendServer,
+      '^/openid/': backendServer,
+      '^/oauth/': backendServer,
+      '^/\\.well-known/': backendServer,
+      '^/dev/mailbox': backendServer,
     },
   },
   test: {

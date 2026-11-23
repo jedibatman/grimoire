@@ -29,7 +29,7 @@ internal sealed class CatalogSearchProductRule : IProductRule
 
     /// <summary>
     /// The search text as Phoenix compares it: trimmed and lowercased with
-    /// <see cref="ElixirText.Downcase"/>. <c>null</c>, blank, and <c>*</c> browse.
+    /// <see cref="CatalogText.Downcase"/>. <c>null</c>, blank, and <c>*</c> browse.
     /// </summary>
     public static string? NormalizeQuery(string? query)
     {
@@ -38,7 +38,7 @@ internal sealed class CatalogSearchProductRule : IProductRule
             return null;
         }
 
-        var normalized = ElixirText.Downcase(PhoenixWhitespace.Trim(query));
+        var normalized = CatalogText.Downcase(UnicodeWhitespace.Trim(query));
         return normalized is "" or "*" ? null : normalized;
     }
 
@@ -73,7 +73,7 @@ internal sealed class CatalogSearchProductRule : IProductRule
             }
             else if (!isAlphanumeric && runStart >= 0)
             {
-                var token = ElixirText.Downcase(query[runStart..index]);
+                var token = CatalogText.Downcase(query[runStart..index]);
                 runStart = -1;
                 if (token.Length > 0 && !StopWords.Contains(token) && seen.Add(token))
                 {

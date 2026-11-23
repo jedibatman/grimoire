@@ -25,14 +25,14 @@ internal sealed class CatalogModule : IFeatureModule
         {
             CatalogDbContextOptions.Configure(
                 options,
-                serviceProvider.GetRequiredService<TargetPlatformConnection>().ConnectionString);
+                serviceProvider.GetRequiredService<PlatformConnection>().ConnectionString);
             options.AddInterceptors(serviceProvider.GetRequiredService<ReadOnlyCommandInterceptor>());
         });
-        services.AddSingleton<ITargetMigrationStep, CatalogShapeStep>();
+        services.AddSingleton<IMigrationStep, CatalogShapeStep>();
         foreach (var table in CatalogShape.QualifiedTableNames)
         {
             var parts = table.Split('.');
-            services.AddSingleton(new TargetAdoptedTable(parts[0], parts[1]));
+            services.AddSingleton(new OwnedTable(parts[0], parts[1]));
         }
 
         services.AddSingleton<ICatalogObservationProbe, CatalogObservationProbe>();

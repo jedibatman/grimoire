@@ -8,7 +8,7 @@ namespace Grimoire.Server.Features.Accounts.Internal.Persistence;
 /// Accounts context's own migration-role connection, with their own history table.
 /// It also owns the web-role grants and facts for the <c>grimoire_identity</c> schema.
 /// </summary>
-internal sealed class IdentityMigrationsStep(IDbContextFactory<AccountsDbContext> contexts) : ITargetMigrationStep
+internal sealed class IdentityMigrationsStep(IDbContextFactory<AccountsDbContext> contexts) : IMigrationStep
 {
     private const string Schema = AccountsDbContext.SchemaName;
     private const string History = $"{Schema}.{AccountsDbContext.MigrationsHistoryTableName}";
@@ -31,11 +31,11 @@ internal sealed class IdentityMigrationsStep(IDbContextFactory<AccountsDbContext
         History
     ];
 
-    public int Order => TargetMigrationStepOrder.IdentityMigrations;
+    public int Order => MigrationStepOrder.IdentityMigrations;
 
-    public Task PreflightAsync(TargetMigrationRun run, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task PreflightAsync(MigrationRun run, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public async Task RunAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    public async Task RunAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
         await context.Database.MigrateAsync(cancellationToken);
@@ -63,11 +63,11 @@ internal sealed class IdentityMigrationsStep(IDbContextFactory<AccountsDbContext
         ];
     }
 
-    public IReadOnlyList<TargetPrivilegeFact> PrivilegeFacts { get; } = BuildFacts();
+    public IReadOnlyList<PrivilegeFact> PrivilegeFacts { get; } = BuildFacts();
 
-    private static List<TargetPrivilegeFact> BuildFacts()
+    private static List<PrivilegeFact> BuildFacts()
     {
-        var facts = new List<TargetPrivilegeFact>
+        var facts = new List<PrivilegeFact>
         {
             new("it lacks USAGE on the identity schema",
                 $"NOT has_schema_privilege(@role, '{Schema}', 'USAGE')"),
@@ -117,7 +117,7 @@ internal sealed class IdentityMigrationsStep(IDbContextFactory<AccountsDbContext
             // and one-time-token tables get the same rule.
             facts.Add(new(
                 "it can truncate, reference, or add a trigger to an identity session, token, or authorization table",
-                TargetPrivilegeFact.CanWrite(table, "TRUNCATE,REFERENCES,TRIGGER", "REFERENCES")));
+                PrivilegeFact.CanWrite(table, "TRUNCATE,REFERENCES,TRIGGER", "REFERENCES")));
         }
 
         foreach (var table in WebReadOnlyTables)
@@ -127,7 +127,7 @@ internal sealed class IdentityMigrationsStep(IDbContextFactory<AccountsDbContext
                 $"NOT has_table_privilege(@role, '{table}', 'SELECT')"));
             facts.Add(new(
                 "it can write credentials, the client or scope store, or the identity migration history",
-                TargetPrivilegeFact.CanWrite(table, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")));
+                PrivilegeFact.CanWrite(table, "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER", "INSERT,UPDATE,REFERENCES")));
         }
 
         return facts;

@@ -1,4 +1,4 @@
-// Reads the target's JSON console log lines (AddTargetJsonConsole): one object per line with
+// Reads the target's JSON console log lines (AddGrimoireJsonConsole): one object per line with
 // Timestamp, EventId, LogLevel, Category, Message, and State holding the message fields.
 
 /** Parses `docker logs` text into events, keeping only `eventIds` when given. Non-JSON lines are skipped. */

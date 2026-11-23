@@ -776,7 +776,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         await using (var connection = await host.DataSource.OpenConnectionAsync(Cancellation))
         {
             await using var command = new NpgsqlCommand("SELECT current_user", connection);
-            Assert.Equal(PostgreSqlFixture.TargetWeb, await command.ExecuteScalarAsync(Cancellation));
+            Assert.Equal(PostgreSqlFixture.WebRole, await command.ExecuteScalarAsync(Cancellation));
         }
 
         Assert.Equal(before, await fixture.CaptureCatalogRowDigestAsync(Cancellation));
@@ -819,7 +819,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
         try
         {
             await ExecuteAsMigratorAsync(
-                "REVOKE SELECT ON TABLE public.catalog_prints FROM target_web;",
+                "REVOKE SELECT ON TABLE public.catalog_prints FROM grimoire_web;",
                 Cancellation);
 
             var search = await Assert.ThrowsAsync<CatalogReadUnavailableException>(() => host.SearchAsync(string.Empty));
@@ -1114,7 +1114,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
 
     private async Task<Dictionary<Guid, (bool IsStandardFamilyPrint, string? RootCode)>> ReadStoredFamilyFieldsAsync(params Guid[] ids)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(
             "SELECT id, is_standard_family_print, standard_release_root_code FROM public.catalog_prints WHERE id = ANY (@ids)",
@@ -1132,7 +1132,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
 
     private async Task<(string? Link, JsonElement Payload)> ReadStoredPrintProvenanceAsync(Guid id)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(
             "SELECT scryfall_uri, payload::text FROM public.catalog_prints WHERE id = @id",
@@ -1150,7 +1150,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
 
     private async Task<T> ReadStoredScalarAsync<T>(string sql)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(sql, connection);
         return (T)(await command.ExecuteScalarAsync(Cancellation))!;
@@ -1158,7 +1158,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
 
     private async Task<List<Guid>> ReadStoredGuidsAsync(string sql)
     {
-        await using var connection = new NpgsqlConnection(fixture.TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(Cancellation);
         await using var command = new NpgsqlCommand(sql, connection);
         await using var reader = await command.ExecuteReaderAsync(Cancellation);
@@ -1178,7 +1178,7 @@ public sealed class CatalogReadPostgreSqlTests(PostgreSqlFixture fixture)
     private async Task ExecuteAsMigratorAsync(string sql, CancellationToken cancellationToken)
     {
         await fixture.EnsureCatalogDataAsync(cancellationToken);
-        await fixture.ExecuteTargetMigratorAsync(sql, cancellationToken);
+        await fixture.ExecuteMigratorAsync(sql, cancellationToken);
     }
 
     private static string Literal(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";

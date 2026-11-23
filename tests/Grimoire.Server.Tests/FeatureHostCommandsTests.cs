@@ -13,10 +13,10 @@ public sealed class FeatureHostCommandsTests
     [Fact]
     public void CatalogSeedRefreshIsTheCatalogSeedHost()
     {
-        var command = FeatureHostCommands.Find(TargetRuntimeMode.CatalogSeedRefresh);
+        var command = FeatureHostCommands.Find(RuntimeMode.CatalogSeedRefresh);
 
         Assert.NotNull(command);
-        Assert.Equal(TargetRuntimeMode.CatalogSeedRefresh, command.Mode);
+        Assert.Equal(RuntimeMode.CatalogSeedRefresh, command.Mode);
         Assert.Equal("Grimoire.Server.Features.Catalog.Internal.Seed.CatalogSeedRefreshHost", command.GetType().FullName);
     }
 
@@ -24,14 +24,14 @@ public sealed class FeatureHostCommandsTests
     public void EveryOtherModeHasNoHostCommand()
     {
         Assert.All(
-            Enum.GetValues<TargetRuntimeMode>().Where(static mode => mode != TargetRuntimeMode.CatalogSeedRefresh),
+            Enum.GetValues<RuntimeMode>().Where(static mode => mode != RuntimeMode.CatalogSeedRefresh),
             static mode => Assert.Null(FeatureHostCommands.Find(mode)));
     }
 
     [Fact]
     public async Task TheSeedHostRejectsMissingOutputWithExitCode2()
     {
-        var command = FeatureHostCommands.Find(TargetRuntimeMode.CatalogSeedRefresh)!;
+        var command = FeatureHostCommands.Find(RuntimeMode.CatalogSeedRefresh)!;
 
         Assert.Equal(2, await command.RunAsync([], TestContext.Current.CancellationToken));
     }

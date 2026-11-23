@@ -25,17 +25,17 @@ namespace Grimoire.Server.Features.Accounts.Internal.Provider;
 internal sealed class ProviderClientsStep(
     IConfiguration configuration,
     IServiceScopeFactory scopes,
-    ILogger<ProviderClientsStep> logger) : ITargetMigrationStep
+    ILogger<ProviderClientsStep> logger) : IMigrationStep
 {
-    public int Order => TargetMigrationStepOrder.Clients;
+    public int Order => MigrationStepOrder.Clients;
 
-    public Task PreflightAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    public Task PreflightAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         _ = ReadManifest();
         return Task.CompletedTask;
     }
 
-    public async Task RunAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    public async Task RunAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         var definitions = ReadManifest();
 
@@ -54,7 +54,7 @@ internal sealed class ProviderClientsStep(
                 !definition.Confidential &&
                 await applications.HasClientTypeAsync(application, ClientTypes.Confidential, cancellationToken))
             {
-                throw new TargetConfigurationRefusedException(
+                throw new ConfigurationRefusedException(
                     ProviderClientManifest.RefusalReason,
                     "Identity:Clients declares a stored confidential client as public; reconciliation never removes a stored secret.");
             }
@@ -114,12 +114,12 @@ internal sealed class ProviderClientsStep(
             rotated++;
         }
 
-        TargetDiagnosticEvents.ProviderClientsReconciled(logger, created, updated, rotated, unchanged);
+        DiagnosticEvents.ProviderClientsReconciled(logger, created, updated, rotated, unchanged);
     }
 
     public IReadOnlyList<string> GrantStatements(string quotedWebRole) => [];
 
-    public IReadOnlyList<TargetPrivilegeFact> PrivilegeFacts => [];
+    public IReadOnlyList<PrivilegeFact> PrivilegeFacts => [];
 
     private IReadOnlyList<ProviderClientDefinition> ReadManifest()
     {

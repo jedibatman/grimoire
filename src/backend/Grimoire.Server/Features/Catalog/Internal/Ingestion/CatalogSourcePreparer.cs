@@ -114,7 +114,7 @@ internal sealed class CatalogSourcePreparer(
         {
             live = await scryfall.FetchBulkDatasetAsync(CatalogImportConstants.DatasetType, cancellationToken);
             downloadUri = live.DownloadUri;
-            sourceUpdatedAt = ElixirDateTime.ParseTruncated(live.UpdatedAt);
+            sourceUpdatedAt = CatalogDateTimeText.ParseTruncated(live.UpdatedAt);
             size = live.Size;
         }
         else
@@ -137,7 +137,7 @@ internal sealed class CatalogSourcePreparer(
         {
             var fetched = await scryfall.FetchSetsAsync(cancellationToken);
             setsUri = fetched.SourceUri;
-            setsUpdatedAt = fetched.ResponseDate ?? ElixirDateTime.TruncateToSeconds(timeProvider.GetUtcNow());
+            setsUpdatedAt = fetched.ResponseDate ?? CatalogDateTimeText.TruncateToSeconds(timeProvider.GetUtcNow());
             setsDigest = fetched.Sha256;
             sets = new CatalogSetSource(fetched.Body, null);
         }
@@ -220,7 +220,7 @@ internal sealed class CatalogSourcePreparer(
                 CatalogImportConstants.SeedSourceKind,
                 manifest.Selection,
                 manifest.SourceDownloadUri ?? manifest.DownloadUri,
-                ElixirDateTime.ParseTruncated(manifest.SourceUpdatedAt),
+                CatalogDateTimeText.ParseTruncated(manifest.SourceUpdatedAt),
                 new FileInfo(seedBundle.CardsPath).Length,
                 setsUri,
                 setsUpdatedAt,
@@ -234,7 +234,7 @@ internal sealed class CatalogSourcePreparer(
     {
         return (
             manifest.SetsSourceUri ?? LocalSeedSetsUri,
-            ElixirDateTime.ParseTruncated(manifest.SetsUpdatedAt ?? manifest.GeneratedAt),
+            CatalogDateTimeText.ParseTruncated(manifest.SetsUpdatedAt ?? manifest.GeneratedAt),
             manifest.SetsDigest ?? FileDigest(seedBundle.SetsPath));
     }
 
@@ -246,7 +246,7 @@ internal sealed class CatalogSourcePreparer(
             return canonical;
         }
 
-        TargetDiagnosticEvents.CatalogImportPathRefused(logger, field, result.Refusal!.Value.ToString(), Path.GetFileName(requestedPath));
+        DiagnosticEvents.CatalogImportPathRefused(logger, field, result.Refusal!.Value.ToString(), Path.GetFileName(requestedPath));
         throw new CatalogSourceRequestException(field, result.Message!);
     }
 
@@ -261,7 +261,7 @@ internal sealed class CatalogSourcePreparer(
         var file = new FileInfo(path);
         return (
             "file://" + file.FullName,
-            ElixirDateTime.TruncateToSeconds(new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero)),
+            CatalogDateTimeText.TruncateToSeconds(new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero)),
             file.Length);
     }
 

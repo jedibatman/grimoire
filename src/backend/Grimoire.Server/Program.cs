@@ -6,46 +6,46 @@ using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.IdentityModel.Logging;
 
-var runtimeMode = TargetRuntimeMode.Web;
+var runtimeMode = RuntimeMode.Web;
 
 try
 {
-    runtimeMode = TargetRuntimeModeParser.Parse(args);
-    TargetMigrationArguments.RequireNoneOutsideMigrate(
+    runtimeMode = RuntimeModeParser.Parse(args);
+    MigrationArguments.RequireNoneOutsideMigrate(
         runtimeMode,
-        TargetRuntimeModeParser.HostArguments(args));
+        RuntimeModeParser.HostArguments(args));
 
     if (FeatureHostCommands.Find(runtimeMode) is { } hostCommand)
     {
         // A feature's host-only command, such as catalog-seed-refresh: no web host and no
         // database, so it neither requires nor resolves ConnectionStrings:Platform.
         Environment.ExitCode = await hostCommand.RunAsync(
-            TargetRuntimeModeParser.HostArguments(args),
+            RuntimeModeParser.HostArguments(args),
             CancellationToken.None);
         return;
     }
 
-    var hostArguments = TargetRuntimeModeParser.HostArguments(args);
-    var migration = TargetMigrationArguments.None;
-    TargetPromoteAdminArguments? promotion = null;
+    var hostArguments = RuntimeModeParser.HostArguments(args);
+    var migration = MigrationArguments.None;
+    PromoteAdminArguments? promotion = null;
     CatalogBootstrapArguments? bootstrap = null;
     CatalogSyncArguments? sync = null;
     CatalogJobsArguments? jobs = null;
-    if (runtimeMode == TargetRuntimeMode.Migrate)
+    if (runtimeMode == RuntimeMode.Migrate)
     {
-        migration = TargetMigrationArguments.Parse(hostArguments, out hostArguments);
+        migration = MigrationArguments.Parse(hostArguments, out hostArguments);
     }
-    else if (runtimeMode == TargetRuntimeMode.PromoteAdmin)
+    else if (runtimeMode == RuntimeMode.PromoteAdmin)
     {
         // Removed before the host sees its arguments, so the address never becomes a
         // configuration value.
-        promotion = TargetPromoteAdminArguments.Parse(hostArguments, out hostArguments);
+        promotion = PromoteAdminArguments.Parse(hostArguments, out hostArguments);
     }
-    else if (runtimeMode == TargetRuntimeMode.CatalogBootstrap)
+    else if (runtimeMode == RuntimeMode.CatalogBootstrap)
     {
         if (!CatalogBootstrapArguments.TryParse(hostArguments, out var parsedBootstrap, out var bootstrapError))
         {
@@ -59,7 +59,7 @@ try
         bootstrap = parsedBootstrap;
         hostArguments = [.. hostArguments.Where(static argument => argument != CatalogBootstrapArguments.ForceOption)];
     }
-    else if (runtimeMode == TargetRuntimeMode.CatalogSync)
+    else if (runtimeMode == RuntimeMode.CatalogSync)
     {
         if (!CatalogSyncArguments.TryParse(hostArguments, out var parsedSync, out var syncError))
         {
@@ -73,7 +73,7 @@ try
         sync = parsedSync;
         hostArguments = [];
     }
-    else if (runtimeMode == TargetRuntimeMode.Jobs)
+    else if (runtimeMode == RuntimeMode.Jobs)
     {
         if (!CatalogJobsArguments.TryParse(hostArguments, out var parsedJobs, out var jobsError))
         {
@@ -88,13 +88,13 @@ try
 
     var builder = WebApplication.CreateBuilder(hostArguments);
 
-    builder.Logging.AddTargetJsonConsole(
-        logsToStandardError: runtimeMode is TargetRuntimeMode.CatalogSync or TargetRuntimeMode.Jobs);
+    builder.Logging.AddGrimoireJsonConsole(
+        logsToStandardError: runtimeMode is RuntimeMode.CatalogSync or RuntimeMode.Jobs);
 
     if (migration.PrintIdentity)
     {
         // The read-only identity preflight: no migrations, no guard refusals, no writes.
-        await TargetIdentityPreflight.RunAsync(
+        await DatabaseIdentityPreflight.RunAsync(
             PersistenceConfiguration.GetRequiredPlatformMigrationsConnectionString(builder.Configuration),
             Console.Out,
             CancellationToken.None);
@@ -105,34 +105,34 @@ try
     IdentityModelEventSource.ShowPII = false;
     IdentityModelEventSource.LogCompleteSecurityArtifact = false;
 
-    builder.Services.AddTargetProblemDetails();
-    builder.Services.AddTargetPersistence(
+    builder.Services.AddGrimoireProblemDetails();
+    builder.Services.AddPersistence(
         builder.Configuration,
         runtimeMode,
         BuildTimeDocumentGeneration.IsActive);
-    builder.Services.AddTargetDiagnostics();
+    builder.Services.AddDiagnostics();
 
     // Strict number handling: JSON bodies never accept numeric strings, and the
     // generated OpenAPI integer schemas stop also admitting them (the web default is
     // AllowReadingFromString).
     builder.Services.ConfigureHttpJsonOptions(static options =>
         options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
-    builder.Services.AddTargetOpenApi();
+    builder.Services.AddGrimoireOpenApi();
     builder.Services.AddFeatureModules();
 
     // After every authentication registration: while the readiness gate is closed, an
     // authorization-driven authenticate, challenge, or forbid reaches no handler.
-    builder.Services.AddTargetIdentityGateAuthentication();
+    builder.Services.AddIdentityGateAuthentication();
 
-    if (runtimeMode == TargetRuntimeMode.Worker)
+    if (runtimeMode == RuntimeMode.Worker)
     {
         // The worker serves no HTTP: its host binds no address and runs only hosted work.
-        builder.Services.AddSingleton<IServer, TargetNoListenServer>();
+        builder.Services.AddSingleton<IServer, NoListenServer>();
     }
 
     await using var app = builder.Build();
 
-    if (runtimeMode == TargetRuntimeMode.Migrate)
+    if (runtimeMode == RuntimeMode.Migrate)
     {
         await app.Services
             .GetRequiredService<IPlatformMigrationRunner>()
@@ -146,7 +146,7 @@ try
         // runs first and refuses a missing or mismatched marker; only then does the
         // write gate open. A user that is missing or unconfirmed changes nothing.
         await app.Services
-            .GetRequiredService<TargetOneShotGuard>()
+            .GetRequiredService<OneShotGuard>()
             .RunAsync(CancellationToken.None);
 
         var promoted = await app.Services
@@ -167,7 +167,7 @@ try
         // first and refuses a missing or mismatched marker; only then does the write gate
         // open. The host never runs, so no hosted service or job scheduler starts.
         await app.Services
-            .GetRequiredService<TargetOneShotGuard>()
+            .GetRequiredService<OneShotGuard>()
             .RunAsync(CancellationToken.None);
 
         Environment.ExitCode = await app.Services
@@ -183,7 +183,7 @@ try
         // open. The host never runs, so the job scheduler only enlists the new trigger and
         // never starts: the worker runs the import.
         await app.Services
-            .GetRequiredService<TargetOneShotGuard>()
+            .GetRequiredService<OneShotGuard>()
             .RunAsync(CancellationToken.None);
 
         Environment.ExitCode = await app.Services
@@ -197,7 +197,7 @@ try
         // jobs retry and cancel write job rows as the web role, behind the same guard; list
         // only reads. The host never runs, so the job scheduler never starts.
         await app.Services
-            .GetRequiredService<TargetOneShotGuard>()
+            .GetRequiredService<OneShotGuard>()
             .RunAsync(CancellationToken.None);
 
         Environment.ExitCode = await app.Services
@@ -206,51 +206,51 @@ try
         return;
     }
 
-    if (runtimeMode == TargetRuntimeMode.Worker)
+    if (runtimeMode == RuntimeMode.Worker)
     {
         // No middleware or endpoints: the gated Operations hosted service starts the
         // scheduler once the readiness gate opens, and host shutdown stops it.
-        var workerReadiness = app.Services.GetRequiredService<TargetReadinessMonitor>();
+        var workerReadiness = app.Services.GetRequiredService<ReadinessMonitor>();
         await app.RunAsync();
         if (workerReadiness.RefusalAfterStartup is { } workerRefusal)
         {
-            TargetProcessFailureReporter.Write(runtimeMode, workerRefusal);
+            ProcessFailureReporter.Write(runtimeMode, workerRefusal);
             Environment.ExitCode = 1;
         }
 
         return;
     }
 
-    app.UseTargetRequestDiagnostics();
-    app.UseTargetResponseSecurity();
+    app.UseRequestDiagnostics();
+    app.UseResponseSecurity();
     app.UseExceptionHandler();
-    app.UseTargetSpaStaticFiles();
-    app.UseTargetIdentityGate();
+    app.UseSpaStaticFiles();
+    app.UseIdentityGate();
 
     // Before authentication: OpenIddict validates a token request inside authentication,
     // so the /oauth/token limit must refuse first. Every policy keys only on the client
     // address, so no other limit changes (design Decision 12).
     app.UseRateLimiter();
-    app.UseTargetAuthenticationWhenGateOpen();
+    app.UseAuthenticationWhenGateOpen();
     app.UseAuthorization();
 
     // Target API, documentation, and health routes map before the SPA fallback. The
     // documentation routes have more literal segments than /api/{**path}, so they outrank it.
-    app.MapTargetHealthEndpoints();
+    app.MapHealthEndpoints();
     app.MapPublicOpenApiDocument();
-    app.MapTargetApiDocumentation();
+    app.MapApiDocumentation();
     app.MapFeatureModules();
-    app.MapTargetBoundaryFallbacks();
-    app.MapTargetSpaFallback();
+    app.MapBoundaryFallbacks();
+    app.MapSpaFallback();
 
     // Resolved before RunAsync, which disposes the host and its service provider.
-    var readinessMonitor = app.Services.GetRequiredService<TargetReadinessMonitor>();
+    var readinessMonitor = app.Services.GetRequiredService<ReadinessMonitor>();
     await app.RunAsync();
 
     // A refusal found after startup stops the host normally, so the exit code is set here.
     if (readinessMonitor.RefusalAfterStartup is { } refusal)
     {
-        TargetProcessFailureReporter.Write(runtimeMode, refusal);
+        ProcessFailureReporter.Write(runtimeMode, refusal);
         Environment.ExitCode = 1;
     }
 }
@@ -262,7 +262,7 @@ catch (Exception exception) when (exception is not HostAbortedException)
     // OpenAPI generation does not: it starts the host normally, writes the document,
     // and stops it, which is why persistence registers no database-touching hosted
     // work while BuildTimeDocumentGeneration.IsActive.
-    TargetProcessFailureReporter.Write(runtimeMode, exception);
+    ProcessFailureReporter.Write(runtimeMode, exception);
     Environment.ExitCode = 1;
 }
 

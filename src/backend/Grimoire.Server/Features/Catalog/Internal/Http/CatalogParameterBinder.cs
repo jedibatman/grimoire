@@ -108,7 +108,7 @@ internal static class CatalogParameterBinder
             list?.Add(pair.DecodeValue().ToString());
         }
 
-        var query = rawQuery is null ? null : PhoenixWhitespace.Trim(rawQuery);
+        var query = rawQuery is null ? null : UnicodeWhitespace.Trim(rawQuery);
         if (query is not null && CountCodePoints(query) > CatalogSearchRequest.MaximumQueryCodePoints)
         {
             return new CatalogSearchBinding(null);
@@ -181,15 +181,15 @@ internal static class CatalogParameterBinder
         var normalized = new List<string>(values.Count);
         foreach (var value in values)
         {
-            var trimmed = PhoenixWhitespace.Trim(value);
+            var trimmed = UnicodeWhitespace.Trim(value);
             if (trimmed.Length == 0)
             {
                 continue;
             }
 
             var cased = upperCase
-                ? ElixirText.Upcase(trimmed)
-                : ElixirText.Downcase(trimmed);
+                ? CatalogText.Upcase(trimmed)
+                : CatalogText.Downcase(trimmed);
             if (seen.Add(cased))
             {
                 normalized.Add(cased);

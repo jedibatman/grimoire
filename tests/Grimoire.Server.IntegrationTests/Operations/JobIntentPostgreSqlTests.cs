@@ -29,7 +29,7 @@ public sealed class JobIntentPostgreSqlTests(PostgreSqlFixture fixture, ITestOut
             web.Faults.On(OperationsFaultPoint.BeforeEnqueueSchedule, static (_, _) => throw new InvalidOperationException("injected"));
         }
 
-        await using (var connection = new NpgsqlConnection(fixture.TargetWebConnectionString))
+        await using (var connection = new NpgsqlConnection(fixture.WebConnectionString))
         {
             await connection.OpenAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
@@ -67,7 +67,7 @@ public sealed class JobIntentPostgreSqlTests(PostgreSqlFixture fixture, ITestOut
         await using var harness = await OperationsHarness.CreateAsync(fixture, output, cancellationToken);
         var web = await harness.StartWebAsync("web-1", cancellationToken);
 
-        await using (var connection = new NpgsqlConnection(fixture.TargetWebConnectionString))
+        await using (var connection = new NpgsqlConnection(fixture.WebConnectionString))
         {
             await connection.OpenAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(
@@ -113,7 +113,7 @@ public sealed class JobIntentPostgreSqlTests(PostgreSqlFixture fixture, ITestOut
         await using var harness = await OperationsHarness.CreateAsync(fixture, output, cancellationToken);
         var web = await harness.StartWebAsync("web-1", cancellationToken);
 
-        await using (var connection = new NpgsqlConnection(fixture.TargetWebConnectionString))
+        await using (var connection = new NpgsqlConnection(fixture.WebConnectionString))
         {
             await connection.OpenAsync(cancellationToken);
             await using (var strict = new NpgsqlCommand("SET default_transaction_isolation = 'serializable'", connection))
@@ -221,7 +221,7 @@ public sealed class JobIntentPostgreSqlTests(PostgreSqlFixture fixture, ITestOut
 
         for (var round = 0; round < 2; round++)
         {
-            await using var connection = new NpgsqlConnection(fixture.TargetWebConnectionString);
+            await using var connection = new NpgsqlConnection(fixture.WebConnectionString);
             await connection.OpenAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
             using var result = await web.Enqueuer.EnqueueAsync(
@@ -264,7 +264,7 @@ public sealed class JobIntentPostgreSqlTests(PostgreSqlFixture fixture, ITestOut
         await using var harness = await OperationsHarness.CreateAsync(fixture, output, cancellationToken);
         var web = await harness.StartWebAsync("web-1", cancellationToken);
 
-        await using (var connection = new NpgsqlConnection(fixture.TargetWebConnectionString))
+        await using (var connection = new NpgsqlConnection(fixture.WebConnectionString))
         {
             await connection.OpenAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);

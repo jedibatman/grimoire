@@ -142,7 +142,7 @@ public sealed class CollectionTransportOutcomeTests
             using var problem = await ReadProblemAsync(response);
             Assert.Equal("urn:grimoire:problem:validation", problem.RootElement.GetProperty("type").GetString());
             AssertErrors(errors, problem.RootElement.GetProperty("errors"));
-            TargetOpenApiDocument.AssertConformsDeeply(documented, 400, ProblemJson, problem.RootElement, method.ToLowerInvariant());
+            AppOpenApiDocument.AssertConformsDeeply(documented, 400, ProblemJson, problem.RootElement, method.ToLowerInvariant());
         }
 
         static void AssertErrors(IReadOnlyDictionary<string, IReadOnlyList<string>> expected, JsonElement actual)
@@ -217,7 +217,7 @@ public sealed class CollectionTransportOutcomeTests
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
             using var problem = await ReadProblemAsync(response);
             Assert.Equal(CollectionProblemTypes.Conflict, problem.RootElement.GetProperty("type").GetString());
-            TargetOpenApiDocument.AssertConformsToResponse(documented, 409, ProblemJson, problem.RootElement, method.ToLowerInvariant());
+            AppOpenApiDocument.AssertConformsToResponse(documented, 409, ProblemJson, problem.RootElement, method.ToLowerInvariant());
         }
     }
 
@@ -397,7 +397,7 @@ public sealed class CollectionTransportOutcomeTests
                 new DateTimeOffset(2026, 11, 20, 8, 30, 0, TimeSpan.Zero),
                 pricing.GetProperty("refreshed_at").GetDateTimeOffset());
             Assert.Equal("Nov 20, 2026, 8:30 AM", pricing.GetProperty("refreshed_at_display").GetString());
-            TargetOpenApiDocument.AssertConformsDeeply(BrowserCards, 200, Json, body.RootElement);
+            AppOpenApiDocument.AssertConformsDeeply(BrowserCards, 200, Json, body.RootElement);
         }
 
         using (var body = await JsonAsync(await SendBrowserAsync(browser, "GET", $"{BrowserCards}/{WellFormedId}")))
@@ -409,7 +409,7 @@ public sealed class CollectionTransportOutcomeTests
             Assert.Equal("Sample Set", print.GetProperty("set_name").GetString());
             Assert.Equal(["nonfoil", "foil", "etched"], print.GetProperty("available_finishes").EnumerateArray().Select(static finish => finish.GetString()));
             Assert.Equal("nonfoil", print.GetProperty("default_finish").GetString());
-            TargetOpenApiDocument.AssertConformsDeeply($"{BrowserCards}/{{id}}", 200, Json, body.RootElement);
+            AppOpenApiDocument.AssertConformsDeeply($"{BrowserCards}/{{id}}", 200, Json, body.RootElement);
         }
 
         using (var body = await JsonAsync(await SendPublicAsync(client, "GET", $"{PublicCards}/{WellFormedId}", ReadToken)))
@@ -532,13 +532,13 @@ public sealed class CollectionTransportOutcomeTests
                      ("PUT", $"{PublicCards}/{WellFormedId}", WriteToken), ("DELETE", $"{PublicCards}/{WellFormedId}", WriteToken)
                  })
         {
-            var before = logs.Entries.Count(TargetLogEvents.IsRequestFailed);
+            var before = logs.Entries.Count(LogEvents.IsRequestFailed);
             using var response = await SendPublicAsync(client, method, path, token, CardBody);
 
             Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
             Assert.Equal(Json, response.Content.Headers.ContentType?.MediaType);
             Assert.Equal("""{"errors":{"detail":"Internal Server Error"}}""", await response.Content.ReadAsStringAsync(Cancellation));
-            var failure = Assert.Single(logs.Entries.Where(TargetLogEvents.IsRequestFailed).Skip(before));
+            var failure = Assert.Single(logs.Entries.Where(LogEvents.IsRequestFailed).Skip(before));
             Assert.Equal(Assert.Single(response.Headers.GetValues(TraceIdHeader)), failure.Properties["traceId"]);
             Assert.Equal("available", failure.Properties["collectionState"]);
         }
@@ -668,7 +668,7 @@ public sealed class CollectionTransportOutcomeTests
     }
 
     private static bool IsCompletion(CapturedLogEntry entry) =>
-        TargetLogEvents.IsRequestCompleted(entry) || TargetLogEvents.IsRequestFailed(entry);
+        LogEvents.IsRequestCompleted(entry) || LogEvents.IsRequestFailed(entry);
 
     private static async Task<JsonDocument> JsonAsync(HttpResponseMessage response)
     {

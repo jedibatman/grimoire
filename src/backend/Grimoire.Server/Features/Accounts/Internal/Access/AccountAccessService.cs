@@ -20,7 +20,7 @@ internal sealed class AccountAccessService(
     /// <summary>The advisory-lock key text every access update hashes and locks first.</summary>
     internal const string AdministratorsLockKey = "grimoire.accounts.administrators";
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     public async Task<AccountAccessOutcome> UpdateAsync(
         Guid userId,
@@ -30,7 +30,7 @@ internal sealed class AccountAccessService(
         ArgumentNullException.ThrowIfNull(change);
 
         var outcome = await ApplyAsync(userId, change, cancellationToken);
-        TargetDiagnosticEvents.AccountAccessUpdated(_events, OutcomeToken(outcome), userId);
+        DiagnosticEvents.AccountAccessUpdated(_events, OutcomeToken(outcome), userId);
         return outcome;
     }
 
@@ -39,7 +39,7 @@ internal sealed class AccountAccessService(
         CancellationToken cancellationToken)
     {
         var result = await PromoteAsync(email, cancellationToken);
-        TargetDiagnosticEvents.AdministratorPromoted(_events, OutcomeToken(result.Outcome), result.UserId);
+        DiagnosticEvents.AdministratorPromoted(_events, OutcomeToken(result.Outcome), result.UserId);
         return result;
     }
 

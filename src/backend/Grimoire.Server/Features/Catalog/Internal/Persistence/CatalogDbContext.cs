@@ -144,7 +144,7 @@ internal static class CatalogDbContextOptions
 internal sealed class CatalogDbContextDesignTimeFactory : IDesignTimeDbContextFactory<CatalogDbContext>
 {
     private const string DesignTimeConnectionString =
-        "Host=localhost;Port=55433;Database=grimoire_target;Username=grimoire";
+        "Host=localhost;Port=55433;Database=grimoire;Username=grimoire";
 
     public CatalogDbContext CreateDbContext(string[] args)
     {

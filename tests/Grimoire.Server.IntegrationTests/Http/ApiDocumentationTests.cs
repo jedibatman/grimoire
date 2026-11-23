@@ -28,14 +28,14 @@ public sealed partial class ApiDocumentationTests : IDisposable
 
     private readonly TestLogCollectorProvider logs = new();
     private readonly DirectoryInfo webRoot = Directory.CreateTempSubdirectory("grimoire-api-docs-");
-    private readonly TargetWebApplicationFactory factory;
+    private readonly GrimoireWebApplicationFactory factory;
 
     public ApiDocumentationTests()
     {
         File.WriteAllText(
             Path.Combine(webRoot.FullName, "index.html"),
             $"<!doctype html><title>{ShellMarker}</title><div id=\"app\"></div>");
-        factory = TargetWebApplicationFactory.Unreachable(
+        factory = GrimoireWebApplicationFactory.Unreachable(
             new Dictionary<string, string?> { ["Identity:Issuer"] = Issuer },
             builder =>
             {
@@ -63,7 +63,7 @@ public sealed partial class ApiDocumentationTests : IDisposable
 
         Assert.Equal(HttpStatusCode.MovedPermanently, response.StatusCode);
         Assert.Equal(location, response.Headers.Location?.OriginalString);
-        Assert.Equal(TargetApiDocumentation.IndexPath, new Uri(new Uri("http://localhost" + path), location).AbsolutePath);
+        Assert.Equal(ApiDocumentation.IndexPath, new Uri(new Uri("http://localhost" + path), location).AbsolutePath);
         AssertDocumentationHeaders(response);
     }
 
@@ -76,7 +76,7 @@ public sealed partial class ApiDocumentationTests : IDisposable
     {
         using var client = NoRedirectClient();
 
-        using var response = await client.GetAsync(TargetApiDocumentation.IndexPath, TestContext.Current.CancellationToken);
+        using var response = await client.GetAsync(ApiDocumentation.IndexPath, TestContext.Current.CancellationToken);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -123,7 +123,7 @@ public sealed partial class ApiDocumentationTests : IDisposable
         Assert.False(root.TryGetProperty("plugins", out _));
 
         var settings = oauth.RootElement;
-        Assert.Equal(TargetApiDocumentation.ClientId, settings.GetProperty("clientId").GetString());
+        Assert.Equal(ApiDocumentation.ClientId, settings.GetProperty("clientId").GetString());
         Assert.True(settings.GetProperty("usePkceWithAuthorizationCodeGrant").GetBoolean());
         Assert.False(settings.GetProperty("useBasicAuthenticationWithAccessCodeGrant").GetBoolean());
         Assert.False(settings.TryGetProperty("clientSecret", out _));
@@ -160,14 +160,14 @@ public sealed partial class ApiDocumentationTests : IDisposable
     /// same-origin guard. Nothing from the authorization response is reflected.
     /// </summary>
     [Fact]
-    public async Task TheCallbackIsATargetOwnedPageThatLoadsOnlyTheGuard()
+    public async Task TheCallbackIsAnAppOwnedPageThatLoadsOnlyTheGuard()
     {
         const string code = "callback-code-8f1d27";
         const string state = "callback-state-0b6e94";
         using var client = NoRedirectClient();
 
         using var response = await client.GetAsync(
-            $"{TargetApiDocumentation.CallbackPath}?code={code}&state={state}",
+            $"{ApiDocumentation.CallbackPath}?code={code}&state={state}",
             TestContext.Current.CancellationToken);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
@@ -178,17 +178,17 @@ public sealed partial class ApiDocumentationTests : IDisposable
         Assert.DoesNotContain(ShellMarker, body, StringComparison.Ordinal);
         Assert.DoesNotContain(code, body, StringComparison.Ordinal);
         Assert.DoesNotContain(state, body, StringComparison.Ordinal);
-        Assert.Equal([TargetApiDocumentation.GuardScriptPath], ScriptSources(body));
+        Assert.Equal([ApiDocumentation.GuardScriptPath], ScriptSources(body));
         Assert.Empty(InlineScripts().Matches(body));
         Assert.True(
             body.IndexOf("<script", StringComparison.Ordinal) < body.IndexOf("</head>", StringComparison.Ordinal),
             "The guard must run from the head, before the body.");
-        Assert.Contains(TargetApiDocumentation.CallbackInstruction, body, StringComparison.Ordinal);
-        Assert.Contains($"<a href=\"{TargetApiDocumentation.IndexPath}\">API documentation page</a>", body, StringComparison.Ordinal);
+        Assert.Contains(ApiDocumentation.CallbackInstruction, body, StringComparison.Ordinal);
+        Assert.Contains($"<a href=\"{ApiDocumentation.IndexPath}\">API documentation page</a>", body, StringComparison.Ordinal);
 
         var completion = Assert.Single(logs.Entries, static entry =>
-            TargetLogEvents.IsRequestCompleted(entry) &&
-            Equals(entry.Properties["route"], TargetApiDocumentation.CallbackPath));
+            LogEvents.IsRequestCompleted(entry) &&
+            Equals(entry.Properties["route"], ApiDocumentation.CallbackPath));
         Assert.Equal("success", completion.Properties["outcome"]);
         var emitted = string.Join('\n', logs.Entries.Select(static entry => entry.SearchableText));
         Assert.DoesNotContain(code, emitted, StringComparison.Ordinal);
@@ -205,7 +205,7 @@ public sealed partial class ApiDocumentationTests : IDisposable
     {
         using var client = NoRedirectClient();
 
-        using var response = await client.GetAsync(TargetApiDocumentation.GuardScriptPath, TestContext.Current.CancellationToken);
+        using var response = await client.GetAsync(ApiDocumentation.GuardScriptPath, TestContext.Current.CancellationToken);
         var script = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -260,15 +260,15 @@ public sealed partial class ApiDocumentationTests : IDisposable
         Assert.Equal(ProblemJson, response.Content.Headers.ContentType?.MediaType);
         Assert.DoesNotContain(ShellMarker, body, StringComparison.Ordinal);
         using var problem = JsonDocument.Parse(body);
-        Assert.Equal("urn:grimoire:problem:target-api", problem.RootElement.GetProperty("instance").GetString());
+        Assert.Equal("urn:grimoire:problem:app-api", problem.RootElement.GetProperty("instance").GetString());
         AssertDocumentationHeaders(response);
     }
 
     /// <summary>The documentation routes answer only GET and HEAD; any other method is the <c>/api</c> fallback.</summary>
     [Theory]
-    [InlineData("POST", TargetApiDocumentation.IndexPath)]
-    [InlineData("PUT", TargetApiDocumentation.CallbackPath)]
-    [InlineData("DELETE", TargetApiDocumentation.GuardScriptPath)]
+    [InlineData("POST", ApiDocumentation.IndexPath)]
+    [InlineData("PUT", ApiDocumentation.CallbackPath)]
+    [InlineData("DELETE", ApiDocumentation.GuardScriptPath)]
     public async Task OtherMethodsReachTheApiFallback(string method, string path)
     {
         using var client = NoRedirectClient();
@@ -282,9 +282,9 @@ public sealed partial class ApiDocumentationTests : IDisposable
     }
 
     [Theory]
-    [InlineData(TargetApiDocumentation.IndexPath)]
-    [InlineData(TargetApiDocumentation.CallbackPath)]
-    [InlineData(TargetApiDocumentation.GuardScriptPath)]
+    [InlineData(ApiDocumentation.IndexPath)]
+    [InlineData(ApiDocumentation.CallbackPath)]
+    [InlineData(ApiDocumentation.GuardScriptPath)]
     public async Task HeadIsAnsweredWithTheSameHeaders(string path)
     {
         using var client = NoRedirectClient();
@@ -330,7 +330,7 @@ public sealed partial class ApiDocumentationTests : IDisposable
         Assert.Equal(mediaType, response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(route == "unmatched", body.Contains(ShellMarker, StringComparison.Ordinal));
         var entry = Assert.Single(logs.Entries, static entry =>
-            TargetLogEvents.IsRequestCompleted(entry) || TargetLogEvents.IsRequestFailed(entry));
+            LogEvents.IsRequestCompleted(entry) || LogEvents.IsRequestFailed(entry));
         Assert.Equal(route == "unmatched" ? "{*path:nonfile}" : route, entry.Properties["route"]);
 
         // Only /api/v1/** and /api/health carry the logged trace identifier as a header,
@@ -350,10 +350,10 @@ public sealed partial class ApiDocumentationTests : IDisposable
     /// </summary>
     [Theory]
     [InlineData("/api/docs")]
-    [InlineData(TargetApiDocumentation.IndexPath)]
+    [InlineData(ApiDocumentation.IndexPath)]
     [InlineData("/api/docs/index.js")]
-    [InlineData(TargetApiDocumentation.CallbackPath)]
-    [InlineData(TargetApiDocumentation.GuardScriptPath)]
+    [InlineData(ApiDocumentation.CallbackPath)]
+    [InlineData(ApiDocumentation.GuardScriptPath)]
     [InlineData("/api/docs/oauth2-redirect.js")]
     [InlineData("/api/openapi")]
     [InlineData("/users/log-in?continue=authorize")]

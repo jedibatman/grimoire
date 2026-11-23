@@ -206,7 +206,7 @@ internal static class ProviderFlowTestSupport
     {
         var id = Guid.NewGuid();
         var confirmedAt = confirmed ? "'2026-01-01 00:00:00'" : "NULL";
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             "INSERT INTO public.users (id, email, confirmed_at, is_admin, inserted_at, updated_at) " +
             $"VALUES ('{id}', '{email}', {confirmedAt}, {(administrator ? "true" : "false")}, " +
             "'2026-01-01 00:00:00', '2026-01-01 00:00:00');",
@@ -337,7 +337,7 @@ internal static class ProviderFlowTestSupport
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddDbContext<AccountsDbContext>(options =>
-            AccountsDbContextOptions.Configure(options, fixture.TargetMigratorConnectionString));
+            AccountsDbContextOptions.Configure(options, fixture.MigratorConnectionString));
         services.AddOpenIddict().AddCore(static options =>
             options.UseEntityFrameworkCore().UseDbContext<AccountsDbContext>());
         return services.BuildServiceProvider();

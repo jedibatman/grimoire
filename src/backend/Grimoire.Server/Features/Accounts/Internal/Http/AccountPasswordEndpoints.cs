@@ -68,11 +68,11 @@ internal static class AccountPasswordEndpoints
 
     public static IResult InvalidCredentials()
     {
-        return TargetProblemResults.Problem(
+        return ProblemResults.Problem(
             StatusCodes.Status401Unauthorized,
             "Invalid email or password.",
             ProblemTypes.InvalidCredentials,
-            ProblemDetailsInstances.TargetApi);
+            ProblemDetailsInstances.AppApi);
     }
 
     private static async Task<IResult> SignInAsync(
@@ -114,11 +114,11 @@ internal static class AccountPasswordEndpoints
     {
         var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
         context.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
-        return TargetProblemResults.Problem(
+        return ProblemResults.Problem(
             StatusCodes.Status429TooManyRequests,
             "Too many requests. Try again later.",
             ProblemTypes.RateLimited,
-            ProblemDetailsInstances.TargetApi);
+            ProblemDetailsInstances.AppApi);
     }
 
     private static async Task<IResult> ReplaceAsync(
@@ -154,10 +154,10 @@ internal static class AccountPasswordEndpoints
     /// <summary>The session's user no longer exists: the same <c>401</c> as an absent session.</summary>
     internal static IResult AccountsAuthenticationProblem()
     {
-        return TargetProblemResults.Problem(
+        return ProblemResults.Problem(
             StatusCodes.Status401Unauthorized,
             "Authentication is required.",
             ProblemTypes.Unauthenticated,
-            ProblemDetailsInstances.TargetApi);
+            ProblemDetailsInstances.AppApi);
     }
 }

@@ -48,7 +48,7 @@ internal sealed class CatalogSignalRunner(
         CancellationToken cancellationToken)
     {
         var timer = time.GetTimestamp();
-        var now = ElixirDateTime.TruncateToSeconds(time.GetUtcNow());
+        var now = CatalogDateTimeText.TruncateToSeconds(time.GetUtcNow());
 
         // Before the evaluator reads catalog_imports: a shape that is absent, incompatible, or
         // unverified is refused with no evaluation row. The attempt fails and retries on the
@@ -106,7 +106,7 @@ internal sealed class CatalogSignalRunner(
             await transaction.CommitAsync(cancellationToken);
         }
 
-        TargetDiagnosticEvents.CatalogSignalEvaluated(
+        DiagnosticEvents.CatalogSignalEvaluated(
             _logger,
             jobId,
             row.Id,

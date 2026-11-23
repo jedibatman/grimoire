@@ -7,7 +7,7 @@ namespace Grimoire.Server.Http;
 /// <summary>
 /// Writes a decimal as a JSON string that keeps its scale (<c>1.50</c> stays
 /// <c>"1.50"</c>, never an exponent), as Phoenix's <c>Decimal.to_string(value, :normal)</c>
-/// did, and reads one back. <see cref="TargetOpenApi"/> documents every member that uses it
+/// did, and reads one back. <see cref="OpenApiDocuments"/> documents every member that uses it
 /// as a decimal string.
 /// </summary>
 internal sealed class DecimalStringJsonConverter : JsonConverter<decimal?>
@@ -54,7 +54,7 @@ internal sealed class DecimalStringJsonConverter : JsonConverter<decimal?>
 
 /// <summary>
 /// Marks a <see cref="JsonElement"/> member that always holds a JSON object, such as a
-/// stored provider payload passed through unchanged. <see cref="TargetOpenApi"/>
+/// stored provider payload passed through unchanged. <see cref="OpenApiDocuments"/>
 /// documents it as <c>type: object</c> rather than as any value.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property)]

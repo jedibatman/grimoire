@@ -6,7 +6,7 @@ using Grimoire.Server.Features.Catalog.Internal.Scryfall;
 using Grimoire.Server.Features.Operations.Contracts;
 using Grimoire.Server.Features.Operations.Internal.Scheduling;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Catalog.Operations;
 using Grimoire.Server.IntegrationTests.Catalog.Summaries;
 using Grimoire.Server.IntegrationTests.Diagnostics;
@@ -41,7 +41,7 @@ public sealed class CatalogJobsRunSchedulePostgreSqlTests(PostgreSqlFixture fixt
         harness.ConfigureNodes = services => services.AddSingleton<IScryfallSource>(scryfall);
 
         // A completed snapshot is the signal's baseline, so the job reaches the blocked source.
-        await fixture.ExecuteTargetMigratorAsync(
+        await fixture.ExecuteMigratorAsync(
             RecurringWorkSeed.Import(Guid.NewGuid(), finishedAt: DateTimeOffset.UtcNow.AddDays(-1)),
             Cancellation);
         await harness.StartWorkerAsync("worker-a", Cancellation);
@@ -95,7 +95,7 @@ public sealed class CatalogJobsRunSchedulePostgreSqlTests(PostgreSqlFixture fixt
         Assert.Equal("Schedule no-such-schedule is not registered; nothing was queued.", error.TrimEnd());
         var quartz = await jobs.Services.GetRequiredService<OperationsScheduler>().GetAsync(Cancellation);
         await AssertNoManualFireAsync(quartz);
-        Assert.Equal(0L, await fixture.ScalarTargetAdminAsync<long>(
+        Assert.Equal(0L, await fixture.ScalarAdminAsync<long>(
             "SELECT count(*) FROM grimoire_operations.jobs WHERE kind LIKE 'catalog.%'", Cancellation));
     }
 
@@ -175,7 +175,7 @@ public sealed class CatalogJobsRunSchedulePostgreSqlTests(PostgreSqlFixture fixt
         await worker.StopAsync();
 
         // A finished signal job sets the fire's watermark above the later holder's id.
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             SignalJobSql(1_000_000, "completed", 1, "now()", completedAt: "now()"), Cancellation);
         await using var jobs = await StartJobsModeAsync();
         var quartz = await jobs.Services.GetRequiredService<OperationsScheduler>().GetAsync(Cancellation);
@@ -191,7 +191,7 @@ public sealed class CatalogJobsRunSchedulePostgreSqlTests(PostgreSqlFixture fixt
         }
 
         // Scheduled a day out, so it holds the partition and nothing runs it during the test.
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             SignalJobSql(500_000, "scheduled", 0, "now() + interval '1 day'"), Cancellation);
         await harness.StartWorkerAsync("worker-b", Cancellation);
 
@@ -223,7 +223,7 @@ public sealed class CatalogJobsRunSchedulePostgreSqlTests(PostgreSqlFixture fixt
         harness.ConfigureNodes = services => services.AddSingleton<IScryfallSource>(new BlockingScryfallSource());
 
         // A database fault the enqueue cannot get past: every signal job insert is refused.
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"""
             CREATE FUNCTION grimoire_operations.test_refuse_signal() RETURNS trigger LANGUAGE plpgsql AS
             $$ BEGIN RAISE EXCEPTION 'refused by test'; END $$;
@@ -252,7 +252,7 @@ public sealed class CatalogJobsRunSchedulePostgreSqlTests(PostgreSqlFixture fixt
     }
 
     private Task<List<long>> SignalJobIdsAsync() =>
-        fixture.ScalarTargetAdminAsync<string>(
+        fixture.ScalarAdminAsync<string>(
                 $"SELECT coalesce(string_agg(id::text, ',' ORDER BY id), '') FROM grimoire_operations.jobs WHERE kind = '{CatalogJobKinds.SignalKind}'",
                 Cancellation)
             .ContinueWith(
@@ -262,11 +262,11 @@ public sealed class CatalogJobsRunSchedulePostgreSqlTests(PostgreSqlFixture fixt
     private async Task<JobsMode> StartJobsModeAsync(TimeProvider? clock = null)
     {
         var logs = new TestLogCollectorProvider();
-        var services = TargetServices.Create(TargetRuntimeMode.Jobs, fixture.TargetSettings(), logs, clock);
+        var services = ServerServices.Create(RuntimeMode.Jobs, fixture.ServerSettings(), logs, clock);
         var mode = new JobsMode(services, logs);
         try
         {
-            await services.GetRequiredService<TargetOneShotGuard>().RunAsync(Cancellation);
+            await services.GetRequiredService<OneShotGuard>().RunAsync(Cancellation);
             return mode;
         }
         catch

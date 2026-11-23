@@ -51,7 +51,7 @@ internal static class CatalogEndpoints
         var group = endpoints
             .MapGroup(PublicPrefix)
             .RequireAuthorization(AccountsPolicies.ForApiScope(ApiScopes.CatalogRead))
-            .WithGroupName(TargetOpenApi.PublicDocumentName)
+            .WithGroupName(OpenApiDocuments.PublicDocumentName)
             .WithTags(CatalogTag);
 
         group
@@ -293,7 +293,7 @@ internal static class CatalogEndpoints
 
     private static void RecordCatalogState(HttpContext context, CatalogState state)
     {
-        TargetDiagnosticContext.SetCatalogState(context, CatalogStateTokens.ToToken(state));
+        DiagnosticContext.SetCatalogState(context, CatalogStateTokens.ToToken(state));
     }
 
     private static RouteHandlerBuilder WithPublicOperationId(this RouteHandlerBuilder builder, string operationId)

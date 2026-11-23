@@ -144,7 +144,7 @@ internal sealed class CatalogPricingRefresher(
         {
             var failure = new InvalidOperationException(NotReadyMessage);
             var audit = await InsertFailedAsync(request, null, startedAt, failure, cancellationToken);
-            TargetDiagnosticEvents.CatalogPricingRefreshFailed(_logger, request.JobId, audit.Id, "not_ready", nameof(InvalidOperationException), Elapsed(timer));
+            DiagnosticEvents.CatalogPricingRefreshFailed(_logger, request.JobId, audit.Id, "not_ready", nameof(InvalidOperationException), Elapsed(timer));
             throw new CatalogPricingRefreshException(audit, failure);
         }
 
@@ -156,7 +156,7 @@ internal sealed class CatalogPricingRefresher(
         catch (Exception exception) when (!IsCancellation(exception, cancellationToken))
         {
             var audit = await InsertFailedAsync(request, null, startedAt, exception, cancellationToken);
-            TargetDiagnosticEvents.CatalogPricingRefreshFailed(_logger, request.JobId, audit.Id, "fetch", exception.GetType().Name, Elapsed(timer));
+            DiagnosticEvents.CatalogPricingRefreshFailed(_logger, request.JobId, audit.Id, "fetch", exception.GetType().Name, Elapsed(timer));
             throw new CatalogPricingRefreshException(audit, exception);
         }
 
@@ -169,7 +169,7 @@ internal sealed class CatalogPricingRefresher(
             var skipped = NewAudit(request, dataset, sourceUpdatedAt, startedAt, CatalogAuditStatuses.Skipped);
             skipped.FinishedAt = startedAt;
             await InsertAsync(skipped, cancellationToken);
-            TargetDiagnosticEvents.CatalogPricingRefreshSkipped(_logger, request.JobId, skipped.Id);
+            DiagnosticEvents.CatalogPricingRefreshSkipped(_logger, request.JobId, skipped.Id);
             return skipped;
         }
 
@@ -207,7 +207,7 @@ internal sealed class CatalogPricingRefresher(
             started.MissingPrintCount = counts.Missing;
             started.FinishedAt = finishedAt;
             started.UpdatedAt = finishedAt;
-            TargetDiagnosticEvents.CatalogPricingRefreshCompleted(
+            DiagnosticEvents.CatalogPricingRefreshCompleted(
                 _logger, request.JobId, started.Id, counts.Matched, counts.Updated, counts.Missing, Elapsed(timer));
             return started;
         }
@@ -230,7 +230,7 @@ internal sealed class CatalogPricingRefresher(
             started.ErrorSummary = summary;
             started.FinishedAt = finishedAt;
             started.UpdatedAt = finishedAt;
-            TargetDiagnosticEvents.CatalogPricingRefreshFailed(_logger, request.JobId, started.Id, "run", exception.GetType().Name, Elapsed(timer));
+            DiagnosticEvents.CatalogPricingRefreshFailed(_logger, request.JobId, started.Id, "run", exception.GetType().Name, Elapsed(timer));
             throw new CatalogPricingRefreshException(started, exception);
         }
     }
@@ -478,7 +478,7 @@ internal sealed class CatalogPricingRefresher(
         /// <summary>Phoenix <c>parse_datetime/1</c> of <c>updated_at</c>, as a column value.</summary>
         public DateTime? SourceUpdatedAt()
         {
-            var parsed = LocalUpdatedAt ?? ElixirDateTime.ParseTruncated(RemoteUpdatedAt);
+            var parsed = LocalUpdatedAt ?? CatalogDateTimeText.ParseTruncated(RemoteUpdatedAt);
             return parsed is { } value ? CatalogAuditClock.UtcSeconds(value) : null;
         }
     }

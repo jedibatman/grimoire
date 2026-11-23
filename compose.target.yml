@@ -28,8 +28,8 @@ x-target-imports: &target-imports
     create_host_path: false
 
 x-target-connections:
-  platform: &platform-connection "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_web;Password=${GRIMOIRE_TARGET_WEB_PASSWORD:-grimoire_web_local_only}"
-  migrations: &migrations-connection "Host=target-db;Port=5432;Database=grimoire_target;Username=grimoire_migrator;Password=${GRIMOIRE_TARGET_MIGRATOR_PASSWORD:-grimoire_migrator_local_only}"
+  platform: &platform-connection "Host=target-db;Port=5432;Database=grimoire;Username=grimoire_web;Password=${GRIMOIRE_TARGET_WEB_PASSWORD:-grimoire_web_local_only}"
+  migrations: &migrations-connection "Host=target-db;Port=5432;Database=grimoire;Username=grimoire_migrator;Password=${GRIMOIRE_TARGET_MIGRATOR_PASSWORD:-grimoire_migrator_local_only}"
 
 services:
   target-db:
@@ -48,7 +48,7 @@ services:
     healthcheck:
       # -h 127.0.0.1: the image's first-boot init server listens only on the
       # Unix socket, so TCP readiness means init scripts have finished.
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "grimoire_target"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "grimoire"]
       interval: 2s
       timeout: 5s
       retries: 30

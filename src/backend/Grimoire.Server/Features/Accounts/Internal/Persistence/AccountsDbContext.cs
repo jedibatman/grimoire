@@ -223,7 +223,7 @@ internal static class AccountsDbContextOptions
 internal sealed class AccountsDbContextDesignTimeFactory : IDesignTimeDbContextFactory<AccountsDbContext>
 {
     private const string DesignTimeConnectionString =
-        "Host=localhost;Port=55433;Database=grimoire_target;Username=grimoire";
+        "Host=localhost;Port=55433;Database=grimoire;Username=grimoire";
 
     public AccountsDbContext CreateDbContext(string[] args)
     {

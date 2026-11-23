@@ -36,7 +36,7 @@ public sealed class BootstrapRetirementTests
     {
         foreach (var (name, text) in new[]
                  {
-                     ("application", TargetOpenApiDocument.ReadText()),
+                     ("application", AppOpenApiDocument.ReadText()),
                      ("public", PublicOpenApiDocument.ReadText())
                  })
         {
@@ -91,10 +91,10 @@ public sealed class BootstrapRetirementTests
         using var problem = JsonDocument.Parse(body);
         Assert.Equal(404, problem.RootElement.GetProperty("status").GetInt32());
         Assert.Equal("Target API endpoint not found", problem.RootElement.GetProperty("title").GetString());
-        Assert.Equal("urn:grimoire:problem:target-api", problem.RootElement.GetProperty("instance").GetString());
+        Assert.Equal("urn:grimoire:problem:app-api", problem.RootElement.GetProperty("instance").GetString());
         Assert.DoesNotContain("bootstrap", body, StringComparison.OrdinalIgnoreCase);
 
-        var completion = Assert.Single(logs.Entries, TargetLogEvents.IsRequestCompleted);
+        var completion = Assert.Single(logs.Entries, LogEvents.IsRequestCompleted);
         Assert.Equal("/app-api/{**path}", completion.Properties["route"]);
         Assert.Equal(0, host.Readiness.Calls);
         Assert.Equal(0, host.Reads.Calls);

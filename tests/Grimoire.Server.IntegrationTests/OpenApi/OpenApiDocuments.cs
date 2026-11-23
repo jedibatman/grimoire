@@ -4,13 +4,13 @@ using System.Text.RegularExpressions;
 
 namespace Grimoire.Server.IntegrationTests.OpenApi;
 
-/// <summary>The checked-in application document, <c>openapi/grimoire-target.json</c>.</summary>
-internal static class TargetOpenApiDocument
+/// <summary>The checked-in application document, <c>openapi/grimoire.json</c>.</summary>
+internal static class AppOpenApiDocument
 {
     private static readonly string DocumentPath = Path.Combine(
         AppContext.BaseDirectory,
         "OpenApi",
-        "grimoire-target.json");
+        "grimoire.json");
 
     public static string ReadText()
     {

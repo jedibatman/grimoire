@@ -54,8 +54,8 @@ internal static class CollectionEndpoints
     {
         var group = endpoints
             .MapGroup(PublicPrefix)
-            .WithGroupName(TargetOpenApi.PublicDocumentName)
-            .WithTags(TargetOpenApi.CollectionTag);
+            .WithGroupName(OpenApiDocuments.PublicDocumentName)
+            .WithTags(OpenApiDocuments.CollectionTag);
         var transport = CollectionTransport.Public;
 
         group
@@ -136,7 +136,7 @@ internal static class CollectionEndpoints
         var group = endpoints
             .MapGroup(BrowserPrefix)
             .RequireAuthorization(AccountsPolicies.AuthenticatedUser)
-            .WithTags(TargetOpenApi.CollectionTag);
+            .WithTags(OpenApiDocuments.CollectionTag);
         var transport = CollectionTransport.Browser;
 
         group
@@ -413,7 +413,7 @@ internal static class CollectionEndpoints
         var state = await context.RequestServices.GetRequiredService<ICollectionStateProbe>().ObserveAsync(cancellationToken);
         if (state.IsAvailable)
         {
-            TargetDiagnosticContext.SetCollectionState(context, CollectionStateTokens.Available);
+            DiagnosticContext.SetCollectionState(context, CollectionStateTokens.Available);
             return null;
         }
 
@@ -423,8 +423,8 @@ internal static class CollectionEndpoints
     private static IResult Unavailable(HttpContext context, CollectionTransport transport, CollectionState state, string reason)
     {
         var token = CollectionStateTokens.ToToken(state);
-        TargetDiagnosticContext.SetCollectionState(context, token);
-        TargetDiagnosticEvents.CollectionUnavailable(Logger(context), transport.Token, token, reason);
+        DiagnosticContext.SetCollectionState(context, token);
+        DiagnosticEvents.CollectionUnavailable(Logger(context), transport.Token, token, reason);
         return transport.Unavailable(state);
     }
 

@@ -20,7 +20,7 @@ public sealed class CatalogReadSearchRuleTests
     {
         // Elixir's default String.downcase maps every sigma to σ (no final-sigma context)
         // and İ to i + U+0307, and lowercases astral letters such as Deseret.
-        Assert.Equal(expected, ElixirText.Downcase(value));
+        Assert.Equal(expected, CatalogText.Downcase(value));
     }
 
     /// <summary>
@@ -49,7 +49,7 @@ public sealed class CatalogReadSearchRuleTests
     [InlineData("", "")]
     public void UpcaseFollowsElixirDefaultMode(string value, string expected)
     {
-        Assert.Equal(expected, ElixirText.Upcase(value));
+        Assert.Equal(expected, CatalogText.Upcase(value));
     }
 
     [Fact]
@@ -57,9 +57,9 @@ public sealed class CatalogReadSearchRuleTests
     {
         // A fact rather than a theory: lone surrogates do not survive theory-data
         // serialization. Elixir passes undecodable input through its case functions.
-        Assert.Equal("A\uD800B", ElixirText.Upcase("a\uD800b"));
-        Assert.Equal("\uDC00SS", ElixirText.Upcase("\uDC00ß"));
-        Assert.Equal("a\uD800b", ElixirText.Downcase("A\uD800B"));
+        Assert.Equal("A\uD800B", CatalogText.Upcase("a\uD800b"));
+        Assert.Equal("\uDC00SS", CatalogText.Upcase("\uDC00ß"));
+        Assert.Equal("a\uD800b", CatalogText.Downcase("A\uD800B"));
         Assert.False(CatalogSearchProductRule.IsStorable(CatalogSearchProductRule.NormalizeQuery("Bo\uD800lt")!));
     }
 
@@ -71,7 +71,7 @@ public sealed class CatalogReadSearchRuleTests
     [InlineData("", "")]
     public void CapitalizeTitleCasesTheFirstLetterAndLowersTheRest(string value, string expected)
     {
-        Assert.Equal(expected, ElixirText.Capitalize(value));
+        Assert.Equal(expected, CatalogText.Capitalize(value));
     }
 
     [Fact]
@@ -80,10 +80,10 @@ public sealed class CatalogReadSearchRuleTests
         // U+FFFD sorts before the astral U+1D538 by code point, although its UTF-16 unit
         // (0xFFFD) is above the astral character's high surrogate (0xD835).
         Assert.True(string.CompareOrdinal("�", "\U0001D538") > 0);
-        Assert.True(ElixirText.CompareBinary("�", "\U0001D538") < 0);
-        Assert.True(ElixirText.CompareBinary("LDG", "PVW") < 0);
-        Assert.True(ElixirText.CompareBinary("Z", "a") < 0);
-        Assert.Equal(0, ElixirText.CompareBinary("SOI", "SOI"));
+        Assert.True(CatalogText.CompareBinary("�", "\U0001D538") < 0);
+        Assert.True(CatalogText.CompareBinary("LDG", "PVW") < 0);
+        Assert.True(CatalogText.CompareBinary("Z", "a") < 0);
+        Assert.Equal(0, CatalogText.CompareBinary("SOI", "SOI"));
     }
 
     [Theory]

@@ -76,7 +76,7 @@ public sealed class CatalogImportPathConfinementTests : IDisposable
     }
 
     [Fact]
-    public void ASymbolicLinkThatStaysInsideResolvesToItsTarget()
+    public void ASymbolicLinkThatStaysInsideResolvesToItsDestination()
     {
         File.CreateSymbolicLink(Path.Combine(_imports, "alias.json"), Path.Combine("nested", "sets.json"));
 

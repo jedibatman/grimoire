@@ -20,7 +20,7 @@ public sealed class MigrationCredentialScopeTests
     [InlineData("Development")]
     public async Task WebModeStartsWithoutTheMigrationCredential(string environment)
     {
-        await using var factory = TargetWebApplicationFactory.Unreachable(
+        await using var factory = GrimoireWebApplicationFactory.Unreachable(
             configure: builder => builder.UseEnvironment(environment));
         using var client = factory.CreateClient();
 

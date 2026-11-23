@@ -33,7 +33,7 @@ internal enum AuthorizationErrorKind
 /// The local authorization error page (design Decision 12): server-rendered HTML with
 /// status <c>400</c> and fixed copy chosen by error kind. It reflects no request value, redirects nowhere, and is not an SPA route.
 /// The framing, referrer, and caching headers come from
-/// <see cref="TargetResponseSecurity"/>, which covers every authorization path; this page
+/// <see cref="ResponseSecurity"/>, which covers every authorization path; this page
 /// sets them again so it is safe wherever it is written.
 /// </summary>
 internal static class AuthorizationErrorPage
@@ -67,11 +67,11 @@ internal static class AuthorizationErrorPage
         response.StatusCode = StatusCodes.Status400BadRequest;
         response.ContentType = "text/html; charset=utf-8";
         response.Headers.Location = default;
-        response.Headers[HeaderNames.CacheControl] = TargetResponseSecurity.NoStore;
+        response.Headers[HeaderNames.CacheControl] = ResponseSecurity.NoStore;
         response.Headers[HeaderNames.Pragma] = "no-cache";
-        response.Headers[HeaderNames.ContentSecurityPolicy] = TargetResponseSecurity.FrameAncestorsNone;
-        response.Headers[HeaderNames.XContentTypeOptions] = TargetResponseSecurity.NoSniff;
-        response.Headers["Referrer-Policy"] = TargetResponseSecurity.NoReferrer;
+        response.Headers[HeaderNames.ContentSecurityPolicy] = ResponseSecurity.FrameAncestorsNone;
+        response.Headers[HeaderNames.XContentTypeOptions] = ResponseSecurity.NoSniff;
+        response.Headers["Referrer-Policy"] = ResponseSecurity.NoReferrer;
 
         var body = Encoding.UTF8.GetBytes(Render(kind));
         response.ContentLength = body.Length;
@@ -177,8 +177,8 @@ internal sealed class AuthorizationLocalErrorHandler : IOpenIddictServerHandler<
 
         var logger = http.RequestServices
             .GetRequiredService<ILoggerFactory>()
-            .CreateLogger(TargetDiagnosticEvents.IdentityCategory);
-        TargetDiagnosticEvents.AuthorizationRefused(logger, "openid_authorize", context.Response.Error);
+            .CreateLogger(DiagnosticEvents.IdentityCategory);
+        DiagnosticEvents.AuthorizationRefused(logger, "openid_authorize", context.Response.Error);
 
         await AuthorizationErrorPage.WriteAsync(http, AuthorizationErrorPage.KindOf(context.Response.Error));
         context.HandleRequest();

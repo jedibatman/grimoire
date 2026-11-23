@@ -21,13 +21,13 @@ internal sealed class AccountSessionHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory loggerFactory,
     UrlEncoder encoder,
-    ITargetReadinessGate gate,
+    IReadinessGate gate,
     IBrowserSessionStore store,
     BrowserSessionIssuer issuer,
     TimeProvider time)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, loggerFactory, encoder)
 {
-    private readonly ILogger _events = loggerFactory.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggerFactory.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -58,7 +58,7 @@ internal sealed class AccountSessionHandler(
             if (await store.TryReissueAsync(session, replacement.Row, now, Context.RequestAborted))
             {
                 issuer.WriteCookie(Context, replacement);
-                TargetDiagnosticEvents.SessionReissued(_events, session.UserId);
+                DiagnosticEvents.SessionReissued(_events, session.UserId);
                 session = session with
                 {
                     SessionId = replacement.Row.Id,
@@ -98,16 +98,16 @@ internal static class AccountSessionPrincipals
 
         var identity = new ClaimsIdentity(
             [
-                new Claim(TargetClaimTypes.Subject, session.UserId.ToString("D")),
-                new Claim(TargetClaimTypes.Session, session.SessionId.ToString("D")),
+                new Claim(GrimoireClaimTypes.Subject, session.UserId.ToString("D")),
+                new Claim(GrimoireClaimTypes.Session, session.SessionId.ToString("D")),
                 new Claim(
-                    TargetClaimTypes.AuthenticationTime,
+                    GrimoireClaimTypes.AuthenticationTime,
                     session.AuthenticatedAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
                     ClaimValueTypes.Integer64),
-                new Claim(TargetClaimTypes.AuthenticationMethod, session.AuthenticationMethod)
+                new Claim(GrimoireClaimTypes.AuthenticationMethod, session.AuthenticationMethod)
             ],
             AccountSessionDefaults.Scheme,
-            TargetClaimTypes.Subject,
+            GrimoireClaimTypes.Subject,
             roleType: null);
 
         return new ClaimsPrincipal(identity);
@@ -123,23 +123,23 @@ internal static class AccountsAuthenticationResponses
 {
     public static Task WriteUnauthenticatedAsync(HttpContext context)
     {
-        return TargetProblemResults
+        return ProblemResults
             .Problem(
                 StatusCodes.Status401Unauthorized,
                 "Authentication is required.",
                 ProblemTypes.Unauthenticated,
-                ProblemDetailsInstances.TargetApi)
+                ProblemDetailsInstances.AppApi)
             .ExecuteAsync(context);
     }
 
     public static Task WriteForbiddenAsync(HttpContext context)
     {
-        return TargetProblemResults
+        return ProblemResults
             .Problem(
                 StatusCodes.Status403Forbidden,
                 "The signed-in account cannot use this endpoint.",
                 ProblemTypes.Forbidden,
-                ProblemDetailsInstances.TargetApi)
+                ProblemDetailsInstances.AppApi)
             .ExecuteAsync(context);
     }
 }

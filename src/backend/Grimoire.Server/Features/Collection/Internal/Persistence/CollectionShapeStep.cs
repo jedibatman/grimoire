@@ -1,13 +1,13 @@
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Npgsql;
 using NpgsqlTypes;
 
 namespace Grimoire.Server.Features.Collection.Internal.Persistence;
 
 /// <summary>
-/// The <c>migrate</c> step at <see cref="TargetMigrationStepOrder.CollectionShape"/>
+/// The <c>migrate</c> step at <see cref="MigrationStepOrder.CollectionShape"/>
 /// In one transaction on the lock connection it creates the v1 collection shape when
 /// <c>public.cards</c> is absent, or verifies an existing one exactly; then it compares the
 /// result with the manifest and stamps the <c>collection</c> row of
@@ -15,16 +15,16 @@ namespace Grimoire.Server.Features.Collection.Internal.Persistence;
 /// by the read-only <see cref="PreflightAsync"/> too, so a refused run changes nothing. It
 /// also owns the web-role grants and facts for <c>cards</c>.
 /// </summary>
-internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) : ITargetMigrationStep
+internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) : IMigrationStep
 {
     /// <summary><c>cards</c> differs from v1 in some object class.</summary>
-    public const string ShapeMismatchReason = "target_collection_shape_mismatch";
+    public const string ShapeMismatchReason = "collection_shape_mismatch";
 
     /// <summary>
     /// The migration role does not own <c>cards</c>, or, before a create, can neither own
     /// nor reference <c>users</c> or <c>catalog_prints</c>.
     /// </summary>
-    public const string OwnershipReason = "target_collection_ownership";
+    public const string OwnershipReason = "collection_ownership";
 
     public const string OwnershipObjectClass = "ownership";
 
@@ -32,7 +32,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
     /// Another relation already has the name of an index the create would add, or a
     /// standalone type is named <c>cards</c>, so the create would fail part way.
     /// </summary>
-    public const string NameCollisionReason = "target_collection_name_collision";
+    public const string NameCollisionReason = "collection_name_collision";
 
     public const string NameCollisionObjectClass = "index";
 
@@ -100,9 +100,9 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
             stamped_at = excluded.stamped_at
         """;
 
-    public int Order => TargetMigrationStepOrder.CollectionShape;
+    public int Order => MigrationStepOrder.CollectionShape;
 
-    public async Task PreflightAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    public async Task PreflightAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
 
@@ -110,14 +110,14 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
         {
             await PlanAsync(new ReadOnlyStatementExecutor(run.LockConnection, null), cancellationToken);
         }
-        catch (TargetDatabaseRefusedException refusal)
+        catch (DatabaseRefusedException refusal)
         {
             LogRefusal(refusal);
             throw;
         }
     }
 
-    public async Task RunAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    public async Task RunAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
 
@@ -126,29 +126,29 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
             var action = await ApplyAsync(run, cancellationToken);
             if (action == CollectionShapeAction.Create)
             {
-                TargetDiagnosticEvents.CollectionShapeCreated(logger, CollectionShape.ManifestVersion);
+                DiagnosticEvents.CollectionShapeCreated(logger, CollectionShape.ManifestVersion);
             }
             else
             {
-                TargetDiagnosticEvents.CollectionShapeVerified(logger, CollectionShape.ManifestVersion);
+                DiagnosticEvents.CollectionShapeVerified(logger, CollectionShape.ManifestVersion);
             }
         }
-        catch (TargetDatabaseRefusedException refusal)
+        catch (DatabaseRefusedException refusal)
         {
             LogRefusal(refusal);
             throw;
         }
     }
 
-    private void LogRefusal(TargetDatabaseRefusedException refusal)
+    private void LogRefusal(DatabaseRefusedException refusal)
     {
         if (refusal.ObjectClass == OwnershipObjectClass)
         {
-            TargetDiagnosticEvents.CollectionShapeOwnershipRefused(logger, refusal.Reason, CollectionShape.ManifestVersion);
+            DiagnosticEvents.CollectionShapeOwnershipRefused(logger, refusal.Reason, CollectionShape.ManifestVersion);
         }
         else
         {
-            TargetDiagnosticEvents.CollectionShapeRefused(
+            DiagnosticEvents.CollectionShapeRefused(
                 logger,
                 refusal.Reason,
                 refusal.ObjectClass,
@@ -156,7 +156,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
         }
     }
 
-    private static async Task<CollectionShapeAction> ApplyAsync(TargetMigrationRun run, CancellationToken cancellationToken)
+    private static async Task<CollectionShapeAction> ApplyAsync(MigrationRun run, CancellationToken cancellationToken)
     {
         await using var transaction = await run.LockConnection.BeginTransactionAsync(cancellationToken);
         var reader = new ReadOnlyStatementExecutor(run.LockConnection, transaction);
@@ -170,7 +170,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
             var mismatch = await CollectionShape.MismatchAsync(reader, cancellationToken);
             if (mismatch is not null)
             {
-                throw new TargetDatabaseRefusedException(ShapeMismatchReason, mismatch);
+                throw new DatabaseRefusedException(ShapeMismatchReason, mismatch);
             }
         }
 
@@ -211,7 +211,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
             cancellationToken);
         if (notOwned > 0)
         {
-            throw new TargetDatabaseRefusedException(OwnershipReason, OwnershipObjectClass);
+            throw new DatabaseRefusedException(OwnershipReason, OwnershipObjectClass);
         }
 
         if (existing > 0)
@@ -219,7 +219,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
             var mismatch = await CollectionShape.MismatchAsync(reader, cancellationToken);
             if (mismatch is not null)
             {
-                throw new TargetDatabaseRefusedException(ShapeMismatchReason, mismatch);
+                throw new DatabaseRefusedException(ShapeMismatchReason, mismatch);
             }
 
             return CollectionShapeAction.Verify;
@@ -231,7 +231,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
             cancellationToken);
         if (unreferenceable > 0)
         {
-            throw new TargetDatabaseRefusedException(OwnershipReason, OwnershipObjectClass);
+            throw new DatabaseRefusedException(OwnershipReason, OwnershipObjectClass);
         }
 
         var typeCollisions = await reader.QuerySingleAsync(
@@ -240,7 +240,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
             cancellationToken);
         if (typeCollisions > 0)
         {
-            throw new TargetDatabaseRefusedException(NameCollisionReason, TypeCollisionObjectClass);
+            throw new DatabaseRefusedException(NameCollisionReason, TypeCollisionObjectClass);
         }
 
         var names = CollectionShapeDdl.IndexNames.ToArray();
@@ -251,7 +251,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
             cancellationToken);
         if (collisions.Single() > 0)
         {
-            throw new TargetDatabaseRefusedException(NameCollisionReason, NameCollisionObjectClass);
+            throw new DatabaseRefusedException(NameCollisionReason, NameCollisionObjectClass);
         }
 
         return CollectionShapeAction.Create;
@@ -268,7 +268,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
         $"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE {CollectionShape.QualifiedTableName} TO {quotedWebRole}"
     ];
 
-    public IReadOnlyList<TargetPrivilegeFact> PrivilegeFacts { get; } =
+    public IReadOnlyList<PrivilegeFact> PrivilegeFacts { get; } =
     [
         new(
             "it lacks SELECT, INSERT, UPDATE, or DELETE on the collection table",
@@ -279,7 +279,7 @@ internal sealed class CollectionShapeStep(ILogger<CollectionShapeStep> logger) :
         // writes with a referencing constraint, attach a trigger, or own it.
         new(
             "it can truncate, reference, or add a trigger to the collection table",
-            TargetPrivilegeFact.CanWrite(CollectionShape.QualifiedTableName, "TRUNCATE,REFERENCES,TRIGGER", "REFERENCES")),
+            PrivilegeFact.CanWrite(CollectionShape.QualifiedTableName, "TRUNCATE,REFERENCES,TRIGGER", "REFERENCES")),
         new(
             "it owns the collection table",
             $"""

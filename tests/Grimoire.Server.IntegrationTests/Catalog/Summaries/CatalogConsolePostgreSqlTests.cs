@@ -268,10 +268,10 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
         var freshImport = Guid.NewGuid();
         var staleAudit = Guid.NewGuid();
         await host.SeedAsync(
-            Import(finishedImport, finishedAt: Start.AddDays(-2), targetJobId: staleRefresh) + Oracle() +
-            Import(staleImport, status: "started", insertedAt: Start.AddHours(-3), targetJobId: staleRefresh) +
-            Import(freshImport, status: "started", sourceKind: "seed", insertedAt: Start.AddHours(-1), targetJobId: freshRefresh) +
-            PricingRefresh(staleAudit, "started", Start.AddHours(-3), null, targetJobId: stalePricing));
+            Import(finishedImport, finishedAt: Start.AddDays(-2), jobId: staleRefresh) + Oracle() +
+            Import(staleImport, status: "started", insertedAt: Start.AddHours(-3), jobId: staleRefresh) +
+            Import(freshImport, status: "started", sourceKind: "seed", insertedAt: Start.AddHours(-1), jobId: freshRefresh) +
+            PricingRefresh(staleAudit, "started", Start.AddHours(-3), null, jobId: stalePricing));
 
         var console = await host.Get<CatalogConsoleReadModel>().LoadAsync(Cancellation);
 
@@ -329,10 +329,10 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
         var strandedAudit = Guid.NewGuid();
         var retryableAudit = Guid.NewGuid();
         await host.SeedAsync(
-            Import(strandedImport, status: "started", insertedAt: Start.AddHours(-4), targetJobId: strandedRefresh) +
-            Import(otherImport, status: "started", sourceKind: "seed", insertedAt: Start.AddHours(-4), targetJobId: otherDiscard) +
-            PricingRefresh(strandedAudit, "started", Start.AddHours(-4), null, targetJobId: strandedPricing) +
-            PricingRefresh(retryableAudit, "started", Start.AddHours(-4), null, targetJobId: retryable));
+            Import(strandedImport, status: "started", insertedAt: Start.AddHours(-4), jobId: strandedRefresh) +
+            Import(otherImport, status: "started", sourceKind: "seed", insertedAt: Start.AddHours(-4), jobId: otherDiscard) +
+            PricingRefresh(strandedAudit, "started", Start.AddHours(-4), null, jobId: strandedPricing) +
+            PricingRefresh(retryableAudit, "started", Start.AddHours(-4), null, jobId: retryable));
 
         var scan = await host.Get<CatalogStaleRefreshScan>().RunAsync(Cancellation);
 
@@ -382,9 +382,9 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
         var newer = Guid.NewGuid();
         var import = Guid.NewGuid();
         await host.SeedAsync(
-            PricingRefresh(older, "failed", Start.AddHours(-3), Start.AddHours(-3), targetJobId: pricingJob, errorSummary: "first try") +
-            PricingRefresh(newer, "completed", Start.AddHours(-2), Start.AddHours(-2), targetJobId: pricingJob) +
-            Import(import, sourceKind: "seed", finishedAt: Start.AddHours(-3), targetJobId: refreshJob));
+            PricingRefresh(older, "failed", Start.AddHours(-3), Start.AddHours(-3), jobId: pricingJob, errorSummary: "first try") +
+            PricingRefresh(newer, "completed", Start.AddHours(-2), Start.AddHours(-2), jobId: pricingJob) +
+            Import(import, sourceKind: "seed", finishedAt: Start.AddHours(-3), jobId: refreshJob));
         var summaries = host.Get<CatalogRefreshJobSummaries>();
 
         var pricing = (await summaries.GetAsync(pricingJob, Cancellation))!;
@@ -408,7 +408,7 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
         var snapshotJob = await InsertJobAsync(host, CatalogJobKinds.RefreshKind, JobStates.Available, SnapshotArgs, Start.AddHours(-1));
         var signalJob = await InsertJobAsync(host, CatalogJobKinds.SignalKind, JobStates.Completed, "{}", Start.AddHours(-1));
         var import = Guid.NewGuid();
-        await host.SeedAsync(Import(import, status: "started", insertedAt: Start.AddMinutes(-30), targetJobId: snapshotJob));
+        await host.SeedAsync(Import(import, status: "started", insertedAt: Start.AddMinutes(-30), jobId: snapshotJob));
         var ids = Enumerable.Range(0, 10).Select(static _ => Guid.NewGuid()).ToArray();
         await using (var context = await host.ContextAsync())
         {
@@ -454,7 +454,7 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
         await using var host = await RecurringWorkTestHost.CreateAsync(fixture);
         const int Discarded = JobListQuery.MaxLimit + 7;
         await host.SeedAsync(Import(Guid.NewGuid(), finishedAt: Start.AddDays(-1)) + Oracle());
-        await host.Fixture.ExecuteTargetAdminAsync(
+        await host.Fixture.ExecuteAdminAsync(
             $"""
             INSERT INTO grimoire_operations.jobs
                 (kind, queue, args, args_version, state, attempt, max_attempts, errors, inserted_at, scheduled_at,
@@ -501,7 +501,7 @@ public sealed class CatalogConsolePostgreSqlTests(PostgreSqlFixture fixture)
         var errors = error is null
             ? "[]"
             : $$"""[{"attempt":1,"at":"{{insertedAt.AddMinutes(2).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}}","error":{{System.Text.Json.JsonSerializer.Serialize(error)}}}]""";
-        return await host.Fixture.ScalarTargetAdminAsync<long>(
+        return await host.Fixture.ScalarAdminAsync<long>(
             $"""
             INSERT INTO grimoire_operations.jobs
                 (kind, queue, args, args_version, state, attempt, max_attempts, errors, inserted_at, scheduled_at,

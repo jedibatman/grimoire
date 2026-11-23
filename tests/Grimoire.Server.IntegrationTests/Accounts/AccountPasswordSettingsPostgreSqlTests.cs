@@ -47,14 +47,14 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var host = await StartAsync(cancellationToken);
-        var userId = await SeedUserAsync("phoenix.user@example.test", PhoenixBcryptVectors.PhoenixCost12, cancellationToken, locale: null);
+        var userId = await SeedUserAsync("phoenix.user@example.test", BcryptVectors.Cost12, cancellationToken, locale: null);
         var browser = host.Browser();
         browser.AcceptLanguage = "en-GB";
 
         using var response = await PasswordSignInAsync(
             browser,
             "  Phoenix.User@Example.TEST ",
-            PhoenixBcryptVectors.Password,
+            BcryptVectors.Password,
             cancellationToken,
             returnUrl: "/cards?page=2");
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -62,7 +62,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         Assert.True(response.StatusCode == HttpStatusCode.OK, body);
         AssertAccountHeaders(response);
         using var signIn = JsonDocument.Parse(body);
-        TargetOpenApiDocument.AssertConformsToResponse(PasswordSessionPath, 200, "application/json", signIn.RootElement, "post");
+        AppOpenApiDocument.AssertConformsToResponse(PasswordSessionPath, 200, "application/json", signIn.RootElement, "post");
         Assert.Equal(userId, signIn.RootElement.GetProperty("userId").GetGuid());
         Assert.Equal("/cards?page=2", signIn.RootElement.GetProperty("next").GetString());
         var cookie = SetCookies.Find(response, AccountTestHosts.SessionCookie);
@@ -75,7 +75,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         Assert.Equal(0x01, Convert.FromBase64String(stored)[0]);
         Assert.Equal(
             PasswordVerificationResult.Success,
-            new PasswordHasher<AccountUser>().VerifyHashedPassword(new AccountUser(), stored, PhoenixBcryptVectors.Password));
+            new PasswordHasher<AccountUser>().VerifyHashedPassword(new AccountUser(), stored, BcryptVectors.Password));
         Assert.Equal(1L, await ScalarAsync<long>(
             $"SELECT count(*) FROM {Sessions} WHERE user_id = '{userId}' AND authentication_method = 'password' AND NOT remember",
             cancellationToken));
@@ -86,7 +86,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
 
         // The next sign-in verifies the V3 value once and leaves it as it is.
         var second = host.Browser();
-        using (var again = await PasswordSignInAsync(second, "phoenix.user@example.test", PhoenixBcryptVectors.Password, cancellationToken, remember: true))
+        using (var again = await PasswordSignInAsync(second, "phoenix.user@example.test", BcryptVectors.Password, cancellationToken, remember: true))
         {
             Assert.Equal(HttpStatusCode.OK, again.StatusCode);
             SetCookies.AssertProtectedSessionCookie(SetCookies.Find(again, AccountTestHosts.SessionCookie)!, remembered: true);
@@ -101,7 +101,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         Assert.Contains(identity, entry => entry.EventId.Id == 1408 && Equals(entry.Properties["outcome"], "signed_in"));
         Assert.Contains(identity, static entry => entry.EventId.Id == 1402 && Equals(entry.Properties["method"], "password"));
         var emitted = string.Join('\n', _logs.Entries.Select(static entry => entry.SearchableText));
-        foreach (var secret in new[] { "phoenix.user", PhoenixBcryptVectors.Password, PhoenixBcryptVectors.PhoenixCost12, stored, cookie.Value.ToString() })
+        foreach (var secret in new[] { "phoenix.user", BcryptVectors.Password, BcryptVectors.Cost12, stored, cookie.Value.ToString() })
         {
             Assert.DoesNotContain(secret, emitted, StringComparison.OrdinalIgnoreCase);
         }
@@ -120,14 +120,14 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var host = await StartAsync(cancellationToken);
-        var v3 = new PasswordHasher<AccountUser>().HashPassword(new AccountUser(), PhoenixBcryptVectors.Password);
+        var v3 = new PasswordHasher<AccountUser>().HashPassword(new AccountUser(), BcryptVectors.Password);
         var storedHash = variant switch
         {
             "null-hash" => null,
             "malformed-hash" => "$2b$12$RedactionSentinelTruncated",
             "unknown-format-hash" => "$pbkdf2-sha512$160000$RedactionSentinelSalt$RedactionSentinelHashE",
             "wrong-v3" => v3,
-            _ => PhoenixBcryptVectors.PhoenixCost4
+            _ => BcryptVectors.Cost4
         };
         var userId = await SeedUserAsync("generic@example.test", storedHash, cancellationToken);
         var browser = host.Browser();
@@ -150,10 +150,10 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         {
             var (email, password) = variant switch
             {
-                "unknown-email" => ("nobody@example.test", PhoenixBcryptVectors.Password),
-                "invalid-email" => ("not an email", PhoenixBcryptVectors.Password),
+                "unknown-email" => ("nobody@example.test", BcryptVectors.Password),
+                "invalid-email" => ("not an email", BcryptVectors.Password),
                 "wrong-bcrypt" or "wrong-v3" => ("generic@example.test", "the wrong password"),
-                _ => ("generic@example.test", PhoenixBcryptVectors.Password)
+                _ => ("generic@example.test", BcryptVectors.Password)
             };
             response = await PasswordSignInAsync(browser, email, password, cancellationToken);
         }
@@ -169,7 +169,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
             Assert.Equal(
                 ["instance", "status", "title", "traceId", "type"],
                 problem.RootElement.EnumerateObject().Select(static property => property.Name).Order(StringComparer.Ordinal));
-            TargetOpenApiDocument.AssertConformsToResponse(PasswordSessionPath, 401, "application/problem+json", problem.RootElement, "post");
+            AppOpenApiDocument.AssertConformsToResponse(PasswordSessionPath, 401, "application/problem+json", problem.RootElement, "post");
             Assert.Null(SetCookies.Find(response, AccountTestHosts.SessionCookie));
         }
 
@@ -195,7 +195,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         const string email = "stored.owner@example.test";
         await ExecuteAsync(
             "INSERT INTO public.users (id, email, hashed_password, confirmed_at, last_login_at, is_admin, product_tier, preferred_locale, inserted_at, updated_at) " +
-            $"VALUES ('{userId}', '{email}', '{PhoenixBcryptVectors.PhoenixCost4}', '2026-01-01 00:00:00', NULL, true, 'premium', 'en-GB', " +
+            $"VALUES ('{userId}', '{email}', '{BcryptVectors.Cost4}', '2026-01-01 00:00:00', NULL, true, 'premium', 'en-GB', " +
             "'2026-01-01 00:00:00', '2026-01-01 00:00:00');" +
             "INSERT INTO public.external_identities (id, provider, issuer, subject, email, email_verified, claims, last_used_at, user_id, inserted_at, updated_at) " +
             "VALUES ('a0000000-0000-0000-0000-000000000001', 'fixture-provider', 'https://issuer.example.invalid', 'fixture-subject', " +
@@ -208,7 +208,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
 
         var byPassword = host.Browser();
         byPassword.AcceptLanguage = "en-US";
-        using (var signIn = await PasswordSignInAsync(byPassword, email, PhoenixBcryptVectors.Password, cancellationToken))
+        using (var signIn = await PasswordSignInAsync(byPassword, email, BcryptVectors.Password, cancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
             using var body = JsonDocument.Parse(await signIn.Content.ReadAsStringAsync(cancellationToken));
@@ -369,7 +369,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
             Assert.Equal(HttpStatusCode.OK, read.StatusCode);
             AssertAccountHeaders(read);
             using var body = JsonDocument.Parse(await read.Content.ReadAsStringAsync(cancellationToken));
-            TargetOpenApiDocument.AssertConformsToResponse(SettingsPath, 200, "application/json", body.RootElement);
+            AppOpenApiDocument.AssertConformsToResponse(SettingsPath, 200, "application/json", body.RootElement);
             Assert.Equal("settings@example.test", body.RootElement.GetProperty("email").GetString());
             Assert.Equal("en-GB", body.RootElement.GetProperty("locale").GetString());
             Assert.Empty(body.RootElement.GetProperty("linkableProviders").EnumerateArray());
@@ -636,7 +636,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         await using var host = await StartAsync(
             cancellationToken,
             new Dictionary<string, string?> { ["Identity:RateLimits:PasswordSessionsPerMinute"] = "2" });
-        await SeedUserAsync("limited@example.test", PhoenixBcryptVectors.PhoenixCost4, cancellationToken);
+        await SeedUserAsync("limited@example.test", BcryptVectors.Cost4, cancellationToken);
         var browser = host.Browser();
         browser.RemoteAddress = "203.0.113.20";
 
@@ -649,7 +649,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         _hasher.Reset();
         using (var request = new HttpRequestMessage(HttpMethod.Post, PasswordSessionPath))
         {
-            request.Content = JsonContent.Create(new { email = "limited@example.test", password = PhoenixBcryptVectors.Password });
+            request.Content = JsonContent.Create(new { email = "limited@example.test", password = BcryptVectors.Password });
             request.Headers.Add("X-XSRF-TOKEN", browser.AntiforgeryToken);
             request.Headers.Add("X-Forwarded-For", "198.51.100.20");
             request.Headers.Add("Forwarded", "for=198.51.100.21");
@@ -664,7 +664,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
 
         var neighbour = host.Browser();
         neighbour.RemoteAddress = "203.0.113.21";
-        using (var allowed = await PasswordSignInAsync(neighbour, "limited@example.test", PhoenixBcryptVectors.Password, cancellationToken))
+        using (var allowed = await PasswordSignInAsync(neighbour, "limited@example.test", BcryptVectors.Password, cancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         }
@@ -872,7 +872,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
 
         Task<Guid?> reissue;
         Task<HttpResponseMessage> replacement;
-        await using (var holder = await LockHolder.OpenAsync(fixture.TargetAdminConnectionString, cancellationToken))
+        await using (var holder = await LockHolder.OpenAsync(fixture.AdminConnectionString, cancellationToken))
         {
             // Hold the aged lineage so the reissue waits holding nothing, then let the
             // replacement take the user lock and queue behind it on the same lineage.
@@ -917,7 +917,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
 
         Task<HttpResponseMessage> ownerReplacement;
         Task<HttpResponseMessage> attackerReplacement;
-        await using (var holder = await LockHolder.OpenAsync(fixture.TargetAdminConnectionString, cancellationToken))
+        await using (var holder = await LockHolder.OpenAsync(fixture.AdminConnectionString, cancellationToken))
         {
             await holder.ExecuteAsync($"SELECT 1 FROM public.users WHERE id = '{userId}' FOR NO KEY UPDATE", cancellationToken);
             ownerReplacement = owner.PostJsonAsync(PasswordPath, new { password = "the owner's new password" }, cancellationToken);
@@ -971,7 +971,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         var token = ConfirmEmailToken(_mailer.To("race.next@example.test")[^1]);
 
         Task<HttpResponseMessage> confirmation;
-        await using (var holder = await LockHolder.OpenAsync(fixture.TargetAdminConnectionString, cancellationToken))
+        await using (var holder = await LockHolder.OpenAsync(fixture.AdminConnectionString, cancellationToken))
         {
             await holder.ExecuteAsync($"SELECT 1 FROM public.users WHERE id = '{userId}' FOR NO KEY UPDATE", cancellationToken);
             confirmation = browser.PostJsonAsync(EmailChangeConsumePath, new { token }, cancellationToken);
@@ -1004,7 +1004,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var host = await StartAsync(cancellationToken);
         const string email = "race.rehash@example.test";
-        var userId = await SeedUserAsync(email, PhoenixBcryptVectors.PhoenixCost4, cancellationToken);
+        var userId = await SeedUserAsync(email, BcryptVectors.Cost4, cancellationToken);
         var first = host.Browser();
         var second = host.Browser();
         second.RemoteAddress = "203.0.113.60";
@@ -1014,11 +1014,11 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
 
         Task<HttpResponseMessage> firstSignIn;
         Task<HttpResponseMessage> secondSignIn;
-        await using (var holder = await LockHolder.OpenAsync(fixture.TargetAdminConnectionString, cancellationToken))
+        await using (var holder = await LockHolder.OpenAsync(fixture.AdminConnectionString, cancellationToken))
         {
             await holder.ExecuteAsync($"SELECT 1 FROM public.users WHERE id = '{userId}' FOR NO KEY UPDATE", cancellationToken);
-            firstSignIn = PasswordSignInAsync(first, email, PhoenixBcryptVectors.Password, cancellationToken);
-            secondSignIn = PasswordSignInAsync(second, email, PhoenixBcryptVectors.Password, cancellationToken);
+            firstSignIn = PasswordSignInAsync(first, email, BcryptVectors.Password, cancellationToken);
+            secondSignIn = PasswordSignInAsync(second, email, BcryptVectors.Password, cancellationToken);
             await WaitForLockWaitersAsync(2, cancellationToken);
             await holder.CommitAsync(cancellationToken);
         }
@@ -1179,7 +1179,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         AssertAccountHeaders(response);
         var problem = JsonDocument.Parse(body);
         Assert.Equal(type, problem.RootElement.GetProperty("type").GetString());
-        TargetOpenApiDocument.AssertConformsToResponse(documentedPath, (int)status, "application/problem+json", problem.RootElement, method);
+        AppOpenApiDocument.AssertConformsToResponse(documentedPath, (int)status, "application/problem+json", problem.RootElement, method);
         return problem;
     }
 
@@ -1217,12 +1217,12 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
 
     private Task ExecuteAsync(string sql, CancellationToken cancellationToken)
     {
-        return fixture.ExecuteTargetAdminAsync(sql, cancellationToken);
+        return fixture.ExecuteAdminAsync(sql, cancellationToken);
     }
 
     private Task<T> ScalarAsync<T>(string sql, CancellationToken cancellationToken)
     {
-        return fixture.ScalarTargetAdminAsync<T>(sql, cancellationToken);
+        return fixture.ScalarAdminAsync<T>(sql, cancellationToken);
     }
 
     private async Task<PasswordHost> StartAsync(
@@ -1241,8 +1241,8 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
             allSettings[key] = value;
         }
 
-        var factory = new TargetWebApplicationFactory(
-            fixture.TargetWebConnectionString,
+        var factory = new GrimoireWebApplicationFactory(
+            fixture.WebConnectionString,
             allSettings,
             builder =>
             {
@@ -1260,7 +1260,7 @@ public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fix
         return new PasswordHost(factory, client);
     }
 
-    private sealed class PasswordHost(TargetWebApplicationFactory factory, HttpClient client) : IAsyncDisposable
+    private sealed class PasswordHost(GrimoireWebApplicationFactory factory, HttpClient client) : IAsyncDisposable
     {
         public AccountBrowser Browser()
         {

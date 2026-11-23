@@ -40,7 +40,7 @@ internal readonly record struct SeedSortValue(SeedSortValueKind Kind, string Tex
 
         return left.Kind switch
         {
-            SeedSortValueKind.Binary or SeedSortValueKind.Atom => ElixirText.CompareBinary(left.Text, right.Text),
+            SeedSortValueKind.Binary or SeedSortValueKind.Atom => CatalogText.CompareBinary(left.Text, right.Text),
             SeedSortValueKind.Number => double.Parse(left.Text, CultureInfo.InvariantCulture)
                 .CompareTo(double.Parse(right.Text, CultureInfo.InvariantCulture)),
             _ => string.CompareOrdinal(left.Text, right.Text)

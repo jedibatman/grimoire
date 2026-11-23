@@ -103,12 +103,12 @@ internal sealed record ProviderClientDefinition(
 
 /// <summary>
 /// Reads and validates the client manifest. Any problem refuses <c>migrate</c> with
-/// <c>target_client_manifest_invalid</c> before any DDL. Messages name the setting
+/// <c>client_manifest_invalid</c> before any DDL. Messages name the setting
 /// class, never a configured value or secret.
 /// </summary>
 internal static partial class ProviderClientManifest
 {
-    public const string RefusalReason = "target_client_manifest_invalid";
+    public const string RefusalReason = "client_manifest_invalid";
     public const string ClientsSection = "Identity:Clients";
     public const string IssuerKey = "Identity:Issuer";
 
@@ -251,9 +251,9 @@ internal static partial class ProviderClientManifest
             : null;
     }
 
-    private static TargetConfigurationRefusedException Refuse(string message)
+    private static ConfigurationRefusedException Refuse(string message)
     {
-        return new TargetConfigurationRefusedException(RefusalReason, message);
+        return new ConfigurationRefusedException(RefusalReason, message);
     }
 
     [GeneratedRegex("^[A-Za-z0-9._~-]{1,100}$", RegexOptions.CultureInvariant)]

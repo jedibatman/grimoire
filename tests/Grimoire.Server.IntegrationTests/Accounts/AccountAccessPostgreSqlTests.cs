@@ -3,7 +3,7 @@ using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Accounts.Internal.Access;
 using Grimoire.Server.Features.Accounts.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -37,8 +37,8 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     /// nothing: the dump after equals the dump before, user rows included.
     /// </summary>
     [Theory]
-    [InlineData(GuardRefusal.CleanDatabaseWithoutMarker, TargetDatabaseRefusalReasons.MarkerMissing)]
-    [InlineData(GuardRefusal.TablesWithoutMarker, TargetDatabaseRefusalReasons.UnmarkedPublicSchema)]
+    [InlineData(GuardRefusal.CleanDatabaseWithoutMarker, DatabaseRefusalReasons.MarkerMissing)]
+    [InlineData(GuardRefusal.TablesWithoutMarker, DatabaseRefusalReasons.UnmarkedPublicSchema)]
     public async Task RefusedGuardLeavesTheDatabaseByteIdentical(GuardRefusal refusal, string reason)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -47,21 +47,21 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
         {
             await fixture.MigrateAsync(cancellationToken);
             await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken);
-            await fixture.ExecuteTargetAdminAsync(
+            await fixture.ExecuteAdminAsync(
                 "DELETE FROM grimoire_platform.database_marker;",
                 cancellationToken);
         }
 
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
         var logs = new TestLogCollectorProvider();
 
-        await using var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, fixture.TargetSettings(), logs);
-        var refused = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        await using var services = ServerServices.Create(RuntimeMode.PromoteAdmin, fixture.ServerSettings(), logs);
+        var refused = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             AccountAccessTestData.RunPromoteAdminAsync(services, Email, cancellationToken));
 
         Assert.Equal(reason, refused.Reason);
-        Assert.False(services.GetRequiredService<ITargetReadinessGate>().IsOpen);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.False(services.GetRequiredService<IReadinessGate>().IsOpen);
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
         var logged = Assert.Single(logs.Entries, static entry => entry.EventId.Id == 1205);
         Assert.Contains("route=promote_admin", logged.SearchableText, StringComparison.Ordinal);
         Assert.DoesNotContain(logs.Entries, static entry => entry.EventId.Id == 1412);
@@ -75,16 +75,16 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken);
-        var settings = await fixture.RestoreTargetCopyAsync(cancellationToken);
-        var before = await fixture.DumpRestoredTargetAsync(cancellationToken);
+        var settings = await fixture.RestoreDatabaseCopyAsync(cancellationToken);
+        var before = await fixture.DumpRestoredDatabaseAsync(cancellationToken);
 
-        await using var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, settings);
-        var refused = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        await using var services = ServerServices.Create(RuntimeMode.PromoteAdmin, settings);
+        var refused = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             AccountAccessTestData.RunPromoteAdminAsync(services, Email, cancellationToken));
 
-        Assert.Equal(TargetDatabaseRefusalReasons.MarkerMismatch, refused.Reason);
-        Assert.False(services.GetRequiredService<ITargetReadinessGate>().IsOpen);
-        Assert.Equal(before, await fixture.DumpRestoredTargetAsync(cancellationToken));
+        Assert.Equal(DatabaseRefusalReasons.MarkerMismatch, refused.Reason);
+        Assert.False(services.GetRequiredService<IReadinessGate>().IsOpen);
+        Assert.Equal(before, await fixture.DumpRestoredDatabaseAsync(cancellationToken));
     }
 
     /// <summary>
@@ -93,15 +93,15 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     /// does, and a mismatch writes nothing.
     /// </summary>
     [Theory]
-    [InlineData("ALTER TABLE public.users ADD COLUMN nickname text;", TargetDatabaseRefusalReasons.IdentityShapeMismatch, "column")]
+    [InlineData("ALTER TABLE public.users ADD COLUMN nickname text;", DatabaseRefusalReasons.IdentityShapeMismatch, "column")]
     [InlineData(
         "CREATE FUNCTION public.users_noop() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW; END$$; " +
         "CREATE TRIGGER users_noop BEFORE UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION public.users_noop();",
-        TargetDatabaseRefusalReasons.IdentityShapeMismatch,
+        DatabaseRefusalReasons.IdentityShapeMismatch,
         "trigger")]
     [InlineData(
         "UPDATE grimoire_platform.database_marker SET manifest_version = 'v0';",
-        TargetDatabaseRefusalReasons.MarkerVersionUnsupported,
+        DatabaseRefusalReasons.MarkerVersionUnsupported,
         "marker")]
     public async Task MismatchedShapeOrManifestVersionIsRefusedBeforeTheWrite(
         string driftSql,
@@ -112,16 +112,16 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
         await fixture.ResetAsync(cancellationToken);
         await fixture.MigrateAsync(cancellationToken);
         await AccountAccessTestData.InsertUserAsync(fixture, UserId, Email, cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(driftSql, cancellationToken);
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        await fixture.ExecuteAdminAsync(driftSql, cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
 
-        await using var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, fixture.TargetSettings());
-        var refused = await Assert.ThrowsAsync<TargetDatabaseRefusedException>(() =>
+        await using var services = ServerServices.Create(RuntimeMode.PromoteAdmin, fixture.ServerSettings());
+        var refused = await Assert.ThrowsAsync<DatabaseRefusedException>(() =>
             AccountAccessTestData.RunPromoteAdminAsync(services, Email, cancellationToken));
 
         Assert.Equal(reason, refused.Reason);
         Assert.Equal(objectClass, refused.ObjectClass);
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
     }
 
     /// <summary>
@@ -147,20 +147,20 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
         var logs = new TestLogCollectorProvider();
 
         AdministratorPromotionResult promoted;
-        await using (var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, settings, logs))
+        await using (var services = ServerServices.Create(RuntimeMode.PromoteAdmin, settings, logs))
         {
             promoted = await AccountAccessTestData.RunPromoteAdminAsync(
                 services,
                 "  promotion.owner@EXAMPLE.test ",
                 cancellationToken);
-            Assert.True(services.GetRequiredService<ITargetReadinessGate>().IsOpen);
+            Assert.True(services.GetRequiredService<IReadinessGate>().IsOpen);
         }
 
         Assert.Equal(AdministratorPromotionOutcome.Promoted, promoted.Outcome);
         Assert.Equal(UserId, promoted.UserId);
         Assert.Equal(
             "True|free|True",
-            await fixture.ScalarTargetAdminAsync<string>(
+            await fixture.ScalarAdminAsync<string>(
                 $"SELECT is_admin::text || '|' || product_tier || '|' || (updated_at > inserted_at)::text " +
                 $"FROM public.users WHERE id = '{UserId}'",
                 cancellationToken),
@@ -171,7 +171,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Contains($"userId={UserId}", promotedEvent.SearchableText, StringComparison.Ordinal);
         AssertNoEmailLogged(logs, Email);
 
-        var after = await fixture.DumpTargetAsync(cancellationToken);
+        var after = await fixture.DumpDatabaseAsync(cancellationToken);
         foreach (var (email, expected) in new[]
                  {
                      (Email, AdministratorPromotionOutcome.AlreadyAdministrator),
@@ -181,11 +181,11 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
                  })
         {
             var rerunLogs = new TestLogCollectorProvider();
-            await using var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, settings, rerunLogs);
+            await using var services = ServerServices.Create(RuntimeMode.PromoteAdmin, settings, rerunLogs);
             var result = await AccountAccessTestData.RunPromoteAdminAsync(services, email, cancellationToken);
 
             Assert.Equal(expected, result.Outcome);
-            Assert.Equal(after, await fixture.DumpTargetAsync(cancellationToken));
+            Assert.Equal(after, await fixture.DumpDatabaseAsync(cancellationToken));
             AssertNoEmailLogged(rerunLogs, email);
         }
     }
@@ -196,23 +196,23 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await fixture.ResetAsync(cancellationToken);
-        await using var services = TargetServices.Create(TargetRuntimeMode.PromoteAdmin, fixture.TargetSettings());
+        await using var services = ServerServices.Create(RuntimeMode.PromoteAdmin, fixture.ServerSettings());
 
         Assert.Equal(
             PersistenceConfiguration.PlatformConnectionName,
-            services.GetRequiredService<TargetPlatformConnection>().ConnectionName);
+            services.GetRequiredService<PlatformConnection>().ConnectionName);
 
         await using (var platform = await services
             .GetRequiredService<IDbContextFactory<PlatformDbContext>>()
             .CreateDbContextAsync(cancellationToken))
         {
-            Assert.Equal(PostgreSqlFixture.TargetWeb, await CurrentUserAsync(platform, cancellationToken));
+            Assert.Equal(PostgreSqlFixture.WebRole, await CurrentUserAsync(platform, cancellationToken));
         }
 
         await using var accounts = await services
             .GetRequiredService<IDbContextFactory<AccountsDbContext>>()
             .CreateDbContextAsync(cancellationToken);
-        Assert.Equal(PostgreSqlFixture.TargetWeb, await CurrentUserAsync(accounts, cancellationToken));
+        Assert.Equal(PostgreSqlFixture.WebRole, await CurrentUserAsync(accounts, cancellationToken));
     }
 
     private static Task<string> CurrentUserAsync(DbContext context, CancellationToken cancellationToken)
@@ -237,7 +237,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
         await using var services = await OpenWebAsync(logs, cancellationToken);
         var access = services.GetRequiredService<IAccountAccessService>();
 
-        var before = await fixture.DumpTargetAsync(cancellationToken);
+        var before = await fixture.DumpDatabaseAsync(cancellationToken);
         Assert.Equal(
             AccountAccessOutcome.FinalAdministrator,
             await access.UpdateAsync(UserId, new AccountAccessChange(IsAdministrator: false), cancellationToken));
@@ -253,7 +253,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(
             AccountAccessOutcome.Unchanged,
             await access.UpdateAsync(UserId, new AccountAccessChange(true, ProductTiers.Free), cancellationToken));
-        Assert.Equal(before, await fixture.DumpTargetAsync(cancellationToken));
+        Assert.Equal(before, await fixture.DumpDatabaseAsync(cancellationToken));
 
         await AccountAccessTestData.InsertUserAsync(fixture, OtherUserId, "second.admin@example.test", cancellationToken);
         Assert.Equal(
@@ -268,7 +268,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
 
         Assert.Equal(
             $"{OtherUserId}|premium",
-            await fixture.ScalarTargetAdminAsync<string>(
+            await fixture.ScalarAdminAsync<string>(
                 "SELECT string_agg(id::text || '|' || product_tier, ',') FROM public.users WHERE is_admin",
                 cancellationToken));
         Assert.Contains(logs.Entries, static entry =>
@@ -298,7 +298,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
         var access = services.GetRequiredService<IAccountAccessService>();
 
         Task<AccountAccessOutcome>[] demotions;
-        await using (var holder = new NpgsqlConnection(fixture.TargetAdminConnectionString))
+        await using (var holder = new NpgsqlConnection(fixture.AdminConnectionString))
         {
             await holder.OpenAsync(cancellationToken);
             await using var transaction = await holder.BeginTransactionAsync(cancellationToken);
@@ -318,7 +318,7 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
             ];
 
             await WaitForAdvisoryWaitersAsync(holder, transaction, expected: 2, cancellationToken);
-            Assert.Equal(2L, await fixture.ScalarTargetAdminAsync<long>(
+            Assert.Equal(2L, await fixture.ScalarAdminAsync<long>(
                 "SELECT count(*) FROM public.users WHERE is_admin",
                 cancellationToken));
             await transaction.CommitAsync(cancellationToken);
@@ -329,14 +329,14 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(
             [AccountAccessOutcome.Updated, AccountAccessOutcome.FinalAdministrator],
             outcomes.Order());
-        Assert.Equal(1L, await fixture.ScalarTargetAdminAsync<long>(
+        Assert.Equal(1L, await fixture.ScalarAdminAsync<long>(
             "SELECT count(*) FROM public.users WHERE is_admin",
             cancellationToken));
     }
 
     private Dictionary<string, string?> WebRoleOnly()
     {
-        var settings = fixture.TargetSettings();
+        var settings = fixture.ServerSettings();
         settings["ConnectionStrings:PlatformMigrations"] = null;
         return settings;
     }
@@ -344,9 +344,9 @@ public sealed class AccountAccessPostgreSqlTests(PostgreSqlFixture fixture)
     /// <summary>A web-mode provider whose readiness gate has opened, as a web process's would.</summary>
     private async Task<ServiceProvider> OpenWebAsync(TestLogCollectorProvider? logs, CancellationToken cancellationToken)
     {
-        var services = TargetServices.Create(TargetRuntimeMode.Web, fixture.TargetSettings(), logs);
-        var snapshot = await services.GetRequiredService<TargetReadinessMonitor>().CheckNowAsync(cancellationToken);
-        Assert.Equal(TargetReadinessState.Open, snapshot.State);
+        var services = ServerServices.Create(RuntimeMode.Web, fixture.ServerSettings(), logs);
+        var snapshot = await services.GetRequiredService<ReadinessMonitor>().CheckNowAsync(cancellationToken);
+        Assert.Equal(ReadinessState.Open, snapshot.State);
         return services;
     }
 
@@ -394,7 +394,7 @@ internal static class AccountAccessTestData
         bool isAdmin = false)
     {
         var confirmedAt = confirmed ? "'2026-01-01 00:00:00'" : "NULL";
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             "INSERT INTO public.users (id, email, confirmed_at, is_admin, inserted_at, updated_at) " +
             $"VALUES ('{id}', '{email}', {confirmedAt}, {(isAdmin ? "true" : "false")}, " +
             "'2026-01-01 00:00:00', '2026-01-01 00:00:00');",
@@ -407,7 +407,7 @@ internal static class AccountAccessTestData
         string email,
         CancellationToken cancellationToken)
     {
-        await services.GetRequiredService<TargetOneShotGuard>().RunAsync(cancellationToken);
+        await services.GetRequiredService<OneShotGuard>().RunAsync(cancellationToken);
         return await services
             .GetRequiredService<IAdministratorPromotionCommand>()
             .RunAsync(email, cancellationToken);

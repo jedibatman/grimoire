@@ -25,7 +25,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts.Provider;
 internal sealed class ProviderTestHost : IAsyncDisposable
 {
     private ProviderTestHost(
-        TargetWebApplicationFactory factory,
+        GrimoireWebApplicationFactory factory,
         HttpClient client,
         StubAuthorizationSession session,
         ProviderTestClock clock,
@@ -40,7 +40,7 @@ internal sealed class ProviderTestHost : IAsyncDisposable
         Mailer = mailer;
     }
 
-    public TargetWebApplicationFactory Factory { get; }
+    public GrimoireWebApplicationFactory Factory { get; }
 
     public HttpClient Client { get; }
 
@@ -85,8 +85,8 @@ internal sealed class ProviderTestHost : IAsyncDisposable
             allSettings[name] = value;
         }
 
-        var factory = new TargetWebApplicationFactory(
-            fixture.TargetWebConnectionString,
+        var factory = new GrimoireWebApplicationFactory(
+            fixture.WebConnectionString,
             allSettings,
             builder =>
             {

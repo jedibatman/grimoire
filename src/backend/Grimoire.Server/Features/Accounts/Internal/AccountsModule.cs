@@ -33,7 +33,7 @@ internal sealed class AccountsModule : IFeatureModule
         {
             AccountsDbContextOptions.Configure(
                 options,
-                serviceProvider.GetRequiredService<TargetPlatformConnection>().ConnectionString);
+                serviceProvider.GetRequiredService<PlatformConnection>().ConnectionString);
             options.AddInterceptors(serviceProvider.GetRequiredService<ReadOnlyCommandInterceptor>());
         });
 
@@ -42,13 +42,13 @@ internal sealed class AccountsModule : IFeatureModule
         services.AddOpenIddict().AddCore(static options =>
             options.UseEntityFrameworkCore().UseDbContext<AccountsDbContext>());
 
-        services.AddSingleton(new TargetAdoptedTable("public", "users"));
-        services.AddSingleton(new TargetAdoptedTable("public", "external_identities"));
-        services.AddSingleton<ITargetMigrationStep, IdentityShapeStep>();
-        services.AddSingleton<ITargetMigrationStep, IdentityMigrationsStep>();
-        services.AddSingleton<ITargetMigrationStep, CredentialProvisioningStep>();
-        services.AddSingleton<ITargetMigrationStep, ProviderClientsStep>();
-        services.AddSingleton<ITargetReadinessCheck, AccountsReadinessCheck>();
+        services.AddSingleton(new OwnedTable("public", "users"));
+        services.AddSingleton(new OwnedTable("public", "external_identities"));
+        services.AddSingleton<IMigrationStep, IdentityShapeStep>();
+        services.AddSingleton<IMigrationStep, IdentityMigrationsStep>();
+        services.AddSingleton<IMigrationStep, CredentialProvisioningStep>();
+        services.AddSingleton<IMigrationStep, ProviderClientsStep>();
+        services.AddSingleton<IReadinessCheck, AccountsReadinessCheck>();
         services.AddAccountsAccess();
 
         AddWebServices(services);
@@ -121,7 +121,7 @@ internal sealed class AccountsModule : IFeatureModule
         // Web-side background work: the worker runs only Operations' hosted services, and the
         // one-shot command modes run none. A host composing feature modules alone (no mode
         // registration) is treated as web.
-        if (TargetRuntimeModeRegistration.Find(services)?.Mode is null or TargetRuntimeMode.Web)
+        if (RuntimeModeRegistration.Find(services)?.Mode is null or RuntimeMode.Web)
         {
             services.AddHostedService<AccountsPruningService>();
         }
@@ -138,9 +138,9 @@ internal sealed class AccountsModule : IFeatureModule
             {
                 var http = context.HttpContext;
                 var policy = http.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
-                TargetDiagnosticEvents.IdentityRateLimited(
+                DiagnosticEvents.IdentityRateLimited(
                     http.RequestServices.GetRequiredService<ILoggerFactory>()
-                        .CreateLogger(TargetDiagnosticEvents.IdentityCategory),
+                        .CreateLogger(DiagnosticEvents.IdentityCategory),
                     policy ?? "unknown");
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
                 {
@@ -171,12 +171,12 @@ internal sealed class AccountsModule : IFeatureModule
                     return;
                 }
 
-                await TargetProblemResults
+                await ProblemResults
                     .Problem(
                         StatusCodes.Status429TooManyRequests,
                         "Too many requests. Try again later.",
                         ProblemTypes.RateLimited,
-                        ProblemDetailsInstances.TargetApi)
+                        ProblemDetailsInstances.AppApi)
                     .ExecuteAsync(http);
                 _ = cancellationToken;
             };

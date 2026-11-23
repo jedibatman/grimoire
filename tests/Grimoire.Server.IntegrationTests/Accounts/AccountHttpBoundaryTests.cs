@@ -8,7 +8,7 @@ using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Accounts.Internal;
 using Grimoire.Server.Features.Accounts.Internal.Sessions;
 using Grimoire.Server.Http;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.OpenApi;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -538,7 +538,7 @@ public sealed class AccountHttpBoundaryTests
         using var problem = await ReadProblemAsync(response);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Equal(TargetIdentityGate.IdentityUnavailableType, problem.RootElement.GetProperty("type").GetString());
+        Assert.Equal(IdentityGate.IdentityUnavailableType, problem.RootElement.GetProperty("type").GetString());
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
         Assert.False(response.Headers.Contains("Set-Cookie"));
         Assert.Null(response.Headers.Location);
@@ -589,7 +589,7 @@ public sealed class AccountHttpBoundaryTests
             {
                 Assert.Equal(HttpStatusCode.ServiceUnavailable, probe.StatusCode);
                 using var problem = await ReadProblemAsync(probe);
-                Assert.Equal(TargetIdentityGate.IdentityUnavailableType, problem.RootElement.GetProperty("type").GetString());
+                Assert.Equal(IdentityGate.IdentityUnavailableType, problem.RootElement.GetProperty("type").GetString());
             }
         }
 
@@ -657,7 +657,7 @@ public sealed class AccountHttpBoundaryTests
         AssertAccountResponseHeaders(response);
         Assert.False(response.Headers.Contains("Set-Cookie"));
         using var document = JsonDocument.Parse(body);
-        TargetOpenApiDocument.AssertConformsToResponse(SessionPath, 200, "application/json", document.RootElement);
+        AppOpenApiDocument.AssertConformsToResponse(SessionPath, 200, "application/json", document.RootElement);
     }
 
     [Fact]
@@ -687,7 +687,7 @@ public sealed class AccountHttpBoundaryTests
         var expiry = root.GetProperty("recentAuthenticationExpiresAt").GetDateTimeOffset();
         Assert.InRange(expiry - DateTimeOffset.UtcNow, TimeSpan.FromMinutes(9), TimeSpan.FromMinutes(10));
         Assert.Equal(0, root.GetProperty("providers").GetArrayLength());
-        TargetOpenApiDocument.AssertConformsToResponse(SessionPath, 200, "application/json", root);
+        AppOpenApiDocument.AssertConformsToResponse(SessionPath, 200, "application/json", root);
     }
 
     [Fact]
@@ -711,7 +711,7 @@ public sealed class AccountHttpBoundaryTests
         Assert.Equal("/", cookie.Path.ToString());
         Assert.Null(cookie.Expires);
         Assert.False(response.Headers.Contains("X-Frame-Options"));
-        TargetOpenApiDocument.AssertConformsToResponse(AntiforgeryPath, 200, "application/json", body.RootElement);
+        AppOpenApiDocument.AssertConformsToResponse(AntiforgeryPath, 200, "application/json", body.RootElement);
     }
 
     /// <summary>
@@ -770,7 +770,7 @@ public sealed class AccountHttpBoundaryTests
         AssertAccountResponseHeaders(response);
         Assert.Null(SetCookies.Find(response, AccountTestHosts.SessionCookie));
         Assert.True(store.Reads - readsBefore <= 1, "Only authentication may read the session store.");
-        TargetOpenApiDocument.AssertConformsToResponse(path, 400, ProblemJson, problem.RootElement, method == "DELETE" ? "delete" : "post");
+        AppOpenApiDocument.AssertConformsToResponse(path, 400, ProblemJson, problem.RootElement, method == "DELETE" ? "delete" : "post");
     }
 
     [Fact]
@@ -794,7 +794,7 @@ public sealed class AccountHttpBoundaryTests
     /// <summary>
     /// Program reports a startup failure as the redacted process event and exits, so the
     /// test host only sees that it never started; the validator itself names the rule.
-    /// <see cref="Diagnostics.TargetProcessFailureBoundaryTests"/> checks the real process.
+    /// <see cref="Diagnostics.ProcessFailureBoundaryTests"/> checks the real process.
     /// </summary>
     [Theory]
     [InlineData("Production")]
@@ -879,7 +879,7 @@ public sealed class AccountHttpBoundaryTests
     [Theory]
     [InlineData("Development")]
     [InlineData("Production")]
-    public async Task StartupNeedsNoTargetSection(string environment)
+    public async Task StartupNeedsNoBootstrapPrincipal(string environment)
     {
         using var factory = CreateFactory(open: false, environment: environment);
         using var client = factory.CreateClient();
@@ -887,9 +887,6 @@ public sealed class AccountHttpBoundaryTests
         using var live = await client.GetAsync("/health/live", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, live.StatusCode);
-        var configuration = factory.Services.GetRequiredService<IConfiguration>();
-        Assert.False(configuration.GetSection("Target:BootstrapPrincipal").Exists());
-        Assert.Null(Type.GetType("Grimoire.Server.Configuration.TargetOptions, Grimoire.Server"));
     }
 
     [Fact]
@@ -898,8 +895,7 @@ public sealed class AccountHttpBoundaryTests
         var types = typeof(Program).Assembly.GetTypes();
 
         Assert.DoesNotContain(types, static type =>
-            type.Name.Contains("BootstrapPrincipal", StringComparison.Ordinal) ||
-            type.Name is "TargetOptions" or "TargetOptionsValidator");
+            type.Name.Contains("BootstrapPrincipal", StringComparison.Ordinal));
 
         using var factory = CreateFactory(open: false);
         var schemes = (await factory.Services
@@ -952,7 +948,7 @@ public sealed class AccountHttpBoundaryTests
         Assert.Equal("frame-ancestors 'none'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
     }
 
-    private static List<(string Name, Endpoint Endpoint)> AppApiEndpoints(TargetWebApplicationFactory factory)
+    private static List<(string Name, Endpoint Endpoint)> AppApiEndpoints(GrimoireWebApplicationFactory factory)
     {
         return AllEndpoints(factory)
             .Where(static endpoint =>
@@ -961,7 +957,7 @@ public sealed class AccountHttpBoundaryTests
             .ToList();
     }
 
-    private static List<(string Name, Endpoint Endpoint)> AllEndpoints(TargetWebApplicationFactory factory)
+    private static List<(string Name, Endpoint Endpoint)> AllEndpoints(GrimoireWebApplicationFactory factory)
     {
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints;
 
@@ -1017,13 +1013,13 @@ public sealed class AccountHttpBoundaryTests
     /// open with an in-memory session store and an ephemeral key ring; otherwise the gate
     /// stays closed, as it does against an unreachable database.
     /// </summary>
-    private static TargetWebApplicationFactory CreateFactory(
+    private static GrimoireWebApplicationFactory CreateFactory(
         bool open,
         string environment = "Development",
         IReadOnlyDictionary<string, string?>? settings = null,
         Action<IServiceCollection>? configureServices = null)
     {
-        return TargetWebApplicationFactory.Unreachable(settings, builder =>
+        return GrimoireWebApplicationFactory.Unreachable(settings, builder =>
         {
             builder.UseEnvironment(environment);
             builder.ConfigureTestServices(services =>

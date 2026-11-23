@@ -196,7 +196,7 @@ internal static class ExternalAuthentication
                     new IssuerBoundConfigurationRetriever(
                         name[SchemePrefix.Length..],
                         authority,
-                        loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory)),
+                        loggers.CreateLogger(DiagnosticEvents.IdentityCategory)),
                     new HttpDocumentRetriever(options.Backchannel) { RequireHttps = options.RequireHttpsMetadata })
                 {
                     RefreshInterval = options.RefreshInterval,
@@ -226,7 +226,7 @@ internal sealed class IssuerBoundConfigurationRetriever(string slug, string auth
         var configuration = await OpenIdConnectConfigurationRetriever.GetAsync(address, retriever, cancel);
         if (!IsAuthority(configuration.Issuer, authority))
         {
-            TargetDiagnosticEvents.ExternalCallbackFailed(events, slug, "issuer_mismatch");
+            DiagnosticEvents.ExternalCallbackFailed(events, slug, "issuer_mismatch");
             throw new InvalidOperationException("The provider's discovery issuer is not its configured authority.");
         }
 
@@ -339,7 +339,7 @@ internal sealed class ExternalOidcEvents(
     /// <summary>The request item naming the ceremony whose ledger entry this callback consumed.</summary>
     private static readonly object ConsumedCeremonyKey = new();
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     public override Task RedirectToIdentityProvider(RedirectContext context)
     {
@@ -568,7 +568,7 @@ internal sealed class ExternalOidcEvents(
             RemoteAuthenticationContext<OpenIdConnectOptions> remote => remote.Properties,
             _ => null
         };
-        TargetDiagnosticEvents.ExternalCallbackFailed(_events, SlugOf(context.Scheme.Name) ?? "unknown", reason);
+        DiagnosticEvents.ExternalCallbackFailed(_events, SlugOf(context.Scheme.Name) ?? "unknown", reason);
         var link = properties?.Items.TryGetValue(ExternalItems.Intent, out var intent) == true &&
                    intent == ExternalIntents.Link;
         context.Response.Redirect(link
@@ -584,7 +584,7 @@ internal sealed class ExternalOidcEvents(
         string reason)
         where TOptions : AuthenticationSchemeOptions
     {
-        TargetDiagnosticEvents.ExternalCallbackFailed(_events, SlugOf(context.Scheme.Name) ?? "unknown", reason);
+        DiagnosticEvents.ExternalCallbackFailed(_events, SlugOf(context.Scheme.Name) ?? "unknown", reason);
         var link = properties?.Items.TryGetValue(ExternalItems.Intent, out var intent) == true &&
                    intent == ExternalIntents.Link;
         context.Response.Redirect(link
@@ -597,7 +597,7 @@ internal sealed class ExternalOidcEvents(
     private static string? ReturnPathOf(AuthenticationProperties? properties)
     {
         return properties?.Items.TryGetValue(ExternalItems.ReturnPath, out var returnPath) == true
-            ? TargetReturnPaths.Sanitize(returnPath)
+            ? ReturnPaths.Sanitize(returnPath)
             : null;
     }
 
@@ -656,7 +656,7 @@ internal static class ExternalRedirects
     /// </summary>
     public static string ForSignIn(string location, string? returnPath)
     {
-        return string.Equals(returnPath, TargetReturnPaths.AuthorizationContinuePath, StringComparison.Ordinal)
+        return string.Equals(returnPath, ReturnPaths.AuthorizationContinuePath, StringComparison.Ordinal)
             ? ContinuingAuthorization(location)
             : location;
     }

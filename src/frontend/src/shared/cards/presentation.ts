@@ -1,6 +1,6 @@
 /**
  * The image hosts the shell's Content Security Policy allows (`img-src` in the server's
- * `TargetSpaHosting`). An image anywhere else would be blocked and show as broken.
+ * `SpaHosting`). An image anywhere else would be blocked and show as broken.
  */
 export const catalogImageHosts: ReadonlySet<string> = new Set(['cards.scryfall.io', 'svgs.scryfall.io'])
 

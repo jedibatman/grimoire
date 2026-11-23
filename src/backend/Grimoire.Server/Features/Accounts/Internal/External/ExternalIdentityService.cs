@@ -88,7 +88,7 @@ internal sealed class ExternalIdentityService(
     /// <summary>The longest email an external identity row keeps; a longer one is stored as absent.</summary>
     public const int MaxStoredEmailLength = 320;
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     public async Task<ExternalCompletionResult> CompleteAsync(
         HttpContext context,
@@ -111,7 +111,7 @@ internal sealed class ExternalIdentityService(
             result = result with { Location = ExternalRedirects.ForSignIn(result.Location, completion.ReturnPath) };
         }
 
-        TargetDiagnosticEvents.ExternalCompleted(_events, completion.Slug, result.Outcome, result.UserId);
+        DiagnosticEvents.ExternalCompleted(_events, completion.Slug, result.Outcome, result.UserId);
         return result;
     }
 
@@ -213,10 +213,10 @@ internal sealed class ExternalIdentityService(
         await transaction.CommitAsync(cancellationToken);
 
         issuer.WriteCookie(context, issued);
-        TargetDiagnosticEvents.SessionIssued(_events, user.Id, method);
+        DiagnosticEvents.SessionIssued(_events, user.Id, method);
         return new ExternalCompletionResult(
             known is null ? "provisioned" : "signed_in",
-            TargetReturnPaths.Sanitize(completion.ReturnPath),
+            ReturnPaths.Sanitize(completion.ReturnPath),
             user.Id);
     }
 
@@ -322,7 +322,7 @@ internal sealed class ExternalIdentityService(
             completion.Subject,
             email,
             claims.EmailVerified,
-            TargetReturnPaths.Sanitize(completion.ReturnPath)).ToJson();
+            ReturnPaths.Sanitize(completion.ReturnPath)).ToJson();
         if (System.Text.Encoding.UTF8.GetByteCount(payload) > OneTimeToken.MaxPayloadBytes)
         {
             return new ExternalCompletionResult("failed", ExternalRedirects.SignInFailed);
@@ -358,7 +358,7 @@ internal sealed class ExternalIdentityService(
         var digest = OneTimeTokens.DigestOf(token);
         if (digest is null)
         {
-            TargetDiagnosticEvents.ExternalApproval(_events, "preview_invalid", null);
+            DiagnosticEvents.ExternalApproval(_events, "preview_invalid", null);
             return null;
         }
 
@@ -377,11 +377,11 @@ internal sealed class ExternalIdentityService(
         if (row is null || user is null || label is null ||
             !string.Equals(row.BoundEmail, user.Email, StringComparison.OrdinalIgnoreCase))
         {
-            TargetDiagnosticEvents.ExternalApproval(_events, "preview_invalid", null);
+            DiagnosticEvents.ExternalApproval(_events, "preview_invalid", null);
             return null;
         }
 
-        TargetDiagnosticEvents.ExternalApproval(_events, "previewed", user.Id);
+        DiagnosticEvents.ExternalApproval(_events, "previewed", user.Id);
         return label;
     }
 
@@ -402,7 +402,7 @@ internal sealed class ExternalIdentityService(
         var digest = OneTimeTokens.DigestOf(token);
         if (digest is null)
         {
-            TargetDiagnosticEvents.ExternalApproval(_events, "invalid", null);
+            DiagnosticEvents.ExternalApproval(_events, "invalid", null);
             return new ExternalApprovalResult(ExternalApprovalConsumption.Invalid);
         }
 
@@ -420,7 +420,7 @@ internal sealed class ExternalIdentityService(
         if (row is null || user is null || payload is null || !providers.IsConfigured(payload.Provider) ||
             !string.Equals(row.BoundEmail, user.Email, StringComparison.OrdinalIgnoreCase))
         {
-            TargetDiagnosticEvents.ExternalApproval(_events, "invalid", null);
+            DiagnosticEvents.ExternalApproval(_events, "invalid", null);
             return new ExternalApprovalResult(ExternalApprovalConsumption.Invalid);
         }
 
@@ -429,13 +429,13 @@ internal sealed class ExternalIdentityService(
             cancellationToken);
         if (existing is not null && !string.Equals(existing.Provider, payload.Provider, StringComparison.Ordinal))
         {
-            TargetDiagnosticEvents.ExternalApproval(_events, "provider_mismatch", user.Id);
+            DiagnosticEvents.ExternalApproval(_events, "provider_mismatch", user.Id);
             return new ExternalApprovalResult(ExternalApprovalConsumption.IdentityUnavailable, user.Id);
         }
 
         if (existing is not null && existing.UserId != user.Id)
         {
-            TargetDiagnosticEvents.ExternalApproval(_events, "owned_elsewhere", user.Id);
+            DiagnosticEvents.ExternalApproval(_events, "owned_elsewhere", user.Id);
             return new ExternalApprovalResult(ExternalApprovalConsumption.IdentityUnavailable, user.Id);
         }
 
@@ -443,7 +443,7 @@ internal sealed class ExternalIdentityService(
                 identity => identity.UserId == user.Id && identity.Provider == payload.Provider,
                 cancellationToken))
         {
-            TargetDiagnosticEvents.ExternalApproval(_events, "provider_already_linked", user.Id);
+            DiagnosticEvents.ExternalApproval(_events, "provider_already_linked", user.Id);
             return new ExternalApprovalResult(ExternalApprovalConsumption.IdentityUnavailable, user.Id);
         }
 
@@ -453,7 +453,7 @@ internal sealed class ExternalIdentityService(
             .ExecuteUpdateAsync(setters => setters.SetProperty(candidate => candidate.ConsumedAt, now), cancellationToken);
         if (consumed != 1)
         {
-            TargetDiagnosticEvents.ExternalApproval(_events, "invalid", null);
+            DiagnosticEvents.ExternalApproval(_events, "invalid", null);
             return new ExternalApprovalResult(ExternalApprovalConsumption.Invalid);
         }
 
@@ -494,19 +494,19 @@ internal sealed class ExternalIdentityService(
         catch (DbUpdateException exception) when (IsUniqueViolation(exception))
         {
             // Linked elsewhere after the check; the rollback consumes nothing.
-            TargetDiagnosticEvents.ExternalApproval(_events, "identity_conflict", user.Id);
+            DiagnosticEvents.ExternalApproval(_events, "identity_conflict", user.Id);
             return new ExternalApprovalResult(ExternalApprovalConsumption.IdentityUnavailable, user.Id);
         }
 
         await transaction.CommitAsync(cancellationToken);
 
         issuer.WriteCookie(context, issued);
-        TargetDiagnosticEvents.ExternalApproval(_events, "approved", user.Id);
-        TargetDiagnosticEvents.SessionIssued(_events, user.Id, method);
+        DiagnosticEvents.ExternalApproval(_events, "approved", user.Id);
+        DiagnosticEvents.SessionIssued(_events, user.Id, method);
         return new ExternalApprovalResult(
             ExternalApprovalConsumption.SignedIn,
             user.Id,
-            TargetReturnPaths.Sanitize(payload.ReturnUrl));
+            ReturnPaths.Sanitize(payload.ReturnUrl));
     }
 
     /// <summary>
@@ -528,7 +528,7 @@ internal sealed class ExternalIdentityService(
         var user = await PasswordSessionService.LockUserAsync(db, session.UserId, cancellationToken);
         if (user is null || !await PasswordSessionService.SessionStillExistsAsync(db, session, cancellationToken))
         {
-            TargetDiagnosticEvents.ExternalUnlinked(_events, "session_gone", session.UserId);
+            DiagnosticEvents.ExternalUnlinked(_events, "session_gone", session.UserId);
             return ExternalUnlinkOutcome.SessionGone;
         }
 
@@ -537,7 +537,7 @@ internal sealed class ExternalIdentityService(
             cancellationToken);
         if (identity is null)
         {
-            TargetDiagnosticEvents.ExternalUnlinked(_events, "not_found", user.Id);
+            DiagnosticEvents.ExternalUnlinked(_events, "not_found", user.Id);
             return ExternalUnlinkOutcome.NotFound;
         }
 
@@ -546,14 +546,14 @@ internal sealed class ExternalIdentityService(
             cancellationToken);
         if (user.ConfirmedAt is null && others == 0)
         {
-            TargetDiagnosticEvents.ExternalUnlinked(_events, "last_sign_in_method", user.Id);
+            DiagnosticEvents.ExternalUnlinked(_events, "last_sign_in_method", user.Id);
             return ExternalUnlinkOutcome.LastSignInMethod;
         }
 
         db.ExternalIdentities.Remove(identity);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        TargetDiagnosticEvents.ExternalUnlinked(_events, "unlinked", user.Id);
+        DiagnosticEvents.ExternalUnlinked(_events, "unlinked", user.Id);
         return ExternalUnlinkOutcome.Unlinked;
     }
 

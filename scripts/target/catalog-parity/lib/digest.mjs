@@ -27,7 +27,7 @@ export const EXCLUDED_AUDIT_COLUMNS = [
   'inserted_at',
   'updated_at',
   'oban_job_id',
-  'target_job_id',
+  'job_id',
   'error_summary',
   'sets_digest',
 ]

@@ -41,7 +41,7 @@ internal sealed class PasswordSessionService(
 {
     public const string FailureLimitPolicy = "identity-password-failures";
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     public async Task<PasswordSignInResult> SignInAsync(
         HttpContext context,
@@ -59,7 +59,7 @@ internal sealed class PasswordSessionService(
         {
             // No account can match, but the work is the same as for an unknown email.
             verifier.Verify(null, submitted);
-            TargetDiagnosticEvents.PasswordSignIn(_events, "invalid", null);
+            DiagnosticEvents.PasswordSignIn(_events, "invalid", null);
             return new PasswordSignInResult(PasswordSignInOutcome.Invalid);
         }
 
@@ -67,7 +67,7 @@ internal sealed class PasswordSessionService(
         var (attempt, retryAfter) = limits.Begin(client, normalized);
         if (attempt is null)
         {
-            TargetDiagnosticEvents.IdentityRateLimited(_events, FailureLimitPolicy);
+            DiagnosticEvents.IdentityRateLimited(_events, FailureLimitPolicy);
             return new PasswordSignInResult(PasswordSignInOutcome.RateLimited, RetryAfter: retryAfter);
         }
 
@@ -89,7 +89,7 @@ internal sealed class PasswordSessionService(
             if (!check.Verified || candidate is null)
             {
                 attempt.Failed();
-                TargetDiagnosticEvents.PasswordSignIn(_events, "invalid", null);
+                DiagnosticEvents.PasswordSignIn(_events, "invalid", null);
                 return new PasswordSignInResult(PasswordSignInOutcome.Invalid);
             }
 
@@ -98,7 +98,7 @@ internal sealed class PasswordSessionService(
             if (user is null)
             {
                 // The account was deleted while this request verified.
-                TargetDiagnosticEvents.PasswordSignIn(_events, "invalid", null);
+                DiagnosticEvents.PasswordSignIn(_events, "invalid", null);
                 return new PasswordSignInResult(PasswordSignInOutcome.Invalid);
             }
 
@@ -112,7 +112,7 @@ internal sealed class PasswordSessionService(
                 if (!check.Verified)
                 {
                     attempt.Failed();
-                    TargetDiagnosticEvents.PasswordSignIn(_events, "invalid", null);
+                    DiagnosticEvents.PasswordSignIn(_events, "invalid", null);
                     return new PasswordSignInResult(PasswordSignInOutcome.Invalid);
                 }
             }
@@ -138,9 +138,9 @@ internal sealed class PasswordSessionService(
             await transaction.CommitAsync(cancellationToken);
 
             issuer.WriteCookie(context, issued);
-            TargetDiagnosticEvents.PasswordSignIn(_events, check.Rehash is null ? "signed_in" : "signed_in_rehashed", user.Id);
-            TargetDiagnosticEvents.SessionIssued(_events, user.Id, AuthenticationMethods.Password);
-            return new PasswordSignInResult(PasswordSignInOutcome.SignedIn, user.Id, TargetReturnPaths.Sanitize(returnUrl));
+            DiagnosticEvents.PasswordSignIn(_events, check.Rehash is null ? "signed_in" : "signed_in_rehashed", user.Id);
+            DiagnosticEvents.SessionIssued(_events, user.Id, AuthenticationMethods.Password);
+            return new PasswordSignInResult(PasswordSignInOutcome.SignedIn, user.Id, ReturnPaths.Sanitize(returnUrl));
         }
     }
 
@@ -223,7 +223,7 @@ internal sealed class PasswordReplacementService(
     public const string PasswordField = "password";
     public const string ConfirmationField = "passwordConfirmation";
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.IdentityCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.IdentityCategory);
 
     public async Task<PasswordReplacementResult> ReplaceAsync(
         HttpContext context,
@@ -277,8 +277,8 @@ internal sealed class PasswordReplacementService(
         await transaction.CommitAsync(cancellationToken);
 
         issuer.WriteCookie(context, issued);
-        TargetDiagnosticEvents.PasswordReplaced(_events, user.Id);
-        TargetDiagnosticEvents.SessionIssued(_events, user.Id, AuthenticationMethods.Password);
+        DiagnosticEvents.PasswordReplaced(_events, user.Id);
+        DiagnosticEvents.SessionIssued(_events, user.Id, AuthenticationMethods.Password);
         return new PasswordReplacementResult(PasswordReplacementOutcome.Replaced);
     }
 }

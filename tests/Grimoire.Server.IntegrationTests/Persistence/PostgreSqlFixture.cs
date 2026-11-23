@@ -7,7 +7,7 @@ using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Operations.Internal.Persistence;
 using Grimoire.Server.Infrastructure.Persistence;
-using Grimoire.Server.Infrastructure.Persistence.TargetDatabase;
+using Grimoire.Server.Infrastructure.Persistence.Database;
 using Grimoire.Server.IntegrationTests.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -19,16 +19,16 @@ namespace Grimoire.Server.IntegrationTests.Persistence;
 
 public sealed class PostgreSqlFixture : IAsyncLifetime
 {
-    public const string TargetDatabase = "grimoire_target_test";
-    public const string RestoredTargetDatabase = "grimoire_target_restored";
-    public const string TargetMigrator = "target_migrator";
-    public const string TargetWeb = "target_web";
+    public const string DatabaseName = "grimoire_test";
+    public const string RestoredDatabaseName = "grimoire_restored";
+    public const string MigratorRole = "grimoire_migrator";
+    public const string WebRole = "grimoire_web";
 
     private const string AdminDatabase = "postgres";
     private const string AdminUsername = "postgres";
     private const string AdminPassword = "postgres-test-password";
-    private const string TargetMigratorPassword = "target-migrator-test-password";
-    private const string TargetWebPassword = "target-web-test-password";
+    private const string MigratorPassword = "migrator-test-password";
+    private const string WebPassword = "web-test-password";
 
     private readonly SemaphoreSlim _resetGate = new(1, 1);
 
@@ -56,20 +56,20 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         .WithCleanUp(true)
         .Build();
 
-    public string TargetAdminConnectionString => BuildConnectionString(
-        TargetDatabase,
+    public string AdminConnectionString => BuildConnectionString(
+        DatabaseName,
         AdminUsername,
         AdminPassword);
 
-    public string TargetMigratorConnectionString => BuildConnectionString(
-        TargetDatabase,
-        TargetMigrator,
-        TargetMigratorPassword);
+    public string MigratorConnectionString => BuildConnectionString(
+        DatabaseName,
+        MigratorRole,
+        MigratorPassword);
 
-    public string TargetWebConnectionString => BuildConnectionString(
-        TargetDatabase,
-        TargetWeb,
-        TargetWebPassword);
+    public string WebConnectionString => BuildConnectionString(
+        DatabaseName,
+        WebRole,
+        WebPassword);
 
     private string ClusterAdminConnectionString => BuildConnectionString(
         AdminDatabase,
@@ -138,53 +138,53 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             " UNION ALL ",
             CatalogShape.QualifiedTableNames.Select(static table =>
                 $"SELECT '{table}' AS name, pg_catalog.md5(COALESCE(pg_catalog.string_agg(t::text, '|' ORDER BY t::text), '')) AS digest FROM {table} AS t"));
-        return await ScalarTargetAdminAsync<string>(
+        return await ScalarAdminAsync<string>(
             $"SELECT pg_catalog.string_agg(name || '=' || digest, ';' ORDER BY name) FROM ({tables}) AS digests",
             cancellationToken);
     }
 
-    public async Task<string> CaptureTargetPrincipalSnapshotAsync(
+    public async Task<string> CapturePrincipalSnapshotAsync(
         CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         return HashLines(await ReadCanonicalLinesAsync(
             connection,
-            TargetPrincipalSnapshotSql,
+            PrincipalSnapshotSql,
             cancellationToken));
     }
 
-    public async Task<TargetSecuritySnapshot> CaptureTargetSecuritySnapshotAsync(
+    public async Task<SecuritySnapshot> CaptureSecuritySnapshotAsync(
         CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         var principals = await ReadCanonicalLinesAsync(
             connection,
-            TargetPrincipalSnapshotSql,
+            PrincipalSnapshotSql,
             cancellationToken);
         var grants = await ReadCanonicalLinesAsync(
             connection,
-            TargetGrantSnapshotSql,
+            GrantSnapshotSql,
             cancellationToken);
         var privileges = await ReadCanonicalLinesAsync(
             connection,
-            TargetEffectivePrivilegeSnapshotSql,
+            EffectivePrivilegeSnapshotSql,
             cancellationToken);
-        return new TargetSecuritySnapshot(
+        return new SecuritySnapshot(
             HashLines(principals),
             HashLines(grants),
             HashLines(privileges));
     }
 
-    public async Task<IReadOnlyList<string>> ReadTargetOwnershipAndSecurityFactsAsync(
+    public async Task<IReadOnlyList<string>> ReadOwnershipAndSecurityFactsAsync(
         CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         return await ReadCanonicalLinesAsync(
             connection,
-            TargetOwnershipAndSecurityFactsSql,
+            OwnershipAndSecurityFactsSql,
             cancellationToken);
     }
 
@@ -202,7 +202,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             WHERE id = '10000000-0000-0000-0000-000000000002';
             """;
 
-        await using var connection = new NpgsqlConnection(TargetMigratorConnectionString);
+        await using var connection = new NpgsqlConnection(MigratorConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("setCount", NpgsqlDbType.Integer, ready ? 42 : 0);
@@ -218,7 +218,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         string? manifestVersion,
         CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(TargetMigratorConnectionString);
+        await using var connection = new NpgsqlConnection(MigratorConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(
             manifestVersion is null
@@ -234,9 +234,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     }
 
     /// <summary>Runs SQL as the migration role, which owns the target database's objects.</summary>
-    public async Task ExecuteTargetMigratorAsync(string sql, CancellationToken cancellationToken)
+    public async Task ExecuteMigratorAsync(string sql, CancellationToken cancellationToken)
     {
-        await using var connection = new NpgsqlConnection(TargetMigratorConnectionString);
+        await using var connection = new NpgsqlConnection(MigratorConnectionString);
         await connection.OpenAsync(cancellationToken);
         await ExecuteAsync(connection, sql, cancellationToken);
     }
@@ -247,7 +247,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     /// </summary>
     public Task LoadCatalogDataAsync(CancellationToken cancellationToken)
     {
-        return ExecuteTargetMigratorAsync(CatalogDataFixtureSql.Value, cancellationToken);
+        return ExecuteMigratorAsync(CatalogDataFixtureSql.Value, cancellationToken);
     }
 
     /// <summary>A checked-in file under the repository's <c>tests/Fixtures</c> folder.</summary>
@@ -268,7 +268,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         throw new FileNotFoundException($"Could not find {path} above the test output directory.");
     }
 
-    public static string CatalogDataFixturePath => FixturePath("catalog", "catalog.v3.data.sql");
+    public static string CatalogDataFixturePath => FixturePath("catalog", "catalog.v1.data.sql");
 
     private static readonly Lazy<string> CatalogDataFixtureSql = new(static () =>
         File.ReadAllText(CatalogDataFixturePath, Encoding.UTF8));
@@ -277,35 +277,35 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     /// The hand-written reference for the web-role grants <c>migrate</c> applies
     /// (design Decision 4, step 7), for comparison with its privilege snapshot.
     /// </summary>
-    public async Task GrantTargetWebPrivilegesAsync(
+    public async Task GrantWebPrivilegesAsync(
         CancellationToken cancellationToken = default)
     {
         const string sql = """
-            GRANT USAGE ON SCHEMA grimoire_platform TO target_web;
-            GRANT SELECT ON TABLE grimoire_platform.__ef_migrations_history TO target_web;
-            GRANT SELECT ON TABLE grimoire_platform.database_marker TO target_web;
-            GRANT SELECT ON TABLE grimoire_platform.shape_versions TO target_web;
-            GRANT SELECT, INSERT ON TABLE grimoire_platform.data_protection_keys TO target_web;
+            GRANT USAGE ON SCHEMA grimoire_platform TO grimoire_web;
+            GRANT SELECT ON TABLE grimoire_platform.__ef_migrations_history TO grimoire_web;
+            GRANT SELECT ON TABLE grimoire_platform.database_marker TO grimoire_web;
+            GRANT SELECT ON TABLE grimoire_platform.shape_versions TO grimoire_web;
+            GRANT SELECT, INSERT ON TABLE grimoire_platform.data_protection_keys TO grimoire_web;
             GRANT USAGE, SELECT
                 ON SEQUENCE grimoire_platform.data_protection_keys_id_seq
-                TO target_web;
-            GRANT USAGE ON SCHEMA public TO target_web;
-            GRANT SELECT, INSERT, UPDATE ON TABLE public.users TO target_web;
-            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.external_identities TO target_web;
-            GRANT USAGE ON SCHEMA grimoire_identity TO target_web;
+                TO grimoire_web;
+            GRANT USAGE ON SCHEMA public TO grimoire_web;
+            GRANT SELECT, INSERT, UPDATE ON TABLE public.users TO grimoire_web;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.external_identities TO grimoire_web;
+            GRANT USAGE ON SCHEMA grimoire_identity TO grimoire_web;
             GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
                 grimoire_identity.browser_sessions,
                 grimoire_identity.one_time_tokens,
                 grimoire_identity.openiddict_authorizations,
                 grimoire_identity.openiddict_tokens
-                TO target_web;
+                TO grimoire_web;
             GRANT SELECT ON TABLE
                 grimoire_identity.credentials,
                 grimoire_identity.openiddict_applications,
                 grimoire_identity.openiddict_scopes,
                 grimoire_identity.__ef_migrations_history
-                TO target_web;
-            GRANT USAGE ON SCHEMA grimoire_operations TO target_web;
+                TO grimoire_web;
+            GRANT USAGE ON SCHEMA grimoire_operations TO grimoire_web;
             GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
                 grimoire_operations.jobs,
                 grimoire_operations.qrtz_job_details,
@@ -323,9 +323,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
                 grimoire_operations.qrtz_execution_history,
                 grimoire_operations.qrtz_misfire_history,
                 grimoire_operations.qrtz_job_status
-                TO target_web;
-            GRANT USAGE, SELECT ON SEQUENCE grimoire_operations.jobs_id_seq TO target_web;
-            GRANT SELECT ON TABLE grimoire_operations.__ef_migrations_history TO target_web;
+                TO grimoire_web;
+            GRANT USAGE, SELECT ON SEQUENCE grimoire_operations.jobs_id_seq TO grimoire_web;
+            GRANT SELECT ON TABLE grimoire_operations.__ef_migrations_history TO grimoire_web;
             GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
                 public.catalog_imports,
                 public.catalog_oracle_cards,
@@ -333,12 +333,12 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
                 public.catalog_prints,
                 public.catalog_refresh_signal_evaluations,
                 public.catalog_sets
-                TO target_web;
-            GRANT TEMPORARY ON DATABASE grimoire_target_test TO target_web;
-            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.cards TO target_web;
+                TO grimoire_web;
+            GRANT TEMPORARY ON DATABASE grimoire_test TO grimoire_web;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.cards TO grimoire_web;
             """;
 
-        await ExecuteTargetAdminAsync(sql, cancellationToken);
+        await ExecuteAdminAsync(sql, cancellationToken);
     }
 
     /// <summary>
@@ -346,13 +346,13 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     /// issuer and client manifest from the server's <c>appsettings.json</c>, so every
     /// <c>migrate</c> run reconciles the real manifest.
     /// </summary>
-    public Dictionary<string, string?> TargetSettings()
+    public Dictionary<string, string?> ServerSettings()
     {
         var settings = new Dictionary<string, string?>
         {
-            ["ConnectionStrings:Platform"] = TargetWebConnectionString,
-            ["ConnectionStrings:PlatformMigrations"] = TargetMigratorConnectionString,
-            ["Platform:WebRole"] = TargetWeb
+            ["ConnectionStrings:Platform"] = WebConnectionString,
+            ["ConnectionStrings:PlatformMigrations"] = MigratorConnectionString,
+            ["Platform:WebRole"] = WebRole
         };
         foreach (var (key, value) in CheckedInIdentitySettings.Value)
         {
@@ -378,11 +378,11 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     /// <summary>Runs the full <c>migrate</c>, including the marker, against the target.</summary>
     internal Task MigrateAsync(
         CancellationToken cancellationToken,
-        TargetMigrationArguments? arguments = null,
+        MigrationArguments? arguments = null,
         TestLogCollectorProvider? logs = null)
     {
-        return TargetServices.MigrateAsync(
-            TargetSettings(),
+        return ServerServices.MigrateAsync(
+            ServerSettings(),
             cancellationToken,
             arguments,
             logs);
@@ -392,7 +392,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     public async Task ApplyPlatformMigrationsDirectlyAsync(CancellationToken cancellationToken)
     {
         var options = new DbContextOptionsBuilder<PlatformDbContext>();
-        PlatformDbContextOptions.Configure(options, TargetMigratorConnectionString);
+        PlatformDbContextOptions.Configure(options, MigratorConnectionString);
         await using var context = new PlatformDbContext(options.Options);
         await context.Database.MigrateAsync(cancellationToken);
     }
@@ -403,27 +403,27 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     /// the v1 catalog shape's and v1 collection shape's create DDL, as the migration role, with no marker, no
     /// shape-version row, and no grant.
     /// </summary>
-    public async Task ApplyTargetMigrationsDirectlyAsync(CancellationToken cancellationToken)
+    public async Task ApplyMigrationsDirectlyAsync(CancellationToken cancellationToken)
     {
         await ApplyPlatformMigrationsDirectlyAsync(cancellationToken);
-        await using (var connection = new NpgsqlConnection(TargetMigratorConnectionString))
+        await using (var connection = new NpgsqlConnection(MigratorConnectionString))
         {
             await connection.OpenAsync(cancellationToken);
             await ExecuteAsync(connection, IdentityShapeDdl.CreateSql, cancellationToken);
         }
 
         var options = new DbContextOptionsBuilder<AccountsDbContext>();
-        AccountsDbContextOptions.Configure(options, TargetMigratorConnectionString);
+        AccountsDbContextOptions.Configure(options, MigratorConnectionString);
         await using (var context = new AccountsDbContext(options.Options))
         {
             await context.Database.MigrateAsync(cancellationToken);
         }
 
         await ApplyOperationsMigrationsDirectlyAsync(cancellationToken);
-        await ExecuteTargetMigratorAsync(
+        await ExecuteMigratorAsync(
             CatalogShapeDdl.ExtensionsSql + CatalogShapeDdl.CreateSql,
             cancellationToken);
-        await ExecuteTargetMigratorAsync(CollectionShapeDdl.CreateSql, cancellationToken);
+        await ExecuteMigratorAsync(CollectionShapeDdl.CreateSql, cancellationToken);
     }
 
     /// <summary>
@@ -433,24 +433,24 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     public async Task ApplyOperationsMigrationsDirectlyAsync(CancellationToken cancellationToken)
     {
         var options = new DbContextOptionsBuilder<OperationsDbContext>();
-        OperationsDbContextOptions.Configure(options, TargetMigratorConnectionString);
+        OperationsDbContextOptions.Configure(options, MigratorConnectionString);
         await using var context = new OperationsDbContext(options.Options);
         await context.Database.MigrateAsync(cancellationToken);
     }
 
     /// <summary>The target database's server identity, as the preflight prints it.</summary>
-    public async Task<TargetDatabaseIdentity> ReadTargetIdentityAsync(CancellationToken cancellationToken)
+    public async Task<DatabaseIdentity> ReadDatabaseIdentityAsync(CancellationToken cancellationToken)
     {
-        await using var connection = new NpgsqlConnection(TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
-        return await TargetDatabaseIdentity.TryReadAsync(connection, null, cancellationToken)
+        return await DatabaseIdentity.TryReadAsync(connection, null, cancellationToken)
             ?? throw new InvalidOperationException("The target identity is unreadable.");
     }
 
     /// <summary>A full schema-and-data <c>pg_dump</c> of the target database.</summary>
-    public Task<string> DumpTargetAsync(CancellationToken cancellationToken)
+    public Task<string> DumpDatabaseAsync(CancellationToken cancellationToken)
     {
-        return DumpAsync(TargetDatabase, cancellationToken);
+        return DumpAsync(DatabaseName, cancellationToken);
     }
 
     private async Task<string> DumpAsync(string database, CancellationToken cancellationToken)
@@ -474,23 +474,23 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     /// container's local socket), so the role can see its backend type. Disposing the
     /// result terminates it and takes the attribute back.
     /// </summary>
-    public async Task<IAsyncDisposable> ConnectTargetWalSenderAsync(CancellationToken cancellationToken)
+    public async Task<IAsyncDisposable> ConnectWalSenderAsync(CancellationToken cancellationToken)
     {
-        await ExecuteClusterCommandAsync($"ALTER ROLE {TargetMigrator} REPLICATION;", cancellationToken);
+        await ExecuteClusterCommandAsync($"ALTER ROLE {MigratorRole} REPLICATION;", cancellationToken);
         var session = _container.ExecAsync(
             [
-                "psql", "--no-psqlrc", "--username", TargetMigrator,
-                "--dbname", $"dbname={TargetDatabase} replication=database application_name=target_walsender_test",
+                "psql", "--no-psqlrc", "--username", MigratorRole,
+                "--dbname", $"dbname={DatabaseName} replication=database application_name=walsender_test",
                 "--command", "SELECT pg_sleep(120)"
             ],
             CancellationToken.None);
-        var walSender = new TargetWalSender(this, session);
+        var walSender = new WalSender(this, session);
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(20));
         try
         {
-            while (await ScalarTargetAdminAsync<long>(TargetWalSender.CountSql, limit.Token) == 0)
+            while (await ScalarAdminAsync<long>(WalSender.CountSql, limit.Token) == 0)
             {
                 if (session.IsCompleted)
                 {
@@ -510,12 +510,12 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         return walSender;
     }
 
-    private sealed class TargetWalSender(PostgreSqlFixture fixture, Task session) : IAsyncDisposable
+    private sealed class WalSender(PostgreSqlFixture fixture, Task session) : IAsyncDisposable
     {
         public const string CountSql = $"""
             SELECT count(*) FROM pg_catalog.pg_stat_activity
-            WHERE datname = '{TargetDatabase}' AND backend_type = 'walsender'
-              AND application_name = 'target_walsender_test'
+            WHERE datname = '{DatabaseName}' AND backend_type = 'walsender'
+              AND application_name = 'walsender_test'
             """;
 
         public async ValueTask DisposeAsync()
@@ -523,7 +523,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             await fixture.ExecuteClusterCommandAsync(
                 """
                 SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity
-                WHERE application_name = 'target_walsender_test';
+                WHERE application_name = 'walsender_test';
                 """,
                 CancellationToken.None);
             try
@@ -533,70 +533,70 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             finally
             {
                 await fixture.ExecuteClusterCommandAsync(
-                    $"ALTER ROLE {TargetMigrator} NOREPLICATION;",
+                    $"ALTER ROLE {MigratorRole} NOREPLICATION;",
                     CancellationToken.None);
             }
         }
     }
 
-    public async Task ExecuteTargetAdminAsync(string sql, CancellationToken cancellationToken)
+    public async Task ExecuteAdminAsync(string sql, CancellationToken cancellationToken)
     {
-        await using var connection = new NpgsqlConnection(TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await ExecuteAsync(connection, sql, cancellationToken);
     }
 
-    public async Task<T> ScalarTargetAdminAsync<T>(string sql, CancellationToken cancellationToken)
+    public async Task<T> ScalarAdminAsync<T>(string sql, CancellationToken cancellationToken)
     {
-        await using var connection = new NpgsqlConnection(TargetAdminConnectionString);
+        await using var connection = new NpgsqlConnection(AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(sql, connection);
         return (T)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
     /// <summary>
-    /// Copies the target database to <see cref="RestoredTargetDatabase"/> with
+    /// Copies the target database to <see cref="RestoredDatabaseName"/> with
     /// <c>CREATE DATABASE ... TEMPLATE</c>, as a restore under a new name would, and
     /// returns the settings that point every target connection at the copy.
     /// </summary>
-    public async Task<Dictionary<string, string?>> RestoreTargetCopyAsync(CancellationToken cancellationToken)
+    public async Task<Dictionary<string, string?>> RestoreDatabaseCopyAsync(CancellationToken cancellationToken)
     {
         // The drop kills the old copy's sessions, and the copy needs no session on the template.
         ClearPools();
         await ExecuteClusterCommandAsync(
-            $"DROP DATABASE IF EXISTS {RestoredTargetDatabase} WITH (FORCE);",
+            $"DROP DATABASE IF EXISTS {RestoredDatabaseName} WITH (FORCE);",
             cancellationToken);
         await ExecuteClusterCommandAsync(
-            $"CREATE DATABASE {RestoredTargetDatabase} TEMPLATE {TargetDatabase} OWNER {TargetMigrator};",
+            $"CREATE DATABASE {RestoredDatabaseName} TEMPLATE {DatabaseName} OWNER {MigratorRole};",
             cancellationToken);
         await ExecuteClusterCommandAsync(
-            $"GRANT CONNECT ON DATABASE {RestoredTargetDatabase} TO {TargetWeb};",
+            $"GRANT CONNECT ON DATABASE {RestoredDatabaseName} TO {WebRole};",
             cancellationToken);
 
-        var settings = TargetSettings();
+        var settings = ServerSettings();
         settings["ConnectionStrings:Platform"] =
-            BuildConnectionString(RestoredTargetDatabase, TargetWeb, TargetWebPassword);
+            BuildConnectionString(RestoredDatabaseName, WebRole, WebPassword);
         settings["ConnectionStrings:PlatformMigrations"] =
-            BuildConnectionString(RestoredTargetDatabase, TargetMigrator, TargetMigratorPassword);
+            BuildConnectionString(RestoredDatabaseName, MigratorRole, MigratorPassword);
         return settings;
     }
 
     /// <summary>A full schema-and-data <c>pg_dump</c> of the restored copy.</summary>
-    public Task<string> DumpRestoredTargetAsync(CancellationToken cancellationToken)
+    public Task<string> DumpRestoredDatabaseAsync(CancellationToken cancellationToken)
     {
-        return DumpAsync(RestoredTargetDatabase, cancellationToken);
+        return DumpAsync(RestoredDatabaseName, cancellationToken);
     }
 
     /// <summary>A target-database connection string for another login role.</summary>
-    public string BuildTargetConnectionString(string username, string password)
+    public string BuildConnectionString(string username, string password)
     {
-        return BuildConnectionString(TargetDatabase, username, password);
+        return BuildConnectionString(DatabaseName, username, password);
     }
 
     public async Task<NpgsqlConnection> AcquireCatalogAccessExclusiveLockAsync(
         CancellationToken cancellationToken = default)
     {
-        var connection = new NpgsqlConnection(TargetAdminConnectionString);
+        var connection = new NpgsqlConnection(AdminConnectionString);
         await connection.OpenAsync(cancellationToken);
 
         try
@@ -617,29 +617,29 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     private async Task RecreateDatabasesAndRolesAsync(CancellationToken cancellationToken)
     {
         await ExecuteClusterCommandAsync(
-            $"DROP DATABASE IF EXISTS {RestoredTargetDatabase} WITH (FORCE);",
+            $"DROP DATABASE IF EXISTS {RestoredDatabaseName} WITH (FORCE);",
             cancellationToken);
         await ExecuteClusterCommandAsync(
-            $"DROP DATABASE IF EXISTS {TargetDatabase} WITH (FORCE);",
+            $"DROP DATABASE IF EXISTS {DatabaseName} WITH (FORCE);",
             cancellationToken);
-        await ExecuteClusterCommandAsync($"DROP ROLE IF EXISTS {TargetWeb};", cancellationToken);
-        await ExecuteClusterCommandAsync($"DROP ROLE IF EXISTS {TargetMigrator};", cancellationToken);
+        await ExecuteClusterCommandAsync($"DROP ROLE IF EXISTS {WebRole};", cancellationToken);
+        await ExecuteClusterCommandAsync($"DROP ROLE IF EXISTS {MigratorRole};", cancellationToken);
 
         await ExecuteClusterCommandAsync(
-            $"CREATE ROLE {TargetMigrator} LOGIN PASSWORD '{TargetMigratorPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;",
+            $"CREATE ROLE {MigratorRole} LOGIN PASSWORD '{MigratorPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;",
             cancellationToken);
         await ExecuteClusterCommandAsync(
-            $"CREATE ROLE {TargetWeb} LOGIN PASSWORD '{TargetWebPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;",
+            $"CREATE ROLE {WebRole} LOGIN PASSWORD '{WebPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;",
             cancellationToken);
 
         await ExecuteClusterCommandAsync(
-            $"CREATE DATABASE {TargetDatabase} OWNER {TargetMigrator};",
+            $"CREATE DATABASE {DatabaseName} OWNER {MigratorRole};",
             cancellationToken);
         await ExecuteClusterCommandAsync(
-            $"REVOKE ALL ON DATABASE {TargetDatabase} FROM PUBLIC;",
+            $"REVOKE ALL ON DATABASE {DatabaseName} FROM PUBLIC;",
             cancellationToken);
         await ExecuteClusterCommandAsync(
-            $"GRANT CONNECT ON DATABASE {TargetDatabase} TO {TargetWeb};",
+            $"GRANT CONNECT ON DATABASE {DatabaseName} TO {WebRole};",
             cancellationToken);
     }
 
@@ -721,7 +721,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    private const string TargetPrincipalSnapshotSql = """
+    private const string PrincipalSnapshotSql = """
         SELECT format(
             'role|%s|%s|%s|%s|%s|%s|%s|%s|%s',
             role_value.rolname,
@@ -734,7 +734,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             role_value.rolbypassrls,
             role_value.rolconnlimit)
         FROM pg_catalog.pg_roles AS role_value
-        WHERE role_value.rolname IN ('target_migrator', 'target_web')
+        WHERE role_value.rolname IN ('grimoire_migrator', 'grimoire_web')
         UNION ALL
         SELECT format(
             'membership|%s|%s|%s',
@@ -744,8 +744,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         FROM pg_catalog.pg_auth_members AS membership
         JOIN pg_catalog.pg_roles AS member ON member.oid = membership.member
         JOIN pg_catalog.pg_roles AS granted ON granted.oid = membership.roleid
-        WHERE member.rolname IN ('target_migrator', 'target_web')
-           OR granted.rolname IN ('target_migrator', 'target_web')
+        WHERE member.rolname IN ('grimoire_migrator', 'grimoire_web')
+           OR granted.rolname IN ('grimoire_migrator', 'grimoire_web')
         UNION ALL
         SELECT format(
             'setting|%s|%s|%s',
@@ -755,7 +755,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         FROM pg_catalog.pg_db_role_setting AS setting_value
         JOIN pg_catalog.pg_roles AS role_value ON role_value.oid = setting_value.setrole
         JOIN pg_catalog.pg_database AS database_value ON database_value.oid = setting_value.setdatabase
-        WHERE role_value.rolname IN ('target_migrator', 'target_web')
+        WHERE role_value.rolname IN ('grimoire_migrator', 'grimoire_web')
         UNION ALL
         SELECT format(
             'database|%s|%s|%s',
@@ -763,10 +763,10 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             pg_catalog.pg_get_userbyid(database_value.datdba),
             COALESCE(database_value.datacl::text, '<null>'))
         FROM pg_catalog.pg_database AS database_value
-        WHERE database_value.datname = 'grimoire_target_test';
+        WHERE database_value.datname = 'grimoire_test';
         """;
 
-    private const string TargetGrantSnapshotSql = """
+    private const string GrantSnapshotSql = """
         SELECT format(
             'schema|%s|%s|%s',
             namespace.nspname,
@@ -788,99 +788,99 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
           AND relation.relkind IN ('r', 'p', 'S', 'i');
         """;
 
-    private const string TargetEffectivePrivilegeSnapshotSql = """
+    private const string EffectivePrivilegeSnapshotSql = """
         SELECT concat_ws(
             '|',
             'effective',
-            has_database_privilege('target_web', 'grimoire_target_test', 'CONNECT'),
-            has_schema_privilege('target_web', 'grimoire_platform', 'USAGE'),
-            has_schema_privilege('target_web', 'grimoire_platform', 'CREATE'),
+            has_database_privilege('grimoire_web', 'grimoire_test', 'CONNECT'),
+            has_schema_privilege('grimoire_web', 'grimoire_platform', 'USAGE'),
+            has_schema_privilege('grimoire_web', 'grimoire_platform', 'CREATE'),
             has_table_privilege(
-                'target_web',
+                'grimoire_web',
                 'grimoire_platform.__ef_migrations_history',
                 'SELECT'),
             has_table_privilege(
-                'target_web',
+                'grimoire_web',
                 'grimoire_platform.__ef_migrations_history',
                 'INSERT'),
             has_table_privilege(
-                'target_web',
+                'grimoire_web',
                 'grimoire_platform.shape_versions',
                 'SELECT'),
             has_table_privilege(
-                'target_web',
+                'grimoire_web',
                 'grimoire_platform.shape_versions',
                 'INSERT'),
             has_table_privilege(
-                'target_web',
+                'grimoire_web',
                 'grimoire_platform.shape_versions',
                 'UPDATE'),
             has_table_privilege(
-                'target_web',
+                'grimoire_web',
                 'grimoire_platform.shape_versions',
                 'DELETE'),
             has_table_privilege(
-                'target_web',
+                'grimoire_web',
                 'grimoire_platform.shape_versions',
                 'TRUNCATE'),
             has_table_privilege(
-                'target_web',
+                'grimoire_web',
                 'grimoire_platform.shape_versions',
                 'REFERENCES'),
             has_table_privilege(
-                'target_web',
+                'grimoire_web',
                 'grimoire_platform.shape_versions',
                 'TRIGGER'),
-            has_table_privilege('target_web', 'public.catalog_imports', 'SELECT'),
-            has_table_privilege('target_web', 'public.catalog_imports', 'INSERT'),
-            has_table_privilege('target_web', 'public.catalog_imports', 'UPDATE'),
-            has_table_privilege('target_web', 'public.catalog_imports', 'DELETE'),
-            has_table_privilege('target_web', 'public.catalog_imports', 'TRUNCATE'),
-            has_table_privilege('target_web', 'public.catalog_imports', 'REFERENCES'),
-            has_table_privilege('target_web', 'public.catalog_imports', 'TRIGGER'),
-            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'SELECT'),
-            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'INSERT'),
-            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'UPDATE'),
-            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'DELETE'),
-            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'TRUNCATE'),
-            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'REFERENCES'),
-            has_table_privilege('target_web', 'public.catalog_oracle_cards', 'TRIGGER'),
-            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'SELECT'),
-            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'INSERT'),
-            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'UPDATE'),
-            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'DELETE'),
-            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'TRUNCATE'),
-            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'REFERENCES'),
-            has_table_privilege('target_web', 'public.catalog_pricing_refreshes', 'TRIGGER'),
-            has_table_privilege('target_web', 'public.catalog_prints', 'SELECT'),
-            has_table_privilege('target_web', 'public.catalog_prints', 'INSERT'),
-            has_table_privilege('target_web', 'public.catalog_prints', 'UPDATE'),
-            has_table_privilege('target_web', 'public.catalog_prints', 'DELETE'),
-            has_table_privilege('target_web', 'public.catalog_prints', 'TRUNCATE'),
-            has_table_privilege('target_web', 'public.catalog_prints', 'REFERENCES'),
-            has_table_privilege('target_web', 'public.catalog_prints', 'TRIGGER'),
-            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'SELECT'),
-            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'INSERT'),
-            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'UPDATE'),
-            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'DELETE'),
-            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'TRUNCATE'),
-            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'REFERENCES'),
-            has_table_privilege('target_web', 'public.catalog_refresh_signal_evaluations', 'TRIGGER'),
-            has_table_privilege('target_web', 'public.catalog_sets', 'SELECT'),
-            has_table_privilege('target_web', 'public.catalog_sets', 'INSERT'),
-            has_table_privilege('target_web', 'public.catalog_sets', 'UPDATE'),
-            has_table_privilege('target_web', 'public.catalog_sets', 'DELETE'),
-            has_table_privilege('target_web', 'public.catalog_sets', 'TRUNCATE'),
-            has_table_privilege('target_web', 'public.catalog_sets', 'REFERENCES'),
-            has_table_privilege('target_web', 'public.catalog_sets', 'TRIGGER'),
-            has_database_privilege('target_web', 'grimoire_target_test', 'TEMPORARY'),
-            has_database_privilege('target_web', 'grimoire_target_test', 'CREATE'));
+            has_table_privilege('grimoire_web', 'public.catalog_imports', 'SELECT'),
+            has_table_privilege('grimoire_web', 'public.catalog_imports', 'INSERT'),
+            has_table_privilege('grimoire_web', 'public.catalog_imports', 'UPDATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_imports', 'DELETE'),
+            has_table_privilege('grimoire_web', 'public.catalog_imports', 'TRUNCATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_imports', 'REFERENCES'),
+            has_table_privilege('grimoire_web', 'public.catalog_imports', 'TRIGGER'),
+            has_table_privilege('grimoire_web', 'public.catalog_oracle_cards', 'SELECT'),
+            has_table_privilege('grimoire_web', 'public.catalog_oracle_cards', 'INSERT'),
+            has_table_privilege('grimoire_web', 'public.catalog_oracle_cards', 'UPDATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_oracle_cards', 'DELETE'),
+            has_table_privilege('grimoire_web', 'public.catalog_oracle_cards', 'TRUNCATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_oracle_cards', 'REFERENCES'),
+            has_table_privilege('grimoire_web', 'public.catalog_oracle_cards', 'TRIGGER'),
+            has_table_privilege('grimoire_web', 'public.catalog_pricing_refreshes', 'SELECT'),
+            has_table_privilege('grimoire_web', 'public.catalog_pricing_refreshes', 'INSERT'),
+            has_table_privilege('grimoire_web', 'public.catalog_pricing_refreshes', 'UPDATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_pricing_refreshes', 'DELETE'),
+            has_table_privilege('grimoire_web', 'public.catalog_pricing_refreshes', 'TRUNCATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_pricing_refreshes', 'REFERENCES'),
+            has_table_privilege('grimoire_web', 'public.catalog_pricing_refreshes', 'TRIGGER'),
+            has_table_privilege('grimoire_web', 'public.catalog_prints', 'SELECT'),
+            has_table_privilege('grimoire_web', 'public.catalog_prints', 'INSERT'),
+            has_table_privilege('grimoire_web', 'public.catalog_prints', 'UPDATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_prints', 'DELETE'),
+            has_table_privilege('grimoire_web', 'public.catalog_prints', 'TRUNCATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_prints', 'REFERENCES'),
+            has_table_privilege('grimoire_web', 'public.catalog_prints', 'TRIGGER'),
+            has_table_privilege('grimoire_web', 'public.catalog_refresh_signal_evaluations', 'SELECT'),
+            has_table_privilege('grimoire_web', 'public.catalog_refresh_signal_evaluations', 'INSERT'),
+            has_table_privilege('grimoire_web', 'public.catalog_refresh_signal_evaluations', 'UPDATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_refresh_signal_evaluations', 'DELETE'),
+            has_table_privilege('grimoire_web', 'public.catalog_refresh_signal_evaluations', 'TRUNCATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_refresh_signal_evaluations', 'REFERENCES'),
+            has_table_privilege('grimoire_web', 'public.catalog_refresh_signal_evaluations', 'TRIGGER'),
+            has_table_privilege('grimoire_web', 'public.catalog_sets', 'SELECT'),
+            has_table_privilege('grimoire_web', 'public.catalog_sets', 'INSERT'),
+            has_table_privilege('grimoire_web', 'public.catalog_sets', 'UPDATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_sets', 'DELETE'),
+            has_table_privilege('grimoire_web', 'public.catalog_sets', 'TRUNCATE'),
+            has_table_privilege('grimoire_web', 'public.catalog_sets', 'REFERENCES'),
+            has_table_privilege('grimoire_web', 'public.catalog_sets', 'TRIGGER'),
+            has_database_privilege('grimoire_web', 'grimoire_test', 'TEMPORARY'),
+            has_database_privilege('grimoire_web', 'grimoire_test', 'CREATE'));
         """;
 
-    private const string TargetOwnershipAndSecurityFactsSql = """
+    private const string OwnershipAndSecurityFactsSql = """
         SELECT 'database.owner=' || pg_catalog.pg_get_userbyid(database_value.datdba)
         FROM pg_catalog.pg_database AS database_value
-        WHERE database_value.datname = 'grimoire_target_test'
+        WHERE database_value.datname = 'grimoire_test'
         UNION ALL
         SELECT 'role.' || role_value.rolname ||
                '=login:' || role_value.rolcanlogin::text ||
@@ -890,7 +890,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
                ',replication:' || role_value.rolreplication::text ||
                ',bypassrls:' || role_value.rolbypassrls::text
         FROM pg_catalog.pg_roles AS role_value
-        WHERE role_value.rolname IN ('target_migrator', 'target_web')
+        WHERE role_value.rolname IN ('grimoire_migrator', 'grimoire_web')
         UNION ALL
         SELECT 'schema.owner=' || pg_catalog.pg_get_userbyid(namespace.nspowner)
         FROM pg_catalog.pg_namespace AS namespace
@@ -904,55 +904,55 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
           AND relation.relkind IN ('r', 'p')
         UNION ALL
         SELECT 'migrator.schema_create=' ||
-               has_schema_privilege('target_migrator', 'grimoire_platform', 'CREATE')::text
+               has_schema_privilege('grimoire_migrator', 'grimoire_platform', 'CREATE')::text
         UNION ALL
         SELECT 'web.database_connect=' ||
-               has_database_privilege('target_web', 'grimoire_target_test', 'CONNECT')::text
+               has_database_privilege('grimoire_web', 'grimoire_test', 'CONNECT')::text
         UNION ALL
         SELECT 'web.schema_usage=' ||
-               has_schema_privilege('target_web', 'grimoire_platform', 'USAGE')::text
+               has_schema_privilege('grimoire_web', 'grimoire_platform', 'USAGE')::text
         UNION ALL
         SELECT 'web.schema_create=' ||
-               has_schema_privilege('target_web', 'grimoire_platform', 'CREATE')::text
+               has_schema_privilege('grimoire_web', 'grimoire_platform', 'CREATE')::text
         UNION ALL
         SELECT 'web.history_select=' || has_table_privilege(
-            'target_web',
+            'grimoire_web',
             'grimoire_platform.__ef_migrations_history',
             'SELECT')::text
         UNION ALL
         SELECT 'web.history_insert=' || has_table_privilege(
-            'target_web',
+            'grimoire_web',
             'grimoire_platform.__ef_migrations_history',
             'INSERT')::text
         UNION ALL
         SELECT 'web.shape_versions_select=' || has_table_privilege(
-            'target_web',
+            'grimoire_web',
             'grimoire_platform.shape_versions',
             'SELECT')::text
         UNION ALL
         SELECT 'web.shape_versions_insert=' || has_table_privilege(
-            'target_web',
+            'grimoire_web',
             'grimoire_platform.shape_versions',
             'INSERT')::text
         UNION ALL
         SELECT 'web.shape_versions_update=' || has_table_privilege(
-            'target_web',
+            'grimoire_web',
             'grimoire_platform.shape_versions',
             'UPDATE')::text
         UNION ALL
         SELECT 'web.shape_versions_delete=' || has_table_privilege(
-            'target_web',
+            'grimoire_web',
             'grimoire_platform.shape_versions',
             'DELETE')::text
         UNION ALL
         SELECT 'web.shape_versions_truncate=' || has_table_privilege(
-            'target_web',
+            'grimoire_web',
             'grimoire_platform.shape_versions',
             'TRUNCATE')::text;
         """;
 }
 
-public sealed record TargetSecuritySnapshot(
+public sealed record SecuritySnapshot(
     string PrincipalsSha256,
     string GrantsAndOwnershipSha256,
     string EffectivePrivilegesSha256);

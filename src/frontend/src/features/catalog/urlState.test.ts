@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { CatalogUrlContext } from '@/shared/catalogExtensions'
 import { collectionUrlContext } from '@/shared/collectionUrlContext'
 
-import targetDocument from '../../../../backend/Grimoire.Server/openapi/grimoire-target.json?raw'
+import appDocument from '../../../../backend/Grimoire.Server/openapi/grimoire.json?raw'
 
 import {
   activeFilterCount,
@@ -132,7 +132,7 @@ describe('catalog URL state', () => {
   })
 
   it('keeps the page cap and search length equal to the OpenAPI limits', () => {
-    const document = JSON.parse(targetDocument) as {
+    const document = JSON.parse(appDocument) as {
       paths: Record<string, { get?: { parameters?: ParameterShape[] } }>
     }
     const parameters = document.paths['/app-api/catalog/mtg/cards']?.get?.parameters ?? []

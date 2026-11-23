@@ -115,7 +115,7 @@ internal sealed class ScryfallHttpSource(
         {
             if (File.Exists(cachePath))
             {
-                TargetDiagnosticEvents.CatalogBulkFileReused(logger, fileName);
+                DiagnosticEvents.CatalogBulkFileReused(logger, fileName);
                 return new ScryfallCachedBulkFile(cachePath, Reused: true);
             }
 
@@ -137,7 +137,7 @@ internal sealed class ScryfallHttpSource(
             }
 
             var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            TargetDiagnosticEvents.CatalogBulkFileDownloaded(logger, fileName, bytes, elapsedMs);
+            DiagnosticEvents.CatalogBulkFileDownloaded(logger, fileName, bytes, elapsedMs);
             return new ScryfallCachedBulkFile(cachePath, Reused: false);
         }
         finally
@@ -176,7 +176,7 @@ internal sealed class ScryfallHttpSource(
             RequireSuccess(response, path);
 
             var body = await response.Content.ReadAsByteArrayAsync(timeout.Token);
-            var date = response.Headers.Date is { } sent ? ElixirDateTime.TruncateToSeconds(sent) : (DateTimeOffset?)null;
+            var date = response.Headers.Date is { } sent ? CatalogDateTimeText.TruncateToSeconds(sent) : (DateTimeOffset?)null;
             return new ScryfallFetchedDocument(
                 uri.AbsoluteUri,
                 body,

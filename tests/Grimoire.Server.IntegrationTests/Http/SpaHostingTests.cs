@@ -24,13 +24,13 @@ public sealed class SpaHostingTests : IDisposable
     private const string ProblemJson = "application/problem+json";
 
     private readonly TemporaryContentRoot root = new(ShellMarker, AssetMarker);
-    private readonly TargetWebApplicationFactory factory;
+    private readonly GrimoireWebApplicationFactory factory;
 
     public SpaHostingTests()
     {
         // The platform database is unreachable: web starts not-ready and keeps the
         // identity surface closed, while the shell and assets are still served.
-        factory = TargetWebApplicationFactory.Unreachable(configure: builder =>
+        factory = GrimoireWebApplicationFactory.Unreachable(configure: builder =>
         {
             builder.UseEnvironment(Environments.Development);
             builder.UseWebRoot(root.WebRoot);
@@ -105,13 +105,13 @@ public sealed class SpaHostingTests : IDisposable
     [InlineData("/users/log-in/abc?x=1", "/users/log-in/abc", true)]
     [InlineData(null, "/users/settings/confirm-email/abc", true)]
     [InlineData(null, "/catalog", false)]
-    public void LinkTokenRequestReadsRawAndDecodedPaths(string? rawTarget, string decodedPath, bool expected)
+    public void LinkTokenRequestReadsRawAndDecodedPaths(string? rawPath, string decodedPath, bool expected)
     {
         var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
         context.Request.Path = decodedPath;
-        context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()!.RawTarget = rawTarget!;
+        context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()!.RawTarget = rawPath!;
 
-        Assert.Equal(expected, Grimoire.Server.Http.TargetSpaHosting.IsLinkTokenRequest(context));
+        Assert.Equal(expected, Grimoire.Server.Http.SpaHosting.IsLinkTokenRequest(context));
     }
 
     [Fact]
@@ -183,9 +183,9 @@ public sealed class SpaHostingTests : IDisposable
     }
 
     [Theory]
-    [InlineData("/app-api/" + PathSecret, "urn:grimoire:problem:target-api")]
-    [InlineData("/app-api/nope?token=" + PathSecret, "urn:grimoire:problem:target-api")]
-    [InlineData("/app-api/" + PathSecret + ".js", "urn:grimoire:problem:target-api")]
+    [InlineData("/app-api/" + PathSecret, "urn:grimoire:problem:app-api")]
+    [InlineData("/app-api/nope?token=" + PathSecret, "urn:grimoire:problem:app-api")]
+    [InlineData("/app-api/" + PathSecret + ".js", "urn:grimoire:problem:app-api")]
     [InlineData("/health/" + PathSecret, "urn:grimoire:problem:health")]
     [InlineData("/health/nope.html", "urn:grimoire:problem:health")]
     public async Task UnknownApiAndHealthRoutesAreRedactedProblemsNotTheShell(

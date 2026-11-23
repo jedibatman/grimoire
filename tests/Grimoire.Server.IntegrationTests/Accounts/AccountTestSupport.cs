@@ -67,7 +67,7 @@ internal sealed class SessionCookieHolder
 }
 
 /// <summary>A readiness gate held open, for hosts with no platform database.</summary>
-internal sealed class OpenTestReadinessGate : ITargetReadinessGate
+internal sealed class OpenTestReadinessGate : IReadinessGate
 {
     public static OpenTestReadinessGate Instance { get; } = new();
 
@@ -168,7 +168,7 @@ internal static class AccountTestHosts
         }
     }
 
-    public static HttpClient CreateRawClient(this TargetWebApplicationFactory factory)
+    public static HttpClient CreateRawClient(this GrimoireWebApplicationFactory factory)
     {
         return factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -200,7 +200,7 @@ internal static class AccountTestHosts
         var protection = new EphemeralDataProtectionProvider();
         services.AddSingleton<IDataProtectionProvider>(protection);
         services.AddSingleton<IBrowserSessionStore>(store);
-        services.AddSingleton<ITargetReadinessGate>(OpenTestReadinessGate.Instance);
+        services.AddSingleton<IReadinessGate>(OpenTestReadinessGate.Instance);
         Provider.ProviderTestCredentials.Publish(services, protection);
         return protection;
     }

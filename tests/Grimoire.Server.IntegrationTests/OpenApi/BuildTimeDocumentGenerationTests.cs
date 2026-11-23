@@ -45,7 +45,7 @@ public sealed class BuildTimeDocumentGenerationTests
         try
         {
             var connection =
-                $"Host=127.0.0.1;Port={port};Database=grimoire_target;Username=generator;Password=generator-not-a-secret;Timeout=3";
+                $"Host=127.0.0.1;Port={port};Database=grimoire;Username=generator;Password=generator-not-a-secret;Timeout=3";
             var result = await RunGeneratorAsync(
                 output.FullName,
                 new Dictionary<string, string?>
@@ -57,7 +57,7 @@ public sealed class BuildTimeDocumentGenerationTests
 
             Assert.True(result.ExitCode == 0, $"getdocument exited {result.ExitCode}:\n{result.Output}");
 
-            var generated = Path.Combine(output.FullName, "grimoire-target.json");
+            var generated = Path.Combine(output.FullName, "grimoire.json");
             Assert.True(File.Exists(generated), $"No document was generated:\n{result.Output}");
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(generated, cancellationToken));
             Assert.StartsWith(
@@ -65,17 +65,17 @@ public sealed class BuildTimeDocumentGenerationTests
                 document.RootElement.GetProperty("openapi").GetString(),
                 StringComparison.Ordinal);
             Assert.Equal(
-                TargetOpenApiDocument.ReadText(),
+                AppOpenApiDocument.ReadText(),
                 await File.ReadAllTextAsync(generated, cancellationToken));
 
             // The public document is the same run's second document.
-            var generatedPublic = Path.Combine(output.FullName, "grimoire-target_public.json");
+            var generatedPublic = Path.Combine(output.FullName, "grimoire_public.json");
             Assert.True(File.Exists(generatedPublic), $"No public document was generated:\n{result.Output}");
             Assert.Equal(
                 PublicOpenApiDocument.ReadText(),
                 await File.ReadAllTextAsync(generatedPublic, cancellationToken));
             Assert.Equal(
-                ["grimoire-target.json", "grimoire-target_public.json"],
+                ["grimoire.json", "grimoire_public.json"],
                 Directory.GetFiles(output.FullName, "*.json").Select(Path.GetFileName).Order(StringComparer.Ordinal));
         }
         finally
@@ -118,7 +118,7 @@ public sealed class BuildTimeDocumentGenerationTests
             "--assets-file", assetsFile,
             "--platform", "AnyCPU",
             "--environment", "Production",
-            "--file-name", "grimoire-target",
+            "--file-name", "grimoire",
             "--openapi-version", "OpenApi3_1"
         })
         {

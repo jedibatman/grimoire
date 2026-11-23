@@ -28,7 +28,7 @@ internal sealed class JobPruneHandler(
 
     public static readonly TimeSpan Retention = TimeSpan.FromDays(7);
 
-    private readonly ILogger _events = loggers.CreateLogger(TargetDiagnosticEvents.JobsCategory);
+    private readonly ILogger _events = loggers.CreateLogger(DiagnosticEvents.JobsCategory);
 
     public async Task HandleAsync(JobExecution<JobPruneArgs> execution, CancellationToken cancellationToken)
     {
@@ -44,6 +44,6 @@ internal sealed class JobPruneHandler(
             """, cancellationToken);
         await execution.CompleteAsync(transaction.GetDbTransaction(), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        TargetDiagnosticEvents.JobsPruned(_events, execution.JobId, deleted);
+        DiagnosticEvents.JobsPruned(_events, execution.JobId, deleted);
     }
 }

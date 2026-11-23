@@ -23,7 +23,7 @@ import { parseArgs } from 'node:util'
 
 import { parsePositiveIntegers, selectWorkloads } from './lib/cli.mjs'
 import { expandWorkloadEntries, loadCorpus, loadJson, PARITY_DIRECTORY } from './lib/corpus.mjs'
-import { targetPath } from './lib/request.mjs'
+import { appPath } from './lib/request.mjs'
 import { relativeBudget, round3, summarizeLatencies } from './lib/stats.mjs'
 import { acquireToken, ensureFresh } from './lib/target-client.mjs'
 
@@ -117,7 +117,7 @@ const report = {
 }
 
 for (const workload of selectedWorkloads) {
-  const paths = expandWorkloadEntries(workload.entries, corpus.entries).map((entry) => targetPath(entry))
+  const paths = expandWorkloadEntries(workload.entries, corpus.entries).map((entry) => appPath(entry))
   for (let index = 0; index < plan.warmups; index += 1) {
     await timedGet(paths[index % paths.length])
   }

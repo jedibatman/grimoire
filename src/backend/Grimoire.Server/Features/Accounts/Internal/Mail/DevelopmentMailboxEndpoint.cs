@@ -29,9 +29,9 @@ internal static class DevelopmentMailboxEndpoint
 
     private static IResult Handle(HttpContext context, DevelopmentMailbox mailbox)
     {
-        context.Response.Headers[HeaderNames.CacheControl] = TargetResponseSecurity.NoStore;
-        context.Response.Headers[HeaderNames.ContentSecurityPolicy] = TargetResponseSecurity.FrameAncestorsNone;
-        context.Response.Headers[HeaderNames.XContentTypeOptions] = TargetResponseSecurity.NoSniff;
+        context.Response.Headers[HeaderNames.CacheControl] = ResponseSecurity.NoStore;
+        context.Response.Headers[HeaderNames.ContentSecurityPolicy] = ResponseSecurity.FrameAncestorsNone;
+        context.Response.Headers[HeaderNames.XContentTypeOptions] = ResponseSecurity.NoSniff;
 
         var messages = mailbox.Messages
             .Select(static message => new DevelopmentMailboxMessage(

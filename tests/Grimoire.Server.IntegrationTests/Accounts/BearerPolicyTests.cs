@@ -272,7 +272,7 @@ public sealed class BearerPolicyTests(PostgreSqlFixture fixture)
 
         var browser = new AccountBrowser(host.Client);
         var userId = await browser.SignInAsync(_mailer, "crossing@example.test", cancellationToken);
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"UPDATE public.users SET is_admin = true WHERE id = '{userId}'", cancellationToken);
         var tokens = await IssueAsync(host, userId, string.Join(' ', ApiScopes.All), cancellationToken);
         var cookie = browser.SessionCookie!;
@@ -353,7 +353,7 @@ public sealed class BearerPolicyTests(PostgreSqlFixture fixture)
             await AssertCurrentUserAsync(before, reader, isAdministrator: false, cancellationToken);
         }
 
-        await fixture.ExecuteTargetAdminAsync($"DELETE FROM public.users WHERE id = '{reader}'", cancellationToken);
+        await fixture.ExecuteAdminAsync($"DELETE FROM public.users WHERE id = '{reader}'", cancellationToken);
 
         // Unauthenticated, not forbidden: the scope still holds, the user does not.
         foreach (var path in new[]
@@ -421,7 +421,7 @@ public sealed class BearerPolicyTests(PostgreSqlFixture fixture)
             await AssertCurrentUserAsync(response, administrator, isAdministrator: true, cancellationToken);
         }
 
-        await fixture.ExecuteTargetAdminAsync(
+        await fixture.ExecuteAdminAsync(
             $"UPDATE public.users SET is_admin = false WHERE id = '{administrator}'", cancellationToken);
 
         foreach (var path in new[] { BearerPolicyProbes.CatalogAdministrator, BearerPolicyProbes.Administrator })
@@ -574,8 +574,8 @@ public sealed class BearerPolicyTests(PostgreSqlFixture fixture)
         await fixture.MigrateAsync(cancellationToken);
         await ProviderFlowTestSupport.RegisterDocumentationClientAsync(fixture, cancellationToken);
 
-        var factory = new TargetWebApplicationFactory(
-            fixture.TargetWebConnectionString,
+        var factory = new GrimoireWebApplicationFactory(
+            fixture.WebConnectionString,
             new Dictionary<string, string?> { ["Platform:ReadinessPollInterval"] = "00:00:00.100" },
             builder =>
             {
@@ -592,7 +592,7 @@ public sealed class BearerPolicyTests(PostgreSqlFixture fixture)
         return new BearerHost(factory, client);
     }
 
-    private sealed class BearerHost(TargetWebApplicationFactory factory, HttpClient client) : IAsyncDisposable
+    private sealed class BearerHost(GrimoireWebApplicationFactory factory, HttpClient client) : IAsyncDisposable
     {
         public HttpClient Client { get; } = client;
 
@@ -653,7 +653,7 @@ public sealed class BearerPolicyAnonymousEndpointTests
     public async Task AnInvalidTokenOnAnAnonymousPublicApiEndpointNeedsNoTokenStore(string method)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var factory = TargetWebApplicationFactory.Unreachable(configure: static builder =>
+        await using var factory = GrimoireWebApplicationFactory.Unreachable(configure: static builder =>
         {
             builder.UseEnvironment(Environments.Development);
             builder.ConfigureTestServices(static services =>
