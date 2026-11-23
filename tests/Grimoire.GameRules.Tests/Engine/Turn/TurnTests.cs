@@ -46,8 +46,7 @@ public sealed class TurnTests
         AssertFails(RulesErrorCodes.SnapshotDigestMismatch, RulesEngine.Replay(replay with { SnapshotDigest = new string('0', 64) }, bundle));
     }
 
-    // Legal actions after setup wait for lane R's combat and lane M's land, mana, and cast families.
-    [Fact(SkipExceptions = [typeof(NotImplementedException)])]
+    [Fact]
     public void CommanderGamesStartAtFortyLifeWithStableActionOrdering()
     {
         var game = TestGames.New("seed-4", TestGames.SeatsWithLibraries(EightCards, [], [], []));
@@ -63,8 +62,7 @@ public sealed class TurnTests
         Assert.Equal(["pass_priority"], LegalActionIds(game, "p1"));
     }
 
-    // Legal actions after setup wait for lanes M and R; opening combat waits for lane R's StartCombatDeclarations.
-    [Fact(SkipExceptions = [typeof(NotImplementedException)])]
+    [Fact]
     public void EmptyStackPriorityAdvancesThroughTheDrawStepIntoTheNextTurn()
     {
         var seats = TestGames.SeatsWithLibraries(EightCards, ["forest", "plains", "swamp", "mountain", "island", "forest-2", "plains-2", "swamp-2"], [], []);
@@ -155,28 +153,40 @@ public sealed class TurnTests
     }
 
     [Fact]
-    public void ADrawFromAnEmptyLibraryCountsAsTheDrawAndRecordsThePlayerForTheNextCheck()
+    public void ADrawFromAnEmptyLibraryCountsAsTheDrawAndLosesBeforeAnyoneGetsPriority()
     {
         var game = TestGames.PassPriorityRound(TestGames.CompleteSetup(TestGames.New("seed-empty-draw")));
         game = TestGames.WithZone(game, "p1", Zone.Library);
         var handSize = game.Players["p1"].Zones.Hand.Length;
 
+        // The draw transition counts the draw and records the player for the next check.
+        var recorded = AssertSuccess(game.Draw("p1"));
+        Assert.True(recorded.Turn.DrawStepDrawn);
+        Assert.Equal(["p1"], recorded.Turn.EmptyLibraryDrawPlayerIds);
+        Assert.Equal(handSize, recorded.Players["p1"].Zones.Hand.Length);
+        Assert.False(recorded.Players["p1"].HasLost);
+        Assert.Empty(RulesEngine.DrawActions(recorded, "p1"));
+
+        // Applied as an action, the check runs before priority returns, still in the draw step.
+        var eventCount = game.Events.Count;
         game = AssertSuccess(RulesEngine.ApplyAction(game, Draw("p1")));
 
-        Assert.True(game.Turn.DrawStepDrawn);
-        Assert.Equal(["p1"], game.Turn.EmptyLibraryDrawPlayerIds);
-        Assert.Equal(handSize, game.Players["p1"].Zones.Hand.Length);
-        Assert.False(game.Players["p1"].HasLost);
-        var attempt = game.Events[^1];
-        Assert.Equal("empty_library_draw", attempt.Type);
-        Assert.Equal("p1", attempt.PlayerId);
-        Assert.Equal(Zone.Library, attempt.Zone);
-        Assert.Empty(RulesEngine.DrawActions(game, "p1"));
+        Assert.True(game.Players["p1"].HasLost);
+        Assert.Empty(game.Turn.EmptyLibraryDrawPlayerIds);
+        Assert.Equal((1L, TurnPhase.Beginning, TurnStep.Draw), (game.Turn.Number, game.Turn.Phase, game.Turn.Step));
+        Assert.Equal("p2", game.PriorityPlayerId);
+        Assert.Equal(
+            ["empty_library_draw", "state_based_action_applied", "state_based_actions_checked"],
+            game.Events.Skip(eventCount).Select(static e => e.Type));
+        var attempt = game.Events[eventCount];
+        Assert.Equal(("p1", Zone.Library), (attempt.PlayerId, attempt.Zone));
+        var loss = game.Events[eventCount + 1];
+        Assert.Equal(("p1", RulesValue.Map([("action", "empty_library_draw_loss")])), (loss.PlayerId, loss.Details));
+        Assert.Empty(RulesEngine.LegalActions(game, "p1", Viewer.Seat("p1")));
 
-        // The record survives the step change until a state-based-action check consumes it.
         game = TestGames.PassPriorityRound(game);
         Assert.Equal(TurnStep.PrecombatMain, game.Turn.Step);
-        Assert.Equal(["p1"], game.Turn.EmptyLibraryDrawPlayerIds);
+        Assert.Equal("p2", game.PriorityPlayerId);
     }
 
     [Fact]
@@ -291,8 +301,7 @@ public sealed class TurnTests
         Assert.Contains(game.Events, static e => e.Type == "permanents_untapped" && e.PlayerId == "p2" && e.Details == RulesValue.Map([("count", 1L)]));
     }
 
-    // Activating the mana ability waits for lane M.
-    [Fact(SkipExceptions = [typeof(NotImplementedException)])]
+    [Fact]
     public void ManaPoolsEmptyWhenTheStepAdvances()
     {
         var rock = new ObjectCharacteristics

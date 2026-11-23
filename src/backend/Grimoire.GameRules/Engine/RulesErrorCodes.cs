@@ -32,8 +32,6 @@ public static class RulesErrorCodes
 
     public const string CommanderInLibrary = "commander_in_library";
 
-    public const string CommanderReplacementRequired = "commander_replacement_required";
-
     public const string ConditionNotMet = "condition_not_met";
 
     public const string DefenderCannotAttack = "defender_cannot_attack";
@@ -93,10 +91,6 @@ public static class RulesErrorCodes
     public const string InvalidXValue = "invalid_x_value";
 
     public const string LandPlayLimitReached = "land_play_limit_reached";
-
-    public const string LibraryCardChoiceRequired = "library_card_choice_required";
-
-    public const string LibraryCardNotFound = "library_card_not_found";
 
     public const string ManaColorChoiceRequired = "mana_color_choice_required";
 
@@ -224,7 +218,6 @@ public static class RulesErrorCodes
         CombatDamageUnavailable,
         CombatDeclarationPending,
         CommanderInLibrary,
-        CommanderReplacementRequired,
         ConditionNotMet,
         DefenderCannotAttack,
         DefendingPlayerLost,
@@ -255,8 +248,6 @@ public static class RulesErrorCodes
         InvalidTrustedInput,
         InvalidXValue,
         LandPlayLimitReached,
-        LibraryCardChoiceRequired,
-        LibraryCardNotFound,
         ManaColorChoiceRequired,
         MulliganAlreadyDeclared,
         MulliganLimitReached,

@@ -35,12 +35,19 @@ public static partial class RulesEngine
 
     /// <summary>
     /// Applies an action the caller already trusts, such as a bound legal action or a replay step.
-    /// Untrusted callers use <see cref="ApplyLegalAction"/>.
+    /// Untrusted callers use <see cref="ApplyLegalAction"/>. State-based actions are checked after
+    /// every applied action, before the next player receives priority (rule 704.3).
     /// </summary>
     public static RulesResult<GameState> ApplyAction(GameState game, GameAction action)
     {
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(action);
+        return Dispatch(game, action).Then(static applied => RulesResult.Success(applied.CheckStateBasedActionsBeforePriority()));
+    }
+
+    /// <summary>Runs one action's transition; <see cref="ApplyAction"/> then checks state-based actions before priority.</summary>
+    private static RulesResult<GameState> Dispatch(GameState game, GameAction action)
+    {
         var playerId = action.PlayerId;
         var args = action.Args;
         return action.Type switch

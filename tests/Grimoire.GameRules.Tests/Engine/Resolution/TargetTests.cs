@@ -1,0 +1,324 @@
+using System.Collections.Immutable;
+using Grimoire.GameRules.Canonical;
+using Grimoire.GameRules.Capabilities;
+using Grimoire.GameRules.Engine;
+using Grimoire.GameRules.Tests.Support;
+using static Grimoire.GameRules.Tests.Engine.Resolution.ResolutionTestGames;
+using static Grimoire.GameRules.Tests.Engine.Turn.TurnTestGames;
+
+namespace Grimoire.GameRules.Tests.Engine.Resolution;
+
+/// <summary>
+/// Targets: legal target options, resolution-time rechecks, counterspells, Aura spells, and the
+/// state-based actions targeted effects call for.
+/// </summary>
+public sealed class TargetTests
+{
+    private static readonly ObjectCharacteristics Bolt = SpellWith("Instant", new DamageEffect(3, "any_target", null));
+    private static readonly ObjectCharacteristics Murder = SpellWith("Sorcery", new DestroyEffect("creature"));
+    private static readonly ObjectCharacteristics Counterspell = SpellWith("Instant", new CounterSpellEffect("spell"));
+    private static readonly ObjectCharacteristics Divination = SpellWith("Sorcery", new DrawCardsEffect(2, false, "controller", null));
+
+    private static GameState TargetedSpellGame(string seed) =>
+        MainPhase(seed, [Seat("p1", Copies("blank", 8)), Seat("p2", battlefield: [Card("bears", Creature(2, 2), name: "Grizzly Bears")]), Seat("p3"), Seat("p4")]);
+
+    private static GameState CounterspellGame(string seed) =>
+        WithHand(MainPhase(seed, Seats(Copies("blank", 8))), "p1", Card("counterspell", Counterspell, name: "Counterspell"), Card("divination", Divination, name: "Divination"));
+
+    [Fact]
+    public void DestroyAndDamageSpellsOfferTheirLegalTargets()
+    {
+        var game = WithHand(TargetedSpellGame("seed-targets"), "p1", Card("bolt", Bolt, name: "Lightning Bolt"), Card("murder", Murder, name: "Murder"));
+
+        Assert.Equal(["p1", "p2", "p3", "p4", "p2:battlefield:0"], TargetIds(game, "p1", "p1:hand:0"));
+        Assert.Equal(["p2:battlefield:0"], TargetIds(game, "p1", "p1:hand:1"));
+        var requirement = GameState.TargetRequirementOf(game.Players["p1"].Zones.Hand[1])!;
+        Assert.Equal((TargetRequirementType.Creature, 1L, 1L), (requirement.Type, requirement.Min, requirement.Max));
+
+        game = CastAndResolve(game, "p1:hand:1", ObjectTarget("p2:battlefield:0"));
+
+        Assert.Empty(game.Players["p2"].Zones.Battlefield);
+        Assert.Equal("p2:battlefield:0", Assert.Single(game.Players["p2"].Zones.Graveyard).Id);
+        Assert.Equal(["murder"], CardIds(game.Players["p1"].Zones.Graveyard));
+
+        game = CastAndResolve(game, "p1:hand:0", PlayerTarget("p2"));
+
+        Assert.Equal(37, game.Players["p2"].Life);
+        var applied = Assert.Single(Applied(game, "damage"));
+        Assert.Equal(("p2", (RulesValue)"player"), (applied.PlayerId, Detail(applied, "target_type")));
+    }
+
+    [Fact]
+    public void TargetRequirementsAreSingleTargetAndUnsupportedOtherwise()
+    {
+        var mixed = TestCards.Card("mixed", characteristics: SpellWith("Sorcery", new DestroyEffect("creature"), new DamageEffect(1, "any_target", null)));
+        var unknown = TestCards.Card("unknown", characteristics: SpellWith("Sorcery", new DestroyEffect("land")));
+        var game = WithHand(TargetedSpellGame("seed-target-shapes"), "p1", mixed, unknown, Card("divination", Divination));
+
+        var multiple = GameState.TargetRequirementOf(game.Players["p1"].Zones.Hand[0])!;
+        var unsupported = GameState.TargetRequirementOf(game.Players["p1"].Zones.Hand[1])!;
+
+        Assert.Equal((TargetRequirementType.Unsupported, "multiple_targets", 0L), (multiple.Type, multiple.Reason, multiple.Max));
+        Assert.Equal((TargetRequirementType.Unsupported, "unsupported_target_type"), (unsupported.Type, unsupported.Reason));
+        Assert.Empty(game.TargetOptions("p1", multiple));
+        Assert.Null(GameState.TargetRequirementOf(game.Players["p1"].Zones.Hand[2]));
+    }
+
+    [Fact]
+    public void TargetIdentityIsTypedAndAForgedTargetTypeNeverResolves()
+    {
+        // The cast-time rejection of a forged target (illegal_target) belongs to the cast family.
+        var game = WithHand(TargetedSpellGame("seed-typed-targets"), "p1", Card("bolt", Bolt, name: "Lightning Bolt"));
+
+        Assert.Contains(PlayerTarget("p2"), TargetOptions(game, "p1", "p1:hand:0"));
+        Assert.DoesNotContain(ObjectTarget("p2"), TargetOptions(game, "p1", "p1:hand:0"));
+
+        game = CastAndResolve(game, "p1:hand:0", ObjectTarget("p2"));
+
+        Assert.Equal(40, game.Players["p2"].Life);
+        Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Deferred(game, "damage")), "reason"));
+    }
+
+    [Fact]
+    public void CounterspellTargetsAStackSpellAndMovesItToTheGraveyard()
+    {
+        var game = Cast(CounterspellGame("seed-counterspell"), "p1", "p1:hand:1");
+        var targetId = Assert.Single(game.Stack).Id;
+        Assert.Equal("p1:hand:1", game.Stack[0].SourceObjectId);
+        Assert.Equal([StackTarget(targetId)], TargetOptions(game, "p1", "p1:hand:0"));
+
+        game = Cast(game, "p1", "p1:hand:0", StackTarget(targetId));
+        game = TestGames.PassPriorityRound(game);
+
+        Assert.Empty(game.Stack);
+        Assert.Equal(["counterspell", "divination"], CardIds(game.Players["p1"].Zones.Graveyard));
+        Assert.Equal((RulesValue)targetId, Detail(Assert.Single(Applied(game, "counter_spell")), "target_id"));
+        Assert.Empty(Events(game, "card_drawn").Where(static gameEvent => Detail(gameEvent, "source") == (RulesValue)"effect"));
+    }
+
+    [Fact]
+    public void CounterspellOnlyTargetsSpells()
+    {
+        var game = CounterspellGame("seed-counterspell-ability");
+        game = WithBattlefield(game, "p1", Card("scry-permanent", Typed("Artifact") with { Abilities = [new TriggeredAbility("enters_battlefield", "self", new ScryEffect(1))] }));
+        game = game.PutEntersBattlefieldTriggersOnStack(game.Players["p1"].Zones.Battlefield[0]);
+        var triggerId = Assert.Single(game.Stack).Id;
+
+        Assert.Empty(TargetOptions(game, "p1", "p1:hand:0"));
+
+        game = Cast(game, "p1", "p1:hand:0", StackTarget(triggerId));
+        game = TestGames.PassPriorityRound(game);
+
+        Assert.Equal(triggerId, Assert.Single(game.Stack).Id);
+        Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Deferred(game, "counter_spell")), "reason"));
+    }
+
+    [Fact]
+    public void ASecondRemovalEffectOnAGoneTargetDefers()
+    {
+        var game = WithHand(TargetedSpellGame("seed-double-removal"), "p1",
+            Card("double-removal", SpellWith("Instant", new DestroyEffect("creature"), new ExileEffect("creature", null))));
+
+        game = CastAndResolve(game, "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+
+        Assert.Equal("p2:battlefield:0", Assert.Single(game.Players["p2"].Zones.Graveyard).Id);
+        Assert.Empty(game.Players["p2"].Zones.Exile);
+        Assert.Single(Applied(game, "destroy"));
+        Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Deferred(game, "exile")), "reason"));
+    }
+
+    [Fact]
+    public void TargetedEffectsRecheckTargetLegalityAtResolution()
+    {
+        var game = WithHand(TargetedSpellGame("seed-missing-target"), "p1", Card("murder", Murder, name: "Murder"));
+        game = Cast(game, "p1", "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+        game = WithBattlefield(game, "p2");
+
+        game = TestGames.PassPriorityRound(game);
+
+        Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Deferred(game, "destroy")), "reason"));
+        Assert.Empty(Applied(game, "destroy"));
+        Assert.Equal(["murder"], CardIds(game.Players["p1"].Zones.Graveyard));
+    }
+
+    [Fact]
+    public void AuraSpellsTargetCreaturesAndResolveAttachedWithStaticModifiers()
+    {
+        var aura = Card("simple-aura", AuraSpell(TestCards.HostPowerToughness(1, 1), TestCards.HostKeywords("flying")), name: "Simple Aura");
+        var game = WithHand(TargetedSpellGame("seed-simple-aura"), "p1", aura);
+        Assert.Equal(["p2:battlefield:0"], TargetIds(game, "p1", "p1:hand:0"));
+
+        game = CastAndResolve(game, "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+
+        var resolved = Assert.Single(game.Players["p1"].Zones.Battlefield);
+        Assert.Equal(("simple-aura", Zone.Battlefield, "p2:battlefield:0"), (resolved.CardId, resolved.Zone, resolved.AttachedToId));
+        var host = Assert.Single(game.Players["p2"].Zones.Battlefield);
+        Assert.Equal((2L, 2L), (host.Characteristics.Power, host.Characteristics.Toughness));
+        var view = Assert.Single(RulesEngine.View(game, Viewer.Public).Players["p2"].Zones.Battlefield);
+        Assert.Equal((3L, 3L), (view.Power, view.Toughness));
+        Assert.Equal(["flying"], view.Keywords);
+        Assert.Empty(Events(game, "capability_effect_deferred"));
+        Assert.Equal((RulesValue)"p2:battlefield:0", Detail(Assert.Single(Applied(game, "attachment")), "target_id"));
+        var resolution = Assert.Single(Events(game, "stack_item_resolved"));
+        Assert.Equal((Zone?)Zone.Battlefield, resolution.Zone);
+        Assert.Equal((RulesValue)"p2:battlefield:0", Detail(resolution, "attached_to_id"));
+    }
+
+    [Fact]
+    public void AuraSpellsGoToTheGraveyardWhenTheirCreatureTargetIsGone()
+    {
+        var game = WithHand(TargetedSpellGame("seed-simple-aura-target-gone"), "p1", Card("simple-aura", AuraSpell(), name: "Simple Aura"));
+        game = Cast(game, "p1", "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+        game = WithBattlefield(game, "p2");
+
+        game = TestGames.PassPriorityRound(game);
+
+        Assert.Empty(game.Players["p1"].Zones.Battlefield);
+        var aura = Assert.Single(game.Players["p1"].Zones.Graveyard);
+        Assert.Equal(("simple-aura", Zone.Graveyard), (aura.CardId, aura.Zone));
+        Assert.Null(aura.AttachedToId);
+        Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Deferred(game, "attachment")), "reason"));
+        Assert.Empty(Applied(game, "attachment"));
+        Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Events(game, "stack_item_resolved")), "resolution"));
+    }
+
+    [Fact]
+    public void AuraResolutionAppliesStateBasedActionsBeforePriorityResumes()
+    {
+        var shrinking = Card("shrinking-aura", AuraSpell(TestCards.HostPowerToughness(-2, -2)), name: "Shrinking Aura");
+        var game = WithHand(TargetedSpellGame("seed-shrinking-aura-sba"), "p1", shrinking);
+
+        game = CastAndResolve(game, "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+
+        Assert.Empty(game.Players["p1"].Zones.Battlefield);
+        var aura = Assert.Single(game.Players["p1"].Zones.Graveyard);
+        Assert.Equal(("shrinking-aura", Zone.Graveyard), (aura.CardId, aura.Zone));
+        Assert.Null(aura.AttachedToId);
+        Assert.Equal(["bears"], CardIds(game.Players["p2"].Zones.Graveyard));
+        Assert.Empty(game.Players["p2"].Zones.Battlefield);
+        Assert.Contains(
+            Events(game, "state_based_action_applied"),
+            static gameEvent => gameEvent.ObjectId == "p2:battlefield:0" && Detail(gameEvent, "action") == (RulesValue)"creature_zero_toughness");
+        var action = Assert.Single(AttachmentActions(game));
+        Assert.Equal("p1:hand:0", action.ObjectId);
+        Assert.Equal((RulesValue)"attachment_put_into_graveyard", Detail(action, "action"));
+        Assert.Equal((RulesValue)"missing_attachment_host", Detail(action, "reason"));
+    }
+
+    [Fact]
+    public void CounterspellRechecksItsStackTargetAtResolution()
+    {
+        var game = Cast(CounterspellGame("seed-counterspell-missing-target"), "p1", "p1:hand:1");
+        var targetId = game.Stack[0].Id;
+        game = Cast(game, "p1", "p1:hand:0", StackTarget(targetId));
+        game = game with { Stack = [.. game.Stack.Where(item => item.Id != targetId)] };
+
+        game = TestGames.PassPriorityRound(game);
+
+        Assert.Equal((RulesValue)"target_missing", Detail(Assert.Single(Deferred(game, "counter_spell")), "reason"));
+        Assert.Empty(Applied(game, "counter_spell"));
+        Assert.Equal(["counterspell"], CardIds(game.Players["p1"].Zones.Graveyard));
+    }
+
+    [Fact]
+    public void CounterspellCannotBypassTheCommanderReplacementForACommanderSpell()
+    {
+        var commander = Card("test-commander", Typed("Creature") with { IsCastable = true }, commanderDesignationId: "p1:commander:0", name: "Test Commander");
+        var seats = ImmutableArray.Create(Seat("p1", Copies("blank", 8), commanders: [commander]), Seat("p2"), Seat("p3"), Seat("p4"));
+        var game = WithHand(MainPhase("seed-counter-commander", seats), "p1", Card("counterspell", Counterspell, name: "Counterspell"));
+        game = Cast(game, "p1", "p1:command:0", sourceZone: Zone.Command);
+        var commanderItemId = game.Stack[0].Id;
+        Assert.Equal([StackTarget(commanderItemId)], TargetOptions(game, "p1", "p1:hand:0"));
+
+        game = CastAndResolve(game, "p1:hand:0", StackTarget(commanderItemId));
+
+        var remaining = Assert.Single(game.Stack);
+        Assert.Equal((commanderItemId, "p1:command:0"), (remaining.Id, remaining.SourceObjectId));
+        Assert.Equal(["counterspell"], CardIds(game.Players["p1"].Zones.Graveyard));
+        var deferred = Assert.Single(Deferred(game, "counter_spell"));
+        Assert.Equal((RulesValue)DeferredEffectReasons.CommanderReplacementRequired, Detail(deferred, "reason"));
+        Assert.Equal((RulesValue)"p1:commander:0", Detail(deferred, "commander_designation_id"));
+        Assert.Equal((RulesValue)commanderItemId, Detail(deferred, "target_id"));
+    }
+
+    [Fact]
+    public void DamageEffectsApplyStateBasedActionsBeforePriorityResumes()
+    {
+        var opponent = WithHand(TargetedSpellGame("seed-damage-sba"), "p1", Card("bolt", Bolt));
+        opponent = WithPlayer(opponent, "p2", static player => player with { Life = 3 });
+
+        opponent = CastAndResolve(opponent, "p1:hand:0", PlayerTarget("p2"));
+
+        Assert.True(opponent.Players["p2"].HasLost);
+        Assert.Equal("p1", opponent.PriorityPlayerId);
+        Assert.Contains(
+            Events(opponent, "state_based_action_applied"),
+            static gameEvent => gameEvent.PlayerId == "p2" && Detail(gameEvent, "action") == (RulesValue)"player_lost");
+
+        var self = WithHand(TargetedSpellGame("seed-self-damage-sba"), "p1", Card("bolt", Bolt));
+        self = WithPlayer(self, "p1", static player => player with { Life = 3 });
+
+        self = CastAndResolve(self, "p1:hand:0", PlayerTarget("p1"));
+
+        Assert.True(self.Players["p1"].HasLost);
+        Assert.Empty(self.Players["p1"].Zones.Graveyard);
+        Assert.Equal("p2", self.PriorityPlayerId);
+
+        var creature = WithHand(TargetedSpellGame("seed-creature-damage-sba"), "p1", Card("bolt", Bolt));
+
+        creature = CastAndResolve(creature, "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+
+        Assert.Empty(creature.Players["p2"].Zones.Battlefield);
+        Assert.Equal("p2:battlefield:0", Assert.Single(creature.Players["p2"].Zones.Graveyard).Id);
+    }
+
+    [Fact]
+    public void IndestructibleCreaturesSurviveLethalDamageButNotZeroToughness()
+    {
+        var game = WithHand(TargetedSpellGame("seed-indestructible-sba"), "p1", Card("bolt", Bolt));
+        game = WithBattlefield(game, "p2", Card("indestructible-creature", TestCards.Creature(2, 2) with { Effects = [new IndestructibleEffect()] }));
+
+        game = CastAndResolve(game, "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+
+        var survivor = Assert.Single(game.Players["p2"].Zones.Battlefield);
+        Assert.Equal(("indestructible-creature", 3L), (survivor.CardId, survivor.Damage));
+        Assert.Empty(game.Players["p2"].Zones.Graveyard);
+
+        game = EditBattlefield(game, "p2", "p2:battlefield:0", static card => card with { Characteristics = card.Characteristics with { Toughness = 0 } });
+        game = game.CheckStateBasedActions();
+
+        Assert.Empty(game.Players["p2"].Zones.Battlefield);
+        Assert.Equal(["indestructible-creature"], CardIds(game.Players["p2"].Zones.Graveyard));
+    }
+
+    [Fact]
+    public void DestroyingAnIndestructiblePermanentIsPreventedAndRecorded()
+    {
+        var game = WithHand(TargetedSpellGame("seed-destroy-indestructible"), "p1", Card("murder", Murder));
+        game = WithBattlefield(game, "p2", Card("indestructible-creature", Indestructible(2, 2)));
+
+        game = CastAndResolve(game, "p1:hand:0", ObjectTarget("p2:battlefield:0"));
+
+        Assert.Equal(["indestructible-creature"], CardIds(game.Players["p2"].Zones.Battlefield));
+        Assert.Equal((RulesValue)"indestructible", Detail(Assert.Single(Applied(game, "destroy")), "prevented_by"));
+    }
+
+    [Fact]
+    public void UnmodeledEffectsAreDeferredWithTheirReason()
+    {
+        var game = WithHand(
+            TargetedSpellGame("seed-unmodeled"),
+            "p1",
+            Card("odd-spell", SpellWith("Sorcery", new LoseLifeEffect(1, "controller"), new ScryEffect(2), new CostReductionEffect("everything", 1), new DynamicDamageEffect("x", "all_creatures"))));
+
+        game = CastAndResolve(game, "p1:hand:0");
+
+        Assert.Equal(39, game.Players["p1"].Life);
+        Assert.Equal(
+            ["scry", "cost_reduction", "dynamic_damage"],
+            Events(game, "capability_effect_deferred").Select(static gameEvent => ((RulesText)Detail(gameEvent, "effect")).Value));
+        Assert.All(
+            Events(game, "capability_effect_deferred"),
+            static gameEvent => Assert.Equal((RulesValue)DeferredEffectReasons.TargetOrEffectNotModeled, Detail(gameEvent, "reason")));
+    }
+}

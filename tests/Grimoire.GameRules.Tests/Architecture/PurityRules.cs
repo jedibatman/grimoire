@@ -283,15 +283,15 @@ internal static class PurityRules
         ]);
 
     /// <summary>Every IL rule over one scan, distinct and ordered.</summary>
-    public static ImmutableArray<Violation> Evaluate(MetadataScan scan, Assembly assembly, bool banNotImplemented) =>
+    public static ImmutableArray<Violation> Evaluate(MetadataScan scan, Assembly assembly) =>
     [
         .. scan.References
-            .SelectMany(reference => Check(reference, assembly, banNotImplemented))
+            .SelectMany(reference => Check(reference, assembly))
             .DistinctBy(static violation => violation.ToString())
             .OrderBy(static violation => violation.ToString(), StringComparer.Ordinal),
     ];
 
-    private static IEnumerable<Violation> Check(ScannedReference reference, Assembly assembly, bool banNotImplemented)
+    private static IEnumerable<Violation> Check(ScannedReference reference, Assembly assembly)
     {
         if (reference.IsLocal || IsLibraryType(reference.TypeName))
         {
@@ -371,7 +371,7 @@ internal static class PurityRules
             yield return Report(Formatting, reference, Describe(reference));
         }
 
-        if (banNotImplemented && typeName == "System.NotImplementedException")
+        if (typeName == "System.NotImplementedException")
         {
             yield return Report(NotImplemented, reference, typeName);
         }

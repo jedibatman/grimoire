@@ -10,11 +10,6 @@ namespace Grimoire.GameRules.Tests.Architecture;
 /// </summary>
 public sealed class PurityRuleTests
 {
-    /// <summary>
-    /// Off until every lane stub body is replaced; the probes are always checked.
-    /// </summary>
-    private const bool LibraryBansNotImplementedException = false;
-
     private const string ProbeNamespace = "Grimoire.GameRules.Tests.PurityProbes";
     private const string Probe = ProbeNamespace + ".";
     private static readonly Assembly Library = typeof(RulesContract).Assembly;
@@ -25,7 +20,7 @@ public sealed class PurityRuleTests
         sweepTables: false);
 
     private static readonly Lazy<Violation[]> LibraryViolations = new(() =>
-        [.. PurityRules.Evaluate(LibraryScan, Library, LibraryBansNotImplementedException)]);
+        [.. PurityRules.Evaluate(LibraryScan, Library)]);
 
     [Fact]
     public void LibraryScanFindsTypesAndReferences()
@@ -72,7 +67,7 @@ public sealed class PurityRuleTests
     }
 
     [Fact]
-    public void LibraryNotImplementedExceptionBanFollowsItsToggle() => AssertNone(PurityRules.NotImplemented);
+    public void LibraryNeverReferencesNotImplementedException() => AssertNone(PurityRules.NotImplemented);
 
     [Fact]
     public void RulesReportExactlyTheProbeViolations()
@@ -80,7 +75,7 @@ public sealed class PurityRuleTests
         Assert.NotEmpty(ProbeScan.ScannedTypes);
         var probeTypes = typeof(DictionaryFieldProbe).Assembly.GetTypes()
             .Where(static type => type.Namespace == ProbeNamespace);
-        var reported = PurityRules.Evaluate(ProbeScan, typeof(DictionaryFieldProbe).Assembly, banNotImplemented: true)
+        var reported = PurityRules.Evaluate(ProbeScan, typeof(DictionaryFieldProbe).Assembly)
             .Concat(PurityRules.EvaluateStaticState(probeTypes, Library))
             .Select(static violation => violation.Short)
             .Distinct(StringComparer.Ordinal)

@@ -12,8 +12,7 @@ public sealed class PriorityTests
 {
     private static readonly ObjectCharacteristics Instant = new() { IsCastable = true, CardTypes = ["Instant"] };
 
-    // The closing legal-action check waits for lane R's combat family.
-    [Fact(SkipExceptions = [typeof(NotImplementedException)])]
+    [Fact]
     public void PlayersWithoutPriorityCannotPassOrDraw()
     {
         var game = AdvanceToPrecombatMain(TestGames.CompleteSetup(TestGames.New("seed-3")));
@@ -34,8 +33,7 @@ public sealed class PriorityTests
         Assert.Empty(RulesEngine.LegalActions(game, "p2", Viewer.Seat("p2")));
     }
 
-    // Casting waits for lane M; passing over a stack item and resolving it wait for lane R.
-    [Fact(SkipExceptions = [typeof(NotImplementedException)])]
+    [Fact]
     public void PriorityPassesInApnapOrderAndResolveTheStackLastInFirstOut()
     {
         ImmutableArray<Seat> seats =
@@ -71,8 +69,7 @@ public sealed class PriorityTests
         Assert.Equal("stack_item_resolved", game.Events[^1].Type);
     }
 
-    // Casting waits for lane M; the state-based-action check waits for lane R's attachment detaching.
-    [Fact(SkipExceptions = [typeof(NotImplementedException)])]
+    [Fact]
     public void PriorityPassesSkipLostPlayersAndOtherActionsResetThePassStreak()
     {
         var seats = TestGames.SeatsWithLibraries(["island"], ["forest", "plains", "swamp", "mountain", "island", "forest-2", "plains-2", "swamp-2"], ["swamp"], []);
@@ -89,7 +86,7 @@ public sealed class PriorityTests
         game = TestGames.ApplyAll(game, TestGames.Action("cast:" + castable.Id, "p2", "cast_spell", RulesValue.Map([("object_id", castable.Id)])));
         Assert.Empty(game.PriorityPassPlayerIds);
 
-        game = AssertSuccess(WithPlayer(game, "p3", static player => player with { Life = 0 }).CheckStateBasedActions());
+        game = WithPlayer(game, "p3", static player => player with { Life = 0 }).CheckStateBasedActions();
         Assert.Equal(["p1", "p2", "p4"], game.ApnapOrder());
         Assert.Empty(RulesEngine.LegalActions(game with { PriorityPlayerId = "p3" }, "p3", Viewer.Seat("p3")));
 

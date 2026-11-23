@@ -19,8 +19,7 @@ public sealed class SetupTests
         AssertFails(RulesErrorCodes.SetupDeclarationOutOfOrder, RulesEngine.ApplyAction(game, TestGames.Action("keep_hand", "p2", "keep_hand")));
     }
 
-    // The final commander-tax step waits for lane M's IncrementCommanderTax.
-    [Fact(SkipExceptions = [typeof(NotImplementedException)])]
+    [Fact]
     public void CommanderMulligansBottomingAndTaxAreDeterministic()
     {
         var game = TestGames.New("seed-mulligan");

@@ -10,8 +10,6 @@ public static class DeferredEffectReasons
 
     public const string InvalidLibraryCard = "invalid_library_card";
 
-    public const string LibraryCardMissing = "library_card_missing";
-
     public const string LibraryCardNotFound = "library_card_not_found";
 
     public const string PlayerMissing = "player_missing";
@@ -29,7 +27,6 @@ public static class DeferredEffectReasons
     [
         CommanderReplacementRequired,
         InvalidLibraryCard,
-        LibraryCardMissing,
         LibraryCardNotFound,
         PlayerMissing,
         TargetMissing,

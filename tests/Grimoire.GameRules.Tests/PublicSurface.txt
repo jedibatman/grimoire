@@ -952,7 +952,6 @@ sealed class Grimoire.GameRules.Engine.CostRequest : Grimoire.GameRules.Engine.A
 static class Grimoire.GameRules.Engine.DeferredEffectReasons
   const System.String CommanderReplacementRequired = commander_replacement_required
   const System.String InvalidLibraryCard = invalid_library_card
-  const System.String LibraryCardMissing = library_card_missing
   const System.String LibraryCardNotFound = library_card_not_found
   const System.String PlayerMissing = player_missing
   const System.String TargetMissing = target_missing
@@ -1281,7 +1280,6 @@ static class Grimoire.GameRules.Engine.RulesErrorCodes
   const System.String CombatDamageUnavailable = combat_damage_unavailable
   const System.String CombatDeclarationPending = combat_declaration_pending
   const System.String CommanderInLibrary = commander_in_library
-  const System.String CommanderReplacementRequired = commander_replacement_required
   const System.String ConditionNotMet = condition_not_met
   const System.String DefenderCannotAttack = defender_cannot_attack
   const System.String DefendingPlayerLost = defending_player_lost
@@ -1312,8 +1310,6 @@ static class Grimoire.GameRules.Engine.RulesErrorCodes
   const System.String InvalidTrustedInput = invalid_trusted_input
   const System.String InvalidXValue = invalid_x_value
   const System.String LandPlayLimitReached = land_play_limit_reached
-  const System.String LibraryCardChoiceRequired = library_card_choice_required
-  const System.String LibraryCardNotFound = library_card_not_found
   const System.String ManaColorChoiceRequired = mana_color_choice_required
   const System.String MulliganAlreadyDeclared = mulligan_already_declared
   const System.String MulliganLimitReached = mulligan_limit_reached

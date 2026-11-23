@@ -23,8 +23,7 @@ public sealed class BoundaryTests
         AssertSuccess(RulesEngine.ApplyLegalAction(game, "p2", Viewer.Seat("p2"), "keep_hand", game.StateHash));
     }
 
-    // Legal actions after setup wait for lanes M and R.
-    [Fact(SkipExceptions = [typeof(NotImplementedException)])]
+    [Fact]
     public void ApplyLegalActionRejectsStaleStateHashes()
     {
         var game = TestGames.New("seed-stale-action");
@@ -39,8 +38,7 @@ public sealed class BoundaryTests
         AssertSuccess(ApplyLegal(game, "p1", "pass_priority"));
     }
 
-    // The cast actions come from lane M.
-    [Fact(SkipExceptions = [typeof(NotImplementedException)])]
+    [Fact]
     public void CallerArgumentsCannotOverrideTheLegalActionsIdentity()
     {
         var divination = new ObjectCharacteristics
