@@ -33,56 +33,6 @@ The target application SHALL run directly against its configured PostgreSQL data
 - **WHEN** a Development or non-Development target receives a request to a protected endpoint without a target session or bearer token
 - **THEN** the request is unauthenticated and no principal is synthesized
 
-### Requirement: Explicit Legacy and Platform Persistence Ownership
-The target SHALL use a read-only legacy catalog context, a separately migrated target platform context, and a separately migrated Accounts identity context. The platform and Accounts contexts connect only to the target database. In the migration mode, they, the Data Protection key repository, and the provider stores MUST use the migration-role connection. In the web, administrator-promotion, and catalog inspection modes, they MUST use the target platform connection, which authenticates as the web role. The legacy catalog context and the identity inspection command each use their own read-only connection to the preserved database, never to the target database.
-
-- **Legacy catalog context:** every save path MUST fail, and its separate connection MUST request read-only transactions.
-- **Adopted identity tables:** the Accounts context MAY write `users` and `external_identities` only through a target-database connection, and only on a database whose target-database marker matches the current server identity and database. It MUST NOT use a legacy connection for writes. The adopted tables MUST be created or verified only by the migration role's manifest step and MUST be excluded from EF Core migrations and `EnsureCreated`.
-- **Web-role privileges:** after granting, the migration role MUST prove that the web role holds every privilege the web process needs and has no `CREATE` on `public` or `grimoire_identity`, no `DELETE` on `users`, no write on credentials, client and scope registrations, the marker, or migration history, no update or delete on the Data Protection key ring, and no privilege on `users_tokens`, `oauth_` tables, or unadopted `public` tables. A violation MUST roll back the grants.
-- **Migrations:** target EF Core migrations, verification metadata, the Data Protection key ring, and the `grimoire_identity` schema MUST remain in the target database and MUST NOT modify the preserved database.
-- **Fingerprints:** the target SHALL compare only the required catalog table/column/key shape and the presence and schema of the extensions catalog reads call with a checked-in canonical fingerprint before enabling legacy reads. Before enabling them, it MUST also confirm that the legacy connection can select every fingerprinted table and execute every extension function catalog reads call.
-- **Identity inspection:** an explicit identity inspection command MAY read the preserved database's adopted identity shape and secret-free aggregate inventory through its own read-only connection, and it MUST write to no database. That connection MUST carry the same hardening as the legacy catalog connection and check every statement against the read-only command policy, and the command MUST neither require nor resolve the platform connection.
-
-#### Scenario: Boot against a clean database
-- **WHEN** the migration role and target web start against an empty PostgreSQL 16 database
-- **THEN** target-owned platform objects, the adopted identity shape, the identity schema, the target credentials, and the declared clients are created, the application becomes ready, and legacy catalog state is reported as `absent`
-
-#### Scenario: Inspect a matching legacy catalog
-- **WHEN** the explicit inspection command evaluates a legacy database whose required catalog objects match the checked-in fingerprint
-- **THEN** it records the fingerprint in the separate target platform database and enables read-only catalog access without modifying the legacy database
-
-#### Scenario: Refuse an incompatible legacy catalog
-- **WHEN** a required legacy catalog object differs from the checked-in fingerprint
-- **THEN** inspection stops before recording a successful verification, catalog access remains disabled, and diagnostics identify the incompatible object class without exposing data values
-
-#### Scenario: Reject a legacy write
-- **WHEN** target code attempts to add, update, delete, migrate, or save through the legacy catalog context
-- **THEN** application and PostgreSQL permission guards reject the operation and the integration test proves no legacy row or schema object changed
-
-#### Scenario: Inspect the preserved identity shape read-only
-- **WHEN** the owner runs the identity inspection command against the preserved database
-- **THEN** it reports the manifest comparison and aggregate counts only, and before-and-after snapshots of that database are identical
-
-#### Scenario: Run identity inspection without a platform connection
-- **WHEN** the identity inspection command runs with no platform connection configured
-- **THEN** it completes against the inspection connection alone, and a statement other than a read is refused before it reaches the database
-
-#### Scenario: Grant the web role an excess privilege
-- **WHEN** a test grant gives the web role any privilege the fact check forbids
-- **THEN** the migration role reports the violation by object class and rolls back the grants
-
-#### Scenario: Keep identity writes off the legacy connection
-- **WHEN** the architecture and integration suites examine the Accounts persistence configuration
-- **THEN** the Accounts context resolves only the target-database connection for its runtime mode and never the legacy catalog or inspection connection
-
-#### Scenario: Run migration steps as the migration role
-- **WHEN** the migration mode applies identity migrations, provisions credentials, and reconciles clients
-- **THEN** each step runs as the migration role, while the web, administrator-promotion, and catalog inspection modes run as the web role
-
-#### Scenario: Inspect a legacy catalog the reader cannot fully read
-- **WHEN** inspection evaluates a legacy database whose catalog shape matches but whose legacy connection lacks `SELECT` on a fingerprinted table or `EXECUTE` on a required extension function
-- **THEN** inspection refuses with the privilege object class, catalog access remains disabled, and no catalog read reaches the database
-
 ### Requirement: Target-Owned OpenAPI and Failure Contract
 ASP.NET Core SHALL generate two deterministic OpenAPI documents. The application document covers every target-owned `/app-api` operation and the `/health/live` and `/health/ready` operations, and is the source of the generated browser contract. The public document covers `GET /api/health` and every implemented `/api/v1/**` operation and declares the bearer authorization-code security scheme. The target serves the committed, drift-checked public document at `/api/openapi` rather than generating it per request, and serves no other OpenAPI document. Neither document may contain an operation that belongs in the other. Target application API and health failures MUST use RFC 9457 Problem Details with a trace identifier. Target `/api/v1/**` failures MUST use the public API `errors` envelope. OAuth and OpenID Connect protocol endpoints MUST use their protocol error formats and SHALL be excluded from both documents. The one exception is the closed identity readiness gate: the browser-facing authorization endpoints and `/auth/**` then return `urn:grimoire:problem:identity-unavailable` Problem Details with status `503`, because no client has been validated for a protocol redirect. The upstream sign-in and link starts and their completion endpoint are top-level browser navigations, so they instead redirect with `303` to a fixed first-party page carrying a `reason`, never to a provider. Every upstream start refusal likewise redirects to a fixed page with a `reason` instead of returning a problem body. The build MUST detect drift in either document or in the generated browser contract.
 
@@ -123,9 +73,9 @@ The target SHALL implement catalog reads in one `Catalog` feature with one read 
 - `/api/v1/catalog/mtg/**` for bearer clients, through the shared `catalog:read` bearer policy and the public `errors` envelope;
 - `/app-api/catalog/mtg/cards`, `/cards/{id}`, `/cards/{id}/prints`, `/prints/{id}`, and `/filter-options` for the browser application, through the authenticated-session policy and Problem Details.
 
-Both transports MUST return the same representations for the same request and locale. The `/api/v1` catalog routes MUST be mapped as literal routes that take precedence over the anonymous `/api/v1/{**path}` `404` fallback. Catalog reads MUST use the read-only legacy catalog connection without change tracking and honor request cancellation. They MUST also refuse service with the catalog-unavailable outcome while the catalog state is `absent`, `incompatible`, or `not_ready`.
+Both transports MUST return the same representations for the same request and locale. The `/api/v1` catalog routes MUST be mapped as literal routes that take precedence over the anonymous `/api/v1/{**path}` `404` fallback. Catalog reads MUST use `CatalogDbContext` on the target platform connection without change tracking and honor request cancellation. They MUST also refuse service with the catalog-unavailable outcome while the catalog state is `absent`, `incompatible`, or `not_ready`.
 
-Before enabling reads, the target MUST verify the v2 legacy catalog shape: the read columns of `catalog_imports`, `catalog_oracle_cards`, `catalog_prints`, and `catalog_sets`, the `pg_trgm` and `fuzzystrmatch` extensions with the schema their functions are called from, and the reader's privileges on them. A verification recorded against an earlier manifest version MUST leave the catalog `incompatible` until inspection runs again. A permission failure during a read MUST produce the catalog-unavailable outcome, never an unexpected error. The feature MUST publish a readiness contract reporting general and Commander catalog readiness for other features. Presentation that depends on the date MUST use an injectable clock.
+Reads MUST be enabled only while the target-database marker matches the current server identity and database and the `catalog` shape-version row names the current manifest version. A row that names another manifest version MUST leave the catalog `incompatible` until `migrate` runs again. A permission failure (`42501`) during a read MUST produce the catalog-unavailable outcome, never an unexpected error. The read path MUST issue no write. The feature MUST publish a readiness contract reporting general and Commander catalog readiness for other features. Presentation that depends on the date MUST use an injectable clock.
 
 #### Scenario: Serve the same result to both transports
 - **WHEN** a signed-in browser and a bearer client with `catalog:read` request the same catalog search, detail, grouped prints, or print with the same locale
@@ -139,18 +89,152 @@ Before enabling reads, the target MUST verify the v2 legacy catalog shape: the r
 - **WHEN** a caller requests an `/api/v1/catalog/mtg/**` operation with any credentials
 - **THEN** the catalog endpoint answers with its own outcome, and only paths without a literal route reach the `/api/v1` `404` fallback
 
-#### Scenario: Read through an outdated verification
-- **WHEN** the recorded legacy catalog verification names an earlier manifest version
-- **THEN** catalog state is `incompatible` with a reason requiring inspection, and catalog reads return the catalog-unavailable outcome
+#### Scenario: Read through an outdated catalog shape version
+- **WHEN** the `catalog` shape-version row names an earlier manifest version
+- **THEN** catalog state is `incompatible` with a reason requiring `migrate`, and catalog reads return the catalog-unavailable outcome
 
 #### Scenario: Leave no bootstrap catalog route
 - **WHEN** the route table and both OpenAPI documents are examined
 - **THEN** no `/app-api/bootstrap/**` route, bootstrap tag, or bootstrap operation remains
 
-#### Scenario: Lose a catalog privilege after verification
-- **WHEN** the legacy reader loses `SELECT` on a catalog table after a successful verification and a catalog read runs
+#### Scenario: Lose a catalog privilege at runtime
+- **WHEN** the web role loses `SELECT` on a catalog table while the catalog is `available` and a catalog read runs
 - **THEN** the read returns the catalog-unavailable outcome with a trace identifier instead of an unexpected-error response
 
-#### Scenario: Prove read-only catalog access
-- **WHEN** the integration suite runs every catalog operation while capturing the statements issued on the legacy catalog connection
-- **THEN** every statement is a read inside a read-only transaction and no legacy row or schema object changes
+#### Scenario: Read the catalog without writing
+- **WHEN** the integration suite runs every catalog read operation on both transports while capturing the statements issued on the platform connection
+- **THEN** every statement is a read, and no catalog, job, or audit row changes
+
+### Requirement: Explicit Target Persistence and Identity Inspection Ownership
+The target SHALL use four separately owned contexts, all connected only to the target database: the target platform context, the Accounts identity context, the Catalog context (`CatalogDbContext`), and the Operations context (`OperationsDbContext`). In the migration mode, every context, the Data Protection key repository, and the provider stores MUST use the migration-role connection. In the web, worker, administrator-promotion, `catalog-bootstrap`, `catalog-sync`, and `jobs` modes, they MUST use the target platform connection, which authenticates as the web role. Only the identity inspection command connects to the preserved database, through its own read-only connection. The target SHALL have no legacy catalog context, legacy catalog connection, `ConnectionStrings:LegacyCatalog` setting, `inspect-legacy` mode, or legacy catalog verification record.
+
+- **Adopted identity tables:** the Accounts context MAY write `users` and `external_identities` only through a target-database connection, and only on a database whose target-database marker matches the current server identity and database. It MUST NOT use the identity inspection connection for writes. The adopted tables MUST be created or verified only by the migration role's manifest step and MUST be excluded from EF Core migrations and `EnsureCreated`.
+- **Target-owned catalog tables:** `CatalogDbContext` maps `catalog_imports`, `catalog_sets`, `catalog_oracle_cards`, `catalog_prints`, `catalog_pricing_refreshes`, and `catalog_refresh_signal_evaluations` in `public`, and MUST exclude them from EF Core migrations and `EnsureCreated`. Only the migration role's catalog shape step MAY create, upgrade, or verify them. Target code MAY read or write them only while the target-database marker matches the current server identity and database and the `catalog` row of `grimoire_platform.target_shape_versions` names the current catalog manifest version.
+- **Catalog shape manifest v3:** one checked-in exact manifest (`CatalogShape.v3.json`) MUST describe each of the six tables' columns, types, nullability, defaults, primary key, declared foreign keys, checks, and indexes, and require `pg_trgm` and `fuzzystrmatch` in `public`. Beyond the Phoenix shape it MUST add only a nullable `target_job_id bigint` on `catalog_imports` and `catalog_pricing_refreshes`, a nullable `target_snapshot_job_id bigint` on `catalog_refresh_signal_evaluations`, each referencing `grimoire_operations.jobs(id) ON DELETE SET NULL` with an index of its own, and the `ix_catalog_*` read indexes that the read evidence admits. The Phoenix columns `oban_job_id` and `snapshot_job_id` MUST remain, and the target MUST NOT write them. The manifest's only optional element is the three foreign keys from those columns to `public.oban_jobs`: they MUST be present, with `ON DELETE SET NULL`, exactly when `public.oban_jobs` exists, and absent otherwise.
+- **Create, upgrade, and verify:** the catalog shape step MUST run in `migrate` under the existing advisory lock and preflight, after the platform migrations (including `target_shape_versions`), the identity manifest step, and the Operations migration step, and before grants. On a database that has none of the six tables, it MUST create the v3 shape and stamp origin `created`, whether the database is created (a create run, or marker origin `created`) or adopted; when `public.oban_jobs` exists, the create path MUST also add the three optional `oban_jobs` foreign keys. On a database stamped `adopted` whose six tables match the Phoenix shape, meaning v3 without the target additions, it MUST apply the additions in one transaction. Otherwise it MUST verify v3 exactly. Only a partial table set, or a full set that matches neither form, MUST be refused with the differing object class, and the refusal MUST change nothing.
+- **Catalog preflight:** the step's read-only preflight MUST tolerate a missing `target_shape_versions` table and a missing `grimoire_operations` schema on a first run. When any of the six tables exists, it MUST require the migration role to own all six. When `public.oban_jobs` exists and the step will add or keep foreign keys to it, it MUST require the migration role to own `oban_jobs` or hold `REFERENCES` on it. Either failure MUST refuse with the object class `ownership`. On an adoption run, every catalog refusal MUST happen in preflight, before the identity step stamps the marker. A successful step MUST stamp the `catalog` row with the manifest version, its origin, and the time. A later catalog shape change MUST ship as the next manifest version with a versioned upgrade step in `migrate`.
+- **Shape versions:** a platform migration MUST add `grimoire_platform.target_shape_versions` (`shape text` primary key, `manifest_version text`, `origin text`, `stamped_at timestamptz`). The identity shape MUST keep its version in the target-database marker, unchanged.
+- **Extensions:** extensions are per database. The migration role MUST install `pg_trgm` and `fuzzystrmatch` in `public` when the database does not have them, and MUST only verify them when the database already has them. The web role MUST NOT install an extension.
+- **Operations schema:** `OperationsDbContext` MUST own the `grimoire_operations` schema through ordinary EF Core migrations applied by the migration role in an Operations migration step that runs after the identity steps and before the catalog shape step. Those migrations MUST also create the Quartz.NET tables from the pinned 4.7.3 PostgreSQL script with the `qrtz_` prefix. No runtime mode MAY provision the scheduler schema.
+- **Web-role privileges:** after granting, the migration role MUST prove that the web role, which the web, worker, and command modes share, holds every privilege those processes need. That includes `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on the six catalog tables and on `grimoire_operations.jobs`, `TEMPORARY` on the target database for import staging, and `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on the `qrtz_` tables. It MUST also prove that the web role has no DDL on `public`, `grimoire_identity`, or `grimoire_operations` (no `CREATE` on those schemas and ownership of no object in them), no `TRUNCATE` on any table, no `REFERENCES` or `TRIGGER` on the `qrtz_` tables, only `SELECT` on the shape-version record, from which the grants explicitly revoke `INSERT`, `UPDATE`, and `DELETE`, no `DELETE` on `users`, no write on credentials, client and scope registrations, the marker, or migration history, no update or delete on the Data Protection key ring, and no privilege on `users_tokens`, `oauth_` tables, or unadopted `public` tables, including `oban_jobs`. A violation MUST roll back the grants.
+- **Migrations:** target EF Core migrations, the shape-version record, the Data Protection key ring, and the `grimoire_identity` and `grimoire_operations` schemas MUST remain in the target database and MUST NOT modify the preserved database.
+- **Identity inspection:** an explicit identity inspection command MAY read the preserved database's adopted identity shape and secret-free aggregate inventory through its own read-only connection, and it MUST write to no database. That connection MUST request read-only transactions and check every statement against the read-only command policy, and the command MUST neither require nor resolve the platform connection. When an identity inspection connection is configured, the guard's same-database refusal MUST compare the target database with that connection's database.
+
+#### Scenario: Boot against a clean database
+- **WHEN** the migration role and target web start against an empty PostgreSQL 16 database
+- **THEN** target-owned platform objects, the adopted identity shape, the identity schema, the v3 catalog shape, the `grimoire_operations` schema, the target credentials, and the declared clients are created, the application becomes ready, and catalog state is reported as `not_ready`
+
+#### Scenario: Create the catalog shape on a created database
+- **WHEN** `migrate` runs on a database stamped `created` that has none of the six catalog tables and no `public.oban_jobs`
+- **THEN** the migration role creates the six tables exactly as manifest v3 describes, without the optional `oban_jobs` foreign keys, installs `pg_trgm` and `fuzzystrmatch` in `public` when they are absent, and stamps the `catalog` shape row with the v3 manifest version
+
+#### Scenario: Upgrade an adopted Phoenix-shaped catalog in one transaction
+- **WHEN** `migrate` runs on a database stamped `adopted` whose six catalog tables match the Phoenix shape, including one built by Phoenix's own migrations
+- **THEN** one transaction adds the target job columns, their foreign keys and indexes, and the admitted read indexes, keeps every existing row, Phoenix column value, and `oban_jobs` foreign key, and stamps the `catalog` shape row, and a failure partway leaves the tables and the shape-version record as they were
+
+#### Scenario: Create the catalog shape on an adopted identity-only database
+- **WHEN** `migrate` runs on a database stamped `adopted` that has the identity tables but none of the six catalog tables
+- **THEN** the migration role creates the v3 catalog shape and stamps the `catalog` shape row with origin `created`
+
+#### Scenario: Create the catalog shape beside a Phoenix job table
+- **WHEN** `migrate` runs on a database stamped `adopted` that has `public.oban_jobs` but none of the six catalog tables, and the migration role holds `REFERENCES` on `oban_jobs`
+- **THEN** the migration role creates the v3 catalog shape with the three `ON DELETE SET NULL` foreign keys to `oban_jobs` and stamps origin `created`; without that privilege or ownership, the preflight refuses with the object class `ownership` and nothing changes
+
+#### Scenario: Refuse catalog tables the migration role does not own
+- **WHEN** `migrate` finds the six catalog tables but the migration role does not own one of them
+- **THEN** the catalog preflight refuses with the object class `ownership` before any step writes, and nothing changes
+
+#### Scenario: Run Operations migrations before the catalog shape step
+- **WHEN** `migrate` runs on a clean database
+- **THEN** the platform migrations create `target_shape_versions`, the Operations step creates `grimoire_operations.jobs`, and only then does the catalog shape step create the tables whose job links reference it
+
+#### Scenario: Refuse a partial or mismatched catalog table set
+- **WHEN** `migrate` finds only some of the six catalog tables, or a full set that matches neither manifest v3 nor the Phoenix shape
+- **THEN** the catalog shape step refuses with the differing object class before grants, and no table, index, constraint, extension, or shape-version row changes
+
+#### Scenario: Match the optional Phoenix job foreign keys
+- **WHEN** the catalog shape step verifies a database where `public.oban_jobs` exists but an audit table lacks its `ON DELETE SET NULL` foreign key to it, or a database without `public.oban_jobs` whose audit table has such a key
+- **THEN** the step refuses the shape as a mismatch and changes nothing
+
+#### Scenario: Verify a current catalog shape without change
+- **WHEN** `migrate` runs again on a database whose six catalog tables already match manifest v3
+- **THEN** the catalog shape step verifies them, applies no DDL, and leaves the `catalog` shape row naming the v3 manifest version
+
+#### Scenario: Refuse catalog access on a shape version mismatch
+- **WHEN** the `catalog` shape row is missing or names a manifest version other than the one the running code expects
+- **THEN** catalog state is `absent` or `incompatible` respectively, and no catalog read or write reaches the six tables until `migrate` stamps the current version
+
+#### Scenario: Inspect the preserved identity shape read-only
+- **WHEN** the owner runs the identity inspection command against the preserved database
+- **THEN** it reports the manifest comparison and aggregate counts only, and before-and-after snapshots of that database are identical
+
+#### Scenario: Run identity inspection without a platform connection
+- **WHEN** the identity inspection command runs with no platform connection configured
+- **THEN** it completes against the inspection connection alone, and a statement other than a read is refused before it reaches the database
+
+#### Scenario: Refuse the identity inspection database as the target
+- **WHEN** an identity inspection connection is configured and the platform connection reaches the same server identity and database, under any host alias
+- **THEN** the guard refuses before any DDL or DML in every runtime mode that opens the platform connection
+
+#### Scenario: Grant the web role an excess privilege
+- **WHEN** a test grant gives the web role any privilege the fact check forbids, such as `TRUNCATE` on a catalog table, `CREATE` on `grimoire_operations`, or any privilege on `public.oban_jobs`
+- **THEN** the migration role reports the violation by object class and rolls back the grants
+
+#### Scenario: Prove the web role's catalog and job privileges
+- **WHEN** the integration suite connects as the web role after `migrate`
+- **THEN** it can select, insert, update, and delete catalog and job rows, create a temporary staging table, and schedule and fire a Quartz trigger, and it cannot create, alter, drop, or truncate any object in `public` or `grimoire_operations`
+
+#### Scenario: Keep target writes off the inspection connection
+- **WHEN** the architecture and integration suites examine the Accounts, Catalog, and Operations persistence configuration
+- **THEN** each context resolves only the target-database connection for its runtime mode and never the identity inspection connection
+
+#### Scenario: Run migration steps as the migration role
+- **WHEN** the migration mode applies platform, identity, and Operations migrations, runs the catalog shape step, provisions credentials, and reconciles clients
+- **THEN** each step runs as the migration role, while the web, worker, administrator-promotion, `catalog-bootstrap`, `catalog-sync`, and `jobs` modes run as the web role
+
+#### Scenario: Leave no legacy catalog path
+- **WHEN** the runtime mode table, configuration binding, architecture tests, and a migrated target database are examined
+- **THEN** no `inspect-legacy` mode, `ConnectionStrings:LegacyCatalog` binding, legacy catalog context or connection, or `grimoire_platform.legacy_catalog_verifications` table remains
+
+### Requirement: Operations Feature Owns Durable Execution
+The target backend SHALL implement durable execution in one `Operations` feature. It owns the job record `grimoire_operations.jobs`, the Quartz.NET scheduler and its store, job dispatch, recovery, reconciliation, and retention, and it MUST contain no catalog or other product rules. Other features MUST use only the published Operations contracts:
+
+- `IJobEnqueuer`, which enqueues on the caller's open transaction and returns the job and a conflict flag;
+- `IJobHandler<TArgs>`, registered once per job kind;
+- `IJobReader`, which serves job summaries;
+- `IJobRecovery`, which runs administrator retry and cancel.
+
+The administrator console, job-detail, import, pricing, retry, and cancel endpoints are catalog operations and live in the Catalog feature, which reaches Operations only through these contracts.
+
+Architecture tests MUST fail on any other reference to Operations internals, and on any reference from Operations to the Catalog feature. The `Quartz` package MUST be pinned centrally at exactly 4.7.3, and the empty 4.x companion packages (`Quartz.Extensions.DependencyInjection`, `Quartz.Extensions.Hosting`, and `Quartz.Serialization.SystemTextJson`) MUST NOT be referenced. The Quartz store MUST be clustered under scheduler name `grimoire`, in `grimoire_operations` with the `qrtz_` prefix, with schema provisioning set to validate only.
+
+- **Worker mode:** the `worker` runtime mode is a mode of the same host and image, not an independently deployed service, and it MUST follow the web mode's guard policy. It MUST wait for the readiness gate before it reads or changes job state. Then it MUST register the recurring schedules idempotently and start the scheduler. It MUST NOT run web hosted services such as Accounts pruning. Exactly one worker is supported locally.
+- **Web and enqueueing command modes:** the web mode, and the `catalog-sync` and `jobs` modes, MUST register an unstarted scheduler, used only to schedule triggers inside enlisted transactions, and MUST resolve it only after the readiness gate opens. Each enlistment scope MUST be disposed after its transaction commits. They MUST never start the scheduler or execute a job.
+
+#### Scenario: Reference Operations internals from another feature
+- **WHEN** a non-Operations feature type references an Operations internal namespace, persistence type, or Quartz type
+- **THEN** the architecture test suite fails and names the offending reference
+
+#### Scenario: Keep product rules out of Operations
+- **WHEN** an Operations type references a Catalog feature type
+- **THEN** the architecture test suite fails and names the offending reference
+
+#### Scenario: Restore the pinned scheduler packages
+- **WHEN** the target solution restores and builds under the warnings-as-errors and NuGet audit policy
+- **THEN** every Quartz package resolves at 4.7.3 from a central pin, and no project declares its own Quartz version
+
+#### Scenario: Start the worker before the readiness gate opens
+- **WHEN** the worker starts while the platform database is pending or the guard, shape check, or credential audit has not passed
+- **THEN** it registers no schedule, starts no scheduler, and executes no job until the gate opens, and then it proceeds without a restart
+
+#### Scenario: Register schedules on every worker start
+- **WHEN** the worker starts twice against the same database
+- **THEN** each recurring schedule exists exactly once after the second start
+
+#### Scenario: Never execute a job in the web process
+- **WHEN** the web process enqueues a job while a started worker and the web process's unstarted scheduler share the store
+- **THEN** the web scheduler is never started, and the job executes once, in the worker
+
+#### Scenario: Provision the scheduler store by migration only
+- **WHEN** `migrate` applies the Operations migrations and the worker then starts
+- **THEN** the `qrtz_` tables exist in `grimoire_operations` as the pinned 4.7.3 script defines them, and the worker creates and alters no schema object

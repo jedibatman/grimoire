@@ -245,7 +245,7 @@
 
 ## 7. Archive
 
-- [ ] 7.1 Verify every added and modified requirement and scenario of the seven capabilities, plus:
+- [x] 7.1 Verify every added and modified requirement and scenario of the seven capabilities, plus:
   - the thirteen handed-over `catalog-management` ingestion scenarios (the archived read change counted twelve; "Reproducible Local Catalog Seed" has six, not five);
   - the baseline operations scenarios;
   - the administrator import operation;
@@ -255,3 +255,4 @@
   The handoffs to `migrate-analytics` include the product-access and usage parts of "Internal administrator opens the operator console" and the product-event and analytics-snapshot sources of "Diagnostic source fails".
 
   Use a proved-or-handed-off list whose only handoffs are those in design Decision 1, and record the scenario map in the design. Rehearse `openspec archive` in a throwaway worktree, archive with normal sync, tick umbrella task 5.2, and commit the archive move with the main-spec mutation.
+  - Evidence (2026-11-23): the design's "Task 7.1 Verification Evidence" records the four scenario-map summaries (224 scenarios; every partial and gap closed or accepted there) and the Decision 1 handoffs to `migrate-analytics`, the defects fixed, `pnpm target:validate` exiting `0`, R1 and F1 on the stack, and two review rounds ending with no material feedback. The archive rehearsal passed in a throwaway worktree; the change is archived with normal sync, umbrella task 5.2 is ticked, and the docs links into the change point to the main specs and the archived design.

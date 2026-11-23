@@ -391,9 +391,9 @@ The Phoenix reference application SHALL audit every persisted first-party OAuth 
 ### Requirement: Target Adopted Identity Persistence
 The target application SHALL store canonical users and linked external identities in the existing `users` and `external_identities` table shape, described by a checked-in manifest that covers both tables, their columns, types, nullability, defaults, checks, keys, indexes, the external-identity foreign key, and the `citext` extension. On a target database where neither table exists, the migration role MUST create both exactly as the manifest describes. Where both exist, it MUST verify them against the manifest by exact set equality, so an extra column, index, constraint, trigger, rule, or row-security policy is a mismatch, and MUST NOT change them. It MUST refuse partial or mismatched state before any later migration step runs. The target MUST preserve user identifiers, case-insensitively unique emails, confirmation and last-login times, internal-administrator status, product tier, saved locale, stored password hashes, and issuer/subject links without translating them. It MUST keep every other identity record in the target-owned `grimoire_identity` schema. Before final cutover these writes MUST occur only on the target database.
 
-The create path MUST stamp a target-database marker with origin `created`, the database name, and the server identity. Every runtime mode that opens the platform connection MUST run a guard before any DDL or DML. The identity inspection command, which opens no platform connection, is exempt. The guard MUST identify a database by the server's system identifier and the database name, and MUST fail closed when it cannot read the system identifier. When a configured legacy database's identity cannot be read, the guard MUST compare connection host, port, and database name instead and log a fixed warning event. The guard MUST refuse a database:
+The create path MUST stamp a target-database marker with origin `created`, the database name, and the server identity. Every runtime mode that opens the platform connection MUST run a guard before any DDL or DML. The identity inspection command, which opens no platform connection, is exempt. The guard MUST identify a database by the server's system identifier and the database name, and MUST fail closed when it cannot read the system identifier. When a configured identity inspection database's identity cannot be read, the guard MUST compare connection host, port, and database name instead and log a fixed warning event. The guard MUST refuse a database:
 
-- whose server identity and name equal those of a configured legacy catalog or identity inspection database, whatever host alias reaches it;
+- whose server identity and name equal those of a configured identity inspection database, whatever host alias reaches it;
 - that contains Phoenix markers (`schema_migrations`, `users_tokens`, or any `oauth_` table) without a marker of origin `adopted`, unless this migration run carries the adoption opt-in;
 - that already contains an adopted table without a marker, unless this migration run carries the adoption opt-in;
 - whose marker is missing or does not match the current server identity and database, except during a migration run that creates or adopts, or a re-stamp run.
@@ -431,11 +431,11 @@ The web process MUST keep the platform readiness contract. While the platform da
 - **THEN** the migration role refuses and writes nothing
 
 #### Scenario: Refuse a platform connection that reaches a legacy database
-- **WHEN** the platform connection reaches the same server and database as the legacy catalog or identity inspection connection, under any host alias
+- **WHEN** the platform connection reaches the same server and database as the identity inspection connection, under any host alias
 - **THEN** every mode that opens the platform connection refuses
 
 #### Scenario: Run a writing one-shot mode against an unmarked database
-- **WHEN** the administrator promotion or catalog inspection mode runs against a database whose marker is missing or does not match
+- **WHEN** the administrator promotion, `catalog-bootstrap`, `catalog-sync`, or `jobs` mode runs against a database whose marker is missing or does not match
 - **THEN** it refuses before writing
 
 #### Scenario: Start the web process before the database is ready

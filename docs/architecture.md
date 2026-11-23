@@ -180,7 +180,7 @@ The fact check then runs in the same transaction and checks both directions. Eve
 
 The catalog shape step and the Operations step add their own grants and facts to the same transaction. The web role gets `SELECT, INSERT, UPDATE, DELETE` on the six catalog tables and `TEMPORARY` on the database for import staging; and usage on `grimoire_operations`, DML on its job and Quartz tables, the job id sequence, and `SELECT` on its migration history. It must not truncate, reference, or add a trigger to any of those tables, create objects in `grimoire_operations`, hold `CREATE` on the database, or be a member of any role.
 
-Spec: [Explicit Legacy and Platform Persistence Ownership](../openspec/specs/modern-dotnet-platform/spec.md#requirement-explicit-legacy-and-platform-persistence-ownership).
+Spec: [Explicit Target Persistence and Identity Inspection Ownership](../openspec/specs/modern-dotnet-platform/spec.md#requirement-explicit-target-persistence-and-identity-inspection-ownership).
 
 ### Target Health And Catalog State
 
@@ -223,7 +223,7 @@ Specs: [`public-api`](../openspec/specs/public-api/spec.md) and [`catalog-manage
 
 ### Target Catalog Ingestion
 
-The Catalog feature ports Phoenix's catalog import, pricing refresh, and refresh signals onto the target's own tables, keeping Phoenix's selection, normalization, provenance, skip rules, and audit lifecycle. Design Decision 10 of the active [`migrate-catalog-ingestion-operations`](../openspec/changes/migrate-catalog-ingestion-operations/design.md) change lists the deliberate differences, such as the catalog write lock and confined server-local paths.
+The Catalog feature ports Phoenix's catalog import, pricing refresh, and refresh signals onto the target's own tables, keeping Phoenix's selection, normalization, provenance, skip rules, and audit lifecycle. Design Decision 10 of the archived [`migrate-catalog-ingestion-operations`](../openspec/changes/archive/2026-11-23-migrate-catalog-ingestion-operations/design.md) change lists the deliberate differences, such as the catalog write lock and confined server-local paths.
 
 - **Sources.** A `seed` import reads the committed bundle through `Catalog:SeedDirectory`: `src/priv/catalog/mtg` on the host, or the image's copy at `/app/catalog-seed/mtg`. A `snapshot` import downloads Scryfall's `default_cards` bulk file and `/sets` into `Catalog:CacheDirectory`, reusing a cached file, or reads a server-local card file and optional sets file. A server-local path must canonicalize to a regular file inside `Catalog:ImportDirectory` (`/imports` under Compose); with that setting unset, every server-local path is refused.
 - **Who runs it.** `catalog-bootstrap` runs the seed import inline and writes no job row. Every other import, from `catalog-sync`, either administrator import route, the console's seed refresh, or the weekly schedule, is a `catalog.refresh` job that the worker runs ([Target Operations And Jobs](#target-operations-and-jobs)).
@@ -232,7 +232,7 @@ The Catalog feature ports Phoenix's catalog import, pricing refresh, and refresh
 - **Pricing and signals.** The daily pricing refresh updates the price and finish columns of existing prints in chunks and records a `catalog_pricing_refreshes` audit; while the catalog is `not_ready` it records a `failed` audit. While catalog state is `absent` or `incompatible`, pricing and the signal evaluation refuse with event `1563` and write no row. The daily signal evaluation compares Scryfall's bulk metadata and released sets with the latest completed snapshot, records a `catalog_refresh_signal_evaluations` decision (`queue`, `reuse`, `skip`, or `failed`), and on `queue` enqueues a snapshot refresh in the same transaction.
 - **Freshness.** Snapshot freshness (seven days) and pricing freshness (24 hours) are computed from the audit rows when the console loads.
 
-Specs: "Target Catalog Ingestion" and "Target Seed Bootstrap And Symbology Refresh" in the change's [`catalog-management` delta](../openspec/changes/migrate-catalog-ingestion-operations/specs/catalog-management/spec.md), and "Target Pricing And Refresh Signal Execution" in its [`analytics-and-operations` delta](../openspec/changes/migrate-catalog-ingestion-operations/specs/analytics-and-operations/spec.md).
+Specs: [Target Catalog Ingestion](../openspec/specs/catalog-management/spec.md#requirement-target-catalog-ingestion), [Target Seed Bootstrap And Symbology Refresh](../openspec/specs/catalog-management/spec.md#requirement-target-seed-bootstrap-and-symbology-refresh), and [Target Pricing And Refresh Signal Execution](../openspec/specs/analytics-and-operations/spec.md#requirement-target-pricing-and-refresh-signal-execution).
 
 ### Target Operations And Jobs
 
@@ -262,7 +262,7 @@ Every schedule runs in UTC with Quartz's `DoNothing` misfire instruction, so a w
 | `daily-signal` | `0 0 0 * * ?` (00:00) | `catalog.signal` |
 | `daily-prune` | `0 30 0 * * ?` (00:30) | `operations.prune` |
 
-Specs: "Target Durable Job Record And Execution" and "Target Job Recovery, Schedules, And Retention" in the change's [`analytics-and-operations` delta](../openspec/changes/migrate-catalog-ingestion-operations/specs/analytics-and-operations/spec.md), and "Operations Feature Owns Durable Execution" in its [`modern-dotnet-platform` delta](../openspec/changes/migrate-catalog-ingestion-operations/specs/modern-dotnet-platform/spec.md).
+Specs: [Target Durable Job Record And Execution](../openspec/specs/analytics-and-operations/spec.md#requirement-target-durable-job-record-and-execution), [Target Job Recovery, Schedules, And Retention](../openspec/specs/analytics-and-operations/spec.md#requirement-target-job-recovery-schedules-and-retention), and [Operations Feature Owns Durable Execution](../openspec/specs/modern-dotnet-platform/spec.md#requirement-operations-feature-owns-durable-execution).
 
 ### Target Administrator Routes
 
@@ -278,7 +278,7 @@ Specs: "Target Durable Job Record And Execution" and "Target Job Recovery, Sched
 - **Session flag.** `GET /app-api/account/session` always carries `isAdministrator`. The SPA uses it only to route; the server authorizes every call.
 - **Browser app.** The lazy `admin` route group serves `/admin`, the operator console, and `/admin/jobs/:id`, one refresh job with its audit outcome. Both need a session and administrator status, and the header shows an **Admin** link only to administrators. An anonymous visitor goes to sign-in with the return path kept. A signed-in non-administrator, or anyone whose admin call gets a `403`, lands on `/` with "You do not have access to that page." Retry and cancel ask for confirmation first, and a missing or non-catalog job shows an in-place not-found state.
 
-Specs: "Target Administrator Catalog Import" in the change's [`public-api` delta](../openspec/changes/migrate-catalog-ingestion-operations/specs/public-api/spec.md), "Target Operator Console And Recovery" in its [`analytics-and-operations` delta](../openspec/changes/migrate-catalog-ingestion-operations/specs/analytics-and-operations/spec.md), and "Administrator Operations Console Experience" in its [`vue-frontend-application` delta](../openspec/changes/migrate-catalog-ingestion-operations/specs/vue-frontend-application/spec.md).
+Specs: [Target Administrator Catalog Import](../openspec/specs/public-api/spec.md#requirement-target-administrator-catalog-import), [Target Operator Console And Recovery](../openspec/specs/analytics-and-operations/spec.md#requirement-target-operator-console-and-recovery), and [Administrator Operations Console Experience](../openspec/specs/vue-frontend-application/spec.md#requirement-administrator-operations-console-experience).
 
 ### Target API Documentation
 
