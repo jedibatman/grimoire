@@ -1,0 +1,172 @@
+{
+  "description": "The one term list for scripts/check_naming.mjs: scan scope, banned terms, banned target forms, the allowlist, the MTG Legacy format files, the MTG rules paths, and temporary exemptions. Globs use ** for any depth and * within one path segment. Patterns are JavaScript regular expressions; allow `names` also stay allowed as a segment of a longer identifier. Banned terms and followers also match their plurals (termSuffixes, and y to ies).",
+  "scan": {
+    "include": [
+      "src/backend/**",
+      "src/frontend/**",
+      "tests/**",
+      "scripts/**",
+      "compose.yml",
+      "Dockerfile",
+      ".dockerignore",
+      ".github/workflows/**",
+      "package.json",
+      "README.md",
+      "AGENTS.md",
+      "docs/**",
+      "openspec/specs/**"
+    ],
+    "exclude": [
+      "**/node_modules/**",
+      "src/frontend/src/api/generated/schema.ts",
+      "openspec/changes/**",
+      "tools/data-import/**",
+      ".codex/**"
+    ],
+    "pathOnly": ["**/Fixtures/**", "**/fixtures/**"],
+    "dataExtensions": [".json", ".jsonl", ".tsv", ".sql", ".gz", ".png", ".ico"],
+    "scannedDataFiles": ["package.json"],
+    "headingOnly": {
+      "paths": ["docs/decisions/*.md"],
+      "except": ["docs/decisions/decision-index.md"]
+    }
+  },
+  "termSuffixes": ["s", "es"],
+  "terms": [
+    { "term": "Phoenix", "forms": [["phoenix"]] },
+    { "term": "Elixir", "forms": [["elixir"]] },
+    { "term": "Erlang", "forms": [["erlang"]] },
+    { "term": "Ecto", "forms": [["ecto"]] },
+    { "term": "Oban", "forms": [["oban"]] },
+    { "term": "Boruta", "forms": [["boruta"]] },
+    { "term": "LiveView", "forms": [["liveview"], ["live", "view"]] },
+    { "term": "legacy", "forms": [["legacy"]] },
+    { "term": "parity", "forms": [["parity"]] },
+    { "term": "adopt", "forms": [["adopt"], ["adopting"], ["adopter"]] },
+    { "term": "adopted", "forms": [["adopted"]] },
+    { "term": "adoption", "forms": [["adoption"]] },
+    { "term": "reference app", "forms": [["reference", "app"], ["reference", "application"]], "spaced": true },
+    { "term": "cutover", "forms": [["cutover"], ["cut", "over"]], "spaced": true },
+    { "term": "ported", "forms": [["ported"]] },
+    { "term": "porting", "forms": [["porting"]] }
+  ],
+  "nameForms": {
+    "words": ["target", "Target", "TARGET"],
+    "articles": ["the", "The", "THE"],
+    "followers": [
+      "app", "application", "stack", "backend", "frontend", "database", "origin", "runtime",
+      "image", "project", "side", "implementation", "API", "platform", "owned", "only",
+      "session", "migration", "catalog", "collection", "identity", "user", "worker", "web",
+      "process", "job", "token", "issuer"
+    ],
+    "possessives": ["'s", "’s"],
+    "mtgNouns": [
+      "creature", "player", "permanent", "spell", "card", "opponent", "enchantment", "land", "planeswalker", "battle", "ability", "commander"
+    ],
+    "listed": [
+      { "name": "package script", "pattern": "(?<![A-Za-z0-9_-])target:(?=[a-z])" },
+      { "name": "configuration key", "pattern": "(?<![A-Za-z0-9_])Target(?::(?=[A-Za-z])|__)" },
+      { "name": "compose.target", "pattern": "compose\\.target(?![A-Za-z0-9])" },
+      { "name": "Dockerfile.target", "pattern": "Dockerfile\\.target(?![A-Za-z0-9])" },
+      { "name": "scripts/target", "pattern": "scripts/target(?![A-Za-z0-9])" },
+      { "name": "grimoire-target", "pattern": "grimoire-target(?![A-Za-z0-9])" },
+      { "name": "grimoire.target", "pattern": "grimoire\\.target(?![A-Za-z0-9])" },
+      { "name": "x-target-", "pattern": "(?<![A-Za-z0-9])x-target-" },
+      { "name": "-for-target", "pattern": "-for-target(?![A-Za-z0-9])" },
+      { "name": "Grimoire.Target", "pattern": "Grimoire\\.Target(?![A-Za-z0-9])" },
+      { "name": "target-identity", "pattern": "(?<![A-Za-z0-9])target-identity(?![A-Za-z0-9])" },
+      { "name": "target-marker", "pattern": "(?<![A-Za-z0-9])target-marker(?![A-Za-z0-9])" },
+      { "name": "configuration section", "pattern": "([\"'])Target\\1" },
+      {
+        "name": "target- resource",
+        "pattern": "(?<![A-Za-z0-9])target-(?:db|migrate|web|worker|pgdata|catalog-cache|e2e|release|stack|api|backend|frontend|browser|image|scripts|explain|client|session|roles|development|operations)(?![A-Za-z0-9])"
+      }
+    ]
+  },
+  "allow": [
+    {
+      "names": [
+        "TargetFramework", "TargetFrameworks", "TargetFrameworkVersion", "TargetFrameworkIdentifier",
+        "TargetPlatformIdentifier", "TargetPath", "TargetDir", "TargetName", "TargetExt", "TargetFileName"
+      ],
+      "reason": "MSBuild properties"
+    },
+    { "names": ["TargetFrameworkAttribute"], "reason": ".NET System.Runtime.Versioning.TargetFrameworkAttribute" },
+    { "names": ["TargetInvocationException"], "reason": ".NET System.Reflection.TargetInvocationException" },
+    { "names": ["TargetSite"], "reason": ".NET Exception.TargetSite" },
+    { "names": ["LinkTarget"], "reason": ".NET FileSystemInfo.LinkTarget" },
+    { "names": ["RawTarget"], "reason": "ASP.NET Core IHttpRequestFeature.RawTarget" },
+    { "pattern": "</?Target(?=[\\s/>])", "paths": ["**/*.csproj", "**/*.props", "**/*.targets", "**/*.proj"], "reason": "MSBuild <Target> elements" },
+    { "names": ["BuildTargetModel"], "reason": "EF Core generated migration designer method" },
+    { "names": ["TargetSessionAttributes"], "reason": "Npgsql connection-string property" },
+    { "pattern": "Target Session Attributes", "reason": "Npgsql connection-string keyword" },
+    { "names": ["BrTarget"], "reason": "IL operand types InlineBrTarget and ShortInlineBrTarget" },
+    { "names": ["currentTarget"], "reason": "DOM Event.currentTarget" },
+    { "names": ["relatedTarget"], "reason": "DOM FocusEvent and MouseEvent relatedTarget" },
+    { "names": ["EventTarget"], "reason": "DOM EventTarget interface" },
+    { "names": ["targetPosition"], "reason": "library position option, allowed in plan review" },
+    { "pattern": "boundaries/legacy-[a-z0-9-]+", "reason": "eslint-plugin-boundaries rule names" },
+    { "pattern": "(?<![A-Za-z0-9])legacy-planning-manifest(?![A-Za-z0-9])", "reason": "frozen retired-planning manifest the governance and docs checks must spell" }
+  ],
+  "formatNames": {
+    "description": "The MTG Legacy format, allowed only as the standalone word Legacy or the quoted \"legacy\" in these files. Owning changes add their format files.",
+    "patterns": ["(?<![A-Za-z0-9_])Legacy(?![A-Za-z0-9_])", "\"legacy\""],
+    "paths": [
+      "src/backend/Grimoire.Server/Features/Catalog/Internal/Rules/LegalityProductRule.cs",
+      "tests/Grimoire.Server.IntegrationTests/Catalog/CatalogReadPresentationRuleTests.cs",
+      "openspec/specs/catalog-management/spec.md",
+      "openspec/specs/deck-management-and-import/spec.md",
+      "openspec/specs/delivery-and-operability/spec.md"
+    ]
+  },
+  "rulesPaths": {
+    "description": "MTG rules and playtesting paths: the target forms are off here; every other banned term still applies. Owning changes add their paths.",
+    "paths": [
+      "src/backend/Grimoire.GameRules*/**",
+      "tests/Grimoire.GameRules*/**",
+      "openspec/specs/mtg-rules-capabilities/spec.md",
+      "openspec/specs/commander-playtesting/spec.md"
+    ]
+  },
+  "exemptions": [
+    {
+      "change": "establish-canonical-app",
+      "paths": ["openspec/specs/**"],
+      "reason": "Main specs lose the old terms only when this change archives with normal sync; task 7.3 removes this row in the archive commit."
+    },
+    {
+      "change": "migrate-decks-and-import",
+      "paths": [
+        "src/backend/Grimoire.Server/Features/Decks/**",
+        "tests/**/Decks/**",
+        "tests/Fixtures/decks/**",
+        "scripts/target/deck-parity/**",
+        "scripts/perf/decks/**",
+        "src/backend/Grimoire.Server/Infrastructure/Diagnostics/*DiagnosticEvents.Decks.cs"
+      ],
+      "reason": "In-flight deck paths."
+    },
+    {
+      "change": "migrate-analytics",
+      "paths": [
+        "src/backend/Grimoire.Server/Features/Analytics/**",
+        "tests/**/Analytics/**",
+        "tests/Fixtures/analytics/**",
+        "scripts/target/analytics-parity/**",
+        "scripts/perf/analytics/**",
+        "src/backend/Grimoire.Server/Infrastructure/Diagnostics/*DiagnosticEvents.Analytics.cs"
+      ],
+      "reason": "In-flight analytics paths."
+    },
+    {
+      "change": "port-mtg-rules-kernel",
+      "paths": ["src/backend/Grimoire.GameRules*/**", "tests/Grimoire.GameRules*/**"],
+      "reason": "In-flight rules assemblies; other rules paths are added once they exist."
+    },
+    {
+      "change": "migrate-commander-playtesting",
+      "paths": [],
+      "reason": "Playtesting paths are added once they exist."
+    }
+  ]
+}
