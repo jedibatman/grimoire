@@ -1,0 +1,192 @@
+## MODIFIED Requirements
+
+### Requirement: Vue 3 Strict-TypeScript Application
+The browser application SHALL use Vue 3 single-file components, Composition API, Vite, and strict TypeScript. Vue Router SHALL own navigation and shareable URL state, TanStack Query SHALL own server state, and transient presentation state SHALL remain component-local unless a later change establishes a cross-route need. The application SHALL NOT introduce a general global store.
+
+#### Scenario: Reject an unsafe frontend build
+- **WHEN** the frontend contains a TypeScript error, lint violation, or unsupported cross-feature import
+- **THEN** the frontend validation command fails before producing a release bundle
+
+#### Scenario: Preserve catalog URL state
+- **WHEN** a user changes catalog search text, set, rarity, color, or type filters, or the page, and then refreshes or shares the URL
+- **THEN** the router reconstructs the same query and filter state and TanStack Query loads the corresponding server result
+
+#### Scenario: Preserve filtered print context on detail
+- **WHEN** a user opens a result while set or rarity filters are active and then refreshes the detail URL
+- **THEN** the detail route still presents the print that satisfied those filters when it remains available
+
+#### Scenario: Return to the same search results
+- **WHEN** a user opens a result from a filtered, paged search, refreshes the detail URL, follows a print-family link, and then uses the back-to-search control
+- **THEN** the list route shows the same search text, filters, and page
+
+### Requirement: Generated Browser API Boundary
+Browser transport types SHALL be generated from the application OpenAPI document and consumed through an app-owned API adapter. Feature components MUST NOT handwrite server DTOs, construct API URLs directly, or import generated schema outside the frontend API boundary.
+
+#### Scenario: Detect backend contract drift
+- **WHEN** a server response schema changes without regenerating the browser contract
+- **THEN** the contract-drift check fails
+
+#### Scenario: Call through the adapter
+- **WHEN** the catalog route requests data
+- **THEN** it uses the app-owned generated-client adapter and exposes a typed success or Problem Details outcome to the component
+
+### Requirement: Same-Origin Release and Fast Development Loop
+The release Vue build SHALL emit fingerprinted assets beneath `/app-assets/` and be served by ASP.NET Core on the application origin. API, documentation, and health routes MUST take precedence over the SPA fallback. The development server SHALL proxy `/app-api`, `/api`, health, protocol, and preview routes to ASP.NET Core and keep direct route refresh working. Fingerprinted assets MUST use immutable caching, while the HTML shell MUST permit revalidation.
+
+#### Scenario: Refresh a client route in release mode
+- **WHEN** a browser directly requests or refreshes a catalog list, Oracle detail, or print detail route on the ASP.NET Core origin
+- **THEN** the server returns the Vue shell and the route renders without a 404
+
+#### Scenario: Request an unknown API route
+- **WHEN** a browser requests an unknown path beneath `/app-api/` or `/api/`
+- **THEN** ASP.NET Core returns an API 404 and does not return the Vue shell
+
+#### Scenario: Load a fingerprinted release asset
+- **WHEN** the release shell references a generated JavaScript or CSS asset
+- **THEN** its URL is beneath `/app-assets/` and ASP.NET Core serves it with immutable caching
+
+#### Scenario: Open the documentation page through the development server
+- **WHEN** a developer opens `/api/docs` on the Vite development server
+- **THEN** the request is proxied to ASP.NET Core and the documentation page loads instead of the Vue shell, while authorizing from it requires the application origin
+
+### Requirement: Catalog Browse, Search, And Detail Experience
+The Vue application SHALL provide signed-in catalog routes at `/catalog/mtg/cards`, `/catalog/mtg/cards/:id`, and `/catalog/mtg/prints/:id`, and `/catalog` SHALL redirect to the list.
+
+- **List route:** browse and search, set, rarity, color, and type filters drawn from the offered options and removable individually or together, and pages of twenty results with previous and next controls.
+- **Results:** each shows the card image or an unavailable-image state, release status, color identity, and total and standard-family print counts.
+- **Oracle detail route:** the featured print with an enlargeable image, face selection, mana symbols, the printed-as name, type line, symbolized Oracle text, keywords, colors, localized prices, and release status. It shows the thirteen-format legality list when a released gameplay print exists, and otherwise a release-pending explanation. Print families nest variations beneath their base print, and special prints sit in a separate collapsed group.
+- **Print detail route:** the same view with the requested print selected.
+- **Back to search:** detail and print routes carry the list's search text, page, and filters, pass them along print-family links, and offer a back-to-search control that restores the list exactly.
+- **States:** every route renders loading, results, empty, not-found, and unexpected-error states, plus distinct `absent`, `incompatible`, and `not_ready` catalog states. Each catalog state explains the local action required: the `absent` and `incompatible` states name `migrate`, and the `not_ready` state names `pnpm catalog:bootstrap`. A malformed identifier renders as not found. The search field limits input to 200 characters, and longer search text from a URL shows a validation message instead of results.
+- **Navigation and wording:** results navigate by stable identifiers, direct refresh works on every route, and no route presents the catalog as a bootstrap probe.
+
+#### Scenario: Render available catalog results
+- **WHEN** the generated client returns a page of catalog summaries
+- **THEN** the route renders identifiable card results, the current query and filter state, and pagination controls
+
+#### Scenario: Filter by an offered type
+- **WHEN** a user selects a type option and a color option
+- **THEN** the URL, the visible filter chips, and the results all reflect both filters, and clearing filters restores browse results
+
+#### Scenario: Refresh an available catalog detail
+- **WHEN** a user opens a result by its stable identifier and directly refreshes the detail URL
+- **THEN** the same detail loads through the generated client without returning the application shell for an API failure
+
+#### Scenario: Navigate print families
+- **WHEN** a user selects a variation or special print from the Oracle detail
+- **THEN** the print detail route opens with that print as the featured presentation
+
+#### Scenario: Render a clean-database state
+- **WHEN** the generated client returns the catalog-unavailable Problem Details for a `not_ready` catalog on a clean database
+- **THEN** the route renders an actionable message naming `pnpm catalog:bootstrap` rather than an empty successful catalog
+
+#### Scenario: Render a catalog that needs migration
+- **WHEN** the generated client returns the catalog-unavailable Problem Details for an `absent` or `incompatible` catalog
+- **THEN** the route renders a distinct actionable message for that state naming `migrate`, and does not suggest the bootstrap command
+
+#### Scenario: Recover from a request failure
+- **WHEN** a catalog request fails transiently
+- **THEN** the route exposes a keyboard-operable retry action and replaces the error state after a successful retry
+
+### Requirement: Administrator Operations Console Experience
+The Vue application SHALL provide a lazily loaded `admin` feature with the operations console at `/admin` and job detail at `/admin/jobs/:id`. Both routes MUST carry `requiresSession` and `requiresAdministrator` route meta. The route guard MUST read administrator status only from the session status `isAdministrator` boolean, which is always present, and MUST use it only to route the user; the server MUST still authorize every console request.
+
+- **Denial:** an anonymous visitor MUST be sent to sign-in with the return path kept. A signed-in non-administrator MUST be redirected to `/` with the announced message "You do not have access to that page.", and no console request is sent. A `403` from any console request MUST invalidate the cached session status, so the "Admin" link disappears, and then produce the same redirect and message, and no console data stays on screen.
+- **Navigation:** the application header MUST show an "Admin" link only while the session status reports `isAdministrator` as true.
+- **States:** both views MUST render loading, results, degraded-section, not-found, and unexpected-error states. Each console section MUST render its own degraded state when its source fails, while the other sections still render. An unknown or malformed job identifier, or a job the server answers as not found, renders the not-found state in place.
+- **Actions:** the console's import, pricing, retry, and cancel controls MUST send only policy-protected requests through the generated-client adapter. Retry and cancel MUST each ask for confirmation before any request is sent. Every action MUST announce its outcome, show validation field errors beside the fields they name (`sourceKind`, `fromFile`, `setsFromFile`), and re-read the console (or the job detail) after the server answers. The views MUST branch on the Problem Details `type` (`job-ineligible`, `job-not-found`, `catalog-not-ready`, `validation`), never on the status alone, because `409` also answers a changed principal.
+- **Updates:** the views MUST NOT receive push updates. They change only when the user loads a view, retries, or an action re-reads it.
+
+#### Scenario: Open the console as an administrator
+- **WHEN** a signed-in administrator selects the header "Admin" link
+- **THEN** `/admin` loads the admin route group and renders the console sections from the console request, with a loading state until they arrive
+
+#### Scenario: Open an administrator route as a non-administrator
+- **WHEN** a signed-in user whose session status reports `isAdministrator` as false opens `/admin` or `/admin/jobs/:id`
+- **THEN** the router redirects to `/`, announces "You do not have access to that page.", and sends no console or job request
+
+#### Scenario: Open an administrator route anonymously
+- **WHEN** a visitor without a session opens `/admin/jobs/42`
+- **THEN** the router sends the visitor to sign-in with `/admin/jobs/42` kept as the return path
+
+#### Scenario: Hide the Admin link from non-administrators
+- **WHEN** an anonymous visitor or a signed-in non-administrator views any application route
+- **THEN** the header contains no "Admin" link
+
+#### Scenario: Lose administrator status while the console is open
+- **WHEN** an administrator's status is revoked and the next console request returns `403`
+- **THEN** the cached session status is invalidated so the header shows no "Admin" link, and the view redirects to `/`, announces "You do not have access to that page.", and shows no console data
+
+#### Scenario: Render a degraded section
+- **WHEN** the console response marks one section's source as failed
+- **THEN** that section renders its degraded state and the other sections render their results
+
+#### Scenario: Open a missing job
+- **WHEN** an administrator opens `/admin/jobs/:id` with an identifier that is malformed or that the server answers with `404`
+- **THEN** the view renders the not-found state with a link back to the console
+
+#### Scenario: Confirm a retry or cancel
+- **WHEN** an administrator chooses retry for a failed job or cancel for a queued job
+- **THEN** the view asks for confirmation, sends nothing if the administrator declines, and otherwise sends the request, announces its outcome, and re-reads the console
+
+#### Scenario: Report an ineligible action
+- **WHEN** a retry or cancel request returns `409` Problem Details of type `urn:grimoire:problem:job-ineligible` with the job's current summary
+- **THEN** the view announces that the action did not apply and the job's current state, and re-reads the console
+
+#### Scenario: Tell a changed principal apart from an ineligible job
+- **WHEN** an admin request returns `409` Problem Details of type `urn:grimoire:problem:principal-changed`
+- **THEN** the view follows the application's changed-principal handling and does not report the job as ineligible
+
+#### Scenario: Show import field errors
+- **WHEN** a local import request returns `400` validation Problem Details (type `urn:grimoire:problem:validation`) with field errors
+- **THEN** each error appears beside the field it names and is announced, and no import is reported as queued
+
+#### Scenario: Keep the console unchanged between reads
+- **WHEN** a job changes state on the server while the console is open and the user takes no action
+- **THEN** the console keeps showing its last read until the user reloads, retries, or completes an action
+
+### Requirement: Collection Experience
+
+The Vue application SHALL provide a lazily loaded `collection` feature at `/cards`, `/cards/new`, `/cards/:id`, and `/cards/:id/edit`, each carrying `requiresSession` route meta, and SHALL read and write collection data only through the generated-client adapter for `/app-api/collection/cards/**`.
+
+- **States:** the list MUST render loading, results, empty, value-sorted, and unexpected-error states, and the detail and form MUST render a not-found state in place for a missing or foreign card, including when a save or delete answers not found. A collection-unavailable answer MUST render an unavailable state, and a collection-conflict answer MUST keep the user's input and show a retry message. The shared Problem classifier MUST classify the collection-unavailable Problem with its collection state and the collection-conflict Problem as their own kinds.
+- **Forms:** the form and the add-print dialog MUST mark invalid fields with `aria-invalid` and `aria-describedby`, MUST show a form-level error summary that lists every error, including errors with no visible field, and MUST register with the shared unsaved-work registry while they hold unsaved changes, so that a session or user change reports unsaved work. The sort and add-context controls MUST expose their current state.
+- **Dialogs:** delete confirmation and the add-print dialog MUST be modal dialogs with an accessible name, close on Escape or Cancel, and return focus to the control that opened them. After a confirmed delete removes that control, focus MUST move to the next row, else the previous row, else the list heading, and the outcome MUST be announced.
+- **URL state:** collection URL parameters MUST be normalized: `acquisition_context` to `single_card` or `pack` (and `manual` on `/cards/new`), `return_to` to `show` or `index`, `return_to_card_id` and `catalog_print_id` to hyphenated UUIDs, `add_print` to `true` or `1`, `game` to `pokemon`, `lorcana`, `yugioh`, or `other`, and `sort` to `value_desc`. Any other value MUST be dropped. `catalog_print_id` MUST also name a print shown on the current catalog detail page. The catalog's canonical-URL handling and its links MUST preserve the normalized collection context parameters, links MUST NOT carry `add_print` or `catalog_print_id`, so following a link never reopens the add-print dialog, and the catalog list MUST make no search request in the pack context until an opened set is chosen.
+- **Catalog composition:** the collection controls embedded in catalog pages (the add contexts, the opened-set selector, the re-identification banner, and the print action with its add-print dialog) MUST reach the catalog views through typed extension slots declared in shared code and filled by the application layer. The catalog feature MUST NOT import the collection feature, and the catalog views MUST render no collection control when no slot is filled. Slot components MUST load lazily: the collection feature's `index.ts`, holding only route records and loader functions, is the only collection module in the initial JavaScript. The pure collection URL-context functions the catalog needs synchronously MUST live in shared code, not in the collection feature.
+- **Updates:** the views MUST NOT receive push updates. They refetch after the user's own mutations and when the window regains focus.
+
+#### Scenario: Open the collection signed out
+
+- **WHEN** an anonymous visitor opens `/cards`
+- **THEN** the application sends the visitor to sign-in with the return path kept
+
+#### Scenario: Open an empty collection
+
+- **WHEN** a signed-in owner with no collection groups opens `/cards`
+- **THEN** the list renders an empty state offering the add actions
+
+#### Scenario: Open another owner's card
+
+- **WHEN** a signed-in owner opens `/cards/:id` for a card they do not own
+- **THEN** the view renders the not-found state in place
+
+#### Scenario: Unsupported collection URL value
+
+- **WHEN** a catalog list URL carries `acquisition_context=PACK`
+- **THEN** the application drops the parameter and shows the single-card context
+
+#### Scenario: Keep the re-identification context on the catalog
+
+- **WHEN** an owner arrives at the catalog list with `return_to_card_id`, `acquisition_context=pack`, and an opened set, and then opens a card's detail page
+- **THEN** the list shows the re-identification banner, the detail page's URL keeps both parameters, and its print action returns to the edit form for that group
+
+#### Scenario: Confirm a delete
+
+- **WHEN** an owner confirms deleting a group from the collection list
+- **THEN** the dialog closes before the list refreshes, focus moves to the next row, or else the previous row, or else the list heading, and the deletion is announced
+
+#### Scenario: Close the add-print dialog
+
+- **WHEN** an owner presses Escape in the add-print dialog
+- **THEN** the dialog closes, the `add_print` and `catalog_print_id` parameters leave the URL, and focus returns to the print action

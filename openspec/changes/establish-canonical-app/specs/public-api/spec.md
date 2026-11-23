@@ -1,0 +1,269 @@
+## RENAMED Requirements
+
+- FROM: `### Requirement: Target Interactive API Documentation`
+- TO: `### Requirement: Interactive API Documentation`
+
+- FROM: `### Requirement: Target Administrator Catalog Import`
+- TO: `### Requirement: Administrator Catalog Import Execution`
+
+- FROM: `### Requirement: Target Collection Card Wire Contract`
+- TO: `### Requirement: Collection Card Wire Contract`
+
+## MODIFIED Requirements
+
+### Requirement: Bounded Public REST Surface
+The system SHALL expose the public REST capability through `GET /api/health` and the following versioned operations only:
+
+- `GET /api/v1/catalog/mtg/cards`
+- `GET /api/v1/catalog/mtg/cards/{id}`
+- `GET /api/v1/catalog/mtg/cards/{id}/prints`
+- `GET /api/v1/catalog/mtg/prints/{id}`
+- `GET /api/v1/cards`
+- `POST /api/v1/cards`
+- `GET /api/v1/cards/{id}`
+- `PATCH /api/v1/cards/{id}`
+- `PUT /api/v1/cards/{id}`
+- `DELETE /api/v1/cards/{id}`
+- `POST /api/v1/admin/catalog/mtg/import`
+
+The interactive documentation page and its public OpenAPI document are governed by the `Interactive API Documentation` requirement of this capability and are not REST operations. Interactive browser and session routes, other documentation, OAuth/OIDC protocol, development, and non-REST transport routes MUST remain outside this capability specification.
+
+#### Scenario: Enumerate the public REST operations
+- **WHEN** a client discovers the complete supported public REST surface
+- **THEN** it contains every method and path listed by this requirement, including both `PATCH` and `PUT` for card updates
+
+#### Scenario: Read lightweight health
+- **WHEN** any caller sends `GET /api/health`
+- **THEN** the system returns `200` with `{"status":"ok","service":"grimoire"}` without requiring authentication
+
+### Requirement: Bearer Actor and Scope Enforcement
+The system MUST require a valid bearer access token for every `/api/v1/**` operation. The token subject MUST resolve to an existing internal user, and authorization MUST use the scopes granted to that token. Catalog reads SHALL require `catalog:read`; card reads SHALL require `cards:read`; card creates, updates, and deletes SHALL require `cards:write`; and catalog import SHALL require `catalog:admin` plus an internal administrator user.
+
+A valid bearer token MUST have been issued by the application's own configured issuer and signed by a key the application provisioned, and it MUST still have an active token entry in the application's token store. A revoked, expired, or redeemed token, a token whose user no longer exists, and a token from any other issuer MUST be treated as invalid. The internal-administrator check MUST read the current persisted user rather than token claims. `/api/v1/**` operations MUST be protected only through the shared bearer policies, which produce the envelopes below. Browser-session cookies MUST NOT satisfy them.
+
+#### Scenario: Reject a missing or invalid bearer actor
+- **WHEN** a caller invokes any `/api/v1/**` operation without a valid bearer token or with a token whose subject does not resolve to an internal user
+- **THEN** the system returns `401`, sets `WWW-Authenticate` to `Bearer error="invalid_token"`, and returns a string `errors.detail` JSON value without executing the operation
+
+#### Scenario: Reject a token without the required scope
+- **WHEN** an authenticated caller invokes an operation without every scope required by that operation
+- **THEN** the system returns `403`, sets `WWW-Authenticate` to `Bearer error="insufficient_scope"`, and returns string `errors.detail` plus string-array `errors.required_scopes` containing the missing operation scopes
+
+#### Scenario: Reject a non-administrator catalog importer
+- **WHEN** a caller has `catalog:admin` but the resolved internal user is not an administrator
+- **THEN** `POST /api/v1/admin/catalog/mtg/import` returns `403` with an `errors.detail` JSON value and does not enqueue an import
+
+#### Scenario: Authorize each resource class independently
+- **WHEN** an authenticated caller has only one of `catalog:read`, `cards:read`, `cards:write`, or `catalog:admin`
+- **THEN** the system authorizes only the operations assigned to that scope and does not infer one scope from another
+
+#### Scenario: Present a revoked, expired, or foreign token
+- **WHEN** a caller presents to a bearer policy a revoked, expired, or redeemed token, a token for a deleted user, a token the application did not issue, or a token signed by a key the application did not provision
+- **THEN** the application returns the same `401` `invalid_token` envelope without executing the operation
+
+#### Scenario: Present a browser session to a bearer operation
+- **WHEN** a browser with a valid application session cookie and no bearer token calls a bearer-protected operation
+- **THEN** the application returns the `401` `invalid_token` envelope
+
+#### Scenario: Demote an administrator after token issuance
+- **WHEN** a token carrying `catalog:admin` is used after its user has lost internal-administrator status
+- **THEN** an administrator-protected operation returns `403` with `errors.detail`
+
+### Requirement: MTG Catalog Search Contract
+The system SHALL expose catalog browsing and search through `GET /api/v1/catalog/mtg/cards`, delegating result selection, matching, filtering, and display-print choice to the `catalog-management` capability. The wire contract MUST accept optional scalar query keys `q` and `page` and optional bracket-array keys `sets[]`, `rarities[]`, `colors[]`, and `types[]`. A client MUST encode two set values as `sets[]=a&sets[]=b`, and the same bracket-array form applies to every multi-value filter. Plain repeated filter keys such as `sets=a&sets=b` MUST bind to the same ordered array as the bracket form, and filter values MUST be trimmed with blanks dropped. A `page` consisting only of decimal digits whose value is between 1 and 2147483647 MUST select that page, and every other value, including an absent, nonpositive, oversized, or partly numeric value such as `2junk`, MUST select page `1`. A page beyond the last result page MUST return an empty `data` array. An absent, blank, or `*` `q` MUST produce wire mode `browse`; other query text MUST produce wire mode `search`. Search text longer than 200 Unicode code points after trimming MUST return `400` with `errors.detail` after the scope and readiness checks.
+
+The `200` response MUST contain a `data` array and a `meta` object. `meta.page`, `page_size`, `total_entries`, and `total_pages` MUST be integers; `has_more` MUST be a boolean; `next_page` MUST be an integer or null; and `mode` MUST be `browse` or `search`. Each Oracle-card summary MUST contain the following fields and wire types: UUID-string `id`; string `name` and `oracle_text`; string arrays `face_names`, `keywords`, and `color_identity`; integer `print_count`, `standard_family_print_count`, and `face_count`; UUID-string-or-null `featured_print_id` and `display_print_id`; print-representation-or-null `display_print`; string-or-null `image_uri`, `thumbnail_uri`, `scryfall_uri`, `mana_cost`, `type_line`, `released_at`, and `released_at_display`; symbol-object arrays `mana_symbols` and `color_identity_symbols`; Oracle-text line and segment arrays `oracle_text_lines` and `oracle_text_segments`; boolean `is_released`; `released` or `preview` string `release_status`; and a card-face object array `card_faces`.
+
+#### Scenario: Return a browse-mode response
+- **WHEN** a caller with `catalog:read` omits `q`, supplies a blank `q`, or supplies `q=*`
+- **THEN** the system returns `200` with the catalog-management summaries under `data` and pagination metadata whose `mode` is `browse`
+
+#### Scenario: Return a search-mode response
+- **WHEN** a caller with `catalog:read` supplies nonblank search text
+- **THEN** the system returns `200` with the catalog-management summaries under `data` and pagination metadata whose `mode` is `search`
+
+#### Scenario: Keep two values for one filter
+- **WHEN** a caller sends `GET /api/v1/catalog/mtg/cards?sets[]=a&sets[]=b`
+- **THEN** the API passes `sets` to catalog management as the ordered two-value array `["a", "b"]` rather than overwriting either value
+
+#### Scenario: Normalize a partly numeric page
+- **WHEN** a caller with `catalog:read` sends `page=2junk`, `page=0`, or `page=2147483648`
+- **THEN** the application returns page `1`, while `page=2147483647` returns an empty page with that page number
+
+#### Scenario: Bind plain repeated filter keys
+- **WHEN** a caller with `catalog:read` sends `sets=a&sets=b`
+- **THEN** the application filters by the ordered array `["a", "b"]`
+
+#### Scenario: Refuse overlong search text
+- **WHEN** a caller with `catalog:read` sends search text longer than 200 Unicode code points to a ready catalog
+- **THEN** the application returns `400` with `errors.detail` without running the search
+
+### Requirement: MTG Catalog Detail and Print Contracts
+The system SHALL expose Oracle-card detail through `GET /api/v1/catalog/mtg/cards/{id}`, grouped prints through `GET /api/v1/catalog/mtg/cards/{id}/prints`, and individual print detail through `GET /api/v1/catalog/mtg/prints/{id}`. Record selection and the meaning of concepts, print families, variations, featured prints, special prints, releases, treatments, prices, and retained source data MUST be governed by `catalog-management`; this requirement governs only their REST representation. Each operation MUST check the caller's scope first, then catalog readiness, then the identifier: a malformed identifier MUST return `400` with string `errors.detail`. An identifier is malformed unless it is a UUID in its 36-character hyphenated hexadecimal form, in either letter case, and a well-formed identifier absent from a ready catalog MUST return `404`.
+
+Oracle-card detail MUST contain the following fields and wire types under `data`: UUID-string `id`; string `name`; string arrays `face_names`, `keywords`, and `color_identity`; integer `print_count`, `standard_family_print_count`, and `face_count`; UUID-string-or-null `featured_print_id`; string-or-null `image_uri`, `thumbnail_uri`, `scryfall_uri`, `mana_cost`, `type_line`, `released_at`, and `released_at_display`; string `oracle_text`; symbol-object arrays `mana_symbols` and `color_identity_symbols`; Oracle-text line and segment arrays `oracle_text_lines` and `oracle_text_segments`; boolean `is_released`; `released` or `preview` string `release_status`; a legality-object array `legalities`; a card-face object array `card_faces`; and object `payload`.
+
+Grouped-print `data` MUST contain UUID-string `oracle_card_id`, UUID-string-or-null `featured_print_id`, a `print_families` array, and a `special_prints` array of print representations. Each family object MUST contain UUID-string-or-null `root_print_id`, object `base_print`, and a `variations` array of print representations.
+
+Every print representation MUST contain UUID-string `id` and `oracle_card_id`; string `name`, `set_code`, `set_name`, and `collector_number`; string arrays `face_names`, `available_finishes`, and `treatment_labels`; string-or-null `released_at`, `released_at_display`, `set_type`, `parent_set_code`, `standard_release_root_code`, `type_line`, `mana_cost`, `thumbnail_uri`, `layout`, `rarity`, `image_uri`, `icon_svg_uri`, `scryfall_uri`, `printed_text`, and `flavor_text`; symbol-object arrays `mana_symbols` and `color_identity_symbols`; object `prices` with decimal-string-or-null values and object `prices_display` with localized-string-or-null values; booleans `is_released`, `is_standard_family_print`, `is_variation`, and `is_special_print`; `released` or `preview` string `release_status`; UUID-string-or-null `variation_of_print_id` and `variation_root_print_id`; integer `face_count`; and a card-face object array `card_faces`. Every card-face object MUST contain integer `index`; string `name`; string-or-null `mana_cost`, `type_line`, `oracle_text`, `image_uri`, `modal_image_uri`, and `thumbnail_uri`; a symbol-object array `mana_symbols`; an Oracle-text line array `oracle_text_lines`; and an Oracle-text segment array `oracle_text_segments`. An individual print detail MUST additionally contain string-valued object `purchase_links` and object `payload`.
+
+An Oracle-text line object MUST contain boolean `blank?`, string `text`, and an array `segments`; `oracle_text_segments` MUST be an array of those segment arrays. A segment MUST be either a text object with string `kind=text` and string `text` or a symbol object with string `kind=symbol` and object `token`. A symbol object MUST contain string `symbol`, string-or-null `svg_uri` and `english`, boolean `represents_mana`, and number-or-null `cmc`. A legality object MUST contain string `key`, `label`, `status`, and `display_status`.
+
+#### Scenario: Read an Oracle-card detail
+- **WHEN** a caller with `catalog:read` requests an existing Oracle-card identifier while the catalog is ready
+- **THEN** the system returns `200` with the Oracle-card detail under `data`
+
+#### Scenario: Read grouped print families
+- **WHEN** a caller with `catalog:read` requests prints for an existing Oracle-card identifier
+- **THEN** the system returns `200` with `oracle_card_id`, `featured_print_id`, `print_families`, and `special_prints` under `data`
+
+#### Scenario: Read an individual print
+- **WHEN** a caller with `catalog:read` requests an existing print identifier
+- **THEN** the system returns `200` with the individual print representation, `purchase_links`, and `payload` under `data`
+
+#### Scenario: Request an unknown catalog identifier
+- **WHEN** a caller with `catalog:read` requests an Oracle-card or print identifier that is not present in a ready catalog
+- **THEN** the system returns `404` with `errors.detail`
+
+#### Scenario: Request a malformed catalog identifier
+- **WHEN** a caller with `catalog:read` requests Oracle-card detail, grouped prints, or print detail with an identifier that is not a UUID while the catalog is ready
+- **THEN** the system returns `400` with `errors.detail` and does not fall through to another route
+
+#### Scenario: Request a catalog detail before readiness
+- **WHEN** a caller with `catalog:read` requests any catalog detail operation, with a known, unknown, or malformed identifier, before the catalog is ready
+- **THEN** the system returns the `503` catalog-readiness envelope
+
+### Requirement: Interactive API Documentation
+The application SHALL serve an interactive documentation page at `GET /api/docs` and the public OpenAPI document it renders at `GET /api/openapi`, both without authentication. The document MUST describe exactly the public REST operations the application implements, with an OAuth 2.0 authorization-code security scheme naming the application's authorization and token endpoints and the public scopes. The page MUST authorize through the registered documentation client using the authorization-code grant with S256 PKCE and the issuer-relative callback `{issuer}/api/docs/oauth2-redirect`, which the application MUST serve. It MUST NOT use a client secret, and it MUST NOT place a token in browser storage or a URL. The callback MUST return the authorization result only to the documentation page that opened it.
+
+#### Scenario: Read the public document anonymously
+- **WHEN** an unauthenticated caller requests `GET /api/openapi`
+- **THEN** the application returns the public OpenAPI document containing the implemented public REST operations and the authorization-code security scheme, and no browser-session or protocol route
+
+#### Scenario: Authorize from the documentation page
+- **WHEN** a signed-in user authorizes the documentation page with `catalog:read`
+- **THEN** the page completes the authorization-code flow with an S256 code challenge through `{issuer}/api/docs/oauth2-redirect`, redeems the code without a client secret, and calls a catalog read with the resulting bearer token
+
+#### Scenario: Refresh the documentation page
+- **WHEN** a browser directly requests or refreshes `/api/docs` or its callback path
+- **THEN** the application serves the documentation page or callback rather than the browser application shell or an API error
+
+#### Scenario: Keep documentation tokens out of storage
+- **WHEN** the documentation page has completed authorization and called an operation
+- **THEN** no access token, refresh token, authorization code, or code verifier remains in Local Storage, Session Storage, IndexedDB, the page URL, or the history entries
+
+#### Scenario: Open the callback without its documentation page
+- **WHEN** a browser opens `{issuer}/api/docs/oauth2-redirect` in a window that has no documentation-page opener
+- **THEN** the application shows a static instruction to return to the documentation page and delivers the authorization result nowhere
+
+### Requirement: Administrator Catalog Import Execution
+The application SHALL map `POST /api/v1/admin/catalog/mtg/import` as a literal route ahead of the `/api/v1` fallback, keeping the administrator catalog import contract. The `catalog:admin` scope check MUST run first and the internal-administrator check second, each with its existing envelope.
+
+- **Request binding.** The body MUST bind loosely as a raw JSON object, so a loosely typed value is normalized rather than rejected by the binder. An empty body, JSON `null`, or a JSON value that is not an object MUST fail with `422` under `errors.source_kind`. Malformed JSON MUST return `400` with string `errors.detail`. A request that carries a non-JSON `Content-Type` MUST return `415` with string `errors.detail`, and a body over 16 KiB MUST return `413` with string `errors.detail`; a request with no `Content-Type` is read as JSON, so an empty one fails with `422` under `errors.source_kind`.
+- **Request normalization.** `source` MUST be trimmed and lowercased before it is checked against `seed` and `snapshot`. A missing or unsupported source fails under `errors.source_kind`. `force` MUST be true only for JSON `true`, the string `"true"`, the string `"1"`, or the number `1`; any other value, or omission, is false. `from_file` and `sets_from_file` MUST be trimmed, and a blank or non-string value is treated as absent.
+- **Server-local paths.** Each present file path MUST be absolute and MUST canonicalize, with symbolic links resolved, to a regular file inside the directory configured as `Catalog:ImportDirectory`. Otherwise, or when no import directory is configured, the request fails with `422` under the field's own name, `errors.from_file` or `errors.sets_from_file`. Files are accepted only for `snapshot`; a file path on a `seed` request fails with `422` under the field's own name.
+- **Accepted response.** An accepted request returns `202` with the complete job summary under `data`. The summary's `id` MUST be the job identity from `grimoire_operations.jobs`, and `worker` MUST be the job kind, such as `catalog.refresh`. When incomplete work already exists in the request's partition, the response MUST still be `202`, carrying the existing job's summary with `conflict` true and that job's arguments unchanged.
+- **Summary values.** `domain` and `domain_label` MUST be `card_data` and `Card Data` for `catalog.refresh`, and `pricing` and `Pricing` for `catalog.pricing_refresh`. `operation` MUST be `catalog_refresh` or `pricing_refresh`. `operation_label` MUST be `Seed refresh`, `Snapshot refresh`, or `Catalog refresh` by source kind, or `Pricing refresh`. `state_label` MUST be `Queued`, `Scheduled`, `Running`, `Retryable`, `Completed`, `Cancelled`, or `Discarded` for the states `available`, `scheduled`, `executing`, `retryable`, `completed`, `cancelled`, and `discarded`.
+- **Documented contract.** The public OpenAPI document MUST describe the request body with a `CatalogImportRequest` schema and the `202` response with a `CatalogRefreshJobSummary` schema that lists every job-summary field of the administrator catalog import contract with its wire type and nullability. This includes every `import_*` and `pricing_refresh_*` field, and a `domain` enumeration of `card_data` and `pricing`.
+
+#### Scenario: Return the job identity
+- **WHEN** an internal administrator with `catalog:admin` submits `{"source": "snapshot"}`
+- **THEN** the application returns `202` with a summary whose `id` is the new `grimoire_operations.jobs` row's id, whose `worker` is `catalog.refresh`, whose `operation_label` is `Snapshot refresh`, whose `state_label` is `Queued`, and whose `conflict` is false
+
+#### Scenario: Reuse incomplete import work
+- **WHEN** an administrator submits a snapshot import with `force` true while a snapshot refresh without force is still incomplete
+- **THEN** the application returns `202` with the existing job's summary, `conflict` true, and the existing job's `force` argument still false
+
+#### Scenario: Check the scope before administrator status
+- **WHEN** a caller who is neither granted `catalog:admin` nor an internal administrator calls the import
+- **THEN** the application returns the `403` `insufficient_scope` envelope with `catalog:admin` in `errors.required_scopes`, not the administrator-required envelope
+
+#### Scenario: Normalize loosely typed request values
+- **WHEN** an administrator submits `source` as `" Snapshot "`, `force` as `"yes"`, and `from_file` as a blank string
+- **THEN** the application accepts a snapshot import with `force` false and no card file
+
+#### Scenario: Submit an import body that is not an object
+- **WHEN** an administrator submits an empty body (with a JSON `Content-Type` or none), JSON `null`, or a JSON array to the import
+- **THEN** the application returns `422` with a message array under `errors.source_kind` and enqueues nothing
+
+#### Scenario: Submit malformed JSON or another media type
+- **WHEN** an administrator submits a body that is not valid JSON, or a form-encoded body
+- **THEN** the application returns `400` or `415` respectively, each with string `errors.detail`, and enqueues nothing
+
+#### Scenario: Submit an oversized import body
+- **WHEN** an administrator submits an import body over 16 KiB
+- **THEN** the application returns `413` with string `errors.detail` before validation, and enqueues nothing
+
+#### Scenario: Refuse a path outside the import directory
+- **WHEN** an administrator submits a snapshot import whose `sets_from_file` is relative, names a directory, or resolves through a symbolic link to a file outside `Catalog:ImportDirectory`
+- **THEN** the application returns `422` with a message array under `errors.sets_from_file` and enqueues nothing
+
+#### Scenario: Refuse a file on a seed request
+- **WHEN** an administrator submits `{"source": "seed", "from_file": "/imports/cards.json"}` and that file exists in the import directory
+- **THEN** the application returns `422` with a message array under `errors.from_file` and enqueues nothing
+
+#### Scenario: Document the complete job summary
+- **WHEN** a client reads the application's public OpenAPI document
+- **THEN** the import operation's request body references `CatalogImportRequest`, and its `202` response references `CatalogRefreshJobSummary`, which lists every job-summary field of the administrator catalog import contract, including the `pricing_refresh_*` fields, and a `domain` enumeration of `card_data` and `pricing`
+
+### Requirement: Collection Card Wire Contract
+
+The six `/api/v1/cards` operations SHALL be literal routes that take precedence over the versioned not-found fallback, and SHALL apply their checks in this order: OAuth scope; then the collection availability check; then, for create and update, the request media type and the body envelope (valid JSON, a top-level object, and a present `card` member); then the card identifier; then ownership; then, for update, the type of the `card` member; then field validation. A malformed body with a missing, invalid, or under-scoped token therefore answers `401` or `403`, never `400`.
+
+- **Body:** a body that is not valid JSON, a top-level value that is not an object, and a missing `card` member MUST answer `400` with `errors.detail` `Bad Request`. A present `card` member that is `null` or not an object MUST answer the same `400` on create, and on update only after the identifier and ownership checks, so an absent or another owner's card answers `404`. A request whose `Content-Type` is present and is not JSON MUST answer `415` with an `errors.detail` message. A request without a `Content-Type` SHALL be read as JSON.
+- **Identifier:** only the 36-character hyphenated UUID form, in either letter case, SHALL identify a card. Any other identifier MUST answer `400` with `errors.detail` `Bad Request`. An absent card and another owner's card MUST answer the same `404` body and headers.
+- **Casting:** members of `card` other than the collection fields, including `id`, `user_id`, and `copy_count`, SHALL be ignored. An empty string SHALL cast to the field's default: `game` `mtg`, `finish` `unknown`, `condition` `near_mint`, and no value for every other field. `quantity` SHALL accept a JSON integer or a string holding a base-10 integer, which casts to that integer before the positive-integer rule applies; other values fail with `is invalid`. Text fields SHALL accept JSON strings or `null`; other values fail with `is invalid`.
+- **Validation:** field failures MUST answer `422` with `errors` mapping each field to its messages.
+- **Conflict:** a create, update, or delete whose deadlock retry is exhausted MUST answer `409` with `errors.detail` `Conflict` and write nothing.
+- **Availability:** when the collection or catalog shape is not current, every operation MUST answer `503` with an `errors.detail` message and write nothing.
+- **Documentation:** the public OpenAPI document SHALL describe PATCH and PUT as two operations with distinct operation identifiers sharing one update request schema whose fields are all optional, SHALL describe create with a separate request schema requiring `quantity` and `finish`, and SHALL declare the `400`, `401`, `403`, `404`, `409`, `415`, `422`, and `503` outcomes the operations can return.
+
+#### Scenario: Missing card wrapper on update
+
+- **WHEN** a client with `cards:write` sends PATCH for another owner's card with a body lacking `card`
+- **THEN** the API answers `400` before reading the card
+
+#### Scenario: Null card member on update of an absent card
+
+- **WHEN** a client with `cards:write` sends PATCH with `card` set to `null` for a card identifier that names no card of the actor
+- **THEN** the API answers `404`, the same as for another owner's card
+
+#### Scenario: Null card member on update of an owned card
+
+- **WHEN** a client with `cards:write` sends PATCH with `card` set to `null` for one of the actor's cards
+- **THEN** the API answers `400` with `errors.detail` `Bad Request` and writes nothing
+
+#### Scenario: Malformed card identifier
+
+- **WHEN** a client with `cards:read` requests a card whose identifier is not a hyphenated UUID
+- **THEN** the API answers `400` with `errors.detail` `Bad Request`
+
+#### Scenario: Missing scope before ownership
+
+- **WHEN** a client without `cards:write` deletes any card identifier
+- **THEN** the API answers `403` before reading any card
+
+#### Scenario: Form-encoded body
+
+- **WHEN** a client sends a create with a form-encoded `Content-Type`
+- **THEN** the API answers `415` and writes nothing
+
+#### Scenario: Owner field in the body
+
+- **WHEN** a client creates a card with a `user_id` naming another user
+- **THEN** the card belongs to the authenticated actor
+
+#### Scenario: String quantity
+
+- **WHEN** a client creates a card with quantity `"3"`
+- **THEN** the API creates three copies
+
+#### Scenario: Collection shape not current
+
+- **WHEN** a client calls a collection operation while the collection shape is absent or incompatible
+- **THEN** the API answers `503` and writes nothing
+
+#### Scenario: Inspect the documented update operations
+
+- **WHEN** the generated public OpenAPI document is inspected
+- **THEN** PATCH and PUT on `/api/v1/cards/{id}` have distinct operation identifiers, share an update schema with all fields optional, and create uses a separate schema requiring `quantity` and `finish`
