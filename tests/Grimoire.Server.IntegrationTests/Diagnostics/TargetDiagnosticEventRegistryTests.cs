@@ -376,4 +376,29 @@ public sealed class TargetDiagnosticEventRegistryTests
 
         Assert.Empty(outside);
     }
+
+    /// <summary>
+    /// The decks block, <c>1800</c>–<c>1899</c> (migrate-decks-and-import design Decision 14):
+    /// three contiguous, disjoint sub-blocks, an unused tail no event may use, and every decks
+    /// event inside its sub-blocks.
+    /// </summary>
+    [Fact]
+    public void DecksEventsSitInTheirSubBlocks()
+    {
+        (int First, int Last)[] subBlocks =
+        [
+            (TargetDiagnosticEvents.DecksPersistenceFirstEventId, TargetDiagnosticEvents.DecksPersistenceLastEventId),
+            (TargetDiagnosticEvents.DecksConstructionFirstEventId, TargetDiagnosticEvents.DecksConstructionLastEventId),
+            (TargetDiagnosticEvents.DecksImportFirstEventId, TargetDiagnosticEvents.DecksImportLastEventId)
+        ];
+        Assert.Equal([(1800, 1819), (1820, 1849), (1850, 1879)], subBlocks);
+        Assert.Equal((1800, 1899), (TargetDiagnosticEvents.DecksFirstEventId, TargetDiagnosticEvents.DecksLastEventId));
+
+        var outside = Events
+            .Where(static entry => entry.Id is >= TargetDiagnosticEvents.DecksFirstEventId and <= TargetDiagnosticEvents.DecksLastEventId)
+            .Where(entry => !subBlocks.Any(block => entry.Id >= block.First && entry.Id <= block.Last))
+            .Select(static entry => $"{entry.Id} {entry.Method}");
+
+        Assert.Empty(outside);
+    }
 }

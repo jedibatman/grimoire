@@ -43,6 +43,12 @@ public sealed class ArchitectureBoundaryTests
     private const string OperationsNamespace = $"{FeatureNamespace}.Operations";
     private const string CollectionNamespace = $"{FeatureNamespace}.Collection";
     private const string CollectionInternal = $"{CollectionNamespace}.Internal";
+    private const string DecksNamespace = $"{FeatureNamespace}.Decks";
+    private const string DecksInternal = $"{DecksNamespace}.Internal";
+
+    /// <summary>The Decks internal areas of migrate-decks-and-import design Decision 4.</summary>
+    private static readonly string[] DecksInternalAreas =
+        ["Banlists", "Construction", "Http", "Import.Parsing", "Import.Preview", "Persistence", "Reporting", "Validation"];
     private const string AnalyticsNamespace = $"{FeatureNamespace}.Analytics";
     private const string AnalyticsInternal = $"{AnalyticsNamespace}.Internal";
 
@@ -232,6 +238,7 @@ public sealed class ArchitectureBoundaryTests
     [InlineData("Operations")]
     [InlineData("Collection")]
     [InlineData("Analytics")]
+    [InlineData("Decks")]
     public void FeatureInternalsNeverUseALegacyConnection(string feature)
     {
         string[] legacyConnectionTypes =
@@ -471,6 +478,85 @@ public sealed class ArchitectureBoundaryTests
             .Should()
             .NotDependOnAny(FeatureInternals(feature))
             .Because($"Collection reaches {feature} only through its contracts");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    [Fact]
+    public void DecksInternalsFollowTheDesignLayout()
+    {
+        var decksInternals = ServerAssembly
+            .GetTypes()
+            .Where(static type => !type.IsNested && IsNamespaceWithin(type.Namespace, DecksInternal))
+            .ToArray();
+
+        Assert.NotEmpty(decksInternals);
+        Assert.Empty(decksInternals
+            .Where(static type => !IsDecksLayoutPlacement(
+                type.Namespace,
+                typeof(IFeatureModule).IsAssignableFrom(type)))
+            .Select(static type => type.FullName));
+        Assert.False(IsDecksLayoutPlacement(DecksInternal, isFeatureModule: false));
+        Assert.False(IsDecksLayoutPlacement($"{DecksInternal}.Import", isFeatureModule: false));
+        Assert.False(IsDecksLayoutPlacement($"{DecksInternal}.Simulation", isFeatureModule: false));
+        Assert.True(IsDecksLayoutPlacement($"{DecksInternal}.Import.Parsing", isFeatureModule: false));
+        Assert.Empty(FindProductRuleConventionViolations(ServerAssembly
+            .GetTypes()
+            .Where(static type => IsNamespaceWithin(type.Namespace, DecksNamespace))));
+    }
+
+    /// <summary>
+    /// Decks reaches the caller, the catalog, the collection, and jobs only through their
+    /// published contracts (migrate-decks-and-import design Decision 4).
+    /// </summary>
+    [Theory]
+    [InlineData("Accounts")]
+    [InlineData("Analytics")]
+    [InlineData("Catalog")]
+    [InlineData("Collection")]
+    [InlineData("Operations")]
+    public void DecksNeverDependsOnAnotherFeaturesInternals(string feature)
+    {
+        var decks = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(DecksNamespace));
+        Assert.NotEmpty(decks.GetObjects(ServerArchitecture));
+        Assert.NotEmpty(FeatureInternals(feature).GetObjects(ServerArchitecture));
+
+        var rule = Types()
+            .That()
+            .Are(decks)
+            .Should()
+            .NotDependOnAny(FeatureInternals(feature))
+            .Because($"Decks reaches {feature} only through its contracts");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    /// <summary>
+    /// Catalog and Collection never depend on Decks: Decks consumes their contracts, and the
+    /// dependency runs one way (migrate-decks-and-import design Decision 4).
+    /// </summary>
+    [Theory]
+    [InlineData("Catalog")]
+    [InlineData("Collection")]
+    public void ProviderFeaturesNeverDependOnDecks(string feature)
+    {
+        var provider = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern($"{FeatureNamespace}.{feature}"));
+        var decks = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(DecksNamespace));
+        Assert.NotEmpty(provider.GetObjects(ServerArchitecture));
+        Assert.NotEmpty(decks.GetObjects(ServerArchitecture));
+
+        var rule = Types()
+            .That()
+            .Are(provider)
+            .Should()
+            .NotDependOnAny(decks)
+            .Because($"Decks consumes {feature} contracts; {feature} knows nothing of Decks");
 
         Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
     }
@@ -928,6 +1014,16 @@ public sealed class ArchitectureBoundaryTests
         }
 
         return CollectionInternalAreas.Any(area => IsNamespaceWithin(namespaceName, $"{CollectionInternal}.{area}"));
+    }
+
+    private static bool IsDecksLayoutPlacement(string? namespaceName, bool isFeatureModule)
+    {
+        if (namespaceName is not null && namespaceName.Equals(DecksInternal, StringComparison.Ordinal))
+        {
+            return isFeatureModule;
+        }
+
+        return DecksInternalAreas.Any(area => IsNamespaceWithin(namespaceName, $"{DecksInternal}.{area}"));
     }
 
     private static bool IsAnalyticsLayoutPlacement(string? namespaceName, bool isFeatureModule)
