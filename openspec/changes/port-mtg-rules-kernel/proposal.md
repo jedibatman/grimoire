@@ -1,22 +1,28 @@
+## TL;DR
+
+Port Grimoire's deterministic MTG rules kernel to a pure C# library, `Grimoire.GameRules`, written as native .NET: typed immutable records, a hand-written canonical JSON hash, and a seeded SHA-256 shuffle. The current kernel's own tests, ported as behavior-named xunit tests, plus new determinism and redaction properties, are the specification. Nothing is reproduced byte for byte. Behavior that looks wrong is fixed and logged in the design's Behavior Changes table. The Repository Owner set this direction on 2026-11-23, replacing the earlier golden-parity plan.
+
 ## Why
 
-Phoenix owns Grimoire's deterministic MTG rules kernel: about 13,900 lines of pure Elixir under `src/lib/grimoire/mtg/rules.ex` and `src/lib/grimoire/mtg/rules/**`, with a 7,017-line `Game` module at its center. The target has no kernel, so neither Commander construction warnings (`migrate-decks-and-import`, 5.5) nor the playtester (`migrate-commander-playtesting`, 5.7) can move. Umbrella task 5.6 ports the kernel as a pure C# library and must prove golden deterministic semantics, replay, version and hash behavior, viewer redaction, capability coverage, explicit unsupported behavior, and performance.
+The current Phoenix app owns the rules kernel: about 13,900 lines of pure code with a 7,017-line game module at its center. The target has no kernel, so neither Commander construction warnings (`migrate-decks-and-import`, 5.5) nor the playtester (`migrate-commander-playtesting`, 5.7) can move. Umbrella task 5.6 ports it.
 
-The kernel's hashes are SHA-256 digests of Erlang External Term Format (ETF) bytes, and its library shuffles sort cards by those digests. Identical games therefore need byte-identical term encoding in .NET, not just equivalent logic. Translation confidence is not enough here (umbrella risk "Rules compile but differ"); the proof is Phoenix-exported goldens replayed in .NET with identical hashes.
+The first plan reproduced the old kernel's Erlang term hashes and shuffle order exactly, through a golden export, a term encoder, and stored-hash emulation. Nothing persisted depends on those hashes or that shuffle order: playtest sessions live in memory and are lost on restart. The Repository Owner therefore redirected the port on 2026-11-23. The old app is a behavior reference, not an oracle, and the new library must be pure and canonical, with no notion of the technology it replaces.
 
 ## What Changes
 
-- Add `src/backend/Grimoire.GameRules`, a pure class library with only base-class-library dependencies, and `tests/Grimoire.GameRules.Tests`, as umbrella Decision 3 and decision record 0004 already allow. `Grimoire.Server` does not reference it in this change; only `tests/Grimoire.Server.Tests` gains a test-only reference for the reference-boundary test.
-- Port the kernel:
-  - a canonical term model, an ETF encoder for the subset the kernel produces, and the kernel's three canonicalizers (snapshot bundle, game state, event) under one permanent, versioned hash contract, `etf-sha256-v1`, which admits a raw map only when its key order cannot depend on the Erlang VM's atom load order;
-  - the immutable game state, setup and mulligans, the deterministic shuffle, priority and turns, the stack, lands and mana, costs and casting, commander tax, abilities, effects and targets, attachments and modifiers, state-based actions, combat, viewer projections, and the legal-action boundary;
-  - snapshot bundles, replay, and the scenario summary;
-  - the capability layer: the normalized card snapshot and its pure normalizer, the closed capability schema, 14 provider families, initial capabilities, the capability bundle, the classifier, and the coverage grouping;
-  - the pure ruleset structure parser.
-- Add a read-only golden export under `scripts/target/rules-goldens/`, run with `mix run --no-start`. Pure traces need no database. Capability goldens read the disposable seeded parity database that `migrate-catalog-read-api` already uses. The checked-in goldens live in `tests/Fixtures/rules/`. The export fails on a hashed term that breaks the raw-map rule, and must produce identical goldens under two different atom load orders.
-- Prove parity: byte-identical encoding vectors, snapshot digests, initial zones, legal-action order and metadata, events and event hashes, state hashes, viewer projections, error codes, replay outcomes, and capability records, plus a traceability map from every in-scope Phoenix test to a golden.
-- Prove purity, redaction, the explicit unsupported catalog, and performance budgets (design Decisions 9 to 12).
-- Name the only sanctioned differences, which no golden can observe: a required explicit `builtAt` instead of a clock default, lazy computation of Phoenix's stored state hash (whose value, including its lag after non-emitting edits, is reproduced exactly), a failing-action index added to replay errors, and typed errors in place of Elixir exceptions for malformed trusted input.
+- Add `src/backend/Grimoire.GameRules`, a pure class library with only shared-framework references, and `tests/Grimoire.GameRules.Tests`. Only the `Decks` and `Playtesting` features may reference the library; a reference-boundary test in `tests/Grimoire.Server.Tests` enforces it. `Grimoire.Server` does not reference it in this change.
+- Model all game state as typed immutable records. Keyed collections are sorted with ordinal string comparison. A small closed value union, `RulesValue` (text, integer, boolean, null, list, and string-keyed map), carries only event details, caller action arguments, and the values callers hash.
+- Hash with `canonical-json-sha256-v1`: SHA-256 over a hand-written canonical UTF-8 JSON form, with a domain tag on every hash. The state hash is a pure function of the current state, memoized per immutable value, with events folded into a running chain.
+- Shuffle with `sha256-rank-v1`: each card's rank is a SHA-256 over the seed, a scope (`setup`, `mulligan:<n>`, or `search:<stack item>`), the player, and the card.
+- Port the facade and dispatcher, the trusted and untrusted paths with their four boundary checks, stable legal-action order with input metadata, setup and mulligans, turns and priority, the stack, mana, lands, costs, casting and commander tax, activation, resolution and targets, attachments and modifiers, triggers, state-based actions, combat, viewer projections, replay, the scenario summary, the capability layer with its 14 providers, and the pure ruleset structure parser.
+- Specify behavior with tests:
+  - the about 252 in-scope tests of the current kernel, ported as idiomatic xunit tests named after behavior, with the source-to-test mapping kept only in a design evidence table;
+  - determinism properties over 32 seeds driven by a seeded walker;
+  - redaction properties;
+  - closed code-set tests;
+  - a few pinned format vectors.
+- Enforce purity with salvaged and strengthened architecture tests, including a vocabulary scan that keeps the names of the replaced technology out of library and test sources.
+- Meet three on-demand performance budgets: game creation, one decision step, and a 1,000-action replay.
 
 ## Capabilities
 
@@ -26,16 +32,15 @@ The kernel's hashes are SHA-256 digests of Erlang External Term Format (ETF) byt
 
 ### Modified Capabilities
 
-- `mtg-rules-capabilities`: defines the cross-language canonical term hash contract in place of "opaque, no wire serialization", and adds target requirements for golden parity, replay and contract versioning, viewer redaction proof, the closed unsupported-outcome catalog, capability-layer parity, and the kernel performance budget. The baseline requirements stay stack-neutral; Phoenix already conforms to the hash contract.
-- `modern-dotnet-platform`: adds the pure game-rules library requirement (no package or project references, allowlisted framework namespaces, culture analyzers as errors, no ambient clock, randomness, I/O, or mutable static state, no hash-ordered collections or non-UTF-8 string ordering, a pinned public surface, and which features may reference it). The umbrella row for this child gains this capability in the planning commit.
+- `mtg-rules-capabilities`: adds target requirements for the canonical state hash and seeded shuffle, the behavioral test specification, replay and contract versioning, viewer redaction proof, the closed unsupported-outcome catalog, capability-layer behavior, and the kernel performance budget. The baseline requirements are unchanged; they already call hashes opaque engine-contract identifiers.
+- `modern-dotnet-platform`: adds the pure game-rules library requirement: no package or project references, allowlisted framework types, culture analyzers as errors, no ambient clock, randomness, I/O, or mutable static state, no hash-ordered collections, ordinal string ordering only, a pinned public surface, a vocabulary rule, and which features may reference the library.
 
 ## Impact
 
 - **Backend:** a new `src/backend/Grimoire.GameRules` project, added to `src/backend/Grimoire.slnx`. No file under `src/backend/Grimoire.Server/**` changes.
-- **Tests:** a new `tests/Grimoire.GameRules.Tests` project (xunit.v3, already pinned centrally), goldens under `tests/Fixtures/rules/` (capped at 15 MB), and one new reference-boundary test file with its probes and a test-only library reference in `tests/Grimoire.Server.Tests`.
+- **Tests:** a new `tests/Grimoire.GameRules.Tests` project (xunit.v3, already pinned centrally), and one new reference-boundary test file with its probes and a test-only library reference in `tests/Grimoire.Server.Tests`. No fixture corpus.
 - **Dependencies:** none. `System.Collections.Immutable` and `System.Security.Cryptography` ship in the shared framework.
-- **Scripts:** `scripts/target/rules-goldens/` (the export script, scenario modules, and a README).
-- **Data:** no persistence and no schema. The kernel never touches a database. The capability export reads only the disposable parity database, never the preserved database.
-- **Documentation:** `docs/architecture.md` and `docs/development/target-development.md` (the library, the golden export, and the regeneration rule).
-- **Downstream:** `migrate-decks-and-import` consumes the capability layer for Commander construction warnings and derives its card-facts contract from the `CatalogCardFacts` record frozen in Slice 2. `migrate-commander-playtesting` consumes the whole library and, by the Repository Owner's decision of 2026-11-20, owns the ruleset and banlist tables' writers and operator commands, including a rules-ingest command on this change's pure parser; `migrate-decks-and-import` keeps the banlist read side. The handoffs are in design Decision 1.
+- **Data:** no persistence and no schema. The library never touches a database, and no step reads or writes the preserved database.
+- **Documentation:** `docs/architecture.md` (the library, its boundary, and its consumers) and the backend development guide under `docs/development/` (the performance command).
+- **Downstream:** `migrate-decks-and-import` consumes the capability layer and derives its card-facts contract from `CatalogCardFacts`, frozen in the task 2.3 commit. `migrate-commander-playtesting` consumes the whole library. Both are re-planned separately under the same simplification; design Decision 1 describes what the library offers them and which commits they wait for.
 - **Unchanged:** the Phoenix code, `Grimoire.Server`, the Dockerfiles, Compose, CI workflow files, and the frontend.
