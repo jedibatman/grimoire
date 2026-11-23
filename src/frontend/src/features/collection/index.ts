@@ -1,18 +1,52 @@
+import type { Component } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 
+import type { CatalogListContextSlotProps, CatalogPrintActionSlotProps } from '@/shared/catalogExtensions'
+
 /**
- * Lazy collection routes. The app router imports this module statically, so it is part of the
- * initial bundle: it holds only route records with `import()` components and loader functions for
- * slot components. Lint rejects any static value import or re-export here, so no other collection
- * module can become initial.
- *
- * The `/cards` record is a placeholder that gives the `collection` bundle group its lazy entry.
+ * Lazy collection routes and slot loaders. The app router imports this module statically, so it
+ * is part of the initial bundle: it holds only route records with `import()` components and loader
+ * functions for slot components. Lint rejects any static value import or re-export here, so no
+ * other collection module can become initial.
  */
 export const collectionRoutes: RouteRecordRaw[] = [
   {
     path: '/cards',
     name: 'collection',
-    component: () => import('./CollectionPlaceholderView.vue'),
+    component: () => import('./CollectionListView.vue'),
     meta: { title: 'Collection', requiresSession: true },
   },
+  {
+    path: '/cards/new',
+    name: 'collection-new',
+    component: () => import('./CollectionFormView.vue'),
+    meta: { title: 'New Card', requiresSession: true },
+  },
+  {
+    path: '/cards/:id',
+    name: 'collection-card',
+    component: () => import('./CollectionDetailView.vue'),
+    meta: { title: 'Collection Card', requiresSession: true },
+  },
+  {
+    path: '/cards/:id/edit',
+    name: 'collection-edit',
+    component: () => import('./CollectionFormView.vue'),
+    meta: { title: 'Edit Card', requiresSession: true },
+  },
 ]
+
+/** The list-context slot: add contexts, the opened-set selector, and the manual-entry fallback. */
+export function loadCatalogListContext(): Promise<Component<CatalogListContextSlotProps>> {
+  return import('./CatalogListContext.vue').then((module) => module.default as Component<CatalogListContextSlotProps>)
+}
+
+/** The list-banner slot: the re-identification notice. */
+export function loadCatalogListBanner(): Promise<Component> {
+  return import('./CatalogListBanner.vue').then((module) => module.default as Component)
+}
+
+/** The print-action slot: the add-print action and its dialog. */
+export function loadCatalogPrintAction(): Promise<Component<CatalogPrintActionSlotProps>> {
+  return import('./CatalogPrintAction.vue').then((module) => module.default as Component<CatalogPrintActionSlotProps>)
+}

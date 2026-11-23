@@ -2235,6 +2235,19 @@
               "urn:grimoire:problem:unauthenticated"
             ]
           },
+          "404": {
+            "description": "Not Found. Problem types: urn:grimoire:problem:collection-card-not-found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-card-not-found"
+            ]
+          },
           "409": {
             "description": "Conflict. Problem types: urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed.",
             "content": {

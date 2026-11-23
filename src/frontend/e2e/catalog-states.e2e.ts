@@ -35,7 +35,7 @@ test.describe('unavailable catalog states', () => {
 
     await page.goto(new URL('/catalog/mtg/cards', server('absent')).href)
 
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Not Set Up')
+    await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Catalog Not Set Up')
     await expect(page.getByText(/Run migrate.*pnpm target:reset/u)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
     await expect(catalogStatus(page)).toHaveText('The catalog could not be shown.')
@@ -73,7 +73,7 @@ test.describe('unavailable catalog states', () => {
 
       await page.goto(new URL('/catalog/mtg/cards', server('absent')).href)
 
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText(heading)
+      await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText(heading)
       await expect(page.getByText(/Run migrate.*pnpm target:reset/u)).toBeVisible()
       await expect(page.getByRole('main')).not.toContainText(/bootstrap/iu)
       await expect(page.getByText(`Trace ID: ${String(absent['traceId'])}`)).toBeVisible()
@@ -92,7 +92,7 @@ test.describe('incompatible catalog state', () => {
     expect(problem['catalogReason']).toBe('catalog_shape_incompatible')
 
     await page.goto(new URL('/catalog/mtg/cards', server('incompatible')).href)
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Shape Out Of Date')
+    await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Catalog Shape Out Of Date')
     await expect(page.getByText(/Run migrate.*pnpm target:reset/u)).toBeVisible()
     await expect(page.getByRole('main')).not.toContainText(/bootstrap/iu)
     await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
@@ -117,7 +117,7 @@ test.describe('not-ready catalog state', { tag: '@not_ready' }, () => {
 
     await page.goto(new URL('/catalog/mtg/cards', server('not_ready')).href)
 
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Not Imported Yet')
+    await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Catalog Not Imported Yet')
     await expect(page.getByText(/pnpm target:catalog-bootstrap/u)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Check Again' })).toBeVisible()
     await expectCheckedState(page)
@@ -141,7 +141,7 @@ test.describe('connected catalog states', () => {
   test('empty search: says nothing matched and offers a way back', async ({ page }) => {
     await page.goto(new URL('/catalog/mtg/cards?q=no-such-card-zz', server('available')).href)
 
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('No Cards Found')
+    await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('No Cards Found')
     await expect(catalogStatus(page)).toHaveText('No cards found.')
     await expect(page.getByRole('link', { name: 'Start Over' })).toBeVisible()
     await expectCheckedState(page)
@@ -157,7 +157,7 @@ test.describe('connected catalog states', () => {
 
     await page.goto(new URL(`/catalog/mtg/cards?q=${encodeURIComponent('🜁'.repeat(201))}`, server('available')).href)
 
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Search Text Too Long')
+    await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Search Text Too Long')
     await expect(catalogStatus(page)).toHaveText('The search text is too long.')
     await expectAxeClean(page)
     await expectNoHorizontalOverflow(page)
@@ -188,7 +188,7 @@ test.describe('connected catalog states', () => {
 
     await page.goto(new URL('/catalog/mtg/cards', server('available')).href)
 
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Request Failed')
+    await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Catalog Request Failed')
     const retry = page.getByRole('button', { name: 'Retry' })
     await expect(retry).toBeVisible()
     await expectCheckedState(page)

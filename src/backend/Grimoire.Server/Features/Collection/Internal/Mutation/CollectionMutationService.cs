@@ -70,43 +70,6 @@ internal interface ICollectionMutationService
 }
 
 /// <summary>
-/// The Slice 2 mutation service: no copy exists to address, so update and delete are not
-/// found, and create answers the collection conflict without writing. Slice 3 replaces it.
-/// </summary>
-internal sealed class StubCollectionMutationService(ILogger<StubCollectionMutationService> logger) : ICollectionMutationService
-{
-    public Task<CollectionMutationOutcome> CreateAsync(
-        Guid ownerId,
-        JsonElement card,
-        string transport,
-        string displayLocale,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.Conflict());
-
-    public Task<CollectionMutationOutcome> UpdateAsync(
-        Guid ownerId,
-        Guid cardId,
-        JsonElement card,
-        string transport,
-        string displayLocale,
-        CancellationToken cancellationToken) =>
-        NotFound(transport, "update");
-
-    public Task<CollectionMutationOutcome> DeleteAsync(
-        Guid ownerId,
-        Guid cardId,
-        string transport,
-        CancellationToken cancellationToken) =>
-        NotFound(transport, "delete");
-
-    private Task<CollectionMutationOutcome> NotFound(string transport, string kind)
-    {
-        TargetDiagnosticEvents.CollectionCardNotFound(logger, transport, kind);
-        return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.NotFound());
-    }
-}
-
-/// <summary>
 /// Notifies every registered <see cref="ICollectionMutationObserver"/> after a commit. An
 /// observer's exception is logged (event 1712) and never reaches the caller, so it cannot
 /// fail or undo the mutation. No observer is registered by this change.

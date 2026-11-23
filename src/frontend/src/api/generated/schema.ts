@@ -2939,6 +2939,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Not Found. Problem types: urn:grimoire:problem:collection-card-not-found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Conflict. Problem types: urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed. */
             409: {
                 headers: {

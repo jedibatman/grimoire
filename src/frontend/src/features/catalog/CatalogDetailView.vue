@@ -7,7 +7,7 @@ import { printFlavorName, type ApiOutcome, type ApiProblem, type CatalogPrint } 
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { safeHttpsUrl } from '@/shared/cards/presentation'
 import SetBadge from '@/shared/cards/SetBadge.vue'
-import { catalogUrlContextKey } from '@/shared/catalogExtensions'
+import { catalogPrintActionSlotKey, catalogUrlContextKey } from '@/shared/catalogExtensions'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import CatalogImageDialog from './CatalogImageDialog.vue'
@@ -15,7 +15,7 @@ import CatalogPrintRow from './CatalogPrintRow.vue'
 import CatalogProblem from './CatalogProblem.vue'
 import OracleText from './OracleText.vue'
 import { enlargedImage, faceAt, featuredImage, oracleReleaseBadge, printReleaseBadge, priceRows } from './presentation'
-import { hasReleasedGameplayPrint, oracleDisplayPrint, setPrintCounts, variationRootId } from './prints'
+import { allPrints, hasReleasedGameplayPrint, oracleDisplayPrint, setPrintCounts, variationRootId } from './prints'
 import { catalogCardQuery, catalogPrintQuery, catalogPrintsQuery } from './queries'
 import { parseCatalogQuery, toCatalogQuery } from './urlState'
 
@@ -29,6 +29,8 @@ const paramId = computed(() => String(route.params['id'] ?? ''))
 const urlContext = inject(catalogUrlContextKey, null) ?? undefined
 const searchState = computed(() => parseCatalogQuery(route.query, urlContext))
 const context = computed(() => toCatalogQuery(searchState.value, urlContext))
+// The print action another feature embeds; nothing renders when none is provided.
+const printActionSlot = inject(catalogPrintActionSlotKey, null)
 
 // Print route: the print first, then its Oracle card. Oracle route: the card and its prints, then
 // the chosen print's own record, which carries its printed name.
@@ -48,6 +50,12 @@ const printsQuery = useQuery(() => ({ ...catalogPrintsQuery(cardId.value ?? ''),
 
 const card = computed(() => (cardQuery.data.value?.ok ? cardQuery.data.value.data : null))
 const grouped = computed(() => (printsQuery.data.value?.ok ? printsQuery.data.value.data : null))
+/** Every print this page shows, for the print-action slot to check a `catalog_print_id` against. */
+const pagePrintIds = computed(() => {
+  const ids = grouped.value ? allPrints(grouped.value).map((print) => print.id) : []
+  const shown = shownPrint.value?.id
+  return shown && !ids.includes(shown) ? [...ids, shown] : ids
+})
 
 /** The Oracle route's print: the one the search's set and rarity filters matched, else the featured one. */
 const oraclePrint = computed<CatalogPrint | null>(() =>
@@ -295,6 +303,13 @@ function retry(): void {
               </p>
             </div>
           </div>
+          <component
+            :is="printActionSlot"
+            v-if="printActionSlot && shownPrint"
+            :print-id="shownPrint.id"
+            :page-print-ids="pagePrintIds"
+            :opened-sets="searchState.sets"
+          />
         </section>
 
         <section

@@ -170,14 +170,14 @@ The C# port reproduces `Grimoire.Collection` and `Collection.Card`, including th
 
 - **Casting** (Ecto `cast/4` parity):
   - Unknown members of `card`, including `id`, `user_id`, `copy_count`, and `inserted_at`, are ignored.
-  - An empty string casts to no value for every field.
+  - An empty string casts to the field's schema default, as Ecto 3.13 does: `game` to `mtg`, `finish` to `unknown`, `condition` to `near_mint`, and every other field to no value. (Corrected 2026-11-23 from a Phoenix oracle run of `Card.changeset/4`; the plan said every field cast to no value.)
   - `quantity` accepts a JSON integer or a string holding a base-10 integer with an optional sign (`"3"`, `"+3"`). Floats, booleans, other strings, and whitespace-padded digits are `is invalid`.
   - **Reconciling `"3"` with the baseline (orchestrator decision, 2026-11-20): accept it, with no sanctioned difference.** The baseline's "explicitly supplied positive integer quantity" is checked after casting. Phoenix's Ecto `:integer` cast turns `"3"` into `3` (`Integer.parse/1` with nothing left over) before `validate_number(:quantity, greater_than: 0)` runs, so the conformant reference accepts it, and the target matches. A value that does not cast is `is invalid`, never coerced.
   - Text fields accept JSON strings or `null`; any other JSON type is `is invalid`.
   - `game`, `finish`, and `condition` accept only their exact lowercase values.
   - `catalog_print_id` accepts a 36-character hyphenated UUID in either case. Anything else is `is invalid`, a deliberate fix (Decision 11).
 - **Normalization:** trim `name` and `collector_number`; trim and uppercase `set_code`; trim `notes` and `catalog_print_id`, with blank becoming no value.
-- **Defaults:** on create, `game` defaults to `mtg` and `condition` to `near_mint`. The Ecto schema defaults `finish` to `unknown` (the column's only default is `NULL`), so a create that omits `finish` fails with `finish: must be selected for new collection entries`, not `can't be blank`. A create with `finish` `null` or `""` casts to no value and fails with `can't be blank`. The differential corpus has a row for each.
+- **Defaults:** on create, `game` defaults to `mtg` and `condition` to `near_mint`. The Ecto schema defaults `finish` to `unknown` (the column's only default is `NULL`), so a create that omits `finish` fails with `finish: must be selected for new collection entries`, not `can't be blank`. A create with `finish` `""` casts to `unknown` and fails with that message alone; `null` fails with `must be selected for new collection entries`, then `can't be blank`; an invalid value such as `"FOIL"` fails with that message, then `is invalid`. An update with `finish` `""` fails with `must be selected for collection entries`. The differential corpus has a row for each.
 - **Catalog identity:**
   - The print reference is resolved first: from the request when the member is present (a JSON `null` means none), otherwise from the existing group.
   - A resolved print forces `game` `mtg` and the print's `name`, `set_code`, and `collector_number`. So an update that changes `game` while a print stays referenced keeps `mtg`.
@@ -223,7 +223,7 @@ Phoenix reads a group's rows outside any transaction and then writes them, so tw
 2. It takes `pg_advisory_xact_lock(CollectionLocks.Namespace, hashtext(@owner::text))`, a two-integer key with a fixed namespace constant named in code. Every create, update, and delete of the same owner therefore serializes. A hash collision only serializes two owners. The two-integer key space never collides with the catalog write lock's single 64-bit key.
 3. For update and delete, it reads the addressed copy (`WHERE id = @id AND user_id = @owner`) and its group without row locks. A missing copy is not found. The owner lock already keeps every other collection mutation away; only catalog replacement's `ON DELETE SET NULL` cascade (and user deletion's cascade) can still change these rows.
 4. **Print first.** When the resulting state references a print, `ICatalogPrintLookup.ResolveForReferenceAsync` resolves it on the same transaction with `FOR KEY SHARE`, before any `cards` row is locked. An absent print is the catalog reference validation error.
-5. **Rows second, re-verified.** For update and delete, it re-reads the addressed copy and the whole group `ORDER BY inserted_at, id FOR UPDATE`, and re-verifies them against step 3. If the addressed copy is gone, the answer is not found. If a replacement committed between steps 3 and 5 and changed the group (typically `catalog_print_id` set to no value), the resulting state is recomputed from the locked rows; if it now needs a print that step 4 did not lock, the whole mutation retries once (below).
+5. **Rows second, re-verified.** For update and delete, it re-reads the addressed copy and the whole group `ORDER BY inserted_at, id FOR UPDATE`, and re-verifies them against step 3. If the addressed copy is gone, the answer is not found. If a replacement committed between steps 3 and 5 and changed the group (typically `catalog_print_id` set to no value), the resulting state is recomputed from the locked rows; if it now needs a print that step 4 did not lock, the whole mutation retries once (below). Under the owner lock only a replacement can change a group's print, and it only clears it, so this retry is defensive; its test relinks the group directly.
 6. It validates the resulting state, then writes with set-based statements: one `UPDATE … WHERE id = ANY(@keep)`, one `DELETE … WHERE id = ANY(@drop)`, and one multi-row `INSERT` for new copies.
 7. It commits, then notifies `ICollectionMutationObserver`.
 
@@ -245,7 +245,7 @@ Phoenix reads a group's rows outside any transaction and then writes them, so tw
 ### 6. Authorization and IDOR
 
 - **Owner source:** both transports take the owner only from `ICurrentUserAccessor.GetRequired().UserId`, the persisted current user. No request field, route value, or query parameter can name an owner. `user_id` in a body is ignored by casting.
-- **Owner-scoped queries:** every statement carries `user_id = @owner`, including the addressed-copy read, the group read, every write's `WHERE`, and the representative read after commit. A test captures every collection statement and fails if any lacks the owner predicate.
+- **Owner-scoped queries:** every statement carries `user_id = @owner`, including the addressed-copy read, the group read, every write's `WHERE`, and the resulting-group read, which runs inside the write's transaction so a successful write never answers not found; valuation follows the commit. A test captures every collection statement and fails if any lacks the owner predicate.
 - **Indistinguishable outcomes:** an absent id and another owner's id produce the same status, the same body, and the same headers on both transports. On `/api/v1` the envelope is `{"errors":{"detail":"Not Found"}}`; on `/app-api` it is Problem Details `urn:grimoire:problem:collection-card-not-found`, with no extension member naming the id. Neither path writes, so the other owner's rows are unchanged.
 - **Check order:** `/api/v1` checks scope (`cards:read` or `cards:write`) before anything that reads a row, so a missing scope is always `403`, whatever the identifier. The browser transport checks the session, then for unsafe methods the expected user and antiforgery, before any read.
 - **Transport separation:** the browser transport refuses bearer tokens (`401` Problem Details), and `/api/v1` refuses session cookies (`401` `invalid_token`), through the existing shared policies.
@@ -271,7 +271,7 @@ Phoenix reads a group's rows outside any transaction and then writes them, so tw
   - The binder reads the raw object loosely (Decision 4 casting), not through the strict global serializer.
   - A body over 16 KiB, the account and import routes' limit, is a malformed body.
 - **Collection gate placement:** Phoenix has no gate, so the target places it after scope (and, on the browser, after the session and request protection) and before the media type, the body, and the identifier. An unavailable collection is `503` whatever the body or identifier.
-- **Body (browser):** the browser transport has no `415`. A non-JSON `Content-Type`, a malformed body, or a missing or non-object `card` answers the `400` validation Problem with `{"card": ["is invalid"]}`.
+- **Body (browser):** the browser transport has no `415`. A non-JSON `Content-Type`, a malformed body, or a missing `card` answers the `400` validation Problem with `{"card": ["is invalid"]}` before the identifier. A present non-object `card` follows the public order: on create it is that `400` at once; on update the identifier and ownership come first, so an absent or foreign id is the not-found Problem, and only an owned id reaches the `400`.
 - **Identifier:** only the 36-character hyphenated UUID form, in either case. Anything else is `400` `"Bad Request"` on `/api/v1`, as Phoenix answers its cast error, and the not-found state on `/app-api`. Identifiers bind as strings, so a malformed value never falls through to a fallback.
 - **Validation:** `422` with `{"errors": {field: [message, …]}}`, through a new `PublicApiFailures.WriteUnprocessableEntityAsync`. The browser gets the same keys (snake_case, Decision 9) and messages in a `400` validation Problem.
 - **Unavailable:** `503` `errors.detail` "The target collection is unavailable. Run the target migrate step." on `/api/v1`; the browser Problem carries `collectionState` `absent` or `incompatible`.
@@ -389,7 +389,7 @@ Phoenix reads a group's rows outside any transaction and then writes them, so tw
 The browser's `400` validation Problem already maps to `validation`. The edits to `src/api/problem.ts` and `src/api/index.ts` are shared files under the serialization rule (Decision 1): the orchestrator makes them in Slice 2 while this is the active child, with classifier tests for each row.
 
 **E2E fixtures.** The unknown-finish and print-less MTG groups cannot be created through either transport, and `e2e/support/stack.ts` seeds only the catalog. An orchestrator-owned `tests/Fixtures/collection/collection.v1.data.sql`, loaded by the migration role after `migrate` and the catalog fixture, seeds two harness users with known emails (`collection-fixture-a@example.test` and `collection-fixture-b@example.test`) and, for the first: a catalog-backed group, an `unknown`-finish catalog-backed group, a print-less MTG group, a manual group, and a three-copy group for the delete dialog.
-  - Journeys sign in to these users explicitly with the existing e2e sign-in helper and the known email, rather than through the per-project cached catalog session.
+  - Journeys sign in to these users explicitly by their known email, once per project and server, and reuse that user's own cached session (`collection-owner` and `collection-other` in `e2e/support/fixtures.ts`), never the shared catalog session. One sign-in per user keeps each known address under the three-mails-per-fifteen-minutes cap. Data-changing journeys on fresh users run on the `accounts` server, whose harness raises the per-IP sign-in limit.
   - Fixture users are read-only across the matrix: rows that only render (the populated list, the three-copy delete dialog opened and cancelled, the unknown-finish form, the re-identify redirect) use them, so the viewport projects see the same state.
   - Every journey that changes data (create, edit, delete, save and add another, the OD-1 print change) signs in as a fresh `uniqueEmail` user and creates its own rows, so it cannot disturb the fixture-backed rows; the empty-list row also uses a fresh user.
   - A two-user journey signs in as the second fixture user and proves that `/cards/:id` and `/cards/:id/edit` for the first user's group render not-found, and that the first user's rows are unchanged.
@@ -422,6 +422,8 @@ Dialog rows also check focus: on open (into the dialog), on Cancel and Escape (b
   - the update locks P3 and the rows before the replacement starts: the replacement waits, then unlinks the updated group;
   - the replacement commits first: the update's re-verification sees the unlinked group and answers the validation error.
 
+  Implementation note (2026-11-23): the real finalize deletes every removed print in one statement whose `SET NULL` cascades fire at its end, so the import path cannot produce the first interleaving's deadlock; the re-proof emulates a two-statement replacement to exercise the `40P01` handling, and the failed-import branch is defensive. The real-import interleavings, including an update held after the print key share, run in task 4.2.
+
   In every interleaving, neither side answers `500`, the group's copy count and stored identity are consistent with one serial order, and an injected second `40P01` produces the `409` collection conflict with event 1714 and nothing written. A test also injects one `40P01` directly and asserts exactly one retry (event 1713).
 - **Adopted path:** the same assertions run on a Phoenix-migrated database adopted through `migrate`.
 
@@ -431,7 +433,7 @@ Dialog rows also check focus: on open (into the dialog), on Cancel and Escape (b
 | --- | --- | --- |
 | Group mutation concurrency | group rows read outside the transaction; concurrent writes can lose or duplicate copies | owner advisory lock and in-transaction re-read (Decision 5) |
 | Print removed after validation | insert raises a foreign-key error (`500`) | key-share lock on the print; the backstop maps `23503` to `422` |
-| Malformed `catalog_print_id` | the lookup raises a cast error: `400` "Bad Request" | `422` `catalog_print_id: ["is invalid"]` |
+| Malformed `catalog_print_id` | the lookup raises a cast error: `400` "Bad Request"; a 16-byte string casts as a raw UUID and answers `422` `does not reference a known catalog print` | `422` `catalog_print_id: ["is invalid"]` |
 | Text over 255 characters | the insert raises `22001` (`500`) | `422` `should be at most 255 character(s)` on that field |
 | Quantity bound | none; a create above about 5,000 copies exceeds the bind-parameter limit (`500`), and a huge value exhausts memory | `422` `must be less than or equal to 5000` on create and update (OD-2, decided by the orchestrator, 2026-11-20) |
 | Request media types | JSON and form-encoded bodies | JSON only; a present non-JSON `Content-Type` is `415` (as in `migrate-catalog-ingestion-operations`) |
@@ -450,6 +452,10 @@ Dialog rows also check focus: on open (into the dialog), on Cancel and Escape (b
 | Empty list | renders nothing | an empty state with the add actions |
 | Cross-tab updates | PubSub reload | refetch on focus and after own mutations |
 | Browser display locale | saved, then session locale, then default | saved, then `Accept-Language`, then `en-US` (the catalog resolver) |
+| Copy order when resizing a group | `Enum.sort_by(&{&1.inserted_at, &1.id})` compares `DateTime` structs field by field, so 1 February sorts before 31 January | chronological `inserted_at`, then `id`, as Decision 4 states |
+| Unchanged print on update | the preloaded print is reused without the MTG and Scryfall filter | the print is re-resolved through `ICatalogPrintLookup`, so a group on a non-MTG or non-Scryfall print gets `does not reference a known catalog print` |
+| Unstorable text (NUL, unpaired surrogates) | `500` or `400` from the database or the parser | `422` `is invalid` on that field |
+| "Change printing" in the pack context | goes to the bare pack catalog URL, dropping `return_to_card_id` | keeps `return_to_card_id`, `q`, and `return_to`, so the edit returns to the same group |
 | Product events and analytics panel | present | absent until `migrate-analytics` (handoff, not permanent) |
 
 Everything else matches Phoenix, including behavior the baseline deliberately keeps: whole-group deletion, `quantity` as an alias of `copy_count`, creates merging into an existing identity, an empty update rewriting `updated_at`, catalog identity overriding supplied text, no catalog-readiness gate on collection reads, `missing_price` for an unlinked `unknown`-finish group, and both update verbs as partial merges.
@@ -491,7 +497,7 @@ Everything else matches Phoenix, including behavior the baseline deliberately ke
   Oban, DNS clustering, and the signing-credential gate stay off; collection writes call the analytics snapshot synchronously and enqueue no job. It mints a Boruta access token with `cards:read cards:write` for each harness user on the disposable database, then dispatches each corpus request through `GrimoireWeb.Endpoint` with `Phoenix.ConnTest`. Wrapper, cast, `404`, `422`, and `201` outcomes therefore come from the real router, parsers, controller, and fallback. Task 2.5 spikes this, and records any further process the dispatch turns out to need. If minting a token or dispatching proves impractical, the fallback calls `CardController` actions directly with the scope assigns that the `api_access_token` pipeline sets, and translates exceptions through `Plug.Exception.status/1` and `ErrorJSON`. Phoenix's analytics snapshot writes land only on the disposable database.
 - **Target side:** the release image, with tokens from the documentation client's PKCE flow (`acquireToken` with scope `openid cards:read cards:write`).
 - **Corpus:** each scenario starts from empty collections and is a sequence of requests:
-  - creates: catalog-backed with conflicting identity text; each finish-availability case; `unknown`; each manual game; normalization; defaults; quantity `0`, `-1`, `"3"`, `"+3"`, `3.5`, `"abc"`, `null`; missing `quantity`; `finish` omitted (`must be selected for new collection entries`), `null`, and `""` (`can't be blank`); MTG without print; unknown print; creating into an existing identity;
+  - creates: catalog-backed with conflicting identity text; each finish-availability case; `unknown`; each manual game; normalization; defaults; quantity `0`, `-1`, `"3"`, `"+3"`, `3.5`, `"abc"`, `null`; missing `quantity`; `finish` omitted and `""` (`must be selected for new collection entries`), `null` (that message, then `can't be blank`), and `"FOIL"` (that message, then `is invalid`); MTG without print; unknown print; creating into an existing identity;
   - updates through both verbs: each field alone; an empty `card`; quantity up and down with the addressed copy kept; a grouping change that merges into another group; a print change; `catalog_print_id: null` on MTG; a `game` change with a print; `unknown` retained and introduced;
   - deletes and their not-found cases;
   - `400` for a missing wrapper and a malformed id; `404` for absent and foreign ids;
@@ -717,3 +723,14 @@ Closeout: the Vue, browser, and accessibility lane's Round 6 rereview found no P
 | Independent implementation review, round 2 | 0 | Closed |
 
 Round 1's minor findings: the `finish` default wording (fixed), browser `DELETE` declaring the validation `400` (fixed), missing `items_pkey`, `catalog_prints` referenceability, and over-16 KiB body cases (added), untested `CatalogPrintLookup` and `CatalogPricingFreshnessReader` (assigned to Lane D in task 3.1), the component move mixed with behavior changes (landed alone first), and the catalog withholding pack-context results before the collection UI exists (noted for Lane V).
+
+### Slice 3 Lanes (2026-11-23)
+
+| Lane | Round | Material Findings | Outcome |
+| --- | --- | --- | --- |
+| T, transports | 1 | 0 | Closed. Minor: undeclared create `404` (declared), the verify check's name (narrowed), IDOR assertions that were no-ops on PostgreSQL (counting decorators), a vacuous foreign-owner test (asserts the `404`), the world's fresh-database precondition (documented), and the browser update order (recorded in Decision 7) |
+| V, Vue | 1 | 2: the OD-1 journey read the URL before navigation; no Vitest for unsaved-work registration | Both fixed, with pack-context Cancel, print-not-found copy, and a read-only matrix row |
+| V, Vue | 2 | 0 | Closed |
+| D, domain and persistence | 1 | 0 | Closed. Minor: raw-value no-change check, the per-alias owner-predicate check, forced-overlap serialization tests, and a scoped lock-waiter wait (all fixed with break-it proofs); the 16-byte UUID cast, the real-finalize deadlock, and the defensive retry (recorded in Decisions 5, 10, and 11) |
+
+The first release e2e run of the new journeys failed 20 tests, from a mobile overflow, the per-address sign-in mail cap and the per-IP limit, a sign-out locator, and a `Foil` locator matching `Nonfoil`. The fix caches one sign-in per fixture user and runs data-changing journeys on the `accounts` server; no server limit changed.

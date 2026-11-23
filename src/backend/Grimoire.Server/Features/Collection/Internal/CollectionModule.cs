@@ -28,12 +28,13 @@ internal sealed class CollectionModule : IFeatureModule
         services.AddSingleton(new TargetAdoptedTable("public", "cards"));
         services.AddSingleton<ICollectionStateProbe, CollectionStateProbe>();
 
-        // The published contracts and the services behind both transports. Slice 2 lands
-        // stubs; Slice 3 replaces them with the grouped reads and the mutation service.
-        services.AddSingleton<ICollectionReader, StubCollectionReader>();
-        services.AddSingleton<ICollectionOwnedCopyCounts, StubCollectionOwnedCopyCounts>();
-        services.AddSingleton<ICollectionReadService, StubCollectionReadService>();
-        services.AddSingleton<ICollectionMutationService, StubCollectionMutationService>();
+        // The published contracts and the services behind both transports.
+        services.AddSingleton<CollectionSummaries>();
+        services.AddSingleton<ICollectionFaults>(NoCollectionFaults.Instance);
+        services.AddSingleton<ICollectionReader, CollectionReader>();
+        services.AddSingleton<ICollectionOwnedCopyCounts, CollectionOwnedCopyCounts>();
+        services.AddSingleton<ICollectionReadService, CollectionReadService>();
+        services.AddSingleton<ICollectionMutationService, CollectionMutationService>();
         services.AddSingleton<CollectionMutationNotifier>();
     }
 

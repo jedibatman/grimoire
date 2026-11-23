@@ -184,8 +184,36 @@ try {
     collectionEntrypoint,
   )
 
+  // The catalog slot seam: the catalog renders what src/shared/catalogExtensions.ts keys carry and
+  // never reaches the collection; only the app composes the collection's slot loaders.
+  await expectBoundaryViolation(
+    'catalog feature importing the collection slot loaders',
+    "import { loadCatalogPrintAction } from '@/features/collection'\nexport const load = loadCatalogPrintAction\n",
+    'src/features/catalog/boundary-validation.ts',
+  )
+  await expectBoundaryViolation(
+    'catalog feature importing a collection slot component',
+    "void import('@/features/collection/CatalogPrintAction.vue')\n",
+    'src/features/catalog/boundary-validation.ts',
+  )
+  await expectBoundaryViolation(
+    'app importing a collection slot component past its loader',
+    "import CatalogListContext from '@/features/collection/CatalogListContext.vue'\nexport const slot = CatalogListContext\n",
+    'src/app/boundary-validation.ts',
+  )
+  await expectAllowed(
+    'catalog feature injecting a slot key from the shared seam',
+    "import { inject } from 'vue'\nimport { catalogPrintActionSlotKey } from '@/shared/catalogExtensions'\nexport const slot = inject(catalogPrintActionSlotKey, null)\n",
+    'src/features/catalog/boundary-validation.ts',
+  )
+  await expectAllowed(
+    'app providing a collection slot through its loader',
+    "import { defineAsyncComponent, provide } from 'vue'\nimport { loadCatalogPrintAction } from '@/features/collection'\nimport { catalogPrintActionSlotKey } from '@/shared/catalogExtensions'\nprovide(catalogPrintActionSlotKey, defineAsyncComponent(loadCatalogPrintAction))\n",
+    'src/app/boundary-validation.ts',
+  )
+
   console.log(
-    'Frontend boundary validation passed: 9 path bypasses, 3 collection entrypoint imports, and 4 dynamic-source bypasses rejected; 4 seams allowed.',
+    'Frontend boundary validation passed: 12 path bypasses, 3 collection entrypoint imports, and 4 dynamic-source bypasses rejected; 6 seams allowed.',
   )
 } finally {
   await rm(generatedFixture, { force: true })

@@ -7,6 +7,7 @@ using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Reading;
 using Grimoire.Server.Http;
 using Grimoire.Server.Infrastructure.Diagnostics;
+using Microsoft.Extensions.Primitives;
 using Microsoft.OpenApi;
 
 namespace Grimoire.Server.Features.Collection.Internal.Http;
@@ -77,6 +78,7 @@ internal static class CollectionEndpoints
             .Produces<PublicApiValidationErrorResponse>(StatusCodes.Status422UnprocessableEntity, JsonContentType)
             .ProducesPublicFailures(
                 StatusCodes.Status400BadRequest,
+                StatusCodes.Status404NotFound,
                 StatusCodes.Status409Conflict,
                 StatusCodes.Status415UnsupportedMediaType,
                 StatusCodes.Status503ServiceUnavailable);
@@ -169,7 +171,9 @@ internal static class CollectionEndpoints
             .Produces<CollectionCardSummary>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesUnsafeBrowserFailures()
+            .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
             .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
+            .WithProblemTypes(StatusCodes.Status404NotFound, CollectionProblemTypes.CardNotFound)
             .WithProblemTypes(StatusCodes.Status409Conflict, CollectionProblemTypes.Conflict, ProblemTypes.PrincipalChanged);
 
         group
@@ -237,10 +241,11 @@ internal static class CollectionEndpoints
             return refusal;
         }
 
-        var sort = context.Request.Query[SortQueryKey].ToString() == "value_desc"
-            ? CollectionSort.ValueDesc
-            : CollectionSort.NameIdentity;
-        var list = await Reads(context).ListAsync(OwnerId(context), sort, DisplayLocale(context), cancellationToken);
+        var list = await Reads(context).ListAsync(
+            OwnerId(context),
+            BindSort(context.Request.Query[SortQueryKey]),
+            DisplayLocale(context),
+            cancellationToken);
         return TypedResults.Ok(new CollectionBrowserListResponse(list.Cards, list.Meta));
     }
 
@@ -422,6 +427,13 @@ internal static class CollectionEndpoints
         TargetDiagnosticEvents.CollectionUnavailable(Logger(context), transport.Token, token, reason);
         return transport.Unavailable(state);
     }
+
+    /// <summary>
+    /// <c>value_desc</c> exactly, or the default order for anything else. A repeated
+    /// parameter keeps its last value, as Phoenix's query decoding does.
+    /// </summary>
+    internal static CollectionSort BindSort(StringValues values) =>
+        values.Count > 0 && values[^1] == "value_desc" ? CollectionSort.ValueDesc : CollectionSort.NameIdentity;
 
     /// <summary>Only the 36-character hyphenated UUID form, in either case.</summary>
     internal static Guid? BindIdentifier(string? value) =>

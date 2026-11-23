@@ -172,7 +172,7 @@ public sealed class PublicOpenApiDocumentTests
         var expected = new (string Path, string Method, string OperationId, string Scope, string? Body, string Success, string? SuccessSchema, string[] Statuses)[]
         {
             (CollectionCards, "get", "listCards", "cards:read", null, "200", "CollectionCardListResponse", ["200", "401", "403", "503"]),
-            (CollectionCards, "post", "createCard", "cards:write", "CollectionCardCreateRequest", "201", "CollectionCardResponse", ["201", "400", "401", "403", "409", "415", "422", "503"]),
+            (CollectionCards, "post", "createCard", "cards:write", "CollectionCardCreateRequest", "201", "CollectionCardResponse", ["201", "400", "401", "403", "404", "409", "415", "422", "503"]),
             (CollectionCard, "get", "getCard", "cards:read", null, "200", "CollectionCardResponse", ["200", "400", "401", "403", "404", "503"]),
             (CollectionCard, "patch", "updateCardPatch", "cards:write", "CollectionCardUpdateRequest", "200", "CollectionCardResponse", ["200", "400", "401", "403", "404", "409", "415", "422", "503"]),
             (CollectionCard, "put", "updateCardPut", "cards:write", "CollectionCardUpdateRequest", "200", "CollectionCardResponse", ["200", "400", "401", "403", "404", "409", "415", "422", "503"]),
@@ -330,8 +330,8 @@ public sealed class PublicOpenApiDocumentTests
 
         // /api/health 200, search's five responses, six on each of the three identifier
         // operations, the administrator import's seven, and the collection card operations'
-        // 43 (four on list, eight on create, six on get, nine on each update, seven on delete).
-        Assert.Equal(74, declared);
+        // 44 (four on list, nine on create, six on get, nine on each update, seven on delete).
+        Assert.Equal(75, declared);
     }
 
     /// <summary>

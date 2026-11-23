@@ -35,6 +35,8 @@ export interface CatalogListContextSlotProps {
   openedSets: readonly string[]
   /** Applies one opened set to the catalog's set filter (`null` clears it) with a history replace. */
   selectOpenedSet: (code: string | null) => void
+  /** The catalog answered that it is unavailable (absent, incompatible, or not ready). */
+  catalogNotReady?: boolean
 }
 
 /** Props the catalog detail pages pass to the print-action slot. */
@@ -43,6 +45,8 @@ export interface CatalogPrintActionSlotProps {
   printId: string
   /** Every print shown on the current detail page, so a `catalog_print_id` can be checked. */
   pagePrintIds: readonly string[]
+  /** The catalog's parsed `sets[]` values; Save and add another needs one. */
+  openedSets?: readonly string[]
 }
 
 export const catalogUrlContextKey: InjectionKey<CatalogUrlContext> = Symbol('catalog-url-context')

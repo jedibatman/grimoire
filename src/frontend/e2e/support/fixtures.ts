@@ -6,6 +6,7 @@ import {
   expect,
   test as base,
   type APIRequestContext,
+  type Browser,
   type BrowserContext,
   type Locator,
   type Page,
@@ -96,21 +97,75 @@ function isMainFrameNavigation(request: Request, page: Page): boolean {
   }
 }
 
-/** Signed-in storage states for read-only catalog checks, one per server and project. */
-const catalogSessions = new Map<string, StorageState>()
+/**
+ * Who a stored session belongs to. `member` is a fresh `uniqueEmail` user. `administrator` is the
+ * seeded administrator (`administratorEmail`), which only the `accounts` server holds. The
+ * `collection-*` accounts are the read-only collection fixture users (`collectionFixture`), whose
+ * data is loaded only where the catalog fixture is (`available` and `accounts`).
+ */
+export type StoredAccount = 'member' | 'administrator' | 'collection-owner' | 'collection-other'
+
+/** Signed-in storage states, one per project, server, and account. */
+const storedSessions = new Map<string, StorageState>()
+
+/**
+ * The signed-in storage state for `account` on `serverName`, signing in once per project, server,
+ * and account and reusing it after that. A known address (the administrator and the collection
+ * fixture users) collects one sign-in mail per sign-in, and the server mails each address only a
+ * few times in its window (`Identity:RateLimits:AccessRequestMailsPerEmail`), so those accounts
+ * must sign in once per project, not once per test. The cache lives in the worker, so a worker
+ * restarted after a failure signs in again.
+ */
+export async function storedSession(
+  browser: Browser,
+  project: string,
+  serverName: ServerName,
+  account: StoredAccount,
+): Promise<StorageState> {
+  const key = `${project}:${serverName}:${account}`
+  let state = storedSessions.get(key)
+  if (state === undefined) {
+    // A context of its own, used against this one server only.
+    const context = await browser.newContext()
+    try {
+      const page = await context.newPage()
+      const baseUrl = server(serverName)
+      if (account === 'administrator') {
+        await signInAsAdministrator(page, baseUrl)
+      } else if (account === 'collection-owner') {
+        await signInAsKnownUser(page, baseUrl, collectionFixture.owner.email)
+      } else if (account === 'collection-other') {
+        await signInAsKnownUser(page, baseUrl, collectionFixture.other.email)
+      } else {
+        await signIn(page, baseUrl, { email: uniqueEmail(`catalog-${serverName}`) })
+      }
+      await expectSessionCookies(context, baseUrl, 'signed-in')
+      state = await context.storageState()
+    } finally {
+      await context.close()
+    }
+    storedSessions.set(key, state)
+  }
+  // One stored session per server comes from the per-server (and per-project) cache key above:
+  // every server shares the host 127.0.0.1, so a cookie's domain cannot tell them apart. The
+  // state may still hold storage only for this server's origin.
+  const own = new URL(server(serverName))
+  expect(
+    state.origins.map((entry) => entry.origin).filter((origin) => origin !== own.origin),
+    `stored session for ${key} holds another origin's storage`,
+  ).toEqual([])
+  return state
+}
 
 export const test = base.extend<{
   /**
-   * Set with `test.use({ catalogServer })` on read-only catalog checks: every test in that
-   * scope starts signed in to that one server, reusing one sign-in per server and project.
-   * Account journeys leave it unset and sign in fresh.
+   * Set with `test.use({ catalogServer })` on read-only checks: every test in that scope starts
+   * signed in to that one server, reusing one sign-in per server, account, and project. Account
+   * journeys leave it unset and sign in fresh.
    */
   catalogServer: ServerName | null
-  /**
-   * Who the stored session belongs to. `administrator` signs in as the seeded administrator
-   * (`administratorEmail`), which only the `accounts` server holds.
-   */
-  catalogAccount: 'member' | 'administrator'
+  /** Who the stored session belongs to (see `StoredAccount`). */
+  catalogAccount: StoredAccount
   requestGuard: undefined
   runtimeErrorGuard: undefined
   storageGuard: undefined
@@ -122,34 +177,7 @@ export const test = base.extend<{
       await use(storageState)
       return
     }
-    const key = `${testInfo.project.name}:${catalogServer}:${catalogAccount}`
-    let state = catalogSessions.get(key)
-    if (state === undefined) {
-      // A context of its own, used against this one server only.
-      const context = await browser.newContext()
-      try {
-        const page = await context.newPage()
-        if (catalogAccount === 'administrator') {
-          await signInAsAdministrator(page, server(catalogServer))
-        } else {
-          await signIn(page, server(catalogServer), { email: uniqueEmail(`catalog-${catalogServer}`) })
-        }
-        await expectSessionCookies(context, server(catalogServer), 'signed-in')
-        state = await context.storageState()
-      } finally {
-        await context.close()
-      }
-      catalogSessions.set(key, state)
-    }
-    // One stored session per server comes from the per-server (and per-project) cache key above:
-    // every server shares the host 127.0.0.1, so a cookie's domain cannot tell them apart. The
-    // state may still hold storage only for this server's origin.
-    const own = new URL(server(catalogServer))
-    expect(
-      state.origins.map((entry) => entry.origin).filter((origin) => origin !== own.origin),
-      `stored session for ${key} holds another origin's storage`,
-    ).toEqual([])
-    await use(state)
+    await use(await storedSession(browser, testInfo.project.name, catalogServer, catalogAccount))
   },
   // Every test: a page may talk only to its own origin, and a test uses one server only (with
   // `catalogServer` set, that server). Fixture image hosts are answered locally; any other
@@ -544,13 +572,20 @@ export async function signIn(
 }
 
 /**
- * Signs in as the seeded administrator. Unlike a unique address, this one address collects a
- * sign-in message per sign-in across the run, so the link used is the one after those already
- * sent. The suite runs on one worker, so no other sign-in to it can interleave.
+ * Signs in as a user with a known address (the seeded administrator or a collection fixture
+ * user). Unlike a unique address, a known one collects a sign-in message per sign-in across the
+ * run, so the link used is the one after those already sent. The suite runs on one worker, so no
+ * other sign-in to it can interleave. Prefer a stored session (`catalogAccount`): the server
+ * mails one address only a few times in its window.
  */
+export async function signInAsKnownUser(page: Page, baseUrl: string, email: string): Promise<void> {
+  const sent = (await mailFor(baseUrl, email)).filter((entry) => mailedLinkPatterns['sign-in'].test(entry.text))
+  await signIn(page, baseUrl, { email, message: sent.length + 1 })
+}
+
+/** Signs in as the seeded administrator (see `signInAsKnownUser`). */
 export async function signInAsAdministrator(page: Page, baseUrl: string): Promise<void> {
-  const sent = (await mailFor(baseUrl, administratorEmail)).filter((entry) => mailedLinkPatterns['sign-in'].test(entry.text))
-  await signIn(page, baseUrl, { email: administratorEmail, message: sent.length + 1 })
+  await signInAsKnownUser(page, baseUrl, administratorEmail)
 }
 
 /** Fetches a real problem body from a running server, to build mocked states from. */

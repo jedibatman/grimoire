@@ -1,0 +1,645 @@
+<script setup lang="ts">
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
+
+import { deleteCollectionCard, type CollectionCardSummary } from '@/api'
+import { announce } from '@/shared/announcer'
+import { normalizeCollectionQuery } from '@/shared/collectionUrlContext'
+import { useFocusRecovery } from '@/shared/focusRecovery'
+
+import CollectionDeleteDialog from './CollectionDeleteDialog.vue'
+import CollectionProblem from './CollectionProblem.vue'
+import {
+  conditionLabel,
+  conflictMessage,
+  copyCount,
+  deletedMessage,
+  deleteQuestion,
+  finishLabel,
+  printingLabel,
+  sourceLabel,
+  valueCaption,
+  valueLabel,
+} from './presentation'
+import { collectionListQuery, useInvalidateCollection, useOwner } from './queries'
+import { sameQuery } from './urlState'
+
+const route = useRoute()
+const router = useRouter()
+const owner = useOwner()
+const invalidate = useInvalidateCollection()
+
+const normalized = computed(() => normalizeCollectionQuery(route.query, 'list'))
+const sort = computed(() => normalized.value.sort ?? 'name_identity')
+
+// Keep the address canonical: only `sort=value_desc` survives, without adding history.
+watch(
+  () => route.query,
+  (query: LocationQuery) => {
+    if (route.name === 'collection' && !sameQuery(query, normalized.value)) {
+      void router.replace({ name: 'collection', query: normalized.value })
+    }
+  },
+  { immediate: true },
+)
+
+const list = useQuery(() => ({
+  ...collectionListQuery(owner.value, sort.value),
+  enabled: owner.value !== '',
+  placeholderData: keepPreviousData,
+}))
+
+const outcome = computed(() => list.data.value)
+const problem = computed(() => (outcome.value && !outcome.value.ok ? outcome.value.problem : null))
+const showProblem = computed(() => list.isError.value || problem.value !== null)
+const result = computed(() => (outcome.value?.ok ? outcome.value.data : null))
+const cards = computed(() => result.value?.data ?? [])
+const loading = computed(() => !showProblem.value && result.value === null)
+const refreshing = computed(() => list.isPlaceholderData.value && list.isFetching.value)
+
+const statusText = computed(() => {
+  if (loading.value || refreshing.value) {
+    return 'Loading collection…'
+  }
+  if (showProblem.value) {
+    return list.isFetching.value ? 'Checking the collection again…' : 'The collection could not be shown.'
+  }
+  const groups = cards.value.length
+  if (groups === 0) {
+    return 'Your collection is empty.'
+  }
+  const order = sort.value === 'value_desc' ? 'highest value first' : 'by name'
+  return `Showing ${String(groups)} ${groups === 1 ? 'group' : 'groups'}, ${order}.`
+})
+
+function setSort(next: 'name_identity' | 'value_desc'): void {
+  void router.replace({ name: 'collection', query: next === 'value_desc' ? { sort: 'value_desc' } : {} })
+}
+
+function retry(): void {
+  void list.refetch()
+}
+
+// Delete: the dialog names the group's copy count, and a confirmed delete moves focus to a named
+// fallback because the Delete control that opened the dialog leaves with its row.
+const deleteDialog = useTemplateRef<InstanceType<typeof CollectionDeleteDialog>>('delete-dialog')
+const deleting = shallowRef<CollectionCardSummary | null>(null)
+const deleteBusy = ref(false)
+const deleteMessage = ref<string | null>(null)
+/** The row whose link takes focus after a confirmed delete; `null` means the list heading. */
+let focusFallback: string | null = null
+
+function askDelete(card: CollectionCardSummary, event: MouseEvent): void {
+  deleting.value = card
+  deleteMessage.value = null
+  deleteDialog.value?.open(event.currentTarget instanceof HTMLElement ? event.currentTarget : null)
+}
+
+async function confirmDelete(): Promise<void> {
+  const card = deleting.value
+  if (card === null || deleteBusy.value) {
+    return
+  }
+  // 1. The fallback comes from the rows as they are now: the next row, else the previous one.
+  const rows = cards.value
+  const index = rows.findIndex((row) => row.id === card.id)
+  focusFallback = rows[index + 1]?.id ?? rows[index - 1]?.id ?? null
+
+  deleteBusy.value = true
+  deleteMessage.value = null
+  const deleted = await deleteCollectionCard(card.id)
+  deleteBusy.value = false
+
+  // A 404 means the group is already gone (deleted in another tab): the same as a delete.
+  if (deleted.ok || deleted.problem.kind === 'not-found') {
+    // 2. Close first, so focus is back on the Delete control inside the list.
+    deleteDialog.value?.close()
+    // 3. Then refetch; focus recovery sees the control leave and moves to the fallback.
+    await invalidate()
+    // 4. Announce the outcome.
+    void announce(deleted.ok ? deletedMessage(card) : `${card.name} was already deleted.`)
+    return
+  }
+  deleteMessage.value =
+    deleted.problem.kind === 'collection-conflict' ? conflictMessage : 'The card could not be deleted. Try again.'
+  deleteDialog.value?.focusConfirm()
+}
+
+const listRegion = useTemplateRef<HTMLElement>('list-region')
+
+function fallbackTarget(): HTMLElement | null {
+  const row = focusFallback === null ? null : document.getElementById(rowLinkId(focusFallback))
+  return row ?? listRegion.value?.querySelector<HTMLElement>('h2[tabindex="-1"]') ?? listRegion.value
+}
+
+useFocusRecovery(() => [result.value, showProblem.value], listRegion, fallbackTarget)
+
+function rowLinkId(id: string): string {
+  return `collection-card-${id}`
+}
+
+const addActions = [
+  {
+    key: 'single',
+    title: 'Single-card add',
+    lead: 'Find one card, then lock the print.',
+    body: 'Search the MTG catalog for a specific card and continue into the full collection form.',
+    to: { name: 'catalog', query: { acquisition_context: 'single_card' } },
+  },
+  {
+    key: 'pack',
+    title: 'Pack add',
+    lead: 'Start from the opened set.',
+    body: 'Narrow the same catalog flow by set, then confirm the exact print before saving copies.',
+    to: { name: 'catalog', query: { acquisition_context: 'pack' } },
+  },
+  {
+    key: 'manual',
+    title: 'Manual add',
+    lead: 'Capture a fallback record.',
+    body: 'Use the manual form for non-MTG entries or unsupported catalog cases.',
+    to: { name: 'collection-new', query: { game: 'other', acquisition_context: 'manual' } },
+  },
+] as const
+</script>
+
+<template>
+  <section
+    class="collection-page"
+    aria-labelledby="collection-title"
+  >
+    <header class="collection-header">
+      <h1
+        id="collection-title"
+        tabindex="-1"
+      >
+        Collection
+      </h1>
+      <p class="lede">
+        Manage your personal card inventory with internal ownership and API-backed automation.
+      </p>
+    </header>
+
+    <p
+      class="collection-status"
+      role="status"
+      aria-live="polite"
+    >
+      {{ statusText }}
+    </p>
+
+    <CollectionProblem
+      v-if="showProblem"
+      :problem="list.isError.value ? null : problem"
+      :retrying="list.isFetching.value"
+      @retry="retry"
+    />
+
+    <template v-else-if="result">
+      <section
+        class="collection-stats"
+        aria-label="Collection summary"
+      >
+        <article class="stat-tile">
+          <h2 class="stat-label">
+            Collection value
+          </h2>
+          <p class="stat-value">
+            {{ result.meta.stats.total_value_usd_display ?? '—' }}
+          </p>
+          <p class="stat-caption">
+            {{ valueCaption(result.meta.stats, result.meta.pricing) }}
+          </p>
+          <button
+            type="button"
+            class="button button-secondary"
+            @click="setSort('value_desc')"
+          >
+            Review highest value
+          </button>
+        </article>
+        <article class="stat-tile">
+          <h2 class="stat-label">
+            Total copies
+          </h2>
+          <p class="stat-value">
+            {{ result.meta.stats.total_copies }}
+          </p>
+          <p class="stat-caption">
+            All physical copies saved right now.
+          </p>
+        </article>
+        <article class="stat-tile">
+          <h2 class="stat-label">
+            Unique cards
+          </h2>
+          <p class="stat-value">
+            {{ result.meta.stats.unique_cards }}
+          </p>
+          <p class="stat-caption">
+            Grouped rows split by print, finish, condition, and notes.
+          </p>
+        </article>
+      </section>
+
+      <section
+        class="add-actions"
+        aria-label="Add cards"
+      >
+        <RouterLink
+          v-for="action in addActions"
+          :key="action.key"
+          class="add-tile"
+          :to="action.to"
+        >
+          <span class="add-title">{{ action.title }}</span>
+          {{ ' ' }}
+          <span class="add-lead">{{ action.lead }}</span>
+          {{ ' ' }}
+          <span class="add-body">{{ action.body }}</span>
+        </RouterLink>
+      </section>
+
+      <div
+        ref="list-region"
+        class="list-region"
+        tabindex="-1"
+      >
+        <section
+          v-if="cards.length === 0"
+          class="empty-panel"
+          aria-labelledby="collection-empty-title"
+        >
+          <h2
+            id="collection-empty-title"
+            tabindex="-1"
+          >
+            No Cards Yet
+          </h2>
+          <p>
+            Your collection is empty. Use Single-card add or Pack add to find a print in the MTG
+            catalog, or Manual add for other games.
+          </p>
+        </section>
+
+        <section
+          v-else
+          aria-labelledby="collection-list-title"
+        >
+          <div class="list-header">
+            <div>
+              <h2
+                id="collection-list-title"
+                tabindex="-1"
+              >
+                Grouped Collection
+              </h2>
+              <p class="field-hint">
+                Default order stays anchored on card identity, with value as an optional secondary view.
+              </p>
+            </div>
+            <!-- A native radio group: the checked radio is the current order. -->
+            <fieldset class="segmented">
+              <legend>Sort</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="collection-sort"
+                  value="name_identity"
+                  :checked="sort === 'name_identity'"
+                  @change="setSort('name_identity')"
+                >
+                <span>Name</span>
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="collection-sort"
+                  value="value_desc"
+                  :checked="sort === 'value_desc'"
+                  @change="setSort('value_desc')"
+                >
+                <span>Highest value</span>
+              </label>
+            </fieldset>
+          </div>
+
+          <ul
+            class="card-rows"
+            :class="{ 'is-refreshing': refreshing }"
+          >
+            <li
+              v-for="card in cards"
+              :key="card.id"
+              class="card-row"
+            >
+              <div class="card-row-main">
+                <h3 class="card-row-name">
+                  <RouterLink
+                    :id="rowLinkId(card.id)"
+                    :to="{ name: 'collection-card', params: { id: card.id } }"
+                  >
+                    {{ card.name }}
+                  </RouterLink>
+                </h3>
+                <p class="card-row-printing">
+                  {{ printingLabel(card) }}
+                </p>
+                <ul
+                  class="chips"
+                  aria-label="Details"
+                >
+                  <li>{{ copyCount(card.copy_count) }}</li>
+                  <li>{{ finishLabel(card.finish) }}</li>
+                  <li>{{ conditionLabel(card.condition) }}</li>
+                  <li>{{ sourceLabel(card) }}</li>
+                </ul>
+                <p
+                  v-if="card.notes"
+                  class="card-row-notes"
+                >
+                  {{ card.notes }}
+                </p>
+              </div>
+              <dl class="card-row-value">
+                <dt>Estimated value</dt>
+                <dd>{{ valueLabel(card) }}</dd>
+              </dl>
+              <div class="card-row-actions">
+                <RouterLink
+                  class="button button-secondary"
+                  :to="{ name: 'collection-edit', params: { id: card.id } }"
+                  :aria-label="`Edit ${card.name}`"
+                >
+                  Edit
+                </RouterLink>
+                <button
+                  type="button"
+                  class="button button-secondary"
+                  aria-haspopup="dialog"
+                  :aria-label="`Delete ${card.name}`"
+                  @click="askDelete(card, $event)"
+                >
+                  Delete
+                </button>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </template>
+
+    <CollectionDeleteDialog
+      ref="delete-dialog"
+      :question="deleting ? deleteQuestion(deleting) : ''"
+      :message="deleteMessage"
+      :busy="deleteBusy"
+      @confirm="confirmDelete"
+    />
+  </section>
+</template>
+
+<style scoped>
+.collection-status {
+  margin: 1rem 0 0;
+  color: var(--muted);
+}
+
+.collection-stats,
+.add-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.stat-tile,
+.add-tile,
+.card-row,
+.empty-panel {
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.stat-label {
+  margin: 0;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.stat-value {
+  margin: 0.75rem 0 0;
+  color: var(--text-strong);
+  font-size: 1.9rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.stat-caption {
+  margin: 0.5rem 0 1rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.add-tile {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.add-tile:hover {
+  border-color: var(--control-border);
+}
+
+.add-title {
+  color: var(--link);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.add-lead {
+  color: var(--text-strong);
+  font-weight: 700;
+}
+
+.add-body {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.list-region {
+  margin-top: 1.5rem;
+}
+
+.list-region:focus-visible {
+  outline-offset: 0.5rem;
+}
+
+.list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.list-header h2 {
+  margin: 0;
+}
+
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0.2rem;
+  border: 1px solid var(--control-border);
+  border-radius: 0.55rem;
+  gap: 0.2rem;
+}
+
+.segmented legend {
+  float: left;
+  align-self: center;
+  margin-inline-end: 0.5rem;
+  padding-inline: 0.35rem;
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.segmented label {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+
+.segmented label:has(input:checked) {
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 700;
+}
+
+.segmented input {
+  margin: 0;
+  accent-color: var(--text-strong);
+}
+
+/* The checked option is filled with the accent, so the label draws the ring outside its edge. */
+.segmented label:has(input:focus-visible) {
+  outline: 0.2rem solid var(--focus);
+  outline-offset: 0.2rem;
+}
+
+.segmented input:focus-visible {
+  outline: none;
+}
+
+.card-rows {
+  display: grid;
+  gap: 1rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity 150ms ease-out;
+}
+
+.card-rows.is-refreshing {
+  opacity: 0.45;
+}
+
+.card-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+@media (min-width: 48rem) {
+  .card-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+  }
+}
+
+.card-row-name {
+  margin: 0;
+  font-family: inherit;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.card-row-printing,
+.card-row-notes {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chips li {
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+
+.card-row-value {
+  margin: 0;
+}
+
+.card-row-value dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.card-row-value dd {
+  margin: 0.25rem 0 0;
+  color: var(--text-strong);
+  font-weight: 700;
+}
+
+.card-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.card-row-actions .button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.empty-panel h2 {
+  margin-top: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-rows {
+    transition: none;
+  }
+}
+</style>

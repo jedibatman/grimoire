@@ -1,10 +1,12 @@
 import type { Page, Route } from '@playwright/test'
 
+import { appAnnouncer, createManualCard } from './support/collection'
 import {
   alphaCardId,
   alphaPrintId,
   boltCardId,
   catalogListPath,
+  collectionFixture,
   expect,
   expectAxeClean,
   expectNoHorizontalOverflow,
@@ -219,7 +221,7 @@ const notReadyRows: Row[] = [
     heading: 'MTG Catalog',
     open: async (page) => {
       await page.goto(at('not_ready', '/catalog/mtg/cards'))
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Not Imported Yet')
+      await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Catalog Not Imported Yet')
     },
   },
 ]
@@ -235,7 +237,7 @@ const availableRows: Row[] = [
     heading: 'MTG Catalog',
     open: async (page) => {
       await list(page)
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText('Browse Cards')
+      await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Browse Cards')
     },
   },
   {
@@ -243,7 +245,7 @@ const availableRows: Row[] = [
     heading: 'MTG Catalog',
     open: async (page) => {
       await list(page, '?q=alpha')
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText('Results For “alpha”')
+      await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Results For “alpha”')
     },
   },
   {
@@ -270,7 +272,7 @@ const availableRows: Row[] = [
     heading: 'MTG Catalog',
     open: async (page) => {
       await list(page, '?q=no-such-card-zz')
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText('No Cards Found')
+      await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('No Cards Found')
     },
   },
   {
@@ -280,7 +282,7 @@ const availableRows: Row[] = [
       // 201 characters of words, not one unbroken run: a run of 43 or more letters is
       // token-shaped, and the end-of-test URL check would rightly flag it.
       await list(page, `?q=${encodeURIComponent(`${'bolt '.repeat(40)}x`)}`)
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText('Search Text Too Long')
+      await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Search Text Too Long')
     },
   },
   {
@@ -307,7 +309,7 @@ const availableRows: Row[] = [
         }),
       )
       await list(page)
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText('Catalog Request Failed')
+      await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Catalog Request Failed')
     },
   },
   ...([
@@ -330,7 +332,7 @@ const availableRows: Row[] = [
           }),
         )
         await list(page)
-        await expect(page.getByRole('heading', { level: 2 })).toHaveText(heading)
+        await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText(heading)
       },
     }),
   ),
@@ -348,7 +350,7 @@ const availableRows: Row[] = [
         }),
       )
       await list(page)
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText('Sign In Required')
+      await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Sign In Required')
     },
   },
   {
@@ -647,7 +649,7 @@ for (const scheme of schemes) {
         page,
       }) => {
         await list(page)
-        await expect(page.getByRole('heading', { level: 2 })).toHaveText('Browse Cards')
+        await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Browse Cards')
         const browseStops = await walkFocus(page)
         // The checked theme option is one of the stops: its ring once sat on the accent fill.
         expect(browseStops).toContain('input:radio')
@@ -740,6 +742,280 @@ for (const scheme of schemes) {
         await expect(page.getByRole('link', { name: 'Return To Settings' })).toBeVisible()
         await expectRow(page, row, scheme)
       })
+    })
+  })
+}
+
+// Collection rows (design Decision 9), in the same three schemes and both viewport projects.
+//
+// | Route or state                        | Server    | Session        | How it is reached                                       |
+// | ------------------------------------- | --------- | -------------- | ------------------------------------------------------- |
+// | List                                  | available | fixture owner  | `/cards`                                                |
+// | List, value-sorted                    | available | fixture owner  | `/cards?sort=value_desc`                                |
+// | Detail                                | available | fixture owner  | `/cards/{catalog-backed}`                               |
+// | Card not found                        | available | fixture owner  | `/cards/{unknown}`                                      |
+// | Form, manual                          | available | fixture owner  | `/cards/new?game=other&acquisition_context=manual`      |
+// | Form, catalog-backed                  | available | fixture owner  | `/cards/{catalog-backed}/edit`                          |
+// | Form, legacy unknown finish           | available | fixture owner  | `/cards/{unknown-finish}/edit`                          |
+// | Re-identify redirect message          | available | fixture owner  | `/cards/{print-less}/edit`: the catalog with the banner |
+// | Catalog, pack context without a set   | available | fixture owner  | `/catalog/mtg/cards?acquisition_context=pack`           |
+// | Catalog, pack context with a set      | available | fixture owner  | `…&sets[]=TLE`                                          |
+// | Delete dialog open (focus checks)     | available | fixture owner  | Delete Wastes, then Tab, Escape, and Cancel             |
+// | Add-print dialog open (focus checks)  | available | fixture owner  | Add this print on the Lightning Bolt detail, then Escape |
+// | Form, field errors and summary        | available | stored (fresh) | Save Card on the blank form (the server refuses it)     |
+// | List, empty                           | available | stored (fresh) | `/cards` for the cached catalog session's new user      |
+// | List, loading                         | available | stored (fresh) | list request held by `page.route`                       |
+// | List, request failed                  | available | stored (fresh) | list answered 500 from a real problem body              |
+// | List, collection unavailable          | available | stored (fresh) | list answered 503 with `collectionState: absent`        |
+// | Form, collection unavailable          | available | stored (fresh) | item answered 503 with `collectionState: incompatible`  |
+// | Confirmed delete (focus, announce)    | accounts  | fresh          | two manual entries made, then the first one deleted     |
+//
+// The fixture owner signs in once per project through its own stored session and only renders or
+// reads; it never submits a collection write. The stored session's user submits only the blank
+// field-errors form, which the server refuses, so it never writes a collection row and its list
+// stays empty. The confirmed-delete row signs in a new `uniqueEmail` user per scheme on the
+// `accounts` server, whose raised access-request limit absorbs those sign-ins.
+
+const collectionListPath = '/app-api/collection/cards'
+
+function openAt(path: string, check: (page: Page) => Promise<void>): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.goto(at('available', path))
+    await check(page)
+  }
+}
+
+const fixtureCollectionRows: Row[] = [
+  {
+    name: 'collection list',
+    heading: 'Collection',
+    open: openAt('/cards', (page) => expect(page.getByRole('heading', { level: 2, name: 'Grouped Collection' })).toBeVisible()),
+  },
+  {
+    name: 'collection list, value-sorted',
+    heading: 'Collection',
+    open: openAt('/cards?sort=value_desc', (page) => expect(page.getByRole('radio', { name: 'Highest value' })).toBeChecked()),
+  },
+  {
+    name: 'collection detail',
+    heading: 'Lightning Bolt',
+    open: openAt(`/cards/${collectionFixture.groups.catalogBacked}`, (page) =>
+      expect(page.getByRole('link', { name: 'Catalog details' })).toBeVisible(),
+    ),
+  },
+  {
+    name: 'collection card not found',
+    heading: 'Card Not Found',
+    open: openAt(`/cards/${unknownId}`, (page) => expect(page.getByRole('link', { name: 'Back To Collection' }).first()).toBeVisible()),
+  },
+  {
+    name: 'collection form, manual',
+    heading: 'New Card',
+    open: openAt('/cards/new?game=other&acquisition_context=manual', (page) =>
+      expect(page.getByRole('textbox', { name: 'Card name' })).toBeVisible(),
+    ),
+  },
+  {
+    name: 'collection form, catalog-backed',
+    heading: 'Edit Card',
+    open: openAt(`/cards/${collectionFixture.groups.catalogBacked}/edit`, (page) =>
+      expect(page.getByRole('region', { name: 'Catalog print' })).toBeVisible(),
+    ),
+  },
+  {
+    name: 'collection form, legacy unknown finish',
+    heading: 'Edit Card',
+    open: openAt(`/cards/${collectionFixture.groups.unknownFinish}/edit`, (page) =>
+      expect(page.getByRole('combobox', { name: 'Finish' })).toHaveValue('unknown'),
+    ),
+  },
+  {
+    name: 'collection re-identify redirect',
+    heading: 'MTG Catalog',
+    open: openAt(`/cards/${collectionFixture.groups.printlessMtg}/edit`, async (page) => {
+      await expect(page.getByText('Select the matching printing to continue editing that MTG collection entry.')).toBeVisible()
+      await expect(page.locator('.catalog-status')).not.toHaveText('Loading catalog…')
+    }),
+  },
+  {
+    name: 'catalog, pack context without an opened set',
+    heading: 'MTG Catalog',
+    open: openAt('/catalog/mtg/cards?acquisition_context=pack', (page) =>
+      expect(page.locator('.catalog-status')).toHaveText('Choose the opened set to see results.'),
+    ),
+  },
+  {
+    name: 'catalog, pack context with an opened set',
+    heading: 'MTG Catalog',
+    open: openAt('/catalog/mtg/cards?acquisition_context=pack&sets[]=TLE', async (page) => {
+      await expect(page.getByRole('combobox', { name: 'Opened set' })).toHaveValue('TLE')
+      await expect(page.locator('.catalog-status')).toHaveText(/^Showing \d+ cards? on page 1\.$/u)
+    }),
+  },
+]
+
+async function fulfillCollection(page: Page, path: string, status: number, body: string): Promise<void> {
+  await page.route(
+    (url) => url.pathname === path,
+    (route) => route.fulfill({ status, contentType: 'application/problem+json', body }),
+  )
+}
+
+async function collectionUnavailable(page: Page, collectionState: 'absent' | 'incompatible'): Promise<string> {
+  return problemFrom(page, 'available', {
+    status: 503,
+    title: 'The collection is unavailable.',
+    type: 'urn:grimoire:problem:collection-unavailable',
+    collectionState,
+  })
+}
+
+const storedCollectionRows: Row[] = [
+  {
+    // The server refuses the blank form, so the stored session's user still writes nothing.
+    name: 'collection form, field errors',
+    heading: 'New Card',
+    open: openAt('/cards/new', async (page) => {
+      await page.getByRole('button', { name: 'Save Card' }).click()
+      await expect(page.getByRole('group', { name: 'Card Not Saved' })).toBeFocused()
+    }),
+  },
+  {
+    name: 'collection list, empty',
+    heading: 'Collection',
+    open: openAt('/cards', (page) => expect(page.getByRole('heading', { level: 2, name: 'No Cards Yet' })).toBeVisible()),
+  },
+  {
+    name: 'collection list, loading',
+    heading: 'Collection',
+    open: async (page) => {
+      // Held for the rest of the test; the page is discarded after the checks.
+      await page.route((url) => url.pathname === collectionListPath, () => new Promise<void>(() => undefined))
+      await page.goto(at('available', '/cards'))
+      await expect(page.locator('.collection-status')).toHaveText('Loading collection…')
+    },
+  },
+  {
+    name: 'collection list, request failed',
+    heading: 'Collection',
+    open: async (page) => {
+      await fulfillCollection(
+        page,
+        collectionListPath,
+        500,
+        await problemFrom(page, 'available', {
+          status: 500,
+          title: 'An error occurred while processing your request.',
+          type: 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6.1',
+        }),
+      )
+      await page.goto(at('available', '/cards'))
+      await expect(page.getByRole('heading', { level: 2, name: 'Collection Could Not Be Shown' })).toBeVisible()
+    },
+  },
+  {
+    name: 'collection list, unavailable',
+    heading: 'Collection',
+    open: async (page) => {
+      await fulfillCollection(page, collectionListPath, 503, await collectionUnavailable(page, 'absent'))
+      await page.goto(at('available', '/cards'))
+      await expect(page.getByRole('heading', { level: 2, name: 'Collection Not Set Up' })).toBeVisible()
+    },
+  },
+  {
+    name: 'collection form, unavailable',
+    heading: 'Edit Card',
+    open: async (page) => {
+      const id = collectionFixture.groups.catalogBacked
+      await fulfillCollection(page, `${collectionListPath}/${id}`, 503, await collectionUnavailable(page, 'incompatible'))
+      await page.goto(at('available', `/cards/${id}/edit`))
+      await expect(page.getByRole('heading', { level: 2, name: 'Collection Not Readable' })).toBeVisible()
+    },
+  },
+]
+
+for (const scheme of schemes) {
+  test.describe(`accessibility matrix, ${scheme.name}, collection`, () => {
+    test.beforeEach(async ({ page }) => {
+      await applyScheme(page, scheme)
+    })
+
+    test.describe('fixture owner, catalog available', () => {
+      test.use({ catalogServer: 'available', catalogAccount: 'collection-owner' })
+
+      test('fixture owner: the read-only collection rows, the delete dialog, and the add-print dialog', async ({ page }) => {
+        test.slow()
+        for (const row of fixtureCollectionRows) {
+          await test.step(row.name, async () => {
+            await row.open(page)
+            await expectRow(page, row, scheme)
+          })
+        }
+
+        await test.step('delete dialog open, with focus on open, Tab, Escape, and Cancel', async () => {
+          await page.goto(at('available', '/cards'))
+          const remove = page.getByRole('button', { name: 'Delete Wastes' })
+          await remove.focus()
+          await page.keyboard.press('Enter')
+          const dialog = page.getByRole('dialog', { name: 'Delete all 3 copies of Wastes?' })
+          await expect(dialog).toBeVisible()
+          expect(await page.evaluate(() => document.activeElement?.closest('dialog') !== null)).toBe(true)
+          await expectRow(page, { name: 'delete dialog', heading: 'Collection', open: async () => undefined }, scheme)
+          await page.keyboard.press('Tab')
+          await expectVisibleFocus(page.locator(':focus'))
+          expect(await page.evaluate(() => document.activeElement?.closest('dialog') !== null)).toBe(true)
+          await page.keyboard.press('Escape')
+          await expect(dialog).toBeHidden()
+          await expectVisibleFocus(remove)
+          await page.keyboard.press('Enter')
+          await expect(dialog).toBeVisible()
+          await dialog.getByRole('button', { name: 'Cancel' }).focus()
+          await page.keyboard.press('Enter')
+          await expect(dialog).toBeHidden()
+          await expectVisibleFocus(remove)
+        })
+
+        await test.step('add-print dialog open, with focus on open, Tab, and Escape', async () => {
+          await page.goto(at('available', `/catalog/mtg/cards/${boltCardId}`))
+          const action = page.getByRole('button', { name: 'Add this print' })
+          await action.focus()
+          await page.keyboard.press('Enter')
+          const dialog = page.getByRole('dialog', { name: 'Lightning Bolt' })
+          await expect(dialog.getByRole('button', { name: 'Save Card' })).toBeVisible()
+          expect(await page.evaluate(() => document.activeElement?.closest('dialog') !== null)).toBe(true)
+          await expectRow(page, { name: 'add-print dialog', heading: 'Lightning Bolt', open: async () => undefined }, scheme)
+          await page.keyboard.press('Tab')
+          await expectVisibleFocus(page.locator(':focus'))
+          await page.keyboard.press('Escape')
+          await expect(dialog).toBeHidden()
+          await expectVisibleFocus(action)
+        })
+      })
+    })
+
+    test.describe('stored session, catalog available', () => {
+      test.use({ catalogServer: 'available' })
+      for (const row of storedCollectionRows) {
+        test(row.name, async ({ page }) => {
+          await row.open(page)
+          await expectRow(page, row, scheme)
+        })
+      }
+    })
+
+    test('fresh user: a confirmed delete moves focus to the named fallback and announces it', async ({ page }) => {
+      await signIn(page, server('accounts'), { email: uniqueEmail('matrix-collection-delete') })
+      await createManualCard(page, server('accounts'), 'Matrix Alpha')
+      await createManualCard(page, server('accounts'), 'Matrix Beta')
+      await page.getByRole('button', { name: 'Delete Matrix Alpha' }).focus()
+      await page.keyboard.press('Enter')
+      const dialog = page.getByRole('dialog', { name: 'Delete 1 copy of Matrix Alpha?' })
+      await dialog.getByRole('button', { name: 'Confirm Delete' }).focus()
+      await page.keyboard.press('Enter')
+      await expect(dialog).toBeHidden()
+      await expect(page.getByRole('link', { name: 'Matrix Beta', exact: true })).toBeFocused()
+      await expect(appAnnouncer(page)).toHaveText('Deleted 1 copy of Matrix Alpha.')
+      await expectRow(page, { name: 'after delete', heading: 'Collection', open: async () => undefined }, scheme)
     })
   })
 }

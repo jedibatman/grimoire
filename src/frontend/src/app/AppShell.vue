@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import type { ApiProblem } from '@/api'
 import SessionUnavailable from '@/app/SessionUnavailable.vue'
 import ThemeControl from '@/app/ThemeControl.vue'
+import { loadCatalogListBanner, loadCatalogListContext, loadCatalogPrintAction } from '@/features/collection'
 import { announce, announcement } from '@/shared/announcer'
-import { catalogUrlContextKey } from '@/shared/catalogExtensions'
+import {
+  catalogListBannerSlotKey,
+  catalogListContextSlotKey,
+  catalogPrintActionSlotKey,
+  catalogUrlContextKey,
+} from '@/shared/catalogExtensions'
 import { collectionUrlContext } from '@/shared/collectionUrlContext'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { dropHeldLinkToken, signInRedirect } from '@/shared/returnNavigation'
@@ -24,6 +30,11 @@ const router = useRouter()
 
 // The catalog canonicalizes its address on mount, so its URL context is provided synchronously.
 provide(catalogUrlContextKey, collectionUrlContext)
+// The collection's catalog controls load with the collection chunk, only when a catalog page
+// renders them.
+provide(catalogListContextSlotKey, defineAsyncComponent(loadCatalogListContext))
+provide(catalogListBannerSlotKey, defineAsyncComponent(loadCatalogListBanner))
+provide(catalogPrintActionSlotKey, defineAsyncComponent(loadCatalogPrintAction))
 
 const signedIn = computed(() => currentSession.value?.ok === true && currentSession.value.data.authenticated)
 // Only routes the user: the server authorizes every admin call.
@@ -188,6 +199,12 @@ async function recheck(): Promise<void> {
           :to="{ name: 'catalog' }"
         >
           Catalog
+        </RouterLink>
+        <RouterLink
+          v-if="signedIn"
+          :to="{ name: 'collection' }"
+        >
+          Collection
         </RouterLink>
         <!-- Admin sits before API Docs and Settings, as in the Phoenix header. -->
         <RouterLink

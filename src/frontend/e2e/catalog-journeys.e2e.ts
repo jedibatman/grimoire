@@ -169,7 +169,12 @@ test.describe('catalog journeys', () => {
     const results = page.getByRole('region', { name: 'Catalog results' })
     const cards = results.getByRole('listitem')
     const cases = [
-      { from: page.getByRole('button', { name: 'Sign Out' }), to: page.getByRole('searchbox', { name: 'Search card names' }), key: 'Tab' },
+      // The collection's add-context radio group sits right before the search form.
+      {
+        from: page.getByRole('group', { name: 'Add context' }).getByRole('radio', { name: 'Single-card add' }),
+        to: page.getByRole('searchbox', { name: 'Search card names' }),
+        key: 'Tab',
+      },
       { from: cards.nth(3).getByRole('link'), to: cards.nth(4).getByRole('link'), key: 'Tab' },
       { from: cards.nth(9).getByRole('link'), to: cards.nth(8).getByRole('link'), key: 'Shift+Tab' },
     ] as const
@@ -198,7 +203,7 @@ test.describe('catalog journeys', () => {
     await page.getByRole('button', { name: 'Search' }).click()
     await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?q=paged$/u)
     await expect(catalogStatus(page)).toHaveText(/^Showing \d+ cards for “paged” on page 1\.$/u)
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Results For “paged”')
+    await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Results For “paged”')
 
     await page.getByRole('link', { name: 'Next Page' }).click()
     await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?q=paged&page=2$/u)
@@ -317,7 +322,7 @@ test.describe('catalog journeys', () => {
     await chips.getByRole('link', { name: 'Clear filters' }).click()
     await expect(page).toHaveURL(/\/catalog\/mtg\/cards$/u)
     await expect(page.getByRole('group', { name: 'Active filters' })).toHaveCount(0)
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Browse Cards')
+    await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Browse Cards')
     await expect(catalogStatus(page)).toHaveText(browseStatus ?? '')
     await expect(results.getByRole('listitem').first().getByRole('link')).toHaveText(browseFirst ?? '')
     await expectNoClientSecrets(page, 'signed-in')
@@ -328,7 +333,7 @@ test.describe('catalog journeys', () => {
   }) => {
     const list = '?q=bolt&sets[]=STA'
     await page.goto(listUrl(list))
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText('Results For “bolt”')
+    await expect(page.getByRole('region', { name: 'Catalog results' }).getByRole('heading', { level: 2 })).toHaveText('Results For “bolt”')
     const result = page.getByRole('link', { name: 'Lightning Bolt', exact: true })
     await expect(result).toHaveAttribute('href', `/catalog/mtg/cards/${boltCardId}${list}`)
     await result.click()

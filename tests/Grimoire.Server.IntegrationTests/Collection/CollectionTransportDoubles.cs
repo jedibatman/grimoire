@@ -1,0 +1,389 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.Json;
+using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Mutation;
+using Grimoire.Server.Features.Collection.Internal.Reading;
+
+namespace Grimoire.Server.IntegrationTests.Collection;
+
+/// <summary>Representative collection wire values: every member, its null form, and a decimal with its scale.</summary>
+internal static class CollectionSamples
+{
+    public static readonly Guid CardId = Guid.Parse("60000000-0000-4000-8000-0000000000a1");
+    public static readonly Guid ManualCardId = Guid.Parse("60000000-0000-4000-8000-0000000000a2");
+    public static readonly Guid PrintId = Guid.Parse("30000000-0000-4000-8000-000000000001");
+    public static readonly Guid OracleCardId = Guid.Parse("20000000-0000-4000-8000-000000000001");
+
+    /// <summary>The baseline's sixteen members, in Phoenix's order.</summary>
+    public static readonly string[] SummaryMembers =
+    [
+        "id", "catalog_print_id", "game", "name", "set_code", "collector_number", "copy_count", "quantity",
+        "finish", "condition", "notes", "unit_price_usd", "unit_price_usd_display", "estimated_value_usd",
+        "estimated_value_usd_display", "valuation_status"
+    ];
+
+    /// <summary>A catalog-backed, priced group whose estimate keeps the multiplication's scale.</summary>
+    public static CollectionCardSummary Priced(Guid? id = null) => new(
+        id ?? CardId,
+        PrintId,
+        CollectionGame.Mtg,
+        "Sample Card",
+        "ABC",
+        "12a",
+        3,
+        3,
+        CollectionFinish.Foil,
+        CollectionCondition.LightPlayed,
+        "binder",
+        1.50m,
+        "$1.50",
+        4.9500m,
+        "$4.95",
+        CollectionValuationStatus.Priced);
+
+    /// <summary>A manual group: every optional member is null, and so is the valuation.</summary>
+    public static CollectionCardSummary Manual(Guid? id = null) => new(
+        id ?? ManualCardId,
+        null,
+        CollectionGame.Other,
+        "Manual Card",
+        null,
+        null,
+        1,
+        1,
+        CollectionFinish.Unknown,
+        CollectionCondition.NearMint,
+        null,
+        null,
+        null,
+        null,
+        null,
+        CollectionValuationStatus.MissingPrice);
+
+    public static CollectionPrintRepresentation Print() => new(
+        OracleCardId,
+        "Sample Set",
+        [CollectionFinish.Nonfoil, CollectionFinish.Foil, CollectionFinish.Etched],
+        CollectionFinish.Nonfoil);
+
+    public static CollectionListResult List(CollectionSort sort) => new(
+        [Priced(), Manual()],
+        new CollectionListMeta(
+            sort,
+            new CollectionStatsRepresentation(4.9500m, "$4.95", 4, 2, 1, 0, 1),
+            new CollectionPricingRepresentation(
+                CollectionPricingStatus.Stale,
+                new DateTimeOffset(2026, 11, 20, 8, 30, 0, TimeSpan.Zero),
+                "Nov 20, 2026, 8:30 AM")));
+}
+
+/// <summary>
+/// A read service that answers what a test scripts and records what the endpoints pass it:
+/// the owner, the order, and the display locale.
+/// </summary>
+internal sealed class ScriptedCollectionReadService : ICollectionReadService
+{
+    private int calls;
+
+    public Func<CollectionSort, CollectionListResult> List { get; init; } = CollectionSamples.List;
+
+    public CollectionItemResult? Item { get; init; } = new(CollectionSamples.Priced(), CollectionSamples.Print());
+
+    public Exception? Failure { get; init; }
+
+    public int Calls => Volatile.Read(ref calls);
+
+    public ConcurrentQueue<(Guid Owner, CollectionSort? Sort, Guid? CardId, string Locale)> Received { get; } = new();
+
+    public Task<CollectionListResult> ListAsync(
+        Guid ownerId,
+        CollectionSort sort,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        Received.Enqueue((ownerId, sort, null, displayLocale));
+        return Failure is null ? Task.FromResult(List(sort)) : Task.FromException<CollectionListResult>(Failure);
+    }
+
+    public Task<CollectionItemResult?> GetAsync(
+        Guid ownerId,
+        Guid cardId,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        Received.Enqueue((ownerId, null, cardId, displayLocale));
+        return Failure is null ? Task.FromResult(Item) : Task.FromException<CollectionItemResult?>(Failure);
+    }
+}
+
+/// <summary>
+/// A mutation service that answers the scripted outcome for each kind and records what the
+/// endpoints pass it. The card is recorded as raw JSON only to assert what reached it.
+/// </summary>
+internal sealed class ScriptedCollectionMutationService : ICollectionMutationService
+{
+    private int calls;
+
+    public Func<string, CollectionMutationOutcome> Outcome { get; init; } =
+        static kind => kind == "delete"
+            ? new CollectionMutationOutcome.Deleted()
+            : new CollectionMutationOutcome.Succeeded(CollectionSamples.Priced());
+
+    public Exception? Failure { get; init; }
+
+    public int Calls => Volatile.Read(ref calls);
+
+    public ConcurrentQueue<(string Kind, Guid Owner, Guid? CardId, string? Card, string Transport, string? Locale)> Received { get; } = new();
+
+    public Task<CollectionMutationOutcome> CreateAsync(
+        Guid ownerId,
+        JsonElement card,
+        string transport,
+        string displayLocale,
+        CancellationToken cancellationToken) =>
+        Answer("create", ownerId, null, card.GetRawText(), transport, displayLocale);
+
+    public Task<CollectionMutationOutcome> UpdateAsync(
+        Guid ownerId,
+        Guid cardId,
+        JsonElement card,
+        string transport,
+        string displayLocale,
+        CancellationToken cancellationToken) =>
+        Answer("update", ownerId, cardId, card.GetRawText(), transport, displayLocale);
+
+    public Task<CollectionMutationOutcome> DeleteAsync(
+        Guid ownerId,
+        Guid cardId,
+        string transport,
+        CancellationToken cancellationToken) =>
+        Answer("delete", ownerId, cardId, null, transport, null);
+
+    private Task<CollectionMutationOutcome> Answer(
+        string kind,
+        Guid owner,
+        Guid? cardId,
+        string? card,
+        string transport,
+        string? locale)
+    {
+        Interlocked.Increment(ref calls);
+        Received.Enqueue((kind, owner, cardId, card, transport, locale));
+        return Failure is null
+            ? Task.FromResult(Outcome(kind))
+            : Task.FromException<CollectionMutationOutcome>(Failure);
+    }
+}
+
+/// <summary>
+/// An owner-scoped, in-memory collection behind both service contracts, for the
+/// transport suites' in-memory world. It keeps the service contract the transports rely
+/// on: every read and write is scoped to the owner it is given, an absent and another
+/// owner's copy are the same not-found, and on update ownership is decided before the
+/// <c>card</c> member's type. It groups by name, finish, condition, and notes only and
+/// values nothing, which is all the transport suites need.
+/// </summary>
+internal sealed class InMemoryCollectionServices : ICollectionReadService, ICollectionMutationService
+{
+    private readonly Lock sync = new();
+    private readonly Dictionary<Guid, Group> groups = [];
+    private int calls;
+
+    /// <summary>Every service call, reads included.</summary>
+    public int Calls => Volatile.Read(ref calls);
+
+    /// <summary>Every owner the endpoints passed in.</summary>
+    public ConcurrentQueue<Guid> ObservedOwners { get; } = new();
+
+    public Guid Seed(Guid owner, string name, int copies)
+    {
+        lock (sync)
+        {
+            var id = Guid.NewGuid();
+            groups[id] = new Group(owner, "other", name, copies, "nonfoil", "near_mint", null);
+            return id;
+        }
+    }
+
+    public string Digest(Guid owner)
+    {
+        lock (sync)
+        {
+            return string.Join(
+                '\n',
+                groups
+                    .Where(entry => entry.Value.Owner == owner)
+                    .OrderBy(static entry => entry.Key)
+                    .Select(static entry => $"{entry.Key:D}|{entry.Value}"));
+        }
+    }
+
+    public Task<CollectionListResult> ListAsync(
+        Guid ownerId,
+        CollectionSort sort,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        Observe(ownerId);
+        lock (sync)
+        {
+            var owned = groups
+                .Where(entry => entry.Value.Owner == ownerId)
+                .OrderBy(static entry => entry.Value.Name, StringComparer.Ordinal)
+                .Select(static entry => Summary(entry.Key, entry.Value))
+                .ToList();
+            var copies = owned.Sum(static card => card.CopyCount);
+            return Task.FromResult(new CollectionListResult(
+                owned,
+                new CollectionListMeta(
+                    sort,
+                    new CollectionStatsRepresentation(0m, null, copies, owned.Count, 0, 0, owned.Count),
+                    new CollectionPricingRepresentation(CollectionPricingStatus.Missing, null, null))));
+        }
+    }
+
+    public Task<CollectionItemResult?> GetAsync(
+        Guid ownerId,
+        Guid cardId,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        Observe(ownerId);
+        lock (sync)
+        {
+            return Task.FromResult(
+                groups.TryGetValue(cardId, out var group) && group.Owner == ownerId
+                    ? new CollectionItemResult(Summary(cardId, group), null)
+                    : null);
+        }
+    }
+
+    public Task<CollectionMutationOutcome> CreateAsync(
+        Guid ownerId,
+        JsonElement card,
+        string transport,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        Observe(ownerId);
+        if (Quantity(card) is not { } quantity)
+        {
+            return Invalid("quantity", "can't be blank");
+        }
+
+        lock (sync)
+        {
+            var candidate = new Group(
+                ownerId,
+                Text(card, "game") ?? "mtg",
+                Text(card, "name") ?? string.Empty,
+                quantity,
+                Text(card, "finish") ?? "unknown",
+                Text(card, "condition") ?? "near_mint",
+                Text(card, "notes"));
+            var existing = groups.FirstOrDefault(entry => entry.Value with { Copies = 0 } == candidate with { Copies = 0 });
+            var id = existing.Value is null ? Guid.NewGuid() : existing.Key;
+            var group = existing.Value is null ? candidate : existing.Value with { Copies = existing.Value.Copies + quantity };
+            groups[id] = group;
+            return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.Succeeded(Summary(id, group)));
+        }
+    }
+
+    public Task<CollectionMutationOutcome> UpdateAsync(
+        Guid ownerId,
+        Guid cardId,
+        JsonElement card,
+        string transport,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        Observe(ownerId);
+        lock (sync)
+        {
+            if (!groups.TryGetValue(cardId, out var group) || group.Owner != ownerId)
+            {
+                return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.NotFound());
+            }
+
+            if (card.ValueKind != JsonValueKind.Object)
+            {
+                return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.MalformedCard());
+            }
+
+            var updated = group with
+            {
+                Copies = Quantity(card) ?? group.Copies,
+                Name = Text(card, "name") ?? group.Name,
+                Finish = Text(card, "finish") ?? group.Finish,
+                Condition = Text(card, "condition") ?? group.Condition,
+                Notes = card.TryGetProperty("notes", out _) ? Text(card, "notes") : group.Notes
+            };
+            groups[cardId] = updated;
+            return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.Succeeded(Summary(cardId, updated)));
+        }
+    }
+
+    public Task<CollectionMutationOutcome> DeleteAsync(
+        Guid ownerId,
+        Guid cardId,
+        string transport,
+        CancellationToken cancellationToken)
+    {
+        Observe(ownerId);
+        lock (sync)
+        {
+            return Task.FromResult<CollectionMutationOutcome>(
+                groups.TryGetValue(cardId, out var group) && group.Owner == ownerId && groups.Remove(cardId)
+                    ? new CollectionMutationOutcome.Deleted()
+                    : new CollectionMutationOutcome.NotFound());
+        }
+    }
+
+    private void Observe(Guid owner)
+    {
+        Interlocked.Increment(ref calls);
+        ObservedOwners.Enqueue(owner);
+    }
+
+    private static Task<CollectionMutationOutcome> Invalid(string field, string message) =>
+        Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.Invalid(
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal) { [field] = [message] }));
+
+    private static int? Quantity(JsonElement card) =>
+        card.TryGetProperty("quantity", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
+            ? number
+            : card.TryGetProperty("quantity", out value) && value.ValueKind == JsonValueKind.String &&
+              int.TryParse(value.GetString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number)
+                ? number
+                : null;
+
+    private static string? Text(JsonElement card, string member) =>
+        card.TryGetProperty(member, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text
+            ? text
+            : null;
+
+    private static CollectionCardSummary Summary(Guid id, Group group) => new(
+        id,
+        null,
+        Token<CollectionGame>(group.Game),
+        group.Name,
+        null,
+        null,
+        group.Copies,
+        group.Copies,
+        Token<CollectionFinish>(group.Finish),
+        Token<CollectionCondition>(group.Condition),
+        group.Notes,
+        null,
+        null,
+        null,
+        null,
+        CollectionValuationStatus.MissingPrice);
+
+    private static T Token<T>(string token) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(token))!;
+
+    private sealed record Group(Guid Owner, string Game, string Name, int Copies, string Finish, string Condition, string? Notes);
+}

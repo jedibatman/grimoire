@@ -785,6 +785,79 @@ export async function reset({ noBuild }) {
 /** A well-formed identifier for the anonymous catalog probes; no catalog is read for them. */
 const CATALOG_PROBE_ID = '00000000-0000-4000-8000-000000000001'
 
+/**
+ * The collection routes verify probes anonymously (migrate-collection design Decision 14):
+ * every browser and public operation, each refused with 401 before the collection gate,
+ * so an anonymous probe never reads a row or learns the collection state.
+ */
+export const COLLECTION_BROWSER_PROBES = [
+  ['GET', '/app-api/collection/cards'],
+  ['POST', '/app-api/collection/cards'],
+  ['GET', `/app-api/collection/cards/${CATALOG_PROBE_ID}`],
+  ['PATCH', `/app-api/collection/cards/${CATALOG_PROBE_ID}`],
+  ['DELETE', `/app-api/collection/cards/${CATALOG_PROBE_ID}`],
+]
+
+export const COLLECTION_PUBLIC_PROBES = [
+  ['GET', '/api/v1/cards'],
+  ['POST', '/api/v1/cards'],
+  ['GET', `/api/v1/cards/${CATALOG_PROBE_ID}`],
+  ['PATCH', `/api/v1/cards/${CATALOG_PROBE_ID}`],
+  ['PUT', `/api/v1/cards/${CATALOG_PROBE_ID}`],
+  ['DELETE', `/api/v1/cards/${CATALOG_PROBE_ID}`],
+]
+
+/** A well-formed write body for the anonymous collection probes; none is ever read. */
+export const COLLECTION_PROBE_BODY = '{"card":{}}'
+
+/** The fetch options of one anonymous collection probe: a JSON body on POST, PATCH, and PUT only. */
+export function collectionProbeRequest(method) {
+  const hasBody = method === 'POST' || method === 'PATCH' || method === 'PUT'
+  return hasBody
+    ? { method, headers: { 'Content-Type': 'application/json' }, body: COLLECTION_PROBE_BODY }
+    : { method }
+}
+
+/**
+ * The shape rows the collection gate needs (design Decision 2): `collection` names the
+ * collection manifest and `catalog` the catalog manifest this build expects. With the
+ * marker verified, which /health/ready proves, the gate is open, so no collection route
+ * answers 503 on a migrated stack.
+ */
+export const EXPECTED_COLLECTION_GATE_SHAPES = { catalog: 'v3', collection: 'v1' }
+
+export const COLLECTION_GATE_SQL = [
+  "SELECT shape || '|' || manifest_version FROM grimoire_platform.target_shape_versions",
+  "WHERE shape IN ('catalog', 'collection')",
+  'ORDER BY shape',
+].join('\n')
+
+/** Compares `psql -tAX` output of COLLECTION_GATE_SQL with the expected shapes; answers the problems. */
+export function checkCollectionGateShapes(text, expected = EXPECTED_COLLECTION_GATE_SHAPES) {
+  const found = new Map()
+  for (const line of String(text).split('\n').map((entry) => entry.trim()).filter(Boolean)) {
+    const [shape, version, ...rest] = line.split('|')
+    if (!shape || !version || rest.length > 0 || found.has(shape)) {
+      return [`unexpected shape row ${JSON.stringify(line)}`]
+    }
+    found.set(shape, version)
+  }
+  const problems = []
+  for (const [shape, version] of Object.entries(expected)) {
+    if (!found.has(shape)) {
+      problems.push(`no ${shape} shape row`)
+    } else if (found.get(shape) !== version) {
+      problems.push(`${shape} shape is ${JSON.stringify(found.get(shape))}, expected ${JSON.stringify(version)}`)
+    }
+  }
+  for (const shape of found.keys()) {
+    if (!Object.hasOwn(expected, shape)) {
+      problems.push(`unexpected ${shape} shape row`)
+    }
+  }
+  return problems
+}
+
 /** The documentation page's policy (design Decision 8). */
 const DOCS_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
@@ -991,6 +1064,46 @@ export async function verify() {
     return seen.join(', ')
   })
 
+  await check('anonymous browser collection routes are 401 unauthenticated problems', async () => {
+    const seen = []
+    for (const [method, path] of COLLECTION_BROWSER_PROBES) {
+      const response = await fetch(`${BASE_URL}${path}`, collectionProbeRequest(method))
+      const body = await response.json()
+      expect(response.status === 401, `${method} ${path} status ${response.status}`)
+      expect(response.headers.get('content-type')?.startsWith('application/problem+json'), `${method} ${path} is not a problem`)
+      expect(body.type === 'urn:grimoire:problem:unauthenticated', `${method} ${path} type ${JSON.stringify(body.type)}`)
+      expect(!JSON.stringify(body).includes('collectionState'), `${method} ${path} reveals collection state to an anonymous caller`)
+      seen.push(`${method} ${path}`)
+    }
+    return seen.join(', ')
+  })
+
+  await check('tokenless public collection routes are 401 errors envelopes with X-Trace-Id', async () => {
+    const seen = []
+    for (const [method, path] of COLLECTION_PUBLIC_PROBES) {
+      const response = await fetch(`${BASE_URL}${path}`, collectionProbeRequest(method))
+      const body = await response.json()
+      expect(response.status === 401, `${method} ${path} status ${response.status}`)
+      expect(response.headers.get('content-type')?.startsWith('application/json'), `${method} ${path} is not JSON`)
+      expect(typeof body.errors?.detail === 'string', `${method} ${path} body ${JSON.stringify(body)}`)
+      expect((response.headers.get('x-trace-id') ?? '') !== '', `${method} ${path} has no X-Trace-Id header`)
+      seen.push(`${method} ${path}`)
+    }
+    return seen.join(', ')
+  })
+
+  await check('the migrated stack stamps the catalog and collection shape versions the collection gate requires (the marker is proven by the readiness check)', () => {
+    const rows = compose(
+      ['exec', '-T', 'target-db', 'psql', '-U', 'postgres', '-d', 'grimoire_target', '-tAX', '-v', 'ON_ERROR_STOP=1', '-c', COLLECTION_GATE_SQL],
+      { capture: true },
+    ).stdout
+    const problems = checkCollectionGateShapes(rows)
+    expect(problems.length === 0, problems.join('; '))
+    return Object.entries(EXPECTED_COLLECTION_GATE_SHAPES)
+      .map(([shape, version]) => `${shape} ${version}`)
+      .join(', ')
+  })
+
   await check('GET /api/health answers the fixed body', async () => {
     const response = await fetch(`${BASE_URL}/api/health`)
     const body = await response.text()
@@ -1008,6 +1121,7 @@ export async function verify() {
     expect(response.status === 200, `status ${response.status}`)
     expect(/^3\.1\./.test(document.openapi ?? ''), `openapi ${JSON.stringify(document.openapi)}`)
     expect(paths.includes('/api/v1/catalog/mtg/cards'), 'no catalog search operation')
+    expect(paths.includes('/api/v1/cards') && paths.includes('/api/v1/cards/{id}'), 'no collection card operations')
     expect(paths.every((path) => path === '/api/health' || path.startsWith('/api/v1/')), `paths ${paths.join(', ')}`)
     expect(document.components?.securitySchemes?.oauth2?.type === 'oauth2', 'no oauth2 security scheme')
     return `${paths.length} paths`

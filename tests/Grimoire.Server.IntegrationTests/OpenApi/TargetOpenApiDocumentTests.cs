@@ -370,6 +370,7 @@ public sealed class TargetOpenApiDocumentTests
             ["get /app-api/collection/cards 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
             ["post /app-api/collection/cards 400"] = ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"],
             ["post /app-api/collection/cards 401"] = ["urn:grimoire:problem:unauthenticated"],
+            ["post /app-api/collection/cards 404"] = ["urn:grimoire:problem:collection-card-not-found"],
             ["post /app-api/collection/cards 409"] = ["urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"],
             ["post /app-api/collection/cards 503"] = ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"],
             ["get /app-api/collection/cards/{id} 401"] = ["urn:grimoire:problem:unauthenticated"],

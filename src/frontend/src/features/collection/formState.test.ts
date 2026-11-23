@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest'
+
+import type { CollectionCardSummary } from '@/api'
+
+import {
+  catalogCreateValues,
+  editValues,
+  finishChoices,
+  manualCreateValues,
+  printChangedWhileCreating,
+  sameValues,
+  summaryErrors,
+  toWrite,
+  type PrintSummary,
+} from './formState'
+
+const foilPrint: PrintSummary = {
+  id: '0c5a3f9e-8a4d-4b1c-9f63-2f0a3d7e5b21',
+  name: 'Lightning Bolt',
+  setName: 'Limited Edition Alpha',
+  setCode: 'LEA',
+  collectorNumber: '161',
+  availableFinishes: ['nonfoil', 'foil'],
+  oracleCardId: '6f1c1e4e-31a2-4d6c-9a49-6a2b1f0b7c11',
+  iconSvgUri: null,
+}
+const nonfoilPrint: PrintSummary = { ...foilPrint, id: '0c5a3f9e-8a4d-4b1c-9f63-2f0a3d7e5b22', availableFinishes: ['nonfoil'] }
+
+const group: CollectionCardSummary = {
+  id: '71000000-0000-4000-8000-000000000001',
+  catalog_print_id: foilPrint.id,
+  game: 'mtg',
+  name: 'Lightning Bolt',
+  set_code: 'LEA',
+  collector_number: '161',
+  copy_count: 2,
+  quantity: 2,
+  finish: 'foil',
+  condition: 'light_played',
+  notes: 'Binder',
+  unit_price_usd: null,
+  unit_price_usd_display: null,
+  estimated_value_usd: null,
+  estimated_value_usd_display: null,
+  valuation_status: 'missing_price',
+}
+
+describe('collection form state', () => {
+  it('offers all three finishes for a print that advertises none', () => {
+    expect(finishChoices({ ...foilPrint, availableFinishes: [] })).toEqual(['nonfoil', 'foil', 'etched'])
+    expect(finishChoices(null)).toEqual(['nonfoil', 'foil', 'etched'])
+    expect(finishChoices(nonfoilPrint)).toEqual(['nonfoil'])
+  })
+
+  it('starts the add-print dialog at one near-mint copy in the default finish', () => {
+    expect(catalogCreateValues(foilPrint)).toMatchObject({ quantity: '1', finish: 'nonfoil', condition: 'near_mint', notes: '' })
+  })
+
+  it('starts the manual form on the chosen game, else Other, with no finish', () => {
+    expect(manualCreateValues('pokemon')).toMatchObject({ game: 'pokemon', finish: 'unknown' })
+    expect(manualCreateValues(null).game).toBe('other')
+  })
+
+  it('keeps owned fields on a print change and the finish only when the new print offers it (OD-1)', () => {
+    expect(editValues(group, foilPrint, false)).toMatchObject({ quantity: '2', finish: 'foil', condition: 'light_played', notes: 'Binder' })
+    expect(editValues(group, nonfoilPrint, true)).toMatchObject({
+      quantity: '2',
+      finish: 'nonfoil',
+      condition: 'light_played',
+      notes: 'Binder',
+    })
+    expect(editValues(group, foilPrint, true).finish).toBe('foil')
+  })
+
+  it('resets the owned fields when the print changes while creating', () => {
+    const edited = { ...catalogCreateValues(foilPrint), quantity: '4', finish: 'foil', notes: 'x' }
+    expect(printChangedWhileCreating(edited, nonfoilPrint)).toMatchObject({
+      quantity: '1',
+      finish: 'nonfoil',
+      condition: 'near_mint',
+      notes: '',
+    })
+  })
+
+  it('sends only the owned fields for a print-backed form, and blanks as null', () => {
+    expect(toWrite({ ...catalogCreateValues(foilPrint), quantity: ' 3 ', notes: '  ' }, foilPrint)).toEqual({
+      catalog_print_id: foilPrint.id,
+      quantity: 3,
+      finish: 'nonfoil',
+      condition: 'near_mint',
+      notes: null,
+    })
+  })
+
+  it('sends the identity fields for a manual form and leaves a non-integer quantity for the server', () => {
+    expect(toWrite({ ...manualCreateValues('lorcana'), name: 'Elsa', quantity: '1.5' }, null)).toEqual({
+      game: 'lorcana',
+      name: 'Elsa',
+      set_code: null,
+      collector_number: null,
+      quantity: '1.5',
+      finish: 'unknown',
+      condition: 'near_mint',
+      notes: null,
+    })
+    expect(toWrite({ ...manualCreateValues(null), quantity: '' }, null).quantity).toBeNull()
+  })
+
+  it('compares every value', () => {
+    const values = manualCreateValues('other')
+    expect(sameValues(values, { ...values })).toBe(true)
+    expect(sameValues(values, { ...values, notes: 'x' })).toBe(false)
+  })
+
+  it('orders summary errors by form field, then any other key as sent', () => {
+    expect(summaryErrors({ zeta: ['odd'], quantity: ['too small'], name: ['blank', 'too short'] })).toEqual([
+      { field: 'name', label: 'Card name', message: 'blank' },
+      { field: 'name', label: 'Card name', message: 'too short' },
+      { field: 'quantity', label: 'Quantity', message: 'too small' },
+      { field: 'zeta', label: 'zeta', message: 'odd' },
+    ])
+  })
+})

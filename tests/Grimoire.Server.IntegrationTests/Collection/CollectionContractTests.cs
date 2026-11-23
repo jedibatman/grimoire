@@ -120,63 +120,6 @@ public sealed class CollectionContractTests
         Assert.Equal(CatalogShapeVersion.ManifestVersion, Features.Catalog.Internal.Persistence.CatalogShape.ManifestVersion);
     }
 
-    // Slice 2 stubs.
-
-    [Fact]
-    public async Task TheOwnedCopyCountsStubAnswersAnEmptyRequestWithoutAProbe()
-    {
-        var probe = new FakeProbe(new CollectionStateResult(CollectionState.Absent, "collection_shape_absent"));
-        var counts = new StubCollectionOwnedCopyCounts(probe);
-
-        var result = await counts.GetOwnedCopyCountsAsync(Guid.NewGuid(), [], Cancellation);
-
-        Assert.Empty(Assert.IsType<CollectionOwnedCopyCountsResult.Available>(result).Counts);
-        Assert.Equal(0, probe.Calls);
-    }
-
-    [Theory]
-    [InlineData(CollectionState.Absent)]
-    [InlineData(CollectionState.Incompatible)]
-    public async Task TheStubsAnswerUnavailableWhenTheGateFails(CollectionState state)
-    {
-        var probe = new FakeProbe(new CollectionStateResult(state, "reason"));
-
-        var counts = await new StubCollectionOwnedCopyCounts(probe).GetOwnedCopyCountsAsync(Guid.NewGuid(), [Guid.NewGuid()], Cancellation);
-        var read = await new StubCollectionReader(probe).ReadAsync(Guid.NewGuid(), Cancellation);
-
-        Assert.Equal(state, Assert.IsType<CollectionOwnedCopyCountsResult.Unavailable>(counts).State);
-        Assert.Equal(state, Assert.IsType<CollectionReadResult.Unavailable>(read).State);
-    }
-
-    [Fact]
-    public async Task TheStubsAnswerZerosAndAnEmptyCollectionWhenAvailable()
-    {
-        var probe = new FakeProbe(new CollectionStateResult(CollectionState.Available, "collection_available"));
-        var first = Guid.NewGuid();
-        var second = Guid.NewGuid();
-
-        var counts = await new StubCollectionOwnedCopyCounts(probe).GetOwnedCopyCountsAsync(Guid.NewGuid(), [first, second, first], Cancellation);
-        var read = await new StubCollectionReader(probe).ReadAsync(Guid.NewGuid(), Cancellation);
-
-        Assert.Equal(
-            new Dictionary<Guid, int> { [first] = 0, [second] = 0 },
-            Assert.IsType<CollectionOwnedCopyCountsResult.Available>(counts).Counts);
-        var available = Assert.IsType<CollectionReadResult.Available>(read);
-        Assert.Empty(available.Groups);
-        Assert.Equal(CollectionAggregates.Empty, available.Aggregates);
-    }
-
-    [Fact]
-    public async Task TheReadServiceStubListsNothingAndFindsNothing()
-    {
-        var service = new StubCollectionReadService();
-
-        var list = await service.ListAsync(Guid.NewGuid(), CollectionSort.NameIdentity, DisplayLocales.EnglishUnitedStates, Cancellation);
-
-        Assert.Empty(list.Cards);
-        Assert.Null(await service.GetAsync(Guid.NewGuid(), Guid.NewGuid(), DisplayLocales.EnglishUnitedStates, Cancellation));
-    }
-
     // Post-commit notification.
 
     /// <summary>

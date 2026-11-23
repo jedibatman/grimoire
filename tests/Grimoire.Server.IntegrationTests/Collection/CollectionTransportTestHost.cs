@@ -3,6 +3,7 @@ using Grimoire.Server.Features.Accounts.Internal.Provider;
 using Grimoire.Server.Features.Collection.Contracts;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
+using Grimoire.Server.Features.Collection.Internal.Reading;
 using Grimoire.Server.IntegrationTests.Accounts;
 using Grimoire.Server.IntegrationTests.Catalog;
 using Microsoft.AspNetCore.Authentication;
@@ -47,11 +48,15 @@ internal sealed class CollectionTransportTestHost : IDisposable
 
     /// <param name="state">The collection state the probe answers.</param>
     /// <param name="logs">An optional log capture.</param>
-    /// <param name="useStub">Register the production Slice 2 mutation stub instead of the recording service.</param>
+    /// <param name="reads">A read service double to register instead of the production one.</param>
+    /// <param name="mutationService">A mutation service double to register instead of the recording service.</param>
+    /// <param name="bearerLocale">The saved locale of the bearer test user.</param>
     public static CollectionTransportTestHost Create(
         CollectionState state = CollectionState.Available,
         ILoggerProvider? logs = null,
-        bool useStub = false)
+        ICollectionReadService? reads = null,
+        ICollectionMutationService? mutationService = null,
+        string bearerLocale = TestBearerHandler.DefaultLocale)
     {
         var probe = new FakeCollectionStateProbe(state);
         var mutations = new RecordingCollectionMutationService();
@@ -67,12 +72,21 @@ internal sealed class CollectionTransportTestHost : IDisposable
             builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton<ICollectionStateProbe>(probe);
-                if (!useStub)
+                if (mutationService is not null)
+                {
+                    services.AddSingleton(mutationService);
+                }
+                else
                 {
                     services.AddSingleton<ICollectionMutationService>(mutations);
                 }
 
-                services.AddSingleton(new TestBearerUserLocale(TestBearerHandler.DefaultLocale));
+                if (reads is not null)
+                {
+                    services.AddSingleton(reads);
+                }
+
+                services.AddSingleton(new TestBearerUserLocale(bearerLocale));
                 services.Configure<AuthenticationOptions>(options =>
                     options.SchemeMap[ProviderDefaults.ValidationScheme].HandlerType = typeof(TestBearerHandler));
                 holder.Value = AccountTestHosts.AddSignedInTestSession(

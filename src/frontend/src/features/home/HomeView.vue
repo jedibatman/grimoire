@@ -38,6 +38,13 @@ const signedIn = computed(() => {
         Open The Catalog
       </RouterLink>
       <RouterLink
+        v-if="signedIn === true"
+        class="button button-secondary"
+        :to="{ name: 'collection' }"
+      >
+        Open Your Collection
+      </RouterLink>
+      <RouterLink
         v-else-if="signedIn === false"
         class="button"
         :to="{ name: 'log-in' }"

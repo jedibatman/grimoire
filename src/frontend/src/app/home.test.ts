@@ -79,6 +79,9 @@ describe('home page', () => {
     expect((await within(main).findByRole('link', { name: 'Open The Catalog' })).getAttribute('href')).toBe(
       '/catalog/mtg/cards',
     )
+    expect(within(main).getByRole('link', { name: 'Open Your Collection' }).getAttribute('href')).toBe('/cards')
+    const nav = screen.getByRole('navigation', { name: 'Primary Navigation' })
+    expect(within(nav).getByRole('link', { name: 'Collection' }).getAttribute('href')).toBe('/cards')
     expect(within(main).getByRole('link', { name: 'Explore The API Docs' }).getAttribute('href')).toBe('/api/docs')
     expect(within(main).queryByRole('link', { name: 'Access Your Account' })).toBeNull()
     expect(document.body.textContent).not.toMatch(/probe|bootstrap/i)
@@ -96,6 +99,8 @@ describe('home page', () => {
     expect(within(main).queryByRole('link', { name: 'Open The Catalog' })).toBeNull()
     const nav = screen.getByRole('navigation', { name: 'Primary Navigation' })
     expect(within(nav).queryByRole('link', { name: 'Catalog' })).toBeNull()
+    expect(within(nav).queryByRole('link', { name: 'Collection' })).toBeNull()
+    expect(within(main).queryByRole('link', { name: 'Open Your Collection' })).toBeNull()
     expect(within(nav).getByRole('link', { name: 'API Docs' }).getAttribute('href')).toBe('/api/docs')
   })
 

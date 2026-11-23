@@ -5,7 +5,7 @@ import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-rout
 
 import ManaSymbols from '@/shared/cards/ManaSymbols.vue'
 import { safeHttpsUrl } from '@/shared/cards/presentation'
-import { catalogUrlContextKey } from '@/shared/catalogExtensions'
+import { catalogListBannerSlotKey, catalogListContextSlotKey, catalogUrlContextKey } from '@/shared/catalogExtensions'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
 import CatalogFiltersDialog from './CatalogFiltersDialog.vue'
@@ -38,6 +38,9 @@ const router = useRouter()
 
 // Extra URL state the app layer may provide; without it the catalog keeps only its own keys.
 const urlContext = inject(catalogUrlContextKey, null) ?? undefined
+// Controls another feature embeds above the results; nothing renders when none is provided.
+const listBannerSlot = inject(catalogListBannerSlotKey, null)
+const listContextSlot = inject(catalogListContextSlotKey, null)
 
 /** The canonical query for a state, keeping the provided URL context. */
 function queryFor(next: CatalogListState) {
@@ -296,6 +299,16 @@ useFocusRecovery(
 function retry(): void {
   void refetch()
 }
+
+/** The list-context slot's way to set one opened set; `null` clears the set filter. */
+function selectOpenedSet(code: string | null): void {
+  void router.replace({
+    name: 'catalog',
+    query: queryFor({ ...state.value, sets: code ? [code.toUpperCase()] : [], page: 1 }),
+  })
+}
+
+const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
 </script>
 
 <template>
@@ -315,6 +328,18 @@ function retry(): void {
         Find the card, then choose the print. Browse first, and search when you need to.
       </p>
     </header>
+
+    <component
+      :is="listBannerSlot"
+      v-if="listBannerSlot"
+    />
+    <component
+      :is="listContextSlot"
+      v-if="listContextSlot"
+      :opened-sets="state.sets"
+      :select-opened-set="selectOpenedSet"
+      :catalog-not-ready="catalogNotReady"
+    />
 
     <form
       class="search-form"
