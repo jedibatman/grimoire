@@ -206,14 +206,20 @@ public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITest
             OperationsJobKeys.Schedule("test-daily"), cancellationToken))!.NextFireTimeUtc;
         Assert.Equal(new DateTimeOffset(2026, 11, 24, 0, 0, 0, TimeSpan.Zero), next);
 
+        // Fast-forward in minutes to a minute before the occurrence, then step a second at a
+        // time across it. The enqueue stamps scheduled_at when it runs, and the fire shares
+        // 00:00 with the daily Catalog schedules; at one-minute steps the clock outruns
+        // Quartz's acquire, fire, and enqueue, and a fire acquired more than 60 seconds late
+        // would be skipped as a misfire.
+        var remaining = next!.Value - harness.Time.GetUtcNow() - TimeSpan.FromMinutes(1);
+        await harness.PumpForAsync(TimeSpan.FromMinutes(Math.Floor(remaining.TotalMinutes)), cancellationToken, TimeSpan.FromMinutes(1));
         await harness.PumpUntilAsync(
             async () => (await OperationsTestDatabase.JobIdsAsync(fixture, OperationsTestKinds.Signal.Kind, cancellationToken)).Count > 0,
             cancellationToken,
-            TimeSpan.FromMinutes(1),
-            TimeSpan.FromHours(13));
+            fakeLimit: TimeSpan.FromMinutes(5));
         var jobId = Assert.Single(await OperationsTestDatabase.JobIdsAsync(fixture, OperationsTestKinds.Signal.Kind, cancellationToken));
         var row = await harness.AssertTerminalAsync(jobId, JobStates.Completed, attempts: 1, effects: 1, cancellationToken);
-        Assert.InRange(row.ScheduledAt, next!.Value, next.Value.AddMinutes(1));
+        Assert.InRange(row.ScheduledAt, next.Value, next.Value.AddMinutes(1));
     }
 
     /// <summary>
