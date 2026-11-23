@@ -1,0 +1,3 @@
+Sideboard
+maindeck:
+1 Island

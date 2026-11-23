@@ -1,0 +1,2 @@
+# Raw-byte parser corpus: never normalize line endings or encodings.
+* -text

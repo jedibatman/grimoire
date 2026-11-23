@@ -1,0 +1,29 @@
+Tokens
+1 Treasure
+Token:
+1 Clue
+# comment inside
+Name: still metadata
+Sideboard
+1 Negate
+Attractions
+1 Bounce House
+
+1 Island
+Stickers
+1 Sticker
+
+Planes
+1 Plane
+
+Schemes
+1 Scheme
+Deck
+1 Forest
+// Tokens
+1 Clue
+
+TOKENS
+1 Food
+
+not a card line

@@ -1,0 +1,4 @@
+1 Island
+﻿2 Forest
+﻿Sideboard
+1 Negate

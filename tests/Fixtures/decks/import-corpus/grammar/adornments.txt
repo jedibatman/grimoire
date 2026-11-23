@@ -1,0 +1,21 @@
+1 Sol Ring *F*
+1 Sol Ring *f*
+1 Rhystic Study ^Draw,#457b9d^
+1 Sol Ring ^a^ ^b^
+1 Sol Ring ^unterminated
+*F* 1 Sol Ring
+1 *F* Sol Ring
+1 Sol Ring *F* (C21) 263
+1 Sol Ring (C21) 263 *F* ^tag^
+1 Sol Ring ^x*F*y^
+1 Sol Ring *F**F*
+1 Sol Ring **F**
+1 *F*
+1 ^only^
+^tag^ 1 Sol Ring
+1 Sol^a^Ring
+1 Sol Ring (C21) ^x^ 263
+1 Sol Ring *F* [Ramp]
+1 Sol Ring ^^
+1 Sol Ring *F
+1 Sol Ring ^a^b^

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Deck xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Cards CatID="1" Quantity="4" Sideboard="false" Name="Lightning Bolt" />
+</Deck>

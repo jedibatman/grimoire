@@ -1,0 +1,17 @@
+Commander
+1 Niv-Mizzet, Parun (GRN) 192
+
+Deck
+4x Lightning Bolt
+2 Counterspell [2X2] 50
+- 1 Sol Ring *F* [Ramp]
+3 Fire // Ice
+
+Sideboard
+1 Pyroblast
+
+Companion
+1 Jegantha, the Wellspring
+
+Maybeboard
+1 Rhystic Study ^Draw,#457b9d^

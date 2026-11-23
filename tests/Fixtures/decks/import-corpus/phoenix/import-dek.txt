@@ -1,0 +1,1 @@
+<Deck><Cards CatID="1" Quantity="4" /></Deck>

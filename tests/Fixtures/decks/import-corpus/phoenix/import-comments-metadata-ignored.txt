@@ -1,0 +1,6 @@
+Name: Exported Deck
+# comment
+Tokens
+1 Treasure Token
+Deck
+1 Island

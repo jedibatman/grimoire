@@ -46,7 +46,8 @@ internal sealed record DeckImportParsedRow(
 /// The non-mutating result of parsing (Phoenix <c>Decks.Import.ParsedText</c>).
 /// <paramref name="SourceText"/> is the newline-normalized text, or null when the bytes are
 /// not valid UTF-8; <paramref name="SourceHash"/> is the lowercase SHA-256 hex of the
-/// normalized source text (of the raw bytes when they are not text). Touched sections are
+/// newline-normalized input (<c>\r\n</c> and <c>\r</c> become <c>\n</c>), computed on the bytes even when
+/// they are not valid UTF-8, as Phoenix does. Touched sections are
 /// the storage sections with at least one row.
 /// </summary>
 internal sealed record DeckImportParseResult(

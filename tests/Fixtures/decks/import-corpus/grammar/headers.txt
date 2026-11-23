@@ -1,0 +1,58 @@
+Deck
+1 A
+MAIN
+1 B
+Main Deck
+1 C
+maindeck:
+1 D
+Mainboard::
+1 E
+# Sideboard
+1 F
+// Side Board
+1 G
+; SB
+1 H
+Maybeboard
+1 I
+maybe:
+1 J
+Considering
+1 K
+COMMANDER
+1 L
+Commanders:
+1 M
+Companion
+1 N
+//COMMANDER
+1 O
+#  sideboard
+1 P
+Sideboard :
+1 Q
+// // Sideboard
+1 R
+# Maybe
+1 S
+#᠎Maybe
+1 T
+MAİN
+1 U
+Main deck
+1 V
+;;SB
+1 W
+//:
+1 X
+Sideboard:Extra
+1 Y
+  Commander  
+1 Z
+Commander　
+1 AA
+// Commander:
+1 AB
+Mainboard
+1 AC
