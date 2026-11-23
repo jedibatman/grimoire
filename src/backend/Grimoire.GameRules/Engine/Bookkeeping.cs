@@ -16,10 +16,22 @@ public sealed record TurnState : ICanonicalRecord
 
     public TurnStep Step { get; internal init; }
 
+    /// <summary>True once the active player has taken this draw step's draw; false in every other step.</summary>
+    public bool DrawStepDrawn { get; internal init; }
+
+    /// <summary>
+    /// Players who drew from an empty library since the last state-based-action check, in draw
+    /// order. The value carries across steps and turns; the next check makes each listed player lose
+    /// and clears it.
+    /// </summary>
+    public ImmutableArray<string> EmptyLibraryDrawPlayerIds { get; internal init; } = [];
+
     void ICanonicalRecord.WriteCanonical(CanonicalWriter writer) => writer.BeginObject()
         .Field("number", Number)
         .Field("phase", CanonicalNames.Of(Phase))
         .Field("step", CanonicalNames.Of(Step))
+        .Field("drawStepDrawn", DrawStepDrawn)
+        .Field("emptyLibraryDrawPlayerIds", EmptyLibraryDrawPlayerIds)
         .EndObject();
 }
 

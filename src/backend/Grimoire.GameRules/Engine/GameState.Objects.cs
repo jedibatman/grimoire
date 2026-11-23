@@ -24,28 +24,43 @@ public sealed partial record GameState
     internal ImmutableArray<string> LivingPlayerIds() =>
         [.. TurnOrder.Where(playerId => Players.TryGetValue(playerId, out var player) && !player.HasLost)];
 
-    /// <summary>The active player if they are still in the game, otherwise the first living player.</summary>
-    internal string? LivingActivePlayerId()
+    /// <summary>The active player if they are still in the game, otherwise the next living player after their seat.</summary>
+    internal string? LivingActivePlayerId() => LivingPlayerFrom(ActivePlayerId);
+
+    /// <summary>
+    /// The first living player after <paramref name="playerId"/>'s seat in turn order, wrapping
+    /// around, so a player who has lost still passes play to the seat after theirs. An unknown or
+    /// null player starts from the first seat. The player themself is returned when they are the only
+    /// one left alive; null when nobody is.
+    /// </summary>
+    internal string? NextLivingPlayerAfter(string? playerId)
     {
-        var living = LivingPlayerIds();
-        if (living.IsEmpty)
+        var start = TurnOrder.IndexOf(playerId ?? string.Empty, StringComparer.Ordinal);
+        for (var offset = 1; offset <= TurnOrder.Length; offset++)
         {
-            return null;
+            var candidate = TurnOrder[(start + offset + TurnOrder.Length) % TurnOrder.Length];
+            if (Players.TryGetValue(candidate, out var player) && !player.HasLost)
+            {
+                return candidate;
+            }
         }
 
-        return living.Contains(ActivePlayerId ?? string.Empty, StringComparer.Ordinal) ? ActivePlayerId : living[0];
+        return null;
     }
+
+    /// <summary>The player if they are still in the game, otherwise the next living player after their seat.</summary>
+    internal string? LivingPlayerFrom(string? playerId) =>
+        playerId is not null && Players.TryGetValue(playerId, out var player) && !player.HasLost
+            ? playerId
+            : NextLivingPlayerAfter(playerId);
 
     /// <summary>Moves priority and the pass streak away from players who have lost.</summary>
     internal GameState NormalizePriorityAfterStateBasedActions()
     {
         var living = LivingPlayerIds();
-        var priorityPlayerId = living.IsEmpty
-            ? null
-            : living.Contains(PriorityPlayerId ?? string.Empty, StringComparer.Ordinal) ? PriorityPlayerId : living[0];
         return this with
         {
-            PriorityPlayerId = priorityPlayerId,
+            PriorityPlayerId = LivingPlayerFrom(PriorityPlayerId),
             PriorityPassPlayerIds = [.. PriorityPassPlayerIds.Where(playerId => living.Contains(playerId, StringComparer.Ordinal))],
         };
     }

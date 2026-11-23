@@ -16,7 +16,11 @@ public sealed partial record GameState
     private const long OpeningHandSize = 7;
 
     private static readonly ImmutableSortedSet<string> BasicLandNames =
-        SortedKeyed.SetFrom(["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"]);
+        SortedKeyed.SetFrom([
+            "Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes",
+            "Snow-Covered Plains", "Snow-Covered Island", "Snow-Covered Swamp",
+            "Snow-Covered Mountain", "Snow-Covered Forest", "Snow-Covered Wastes",
+        ]);
 
     /// <summary>Creates a game, or returns the first seat, format, or seed problem.</summary>
     internal static RulesResult<GameState> Create(SnapshotBundle bundle, Format format, ImmutableArray<Seat> seats, string seed)

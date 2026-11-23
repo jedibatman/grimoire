@@ -14,7 +14,8 @@ public sealed partial record GameState
 
     /// <summary>
     /// Records the resolution choice a priority pass carries (a target player or a scry decision) on
-    /// the top stack item. Arguments are rejected when the top item asks for no choice.
+    /// the top stack item. Arguments are rejected when the top item asks for no choice. Called only
+    /// with a non-empty stack; an empty-stack pass rejects arguments before reaching it.
     /// </summary>
     internal RulesResult<GameState> BindPriorityPassInputs(string playerId, RulesMap args) =>
         throw new NotImplementedException();

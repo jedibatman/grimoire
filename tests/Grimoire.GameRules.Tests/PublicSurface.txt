@@ -199,8 +199,76 @@ sealed class Grimoire.GameRules.Capabilities.CapabilityRequirement : System.IEqu
   override System.String ToString()
   static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.CapabilityRequirement left, Grimoire.GameRules.Capabilities.CapabilityRequirement right)
   static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.CapabilityRequirement left, Grimoire.GameRules.Capabilities.CapabilityRequirement right)
+static class Grimoire.GameRules.Capabilities.CapabilitySchema
+  static System.Collections.Immutable.ImmutableArray<Grimoire.GameRules.Capabilities.CapabilitySchemaError> Validate(Grimoire.GameRules.Capabilities.CardCapability capability)
+sealed class Grimoire.GameRules.Capabilities.CapabilitySchemaError : System.IEquatable<Grimoire.GameRules.Capabilities.CapabilitySchemaError>
+  .ctor(System.String Field, System.Int64 Index, System.String Code)
+  Grimoire.GameRules.Capabilities.CapabilitySchemaError <Clone>$()
+  System.Boolean Equals(Grimoire.GameRules.Capabilities.CapabilitySchemaError other)
+  System.Int64 Index { get; init; }
+  System.String Code { get; init; }
+  System.String Field { get; init; }
+  System.Void Deconstruct(out System.String Field, out System.Int64 Index, out System.String Code)
+  override System.Boolean Equals(System.Object obj)
+  override System.Int32 GetHashCode()
+  override System.String ToString()
+  static System.Boolean op_Equality(Grimoire.GameRules.Capabilities.CapabilitySchemaError left, Grimoire.GameRules.Capabilities.CapabilitySchemaError right)
+  static System.Boolean op_Inequality(Grimoire.GameRules.Capabilities.CapabilitySchemaError left, Grimoire.GameRules.Capabilities.CapabilitySchemaError right)
 static class Grimoire.GameRules.Capabilities.CapabilitySchemaErrorCodes
   System.Collections.Immutable.ImmutableSortedSet<System.String> All { static get; }
+  const System.String EmptyContinuousModifier = empty_continuous_modifier
+  const System.String InvalidActivatedAbilityCost = invalid_activated_ability_cost
+  const System.String InvalidActivatedAbilityEffect = invalid_activated_ability_effect
+  const System.String InvalidActivatedZone = invalid_activated_zone
+  const System.String InvalidCostReductionAmount = invalid_cost_reduction_amount
+  const System.String InvalidCounterSpellTarget = invalid_counter_spell_target
+  const System.String InvalidCreatureCharacteristics = invalid_creature_characteristics
+  const System.String InvalidDamageAmount = invalid_damage_amount
+  const System.String InvalidDamageTarget = invalid_damage_target
+  const System.String InvalidDestroyAllCreaturesLifeGain = invalid_destroy_all_creatures_life_gain
+  const System.String InvalidDestroyAllCreaturesRegeneration = invalid_destroy_all_creatures_regeneration
+  const System.String InvalidDestroyAllCreaturesScope = invalid_destroy_all_creatures_scope
+  const System.String InvalidDestroyTarget = invalid_destroy_target
+  const System.String InvalidDrawAmount = invalid_draw_amount
+  const System.String InvalidDrawRecipient = invalid_draw_recipient
+  const System.String InvalidDrawTarget = invalid_draw_target
+  const System.String InvalidDynamicDamageAmount = invalid_dynamic_damage_amount
+  const System.String InvalidDynamicDamageScope = invalid_dynamic_damage_scope
+  const System.String InvalidExileLifeGain = invalid_exile_life_gain
+  const System.String InvalidExileTarget = invalid_exile_target
+  const System.String InvalidLoseLifeAmount = invalid_lose_life_amount
+  const System.String InvalidLoseLifeRecipient = invalid_lose_life_recipient
+  const System.String InvalidManaAbilityCondition = invalid_mana_ability_condition
+  const System.String InvalidManaAbilityEffect = invalid_mana_ability_effect
+  const System.String InvalidManaCost = invalid_mana_cost
+  const System.String InvalidManaProduction = invalid_mana_production
+  const System.String InvalidUntapTarget = invalid_untap_target
+  const System.String UnsupportedAttachmentTarget = unsupported_attachment_target
+  const System.String UnsupportedConditionalEntersTappedShape = unsupported_conditional_enters_tapped_shape
+  const System.String UnsupportedContinuousModifierApplication = unsupported_continuous_modifier_application
+  const System.String UnsupportedContinuousModifierDuration = unsupported_continuous_modifier_duration
+  const System.String UnsupportedContinuousModifierKeyword = unsupported_continuous_modifier_keyword
+  const System.String UnsupportedCostReductionScope = unsupported_cost_reduction_scope
+  const System.String UnsupportedDamageShape = unsupported_damage_shape
+  const System.String UnsupportedDestroyAllCreaturesShape = unsupported_destroy_all_creatures_shape
+  const System.String UnsupportedExileGraveyardTarget = unsupported_exile_graveyard_target
+  const System.String UnsupportedKeywordAbility = unsupported_keyword_ability
+  const System.String UnsupportedManaChoiceShape = unsupported_mana_choice_shape
+  const System.String UnsupportedScryAmount = unsupported_scry_amount
+  const System.String UnsupportedSearchLibraryToBattlefieldShape = unsupported_search_library_to_battlefield_shape
+  const System.String UnsupportedStaticUntapScope = unsupported_static_untap_scope
+  const System.String UnsupportedStaticUntapTiming = unsupported_static_untap_timing
+  const System.String UnsupportedTriggerEffect = unsupported_trigger_effect
+  const System.String UnsupportedTriggerEvent = unsupported_trigger_event
+  const System.String UnsupportedTriggerSource = unsupported_trigger_source
+static class Grimoire.GameRules.Capabilities.CapabilityUnsupportedReasons
+  System.Collections.Immutable.ImmutableSortedSet<System.String> All { static get; }
+  const System.String BasicLandManaUnknown = basic_land_mana_unknown
+  const System.String CapabilityNotAuthored = capability_not_authored
+  const System.String CapabilityProviderConflict = capability_provider_conflict
+  const System.String CapabilityProviderIdentityMismatch = capability_provider_identity_mismatch
+  const System.String InvalidCapabilitySchema = invalid_capability_schema
+  const System.String MissingTypeLine = missing_type_line
 sealed class Grimoire.GameRules.Capabilities.CardCapability : System.IEquatable<Grimoire.GameRules.Capabilities.CardCapability>
   .ctor()
   Grimoire.GameRules.Capabilities.CardCapability <Clone>$()
@@ -1480,7 +1548,9 @@ sealed class Grimoire.GameRules.Engine.TurnState : System.IEquatable<Grimoire.Ga
   Grimoire.GameRules.Engine.TurnPhase Phase { get; }
   Grimoire.GameRules.Engine.TurnState <Clone>$()
   Grimoire.GameRules.Engine.TurnStep Step { get; }
+  System.Boolean DrawStepDrawn { get; }
   System.Boolean Equals(Grimoire.GameRules.Engine.TurnState other)
+  System.Collections.Immutable.ImmutableArray<System.String> EmptyLibraryDrawPlayerIds { get; }
   System.Int64 Number { get; }
   override System.Boolean Equals(System.Object obj)
   override System.Int32 GetHashCode()

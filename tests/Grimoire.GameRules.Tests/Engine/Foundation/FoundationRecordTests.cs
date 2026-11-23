@@ -35,10 +35,13 @@ public sealed class FoundationRecordTests
     [Fact]
     public void CodeSetsAreOrdinalSnakeCaseAndMatchTheirConstants()
     {
-        Assert.Empty(CapabilitySchemaErrorCodes.All);
-        Assert.Same(StringComparer.Ordinal, CapabilitySchemaErrorCodes.All.KeyComparer);
-
-        foreach (var (type, all) in new[] { (typeof(RulesErrorCodes), RulesErrorCodes.All), (typeof(DeferredEffectReasons), DeferredEffectReasons.All) })
+        foreach (var (type, all) in new[]
+                 {
+                     (typeof(RulesErrorCodes), RulesErrorCodes.All),
+                     (typeof(DeferredEffectReasons), DeferredEffectReasons.All),
+                     (typeof(CapabilitySchemaErrorCodes), CapabilitySchemaErrorCodes.All),
+                     (typeof(CapabilityUnsupportedReasons), CapabilityUnsupportedReasons.All),
+                 })
         {
             Assert.NotEmpty(all);
             Assert.Same(StringComparer.Ordinal, all.KeyComparer);

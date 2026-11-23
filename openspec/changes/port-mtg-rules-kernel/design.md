@@ -451,6 +451,24 @@ Every deliberate difference from the old kernel's behavior is a row here. Rows a
 | 18 | `commander_in_library` | the error tuple carried the player and card | `RulesError.Detail` carries `player_id` and `card_id` (Decision 10) | callers can locate the duplicate |
 | 19 | Target codes | `invalid_target_id`, `invalid_target_shape`, and `invalid_target_type` existed but were always reported as `illegal_target` (`game.ex` 4931–4946) | left out of `RulesErrorCodes` | unreachable codes |
 | 20 | Value equality | Elixir terms compared structurally | `RulesList` and `RulesMap` compare by content, so `GameEvent` and `RulesError` do too | record equality would otherwise compare collection references |
+| 21 | Mulligan zones | cards shuffled back from the hand kept their hand zone inside the library (`game.ex` 6743) | they become library cards | a bug |
+| 22 | Bottoming input | `bottom_hand` published no options | it lists the player's hand cards as options, by object id | callers and the walker can fill it |
+| 23 | Draw-step state | `draw_step_drawn?` existed only during the draw step | `TurnState.DrawStepDrawn` is always present; `turn_step_advanced` carries only number, phase, and step | one typed field |
+| 24 | Malformed setup input | a bottoming list that was not a list of text raised; losing an unknown player crashed | `unexpected_action_args`, checked after the setup and pending checks; losing an unknown player leaves the game unchanged | rules outcomes never throw (row 8) |
+| 25 | Lost active or priority player | a missing seat counted as position 0, so the next turn or priority went to the first living seat and could skip a player (`next_player_id`, `living_active_player_id`) | play goes to the next living seat after theirs in turn order | a bug |
+| 26 | Empty-library draw | the draw step's draw failed with `empty_library`, leaving no legal action | the draw counts, the player is recorded in `TurnState.EmptyLibraryDrawPlayerIds`, and the next state-based check makes them lose (`empty_library_draw_loss`, rule 704.5b) | the game froze |
+| 27 | Draw step after the active player lost | the step waited for a draw that could never happen | the living players may pass on to the precombat main phase | the game froze |
+| 28 | Direct actions on a finished game | relied on unrelated checks | draw, pass, mulligan, keep, and bottom refuse with `game_not_active` | one condition, shared with `LegalActions` |
+| 29 | Face oracle texts | maps of index, name, and text | one plain string per face, `""` for a face without text | typed |
+| 30 | Unsupported reasons | `capability_not_authored` could be listed twice | reasons are de-duplicated | a bug |
+| 31 | Type-line split | the dash split accepted Unicode whitespace, the word split ASCII | ASCII whitespace for both | one rule; real type lines use ASCII |
+| 32 | Mana value | a non-integral decimal raised; a negative passed through | truncated toward zero; negative or out of range gives null | rules outcomes never throw |
+| 33 | Capability schema shapes | 45 per-index cases tested unknown kinds, extra or missing fields, the `optional?` flag, strings for numbers, and explicit nil | unrepresentable in the typed records; 3 cases kept as typed stand-ins | the types enforce them |
+| 34 | Tap cost | an explicit `tap: false` and an absent tap differed | the same | one meaning for "no value" |
+| 35 | Land-mana requirement detail | free-form keys | `is_land` and `is_basic_land` | typed |
+| 36 | Power and toughness | out-of-`long` values crashed | the card is unsupported | rules outcomes never throw |
+| 37 | Wastes | a subtype-less basic got no mana, so Wastes was `basic_land_mana_unknown` | Wastes and Snow-Covered Wastes produce C, and the snow basics count as basic lands | a bug |
+| 38 | Schema codes `invalid_ability_shape`, `invalid_effect_shape` | returned for an unknown ability or effect | dropped; a null slot throws `ArgumentException` | unknown kinds are unrepresentable; a null is a caller error |
 
 ### 16. Validation and acceptance gates
 
@@ -533,9 +551,31 @@ The evidence table for Decision 12. Rows are added by tasks 2.3 to 4.3 and compl
 | `contracts_test.exs` (ruleset manifest) | `Snapshots/SnapshotContractTests.RulesetManifestCarriesProvenanceWithoutRulesText` | ported |
 | `contracts_test.exs` (deck commander) | `Snapshots/SnapshotContractTests.DeckCommanderCarriesItsCardAndDesignation` | ported |
 | `rules_test.exs:26` | `Engine/Foundation/GameViewTests.ViewsHideLibrariesAndOtherHandsButShowCounts`, `GameViewTests.ViewsAreDeterministicAndAnUnknownSeatSeesThePublicView`, `GameCreationTests.NewGameIsDeterministicForASeedAndShufflesBySeed` | ported |
-| `rules_test.exs:59` | `Engine/Foundation/GameCreationTests.NewGameRequiresFourCommanderSeatsAndInitializesSetupBookkeeping` | ported in part; the keep and mulligan legal actions and the out-of-order keep go to lane T |
+| `rules_test.exs:59` | `Engine/Foundation/GameCreationTests.NewGameRequiresFourCommanderSeatsAndInitializesSetupBookkeeping`, `Engine/Turn/SetupTests.OnlyTheNextDeclarerMayKeepOrMulliganDuringSetup` | ported |
 | `rules_test.exs:235` | `Engine/Foundation/GameCreationTests.AdvanceUntilChoiceKeepsFinishedGamesFinished` | ported |
 | `rules_test.exs:509` | `Engine/Foundation/GameCreationTests.NewGameRejectsCommandersDuplicatedInLibraries` | ported |
+| `rules_test.exs:244` | `Engine/Turn/TurnTests.DrawTakesTheDrawStepCardAndReplaysToTheSameState` | ported |
+| `rules_test.exs:285` | `Engine/Turn/PriorityTests.PlayersWithoutPriorityCannotPassOrDraw` | ported; skipped until lane R |
+| `rules_test.exs:318` | `Engine/Turn/BoundaryTests.ApplyLegalActionAcceptsOnlyTheSeatViewersCurrentActionIds` | ported |
+| `rules_test.exs:340` | `Engine/Turn/BoundaryTests.ApplyLegalActionRejectsStaleStateHashes` | ported; skipped until lane R |
+| `rules_test.exs:367` | `Engine/Turn/BoundaryTests.CallerArgumentsCannotOverrideTheLegalActionsIdentity` | ported (Behavior Change 6); skipped until lanes M and R |
+| `rules_test.exs:419` | `Engine/Turn/TurnTests.CommanderGamesStartAtFortyLifeWithStableActionOrdering` | ported; skipped until lane R |
+| `rules_test.exs:444` | `Engine/Turn/TurnTests.EmptyStackPriorityAdvancesThroughTheDrawStepIntoTheNextTurn` | ported; skipped until lane R |
+| `rules_test.exs:522` | `Engine/Turn/PriorityTests.PriorityPassesInApnapOrderAndResolveTheStackLastInFirstOut` | ported; skipped until lane R |
+| `rules_test.exs:588` | `Engine/Turn/PriorityTests.PriorityPassesSkipLostPlayersAndOtherActionsResetThePassStreak` | ported; skipped until lanes M and R |
+| `rules_test.exs:647` | `Engine/Turn/StateBasedActionTests.StateBasedActionsMovePriorityAwayFromLostPlayers` | ported; skipped until lane R |
+| `rules_test.exs:683` | `Engine/Turn/StateBasedActionTests.StateBasedActionsMarkZeroLifePlayersAsLost` | ported (Behavior Change 13); skipped until lane R |
+| `rules_test.exs:699` | `Engine/Turn/StateBasedActionTests.StateBasedActionsMoveLethallyDamagedAndZeroToughnessCreatures` | ported; skipped until lane R |
+| `rules_test.exs:770` | `Engine/Turn/StateBasedActionTests.StateBasedActionsStopAtACommanderThatWouldDie` | ported |
+| `rules_test.exs:2112` | `Engine/Turn/TurnTests.ManaPoolsEmptyWhenTheStepAdvances` | ported by lane T; skipped until lanes M and R |
+| `rules_test.exs:2664`, `:2714` | `Engine/Turn/TurnTests.NewTurnsUntapTheNewActivePlayersPermanents`, `StaticArtifactUntapEffectsUntapControllerArtifactsOnOtherPlayersTurns` | ported by lane T |
+| `rules_test.exs:9606` | `Engine/Turn/SetupTests.CommanderMulligansBottomingAndTaxAreDeterministic` | ported; skipped until lane M |
+| `rules_test.exs:9704`, `:9714`, `:9766` | `Engine/Turn/SetupTests.SetupClosesAfterEveryPlayerKeeps`, `SetupRejectsDuplicatePlayersAndKeepsByLostPlayers`, `MulligansStopBeforeAZeroCardOpeningHand` | ported |
+| `card_snapshot_adapter_test.exs:9`, `:44`, `:88`, `:136`, `:155` | `Snapshots/CardSnapshotNormalizerTests.NormalizesABasicLandIntoASupportedSnapshotAndCapability`, `MarksALegendaryCreatureCommanderEligibleButUnsupported`, `PreservesNormalizedPerFaceRulesText`, `KeepsAMissingTypeLineExplicit`, `KeepsUnknownBasicLandManaExplicit` | ported |
+| `capability_coverage_test.exs:7`, `:39`, `:61`, `:86`, `:112`, `:149` | `Capabilities/CapabilityCoverageTests.ClassifiesModalFaceTextWithoutChangingSupport`, `ClassifiesCountersProliferateStationTokensAndChoices`, `ClassifiesNonbasicManaReplacementSearchShuffleAndDraw`, `ClassifiesGoadVotingStaticModifiersAndNonTapActivatedAbilities`, `ClassifiesAttachmentSubtypesAndVehiclesAsBlockedMechanics`, `KeepsCatalogDataBlockersExplicit` | ported |
+| `decks_playtest_test.exs:242` | `Capabilities/CapabilityCoverageTests.GroupsUnsupportedCardsByMechanicRequirement` | ported |
+| `rulesets_test.exs:16`, `:42`, `:55`, `:77` | `Provenance/RulesetStructureParserTests.ParsesStructuralEntriesWithoutRuleBodies`, `ComputesEachEntryDigestFromItsTrimmedLine`, `ParsesTheSameStructureAcrossLineBreakStyles`, `RejectsTextWithNoRuleEntries` | parser ported; persistence assertions go to 5.7 |
+| `capability_bundle_test.exs` (64 tests, lines 11–4665) | `Capabilities/CapabilityProviderTests` (37) and `Capabilities/CapabilitySchemaTests` (27), one method per source test, named after it | ported; 45 per-index schema cases are unrepresentable (Behavior Change 33): lines 3420, 3424, 3497, 3520, 3538, 3580, 3609, 3621, 3632, 3638, 3669, 3674, 3692, 3733, 3783, 3829, 3830, 3864, 3875, 3882, 3969, 4028, 4032, 4059, 4218, 4223, 4242–4248, 4401, 4406, 4410, 4415, 4419, 4424, 4428, 4438, 4507, 4508, 4593, 4632; stand-ins at 3707, 4650, 4670 |
 
 ## Implementation Evidence
 

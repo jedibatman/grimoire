@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Grimoire.GameRules.Canonical;
 
 namespace Grimoire.GameRules.Engine;
@@ -20,6 +21,45 @@ public static partial class RulesEngine
         Viewer viewer,
         string actionId,
         string expectedStateHash,
-        IEnumerable<KeyValuePair<string, RulesValue>> args) =>
-        throw new NotImplementedException();
+        IEnumerable<KeyValuePair<string, RulesValue>> args)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        ArgumentNullException.ThrowIfNull(playerId);
+        ArgumentNullException.ThrowIfNull(viewer);
+        ArgumentNullException.ThrowIfNull(actionId);
+        ArgumentNullException.ThrowIfNull(expectedStateHash);
+        ArgumentNullException.ThrowIfNull(args);
+
+        if (!viewer.IsSeatOf(playerId))
+        {
+            return RulesResult.Failure<GameAction>(RulesErrorCodes.UnauthorizedViewer);
+        }
+
+        if (!string.Equals(expectedStateHash, game.StateHash, StringComparison.Ordinal))
+        {
+            return RulesResult.Failure<GameAction>(RulesErrorCodes.StaleGameState);
+        }
+
+        var action = LegalActions(game, playerId, viewer)
+            .FirstOrDefault(candidate => string.Equals(candidate.Id, actionId, StringComparison.Ordinal));
+        if (action is null)
+        {
+            return RulesResult.Failure<GameAction>(RulesErrorCodes.IllegalActionId);
+        }
+
+        ImmutableArray<KeyValuePair<string, RulesValue>> callerArgs = [.. args];
+        if (callerArgs.Any(arg => arg.Key is not null && action.Args.Entries.ContainsKey(arg.Key)))
+        {
+            return RulesResult.Failure<GameAction>(RulesErrorCodes.EngineBoundActionArg);
+        }
+
+        var undeclared = callerArgs.Any(arg =>
+            arg.Key is null || arg.Value is null || !action.InputKeys.Contains(arg.Key, StringComparer.Ordinal));
+        if (undeclared || callerArgs.Select(static arg => arg.Key).Distinct(StringComparer.Ordinal).Count() != callerArgs.Length)
+        {
+            return RulesResult.Failure<GameAction>(RulesErrorCodes.UnexpectedActionArgs);
+        }
+
+        return RulesResult.Success(action with { Args = RulesValue.Map(action.Args.Entries.SetItems(callerArgs)) });
+    }
 }
