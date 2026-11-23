@@ -14,7 +14,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// bounded backoff instead of stopping the worker at once, and the durable runner jobs are added
 /// only when missing, never silently replaced.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class OperationsWorkerStartPostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
     [Fact]

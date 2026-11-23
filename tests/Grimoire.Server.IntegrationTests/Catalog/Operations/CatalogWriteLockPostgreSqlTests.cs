@@ -11,7 +11,7 @@ namespace Grimoire.Server.IntegrationTests.Catalog.Operations;
 /// The Slice 4 catalog operations PostgreSQL collection: one fixture container shared by
 /// the write lock tests and, as they land, the ingestion and recurring-work database tests.
 /// </summary>
-[CollectionDefinition(Name, DisableParallelization = true)]
+[CollectionDefinition(Name)]
 public sealed class CatalogOperationsPostgreSqlTestGroup : ICollectionFixture<PostgreSqlFixture>
 {
     public const string Name = "catalog-operations-postgresql";

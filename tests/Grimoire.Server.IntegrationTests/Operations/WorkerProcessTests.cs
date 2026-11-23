@@ -15,7 +15,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// registers the declared schedules, starts the clustered scheduler once the readiness gate
 /// opens, and stops cleanly on SIGTERM.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class WorkerProcessTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
     [Fact]

@@ -12,7 +12,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// the runner's argument-version check. Enqueues run on a web node, whose scheduler never
 /// starts, so no Catalog handler runs unless a case starts a worker.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class CatalogJobKindsPostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
     /// <summary>

@@ -14,7 +14,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// commits or rolls back with the business row that context saved, on the same backend,
 /// and holding that transaction open for a second delays no unrelated trigger beyond it.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class SchedulerEnlistmentPostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
     /// <summary>The hold, measured from the moment the enlisted schedule holds the store lock.</summary>

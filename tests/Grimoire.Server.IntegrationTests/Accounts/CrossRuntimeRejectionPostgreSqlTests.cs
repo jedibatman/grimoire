@@ -39,7 +39,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// checks; a positive control and a mutation that the capture must catch; revoke.
 /// </para>
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsPostgreSqlTestGroup.Name)]
 public sealed class CrossRuntimeRejectionPostgreSqlTests(PostgreSqlFixture fixture)
 {
     private const string Issuer = "http://localhost:4100/";

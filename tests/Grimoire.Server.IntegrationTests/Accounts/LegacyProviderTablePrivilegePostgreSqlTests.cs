@@ -8,7 +8,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// <c>oauth_</c> table, so a grant on one, even through <c>PUBLIC</c>, trips the platform
 /// privilege fact check that <c>migrate</c> runs.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsPostgreSqlTestGroup.Name)]
 public sealed class LegacyProviderTablePrivilegePostgreSqlTests(PostgreSqlFixture fixture)
 {
     [Fact]

@@ -14,7 +14,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// The Accounts persistence slice against PostgreSQL 16: adopted-table mappings,
 /// target-owned identity tables, credential provisioning, and the credential audit.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsPostgreSqlTestGroup.Name)]
 public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
 {
     [Fact]

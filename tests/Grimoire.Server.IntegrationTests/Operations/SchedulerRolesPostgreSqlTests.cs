@@ -9,7 +9,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// scheduler, an unstarted web instance schedules triggers but never executes one, and
 /// a started worker instance executes each trigger exactly once.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class SchedulerRolesPostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
     private const int TriggerCount = 5;

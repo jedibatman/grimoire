@@ -30,7 +30,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// signal evaluation is the real Slice 4 <c>catalog.signal</c> job on a started worker, whose
 /// <see cref="CatalogDbContext"/> carries the interceptor.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class JobLockHoldPostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
     private static readonly TimeSpan SerialDelay = TimeSpan.FromSeconds(3);

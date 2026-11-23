@@ -23,7 +23,7 @@ using static Grimoire.Server.IntegrationTests.Catalog.Ingestion.IngestionTestSup
 namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>The collection domain's PostgreSQL collection: one container, each test resetting first.</summary>
-[CollectionDefinition(Name, DisableParallelization = true)]
+[CollectionDefinition(Name)]
 public sealed class CollectionDomainPostgreSqlTestGroup : ICollectionFixture<PostgreSqlFixture>
 {
     public const string Name = "collection-domain-postgresql";

@@ -22,7 +22,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// assembly, so the application assembly maps none of them; the probe sets its endpoint
 /// before routing and then runs the real gate, authentication, and authorization.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsPostgreSqlTestGroup.Name)]
 public sealed class AccountPolicyPostgreSqlTests(PostgreSqlFixture fixture)
 {
     private const string AdministratorProbe = "/app-api/__policy/administrator";

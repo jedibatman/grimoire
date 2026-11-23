@@ -15,7 +15,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// Decision 14's in-process failure injection, retries, schedules, administrator recovery,
 /// and retention: cases 5, 8, 9, 10, 11, 15, 17, and 18.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class JobLifecyclePostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
     /// <summary>

@@ -15,7 +15,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// <c>CREATE</c> on the schema; and a web-role scheduler with
 /// <c>SchemaProvisioning.Validate</c> starts on that schema and creates nothing.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class OperationsSchemaPostgreSqlTests(PostgreSqlFixture fixture)
 {
     private const string AllPrivileges = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";

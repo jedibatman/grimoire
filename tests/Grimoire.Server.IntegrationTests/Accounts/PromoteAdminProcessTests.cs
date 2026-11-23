@@ -10,7 +10,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// the web-role connection configured, and reads its console output. Every line is a
 /// structured event; none carries the email, the connection password, or a stack trace.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsPostgreSqlTestGroup.Name)]
 public sealed class PromoteAdminProcessTests(PostgreSqlFixture fixture)
 {
     private const string Email = "process.owner-7d2e@example.test";

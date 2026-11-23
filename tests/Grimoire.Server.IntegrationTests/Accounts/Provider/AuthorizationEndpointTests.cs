@@ -28,7 +28,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts.Provider;
 /// harness nor the in-process upstream issuer exercises real cross-site cookie behavior.
 /// </para>
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsProviderPostgreSqlTestGroup.Name)]
 public sealed class AuthorizationEndpointTests(PostgreSqlFixture fixture) : IDisposable
 {
     private const string ContinuationCookie = AuthorizationContinuationCookie.CookieName;

@@ -18,7 +18,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts.Provider;
 /// tokens still issued, the UserInfo <c>401</c> shape, the app <see cref="TimeProvider"/>
 /// driving OpenIddict lifetimes, and the advertised issuer.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsProviderPostgreSqlTestGroup.Name)]
 public sealed class ProviderSpikeTests(PostgreSqlFixture fixture)
 {
     private readonly StubAuthorizationSession _session = new();

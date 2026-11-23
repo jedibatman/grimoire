@@ -27,7 +27,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// root against PostgreSQL 16: the design's session, one-time-token, antiforgery,
 /// open-redirect, rate-limit, and redaction rows.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsPostgreSqlTestGroup.Name)]
 public sealed class AccountSessionPostgreSqlTests(PostgreSqlFixture fixture) : IDisposable
 {
     private const string Sessions = "grimoire_identity.browser_sessions";

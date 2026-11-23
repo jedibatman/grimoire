@@ -20,7 +20,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts.Provider;
 /// that forbids the web role TRUNCATE, REFERENCES, and TRIGGER on the tables
 /// <c>migrate</c> writes.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsProviderPostgreSqlTestGroup.Name)]
 public sealed class ProviderClientsPostgreSqlTests(PostgreSqlFixture fixture)
 {
     private const string ConfidentialClientId = "confidential-test";

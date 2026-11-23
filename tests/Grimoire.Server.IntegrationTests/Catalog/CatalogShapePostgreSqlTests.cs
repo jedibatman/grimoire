@@ -17,7 +17,7 @@ namespace Grimoire.Server.IntegrationTests.Catalog;
 /// The catalog shape's own PostgreSQL collection: one fixture container shared by the
 /// shape step tests, each of which resets the target database first.
 /// </summary>
-[CollectionDefinition(Name, DisableParallelization = true)]
+[CollectionDefinition(Name)]
 public sealed class CatalogShapePostgreSqlTestGroup : ICollectionFixture<PostgreSqlFixture>
 {
     public const string Name = "catalog-shape-postgresql";

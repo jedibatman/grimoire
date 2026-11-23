@@ -19,7 +19,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// with no recovery firing.</item>
 /// </list>
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class SchedulerRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
     private const string StoppedAttemptOne = "worker stopped during attempt 1";

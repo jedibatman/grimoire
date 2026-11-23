@@ -88,7 +88,7 @@ Why this is safe:
 
 - Every collection already has a separate fixture instance and container, so no database, role, or `pg_stat_statements` view is shared.
 - Quartz 4's scheduler repository belongs to the factory that built it (`QuartzSchedulerBuilder` builds a standalone factory per `OperationsScheduler`). Quartz's own message says a scheduler from a separate builder is not in another container's repository. So two hosts named `grimoire` in one test process do not see each other; `JobRecoveryPostgreSqlTests` already runs a web node and a worker node side by side in one process.
-- The child-process tests (`WorkerProcessTests`, `PromoteAdminProcessTests`, `LegacyIdentityInspectionProcessTests`) each target their own collection's container.
+- The child-process tests (`WorkerProcessTests`, `PromoteAdminProcessTests`, `LegacyIdentityInspectionProcessTests`, `TargetWebReadinessPostgreSqlTests`, `ProviderClientsPostgreSqlTests`, `SchedulerRecoveryPostgreSqlTests`) each target their own collection's container or bind port 0.
 - Two classes that will now run side by side set process-wide environment variables: `CrossRuntimeRejectionPostgreSqlTests` (`Accounts/`) and `ProviderClientsPostgreSqlTests` (`Accounts/Provider/`). Every variable name includes a fresh GUID, so neither can read the other's. Task 3.2 audits process-wide state (environment variables, static fields, the current directory, fixed file paths) as well as wall-clock assertions before the runs.
 
 Classes that assert on wall-clock time stay in their collections unless the repeated runs in Decision 7 show a failure under load. Task 3.2 lists every such class before the runs; the known ones are `SchedulerRolesPostgreSqlTests`, `SchedulerEnlistmentPostgreSqlTests`, `AccountPasswordSettingsPostgreSqlTests` (a 250 ms to 7 s delay range), `CatalogJobsRunSchedulePostgreSqlTests`, and `CatalogWriteLockPostgreSqlTests` (200 ms waits). A class that fails under load moves to a fifth collection, `realtime-postgresql`, which keeps `DisableParallelization = true` and runs alone after the parallel phase. Every one of these classes uses `PostgreSqlFixture`, so the move changes only its `[Collection]` attribute. The evidence records which classes moved.
@@ -243,6 +243,23 @@ All five minor findings were fixed:
 | 4 | A direct `validate-lane frontend` kept `GRIMOIRE_E2E_BASE_URL` | `validateLane` strips the same variables, and the doc says so |
 | 5 | A failure while printing the test report could hide the gate's outcome; assembly `errors` were not shown | The report is printed inside a `try` that only warns, and the assembly line shows `errors` |
 
+### Slice 2 (2026-11-23)
+
+**Lane:** one independent reviewer of the 32-file collection diff and the evidence. **Result:** no material findings. The reviewer confirmed these points:
+
+- all 33 classes of the old `persistence-postgresql` are in the collections Decision 4 names;
+- exactly six definitions dropped `DisableParallelization`, and each new definition owns a `PostgreSqlFixture`;
+- the fixture holds only constants and thread-safe lazy statics;
+- environment-variable names are GUID-unique, temporary paths are unique, Data Protection keys live in each container's database, and each Quartz scheduler has its own factory;
+- the four split collections hold 466 tests;
+- no document still calls the collections serial.
+
+| # | Finding | Change |
+| --- | --- | --- |
+| 1 | The real-clock list missed classes its own search terms match | The list in the Slice 2 evidence is complete |
+| 2 | `WorkerProcessTests` can now meet another listener on the port it checks is closed | Recorded as an accepted rare risk; fixing it would edit test code outside this slice |
+| 3 | Decision 4's child-process list was incomplete | It names all six |
+
 ## Verification Evidence
 
 ### Baseline (2026-11-23, task 1.3)
@@ -299,3 +316,46 @@ Each run did the prefix, then the `dotnet` and `frontend` lanes at once, without
 Both runs had the baseline totals. The integration tests had 2,334 tests: 2,331 passed, 3 skipped, 0 failed. The unit tests had 379 passed. Playwright had 547 passed and 1 skipped. Running Playwright beside the .NET tests did not slow either.
 
 On the same steps, the baseline's serial total was about 23m40s. Running the lanes concurrently hides the frontend lane entirely, so the gate now waits on the .NET tests, which slice 2 targets. The `stack` lane (script tests, image build, Compose) also runs within the `dotnet` lane's time; task 5.1 measures it.
+
+### Slice 2: Parallel PostgreSQL Collections (2026-11-23, tasks 3.1 to 3.3)
+
+**Durability (task 3.1).** A running fixture container's command was `-c fsync=off -c full_page_writes=off -c synchronous_commit=off -c allow_system_table_mods=on -c autovacuum=off -c shared_preload_libraries=pg_stat_statements`. Testcontainers.PostgreSql 4.16.0 adds the first three, and `PostgreSqlFixture` adds the rest. The fixtures did not change.
+
+**Shared-state audit (task 3.2).** Before the runs, every database-backed class was searched for the real clock (`Stopwatch`, `Task.Delay`, `WaitAsync`, `UtcNow`, `TimeProvider.System`) and for process-wide state (environment variables, static fields, the current directory, fixed file paths).
+
+- **Real clock.** These classes wait on real time, poll to a real deadline, or assert on elapsed time:
+  - `operations-postgresql`: `JobRecoveryPostgreSqlTests`, `JobLifecyclePostgreSqlTests`, `SchedulerEnlistmentPostgreSqlTests`, `SchedulerRecoveryPostgreSqlTests`, `JobLockHoldPostgreSqlTests`, `SchedulerCronPostgreSqlTests`, `SchedulerRolesPostgreSqlTests`, `WorkerProcessTests`, `OperationsWorkerStartPostgreSqlTests` (a 3-second wait, then nothing may have happened);
+  - `catalog-operations-postgresql`: `CatalogJobsRunSchedulePostgreSqlTests`, `CatalogWriteLockPostgreSqlTests`, `CatalogPricingRefreshPostgreSqlTests` and `CatalogConsolePostgreSqlTests` (deadline polling);
+  - `accounts-postgresql`: `AccountPasswordSettingsPostgreSqlTests`, `AccountExternalSignInPostgreSqlTests` (a cookie expiry checked against the real clock), and `AccountSessionPostgreSqlTests` and `AccountAccessPostgreSqlTests` (deadline polling);
+  - `persistence-postgresql`: `PersistencePostgreSqlTests` (a cancellation after 300 ms must take at least 100 ms) and `TargetWebReadinessPostgreSqlTests` (deadline polling).
+
+  The ones added by the implementation review only fail if work finishes too fast or never finishes, so load makes them more likely to pass.
+- **Process-wide state.** Environment variables appear only in `CrossRuntimeRejectionPostgreSqlTests` and `ProviderClientsPostgreSqlTests`, under GUID-unique names. Temporary files are GUID-named, and the static fields are read-only. No class changes the current directory.
+
+None of these needed a change. One rare collision is now possible: `WorkerProcessTests` releases a free port, starts the worker, and later asserts that nothing listens on that port, while other collections may bind port 0 or Docker may publish a container port in the meantime. The operating system picks from about 16,000 ports, so this is accepted, not fixed: a fix would edit test code, which this slice's window does not cover. No run flaked, so every real-clock class stayed in its feature collection, and no `realtime-postgresql` collection was added.
+
+**Runs (task 3.3).** The branch was rebased onto `e9ca215` first. That commit added 321 pure analytics and deck tests with no collection; they were counted alone before the runs (321 passed). The baseline integration total is therefore 2,334 + 321 = 2,655. Each run was `dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --no-build` with the xUnit report, after an incremental Release build.
+
+| Run | Wall | Assembly time | Total | Passed | Failed | Skipped |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 4m18s | 256s | 2,655 | 2,652 | 0 | 3 |
+| 2 | 4m21s | 260s | 2,655 | 2,652 | 0 | 3 |
+| 3 | 4m30s | 269s | 2,655 | 2,652 | 0 | 3 |
+
+In every run, the three skips were the baseline's three Phoenix comparison tests. The assembly time fell from 1,001s to 256–269s.
+
+The PostgreSQL collections, now running at once:
+
+| Collection | Tests | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- | --- |
+| `operations-postgresql` | 74 | 251s | 246s | 257s |
+| `accounts-postgresql` | 214 | 231s | 223s | 243s |
+| `catalog-operations-postgresql` | 140 | 162s | 152s | 180s |
+| `collection-domain-postgresql` | 84 | 110s | 106s | 113s |
+| `persistence-postgresql` | 111 | 96s | 104s | 118s |
+| `accounts-provider-postgresql` | 67 | 96s | 93s | 95s |
+| `catalog-shape-postgresql` | 66 | 60s | 66s | 67s |
+| `collection-shape-postgresql` | 40 | 41s | 39s | 45s |
+| `catalog-read-postgresql` | 85 | 22s | 27s | 24s |
+
+The four split collections hold 466 tests, the same as the old `persistence-postgresql`. Each collection runs slower than it did alone, because ten containers and their servers share the Docker VM's CPUs. `operations-postgresql` sets the floor now, so the `dotnet` lane takes about 4.5 minutes, and the `frontend` lane's Playwright run (about 6 minutes) becomes the gate's longest lane. Slice 3 targets it.

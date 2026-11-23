@@ -25,7 +25,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts.Provider;
 /// code and PKCE misuse, revocation, deletion, password replacement, demotion, the fixed
 /// refresh ceiling, pruning with reuse detection, and the credential-row reset.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsProviderPostgreSqlTestGroup.Name)]
 public sealed class ProviderTokenPostgreSqlTests(PostgreSqlFixture fixture)
 {
     private const string Issuer = "http://localhost:4100/";

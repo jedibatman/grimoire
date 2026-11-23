@@ -25,7 +25,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// Passwords row, the settings and recency rules, the stable-user adoption proof, and
 /// the owner-lockout guarantee (design Decisions 7, 8, and 17; Task 4.6).
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsPostgreSqlTestGroup.Name)]
 public sealed class AccountPasswordSettingsPostgreSqlTests(PostgreSqlFixture fixture) : IDisposable
 {
     private const string Sessions = "grimoire_identity.browser_sessions";

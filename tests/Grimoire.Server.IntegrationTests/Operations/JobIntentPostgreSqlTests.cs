@@ -12,7 +12,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// 7, and 8. Each case asserts the business-effect count, the job's terminal state and
 /// attempts, and that no trigger is orphaned.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class JobIntentPostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
     /// <summary>Case 1: a throw before commit leaves no business row, job, or trigger.</summary>

@@ -20,7 +20,7 @@ namespace Grimoire.Server.IntegrationTests.Accounts;
 /// the real composition root against PostgreSQL 16; the endpoints are
 /// <see cref="BearerPolicyProbes"/>.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(AccountsPostgreSqlTestGroup.Name)]
 public sealed class BearerPolicyTests(PostgreSqlFixture fixture)
 {
     private const string PasswordPath = "/app-api/account/password";

@@ -16,7 +16,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// recovery (a recovering fire applies the single recovery rule) and the reconciler's
 /// stuck-attempt rescue after its five-minute grace period.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class JobRecoveryPostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
     public const string QuartzRecovery = "quartz_recovery";

@@ -19,10 +19,10 @@
 
 ## 3. Slice 2: Parallel PostgreSQL Collections
 
-- [ ] 3.1 Confirm from a running fixture container's command that Testcontainers already applies `fsync=off`, `synchronous_commit=off`, and `full_page_writes=off` to the integration-test containers, and record it (design Decision 3). The fixtures do not change.
-- [ ] 3.2 Drop `DisableParallelization` from the six collection definitions and split `persistence-postgresql` into the four feature collections (design Decision 4), changing only `[Collection]` attributes and collection definitions. Before the runs, list every class that asserts on wall-clock time or touches process-wide state (environment variables, static fields, the current directory, fixed file paths).
-- [ ] 3.3 Evidence: three integration-test runs with the xUnit report, each with the baseline per-assembly totals, zero failures, and no new skips; record per-collection times and where the real-clock classes ended up.
-- [ ] 3.4 Independent implementation review of the slice until no material findings remain; record it. Commit the slice.
+- [x] 3.1 Confirm from a running fixture container's command that Testcontainers already applies `fsync=off`, `synchronous_commit=off`, and `full_page_writes=off` to the integration-test containers, and record it (design Decision 3). The fixtures do not change.
+- [x] 3.2 Drop `DisableParallelization` from the six collection definitions and split `persistence-postgresql` into the four feature collections (design Decision 4), changing only `[Collection]` attributes and collection definitions. Before the runs, list every class that asserts on wall-clock time or touches process-wide state (environment variables, static fields, the current directory, fixed file paths).
+- [x] 3.3 Evidence: three integration-test runs with the xUnit report, each with the baseline per-assembly totals, zero failures, and no new skips; record per-collection times and where the real-clock classes ended up.
+- [x] 3.4 Independent implementation review of the slice until no material findings remain; record it. Commit the slice.
 
 ## 4. Slice 3: Playwright Workers And Concurrent Server Start
 

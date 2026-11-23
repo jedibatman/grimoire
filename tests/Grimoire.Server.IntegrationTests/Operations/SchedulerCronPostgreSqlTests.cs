@@ -11,7 +11,7 @@ namespace Grimoire.Server.IntegrationTests.Operations;
 /// with short intervals stands in for the daily schedules: a five-second cron and a
 /// one-second misfire threshold in place of 60 seconds.
 /// </summary>
-[Collection(PersistencePostgreSqlTestGroup.Name)]
+[Collection(OperationsPostgreSqlTestGroup.Name)]
 public sealed class SchedulerCronPostgreSqlTests(PostgreSqlFixture fixture, ITestOutputHelper output)
 {
     private const string TriggerName = "cron-every-five-seconds";

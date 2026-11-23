@@ -19,7 +19,7 @@ namespace Grimoire.Server.IntegrationTests.Catalog;
 /// share. The tests only read, except the ones that revoke a privilege, which reset the
 /// fixture afterwards.
 /// </summary>
-[CollectionDefinition(Name, DisableParallelization = true)]
+[CollectionDefinition(Name)]
 public sealed class CatalogReadPostgreSqlTestGroup : ICollectionFixture<PostgreSqlFixture>
 {
     public const string Name = "catalog-read-postgresql";
