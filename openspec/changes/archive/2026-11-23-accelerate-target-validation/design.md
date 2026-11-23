@@ -358,6 +358,20 @@ The first combined-load run (task 4.5) then found one more problem, outside the 
 
 Closeout: no further material feedback.
 
+### Whole Change (2026-11-23, task 6.3)
+
+**Lane:** an independent reviewer checked the implementation on main against the delta spec's requirement and every scenario, compared every slice's test diffs for removed, skipped, or narrowed checks, recomputed the evidence from the raw lane JSON and xUnit reports of `16c7a55`, and checked the spec widening, the archive mode, the docs, and the repository rules. **Result:** no material findings. The spec widening is needed, since slice 4's pooling falls outside the original "only … may change" list, and the MODIFIED text matches main, so normal sync is clean. Five minor findings:
+
+| # | Finding | Change |
+| --- | --- | --- |
+| m1 | `TEST_PROJECTS` omits `Grimoire.GameRules.Tests`, so a missing report from it would not be named | Deferred to the orchestrator, who holds `stack.mjs` now; recorded in "Whole Gate" |
+| m2 | The JobLifecycle fix named no commit and hid an assertion change | Names `16c7a55` and the dropped `Assert.NotEmpty` |
+| m3 | The count explanation misattributed the GameRules project and hid the deleted tests | Says what `7b33ef2` and `16c7a55` each did |
+| m4 | Task 6.1's owner go-ahead condition was not addressed | Explained: this session did not start the stack |
+| m5 | The prefix times and total are not in the saved evidence | Noted as the relayed console summary |
+
+Closeout: no further material feedback.
+
 ## Verification Evidence
 
 ### Baseline (2026-11-23, task 1.3)
@@ -536,3 +550,36 @@ Each run ran the serial prefix, then the `dotnet` lane, the `frontend` lane, and
 - **Worker count:** Playwright stays on four local workers. Beside the .NET lane it took 151–174s, well inside the `dotnet` lane, which sets the gate's length.
 - **Image build:** BuildKit's cache held every layer (1–2s), because no file the image copies had changed since its last build. A cold image build was not measured here; the whole-gate run in task 6.1 includes whatever the cache holds then.
 - **Prefix:** 28–31s here, with the build already current.
+
+### Whole Gate (2026-11-23, task 6.1)
+
+The orchestrator ran `pnpm target:validate` once, on the tree of main `16c7a55`, which contains every slice of this change (through `89dc61f` and `4da08f7`). Nothing else used the target Compose project during the run. This change accepts that run as task 6.1's evidence: it is the same command on the final code. The task's condition of the Repository Owner's go-ahead applied to this session starting the shared stack; this session did not run it, and the orchestrator ran its own gate on main. The per-lane JSON, logs, and xUnit reports are preserved outside the repository with the orchestrator's evidence for `16c7a55`. The prefix times and the 4m59s total come from the gate's console summary, which the orchestrator relayed; the lane and step times below were recomputed from the lane JSON.
+
+**Result:** passed in 4m59s of wall-clock time.
+
+| Step or lane | Whole gate | Baseline (serial) |
+| --- | --- | --- |
+| tool restore | 0s | not timed |
+| `dotnet format --verify-no-changes` | 14s | 12s |
+| `dotnet build -c Release` (incremental) | 0s | 4s |
+| `frontend:check` | 14s | 15s |
+| `release:prepare` | 1s | in `frontend:e2e` |
+| **`dotnet` lane** | **4m29s** | |
+| `dotnet test --solution … --no-build` | 4m26s | 16m43s |
+| four EF pending-model checks | about 3s | 3s |
+| **`frontend` lane:** Playwright | **2m28s** | 6m06s |
+| **`stack` lane** | **1m59s** | |
+| `test:target-scripts` | 4s | 3s |
+| image build | 29s | 11s (warm cache) |
+| Compose: clean volume, start, verify, restart gates, stop | 1m25s | not run |
+| **Total** | **4m59s, Compose included** | **about 23m40s, Compose excluded** |
+
+- **Totals:** `Grimoire.Server.IntegrationTests` 2,568 tests, 2,565 passed, 0 failed, 3 skipped, the same three skips as every earlier run. `Grimoire.Server.Tests` 383 passed. The new `Grimoire.GameRules.Tests` 225 tests, 212 passed, 13 skipped. Playwright 547 passed, 1 skipped, with no retries or flaky tests.
+- **Counts differ from the earlier runs** because main gained other changes between them. `7b33ef2` (the rules capability layer and turn structure) added 13 skipped engine tests to `Grimoire.GameRules.Tests`, which already existed at the combined-load runs. `16c7a55` (the database model) deleted the legacy-identity integration tests, 87 fewer. No test that ran in this change's earlier evidence is newly skipped.
+- **Speed:** the gate takes about 5 minutes instead of about 24 without Compose, a cut of about 79%. The `dotnet` lane sets its length; Playwright and the `stack` lane finish inside it.
+- **A race pooling exposed:** `16c7a55` also fixed a test-only race in `JobLifecyclePostgreSqlTests` cases 10 and 17. The retry trigger was due at once and could fire before the test read it; faster pooled connections made that window reachable. That fix drops an `Assert.NotEmpty` on a due-now trigger and lets the job's completion prove the run instead. It is that commit's assertion change, not this change's.
+- **Deferred:** `TEST_PROJECTS` in `scripts/target/stack.mjs` (and its pin in `stack.test.mjs`) does not list `Grimoire.GameRules.Tests`, which landed after slice 1. The report still prints that assembly, but a missing report from it would not be named (Decision 1). The fix is two lines in a shared file this change no longer holds, so it goes to the orchestrator.
+
+### CI (2026-11-23, task 6.2)
+
+CI was not run. Nothing in this program is pushed, and the remote has had no runs since 2026-03-26. Acceptance rests on local evidence: the baseline (task 1.3), the concurrent lanes (2.4), the parallel collections (3.3), the browser suite on workers (4.4), the combined load (4.5), pooled connections (5.3), and the whole gate (6.1). The two-worker Playwright setting for `CI` ran once locally with `CI=1` (task 4.4).

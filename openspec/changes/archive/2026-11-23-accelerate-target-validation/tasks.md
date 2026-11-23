@@ -44,7 +44,9 @@
 
 ## 6. Whole-Gate Evidence And Archive
 
-- [ ] 6.1 With the Repository Owner's go-ahead, and while the orchestrator is not using the target Compose project, run `pnpm target:validate` once and record each step's and lane's time against the baseline.
-- [ ] 6.2 Record CI as not run, with the reason (nothing in this program is pushed; the remote has had no runs since 2026-03-26), and confirm acceptance rests on the local evidence of tasks 1.3, 2.4, 3.3, 4.4, 4.5, 5.3, and 6.1.
-- [ ] 6.3 Independent implementation and evidence review of the whole change until no material findings remain; record it.
-- [ ] 6.4 Archive with normal spec sync after strict validation; commit the archive move and the main-spec change together.
+- [x] 6.1 With the Repository Owner's go-ahead, and while the orchestrator is not using the target Compose project, run `pnpm target:validate` once and record each step's and lane's time against the baseline.
+  Evidence (2026-11-23): the orchestrator's run on main `16c7a55`, which contains every slice, passed in 4m59s against a baseline of about 23m40s without Compose; the design's "Whole Gate" section has each step and lane.
+- [x] 6.2 Record CI as not run, with the reason (nothing in this program is pushed; the remote has had no runs since 2026-03-26), and confirm acceptance rests on the local evidence of tasks 1.3, 2.4, 3.3, 4.4, 4.5, 5.3, and 6.1.
+  Evidence (2026-11-23): CI not run; see the design's "CI" section.
+- [x] 6.3 Independent implementation and evidence review of the whole change until no material findings remain; record it.
+- [x] 6.4 Archive with normal spec sync after strict validation; commit the archive move and the main-spec change together.
