@@ -43,6 +43,12 @@ public sealed class ArchitectureBoundaryTests
     private const string OperationsNamespace = $"{FeatureNamespace}.Operations";
     private const string CollectionNamespace = $"{FeatureNamespace}.Collection";
     private const string CollectionInternal = $"{CollectionNamespace}.Internal";
+    private const string AnalyticsNamespace = $"{FeatureNamespace}.Analytics";
+    private const string AnalyticsInternal = $"{AnalyticsNamespace}.Internal";
+
+    /// <summary>The Analytics internal areas of migrate-analytics design Decision 4.</summary>
+    private static readonly string[] AnalyticsInternalAreas =
+        ["Capture", "Dashboard", "Entitlement", "Events", "Http", "Jobs", "Persistence", "Rules", "Usage"];
 
     /// <summary>The Collection internal areas of migrate-collection design Decision 3.</summary>
     private static readonly string[] CollectionInternalAreas = ["Http", "Mutation", "Persistence", "Reading", "Rules"];
@@ -225,6 +231,7 @@ public sealed class ArchitectureBoundaryTests
     [InlineData("Catalog")]
     [InlineData("Operations")]
     [InlineData("Collection")]
+    [InlineData("Analytics")]
     public void FeatureInternalsNeverUseALegacyConnection(string feature)
     {
         string[] legacyConnectionTypes =
@@ -464,6 +471,81 @@ public sealed class ArchitectureBoundaryTests
             .Should()
             .NotDependOnAny(FeatureInternals(feature))
             .Because($"Collection reaches {feature} only through its contracts");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    [Fact]
+    public void AnalyticsInternalsFollowTheDesignLayout()
+    {
+        var analyticsTypes = ServerAssembly
+            .GetTypes()
+            .Where(static type => !type.IsNested && IsNamespaceWithin(type.Namespace, AnalyticsNamespace))
+            .ToArray();
+
+        Assert.NotEmpty(analyticsTypes);
+        Assert.Empty(analyticsTypes
+            .Where(static type => !IsAnalyticsLayoutPlacement(
+                type.Namespace,
+                typeof(IFeatureModule).IsAssignableFrom(type)))
+            .Select(static type => type.FullName));
+        Assert.False(IsAnalyticsLayoutPlacement(AnalyticsInternal, isFeatureModule: false));
+        Assert.False(IsAnalyticsLayoutPlacement($"{AnalyticsNamespace}.Contracts", isFeatureModule: false));
+        Assert.False(IsAnalyticsLayoutPlacement($"{AnalyticsInternal}.Reading", isFeatureModule: false));
+        Assert.True(IsAnalyticsLayoutPlacement($"{AnalyticsInternal}.Http.Dashboard", isFeatureModule: false));
+        Assert.Empty(FindProductRuleConventionViolations(ServerAssembly
+            .GetTypes()
+            .Where(static type => IsNamespaceWithin(type.Namespace, AnalyticsNamespace))));
+    }
+
+    /// <summary>
+    /// Analytics reads the caller, the collection, the catalog, and jobs only through their
+    /// published contracts (migrate-analytics design Decision 4).
+    /// </summary>
+    [Theory]
+    [InlineData("Accounts")]
+    [InlineData("Catalog")]
+    [InlineData("Collection")]
+    [InlineData("Operations")]
+    public void AnalyticsNeverDependsOnAnotherFeaturesInternals(string feature)
+    {
+        var analytics = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(AnalyticsNamespace));
+        Assert.NotEmpty(analytics.GetObjects(ServerArchitecture));
+        Assert.NotEmpty(FeatureInternals(feature).GetObjects(ServerArchitecture));
+
+        var rule = Types()
+            .That()
+            .Are(analytics)
+            .Should()
+            .NotDependOnAny(FeatureInternals(feature))
+            .Because($"Analytics reaches {feature} only through its contracts");
+
+        Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
+    }
+
+    /// <summary>
+    /// Analytics publishes no contract and nothing depends on it (migrate-analytics design
+    /// Decision 4): the composition root reaches its module only through reflection.
+    /// </summary>
+    [Fact]
+    public void NothingDependsOnAnalytics()
+    {
+        var analytics = Types()
+            .That()
+            .ResideInNamespaceMatching(NamespacePattern(AnalyticsNamespace));
+        Assert.NotEmpty(analytics.GetObjects(ServerArchitecture));
+        Assert.DoesNotContain(
+            ServerAssembly.GetTypes(),
+            static type => IsNamespaceWithin(type.Namespace, $"{AnalyticsNamespace}.Contracts"));
+
+        var rule = Types()
+            .That()
+            .AreNot(analytics)
+            .Should()
+            .NotDependOnAny(analytics)
+            .Because("no other feature reads analytics data");
 
         Assert.Empty(FailedSubjects(rule, ServerArchitecture, AllTypes));
     }
@@ -846,6 +928,16 @@ public sealed class ArchitectureBoundaryTests
         }
 
         return CollectionInternalAreas.Any(area => IsNamespaceWithin(namespaceName, $"{CollectionInternal}.{area}"));
+    }
+
+    private static bool IsAnalyticsLayoutPlacement(string? namespaceName, bool isFeatureModule)
+    {
+        if (namespaceName is not null && namespaceName.Equals(AnalyticsInternal, StringComparison.Ordinal))
+        {
+            return isFeatureModule;
+        }
+
+        return AnalyticsInternalAreas.Any(area => IsNamespaceWithin(namespaceName, $"{AnalyticsInternal}.{area}"));
     }
 
     private static bool IsCatalogLayoutPlacement(string? namespaceName, bool isFeatureModule)

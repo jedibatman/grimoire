@@ -345,4 +345,35 @@ public sealed class TargetDiagnosticEventRegistryTests
         Assert.Contains("state=absent reason=collection_shape_absent", logs.Entries[11].Message, StringComparison.Ordinal);
         Assert.Contains("transport=unknown state=incompatible reason=unknown", logs.Entries[12].Message, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// The analytics block, <c>2000</c>–<c>2099</c> (migrate-analytics design Decision 17):
+    /// seven contiguous, disjoint sub-blocks, a reserved tail no event may use, and every
+    /// analytics event inside its sub-blocks.
+    /// </summary>
+    [Fact]
+    public void AnalyticsEventsSitInTheirSubBlocks()
+    {
+        (int First, int Last)[] subBlocks =
+        [
+            (TargetDiagnosticEvents.AnalyticsShapeFirstEventId, TargetDiagnosticEvents.AnalyticsShapeLastEventId),
+            (TargetDiagnosticEvents.AnalyticsCaptureFirstEventId, TargetDiagnosticEvents.AnalyticsCaptureLastEventId),
+            (TargetDiagnosticEvents.AnalyticsDashboardFirstEventId, TargetDiagnosticEvents.AnalyticsDashboardLastEventId),
+            (TargetDiagnosticEvents.AnalyticsProductEventFirstEventId, TargetDiagnosticEvents.AnalyticsProductEventLastEventId),
+            (TargetDiagnosticEvents.AnalyticsProductAccessFirstEventId, TargetDiagnosticEvents.AnalyticsProductAccessLastEventId),
+            (TargetDiagnosticEvents.AnalyticsUsageFirstEventId, TargetDiagnosticEvents.AnalyticsUsageLastEventId),
+            (TargetDiagnosticEvents.AnalyticsGrantFirstEventId, TargetDiagnosticEvents.AnalyticsGrantLastEventId)
+        ];
+        Assert.Equal(
+            [(2000, 2009), (2010, 2029), (2030, 2039), (2040, 2049), (2050, 2059), (2060, 2069), (2070, 2079)],
+            subBlocks);
+        Assert.Equal((2000, 2099), (TargetDiagnosticEvents.AnalyticsFirstEventId, TargetDiagnosticEvents.AnalyticsLastEventId));
+
+        var outside = Events
+            .Where(static entry => entry.Id is >= TargetDiagnosticEvents.AnalyticsFirstEventId and <= TargetDiagnosticEvents.AnalyticsLastEventId)
+            .Where(entry => !subBlocks.Any(block => entry.Id >= block.First && entry.Id <= block.Last))
+            .Select(static entry => $"{entry.Id} {entry.Method}");
+
+        Assert.Empty(outside);
+    }
 }
