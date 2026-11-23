@@ -26,6 +26,21 @@
 
 **Canonical inventory, planning evidence (2026-11-20).** The Repository Owner's standing approval allows read-only catalog queries against the preserved database in `grimoire-db-1`. The attempt found the container stopped (exited two days earlier). It was not started, because starting PostgreSQL on the preserved volume writes to it (recovery and checkpoint) and the approval covers reads only. Nothing was read. The container was still stopped at the planning commit, so the inventory moved from task 1.3 to task 4.4, which runs it once the Repository Owner has the container running; Decision 2 records the decision that does not depend on it and the one result that does.
 
+**Canonical inventory, result (2026-11-23, task 4.4).** The Repository Owner explicitly approved starting the stopped `grimoire-db-1` for this run and stopping it afterwards (`docker start` of that container alone, not Compose). The last shutdown had been clean, so startup ran no recovery; the stop wrote its shutdown checkpoint (2 buffers). The databases were listed and `grimoire_dev` confirmed; every query ran inside `BEGIN READ ONLY; … ROLLBACK;` as `postgres` over the container's local socket, and `.env` was not read. Findings:
+
+| Item | Canonical `public.cards` | Against Manifest v1 |
+| --- | --- | --- |
+| Owner | `postgres` | Not the migration role, so 6.2 transfers ownership as planned |
+| Constraints | `cards_pkey` (p), `cards_user_id_fkey` (f, `ON DELETE CASCADE`), `cards_catalog_print_id_fkey` (f, `ON DELETE SET NULL`) | Names, keys, and actions match; no `items_*` name |
+| Indexes | `cards_pkey`, `cards_user_id_index`, `cards_user_id_name_index`, `cards_catalog_print_id_index` | Names, methods, uniqueness, and keys match; operator classes and collations were not read, so the cutover's verify step is the full proof |
+| Triggers, rules, policies | only the four internal foreign-key triggers; no rule, no policy, row security off | Match |
+| Columns | the 13 manifest columns with the same types, nullability, and defaults (including `finish` `NOT NULL` with default `NULL::character varying`) | Match |
+| Copies by `finish` | `nonfoil` 252, `foil` 46, `unknown` 0, `NULL` 0 | No `NULL` finding |
+| Print-less copies | 0 copies in any game; 0 print-less MTG groups | Nothing to carry today |
+| Totals | 298 copies in 287 groups for 1 user; 0 `unknown`-finish groups; no `public.items`; 42 Phoenix migration rows, the latest `20260602170000` (the repository has 41 files; the extra row is most likely the recognition-retention migration deleted in `8f4e243`) | — |
+
+So the 6.2 constraint rename is **not needed**: the canonical table never began as `items`. The carry rule for unknown-finish and print-less MTG groups stays in the handoff, because the canonical collection can still change before cutover.
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -74,7 +89,7 @@ The umbrella's Decision 2 row and dependency graph gain the ingestion prerequisi
 | --- | --- |
 | `migrate-analytics` (5.4) | Register a snapshot-capture subscriber on the `ICollectionMutationObserver` seam and read grouped positions through `ICollectionReader` (Decision 3). This proves the baseline scenarios "Collection mutation refreshes today's snapshot" and "Post-mutation snapshot capture fails" on the target. Add the collection and catalog product events, with their surfaces and attributes as Phoenix records them. Note that Phoenix's `collection_card_created` `quantity` metadata is the whole group's count, not the number added. Also add the collection-index analytics panel, gated by the `AnalyticsCapability` policy. |
 | `migrate-decks-and-import` (5.5) | Consume `ICollectionOwnedCopyCounts` (Decision 3) for the deck report's ownership section. While it answers unavailable, or before this child archives, the report shows ownership as unknown, never as zero. |
-| `cut-over-and-retire-phoenix` (6.2) | Adopt the canonical `cards` table through the collection shape step, which requires the migration role to own `cards` (Decision 2, `ownership` refusal). Before `migrate`, rename any legacy `items_pkey` and `items_user_id_fkey` constraints to the manifest's `cards_*` names in the same owner-operated step that transfers ownership, if the canonical inventory finds them (Decision 2). Carry the canonical unknown-finish and print-less MTG groups unchanged; this is the umbrella's "unknown-finish/manual collection repair" compatibility row. |
+| `cut-over-and-retire-phoenix` (6.2) | Adopt the canonical `cards` table through the collection shape step, which requires the migration role to own `cards` (Decision 2, `ownership` refusal). No constraint rename is needed: the canonical inventory (task 4.4, 2026-11-23) found the manifest's `cards_*` names (Decision 2). Carry the canonical unknown-finish and print-less MTG groups unchanged; this is the umbrella's "unknown-finish/manual collection repair" compatibility row. |
 
 ### 2. Target-owned collection shape
 
@@ -98,8 +113,8 @@ Indexes: `cards_pkey`, `cards_user_id_index`, `cards_user_id_name_index`, and `c
 **Constraint names on a table that began as `items` (orchestrator decision, 2026-11-20).** Phoenix's `20260326000100_rename_items_to_cards.exs` renames a pre-existing `items` table and its two indexes, but not its constraints. A database whose table began as `items` therefore keeps `items_pkey` (and its index) and `items_user_id_fkey`. `cards_catalog_print_id_fkey` and `cards_catalog_print_id_index` always carry `cards_` names, because they were added after the rename. Decision:
 
 - **The manifest stays exact, with no name tolerance.** The created and adopted shapes stay identical, and the failure mapping (Decision 5) keys on exact constraint names. Verification of an `items_*`-named table refuses with object class `constraint` (or `index` for the primary-key index) and names the expected and found names.
-- **The cutover renames, not the target.** `cut-over-and-retire-phoenix` runs `ALTER TABLE cards RENAME CONSTRAINT items_pkey TO cards_pkey` and `… items_user_id_fkey TO cards_user_id_fkey` before `migrate`, in the owner-operated step that already transfers ownership of `cards` to the migration role. Both are metadata-only. The step is conditional on the canonical inventory and is handed off in Decision 1.
-- **The inventory decides only whether the rename runs.** Until it runs (task 4.4, moved from task 1.3 because the container was still stopped at the planning commit), the 6.2 handoff carries the rename as conditional.
+- **The cutover renames, not the target.** On a database whose table began as `items`, the cutover would run `ALTER TABLE cards RENAME CONSTRAINT items_pkey TO cards_pkey` and `… items_user_id_fkey TO cards_user_id_fkey` before `migrate`, in the owner-operated step that transfers ownership of `cards` to the migration role. Both are metadata-only. The canonical database needs neither (next bullet).
+- **The inventory decides only whether the rename runs.** It ran on 2026-11-23 (task 4.4) and found `cards_pkey` and `cards_user_id_fkey`, so the 6.2 handoff carries no rename.
 
 **Canonical inventory.** Read-only, under the Repository Owner's standing approval for reads of `grimoire-db-1`: catalog queries and aggregate counts only, inside `BEGIN READ ONLY; … ROLLBACK;`, after confirming the database name with `\l`, and never reading credentials from `.env`. It records, as dated planning evidence with no row data beyond counts:
 
@@ -108,7 +123,7 @@ Indexes: `cards_pkey`, `cards_user_id_index`, `cards_user_id_name_index`, and `c
 - print-less copies by `game`, and print-less MTG groups;
 - total copies, groups, and `unknown`-finish groups.
 
-If the container is not running, the inventory does not start it; starting PostgreSQL writes to the preserved volume.
+If the container is not running, the inventory does not start it without the Repository Owner's explicit approval for that run, because starting PostgreSQL writes to the preserved volume. The 2026-11-23 run had that approval.
 
 **Create or verify.** A `CollectionShapeStep` (`ITargetMigrationStep`, order `TargetMigrationStepOrder.CollectionShape = 750`, after the catalog shape step at 700) runs under the existing advisory lock:
 
@@ -517,7 +532,7 @@ Everything else matches Phoenix, including behavior the baseline deliberately ke
 - **Context only:** Phoenix's grouped-list statement is timed with `EXPLAIN (ANALYZE, BUFFERS)` on the parity database.
 - **A miss** stops for the Repository Owner. An admitted index would be manifest v2 with an upgrade step.
 
-**Canonical inventory.** Decision 2 defines it, under the standing read approval. It was planned as planning evidence (task 1.3) and moved to task 4.4 because the container was still stopped at the planning commit. It informs the 6.2 rename step and the compatibility row, and changes nothing.
+**Canonical inventory.** Decision 2 defines it, under the standing read approval. It was planned as planning evidence (task 1.3), moved to task 4.4 because the container was still stopped at the planning commit, and ran on 2026-11-23 (Planning Evidence): no rename is needed, and no data or schema was changed.
 
 ### 14. Validation and acceptance gates
 
@@ -560,7 +575,7 @@ Everything else matches Phoenix, including behavior the baseline deliberately ke
   - full validation, broad review, and a commit.
 - **Slice 5, archive:** verification against every scenario, the umbrella 5.3 tick and G5 row, archive with normal sync, and a commit.
 
-Only the orchestrator runs `pnpm target:*`, Compose, or the parity databases. Never touch the `grimoire` Compose project, `grimoire-db-1`, or `grimoire_postgres-data` except for the read-only inventory, which never starts, stops, or restarts the container.
+Only the orchestrator runs `pnpm target:*`, Compose, or the parity databases. Never touch the `grimoire` Compose project, `grimoire-db-1`, or `grimoire_postgres-data` except for the read-only inventory, which starts or stops the container only with the Repository Owner's explicit approval for that run (given for the 2026-11-23 run).
 
 ## Risks / Trade-offs
 
@@ -571,7 +586,7 @@ Only the orchestrator runs `pnpm target:*`, Compose, or the parity databases. Ne
 - **Lock contention on bulk use.** The per-owner lock serializes only one owner's writes, and the performance run measures a mutation on a large collection.
 - **Cross-feature coupling through catalog views.** Typed slots and the boundary fixture keep catalog and collection independent; the catalog views render nothing when no slot is provided.
 - **Catalog replacement deadlocks.** The print-first lock order removes the common cycle; the rare remaining one is absorbed by one bounded retry, and the update-versus-replacement re-proof covers every interleaving (Decisions 5 and 10).
-- **Legacy constraint names on the canonical table.** Until the inventory runs, the 6.2 rename step stays conditional; an unrenamed `items_*` table refuses adoption loudly rather than being half-adopted (Decision 2).
+- **Legacy constraint names on the canonical table.** Retired on 2026-11-23: the inventory found the manifest's names. Any other database with an unrenamed `items_*` table still refuses adoption loudly rather than being half-adopted (Decision 2).
 
 ## Migration Plan
 
@@ -583,7 +598,7 @@ None. The four planning questions were settled on 2026-11-20:
 
 - **OD-1, print change while editing an existing group: decided by the Repository Owner.** Phoenix resets quantity to 1, the finish to the new print's default, condition to `near_mint`, and clears notes whenever the print changes in the form, including on edit and re-identification, so saving such an edit shrinks an N-copy group to one copy. On the target, a print change while editing keeps quantity, condition, and notes, and keeps the finish when the new print advertises it. The reset still applies to new entries. This is a sanctioned difference (Decision 11). The MODIFIED `collection-management` requirement narrows the baseline scenario "Change the selected MTG print before saving" to creation and adds the target-scoped edit scenario.
 - **OD-2, quantity upper bound: decided by the orchestrator.** 5,000 per request, answered `422` `must be less than or equal to 5000` on `quantity` for create and update. Every request Phoenix can complete stays accepted, apart from a narrow band between 5,001 and about 5,040 on create.
-- **OD-3, canonical inventory: no longer a decision.** It runs under the Repository Owner's standing read approval (Decision 2). The 2026-11-20 attempt found the container stopped, and it was still stopped at the planning commit, so the inventory runs in task 4.4.
+- **OD-3, canonical inventory: no longer a decision.** It runs under the Repository Owner's standing read approval (Decision 2). The 2026-11-20 attempt found the container stopped, and it was still stopped at the planning commit, so the inventory runs in task 4.4. It ran on 2026-11-23.
 - **OD-4, the Phoenix collection export task: decided by the orchestrator.** `mix collection.export` is not ported now. No requirement covers it, it has no import path, and the cutover's restore-tested dump is the recovery path. A later change can add a target export command.
 
 ## Orchestrator Decisions
